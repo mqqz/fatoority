@@ -61,6 +61,7 @@ For local XML output, start with [invoice creation](https://docs.fatoority.com/g
 | </>  [XML import](https://docs.fatoority.com/reference/xml/) | Read supported invoice fields into structured data. Signed import checks signature, digest, and QR consistency and retains the original XML. |
 | ✅ [Local validation](https://docs.fatoority.com/guides/validation/) | UBL schemas and all 257 business-rule assertions in the pinned SDK 238-R3.4.8 profile, with structured findings and explicit stage coverage. |
 | ✍️ [Invoice Signing](https://docs.fatoority.com/guides/invoice-signing/) | Sign XML with a matching certificate and key, and compute invoice hashes. |
+| 🔐 [HSM and KMS Signing](https://docs.fatoority.com/guides/external-signing/) | Generate the CSR and sign invoices with a key that never leaves an HSM, cloud KMS or other external signer. |
 | 𖣯 [QR Generation](https://docs.fatoority.com/guides/qr/) | Generate base64 QR payloads or read them from signed XML. |
 | 📩 [CSR Generation](https://docs.fatoority.com/guides/csr/) | Generate signing keys and certificate requests for device onboarding. |
 | 📨 [API Requests](https://docs.fatoority.com/guides/api/) | Obtain and renew credentials, check compliance, report simplified invoices, and request standard-invoice clearance. |

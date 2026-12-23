@@ -114,6 +114,8 @@ Constructors that take individual fields use the order in the property table abo
     | `text.parse::<CsrProperties>()` / `CsrProperties::from_str(text: &str)` | `Result<CsrProperties, CsrError>` |
     | `CsrProperties::from_file(path: impl AsRef<Path>)` | `Result<CsrProperties, CsrError>` |
     | `properties.build(key: &SigningKey, env: Environment)` | `Result<Csr, CsrError>` |
+    | `properties.begin_signing(public_key: &PublicKey, env: Environment)` | `Result<PendingCsrSignature, CsrError>`; for an external key. Sign `prehash()`, then `finish_der` / `finish_raw`. See [HSM and KMS signing](../guides/external-signing.md) |
+    | `PublicKey::from_spki_der` / `from_spki_pem` / `from_sec1` (`fatoora_core::certificate`) | `Result<PublicKey, CertificateError>` |
 
     **Private keys and CSRs**
 
@@ -152,6 +154,8 @@ Constructors that take individual fields use the order in the property table abo
     | `CsrProperties.from_str(text: str)` | `CsrProperties` |
     | `CsrProperties.from_file(path: str \| os.PathLike)` | `CsrProperties` |
     | `properties.build(key: SigningKey, env: Environment)` | `Csr` |
+    | `properties.begin_signing(public_key: PublicKey, env: Environment)` | `PendingCsrSignature` (`prehash`, `finish_der`, `finish_raw`) |
+    | `PublicKey.from_spki_der(der)` / `from_spki_pem(pem)` / `from_sec1(point)` | `PublicKey` |
     | `SigningKey.generate()` | `SigningKey` |
     | `SigningKey.from_pem(pem: str)` / `SigningKey.from_der(der: bytes)` | `SigningKey` |
     | `key.to_pem()` / `key.to_der()` | `str` / `bytes` |
@@ -184,6 +188,8 @@ Constructors that take individual fields use the order in the property table abo
     | --- | --- |
     | `CsrProperties.fromStr(text)` | `CsrProperties`; `text` is a string. |
     | `properties.build(key, env)` | `Csr`; `key` is a `SigningKey`, `env` is an `Environment`. |
+    | `properties.beginSigning(publicKey, env)` | `PendingCsrSignature` (`prehash()`, `finishDer`, `finishRaw`) |
+    | `PublicKey.fromSpkiDer(der)` / `fromSpkiPem(pem)` / `fromSec1(point)` | `PublicKey` |
     | `SigningKey.generate()` | `SigningKey` |
     | `SigningKey.fromPem(pem)` / `SigningKey.fromDer(der)` | `SigningKey`; pass PEM string / PKCS#8 DER `Uint8Array`. |
     | `key.toPem()` / `key.toDer()` | String / `Bytes` |
@@ -213,6 +219,8 @@ Constructors that take individual fields use the order in the property table abo
     | `CsrProperties.FromStr(text)` | `string` properties text | `CsrProperties` |
     | `CsrProperties.FromFile(path)` | `string` file path | `CsrProperties` |
     | `properties.Build(key, env)` | `SigningKey`, `ZatcaEnvironment` | `Csr` |
+    | `properties.BeginSigning(publicKey, env)` | `PublicKey`, `ZatcaEnvironment` | `PendingCsrSignature` (`Prehash()`, `FinishDer`, `FinishRaw`) |
+    | `PublicKey.FromSpkiDer(der)` / `FromSpkiPem(pem)` / `FromSec1(point)` | `byte[]` / `string` / `byte[]` | `PublicKey` |
     | `SigningKey.Generate()` | None | `SigningKey` |
     | `SigningKey.FromPem(pem)` | `string` PKCS#8 PEM | `SigningKey` |
     | `SigningKey.FromDer(der)` | `byte[]` PKCS#8 DER | `SigningKey` |
@@ -240,6 +248,8 @@ Constructors that take individual fields use the order in the property table abo
     | `CsrProperties.fromStr(text)` | `String` properties text | `CsrProperties` |
     | `CsrProperties.fromFile(path)` | `String` file path | `CsrProperties` |
     | `properties.build(key, env)` | `SigningKey`, `Environment` | `Csr` |
+    | `properties.beginSigning(publicKey, env)` | `PublicKey`, `Environment` | `PendingCsrSignature` (`prehash()`, `finishDer`, `finishRaw`) |
+    | `PublicKey.fromSpkiDer(der)` / `fromSpkiPem(pem)` / `fromSec1(point)` | bytes / `String` / bytes | `PublicKey` |
     | `SigningKey.generate()` | None | `SigningKey` |
     | `SigningKey.fromPem(pem)` | `String` PKCS#8 PEM | `SigningKey` |
     | `SigningKey.fromDer(der)` | `ByteArray` PKCS#8 DER | `SigningKey` |
@@ -267,6 +277,8 @@ Constructors that take individual fields use the order in the property table abo
     | `CsrProperties.fromStr(text)` | `String` properties text | `CsrProperties` |
     | `CsrProperties.fromFile(path)` | `String` file path | `CsrProperties` |
     | `properties.build(key, env)` | `SigningKey`, `Environment` | `Csr` |
+    | `properties.beginSigning(publicKey, env)` | `PublicKey`, `Environment` | `PendingCsrSignature` (`prehash()`, `finishDer`, `finishRaw`) |
+    | `PublicKey.fromSpkiDer(der)` / `fromSpkiPem(pem)` / `fromSec1(point)` | bytes / `String` / bytes | `PublicKey` |
     | `SigningKey.generate()` | None | `SigningKey` |
     | `SigningKey.fromPem(pem)` | `String` PKCS#8 PEM | `SigningKey` |
     | `SigningKey.fromDer(der)` | `byte[]` PKCS#8 DER | `SigningKey` |
@@ -313,6 +325,15 @@ Constructors that take individual fields use the order in the property table abo
         const FatooraSigningKey *key,
         FatooraEnvironment env,
         FatooraCsr **out,
+        FatooraError **error);
+    FatooraStatus fatoora_csr_properties_begin_signing(const FatooraCsrProperties *self,
+        const FatooraPublicKey *public_key,
+        FatooraEnvironment env,
+        FatooraPendingCsrSignature **out,
+        FatooraError **error);
+    FatooraStatus fatoora_public_key_from_spki_der(const uint8_t *der,
+        size_t der_len,
+        FatooraPublicKey **out,
         FatooraError **error);
     FatooraStatus fatoora_signing_key_generate(FatooraSigningKey **out,
         FatooraError **error);
