@@ -221,6 +221,38 @@ pub(crate) mod lexical;
 pub(crate) mod nav;
 pub mod parse;
 
+/// Prepare invoice XML for signing by an external signer (HSM, KMS, ...).
+///
+/// Sign the returned [`prehash`](super::sign::PendingXmlSignature::prehash), then
+/// call `finish_der` or `finish_raw` with the signature to get the signed XML.
+/// Signing material, bytes outside owned signing structures and the signing time
+/// are handled exactly as by [`InvoiceSigner::sign_xml`](super::sign::InvoiceSigner::sign_xml).
+///
+/// # Examples
+/// ```rust,no_run
+/// # fn external_sign(prehash: &[u8; 32]) -> Result<Vec<u8>, Box<dyn std::error::Error>> { unimplemented!() }
+/// use fatoora_core::{certificate::Certificate, invoice::xml};
+///
+/// let cert = Certificate::from_pem(&std::fs::read_to_string("csid.pem")?)?;
+/// let unsigned = std::fs::read_to_string("invoice.xml")?;
+/// let pending = xml::begin_signing(&unsigned, &cert)?;
+/// let signature = external_sign(pending.prehash())?; // raw r ‖ s
+/// let signed_xml = pending.finish_raw(&signature)?;
+/// # let _ = signed_xml;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+///
+/// # Errors
+/// Returns [`SigningError`](super::sign::SigningError) if the XML cannot be
+/// parsed, the certificate does not hold a secp256k1 key, or the certificate is
+/// outside its validity period.
+pub fn begin_signing(
+    xml: &str,
+    certificate: &crate::certificate::Certificate,
+) -> Result<super::sign::PendingXmlSignature, super::sign::SigningError> {
+    super::sign::PendingXmlSignature::prepare(xml, certificate)
+}
+
 struct InvoiceTotalsXml<'a> {
     currency: &'a str,
     totals: &'a super::InvoiceTotals,

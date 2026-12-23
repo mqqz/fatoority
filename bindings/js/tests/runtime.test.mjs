@@ -222,6 +222,10 @@ test('documented examples and signing work in the optimized artifact', async () 
   const signed = examples.signInvoice(xml, signer.certificatePem, sdk.SigningKey.fromDer(key).toPem());
   assert.equal(sdk.Xml.hash(signed), sdk.Xml.hash(xml));
   assert.ok(sdk.SignedInvoice.fromXml(signed).signature);
+  // WASM has no clock: the facade supplies the host time and hides the `*At` forms.
+  for (const name of ['signAt', 'signXmlAt']) assert.equal(name in sdk.InvoiceSigner.prototype, false, name);
+  const finalized = sdk.FinalizedInvoice.fromXml(loadFixture('sdk-parity/cases/simplified-invoice/input.xml'));
+  assert.equal(signer.sign(finalized).xml, signer.signXml(loadFixture('sdk-parity/cases/simplified-invoice/input.xml')));
 });
 
 test('binary data is a Uint8Array copy in and out', () => {

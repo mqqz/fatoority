@@ -134,11 +134,18 @@ export class InvoiceSigner {
         }
     }
 
-    sign(invoice) {
+    /**
+     * `sign` with the host's current time (RFC 3339) for the certificate
+     * validity check; JavaScript supplies it, as WASM has no clock.
+     */
+    signAt(invoice, hostTime) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const hostTimeSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, hostTime)));
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceSigner_sign(diplomatReceive.buffer, this.ffiValue, invoice instanceof FinalizedInvoice ? invoice.ffiValue : typeError('invoice', 'FinalizedInvoice'));
+        const result = wasm.fatoora_InvoiceSigner_sign_at(diplomatReceive.buffer, this.ffiValue, invoice instanceof FinalizedInvoice ? invoice.ffiValue : typeError('invoice', 'FinalizedInvoice'), hostTimeSlice.ptr);
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -150,20 +157,27 @@ export class InvoiceSigner {
 
         finally {
             diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
             diplomatReceive.free();
         }
     }
 
-    signXml(xml) {
+    /**
+     * `sign_xml` with the host's current time (RFC 3339) for the certificate
+     * validity check; JavaScript supplies it, as WASM has no clock.
+     */
+    signXmlAt(xml, hostTime) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
         const xmlSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, xml)));
+        const hostTimeSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, hostTime)));
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
         const write = new diplomatRuntime.DiplomatWriteBuf(wasm);
 
 
-        const result = wasm.fatoora_InvoiceSigner_sign_xml(diplomatReceive.buffer, this.ffiValue, xmlSlice.ptr, write.buffer);
+        const result = wasm.fatoora_InvoiceSigner_sign_xml_at(diplomatReceive.buffer, this.ffiValue, xmlSlice.ptr, hostTimeSlice.ptr, write.buffer);
 
         try {
             if (!diplomatReceive.resultFlag) {

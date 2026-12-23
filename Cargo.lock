@@ -976,8 +976,10 @@ dependencies = [
  "base64ct",
  "clap",
  "fatoora-core",
+ "k256",
  "roxmltree 0.21.1",
  "serde_json",
+ "x509-cert",
 ]
 
 [[package]]
@@ -1040,6 +1042,7 @@ name = "fatoora-ffi"
 version = "0.7.0"
 dependencies = [
  "base64ct",
+ "chrono",
  "diplomat",
  "diplomat-runtime",
  "fatoora-core",

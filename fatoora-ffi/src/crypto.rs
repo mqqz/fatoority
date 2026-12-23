@@ -5,7 +5,9 @@
 #[diplomat::attr(cpp, namespace = "fatoora")]
 pub mod ffi {
     use crate::common::ffi::{BindingError, Environment};
-    use crate::common::{boundary, core_error, environment_to_ffi, local_error, text, write};
+    use crate::common::{
+        boundary, core_error, environment_to_ffi, local_error, text, with_host_time, write,
+    };
     use crate::invoice::ffi::{FinalizedInvoice, SignedInvoice};
     use diplomat_runtime::{DiplomatStr, DiplomatWrite};
 
@@ -235,15 +237,12 @@ pub mod ffi {
             })
         }
         pub fn certificate_der(&self) -> Result<Box<Bytes>, Box<BindingError>> {
-            boundary(|| {
-                Ok(Box::new(Bytes(
-                    self.0.certificate_der().map_err(core_error)?,
-                )))
-            })
+            boundary(|| Ok(Box::new(Bytes(self.0.certificate().to_der()))))
         }
         pub fn certificate_pem(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| write(&self.0.certificate_pem().map_err(core_error)?, out))
+            boundary(|| write(self.0.certificate().to_pem(), out))
         }
+        #[diplomat::attr(js, disable)]
         pub fn sign(
             &self,
             invoice: &mut FinalizedInvoice,
@@ -259,12 +258,34 @@ pub mod ffi {
                 ))))
             })
         }
+        /// `sign` with the host's current time (RFC 3339) for the certificate
+        /// validity check; JavaScript supplies it, as WASM has no clock.
+        #[diplomat::attr(not(js), disable)]
+        pub fn sign_at(
+            &self,
+            invoice: &mut FinalizedInvoice,
+            host_time: &DiplomatStr,
+        ) -> Result<Box<SignedInvoice>, Box<BindingError>> {
+            boundary(|| with_host_time(host_time, || self.sign(invoice)))
+        }
+        #[diplomat::attr(js, disable)]
         pub fn sign_xml(
             &self,
             xml: &DiplomatStr,
             out: &mut DiplomatWrite,
         ) -> Result<(), Box<BindingError>> {
             boundary(|| write(&self.0.sign_xml(text(xml)?).map_err(core_error)?, out))
+        }
+        /// `sign_xml` with the host's current time (RFC 3339) for the certificate
+        /// validity check; JavaScript supplies it, as WASM has no clock.
+        #[diplomat::attr(not(js), disable)]
+        pub fn sign_xml_at(
+            &self,
+            xml: &DiplomatStr,
+            host_time: &DiplomatStr,
+            out: &mut DiplomatWrite,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| with_host_time(host_time, || self.sign_xml(xml, out)))
         }
     }
 }
@@ -314,6 +335,45 @@ mod tests {
         assert!(InvoiceSigner::from_pem(b"invalid", b"invalid").is_err());
         assert!(CsrProperties::from_str(b"bad=1").is_err());
         assert!(CsrProperties::from_file(b"bad\0path").is_err());
+    }
+
+    #[test]
+    fn host_time_variants_validate_the_time_and_sign() {
+        use crate::common::test_support::written;
+        use crate::invoice::ffi::FinalizedInvoice;
+        let root = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../fatoora-core/tests/fixtures/sdk-parity"
+        );
+        let cert = std::fs::read(format!("{root}/credentials/certificate.der")).unwrap();
+        let key = std::fs::read(format!("{root}/credentials/private-key.der")).unwrap();
+        let xml =
+            std::fs::read_to_string(format!("{root}/cases/simplified-invoice/input.xml")).unwrap();
+        let signer = InvoiceSigner::from_der(&cert, &key).unwrap_or_else(|_| panic!("signer"));
+        let now = b"2026-12-23T12:00:00+03:00";
+
+        let mut failure = None;
+        let signed = written(|out| {
+            failure = signer.sign_xml_at(xml.as_bytes(), now, out).err();
+        });
+        assert!(failure.is_none());
+        let expected = written(|out| assert!(signer.sign_xml(xml.as_bytes(), out).is_ok()));
+        assert_eq!(signed, expected);
+        let rejected = written(|out| {
+            failure = signer.sign_xml_at(xml.as_bytes(), b"yesterday", out).err();
+        });
+        assert!(rejected.is_empty());
+        assert_eq!(failure.map(|e| e.code()), Some(1));
+
+        let mut invoice =
+            FinalizedInvoice::from_xml(xml.as_bytes()).unwrap_or_else(|_| panic!("invoice"));
+        assert!(signer.sign_at(&mut invoice, b"not a time").is_err());
+        let signed = signer.sign_at(&mut invoice, now).ok();
+        assert!(signed.is_some_and(|signed| signed.0.is_some()));
+        assert!(
+            signer.sign_at(&mut invoice, now).is_err(),
+            "invoice consumed"
+        );
     }
 
     #[test]

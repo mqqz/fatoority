@@ -2,6 +2,48 @@
 
 ## Unreleased
 
+### Rust (`fatoora-core`)
+
+#### Added
+
+- Two-phase signing for keys held in an HSM, cloud KMS or other external
+  signer: `FinalizedInvoice::begin_signing`, `invoice::xml::begin_signing` and
+  `CsrProperties::begin_signing` return `PendingInvoiceSignature`,
+  `PendingXmlSignature` and `PendingCsrSignature`. Each exposes `prehash()`, the
+  exact 32 bytes ECDSA signs, and `finish_der` / `finish_raw`, which verify the
+  signature against the expected public key before assembling the result.
+- `certificate::Certificate` with metadata getters (subject, issuer, serial
+  number, validity period, VAT number and permitted invoice types from the SAN),
+  `certificate::PublicKey` (SPKI DER/PEM and SEC1) and `CertificateError`.
+- `InvoiceSigner::new(Certificate, csr::SigningKey)` and `InvoiceSigner::certificate()`.
+- `CsrError::InvalidSignature`.
+
+#### Changed (breaking)
+
+- Every `InvoiceSigner` constructor rejects a private key that does not match
+  the certificate; previously the mismatch surfaced when signing.
+- Signing, software or external, rejects a certificate that is expired or not
+  yet valid at the current time. On WASM, the host supplies the time.
+- `InvoiceSigner::certificate_pem()` and `certificate_der()` are replaced by
+  `signer.certificate().to_pem()` and `to_der()`, which cannot fail.
+
+### CLI (`fatoora-cli`)
+
+#### Added
+
+- `fatoora prehash` prints the prehash for an invoice (`--invoice`, `--cert`)
+  or CSR (`--csr-config`, `--public-key`) as base64 (default), hex or raw bytes.
+- `sign --signature FILE --signature-format der|raw` and
+  `csr --public-key FILE --signature FILE --signature-format der|raw` complete
+  signing with an external signature. Existing flags are unchanged.
+- `csr --env` selects the certificate template environment (default `non-production`, as before).
+- `fatoora cert-info` prints a certificate's subject, issuer, validity and ZATCA fields.
+
+### JavaScript
+
+- Signing passes the host's current time for the certificate validity check;
+  `InvoiceSigner.sign` and `signXml` keep their signatures.
+
 ## [0.7.0] - 2026-11-18
 
 The breaking 0.7 release. It removes every name deprecated in 0.6, gives the

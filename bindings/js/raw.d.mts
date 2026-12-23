@@ -312,7 +312,9 @@ export declare class InvoiceSigner {
   static fromDer(certDer: Uint8Array | readonly number[], keyDer: Uint8Array | readonly number[]): InvoiceSigner;
   certificateDer(): Bytes;
   get certificatePem(): string;
+  /** Uses the host's current time for the certificate validity check. */
   sign(invoice: FinalizedInvoice): SignedInvoice;
+  /** Uses the host's current time for the certificate validity check. */
   signXml(xml: string): string;
 }
 

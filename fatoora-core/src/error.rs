@@ -1,5 +1,5 @@
 //! Crate-owned errors and backend diagnostics.
-use crate::{api, config, csr, invoice};
+use crate::{api, certificate, config, csr, invoice};
 
 mod details;
 
@@ -128,6 +128,9 @@ pub enum Error {
     /// Invoice construction or validation failed; see [`invoice::InvoiceError`].
     #[error("{0}")]
     Invoice(#[from] invoice::InvoiceError),
+    /// Certificate or public-key parsing failed; see [`certificate::CertificateError`].
+    #[error("{0}")]
+    Certificate(#[from] certificate::CertificateError),
     /// Invoice signing failed; see [`invoice::sign::SigningError`].
     #[error("{0}")]
     Signing(#[from] invoice::sign::SigningError),
@@ -160,6 +163,7 @@ impl Error {
             Self::Decimal(err) => err.kind(),
             Self::Csr(err) => err.kind(),
             Self::Invoice(err) => err.kind(),
+            Self::Certificate(err) => err.kind(),
             Self::Signing(err) => err.kind(),
             Self::Qr(err) => err.kind(),
             Self::Xml(err) => err.kind(),

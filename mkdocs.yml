@@ -24,6 +24,7 @@ nav:
       - Pricing and Invoice Recipes: guides/invoice-recipes.md
       - CSR Generation: guides/csr.md
       - Invoice Signing: guides/invoice-signing.md
+      - HSM and KMS Signing: guides/external-signing.md
       - Validation: guides/validation.md
       - QR Codes: guides/qr.md
       - ZATCA API Client: guides/api.md

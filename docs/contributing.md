@@ -52,6 +52,16 @@ The test command skips live ZATCA requests. Local HTTP tests still need loopback
 | Documentation | The strict documentation build below |
 | Performance-sensitive code | The relevant harness in [`bench/`](https://github.com/mqqz/fatoority/tree/main/bench) |
 
+### Keep coverage up
+
+CI measures coverage with `cargo llvm-cov` and reports it to Codecov. The `codecov/patch` check must pass: the lines a pull request adds or changes need at least the project's existing coverage (about 98%), so new code ships with tests that exercise it, including its error paths. Check before pushing:
+
+```sh
+SKIP_ZATCA_LIVE_API=1 cargo llvm-cov --locked --all-features --workspace --lcov --output-path lcov.info -- --skip doc_example_api
+```
+
+Open `lcov.info` in your editor's coverage view, or run `cargo llvm-cov report --html` for a browsable report, and test any changed line that shows zero hits. Codecov counts an error closure that never runs, such as `.map_err(|e| ...)` on its own line, as a missed line even when the rest of the statement ran; local reports from an older toolchain may still mark it as hit. Prefer a test over an exclusion. When a branch cannot be reached, such as an encoder failure that the types already rule out, restructure the code so the unreachable path is one small shared helper rather than a closure at every call site. When the check fails, the pull request's Codecov report lists the exact missed lines. The fuzz crate (`fuzz/`) is outside the workspace; run `cargo check --locked --bins` there after changing a public Rust API it uses.
+
 For longer property-test runs, set `PROPTEST_CASES=10000` when running the relevant test. Keep minimized regression inputs and failure seeds. See [`fuzz/README.md`](https://github.com/mqqz/fatoority/blob/main/fuzz/README.md) for fuzzing instructions.
 
 ## Edit the documentation

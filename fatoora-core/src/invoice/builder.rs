@@ -929,6 +929,22 @@ impl FinalizedInvoice {
         signer.sign(self)
     }
 
+    /// Prepare the invoice for signing by an external signer (HSM, KMS, ...).
+    ///
+    /// Sign the returned [`prehash`](super::sign::PendingInvoiceSignature::prehash)
+    /// with the certificate's private key, then call `finish_der` or `finish_raw`.
+    /// The invoice is copied, so it stays available to retry after a failed finish.
+    ///
+    /// # Errors
+    /// Returns [`SigningError`] if XML generation fails, the certificate does not
+    /// hold a secp256k1 key, or the certificate is outside its validity period.
+    pub fn begin_signing(
+        &self,
+        certificate: &crate::certificate::Certificate,
+    ) -> Result<super::sign::PendingInvoiceSignature, SigningError> {
+        super::sign::PendingInvoiceSignature::prepare(self.clone(), certificate)
+    }
+
     pub(crate) fn sign_with_bundle(
         self,
         signed_properties: SignedProperties,

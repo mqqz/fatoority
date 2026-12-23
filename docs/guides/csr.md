@@ -228,5 +228,8 @@ the representation required by the receiving endpoint rather than encoding PEM a
 | Properties cannot be parsed | Check spelling, missing values, and the property names in the table above. |
 | Onboarding rejects the request | Check business identifiers, the required device fields, OTP, and environment against the portal response. |
 
+If your private key lives in an HSM or KMS, build the CSR from its public key
+instead; see [HSM and KMS signing](external-signing.md).
+
 Next, [request credentials and connect to ZATCA](api.md#obtain-credentials).
 See the [CSR reference](../reference/csr.md) for additional formats and constructors.

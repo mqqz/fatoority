@@ -50,3 +50,8 @@ export const optionalResults = {
 export const byteResults = {
   Bytes: { asSlice: 'toUint8Array' },
 };
+
+/** Methods taking the host's current time last, by generated name: the public name supplies it. */
+export const hostTimeMethods = {
+  InvoiceSigner: { signAt: 'sign', signXmlAt: 'signXml' },
+};
