@@ -13,6 +13,7 @@ internal interface FinalizedInvoiceLib: Library {
     fun fatoora_FinalizedInvoice_totals(handle: Pointer): ResultPointerPointer
     fun fatoora_FinalizedInvoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_FinalizedInvoice_xml(handle: Pointer, write: Pointer): ResultUnitPointer
+    fun fatoora_FinalizedInvoice_begin_signing(handle: Pointer, certificate: Pointer): ResultPointerPointer
 }
 
 class FinalizedInvoice internal constructor (
@@ -152,6 +153,26 @@ class FinalizedInvoice internal constructor (
             return returnString.ok()
         } else {
             DW.lib.diplomat_buffer_write_destroy(write)
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Prepare the invoice for an external signer (HSM, KMS, ...). The invoice stays usable.
+     */
+    fun beginSigning(certificate: Certificate): Result<PendingInvoiceSignature> {
+
+        val returnVal = lib.fatoora_FinalizedInvoice_begin_signing(handle, certificate.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = PendingInvoiceSignature(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
             val selfEdges: List<Any> = listOf()
             val handle = returnVal.getNativeErr()!!
             val returnOpaque = BindingError(handle, selfEdges, true)

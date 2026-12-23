@@ -13,7 +13,8 @@
   exact 32 bytes ECDSA signs, and `finish_der` / `finish_raw`, which verify the
   signature against the expected public key before assembling the result.
 - `certificate::Certificate` with metadata getters (subject, issuer, serial
-  number, validity period, VAT number and permitted invoice types from the SAN),
+  number, validity period, VAT number and invoice-type flags from the SAN, with
+  `permits_standard_invoices()` / `permits_simplified_invoices()`),
   `certificate::PublicKey` (SPKI DER/PEM and SEC1) and `CertificateError`.
 - `InvoiceSigner::new(Certificate, csr::SigningKey)` and `InvoiceSigner::certificate()`.
 - `CsrError::InvalidSignature`.
@@ -39,10 +40,34 @@
 - `csr --env` selects the certificate template environment (default `non-production`, as before).
 - `fatoora cert-info` prints a certificate's subject, issuer, validity and ZATCA fields.
 
-### JavaScript
+### Bindings (Python, JavaScript/TypeScript, Kotlin/Java, C#/.NET, C/C++)
 
-- Signing passes the host's current time for the certificate validity check;
-  `InvoiceSigner.sign` and `signXml` keep their signatures.
+Migration guide: [0.7 to 0.8](https://docs.fatoority.com/guides/migrate-0.8/).
+
+#### Added
+
+- `Certificate` (PEM/DER parsing and encoding; subject, issuer, serial number,
+  validity period, VAT number, invoice-type flags and the `permits_*` checks)
+  and `PublicKey` (SPKI DER/PEM, SEC1).
+- Two-phase signing: `begin_signing` / `beginSigning` on finalized invoices,
+  invoice XML (`begin_signing_xml` in Python, `Xml.beginSigning` elsewhere) and
+  CSR properties returns `PendingInvoiceSignature`, `PendingXmlSignature` or
+  `PendingCsrSignature`. The prehash is a native byte array (`bytes`,
+  `Uint8Array`, `byte[]`, `ByteArray`, a C byte view); `finish_der` /
+  `finish_raw` consume the pending object, even on failure.
+- `InvoiceSigner` from a `Certificate` and `SigningKey` (`InvoiceSigner(...)`
+  in Python, `create` / `Create` elsewhere) and `signer.certificate`.
+
+#### Changed (breaking)
+
+- `certificate_pem` / `certificate_der` (and `certificatePem`, `CertificatePem`,
+  `getCertificatePem()`, `certificateDer()`, `fatoora_invoice_signer_certificate_pem`
+  / `_der`) are replaced by `signer.certificate`, which returns a `Certificate`.
+- Signer construction rejects a mismatched key, and signing rejects a
+  certificate outside its validity period, as in Rust.
+- JavaScript passes the host's current time for that check; `InvoiceSigner.sign`,
+  `signXml` and `beginSigning` keep their signatures. The raw WASM exports take
+  the time explicitly (`*_at`).
 
 ## [0.7.0] - 2026-11-18
 

@@ -37,6 +37,7 @@ nav:
           - Kotlin / Java: guides/migrate-0.6/kotlin.md
           - C# / .NET: guides/migrate-0.6/csharp.md
           - C/C++: guides/migrate-0.6/c.md
+      - Migrate from 0.7 to 0.8: guides/migrate-0.8.md
       - Migrate from 0.6 to 0.7:
           - Overview: guides/migrate-0.7/index.md
           - Rust: guides/migrate-0.7/rust.md

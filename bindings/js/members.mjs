@@ -6,6 +6,7 @@ export const properties = {
   Address: ['province', 'city', 'street', 'buildingNumber', 'postalCode', 'countryCode', 'additionalStreet', 'additionalNumber', 'district'],
   Adjustment: ['value', 'baseAmount', 'percentage', 'reason', 'reasonCode'],
   AllowanceCharge: ['hasVatRate', 'baseAmount', 'percentage', 'kind', 'amount', 'rate', 'category', 'taxCategoryCount', 'reason', 'reasonCode'],
+  Certificate: ['subject', 'issuer', 'serialNumber', 'notBefore', 'notAfter', 'vatNumber', 'invoiceTypes', 'permitsStandardInvoices', 'permitsSimplifiedInvoices'],
   ComplianceCsid: ['env', 'requestId', 'binarySecurityToken', 'secret'],
   ComplianceRequest: ['method', 'url', 'headersJson'],
   Config: ['env'],
@@ -16,7 +17,6 @@ export const properties = {
   InvoiceLineItem: ['itemGrossPrice', 'itemPriceDiscount', 'itemPriceBaseQuantity', 'itemPriceBaseQuantityUnitCode', 'adjustmentsLen', 'documentReferencesLen', 'taxSubtotalsLen', 'id', 'description', 'unitCode', 'quantity', 'unitPrice', 'totalAmount', 'vatRate', 'vatAmount', 'hasVatRate', 'hasTaxTotal', 'hasGrossAmount', 'vatCategory'],
   InvoiceNote: ['languageId', 'language', 'text'],
   InvoiceRequest: ['method', 'url', 'headersJson'],
-  InvoiceSigner: ['certificatePem'],
   InvoiceTotals: ['vatBreakdownLen', 'taxInclusive', 'taxAmount', 'lineExtension', 'allowanceTotal', 'chargeTotal', 'taxableAmount', 'prepaidAmount', 'payableRoundingAmount', 'payableAmount'],
   OriginalInvoiceRef: ['issueTime', 'documentTypeCode', 'id', 'uuid', 'issueDate'],
   OtherId: ['value', 'scheme'],
@@ -49,9 +49,14 @@ export const optionalResults = {
 /** `&[u8]` results by generated name: the public name returns a `Uint8Array` copy. */
 export const byteResults = {
   Bytes: { asSlice: 'toUint8Array' },
+  PendingCsrSignature: { prehash: 'prehash' },
+  PendingInvoiceSignature: { prehash: 'prehash' },
+  PendingXmlSignature: { prehash: 'prehash' },
 };
 
 /** Methods taking the host's current time last, by generated name: the public name supplies it. */
 export const hostTimeMethods = {
+  FinalizedInvoice: { beginSigningAt: 'beginSigning' },
   InvoiceSigner: { signAt: 'sign', signXmlAt: 'signXml' },
+  Xml: { 'static beginSigningAt': 'beginSigning' },
 };

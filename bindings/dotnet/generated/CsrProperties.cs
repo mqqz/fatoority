@@ -177,6 +177,36 @@ public partial class CsrProperties: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>PendingCsrSignature</c> allocated on Rust side.
+    /// </returns>
+    public PendingCsrSignature BeginSigning(PublicKey publicKey, ZatcaEnvironment env)
+    {
+        unsafe
+        {
+            if (publicKey == null) throw new ArgumentNullException(nameof(publicKey));
+            BorrowLease<Raw.CsrProperties>? selfLease = null;
+            BorrowLease<Raw.PublicKey>? publicKeyLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                publicKeyLease = publicKey._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.CsrProperties.BeginSigning(selfLease!.Ptr, publicKeyLease!.Ptr, env);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new PendingCsrSignature(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+                publicKeyLease?.Release();
+            }
+        }
+    }
+
     private void Cleanup()
     {
         unsafe

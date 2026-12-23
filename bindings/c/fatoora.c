@@ -20,6 +20,8 @@
 
 #include "generated/BytesList.h"
 
+#include "generated/Certificate.h"
+
 #include "generated/ClearanceMode.h"
 
 #include "generated/ClearanceStatus.h"
@@ -72,9 +74,17 @@
 
 #include "generated/PaymentMeans.h"
 
+#include "generated/PendingCsrSignature.h"
+
+#include "generated/PendingInvoiceSignature.h"
+
+#include "generated/PendingXmlSignature.h"
+
 #include "generated/ProductionCsid.h"
 
 #include "generated/ProductionRequest.h"
+
+#include "generated/PublicKey.h"
 
 #include "generated/ReportingStatus.h"
 
@@ -807,6 +817,194 @@ void fatoora_bytes_list_free(FatooraBytesList *self) {
     if (self) fatoora_BytesList_destroy(self);
 }
 
+FatooraStatus fatoora_certificate_from_pem(const char *pem, FatooraCertificate **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!pem || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_Certificate_from_pem_result result = fatoora_Certificate_from_pem(fatoora_private_string(pem));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_certificate_from_der(const uint8_t *der, size_t der_len, FatooraCertificate **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (((!der && der_len) || der_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_Certificate_from_der_result result = fatoora_Certificate_from_der((DiplomatU8View){der ? der : (const uint8_t *)"", der_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_certificate_to_der(const FatooraCertificate *self, FatooraBytes **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    Bytes* value = fatoora_Certificate_to_der(self);
+    *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_certificate_to_pem(const FatooraCertificate *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_Certificate_to_pem_result result = fatoora_Certificate_to_pem(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_certificate_subject(const FatooraCertificate *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_Certificate_subject_result result = fatoora_Certificate_subject(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_certificate_issuer(const FatooraCertificate *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_Certificate_issuer_result result = fatoora_Certificate_issuer(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_certificate_serial_number(const FatooraCertificate *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_Certificate_serial_number_result result = fatoora_Certificate_serial_number(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_certificate_not_before(const FatooraCertificate *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_Certificate_not_before_result result = fatoora_Certificate_not_before(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_certificate_not_after(const FatooraCertificate *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_Certificate_not_after_result result = fatoora_Certificate_not_after(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_certificate_vat_number(const FatooraCertificate *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_Certificate_vat_number_result result = fatoora_Certificate_vat_number(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return FATOORA_OK;
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_certificate_invoice_types(const FatooraCertificate *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_Certificate_invoice_types_result result = fatoora_Certificate_invoice_types(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return FATOORA_OK;
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_certificate_permits_standard_invoices(const FatooraCertificate *self, bool *out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    bool value = fatoora_Certificate_permits_standard_invoices(self);
+    *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_certificate_permits_simplified_invoices(const FatooraCertificate *self, bool *out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    bool value = fatoora_Certificate_permits_simplified_invoices(self);
+    *out = value;
+    return FATOORA_OK;
+}
+
+void fatoora_certificate_free(FatooraCertificate *self) {
+    if (self) fatoora_Certificate_destroy(self);
+}
+
 FatooraStatus fatoora_compliance_csid_new(FatooraEnvironment environment, const char *request_id, const char *token, const char *secret, FatooraComplianceCsid **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -1163,6 +1361,19 @@ FatooraStatus fatoora_csr_properties_build(const FatooraCsrProperties *self, con
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_csr_properties_begin_signing(const FatooraCsrProperties *self, const FatooraPublicKey *public_key, FatooraEnvironment env, FatooraPendingCsrSignature **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !public_key || (env != FATOORA_NON_PRODUCTION && env != FATOORA_SIMULATION && env != FATOORA_PRODUCTION) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_CsrProperties_begin_signing_result result = fatoora_CsrProperties_begin_signing(self, public_key, (Environment)env);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 void fatoora_csr_properties_free(FatooraCsrProperties *self) {
     if (self) fatoora_CsrProperties_destroy(self);
 }
@@ -1249,6 +1460,19 @@ FatooraStatus fatoora_finalized_invoice_xml(const FatooraFinalizedInvoice *self,
         return fatoora_private_error(result.err, error);
     }
     return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_finalized_invoice_begin_signing(const FatooraFinalizedInvoice *self, const FatooraCertificate *certificate, FatooraPendingInvoiceSignature **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !certificate || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_FinalizedInvoice_begin_signing_result result = fatoora_FinalizedInvoice_begin_signing(self, certificate);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
 }
 
 void fatoora_finalized_invoice_free(FatooraFinalizedInvoice *self) {
@@ -2761,12 +2985,12 @@ FatooraStatus fatoora_invoice_signer_from_der(const uint8_t *cert_der, size_t ce
     return FATOORA_OK;
 }
 
-FatooraStatus fatoora_invoice_signer_certificate_der(const FatooraInvoiceSigner *self, FatooraBytes **out, FatooraError **error) {
+FatooraStatus fatoora_invoice_signer_new(const FatooraCertificate *certificate, const FatooraSigningKey *key, FatooraInvoiceSigner **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
-    if (!self || !out)
+    if (!certificate || !key || !out)
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
-    fatoora_InvoiceSigner_certificate_der_result result = fatoora_InvoiceSigner_certificate_der(self);
+    fatoora_InvoiceSigner_new_result result = fatoora_InvoiceSigner_new(certificate, key);
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }
@@ -2774,20 +2998,14 @@ FatooraStatus fatoora_invoice_signer_certificate_der(const FatooraInvoiceSigner 
     return FATOORA_OK;
 }
 
-FatooraStatus fatoora_invoice_signer_certificate_pem(const FatooraInvoiceSigner *self, char **out, FatooraError **error) {
+FatooraStatus fatoora_invoice_signer_certificate(const FatooraInvoiceSigner *self, FatooraCertificate **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
     if (!self || !out)
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
-    DiplomatWrite write = fatoora_private_writer();
-    if (write.grow_failed)
-        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
-    fatoora_InvoiceSigner_certificate_pem_result result = fatoora_InvoiceSigner_certificate_pem(self, &write);
-    if (!result.is_ok) {
-        free(write.buf);
-        return fatoora_private_error(result.err, error);
-    }
-    return fatoora_private_finish(&write, out, error);
+    Certificate* value = fatoora_InvoiceSigner_certificate(self);
+    *out = value;
+    return FATOORA_OK;
 }
 
 FatooraStatus fatoora_invoice_signer_sign(const FatooraInvoiceSigner *self, FatooraFinalizedInvoice *invoice, FatooraSignedInvoice **out, FatooraError **error) {
@@ -3643,6 +3861,135 @@ void fatoora_payment_means_free(FatooraPaymentMeans *self) {
     if (self) fatoora_PaymentMeans_destroy(self);
 }
 
+FatooraStatus fatoora_pending_csr_signature_prehash(const FatooraPendingCsrSignature *self, FatooraBytesView *out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = (FatooraBytesView){0};
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatU8View value = fatoora_PendingCsrSignature_prehash(self);
+    out->data = value.data;
+    out->len = value.len;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_pending_csr_signature_finish_der(FatooraPendingCsrSignature *self, const uint8_t *signature, size_t signature_len, FatooraCsr **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || ((!signature && signature_len) || signature_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_PendingCsrSignature_finish_der_result result = fatoora_PendingCsrSignature_finish_der(self, (DiplomatU8View){signature ? signature : (const uint8_t *)"", signature_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_pending_csr_signature_finish_raw(FatooraPendingCsrSignature *self, const uint8_t *signature, size_t signature_len, FatooraCsr **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || ((!signature && signature_len) || signature_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_PendingCsrSignature_finish_raw_result result = fatoora_PendingCsrSignature_finish_raw(self, (DiplomatU8View){signature ? signature : (const uint8_t *)"", signature_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+void fatoora_pending_csr_signature_free(FatooraPendingCsrSignature *self) {
+    if (self) fatoora_PendingCsrSignature_destroy(self);
+}
+
+FatooraStatus fatoora_pending_invoice_signature_prehash(const FatooraPendingInvoiceSignature *self, FatooraBytesView *out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = (FatooraBytesView){0};
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatU8View value = fatoora_PendingInvoiceSignature_prehash(self);
+    out->data = value.data;
+    out->len = value.len;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_pending_invoice_signature_finish_der(FatooraPendingInvoiceSignature *self, const uint8_t *signature, size_t signature_len, FatooraSignedInvoice **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || ((!signature && signature_len) || signature_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_PendingInvoiceSignature_finish_der_result result = fatoora_PendingInvoiceSignature_finish_der(self, (DiplomatU8View){signature ? signature : (const uint8_t *)"", signature_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_pending_invoice_signature_finish_raw(FatooraPendingInvoiceSignature *self, const uint8_t *signature, size_t signature_len, FatooraSignedInvoice **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || ((!signature && signature_len) || signature_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_PendingInvoiceSignature_finish_raw_result result = fatoora_PendingInvoiceSignature_finish_raw(self, (DiplomatU8View){signature ? signature : (const uint8_t *)"", signature_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+void fatoora_pending_invoice_signature_free(FatooraPendingInvoiceSignature *self) {
+    if (self) fatoora_PendingInvoiceSignature_destroy(self);
+}
+
+FatooraStatus fatoora_pending_xml_signature_prehash(const FatooraPendingXmlSignature *self, FatooraBytesView *out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = (FatooraBytesView){0};
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatU8View value = fatoora_PendingXmlSignature_prehash(self);
+    out->data = value.data;
+    out->len = value.len;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_pending_xml_signature_finish_der(FatooraPendingXmlSignature *self, const uint8_t *signature, size_t signature_len, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || ((!signature && signature_len) || signature_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_PendingXmlSignature_finish_der_result result = fatoora_PendingXmlSignature_finish_der(self, (DiplomatU8View){signature ? signature : (const uint8_t *)"", signature_len}, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_pending_xml_signature_finish_raw(FatooraPendingXmlSignature *self, const uint8_t *signature, size_t signature_len, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || ((!signature && signature_len) || signature_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_PendingXmlSignature_finish_raw_result result = fatoora_PendingXmlSignature_finish_raw(self, (DiplomatU8View){signature ? signature : (const uint8_t *)"", signature_len}, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+void fatoora_pending_xml_signature_free(FatooraPendingXmlSignature *self) {
+    if (self) fatoora_PendingXmlSignature_destroy(self);
+}
+
 FatooraStatus fatoora_production_csid_new(FatooraEnvironment environment, const char *request_id, const char *token, const char *secret, FatooraProductionCsid **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -3797,6 +4144,49 @@ FatooraStatus fatoora_production_request_decode(const FatooraProductionRequest *
 
 void fatoora_production_request_free(FatooraProductionRequest *self) {
     if (self) fatoora_ProductionRequest_destroy(self);
+}
+
+FatooraStatus fatoora_public_key_from_spki_der(const uint8_t *der, size_t der_len, FatooraPublicKey **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (((!der && der_len) || der_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_PublicKey_from_spki_der_result result = fatoora_PublicKey_from_spki_der((DiplomatU8View){der ? der : (const uint8_t *)"", der_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_public_key_from_spki_pem(const char *pem, FatooraPublicKey **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!pem || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_PublicKey_from_spki_pem_result result = fatoora_PublicKey_from_spki_pem(fatoora_private_string(pem));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_public_key_from_sec1(const uint8_t *point, size_t point_len, FatooraPublicKey **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (((!point && point_len) || point_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_PublicKey_from_sec1_result result = fatoora_PublicKey_from_sec1((DiplomatU8View){point ? point : (const uint8_t *)"", point_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+void fatoora_public_key_free(FatooraPublicKey *self) {
+    if (self) fatoora_PublicKey_destroy(self);
 }
 
 FatooraStatus fatoora_signed_invoice_from_xml(const char *value, FatooraSignedInvoice **out, FatooraError **error) {
@@ -4715,6 +5105,19 @@ FatooraStatus fatoora_vat_id_value(const FatooraVatId *self, char **out, Fatoora
 
 void fatoora_vat_id_free(FatooraVatId *self) {
     if (self) fatoora_VatId_destroy(self);
+}
+
+FatooraStatus fatoora_xml_begin_signing(const char *xml, const FatooraCertificate *certificate, FatooraPendingXmlSignature **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!xml || !certificate || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_Xml_begin_signing_result result = fatoora_Xml_begin_signing(fatoora_private_string(xml), certificate);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
 }
 
 FatooraStatus fatoora_xml_validate_zatca(const char *xml, const char *options_json, FatooraZatcaValidationReport **out, FatooraError **error) {

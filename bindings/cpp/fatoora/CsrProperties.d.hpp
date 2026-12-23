@@ -18,6 +18,10 @@ namespace capi { struct Csr; }
 class Csr;
 namespace capi { struct CsrProperties; }
 class CsrProperties;
+namespace capi { struct PendingCsrSignature; }
+class PendingCsrSignature;
+namespace capi { struct PublicKey; }
+class PublicKey;
 namespace capi { struct SigningKey; }
 class SigningKey;
 class Environment;
@@ -49,6 +53,11 @@ public:
   inline static diplomat::result<std::unique_ptr<fatoora::CsrProperties>, std::unique_ptr<fatoora::BindingError>> from_file(std::string_view path);
 
   inline diplomat::result<std::unique_ptr<fatoora::Csr>, std::unique_ptr<fatoora::BindingError>> build(const fatoora::SigningKey& key, fatoora::Environment env) const;
+
+  /**
+   * Prepare a CSR for a key held by an external signer (HSM, KMS, ...).
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::PendingCsrSignature>, std::unique_ptr<fatoora::BindingError>> begin_signing(const fatoora::PublicKey& public_key, fatoora::Environment env) const;
 
     inline const fatoora::capi::CsrProperties* AsFFI() const;
     inline fatoora::capi::CsrProperties* AsFFI();

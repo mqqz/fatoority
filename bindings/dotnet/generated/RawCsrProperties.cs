@@ -21,6 +21,9 @@ internal partial struct CsrProperties
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_CsrProperties_build", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultCsrBindingError Build(CsrProperties* handle, SigningKey* key, ZatcaEnvironment env);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_CsrProperties_begin_signing", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultPendingCsrSignatureBindingError BeginSigning(CsrProperties* handle, PublicKey* publicKey, ZatcaEnvironment env);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_CsrProperties_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(CsrProperties* handle);
 }

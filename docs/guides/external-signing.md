@@ -19,10 +19,6 @@ fatoority never sees the private key, needs no callbacks and makes no network
 calls. Asynchronous KMS clients, approval workflows and other languages fit
 between the steps.
 
-!!! note "Availability"
-    Two-phase signing is available in Rust and the CLI.
-    The language bindings follow before the 0.8.0 release.
-
 ## The prehash contract
 
 The prehash is the exact 32 bytes passed to ECDSA. **Sign it as given; do not hash it again.**
@@ -124,15 +120,67 @@ certificate issued for that key. Save these files in one folder:
     binary DER or raw bytes; decode base64 output from a KMS first. Use
     `--env simulation` or `--env production` on both `prehash` and `csr` for those environments.
 
+## In other languages
+
+Every binding has the same three steps and the same names, in each language's
+style. The prehash is a native byte array, and finishing takes one. These
+excerpts sign invoice XML with a `kmsSign` callback you supply; the binding
+tests run or compile each one.
+
+| Language | Begin | Prehash | Finish |
+| --- | --- | --- | --- |
+| Python | `begin_signing_xml(xml, certificate)`, `invoice.begin_signing(certificate)`, `properties.begin_signing(public_key, env)` | `pending.prehash` (`bytes`) | `finish_der(bytes)` / `finish_raw(bytes)` |
+| JavaScript | `Xml.beginSigning(xml, certificate)`, `invoice.beginSigning(certificate)`, `properties.beginSigning(publicKey, env)` | `pending.prehash()` (`Uint8Array`) | `finishDer` / `finishRaw` |
+| C# | `Xml.BeginSigning(xml, certificate)`, `invoice.BeginSigning(certificate)`, `properties.BeginSigning(publicKey, env)` | `pending.Prehash()` (`byte[]`) | `FinishDer` / `FinishRaw` |
+| Kotlin / Java | `Xml.beginSigning(xml, certificate)`, `invoice.beginSigning(certificate)`, `properties.beginSigning(publicKey, env)` | `pending.prehash()` (`ByteArray` / `byte[]`) | `finishDer` / `finishRaw` |
+| C | `fatoora_xml_begin_signing`, `fatoora_finalized_invoice_begin_signing`, `fatoora_csr_properties_begin_signing` | `fatoora_pending_*_prehash` (`FatooraBytesView`) | `fatoora_pending_*_finish_der` / `_finish_raw` |
+
+Load the certificate with `Certificate.from_pem` / `fromPem` (or the DER form) and
+public keys with the `PublicKey` constructors below. `finish` consumes the
+pending object, even when it fails; begin again to retry. In JavaScript the
+facade supplies the host clock for the certificate validity check.
+
+=== "Python"
+    ```python
+    --8<-- "bindings/python/examples/external_signing.py:example"
+    ```
+
+=== "JavaScript"
+    ```javascript
+    --8<-- "bindings/js/examples/sdk.mjs:external-signing"
+    ```
+
+=== "C#"
+    ```csharp
+    --8<-- "bindings/dotnet/examples/SdkExamples.cs:external-signing"
+    ```
+
+=== "Kotlin"
+    ```kotlin
+    --8<-- "bindings/kotlin/examples/SdkExamples.kt:external-signing"
+    ```
+
+=== "Java"
+    ```java
+    --8<-- "bindings/kotlin/examples/JavaExamples.java:external-signing"
+    ```
+
+=== "C"
+    [Download this example](https://github.com/mqqz/fatoority/blob/main/bindings/c/examples/external_signing.c). It prints the prehash to send to your signer.
+
+    ```c
+    --8<-- "bindings/c/examples/external_signing.c:example"
+    ```
+
 ## Provide public keys
 
 Begin a CSR with a `PublicKey`:
 
 | Source | Constructor |
 | --- | --- |
-| `SubjectPublicKeyInfo` DER (AWS KMS `GetPublicKey`) | `PublicKey::from_spki_der` |
-| `SubjectPublicKeyInfo` PEM, `BEGIN PUBLIC KEY` (Google Cloud KMS `getPublicKey`) | `PublicKey::from_spki_pem` |
-| SEC1 point, `04 ‖ X ‖ Y` or compressed | `PublicKey::from_sec1` |
+| `SubjectPublicKeyInfo` DER (AWS KMS `GetPublicKey`) | `from_spki_der` / `fromSpkiDer` / `FromSpkiDer` |
+| `SubjectPublicKeyInfo` PEM, `BEGIN PUBLIC KEY` (Google Cloud KMS `getPublicKey`) | `from_spki_pem` / `fromSpkiPem` / `FromSpkiPem` |
+| SEC1 point, `04 ‖ X ‖ Y` or compressed | `from_sec1` / `fromSec1` / `FromSec1` |
 
 PKCS#11 `CKA_EC_POINT` wraps the SEC1 point in a DER OCTET STRING; remove that
 wrapper first. For an Azure JWK, concatenate `0x04`, `x` and `y`.

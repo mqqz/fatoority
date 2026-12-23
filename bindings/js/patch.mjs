@@ -73,6 +73,7 @@ function adaptMembers(target, skip, shape = {}) {
 export const integerBooleanMethods = {
   AllowanceCharge: ['hasVatRate'],
   BytesList: ['isEmpty'],
+  Certificate: ['permitsStandardInvoices', 'permitsSimplifiedInvoices'],
   InvoiceLineItem: ['hasVatRate', 'hasTaxTotal', 'hasGrossAmount'],
   PaymentMeans: ['hasAccount'],
   VatBreakdown: ['hasVatRate'],
@@ -103,17 +104,20 @@ for (const [className, value] of Object.entries(generated)) {
     const slice = value.prototype[generatedName];
     if (typeof slice !== 'function') throw new Error(`${className}.${generatedName} is missing`);
     const copy = { [name]() { return Uint8Array.from(slice.call(this)); } }[name];
+    if (name !== generatedName) delete value.prototype[generatedName];
     Object.defineProperty(value.prototype, name, { value: copy, writable: true, configurable: true });
-    delete value.prototype[generatedName];
   }
   // WASM has no clock: `xAt(..., hostTime)` becomes `x(...)`, supplying the
   // host's current time for the pre-sign certificate validity check.
-  for (const [generatedName, name] of Object.entries(hostTimeMethods[className] ?? {})) {
-    const withTime = value.prototype[generatedName];
+  for (const [key, name] of Object.entries(hostTimeMethods[className] ?? {})) {
+    const isStatic = key.startsWith('static ');
+    const generatedName = key.replace('static ', '');
+    const target = isStatic ? value : value.prototype;
+    const withTime = target[generatedName];
     if (typeof withTime !== 'function') throw new Error(`${className}.${generatedName} is missing`);
     const now = { [name](...args) { return withTime.call(this, ...args, new Date().toISOString()); } }[name];
-    Object.defineProperty(value.prototype, name, { value: now, writable: true, configurable: true });
-    delete value.prototype[generatedName];
+    Object.defineProperty(target, name, { value: now, writable: true, configurable: true });
+    delete target[generatedName];
   }
   adaptMembers(value, staticSkip);
   // Value getters become read-only properties and `*Present` pairs nullable strings

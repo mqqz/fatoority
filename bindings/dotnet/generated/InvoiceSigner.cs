@@ -107,9 +107,39 @@ public partial class InvoiceSigner: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
-    /// A <c>Bytes</c> allocated on Rust side.
+    /// A <c>InvoiceSigner</c> allocated on Rust side.
     /// </returns>
-    public Bytes CertificateDer()
+    public static InvoiceSigner Create(Certificate certificate, SigningKey key)
+    {
+        unsafe
+        {
+            if (certificate == null) throw new ArgumentNullException(nameof(certificate));
+            if (key == null) throw new ArgumentNullException(nameof(key));
+            BorrowLease<Raw.Certificate>? certificateLease = null;
+            BorrowLease<Raw.SigningKey>? keyLease = null;
+            try
+            {
+                certificateLease = certificate._diplomatHandle.Lease(BorrowKind.Shared);
+                keyLease = key._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.InvoiceSigner.New(certificateLease!.Ptr, keyLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new InvoiceSigner(result.Ok);
+            }
+            finally
+            {
+                certificateLease?.Release();
+                keyLease?.Release();
+            }
+        }
+    }
+
+    /// <returns>
+    /// A <c>Certificate</c> allocated on Rust side.
+    /// </returns>
+    public Certificate Certificate()
     {
         unsafe
         {
@@ -117,50 +147,12 @@ public partial class InvoiceSigner: IDisposable
             try
             {
                 selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
-                var result = Raw.InvoiceSigner.CertificateDer(selfLease!.Ptr);
-                if (!result.IsOk)
-                {
-                    throw FatooraException.FromNative(new BindingError(result.Err));
-                }
-                return new Bytes(result.Ok);
+                Raw.Certificate* result = Raw.InvoiceSigner.Certificate(selfLease!.Ptr);
+                return new Certificate(result);
             }
             finally
             {
                 selfLease?.Release();
-            }
-        }
-    }
-
-    /// <exception cref="FatooraException"></exception>
-    public string CertificatePem
-    {
-        get
-        {
-            unsafe
-            {
-                BorrowLease<Raw.InvoiceSigner>? selfLease = null;
-                try
-                {
-                    selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
-                    DiplomatWrite writeable = new DiplomatWrite();
-                    try
-                    {
-                        var result = Raw.InvoiceSigner.CertificatePem(selfLease!.Ptr, &writeable);
-                        if (!result.IsOk)
-                        {
-                            throw FatooraException.FromNative(new BindingError(result.Err));
-                        }
-                        return writeable.ToUnicode();
-                    }
-                    finally
-                    {
-                        writeable.Dispose();
-                    }
-                }
-                finally
-                {
-                    selfLease?.Release();
-                }
             }
         }
     }

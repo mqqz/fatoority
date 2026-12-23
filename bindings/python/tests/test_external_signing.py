@@ -1,0 +1,154 @@
+"""Two-phase signing for keys held in an HSM or KMS."""
+from datetime import datetime, timezone
+from pathlib import Path
+import base64
+import hashlib
+
+import pytest
+
+from fatoora import (
+    Certificate,
+    CsrProperties,
+    Environment,
+    FinalizedInvoice,
+    InvalidInputError,
+    InvoiceSigner,
+    PendingCsrSignature,
+    PendingInvoiceSignature,
+    PendingXmlSignature,
+    PublicKey,
+    SigningKey,
+    begin_signing_xml,
+    hash_xml,
+)
+
+ROOT = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures"
+CERT = (ROOT / "sdk-parity/credentials/certificate.der").read_bytes()
+KEY = (ROOT / "sdk-parity/credentials/private-key.der").read_bytes()
+XML = (ROOT / "sdk-parity/cases/simplified-invoice/input.xml").read_text()
+PROPERTIES = (ROOT / "csr-configs/csr-config-example-EN.properties").read_text()
+
+
+def _signature(signed) -> bytes:
+    # Deterministic ECDSA: the software signature is what an HSM with the key returns.
+    return base64.b64decode(signed.signature)
+
+
+def _raw(der: bytes) -> bytes:
+    def integer(offset):
+        length = der[offset + 1]
+        value = der[offset + 2:offset + 2 + length].lstrip(b"\0").rjust(32, b"\0")
+        return value, offset + 2 + length
+
+    r, offset = integer(2)
+    return r + integer(offset)[0]
+
+
+def test_certificate_metadata_and_encodings():
+    certificate = Certificate.from_der(CERT)
+    assert certificate.to_der() == CERT
+    assert Certificate.from_pem(certificate.to_pem()).to_der() == CERT
+    assert "PRZEINVOICESCA4-CA" in certificate.issuer
+    assert certificate.subject.startswith("CN=TST-")
+    assert certificate.serial_number.isdigit()
+    assert certificate.not_after == datetime(2029, 1, 9, 9, 19, 30, tzinfo=timezone.utc)
+    assert certificate.not_before < certificate.not_after
+    assert certificate.vat_number == "399999999900003"
+    assert certificate.invoice_types == "1100"
+    assert certificate.permits_standard_invoices and certificate.permits_simplified_invoices
+    assert "subject=" in repr(certificate)
+    with pytest.raises(InvalidInputError):
+        Certificate.from_der(b"junk")
+
+
+def test_signer_construction_validates_the_key_pair():
+    certificate = Certificate.from_der(CERT)
+    signer = InvoiceSigner(certificate, SigningKey.from_der(KEY))
+    assert signer.certificate.to_der() == CERT
+    with pytest.raises(InvalidInputError, match="does not match"):
+        InvoiceSigner(certificate, SigningKey.generate())
+
+
+def test_xml_two_phase_matches_software_signing_and_consumes():
+    certificate = Certificate.from_der(CERT)
+    software = FinalizedInvoice.from_xml(XML).sign(InvoiceSigner.from_der(CERT, KEY))
+    pending = begin_signing_xml(XML, certificate)
+    assert isinstance(pending, PendingXmlSignature)
+    prehash = pending.prehash
+    assert isinstance(prehash, bytes) and len(prehash) == 32
+    assert prehash == hashlib.sha256(base64.b64decode(hash_xml(XML))).digest()
+    assert pending.finish_der(_signature(software)) == software.xml
+    with pytest.raises(InvalidInputError, match="consumed"):
+        pending.finish_der(_signature(software))
+    assert pending.prehash == prehash
+
+
+def test_invoice_two_phase_raw_and_retry():
+    certificate = Certificate.from_der(CERT)
+    software = FinalizedInvoice.from_xml(XML).sign(InvoiceSigner.from_der(CERT, KEY))
+    invoice = FinalizedInvoice.from_xml(XML)
+    pending = invoice.begin_signing(certificate)
+    assert isinstance(pending, PendingInvoiceSignature)
+    with pytest.raises(InvalidInputError, match="64 bytes"):
+        pending.finish_raw(b"short")
+    retry = invoice.begin_signing(certificate)  # the invoice stays usable
+    assert retry.finish_raw(_raw(_signature(software))).xml == software.xml
+    with pytest.raises(InvalidInputError, match="without hashing it again"):
+        invoice.begin_signing(certificate).finish_der(_wrong_signature())
+
+
+def _wrong_signature() -> bytes:
+    """A valid DER signature by the fixture key over different bytes."""
+    other = (ROOT / "sdk-parity/cases/standard-invoice/input.xml").read_text()
+    return _signature(FinalizedInvoice.from_xml(other).sign(InvoiceSigner.from_der(CERT, KEY)))
+
+
+def _tlv(der: bytes, offset: int) -> tuple[int, int]:
+    """Return (content start, end) of the DER element at ``offset``."""
+    length = der[offset + 1]
+    start = offset + 2
+    if length & 0x80:
+        count = length & 0x7F
+        length = int.from_bytes(der[start:start + count], "big")
+        start += count
+    return start, start + length
+
+
+def test_csr_two_phase_from_a_public_key():
+    properties = CsrProperties.from_str(PROPERTIES)
+    expected = properties.build(SigningKey.from_der(KEY), Environment.PRODUCTION).to_der()
+    # CertificationRequest = SEQUENCE { info, algorithm, BIT STRING signature }.
+    body, _ = _tlv(expected, 0)
+    _, info_end = _tlv(expected, body)
+    _, algorithm_end = _tlv(expected, info_end)
+    signature_start, signature_end = _tlv(expected, algorithm_end)
+    signature = expected[signature_start + 1:signature_end]  # skip the unused-bits byte
+
+    pending = properties.begin_signing(PublicKey.from_spki_pem(_spki_pem()), Environment.PRODUCTION)
+    assert isinstance(pending, PendingCsrSignature)
+    assert pending.prehash == hashlib.sha256(expected[body:info_end]).digest()
+    assert pending.finish_der(signature).to_der() == expected
+    with pytest.raises(InvalidInputError, match="consumed"):
+        pending.finish_raw(_raw(signature))
+    retry = properties.begin_signing(PublicKey.from_spki_pem(_spki_pem()), Environment.PRODUCTION)
+    assert retry.finish_raw(_raw(signature)).to_der() == expected
+
+
+def _spki_pem() -> str:
+    der = SigningKey.from_der(KEY).to_der()
+    # PKCS#8 for secp256k1 ends with the 65-byte uncompressed public point.
+    point = der[-65:]
+    spki = bytes.fromhex("3056301006072a8648ce3d020106052b8104000a034200") + point
+    body = base64.b64encode(spki).decode()
+    lines = "\n".join(body[i:i + 64] for i in range(0, len(body), 64))
+    return f"-----BEGIN PUBLIC KEY-----\n{lines}\n-----END PUBLIC KEY-----\n"
+
+
+def test_public_key_encodings():
+    point = SigningKey.from_der(KEY).to_der()[-65:]
+    assert PublicKey.from_sec1(point)
+    assert PublicKey.from_spki_pem(_spki_pem())
+    with pytest.raises(InvalidInputError):
+        PublicKey.from_sec1(point[:10])
+    with pytest.raises(InvalidInputError):
+        PublicKey.from_spki_der(b"junk")

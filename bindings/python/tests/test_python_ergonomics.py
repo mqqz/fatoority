@@ -166,7 +166,8 @@ def test_credentials_take_keywords_after_env(cls):
 
 
 @pytest.mark.parametrize("cls,hint", [
-    ("InvoiceSigner", "from_pem"), ("SigningKey", "generate"), ("Csr", "CsrProperties.build"),
+    ("Certificate", "from_pem"), ("PublicKey", "from_spki_der"), ("PendingXmlSignature", "begin_signing"),
+    ("SigningKey", "generate"), ("Csr", "CsrProperties.build"),
     ("FinalizedInvoice", "from_xml"), ("SignedInvoice", "from_xml"),
     ("ValidationResponse", "ZatcaClient"), ("ValidationResults", "validation_results"),
     ("ValidationMessage", "messages"),

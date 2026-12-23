@@ -32,6 +32,6 @@ def test_certificate_der_matches_independent_fixture():
     der = (FIXTURES / "credentials/certificate.der").read_bytes()
     key = (FIXTURES / "credentials/private-key.der").read_bytes()
     signer = InvoiceSigner.from_der(der, key)
-    actual = signer.certificate_der
+    actual = signer.certificate.to_der()
     signer.close()
     assert isinstance(actual, bytes) and actual == der

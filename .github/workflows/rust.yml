@@ -28,6 +28,7 @@ on:
       - 'LICENSE-*'
       - 'THIRD_PARTY_NOTICES.md'
       - 'fatoora-cli/**'
+      - 'interop/**'
       - 'bindings/c/**'
       - 'bindings/cpp/**'
       - 'bindings/python/native/generated/**'
@@ -90,6 +91,7 @@ jobs:
               - 'LICENSE-*'
               - 'THIRD_PARTY_NOTICES.md'
               - 'fatoora-cli/**'
+              - 'interop/**'
               - 'bindings/c/**'
               - 'bindings/cpp/**'
               - 'bindings/python/native/generated/**'
@@ -136,6 +138,32 @@ jobs:
           EOF
           echo 'pub use fatoora_core::*;' > "$consumer/src/lib.rs"
           cargo build --manifest-path "$consumer/Cargo.toml"
+
+  pkcs11-interop:
+    # Two-phase signing end to end with a secp256k1 key that stays in SoftHSM2:
+    # an external CSR and an externally signed invoice.
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Rust
+        run: rustup update stable
+      - name: Install SoftHSM2
+        run: sudo apt-get update && sudo apt-get install -y softhsm2
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: interop/pkcs11
+      - name: Onboard and sign with a token-held key
+        shell: bash
+        run: |
+          export SOFTHSM2_CONF="$RUNNER_TEMP/softhsm2.conf"
+          mkdir -p "$RUNNER_TEMP/softhsm-tokens"
+          printf 'directories.tokendir = %s\nobjectstore.backend = file\n' "$RUNNER_TEMP/softhsm-tokens" > "$SOFTHSM2_CONF"
+          softhsm2-util --init-token --free --label fatoority --so-pin 0000 --pin 1234
+          FATOORA_PKCS11_MODULE=/usr/lib/softhsm/libsofthsm2.so FATOORA_PKCS11_PIN=1234 \
+            cargo run --locked --manifest-path interop/pkcs11/Cargo.toml
 
   semver-checks:
     # Guards the 0.7.x line: PRs into main must stay compatible with v0.7.0.

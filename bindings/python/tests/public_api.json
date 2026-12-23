@@ -100,6 +100,26 @@
       "ccsid"
     ]
   },
+  "Certificate": {
+    "close": [],
+    "from_der": [
+      "der"
+    ],
+    "from_pem": [
+      "pem"
+    ],
+    "invoice_types": "property",
+    "issuer": "property",
+    "not_after": "property",
+    "not_before": "property",
+    "permits_simplified_invoices": "property",
+    "permits_standard_invoices": "property",
+    "serial_number": "property",
+    "subject": "property",
+    "to_der": [],
+    "to_pem": [],
+    "vat_number": "property"
+  },
   "ClearanceMode": {
     "DISABLED": "member",
     "ENABLED": "member"
@@ -155,6 +175,10 @@
       "location_address",
       "industry_business_category"
     ],
+    "begin_signing": [
+      "public_key",
+      "env"
+    ],
     "build": [
       "key",
       "env"
@@ -178,6 +202,9 @@
     "actual_delivery_date": "property",
     "adjustments": "property",
     "allowance_reason": "property",
+    "begin_signing": [
+      "certificate"
+    ],
     "billing_references": "property",
     "buyer": "property",
     "close": [],
@@ -482,8 +509,11 @@
     "REJECTED": "member"
   },
   "InvoiceSigner": {
-    "certificate_der": "property",
-    "certificate_pem": "property",
+    "__init__": [
+      "certificate",
+      "key"
+    ],
+    "certificate": "property",
     "close": [],
     "from_der": [
       "cert_der",
@@ -665,6 +695,36 @@
       "value"
     ]
   },
+  "PendingCsrSignature": {
+    "close": [],
+    "finish_der": [
+      "signature"
+    ],
+    "finish_raw": [
+      "signature"
+    ],
+    "prehash": "property"
+  },
+  "PendingInvoiceSignature": {
+    "close": [],
+    "finish_der": [
+      "signature"
+    ],
+    "finish_raw": [
+      "signature"
+    ],
+    "prehash": "property"
+  },
+  "PendingXmlSignature": {
+    "close": [],
+    "finish_der": [
+      "signature"
+    ],
+    "finish_raw": [
+      "signature"
+    ],
+    "prehash": "property"
+  },
   "ProductionCsid": {
     "__init__": [
       "env",
@@ -678,6 +738,18 @@
     "env": "property",
     "request_id": "property",
     "secret": "property"
+  },
+  "PublicKey": {
+    "close": [],
+    "from_sec1": [
+      "point"
+    ],
+    "from_spki_der": [
+      "der"
+    ],
+    "from_spki_pem": [
+      "pem"
+    ]
   },
   "ReportingStatus": {
     "REPORTED": "member",
@@ -981,6 +1053,10 @@
     "CONTEXT_REQUIRED": "member",
     "EVALUATION_FAILED": "member"
   },
+  "begin_signing_xml": [
+    "xml",
+    "certificate"
+  ],
   "hash_xml": [
     "xml"
   ],

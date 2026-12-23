@@ -41,6 +41,31 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void javaSignsWithAnExternalKey() throws Exception {
+        Path fixtures = Paths.get(System.getProperty("fatoora.fixtures"));
+        String xml = new String(Files.readAllBytes(fixtures.resolve("cases/simplified-invoice/input.xml")), StandardCharsets.UTF_8);
+        byte[] certDer = Files.readAllBytes(fixtures.resolve("credentials/certificate.der"));
+        byte[] keyDer = Files.readAllBytes(fixtures.resolve("credentials/private-key.der"));
+        try (Certificate certificate = Certificate.fromDer(certDer);
+             SigningKey key = SigningKey.fromDer(keyDer);
+             InvoiceSigner signer = InvoiceSigner.create(certificate, key);
+             FinalizedInvoice invoice = FinalizedInvoice.fromXml(xml);
+             SignedInvoice software = signer.sign(invoice);
+             PendingXmlSignature pending = Xml.beginSigning(xml, certificate)) {
+            assertEquals("399999999900003", certificate.getVatNumber());
+            assertTrue(certificate.getPermitsSimplifiedInvoices());
+            assertEquals(32, pending.prehash().length);
+            byte[] signature = java.util.Base64.getDecoder().decode(software.getSignature());
+            assertEquals(software.getXml(), pending.finishDer(signature));
+            try {
+                pending.finishDer(signature);
+                fail("a finished signature is consumed");
+            } catch (InvalidInputException expected) {
+                assertTrue(expected.getMessage().contains("consumed"));
+            }
+        }
+    }
+
     @Test public void clientTimeoutIsAJavaDuration() {
         try (Config config = Config.create(Environment.NonProduction);
              ZatcaClient client = ZatcaClient.withTimeout(config, java.time.Duration.ofSeconds(30))) {

@@ -14,12 +14,16 @@
 namespace fatoora {
 namespace capi { struct BindingError; }
 class BindingError;
+namespace capi { struct Certificate; }
+class Certificate;
 namespace capi { struct FinalizedInvoice; }
 class FinalizedInvoice;
 namespace capi { struct InvoiceData; }
 class InvoiceData;
 namespace capi { struct InvoiceTotals; }
 class InvoiceTotals;
+namespace capi { struct PendingInvoiceSignature; }
+class PendingInvoiceSignature;
 } // namespace fatoora
 
 
@@ -50,6 +54,11 @@ public:
   inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> xml() const;
   template<typename W>
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> xml_write(W& writeable_output) const;
+
+  /**
+   * Prepare the invoice for an external signer (HSM, KMS, ...). The invoice stays usable.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::PendingInvoiceSignature>, std::unique_ptr<fatoora::BindingError>> begin_signing(const fatoora::Certificate& certificate) const;
 
     inline const fatoora::capi::FinalizedInvoice* AsFFI() const;
     inline fatoora::capi::FinalizedInvoice* AsFFI();

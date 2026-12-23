@@ -2,6 +2,7 @@
 """Compile and run the C guide examples against local fixtures."""
 import argparse
 import base64
+import re
 import os
 from pathlib import Path
 import shlex
@@ -27,6 +28,7 @@ def main():
         "csr": [fixtures / "csr-configs/csr-config-example-EN.properties"],
         "invoice_signing": [sdk / "cases/simplified-invoice/input.xml",
                             sdk / "credentials/certificate.der", sdk / "credentials/private-key.der"],
+        "external_signing": [sdk / "cases/simplified-invoice/input.xml", sdk / "credentials/certificate.der"],
         "qr": [sdk / "cases/simplified-invoice/sdk-signed.xml"],
         "validation": [sdk / "cases/standard-invoice/input.xml"],
         # No arguments exercises help; never submit a real invoice in a docs check.
@@ -52,6 +54,8 @@ def main():
                 assert "BEGIN CERTIFICATE REQUEST" in result.stdout
             elif name == "invoice_signing":
                 assert "SignatureValue" in result.stdout
+            elif name == "external_signing":
+                assert re.fullmatch(r"[0-9a-f]{64}\n", result.stdout), result.stdout
             elif name == "qr":
                 assert base64.b64decode(result.stdout.strip(), validate=True)
             elif name == "validation":

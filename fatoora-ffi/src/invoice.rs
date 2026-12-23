@@ -28,8 +28,10 @@ pub mod ffi {
     use super::{PartyData, decimal, inv_core, party};
     use crate::common::ffi::BindingError;
     use crate::common::{
-        boundary, core_error, local_error, optional_text, text, write, write_optional,
+        boundary, core_error, local_error, optional_text, text, with_host_time, write,
+        write_optional,
     };
+    use crate::crypto::ffi::{Certificate, PendingInvoiceSignature, PendingXmlSignature};
     use crate::validation::ffi::ZatcaValidationReport;
     use diplomat_runtime::{DiplomatStr, DiplomatWrite};
 
@@ -1281,6 +1283,29 @@ pub mod ffi {
         pub fn xml(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.get()?.to_xml().map_err(core_error)?, out))
         }
+        /// Prepare the invoice for an external signer (HSM, KMS, ...). The invoice stays usable.
+        #[diplomat::attr(js, disable)]
+        pub fn begin_signing(
+            &self,
+            certificate: &Certificate,
+        ) -> Result<Box<PendingInvoiceSignature>, Box<BindingError>> {
+            boundary(|| {
+                let pending = self.get()?.begin_signing(&certificate.0);
+                Ok(Box::new(PendingInvoiceSignature(
+                    pending.map_err(core_error)?.into(),
+                )))
+            })
+        }
+        /// `begin_signing` with the host's current time (RFC 3339) for the certificate
+        /// validity check; JavaScript supplies it, as WASM has no clock.
+        #[diplomat::attr(not(js), disable)]
+        pub fn begin_signing_at(
+            &self,
+            certificate: &Certificate,
+            host_time: &DiplomatStr,
+        ) -> Result<Box<PendingInvoiceSignature>, Box<BindingError>> {
+            boundary(|| with_host_time(host_time, || self.begin_signing(certificate)))
+        }
     }
     #[diplomat::opaque_mut]
     #[diplomat::attr(dotnet, manually_disposable)]
@@ -1834,6 +1859,29 @@ pub mod ffi {
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct Xml;
     impl Xml {
+        /// Prepare invoice XML for an external signer (HSM, KMS, ...).
+        #[diplomat::attr(js, disable)]
+        pub fn begin_signing(
+            xml: &DiplomatStr,
+            certificate: &Certificate,
+        ) -> Result<Box<PendingXmlSignature>, Box<BindingError>> {
+            boundary(|| {
+                let pending = inv_core::xml::begin_signing(text(xml)?, &certificate.0);
+                Ok(Box::new(PendingXmlSignature(
+                    pending.map_err(core_error)?.into(),
+                )))
+            })
+        }
+        /// `begin_signing` with the host's current time (RFC 3339) for the certificate
+        /// validity check; JavaScript supplies it, as WASM has no clock.
+        #[diplomat::attr(not(js), disable)]
+        pub fn begin_signing_at(
+            xml: &DiplomatStr,
+            certificate: &Certificate,
+            host_time: &DiplomatStr,
+        ) -> Result<Box<PendingXmlSignature>, Box<BindingError>> {
+            boundary(|| with_host_time(host_time, || Self::begin_signing(xml, certificate)))
+        }
         /// Run the local ZATCA validation profile and return its owned report.
         ///
         /// Inspect `is_valid` before acceptance. Options default when absent;

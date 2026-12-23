@@ -24,6 +24,17 @@ public static class SdkExamples
     }
     // --8<-- [end:signing]
 
+    // --8<-- [start:external-signing]
+    // kmsSign signs the 32-byte prehash as-is (no hashing) and returns a DER signature,
+    // for example AWS KMS Sign with MessageType DIGEST and an ECC_SECG_P256K1 key.
+    public static string SignWithExternalKey(string xml, string certificatePem, Func<byte[], byte[]> kmsSign)
+    {
+        using var certificate = Certificate.FromPem(certificatePem);
+        using var pending = Xml.BeginSigning(xml, certificate);
+        return pending.FinishDer(kmsSign(pending.Prehash()));
+    }
+    // --8<-- [end:external-signing]
+
     // --8<-- [start:validation]
     public static ZatcaValidationReport ValidateInvoice(
         string xml, string previousHash, string evaluatedAt)

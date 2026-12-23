@@ -15,6 +15,8 @@
 #include "BindingError.hpp"
 #include "Csr.hpp"
 #include "Environment.hpp"
+#include "PendingCsrSignature.hpp"
+#include "PublicKey.hpp"
 #include "SigningKey.hpp"
 
 
@@ -33,6 +35,9 @@ namespace capi {
 
     typedef struct fatoora_CsrProperties_build_result {union {fatoora::capi::Csr* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_CsrProperties_build_result;
     fatoora_CsrProperties_build_result fatoora_CsrProperties_build(const fatoora::capi::CsrProperties* self, const fatoora::capi::SigningKey* key, fatoora::capi::Environment env);
+
+    typedef struct fatoora_CsrProperties_begin_signing_result {union {fatoora::capi::PendingCsrSignature* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_CsrProperties_begin_signing_result;
+    fatoora_CsrProperties_begin_signing_result fatoora_CsrProperties_begin_signing(const fatoora::capi::CsrProperties* self, const fatoora::capi::PublicKey* public_key, fatoora::capi::Environment env);
 
     void fatoora_CsrProperties_destroy(CsrProperties* self);
 
@@ -68,6 +73,13 @@ inline diplomat::result<std::unique_ptr<fatoora::Csr>, std::unique_ptr<fatoora::
         key.AsFFI(),
         env.AsFFI());
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::Csr>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::Csr>>(std::unique_ptr<fatoora::Csr>(fatoora::Csr::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::Csr>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::PendingCsrSignature>, std::unique_ptr<fatoora::BindingError>> fatoora::CsrProperties::begin_signing(const fatoora::PublicKey& public_key, fatoora::Environment env) const {
+    auto result = fatoora::capi::fatoora_CsrProperties_begin_signing(this->AsFFI(),
+        public_key.AsFFI(),
+        env.AsFFI());
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::PendingCsrSignature>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::PendingCsrSignature>>(std::unique_ptr<fatoora::PendingCsrSignature>(fatoora::PendingCsrSignature::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::PendingCsrSignature>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline const fatoora::capi::CsrProperties* fatoora::CsrProperties::AsFFI() const {

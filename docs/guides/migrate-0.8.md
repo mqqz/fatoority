@@ -1,0 +1,127 @@
+---
+title: Migrate from fatoority 0.7 to 0.8
+description: The breaking changes between fatoority 0.7 and 0.8 in every language - the signer's certificate accessor, key checks at construction and the pre-sign certificate validity check - plus the new HSM and KMS signing API.
+---
+
+# Migrate from 0.7 to 0.8
+
+0.8 adds signing with keys held in an HSM, cloud KMS or other external signer
+(see [HSM and KMS signing](external-signing.md)), and certificate inspection.
+Three changes can break existing code. They are the same in every language.
+
+| Language | Package |
+| --- | --- |
+| Rust | `fatoora-core = "0.8.0"`, `fatoora-cli` 0.8.0 |
+| Python | `pip install "fatoority==0.8.0"` |
+| JavaScript / TypeScript | `fatoority@0.8.0` on npm |
+| Kotlin / Java | `com.fatoority:fatoority:0.8.0` |
+| C# / .NET | `Fatoority` 0.8.0 |
+| C / C++ | `fatoora.h` and the C++ headers from the 0.8.0 release assets |
+
+## The signer returns a `Certificate`
+
+The certificate PEM and DER getters on `InvoiceSigner` are replaced by one
+accessor that returns the new `Certificate` type. Encode it as before, or read
+its subject, validity period, VAT number and invoice-type flags directly.
+
+=== "Rust"
+    ```rust
+    // 0.7
+    let pem = signer.certificate_pem()?;
+    let der = signer.certificate_der()?;
+    // 0.8: cannot fail
+    let pem = signer.certificate().to_pem();
+    let der = signer.certificate().to_der();
+    ```
+
+=== "Python"
+    ```python
+    # 0.7
+    pem, der = signer.certificate_pem, signer.certificate_der
+    # 0.8
+    pem, der = signer.certificate.to_pem(), signer.certificate.to_der()
+    ```
+
+=== "JavaScript"
+    ```javascript
+    // 0.7
+    const pem = signer.certificatePem;
+    // 0.8
+    const pem = signer.certificate().toPem();
+    const der = signer.certificate().toDer().toUint8Array();
+    ```
+
+=== "C#"
+    ```csharp
+    // 0.7
+    var pem = signer.CertificatePem;
+    // 0.8
+    using var certificate = signer.Certificate();
+    var pem = certificate.ToPem();
+    ```
+
+=== "Kotlin"
+    ```kotlin
+    // 0.7
+    val pem = signer.certificatePem
+    // 0.8
+    val pem = signer.certificate().use { it.toPem() }
+    ```
+
+=== "Java"
+    ```java
+    // 0.7
+    String pem = signer.getCertificatePem();
+    // 0.8
+    try (Certificate certificate = signer.certificate()) {
+        String pem = certificate.toPem();
+    }
+    ```
+
+=== "C"
+    `fatoora_invoice_signer_certificate_pem` and `_certificate_der` are replaced by:
+
+    ```c
+    FatooraCertificate *certificate = NULL;
+    char *pem = NULL;
+    if (fatoora_invoice_signer_certificate(signer, &certificate, &error) == FATOORA_OK &&
+        fatoora_certificate_to_pem(certificate, &pem, &error) == FATOORA_OK) {
+        /* use pem */
+    }
+    fatoora_string_free(pem);
+    fatoora_certificate_free(certificate);
+    ```
+
+## A mismatched key fails when the signer is created
+
+`InvoiceSigner.from_pem` / `fromPem` and `from_der` / `fromDer` (and the new
+constructor) reject a private key that does not belong to the certificate, with
+an invalid-input error. In 0.7 the mismatch surfaced at the first signature.
+Code that already passed matching credentials is unaffected.
+
+## Signing rejects an expired or not-yet-valid certificate
+
+Every signing call, software or external, checks the certificate against the
+current time before signing and fails with an invalid-input error when it is
+outside its validity period. ZATCA rejects such signatures anyway; the check
+now catches them locally. JavaScript passes the host clock automatically. The
+raw WASM exports (`fatoora_InvoiceSigner_sign_at` and the other `*_at`
+functions) take the current time explicitly.
+
+Tests that sign with long-expired fixture certificates need certificates valid
+today. The check uses the current time, not the invoice issue date, so
+re-signing historical invoices with a current certificate keeps working.
+
+## New in 0.8
+
+- Two-phase signing: `begin_signing` / `beginSigning` on invoices, invoice XML
+  and CSR properties returns a pending signature with the 32-byte prehash to
+  sign externally, then `finish_der` / `finish_raw`. See
+  [HSM and KMS signing](external-signing.md).
+- `Certificate`: parse PEM or DER and read the subject, issuer, serial number,
+  validity period, VAT number and invoice-type flags.
+- `PublicKey`: build a CSR from an external key's public key (SPKI DER or PEM, or a SEC1 point).
+- `InvoiceSigner` from a `Certificate` and a `SigningKey` (`InvoiceSigner(...)`
+  in Python, `create` elsewhere).
+- CLI: `fatoora prehash`, `--signature` / `--signature-format` on `sign` and
+  `csr`, `csr --env` and `fatoora cert-info`.

@@ -285,6 +285,118 @@ static void statuses(const char *fixture) {
     fatoora_config_free(config);
 }
 
+static unsigned char *read_fixture(const char *fixture, const char *relative, size_t *len) {
+    /* fixture is .../sdk-parity/cases/<case>/<file>; credentials live beside cases/. */
+    const char *cases = strstr(fixture, "cases/");
+    assert(cases);
+    char path[4096];
+    int prefix = (int)(cases - fixture);
+    assert(snprintf(path, sizeof path, "%.*s%s", prefix, fixture, relative) < (int)sizeof path);
+    FILE *file = fopen(path, "rb");
+    assert(file);
+    assert(fseek(file, 0, SEEK_END) == 0);
+    long size = ftell(file);
+    assert(size > 0 && fseek(file, 0, SEEK_SET) == 0);
+    unsigned char *data = malloc((size_t)size + 1);
+    assert(data && fread(data, 1, (size_t)size, file) == (size_t)size);
+    data[size] = 0;
+    fclose(file);
+    *len = (size_t)size;
+    return data;
+}
+
+static void external_signing(const char *fixture) {
+    FatooraError *error = NULL;
+    size_t cert_len = 0, key_len = 0, xml_len = 0;
+    unsigned char *cert_der = read_fixture(fixture, "credentials/certificate.der", &cert_len);
+    unsigned char *key_der = read_fixture(fixture, "credentials/private-key.der", &key_len);
+    char *xml = (char *)read_fixture(fixture, "cases/simplified-invoice/input.xml", &xml_len);
+
+    FatooraCertificate *certificate = NULL;
+    assert(fatoora_certificate_from_der(cert_der, cert_len, &certificate, NULL) == FATOORA_OK);
+    char *text = NULL;
+    assert(fatoora_certificate_vat_number(certificate, &text, NULL) == FATOORA_OK);
+    assert(strcmp(text, "399999999900003") == 0);
+    fatoora_string_free(text);
+    assert(fatoora_certificate_not_after(certificate, &text, NULL) == FATOORA_OK);
+    assert(strcmp(text, "2029-01-09T09:19:30+00:00") == 0);
+    fatoora_string_free(text);
+    bool permitted = false;
+    assert(fatoora_certificate_permits_simplified_invoices(certificate, &permitted, NULL) == FATOORA_OK && permitted);
+    FatooraCertificate *invalid = NULL;
+    failure(fatoora_certificate_from_der((const uint8_t *)"x", 1, &invalid, &error), &error);
+
+    FatooraSigningKey *key = NULL, *other = NULL;
+    assert(fatoora_signing_key_from_der(key_der, key_len, &key, NULL) == FATOORA_OK);
+    assert(fatoora_signing_key_generate(&other, NULL) == FATOORA_OK);
+    FatooraInvoiceSigner *signer = NULL;
+    failure(fatoora_invoice_signer_new(certificate, other, &signer, &error), &error);
+    assert(fatoora_invoice_signer_new(certificate, key, &signer, NULL) == FATOORA_OK);
+    FatooraCertificate *own = NULL;
+    assert(fatoora_invoice_signer_certificate(signer, &own, NULL) == FATOORA_OK);
+    FatooraBytes *own_der = NULL;
+    FatooraBytesView view = {0};
+    assert(fatoora_certificate_to_der(own, &own_der, NULL) == FATOORA_OK);
+    assert(fatoora_bytes_as_slice(own_der, &view, NULL) == FATOORA_OK);
+    assert(view.len == cert_len && memcmp(view.data, cert_der, cert_len) == 0);
+    fatoora_bytes_free(own_der);
+    fatoora_certificate_free(own);
+
+    FatooraPendingXmlSignature *pending = NULL;
+    assert(fatoora_xml_begin_signing(xml, certificate, &pending, NULL) == FATOORA_OK);
+    FatooraBytesView prehash = {0};
+    assert(fatoora_pending_xml_signature_prehash(pending, &prehash, NULL) == FATOORA_OK);
+    assert(prehash.len == 32);
+    char *signed_xml = NULL;
+    const uint8_t short_signature[10] = {0};
+    failure(fatoora_pending_xml_signature_finish_raw(pending, short_signature, sizeof short_signature, &signed_xml, &error), &error);
+    /* Consumed even on failure; the prehash stays readable. */
+    failure(fatoora_pending_xml_signature_finish_raw(pending, short_signature, sizeof short_signature, &signed_xml, &error), &error);
+    assert(fatoora_pending_xml_signature_prehash(pending, &prehash, NULL) == FATOORA_OK && prehash.len == 32);
+    fatoora_pending_xml_signature_free(pending);
+
+    FatooraFinalizedInvoice *invoice = NULL;
+    assert(fatoora_finalized_invoice_from_xml(xml, &invoice, NULL) == FATOORA_OK);
+    FatooraPendingInvoiceSignature *invoice_pending = NULL;
+    assert(fatoora_finalized_invoice_begin_signing(invoice, certificate, &invoice_pending, NULL) == FATOORA_OK);
+    assert(fatoora_pending_invoice_signature_prehash(invoice_pending, &prehash, NULL) == FATOORA_OK && prehash.len == 32);
+    FatooraSignedInvoice *signed_invoice = NULL;
+    failure(fatoora_pending_invoice_signature_finish_der(invoice_pending, short_signature, sizeof short_signature, &signed_invoice, &error), &error);
+    fatoora_pending_invoice_signature_free(invoice_pending);
+    /* begin_signing borrows: the invoice can still be signed by software. */
+    assert(fatoora_invoice_signer_sign(signer, invoice, &signed_invoice, NULL) == FATOORA_OK);
+    fatoora_signed_invoice_free(signed_invoice);
+    fatoora_finalized_invoice_free(invoice);
+
+    FatooraPublicKey *public_key = NULL;
+    assert(fatoora_public_key_from_sec1(key_der + key_len - 65, 65, &public_key, NULL) == FATOORA_OK);
+    FatooraPublicKey *bad_key = NULL;
+    failure(fatoora_public_key_from_sec1(key_der, 3, &bad_key, &error), &error);
+    FatooraCsrProperties *properties = NULL;
+    assert(fatoora_csr_properties_from_str("csr.common.name=TST-886431145-399999999900003\n"
+        "csr.serial.number=1-TST|2-TST|3-ed22f1d8-e6a2-1118-9b58-d9a8f11e445f\n"
+        "csr.organization.identifier=399999999900003\ncsr.organization.unit.name=Riyadh Branch\n"
+        "csr.organization.name=Maximum Speed Tech Supply LTD\ncsr.country.name=SA\ncsr.invoice.type=1100\n"
+        "csr.location.address=RRRD2929\ncsr.industry.business.category=Supply activities\n",
+        &properties, NULL) == FATOORA_OK);
+    FatooraPendingCsrSignature *csr_pending = NULL;
+    assert(fatoora_csr_properties_begin_signing(properties, public_key, FATOORA_PRODUCTION, &csr_pending, NULL) == FATOORA_OK);
+    assert(fatoora_pending_csr_signature_prehash(csr_pending, &prehash, NULL) == FATOORA_OK && prehash.len == 32);
+    FatooraCsr *csr = NULL;
+    failure(fatoora_pending_csr_signature_finish_der(csr_pending, short_signature, sizeof short_signature, &csr, &error), &error);
+    fatoora_pending_csr_signature_free(csr_pending);
+    fatoora_csr_properties_free(properties);
+    fatoora_public_key_free(public_key);
+
+    fatoora_invoice_signer_free(signer);
+    fatoora_signing_key_free(other);
+    fatoora_signing_key_free(key);
+    fatoora_certificate_free(certificate);
+    free(xml);
+    free(key_der);
+    free(cert_der);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     invoices(argv[1]);
@@ -292,6 +404,7 @@ int main(int argc, char **argv) {
     crypto();
     optionals_and_arguments();
     line_builder();
+    external_signing(argv[1]);
     puts("C API contract passed");
     return 0;
 }
