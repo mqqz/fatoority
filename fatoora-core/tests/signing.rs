@@ -87,8 +87,8 @@ fn signer_from_pem_accepts_valid_pem() {
     let cert_pem = pem_wrap("CERTIFICATE", &cert_der);
     let key_pem = pem_wrap("PRIVATE KEY", &key_der);
     let signer = InvoiceSigner::from_pem(&cert_pem, &key_pem).expect("valid pem signer");
-    assert_eq!(signer.certificate_der().unwrap(), cert_der);
-    assert_eq!(signer.certificate_pem().unwrap(), cert_pem);
+    assert_eq!(signer.certificate().to_der(), cert_der);
+    assert_eq!(signer.certificate().to_pem(), cert_pem);
 }
 
 #[test]
@@ -358,7 +358,7 @@ fn resigning_rejects_other_certificates_and_incomplete_owned_material() {
             .to_string()
             .contains("different certificate")
     );
-    let cert = Base64::encode_string(&signer.certificate_der().unwrap());
+    let cert = Base64::encode_string(&signer.certificate().to_der());
     for value in ["", "malformed"] {
         let partial = signed.replace(&cert, value);
         assert_eq!(
@@ -382,18 +382,11 @@ fn resigning_rejects_other_certificates_and_incomplete_owned_material() {
 }
 
 #[test]
-fn signing_rejects_a_private_key_that_does_not_match_the_certificate() {
+fn signer_construction_rejects_a_private_key_that_does_not_match_the_certificate() {
     let (_, _, cert) = build_test_signing_material();
     let (_, other_key, _) = build_test_signing_material();
-    let signer = InvoiceSigner::from_der(&cert, &other_key).unwrap();
-    let input = common::dummy_finalized_invoice().to_xml().unwrap();
-    assert!(
-        signer
-            .sign_xml(&input)
-            .unwrap_err()
-            .to_string()
-            .contains("does not match")
-    );
+    let error = InvoiceSigner::from_der(&cert, &other_key).unwrap_err();
+    assert!(error.to_string().contains("does not match"), "{error}");
 }
 
 #[test]

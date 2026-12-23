@@ -1,0 +1,476 @@
+//! X.509 certificates and secp256k1 public keys.
+//!
+//! [`Certificate`] represents one X.509 certificate: a ZATCA CSID used for
+//! signing, or any other certificate. [`PublicKey`] is the secp256k1 key needed
+//! to build a CSR for a key held outside this library (an HSM or KMS) before a
+//! certificate exists.
+use crate::invoice::VatId;
+use base64ct::{Base64, Encoding};
+use chrono::{DateTime, FixedOffset};
+use const_oid::ObjectIdentifier;
+use k256::ecdsa::VerifyingKey;
+use k256::pkcs8::DecodePublicKey;
+use thiserror::Error;
+use x509_cert::der::asn1::{Ia5StringRef, PrintableStringRef, TeletexStringRef, Utf8StringRef};
+use x509_cert::der::{Any, Decode, DecodePem, Encode};
+use x509_cert::ext::pkix::{SubjectAltName, name::GeneralName};
+
+const UID: ObjectIdentifier = ObjectIdentifier::new_unwrap("0.9.2342.19200300.100.1.1");
+const TITLE: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.4.12");
+/// Upper bound for certificate input; ZATCA certificates are around 1 KiB.
+const MAX_CERTIFICATE_BYTES: usize = 64 * 1024;
+
+/// Errors from parsing certificates and public keys.
+#[derive(Debug, Error)]
+#[non_exhaustive]
+pub enum CertificateError {
+    /// The input is not a well-formed certificate or public key in the stated encoding.
+    #[error("invalid certificate or key: {0}")]
+    Invalid(#[source] crate::Diagnostic),
+    /// The key is well-formed but is not a secp256k1 EC public key.
+    #[error("unsupported key: {0}")]
+    UnsupportedKey(#[source] crate::Diagnostic),
+}
+
+impl CertificateError {
+    /// Shared classification used by bindings.
+    pub fn kind(&self) -> crate::ErrorKind {
+        crate::ErrorKind::InvalidInput
+    }
+}
+
+fn invalid(message: impl Into<String>) -> CertificateError {
+    CertificateError::Invalid(crate::Diagnostic::new(message))
+}
+
+/// Invoice types a certificate permits, from the SAN `title` attribute (for example `1100`).
+///
+/// ZATCA encodes four flags: standard (tax) invoices first, simplified invoices
+/// second; the last two are reserved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CertificateInvoiceTypes([u8; 4]);
+
+impl CertificateInvoiceTypes {
+    fn parse(value: &str) -> Option<Self> {
+        let bytes: [u8; 4] = value.as_bytes().try_into().ok()?;
+        bytes
+            .iter()
+            .all(|b| matches!(b, b'0' | b'1'))
+            .then_some(Self(bytes))
+    }
+
+    /// Whether standard (B2B tax) invoices are permitted.
+    pub fn standard(&self) -> bool {
+        self.0[0] == b'1'
+    }
+
+    /// Whether simplified (B2C) invoices are permitted.
+    pub fn simplified(&self) -> bool {
+        self.0[1] == b'1'
+    }
+
+    /// The four-digit flag string as it appears in the certificate.
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.0).unwrap_or_default()
+    }
+}
+
+/// One X.509 certificate.
+///
+/// The certificate's metadata is read once at construction. Getters never fail;
+/// ZATCA-specific fields are `None` when absent or not in the expected form.
+///
+/// # Examples
+/// ```rust,no_run
+/// use fatoora_core::certificate::Certificate;
+///
+/// let cert = Certificate::from_pem(&std::fs::read_to_string("csid.pem")?)?;
+/// println!("{} expires {}", cert.subject(), cert.not_after());
+/// if let Some(vat) = cert.vat_number() {
+///     println!("VAT {}", vat.as_str());
+/// }
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug, Clone)]
+pub struct Certificate {
+    inner: x509_cert::Certificate,
+    der: Vec<u8>,
+    subject: String,
+    issuer: String,
+    serial_number: String,
+    not_before: DateTime<FixedOffset>,
+    not_after: DateTime<FixedOffset>,
+    vat_number: Option<VatId>,
+    invoice_types: Option<CertificateInvoiceTypes>,
+}
+
+impl PartialEq for Certificate {
+    fn eq(&self, other: &Self) -> bool {
+        self.der == other.der
+    }
+}
+
+impl Eq for Certificate {}
+
+impl Certificate {
+    /// Parse a DER-encoded certificate.
+    ///
+    /// # Errors
+    /// Returns [`CertificateError::Invalid`] if the bytes are not a DER X.509 certificate.
+    pub fn from_der(der: &[u8]) -> Result<Self, CertificateError> {
+        if der.len() > MAX_CERTIFICATE_BYTES {
+            return Err(invalid("certificate exceeds 64 KiB"));
+        }
+        let inner = x509_cert::Certificate::from_der(der)
+            .map_err(|e| invalid(format!("certificate DER: {e}")))?;
+        Self::from_inner(inner)
+    }
+
+    /// Parse a PEM-encoded certificate (`BEGIN CERTIFICATE`). Surrounding whitespace is ignored.
+    ///
+    /// # Errors
+    /// Returns [`CertificateError::Invalid`] if the text is not a PEM X.509 certificate.
+    pub fn from_pem(pem: &str) -> Result<Self, CertificateError> {
+        if pem.len() > MAX_CERTIFICATE_BYTES * 2 {
+            return Err(invalid("certificate exceeds 64 KiB"));
+        }
+        let inner = x509_cert::Certificate::from_pem(pem.trim().as_bytes())
+            .map_err(|e| invalid(format!("certificate PEM: {e}")))?;
+        Self::from_inner(inner)
+    }
+
+    fn from_inner(inner: x509_cert::Certificate) -> Result<Self, CertificateError> {
+        let der = inner
+            .to_der()
+            .map_err(|e| invalid(format!("certificate DER: {e}")))?;
+        let tbs = inner.tbs_certificate();
+        let validity = tbs.validity();
+        let (vat_number, invoice_types) = zatca_identity(&inner);
+        Ok(Self {
+            subject: tbs.subject().to_string(),
+            issuer: tbs.issuer().to_string(),
+            serial_number: crate::invoice::sign::serial_bytes_to_decimal_string(
+                tbs.serial_number().as_bytes(),
+            ),
+            not_before: to_datetime(validity.not_before)?,
+            not_after: to_datetime(validity.not_after)?,
+            vat_number,
+            invoice_types,
+            der,
+            inner,
+        })
+    }
+
+    /// The DER encoding.
+    pub fn to_der(&self) -> Vec<u8> {
+        self.der.clone()
+    }
+
+    /// The PEM encoding (`BEGIN CERTIFICATE`) with LF line endings.
+    pub fn to_pem(&self) -> String {
+        let body = Base64::encode_string(&self.der);
+        let mut pem = String::with_capacity(body.len() + body.len() / 64 + 64);
+        pem.push_str("-----BEGIN CERTIFICATE-----\n");
+        for (index, character) in body.chars().enumerate() {
+            if index > 0 && index % 64 == 0 {
+                pem.push('\n');
+            }
+            pem.push(character);
+        }
+        pem.push('\n');
+        pem.push_str("-----END CERTIFICATE-----\n");
+        pem
+    }
+
+    /// Subject distinguished name (RFC 4514).
+    pub fn subject(&self) -> &str {
+        &self.subject
+    }
+
+    /// Issuer distinguished name (RFC 4514).
+    pub fn issuer(&self) -> &str {
+        &self.issuer
+    }
+
+    /// Serial number in decimal.
+    pub fn serial_number(&self) -> &str {
+        &self.serial_number
+    }
+
+    /// Start of the validity period (UTC).
+    pub fn not_before(&self) -> DateTime<FixedOffset> {
+        self.not_before
+    }
+
+    /// End of the validity period (UTC), inclusive.
+    pub fn not_after(&self) -> DateTime<FixedOffset> {
+        self.not_after
+    }
+
+    /// Whether `at` falls inside the validity period, both ends inclusive.
+    ///
+    /// This is a time check only. It does not establish that the certificate is trusted.
+    pub fn is_within_validity_period(&self, at: DateTime<FixedOffset>) -> bool {
+        self.not_before <= at && at <= self.not_after
+    }
+
+    /// VAT registration number from the SAN directory name `UID` attribute.
+    pub fn vat_number(&self) -> Option<&VatId> {
+        self.vat_number.as_ref()
+    }
+
+    /// Permitted invoice types from the SAN directory name `title` attribute.
+    pub fn invoice_types(&self) -> Option<CertificateInvoiceTypes> {
+        self.invoice_types
+    }
+
+    /// The certificate's public key.
+    ///
+    /// # Errors
+    /// Returns [`CertificateError::UnsupportedKey`] if the key is not secp256k1.
+    /// Issuing and root CAs may use other algorithms.
+    pub fn public_key(&self) -> Result<PublicKey, CertificateError> {
+        let spki = self
+            .inner
+            .tbs_certificate()
+            .subject_public_key_info()
+            .to_der()
+            .map_err(|e| invalid(format!("public key DER: {e}")))?;
+        PublicKey::from_spki_der(&spki)
+    }
+
+    pub(crate) fn inner(&self) -> &x509_cert::Certificate {
+        &self.inner
+    }
+
+    pub(crate) fn der(&self) -> &[u8] {
+        &self.der
+    }
+
+    /// Reject a certificate outside its validity period at the current time.
+    pub(crate) fn ensure_valid_now(&self) -> Result<(), crate::invoice::sign::SigningError> {
+        let now = crate::clock::now().map_err(|message| {
+            crate::invoice::sign::SigningError::InvalidInput(crate::Diagnostic::new(message))
+        })?;
+        if self.is_within_validity_period(now) {
+            return Ok(());
+        }
+        let reason = if now < self.not_before {
+            format!("not valid before {}", self.not_before.to_rfc3339())
+        } else {
+            format!("expired at {}", self.not_after.to_rfc3339())
+        };
+        Err(crate::invoice::sign::SigningError::InvalidInput(
+            crate::Diagnostic::new(format!(
+                "signing certificate is {reason} (checked at {})",
+                now.to_rfc3339()
+            )),
+        ))
+    }
+}
+
+fn to_datetime(time: x509_cert::time::Time) -> Result<DateTime<FixedOffset>, CertificateError> {
+    let duration = time.to_unix_duration();
+    let seconds = i64::try_from(duration.as_secs()).map_err(|_| invalid("validity time"))?;
+    DateTime::from_timestamp(seconds, duration.subsec_nanos())
+        .map(|time| time.fixed_offset())
+        .ok_or_else(|| invalid("validity time out of range"))
+}
+
+fn directory_text(value: &Any) -> Option<String> {
+    let der = value.to_der().ok()?;
+    Utf8StringRef::from_der(&der)
+        .map(|s| s.as_str().to_owned())
+        .or_else(|_| PrintableStringRef::from_der(&der).map(|s| s.as_str().to_owned()))
+        .or_else(|_| Ia5StringRef::from_der(&der).map(|s| s.as_str().to_owned()))
+        .or_else(|_| TeletexStringRef::from_der(&der).map(|s| s.as_str().to_owned()))
+        .ok()
+}
+
+// ZATCA places the VAT number (UID) and invoice types (title) in a SAN
+// directory name. Any ambiguity (repeated or malformed values) yields None.
+fn zatca_identity(
+    certificate: &x509_cert::Certificate,
+) -> (Option<VatId>, Option<CertificateInvoiceTypes>) {
+    let Ok(Some((_, san))) = certificate
+        .tbs_certificate()
+        .get_extension::<SubjectAltName>()
+    else {
+        return (None, None);
+    };
+    let mut uid = Vec::new();
+    let mut title = Vec::new();
+    for name in &san.0 {
+        if let GeneralName::DirectoryName(name) = name {
+            for attribute in name.iter() {
+                if attribute.oid == UID {
+                    uid.push(directory_text(&attribute.value));
+                } else if attribute.oid == TITLE {
+                    title.push(directory_text(&attribute.value));
+                }
+            }
+        }
+    }
+    let single = |values: Vec<Option<String>>| match values.as_slice() {
+        [Some(value)] => Some(value.clone()),
+        _ => None,
+    };
+    (
+        single(uid).and_then(|v| VatId::parse(v).ok()),
+        single(title).and_then(|v| CertificateInvoiceTypes::parse(&v)),
+    )
+}
+
+/// A secp256k1 public key.
+///
+/// Used to build a CSR for a key held outside this library. Encodings are
+/// explicit; provider-specific formats (a PKCS#11 `CKA_EC_POINT` OCTET STRING,
+/// JWK coordinates) must be converted to one of these first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicKey {
+    inner: VerifyingKey,
+}
+
+impl PublicKey {
+    /// Parse a DER `SubjectPublicKeyInfo`, as returned by AWS KMS and Google Cloud KMS.
+    ///
+    /// # Errors
+    /// Returns [`CertificateError`] if the input is malformed or not a secp256k1 key.
+    pub fn from_spki_der(der: &[u8]) -> Result<Self, CertificateError> {
+        VerifyingKey::from_public_key_der(der)
+            .map(|inner| Self { inner })
+            .map_err(spki_error)
+    }
+
+    /// Parse a PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`). Surrounding whitespace is ignored.
+    ///
+    /// # Errors
+    /// Returns [`CertificateError`] if the input is malformed or not a secp256k1 key.
+    pub fn from_spki_pem(pem: &str) -> Result<Self, CertificateError> {
+        VerifyingKey::from_public_key_pem(pem.trim())
+            .map(|inner| Self { inner })
+            .map_err(spki_error)
+    }
+
+    /// Parse a SEC1 point: uncompressed (`0x04 ‖ X ‖ Y`, 65 bytes) or compressed (33 bytes).
+    ///
+    /// # Errors
+    /// Returns [`CertificateError::Invalid`] if the bytes are not a point on secp256k1.
+    pub fn from_sec1(point: &[u8]) -> Result<Self, CertificateError> {
+        if !matches!(point.len(), 33 | 65) {
+            return Err(invalid(format!(
+                "SEC1 point must be 33 or 65 bytes, got {}",
+                point.len()
+            )));
+        }
+        VerifyingKey::from_sec1_bytes(point)
+            .map(|inner| Self { inner })
+            .map_err(|_| invalid("not a secp256k1 SEC1 point"))
+    }
+
+    pub(crate) fn from_verifying_key(inner: VerifyingKey) -> Self {
+        Self { inner }
+    }
+
+    pub(crate) fn verifying_key(&self) -> &VerifyingKey {
+        &self.inner
+    }
+}
+
+fn spki_error(error: k256::pkcs8::spki::Error) -> CertificateError {
+    use k256::pkcs8::spki::Error;
+    match error {
+        Error::OidUnknown { .. } | Error::KeyMalformed => CertificateError::UnsupportedKey(
+            crate::Diagnostic::new(format!("expected a secp256k1 EC public key: {error}")),
+        ),
+        _ => invalid(format!("public key: {error}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIXTURE: &str = include_str!("../../docs/assets/examples/certificate.pem");
+
+    #[test]
+    fn reads_zatca_fixture_metadata() {
+        let cert = Certificate::from_pem(FIXTURE).unwrap();
+        assert!(
+            cert.issuer().contains("CN=PRZEINVOICESCA4-CA"),
+            "{}",
+            cert.issuer()
+        );
+        assert!(cert.subject().contains("CN=TST-886431145-399999999900003"));
+        assert_eq!(cert.vat_number().unwrap().as_str(), "399999999900003");
+        let types = cert.invoice_types().unwrap();
+        assert_eq!(types.as_str(), "1100");
+        assert!(types.standard() && types.simplified());
+        assert_eq!(cert.not_before().to_rfc3339(), "2024-01-11T09:19:30+00:00");
+        assert_eq!(cert.not_after().to_rfc3339(), "2029-01-09T09:19:30+00:00");
+        assert!(cert.public_key().is_ok());
+    }
+
+    #[test]
+    fn round_trips_der_and_pem() {
+        let cert = Certificate::from_pem(FIXTURE).unwrap();
+        assert_eq!(Certificate::from_der(&cert.to_der()).unwrap(), cert);
+        assert_eq!(Certificate::from_pem(&cert.to_pem()).unwrap(), cert);
+        assert!(Certificate::from_der(b"not a certificate").is_err());
+        assert!(
+            Certificate::from_pem("-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn validity_period_is_inclusive_at_both_ends() {
+        let cert = Certificate::from_pem(FIXTURE).unwrap();
+        let second = chrono::Duration::seconds(1);
+        assert!(cert.is_within_validity_period(cert.not_before()));
+        assert!(cert.is_within_validity_period(cert.not_after()));
+        assert!(!cert.is_within_validity_period(cert.not_before() - second));
+        assert!(!cert.is_within_validity_period(cert.not_after() + second));
+        // Offsets denote the same instant.
+        let riyadh = FixedOffset::east_opt(3 * 3600).unwrap();
+        assert!(cert.is_within_validity_period(cert.not_after().with_timezone(&riyadh)));
+        assert!(
+            !cert.is_within_validity_period((cert.not_after() + second).with_timezone(&riyadh))
+        );
+    }
+
+    #[test]
+    fn invoice_type_flags_require_four_binary_digits() {
+        assert!(
+            CertificateInvoiceTypes::parse("0100").is_some_and(|t| !t.standard() && t.simplified())
+        );
+        for bad in ["", "110", "11000", "1102", "abcd"] {
+            assert!(CertificateInvoiceTypes::parse(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn public_key_encodings_agree() {
+        let key = k256::ecdsa::SigningKey::from_bytes((&[0x42; 32]).into()).unwrap();
+        let verifying = *key.verifying_key();
+        use k256::pkcs8::EncodePublicKey;
+        let der = verifying.to_public_key_der().unwrap();
+        let pem = verifying
+            .to_public_key_pem(k256::pkcs8::LineEnding::LF)
+            .unwrap();
+        let expected = PublicKey::from_verifying_key(verifying);
+        assert_eq!(PublicKey::from_spki_der(der.as_bytes()).unwrap(), expected);
+        assert_eq!(PublicKey::from_spki_pem(&pem).unwrap(), expected);
+        assert_eq!(
+            PublicKey::from_sec1(&verifying.to_sec1_bytes()).unwrap(),
+            expected
+        );
+        let compressed = verifying.to_sec1_point(true);
+        assert_eq!(
+            PublicKey::from_sec1(compressed.as_bytes()).unwrap(),
+            expected
+        );
+        assert!(PublicKey::from_sec1(&[4; 64]).is_err());
+        assert!(PublicKey::from_sec1(&[4; 65]).is_err());
+    }
+}

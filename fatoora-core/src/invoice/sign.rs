@@ -1,18 +1,15 @@
 //! XML signing and signature helpers.
+use crate::certificate::Certificate;
 use crate::invoice::QrPayload;
 use crate::invoice::{FinalizedInvoice, InvoiceHash, InvoiceTimestamp, SignedInvoice};
 use base64ct::{Base64, Encoding};
-use k256::ecdsa::{Signature, SigningKey};
+use k256::ecdsa::Signature;
 #[cfg(test)]
 use k256::pkcs8::EncodePublicKey;
-use k256::pkcs8::{DecodePrivateKey, DecodePublicKey};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 use thiserror::Error;
-use x509_cert::{
-    Certificate,
-    der::{Decode, DecodePem, Encode, EncodePem, pem::LineEnding},
-};
+use x509_cert::der::Encode;
 
 /// Errors emitted by signing operations.
 #[derive(Debug, Error)]
@@ -141,7 +138,10 @@ impl SignedProperties {
     }
 }
 
-/// Signs invoices using a certificate and private key.
+/// Signs invoices with a certificate and an in-memory software key.
+///
+/// For keys held in an HSM or KMS, use two-phase signing instead:
+/// [`FinalizedInvoice::begin_signing`] or [`crate::invoice::xml::begin_signing`].
 ///
 /// # Examples
 /// ```rust,no_run
@@ -149,64 +149,76 @@ impl SignedProperties {
 ///
 /// let cert_pem = std::fs::read_to_string("cert.pem")?;
 /// let key_pem = std::fs::read_to_string("key.pem")?;
-/// let signer = InvoiceSigner::from_pem(cert_pem.trim(), key_pem.trim())?;
+/// let signer = InvoiceSigner::from_pem(&cert_pem, &key_pem)?;
 /// # let _ = signer;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
+#[derive(Debug, Clone)]
 pub struct InvoiceSigner {
-    csid: Certificate,
-    private_key: SigningKey,
+    certificate: Certificate,
+    key: crate::csr::SigningKey,
+}
+
+fn invalid_input(message: impl Into<String>) -> SigningError {
+    SigningError::InvalidInput(crate::Diagnostic::new(message))
+}
+
+fn certificate_input(error: crate::certificate::CertificateError) -> SigningError {
+    invalid_input(format!("Certificate parse error: {error}"))
 }
 
 impl InvoiceSigner {
-    /// Construct a signer from DER-encoded certificate and key.
+    /// Combine a certificate with its private key.
     ///
     /// # Errors
-    /// Returns [`SigningError`] if the certificate or key cannot be parsed.
-    pub fn from_der(cert_der: &[u8], private_key_der: &[u8]) -> Result<Self, SigningError> {
-        let cert = Certificate::from_der(cert_der).map_err(|e| {
-            SigningError::InvalidInput(crate::Diagnostic::new(format!(
-                "Certificate parse error: {e:?}"
-            )))
-        })?;
-        let private_key = SigningKey::from_pkcs8_der(private_key_der).map_err(|e| {
-            SigningError::InvalidInput(crate::Diagnostic::new(format!(
-                "Private key parse error: {e:?}"
-            )))
-        })?;
-        Ok(Self {
-            csid: cert,
-            private_key,
-        })
+    /// Returns [`SigningError::InvalidInput`] if the certificate does not hold a
+    /// secp256k1 key or the key does not match it.
+    pub fn new(
+        certificate: Certificate,
+        key: crate::csr::SigningKey,
+    ) -> Result<Self, SigningError> {
+        let public = certificate.public_key().map_err(certificate_input)?;
+        if public.verifying_key() != key.inner().verifying_key() {
+            return Err(invalid_input(
+                "private key does not match signing certificate",
+            ));
+        }
+        Ok(Self { certificate, key })
     }
 
-    /// Construct a signer from PEM-encoded certificate and key.
+    /// Construct a signer from a DER certificate and a PKCS#8 DER private key.
     ///
     /// # Errors
-    /// Returns [`SigningError`] if the certificate or key cannot be parsed.
+    /// Returns [`SigningError::InvalidInput`] if either input cannot be parsed or
+    /// the key does not match the certificate.
+    pub fn from_der(cert_der: &[u8], private_key_der: &[u8]) -> Result<Self, SigningError> {
+        let certificate = Certificate::from_der(cert_der).map_err(certificate_input)?;
+        let key = crate::csr::SigningKey::from_der(private_key_der)
+            .map_err(|e| invalid_input(format!("Private key parse error: {e}")))?;
+        Self::new(certificate, key)
+    }
+
+    /// Construct a signer from a PEM certificate and a PKCS#8 PEM private key.
+    ///
+    /// # Errors
+    /// Returns [`SigningError::InvalidInput`] if either input cannot be parsed or
+    /// the key does not match the certificate.
     pub fn from_pem(cert_pem: &str, private_key_pem: &str) -> Result<Self, SigningError> {
-        let cert = Certificate::from_pem(cert_pem.as_bytes()).map_err(|e| {
-            SigningError::InvalidInput(crate::Diagnostic::new(format!(
-                "Certificate parse error: {e:?}"
-            )))
-        })?;
-        let private_key = SigningKey::from_pkcs8_pem(private_key_pem).map_err(|e| {
-            SigningError::InvalidInput(crate::Diagnostic::new(format!(
-                "Private key parse error: {e:?}"
-            )))
-        })?;
-        Ok(Self {
-            csid: cert,
-            private_key,
-        })
+        let certificate = Certificate::from_pem(cert_pem).map_err(certificate_input)?;
+        let key = crate::csr::SigningKey::from_pem(private_key_pem.trim())
+            .map_err(|e| invalid_input(format!("Private key parse error: {e}")))?;
+        Self::new(certificate, key)
+    }
+
+    /// The signing certificate.
+    pub fn certificate(&self) -> &Certificate {
+        &self.certificate
     }
 
     pub(crate) fn sign(&self, invoice: FinalizedInvoice) -> Result<SignedInvoice, SigningError> {
-        let unsigned = invoice.to_xml()?;
-        let (signing, xml) = self.sign_xml_bundle(&unsigned)?;
-        invoice
-            .sign_with_bundle(signing, xml)
-            .map_err(SigningError::from)
+        let pending = PendingInvoiceSignature::prepare(invoice, &self.certificate)?;
+        let signature = self.sign_prehash(pending.prehash())?;
+        pending.finish(signature)
     }
 
     /// Sign a pre-built invoice XML string and return the signed XML.
@@ -218,52 +230,254 @@ impl InvoiceSigner {
     /// validation. Signing success does not establish invoice compliance.
     ///
     /// # Errors
-    /// Returns [`SigningError`] if XML parsing or signature application fails.
+    /// Returns [`SigningError`] if XML parsing or signature application fails, or
+    /// the certificate is outside its validity period.
     pub fn sign_xml(&self, xml: &str) -> Result<String, SigningError> {
-        self.sign_xml_bundle(xml).map(|(_, output)| output)
+        let pending = PendingXmlSignature::prepare(xml, &self.certificate)?;
+        let signature = self.sign_prehash(pending.prehash())?;
+        pending.finish(signature)
     }
 
-    fn sign_xml_bundle(&self, xml: &str) -> Result<(SignedProperties, String), SigningError> {
+    #[cfg(test)]
+    pub(crate) fn sign_xml_bundle(
+        &self,
+        xml: &str,
+    ) -> Result<(SignedProperties, String), SigningError> {
+        let pending = PendingXmlSignature::prepare(xml, &self.certificate)?;
+        let signature = self.sign_prehash(pending.prehash())?;
+        pending.prepared.finish(signature)
+    }
+
+    fn sign_prehash(&self, prehash: &[u8; 32]) -> Result<Signature, SigningError> {
+        use k256::ecdsa::signature::hazmat::PrehashSigner;
+        self.key
+            .inner()
+            .sign_prehash(prehash)
+            .map_err(|e| SigningError::SigningError(e.to_string()))
+    }
+}
+
+/// An invoice prepared for signing by an external signer (HSM, KMS, ...).
+///
+/// Sign [`prehash`](Self::prehash) with the certificate's private key, then pass
+/// the signature to [`finish_der`](Self::finish_der) or
+/// [`finish_raw`](Self::finish_raw). The prehash is the exact 32 bytes ECDSA
+/// signs: the signer must not hash it again.
+///
+/// # Examples
+/// ```rust,no_run
+/// # fn kms_sign(prehash: &[u8; 32]) -> Vec<u8> { unimplemented!() }
+/// # fn run(invoice: fatoora_core::invoice::FinalizedInvoice) -> Result<(), Box<dyn std::error::Error>> {
+/// use fatoora_core::certificate::Certificate;
+///
+/// let cert = Certificate::from_pem(&std::fs::read_to_string("csid.pem")?)?;
+/// let pending = invoice.begin_signing(&cert)?;
+/// let signature = kms_sign(pending.prehash()); // DER ECDSA over the prehash
+/// let signed = pending.finish_der(&signature)?;
+/// # let _ = signed; Ok(()) }
+/// ```
+#[derive(Debug)]
+pub struct PendingInvoiceSignature {
+    invoice: FinalizedInvoice,
+    prepared: Prepared,
+}
+
+impl PendingInvoiceSignature {
+    pub(crate) fn prepare(
+        invoice: FinalizedInvoice,
+        certificate: &Certificate,
+    ) -> Result<Self, SigningError> {
+        let xml = invoice.to_xml()?;
+        let prepared = Prepared::new(xml, certificate)?;
+        Ok(Self { invoice, prepared })
+    }
+
+    /// The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
+    pub fn prehash(&self) -> &[u8; 32] {
+        &self.prepared.prehash
+    }
+
+    /// Complete signing with a DER-encoded ECDSA signature (AWS KMS, Google Cloud KMS).
+    ///
+    /// The signature is verified against the certificate's public key before the
+    /// signed invoice is assembled. The pending signature is consumed either way;
+    /// to retry, call `begin_signing` again.
+    ///
+    /// # Errors
+    /// Returns [`SigningError::InvalidInput`] if the signature is malformed or does
+    /// not verify, and [`SigningError`] if assembling the signed invoice fails.
+    pub fn finish_der(self, signature: &[u8]) -> Result<SignedInvoice, SigningError> {
+        self.finish(parse_der_signature(signature).map_err(invalid_input)?)
+    }
+
+    /// Complete signing with a raw 64-byte `r ‖ s` ECDSA signature (PKCS#11, Azure Key Vault).
+    ///
+    /// # Errors
+    /// As for [`finish_der`](Self::finish_der).
+    pub fn finish_raw(self, signature: &[u8]) -> Result<SignedInvoice, SigningError> {
+        self.finish(parse_raw_signature(signature).map_err(invalid_input)?)
+    }
+
+    fn finish(self, signature: Signature) -> Result<SignedInvoice, SigningError> {
+        let (signing, xml) = self.prepared.finish(signature)?;
+        self.invoice
+            .sign_with_bundle(signing, xml)
+            .map_err(SigningError::from)
+    }
+}
+
+/// Invoice XML prepared for signing by an external signer.
+///
+/// Created by [`crate::invoice::xml::begin_signing`]. Works like
+/// [`PendingInvoiceSignature`] but returns the signed XML string.
+#[derive(Debug)]
+pub struct PendingXmlSignature {
+    prepared: Prepared,
+}
+
+impl PendingXmlSignature {
+    pub(crate) fn prepare(xml: &str, certificate: &Certificate) -> Result<Self, SigningError> {
+        Ok(Self {
+            prepared: Prepared::new(xml.to_owned(), certificate)?,
+        })
+    }
+
+    /// The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
+    pub fn prehash(&self) -> &[u8; 32] {
+        &self.prepared.prehash
+    }
+
+    /// Complete signing with a DER-encoded ECDSA signature and return the signed XML.
+    ///
+    /// # Errors
+    /// Returns [`SigningError::InvalidInput`] if the signature is malformed or does
+    /// not verify against the certificate's public key.
+    pub fn finish_der(self, signature: &[u8]) -> Result<String, SigningError> {
+        self.finish(parse_der_signature(signature).map_err(invalid_input)?)
+    }
+
+    /// Complete signing with a raw 64-byte `r ‖ s` ECDSA signature and return the signed XML.
+    ///
+    /// # Errors
+    /// As for [`finish_der`](Self::finish_der).
+    pub fn finish_raw(self, signature: &[u8]) -> Result<String, SigningError> {
+        self.finish(parse_raw_signature(signature).map_err(invalid_input)?)
+    }
+
+    fn finish(self, signature: Signature) -> Result<String, SigningError> {
+        self.prepared.finish(signature).map(|(_, xml)| xml)
+    }
+}
+
+/// Parse a DER ECDSA signature.
+pub(crate) fn parse_der_signature(bytes: &[u8]) -> Result<Signature, String> {
+    Signature::from_der(bytes).map_err(|_| "signature is not a DER ECDSA signature".to_owned())
+}
+
+/// Parse a raw `r ‖ s` ECDSA signature.
+pub(crate) fn parse_raw_signature(bytes: &[u8]) -> Result<Signature, String> {
+    if bytes.len() != 64 {
+        return Err(format!(
+            "raw ECDSA signature must be 64 bytes (r ‖ s), got {}",
+            bytes.len()
+        ));
+    }
+    Signature::from_slice(bytes)
+        .map_err(|_| "signature is not a valid raw ECDSA signature".to_owned())
+}
+
+/// Normalize to low-S and verify a signature over `prehash`.
+pub(crate) fn verify_prehash(
+    key: &k256::ecdsa::VerifyingKey,
+    prehash: &[u8; 32],
+    signature: Signature,
+) -> Result<Signature, String> {
+    use k256::ecdsa::signature::hazmat::PrehashVerifier;
+    let signature = signature.normalize_s();
+    key.verify_prehash(prehash, &signature).map_err(|_| {
+        "signature does not verify against the public key; sign the 32-byte prehash \
+         as-is with the matching private key, without hashing it again"
+            .to_owned()
+    })?;
+    Ok(signature)
+}
+
+// Everything except the signature value, captured before the external signer runs.
+#[derive(Debug)]
+struct Prepared {
+    xml: String,
+    certificate: Certificate,
+    public_key: k256::ecdsa::VerifyingKey,
+    signing_time: InvoiceTimestamp,
+    invoice_hash: InvoiceHash,
+    prehash: [u8; 32],
+    properties: String,
+    cert_hash: String,
+    issuer: String,
+    serial: String,
+}
+
+impl Prepared {
+    fn new(xml: String, certificate: &Certificate) -> Result<Self, SigningError> {
         use super::xml::{fragments, lexical};
-        lexical::document(xml)
+        lexical::document(&xml)
             .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e.to_string())))?;
-        let certificate = self.certificate_der()?;
+        let public_key = *certificate
+            .public_key()
+            .map_err(certificate_input)?
+            .verifying_key();
+        certificate.ensure_valid_now()?;
+        let signing_time =
+            fragments::signing_time(&xml, certificate.der()).map_err(invalid_input)?;
+        let signing_time = InvoiceTimestamp::parse_xades(&signing_time)?;
+        let invoice_hash = invoice_hash_base64_from_xml(&xml)?;
+        let hash_bytes = Base64::decode_vec(&invoice_hash)
+            .map_err(|e| SigningError::SigningError(format!("invoice hash: {e}")))?;
+        let prehash: [u8; 32] = Sha256::digest(&hash_bytes).into();
+        let cert_hash = certificate_hash_base64(certificate.inner())?;
+        let (issuer, serial) = issuer_and_serial(certificate.inner())?;
+        let properties =
+            signed_properties_xml(signing_time.xades_str(), &cert_hash, &issuer, &serial);
+        Ok(Self {
+            xml,
+            certificate: certificate.clone(),
+            public_key,
+            signing_time,
+            invoice_hash: InvoiceHash::parse(invoice_hash)?,
+            prehash,
+            properties,
+            cert_hash,
+            issuer,
+            serial,
+        })
+    }
+
+    fn finish(self, signature: Signature) -> Result<(SignedProperties, String), SigningError> {
+        use super::xml::fragments;
+        let signature =
+            verify_prehash(&self.public_key, &self.prehash, signature).map_err(invalid_input)?;
+        let certificate = self.certificate.der();
         let public = self
-            .csid
+            .certificate
+            .inner()
             .tbs_certificate()
             .subject_public_key_info()
             .to_der()
             .map_err(|e| SigningError::SigningError(e.to_string()))?;
-        let key = k256::ecdsa::VerifyingKey::from_public_key_der(&public)
-            .map_err(|e| SigningError::InvalidInput(crate::Diagnostic::new(e.to_string())))?;
-        if key != *self.private_key.verifying_key() {
-            return Err(SigningError::InvalidInput(crate::Diagnostic::new(
-                "private key does not match signing certificate",
-            )));
-        }
-        let signing_time = fragments::signing_time(xml, &certificate)
-            .map_err(|e| SigningError::InvalidInput(crate::Diagnostic::new(e)))?;
-        let signing_time = InvoiceTimestamp::parse_xades(&signing_time)?;
-        let invoice_hash = invoice_hash_base64_from_xml(xml)?;
-        let signature = sign_hash(&self.private_key, &invoice_hash)?;
-        let invoice_hash = InvoiceHash::parse(invoice_hash)?;
-        let cert_hash = certificate_hash_base64(&self.csid)?;
-        let (issuer, serial) = issuer_and_serial(&self.csid)?;
-        let properties =
-            signed_properties_xml(signing_time.xades_str(), &cert_hash, &issuer, &serial);
         let signing = SignedProperties {
-            invoice_hash,
-            signature,
+            invoice_hash: self.invoice_hash,
+            signature: Base64::encode_string(signature.to_der().as_bytes()),
             public_key: Base64::encode_string(&public),
-            issuer,
-            serial,
-            cert_hash,
-            signed_props_hash: signed_properties_hash_base64(&properties)?,
-            signing_time,
-            zatca_key_signature: Some(certificate_signature_base64(&self.csid)?),
+            issuer: self.issuer,
+            serial: self.serial,
+            cert_hash: self.cert_hash,
+            signed_props_hash: signed_properties_hash_base64(&self.properties)?,
+            signing_time: self.signing_time,
+            zatca_key_signature: Some(certificate_signature_base64(self.certificate.inner())?),
         };
-        let applicability = super::qr::QrApplicability::from_xml(xml)?;
-        let qr = QrPayload::from_xml(xml)?
+        let xml = self.xml;
+        let applicability = super::qr::QrApplicability::from_xml(&xml)?;
+        let qr = QrPayload::from_xml(&xml)?
             .with_signing_parts(
                 Some(signing.invoice_hash().as_str()),
                 Some(signing.signature()),
@@ -276,38 +490,19 @@ impl InvoiceSigner {
             )
             .encode()?;
         let fragments = fragments::render(
-            &properties,
+            &self.properties,
             signing.invoice_hash().as_str(),
             signing.signature(),
             &signing.signed_props_hash,
-            &Base64::encode_string(&certificate),
+            &Base64::encode_string(certificate),
             &qr,
         )
         .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e)))?;
-        let output = fragments::apply_signature_fragments(xml, &fragments)
-            .map_err(|e| SigningError::InvalidInput(crate::Diagnostic::new(e)))?;
-        super::validation::integrity::signing_postcondition(&output, &signing, &certificate, &qr)
+        let output =
+            fragments::apply_signature_fragments(&xml, &fragments).map_err(invalid_input)?;
+        super::validation::integrity::signing_postcondition(&output, &signing, certificate, &qr)
             .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e)))?;
         Ok((signing, output))
-    }
-    /// Export the certificate as DER bytes without exposing the certificate backend.
-    ///
-    /// # Errors
-    /// Returns [`SigningError::SigningError`] if the certificate cannot be DER-encoded.
-    pub fn certificate_der(&self) -> Result<Vec<u8>, SigningError> {
-        self.csid
-            .to_der()
-            .map_err(|e| SigningError::SigningError(e.to_string()))
-    }
-
-    /// Export the certificate as PEM with LF line endings.
-    ///
-    /// # Errors
-    /// Returns [`SigningError::SigningError`] if the certificate cannot be PEM-encoded.
-    pub fn certificate_pem(&self) -> Result<String, SigningError> {
-        self.csid
-            .to_pem(LineEnding::LF)
-            .map_err(|e| SigningError::SigningError(e.to_string()))
     }
 }
 
@@ -319,14 +514,7 @@ pub(crate) fn invoice_hash_base64_from_xml(xml: &str) -> Result<String, SigningE
     Ok(Base64::encode_string(&Sha256::digest(canonical)))
 }
 
-fn sign_hash(key: &SigningKey, hash_b64: &str) -> Result<String, SigningError> {
-    let hash_bytes = Base64::decode_vec(hash_b64)
-        .map_err(|e| SigningError::SigningError(format!("Failed to decode base64 hash: {e:?}")))?;
-    let signature: Signature = key.sign_recoverable(&hash_bytes).0;
-    Ok(Base64::encode_string(signature.to_der().as_bytes()))
-}
-
-fn certificate_hash_base64(cert: &Certificate) -> Result<String, SigningError> {
+fn certificate_hash_base64(cert: &x509_cert::Certificate) -> Result<String, SigningError> {
     let der = cert.to_der().map_err(|e| {
         SigningError::SigningError(format!("Certificate DER encoding error: {e:?}"))
     })?;
@@ -335,7 +523,9 @@ fn certificate_hash_base64(cert: &Certificate) -> Result<String, SigningError> {
     Ok(hex_hash_to_base64(&hash))
 }
 
-pub(crate) fn certificate_signature_base64(cert: &Certificate) -> Result<String, SigningError> {
+pub(crate) fn certificate_signature_base64(
+    cert: &x509_cert::Certificate,
+) -> Result<String, SigningError> {
     let bytes = cert.signature().as_bytes().ok_or_else(|| {
         SigningError::InvalidInput(crate::Diagnostic::new(
             "certificate signature is not byte-aligned",
@@ -344,7 +534,7 @@ pub(crate) fn certificate_signature_base64(cert: &Certificate) -> Result<String,
     Ok(Base64::encode_string(bytes))
 }
 
-fn issuer_and_serial(cert: &Certificate) -> Result<(String, String), SigningError> {
+fn issuer_and_serial(cert: &x509_cert::Certificate) -> Result<(String, String), SigningError> {
     let serial_bytes = cert.tbs_certificate().serial_number().as_bytes();
     let serial = serial_bytes_to_decimal_string(serial_bytes);
 
@@ -357,7 +547,7 @@ fn issuer_and_serial(cert: &Certificate) -> Result<(String, String), SigningErro
     Ok((subject, serial))
 }
 
-fn serial_bytes_to_decimal_string(bytes: &[u8]) -> String {
+pub(crate) fn serial_bytes_to_decimal_string(bytes: &[u8]) -> String {
     if bytes.is_empty() {
         return "0".to_string();
     }
@@ -436,18 +626,6 @@ fn hex_hash_to_base64(hash: &[u8]) -> String {
     Base64::encode_string(hex_hash.as_bytes())
 }
 
-// TODO figure out how to get public key from cert properly and cross check with key
-#[allow(dead_code)]
-fn extract_signature_b64_from_cert(cert: &Certificate) -> Result<String, SigningError> {
-    let public_key_bytes = cert
-        .signature()
-        .as_bytes()
-        .ok_or(SigningError::SigningError(
-            "Failed to extract public key from certificate".into(),
-        ))?;
-    Ok(Base64::encode_string(public_key_bytes))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -516,10 +694,7 @@ mod tests {
     #[test]
     fn postcondition_detects_corrupt_excluded_material_for_every_invoice_type() {
         let key = SigningKey::from_bytes((&[0x55; 32]).into()).unwrap();
-        let signer = InvoiceSigner {
-            csid: build_test_cert(&key),
-            private_key: key,
-        };
+        let signer = test_signer(&key);
         for input in [
             include_str!("../../tests/fixtures/sdk-parity/cases/simplified-invoice/input.xml"),
             include_str!("../../tests/fixtures/sdk-parity/cases/standard-invoice/input.xml"),
@@ -534,7 +709,7 @@ mod tests {
             .basic("EmbeddedDocumentBinaryObject")
             .content()
             .unwrap();
-            let cert = signer.certificate_der().unwrap();
+            let cert = signer.certificate().to_der();
             for changed in [
                 output.replace(signing.signature(), "AQ=="),
                 output.replace(signing.cert_hash(), "AQ=="),
@@ -557,7 +732,39 @@ mod tests {
         }
     }
 
-    fn build_test_cert(key: &SigningKey) -> Certificate {
+    #[test]
+    fn pre_sign_validity_check_uses_the_current_instant_inclusively() {
+        let key = SigningKey::from_bytes((&[0x66; 32]).into()).unwrap();
+        let signer = test_signer(&key);
+        let cert = signer.certificate().clone();
+        let xml =
+            include_str!("../../tests/fixtures/sdk-parity/cases/simplified-invoice/input.xml");
+        let second = chrono::Duration::seconds(1);
+        let riyadh = chrono::FixedOffset::east_opt(3 * 3600).unwrap();
+        let minus_ten = chrono::FixedOffset::west_opt(10 * 3600).unwrap();
+        for (at, ok) in [
+            (cert.not_before() - second, false),
+            (cert.not_before(), true),
+            (cert.not_after(), true),
+            (cert.not_after() + second, false),
+        ] {
+            // The same instant in any offset yields the same decision.
+            for zone in [at, at.with_timezone(&riyadh), at.with_timezone(&minus_ten)] {
+                let result = crate::clock::with_test_time(zone, || signer.sign_xml(xml));
+                assert_eq!(result.is_ok(), ok, "{zone}: {result:?}");
+                let pending =
+                    crate::clock::with_test_time(zone, || PendingXmlSignature::prepare(xml, &cert));
+                assert_eq!(pending.is_ok(), ok, "{zone}");
+            }
+        }
+    }
+
+    fn test_signer(key: &SigningKey) -> InvoiceSigner {
+        let cert = Certificate::from_der(&build_test_cert(key).to_der().unwrap()).unwrap();
+        InvoiceSigner::new(cert, crate::csr::SigningKey::from_k256(key.clone())).unwrap()
+    }
+
+    fn build_test_cert(key: &SigningKey) -> x509_cert::Certificate {
         let serial_number = SerialNumber::from(1u32);
         let validity = Validity::from_now(std::time::Duration::new(3600, 0)).expect("validity");
         let subject = Name::from_str("CN=Test,O=Fatoora,C=SA").expect("subject");

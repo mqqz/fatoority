@@ -1,4 +1,5 @@
 //! CSR generation and helpers.
+use crate::certificate::PublicKey;
 use crate::config::Environment;
 use base64ct::{Base64, Encoding};
 use ecdsa;
@@ -6,7 +7,11 @@ use ecdsa::elliptic_curve::Generate;
 use fatoora_derive::Validate;
 use java_properties::PropertiesIter;
 use k256::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding as KeyLineEnding};
-use k256::{Secp256k1, ecdsa::SigningKey as K256SigningKey};
+use k256::{
+    Secp256k1,
+    ecdsa::{SigningKey as K256SigningKey, VerifyingKey},
+};
+use sha2::{Digest, Sha256};
 use std::{
     io::Cursor,
     path::{self, PathBuf},
@@ -17,7 +22,7 @@ use thiserror::Error;
 use x509_cert::{
     builder::{Builder, RequestBuilder},
     der::{
-        Decode, Encode, EncodePem, Length, Result as DerResult, Writer,
+        AnyRef, Decode, Encode, EncodePem, Length, Result as DerResult, Writer, asn1::BitString,
         pem::LineEnding as CsrLineEnding,
     },
     ext::{
@@ -26,6 +31,7 @@ use x509_cert::{
     },
     name,
     request::CertReq,
+    spki::{AlgorithmIdentifier, SignatureAlgorithmIdentifier},
 };
 
 /// Errors that can occur while generating or validating CSRs.
@@ -122,6 +128,14 @@ pub enum CsrError {
         source: crate::Diagnostic,
     },
 
+    /// An externally produced CSR signature is malformed or does not verify
+    /// against the supplied public key.
+    #[error("invalid CSR signature: {message}")]
+    InvalidSignature {
+        /// Description of the failure.
+        message: String,
+    },
+
     /// A CSR property value failed validation (empty, forbidden characters,
     /// non alpha-2 country code, or an invoice type that is not four binary digits).
     #[error("validation error: {message}")]
@@ -147,6 +161,7 @@ impl CsrError {
             Self::KeyDecode { .. } => crate::ErrorKind::InvalidInput,
             Self::KeyEncode { .. } => crate::ErrorKind::Crypto,
             Self::Validation { .. } => crate::ErrorKind::Validation,
+            Self::InvalidSignature { .. } => crate::ErrorKind::InvalidInput,
         }
     }
 }
@@ -261,6 +276,11 @@ impl SigningKey {
     pub(crate) fn inner(&self) -> &K256SigningKey {
         &self.inner
     }
+
+    #[cfg(test)]
+    pub(crate) fn from_k256(inner: K256SigningKey) -> Self {
+        Self { inner }
+    }
 }
 
 /// Wrapper for certificate signing requests.
@@ -352,6 +372,89 @@ impl Csr {
     }
 }
 
+/// A CSR prepared for signing by an external signer.
+///
+/// Created by [`CsrProperties::begin_signing`]. Sign [`prehash`](Self::prehash)
+/// with the private key matching the supplied public key, without hashing it
+/// again, then pass the signature to [`finish_der`](Self::finish_der) or
+/// [`finish_raw`](Self::finish_raw).
+pub struct PendingCsrSignature {
+    builder: RequestBuilder,
+    key: PublicKeyOnly,
+    prehash: [u8; 32],
+}
+
+impl std::fmt::Debug for PendingCsrSignature {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingCsrSignature")
+            .field("prehash", &self.prehash)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PendingCsrSignature {
+    /// The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
+    pub fn prehash(&self) -> &[u8; 32] {
+        &self.prehash
+    }
+
+    /// Complete the CSR with a DER-encoded ECDSA signature (AWS KMS, Google Cloud KMS).
+    ///
+    /// The signature is verified against the public key before the CSR is assembled.
+    ///
+    /// # Errors
+    /// Returns [`CsrError::InvalidSignature`] if the signature is malformed or does not verify.
+    pub fn finish_der(self, signature: &[u8]) -> Result<Csr, CsrError> {
+        let signature = crate::invoice::sign::parse_der_signature(signature)
+            .map_err(|message| CsrError::InvalidSignature { message })?;
+        self.finish(signature)
+    }
+
+    /// Complete the CSR with a raw 64-byte `r ‖ s` ECDSA signature (PKCS#11, Azure Key Vault).
+    ///
+    /// # Errors
+    /// Returns [`CsrError::InvalidSignature`] if the signature is malformed or does not verify.
+    pub fn finish_raw(self, signature: &[u8]) -> Result<Csr, CsrError> {
+        let signature = crate::invoice::sign::parse_raw_signature(signature)
+            .map_err(|message| CsrError::InvalidSignature { message })?;
+        self.finish(signature)
+    }
+
+    fn finish(self, signature: k256::ecdsa::Signature) -> Result<Csr, CsrError> {
+        let signature = crate::invoice::sign::verify_prehash(&self.key.0, &self.prehash, signature)
+            .map_err(|message| CsrError::InvalidSignature { message })?;
+        let signature = BitString::from_bytes(signature.to_der().as_bytes()).map_err(|e| {
+            CsrError::CsrBuild {
+                message: e.to_string(),
+            }
+        })?;
+        self.builder
+            .assemble(signature, &self.key)
+            .map(|inner| Csr { inner })
+            .map_err(|e| CsrError::CsrBuild {
+                message: e.to_string(),
+            })
+    }
+}
+
+// Lets the x509-cert request builder serialize CertificationRequestInfo from a
+// public key alone; the signature is produced outside this library.
+#[derive(Clone)]
+struct PublicKeyOnly(VerifyingKey);
+
+impl k256::ecdsa::signature::Keypair for PublicKeyOnly {
+    type VerifyingKey = VerifyingKey;
+    fn verifying_key(&self) -> VerifyingKey {
+        self.0
+    }
+}
+
+impl SignatureAlgorithmIdentifier for PublicKeyOnly {
+    type Params = AnyRef<'static>;
+    const SIGNATURE_ALGORITHM_IDENTIFIER: AlgorithmIdentifier<AnyRef<'static>> =
+        <VerifyingKey as SignatureAlgorithmIdentifier>::SIGNATURE_ALGORITHM_IDENTIFIER;
+}
+
 /// CSR properties parsed from the SDK properties file.
 ///
 /// # Examples
@@ -432,11 +535,51 @@ impl CsrProperties {
         Ok(SubjectAltName::from(vec![dir_name]))
     }
 
-    /// Build a CSR using the provided signer.
+    /// Build a CSR signed with an in-memory key.
     ///
     /// # Errors
     /// Returns [`CsrError`] when subject or extension generation fails.
     pub fn build(&self, signer: &SigningKey, env: Environment) -> Result<Csr, CsrError> {
+        use k256::ecdsa::signature::hazmat::PrehashSigner;
+        let public_key = PublicKey::from_verifying_key(*signer.inner().verifying_key());
+        let pending = self.begin_signing(&public_key, env)?;
+        let signature = signer
+            .inner()
+            .sign_prehash(pending.prehash())
+            .map_err(|e| CsrError::CsrBuild {
+                message: e.to_string(),
+            })?;
+        pending.finish(signature)
+    }
+
+    /// Prepare a CSR for a key held by an external signer (HSM, KMS, ...).
+    ///
+    /// No private key is needed. Sign the returned
+    /// [`prehash`](PendingCsrSignature::prehash), `SHA-256(DER(CertificationRequestInfo))`,
+    /// with the key matching `public_key`, then call `finish_der` or `finish_raw`.
+    ///
+    /// # Examples
+    /// ```rust,no_run
+    /// # fn kms_public_key() -> Vec<u8> { unimplemented!() }
+    /// # fn kms_sign(prehash: &[u8; 32]) -> Vec<u8> { unimplemented!() }
+    /// use fatoora_core::{certificate::PublicKey, config::Environment, csr::CsrProperties};
+    ///
+    /// let props = CsrProperties::from_file("csr.properties")?;
+    /// let public_key = PublicKey::from_spki_der(&kms_public_key())?;
+    /// let pending = props.begin_signing(&public_key, Environment::Production)?;
+    /// let signature = kms_sign(pending.prehash()); // DER ECDSA over the prehash
+    /// let csr = pending.finish_der(&signature)?;
+    /// # let _ = csr;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`CsrError`] when subject or extension generation fails.
+    pub fn begin_signing(
+        &self,
+        public_key: &PublicKey,
+        env: Environment,
+    ) -> Result<PendingCsrSignature, CsrError> {
         let subject = self.generate_subject()?;
         let asn1_extension = self.generate_template_name_extension(env)?;
         let san_extension = self.generate_san_extension()?;
@@ -456,12 +599,15 @@ impl CsrProperties {
                 which: "SubjectAltName",
                 message: e.to_string(),
             })?;
-        csr_builder
-            .build::<_, ecdsa::der::Signature<_>>(signer.inner())
-            .map_err(|e| CsrError::CsrBuild {
-                message: e.to_string(),
-            })
-            .map(|inner| Csr { inner })
+        let key = PublicKeyOnly(*public_key.verifying_key());
+        let info = csr_builder.finalize(&key).map_err(|e| CsrError::CsrBuild {
+            message: e.to_string(),
+        })?;
+        Ok(PendingCsrSignature {
+            prehash: Sha256::digest(&info).into(),
+            builder: csr_builder,
+            key,
+        })
     }
 
     /// Parse a CSR properties file (the ZATCA SDK `csr-config` format).

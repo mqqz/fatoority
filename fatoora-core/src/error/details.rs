@@ -23,6 +23,7 @@ impl Error {
             Self::Decimal(error) => decimal_details(error),
             Self::Csr(error) => error.details(),
             Self::Invoice(error) => error.details(),
+            Self::Certificate(error) => error.details(),
             Self::Signing(error) => error.details(),
             Self::Qr(error) => error.details(),
             Self::Xml(error) => error.details(),
@@ -99,6 +100,17 @@ impl InvoiceXmlError {
     }
 }
 
+impl crate::certificate::CertificateError {
+    fn details(&self) -> Value {
+        match self {
+            Self::Invalid(source) => diagnostics("certificate", std::slice::from_ref(source)),
+            Self::UnsupportedKey(source) => {
+                diagnostics("unsupported_key", std::slice::from_ref(source))
+            }
+        }
+    }
+}
+
 impl SigningError {
     fn details(&self) -> Value {
         match self {
@@ -158,6 +170,7 @@ impl CsrError {
             Self::KeyDecode { message } => message_details("key_decode", message),
             Self::KeyEncode { message } => message_details("key_encode", message),
             Self::Validation { message } => message_details("csr_validation", message),
+            Self::InvalidSignature { message } => message_details("csr_signature", message),
         }
     }
 }
