@@ -778,7 +778,7 @@ fn sign_pem_stdout_preserves_invoice_hash_and_rejects_mixed_formats() {
     std::fs::create_dir(&directory).unwrap();
     let cert_path = directory.join("cert.pem");
     let key_path = directory.join("key.pem");
-    std::fs::write(&cert_path, signer.certificate_pem().unwrap()).unwrap();
+    std::fs::write(&cert_path, signer.certificate().to_pem()).unwrap();
     std::fs::write(&key_path, key.to_pem().unwrap()).unwrap();
     let input = corpus.join("cases/simplified-invoice/input.xml");
     let run = |cert_format: &str, key_format: &str| {
@@ -1217,4 +1217,290 @@ fn text_validation_reports_assertion_site_and_missing_xsd_input() {
     assert!(output.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("failed to read invoice file"), "{stderr}");
+}
+
+fn parity_corpus() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fatoora-core/tests/fixtures/sdk-parity")
+}
+
+fn run_cli(args: &[&std::ffi::OsStr]) -> std::process::Output {
+    Command::new(cli_exe()).args(args).output().unwrap()
+}
+
+// Stands in for an HSM: signs the 32-byte prehash as-is.
+fn external_sign(prehash: &[u8], raw: bool) -> Vec<u8> {
+    use k256::ecdsa::signature::hazmat::PrehashSigner;
+    use k256::pkcs8::DecodePrivateKey;
+    let key_der = std::fs::read(parity_corpus().join("credentials/private-key.der")).unwrap();
+    let key = k256::ecdsa::SigningKey::from_pkcs8_der(&key_der).unwrap();
+    let signature: k256::ecdsa::Signature = key.sign_prehash(prehash).unwrap();
+    if raw {
+        signature.to_bytes().to_vec()
+    } else {
+        signature.to_der().as_bytes().to_vec()
+    }
+}
+
+#[test]
+fn two_phase_invoice_signing_matches_key_signing() {
+    let corpus = parity_corpus();
+    let input = corpus.join("cases/simplified-invoice/input.xml");
+    let cert = corpus.join("credentials/certificate.der");
+    let key = corpus.join("credentials/private-key.der");
+    let directory = unique_temp_path("two-phase-sign");
+    std::fs::create_dir(&directory).unwrap();
+
+    let prehash_args = |format: &str| {
+        run_cli(&[
+            "prehash".as_ref(),
+            "--invoice".as_ref(),
+            input.as_os_str(),
+            "--cert".as_ref(),
+            cert.as_os_str(),
+            "--cert-format".as_ref(),
+            "der".as_ref(),
+            "--format".as_ref(),
+            format.as_ref(),
+        ])
+    };
+    let raw = prehash_args("raw");
+    assert!(
+        raw.status.success(),
+        "{}",
+        String::from_utf8_lossy(&raw.stderr)
+    );
+    assert_eq!(raw.stdout.len(), 32);
+    let base64 = prehash_args("base64");
+    assert_eq!(
+        Base64::decode_vec(String::from_utf8(base64.stdout).unwrap().trim()).unwrap(),
+        raw.stdout
+    );
+    let hex = String::from_utf8(prehash_args("hex").stdout).unwrap();
+    let expected_hex: String = raw.stdout.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(hex.trim(), expected_hex);
+    let default = run_cli(&[
+        "prehash".as_ref(),
+        "--invoice".as_ref(),
+        input.as_os_str(),
+        "--cert".as_ref(),
+        cert.as_os_str(),
+        "--cert-format".as_ref(),
+        "der".as_ref(),
+    ]);
+    assert_eq!(
+        String::from_utf8(default.stdout).unwrap().trim(),
+        Base64::encode_string(&raw.stdout),
+        "base64 is the default"
+    );
+
+    let software = run_cli(&[
+        "sign".as_ref(),
+        "--invoice".as_ref(),
+        input.as_os_str(),
+        "--cert".as_ref(),
+        cert.as_os_str(),
+        "--key".as_ref(),
+        key.as_os_str(),
+        "--cert-format".as_ref(),
+        "der".as_ref(),
+        "--key-format".as_ref(),
+        "der".as_ref(),
+    ]);
+    assert!(software.status.success());
+
+    for (format, is_raw) in [("der", false), ("raw", true)] {
+        let signature = directory.join(format!("signature.{format}"));
+        std::fs::write(&signature, external_sign(&raw.stdout, is_raw)).unwrap();
+        let external = run_cli(&[
+            "sign".as_ref(),
+            "--invoice".as_ref(),
+            input.as_os_str(),
+            "--cert".as_ref(),
+            cert.as_os_str(),
+            "--cert-format".as_ref(),
+            "der".as_ref(),
+            "--signature".as_ref(),
+            signature.as_os_str(),
+            "--signature-format".as_ref(),
+            format.as_ref(),
+        ]);
+        assert!(
+            external.status.success(),
+            "{}",
+            String::from_utf8_lossy(&external.stderr)
+        );
+        assert_eq!(external.stdout, software.stdout, "{format}");
+    }
+
+    // Encoding is explicit; a DER signature declared raw is rejected.
+    let signature = directory.join("signature.der");
+    let mismatched = run_cli(&[
+        "sign".as_ref(),
+        "--invoice".as_ref(),
+        input.as_os_str(),
+        "--cert".as_ref(),
+        cert.as_os_str(),
+        "--cert-format".as_ref(),
+        "der".as_ref(),
+        "--signature".as_ref(),
+        signature.as_os_str(),
+        "--signature-format".as_ref(),
+        "raw".as_ref(),
+    ]);
+    assert!(!mismatched.status.success());
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn sign_requires_exactly_one_of_key_or_signature() {
+    let corpus = parity_corpus();
+    let input = corpus.join("cases/simplified-invoice/input.xml");
+    let cert = corpus.join("credentials/certificate.der");
+    let neither = run_cli(&[
+        "sign".as_ref(),
+        "--invoice".as_ref(),
+        input.as_os_str(),
+        "--cert".as_ref(),
+        cert.as_os_str(),
+    ]);
+    assert_eq!(neither.status.code(), Some(2));
+    let both = run_cli(&[
+        "sign".as_ref(),
+        "--invoice".as_ref(),
+        input.as_os_str(),
+        "--cert".as_ref(),
+        cert.as_os_str(),
+        "--key".as_ref(),
+        "key.pem".as_ref(),
+        "--signature".as_ref(),
+        "sig.der".as_ref(),
+        "--signature-format".as_ref(),
+        "der".as_ref(),
+    ]);
+    assert_eq!(both.status.code(), Some(2));
+    let no_format = run_cli(&[
+        "sign".as_ref(),
+        "--invoice".as_ref(),
+        input.as_os_str(),
+        "--cert".as_ref(),
+        cert.as_os_str(),
+        "--signature".as_ref(),
+        "sig.der".as_ref(),
+    ]);
+    assert_eq!(
+        no_format.status.code(),
+        Some(2),
+        "--signature-format is required"
+    );
+}
+
+#[test]
+fn two_phase_csr_with_an_external_public_key() {
+    use k256::pkcs8::{DecodePrivateKey, EncodePublicKey};
+    let key_der = std::fs::read(parity_corpus().join("credentials/private-key.der")).unwrap();
+    let key = k256::ecdsa::SigningKey::from_pkcs8_der(&key_der).unwrap();
+    let directory = unique_temp_path("two-phase-csr");
+    std::fs::create_dir(&directory).unwrap();
+    let public = directory.join("public.pem");
+    std::fs::write(
+        &public,
+        key.verifying_key()
+            .to_public_key_pem(k256::pkcs8::LineEnding::LF)
+            .unwrap(),
+    )
+    .unwrap();
+    let config = csr_config_fixture();
+    let prehash = run_cli(&[
+        "prehash".as_ref(),
+        "--csr-config".as_ref(),
+        config.as_os_str(),
+        "--public-key".as_ref(),
+        public.as_os_str(),
+        "--env".as_ref(),
+        "production".as_ref(),
+        "--format".as_ref(),
+        "raw".as_ref(),
+    ]);
+    assert!(
+        prehash.status.success(),
+        "{}",
+        String::from_utf8_lossy(&prehash.stderr)
+    );
+    let signature = directory.join("signature.der");
+    std::fs::write(&signature, external_sign(&prehash.stdout, false)).unwrap();
+    let csr = run_cli(&[
+        "csr".as_ref(),
+        "--csr-config".as_ref(),
+        config.as_os_str(),
+        "--public-key".as_ref(),
+        public.as_os_str(),
+        "--env".as_ref(),
+        "production".as_ref(),
+        "--signature".as_ref(),
+        signature.as_os_str(),
+        "--signature-format".as_ref(),
+        "der".as_ref(),
+    ]);
+    assert!(
+        csr.status.success(),
+        "{}",
+        String::from_utf8_lossy(&csr.stderr)
+    );
+    let der = Base64::decode_vec(String::from_utf8(csr.stdout).unwrap().trim()).unwrap();
+    let csr = fatoora_core::csr::Csr::from_der(&der).unwrap();
+    // Same key and properties through the library produce the same request.
+    let properties: fatoora_core::csr::CsrProperties =
+        std::fs::read_to_string(config).unwrap().parse().unwrap();
+    let expected = properties
+        .build(
+            &fatoora_core::csr::SigningKey::from_der(&key_der).unwrap(),
+            fatoora_core::config::Environment::Production,
+        )
+        .unwrap();
+    assert_eq!(csr.to_der().unwrap(), expected.to_der().unwrap());
+    // A private-key output makes no sense for an external key.
+    let conflict = run_cli(&[
+        "csr".as_ref(),
+        "--csr-config".as_ref(),
+        csr_config_fixture().as_os_str(),
+        "--public-key".as_ref(),
+        public.as_os_str(),
+        "--private-key".as_ref(),
+        "key.pem".as_ref(),
+        "--signature".as_ref(),
+        signature.as_os_str(),
+        "--signature-format".as_ref(),
+        "der".as_ref(),
+    ]);
+    assert_eq!(conflict.status.code(), Some(2));
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn cert_info_reports_zatca_fields() {
+    let cert = parity_corpus().join("credentials/certificate.der");
+    let output = run_cli(&[
+        "cert-info".as_ref(),
+        "--cert".as_ref(),
+        cert.as_os_str(),
+        "--cert-format".as_ref(),
+        "der".as_ref(),
+        "--format".as_ref(),
+        "json".as_ref(),
+    ]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let info: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(info["vat_number"], "399999999900003");
+    assert_eq!(info["invoice_types"]["flags"], "1100");
+    assert_eq!(info["not_after"], "2029-01-09T09:19:30+00:00");
+    assert!(
+        info["issuer"]
+            .as_str()
+            .unwrap()
+            .contains("PRZEINVOICESCA4-CA")
+    );
 }
