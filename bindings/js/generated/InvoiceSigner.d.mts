@@ -22,7 +22,15 @@ export class InvoiceSigner {
 
     certificatePem(): string;
 
-    sign(invoice: FinalizedInvoice): SignedInvoice;
+    /**
+     * `sign` with the host's current time (RFC 3339) for the certificate
+     * validity check; JavaScript supplies it, as WASM has no clock.
+     */
+    signAt(invoice: FinalizedInvoice, hostTime: string): SignedInvoice;
 
-    signXml(xml: string): string;
+    /**
+     * `sign_xml` with the host's current time (RFC 3339) for the certificate
+     * validity check; JavaScript supplies it, as WASM has no clock.
+     */
+    signXmlAt(xml: string, hostTime: string): string;
 }

@@ -6,7 +6,7 @@
 // share one prototype.
 import * as generated from './generated/index.mjs';
 import { FatooraError, fromBindingError } from './errors.mjs';
-import { byteResults, optionalResults, properties } from './members.mjs';
+import { byteResults, hostTimeMethods, optionalResults, properties } from './members.mjs';
 
 const { BindingError } = generated;
 const wrapped = Symbol('fatoority.wrapped');
@@ -104,6 +104,15 @@ for (const [className, value] of Object.entries(generated)) {
     if (typeof slice !== 'function') throw new Error(`${className}.${generatedName} is missing`);
     const copy = { [name]() { return Uint8Array.from(slice.call(this)); } }[name];
     Object.defineProperty(value.prototype, name, { value: copy, writable: true, configurable: true });
+    delete value.prototype[generatedName];
+  }
+  // WASM has no clock: `xAt(..., hostTime)` becomes `x(...)`, supplying the
+  // host's current time for the pre-sign certificate validity check.
+  for (const [generatedName, name] of Object.entries(hostTimeMethods[className] ?? {})) {
+    const withTime = value.prototype[generatedName];
+    if (typeof withTime !== 'function') throw new Error(`${className}.${generatedName} is missing`);
+    const now = { [name](...args) { return withTime.call(this, ...args, new Date().toISOString()); } }[name];
+    Object.defineProperty(value.prototype, name, { value: now, writable: true, configurable: true });
     delete value.prototype[generatedName];
   }
   adaptMembers(value, staticSkip);

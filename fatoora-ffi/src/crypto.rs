@@ -5,7 +5,9 @@
 #[diplomat::attr(cpp, namespace = "fatoora")]
 pub mod ffi {
     use crate::common::ffi::{BindingError, Environment};
-    use crate::common::{boundary, core_error, environment_to_ffi, local_error, text, write};
+    use crate::common::{
+        boundary, core_error, environment_to_ffi, local_error, text, with_host_time, write,
+    };
     use crate::invoice::ffi::{FinalizedInvoice, SignedInvoice};
     use diplomat_runtime::{DiplomatStr, DiplomatWrite};
 
@@ -235,15 +237,12 @@ pub mod ffi {
             })
         }
         pub fn certificate_der(&self) -> Result<Box<Bytes>, Box<BindingError>> {
-            boundary(|| {
-                Ok(Box::new(Bytes(
-                    self.0.certificate_der().map_err(core_error)?,
-                )))
-            })
+            boundary(|| Ok(Box::new(Bytes(self.0.certificate().to_der()))))
         }
         pub fn certificate_pem(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| write(&self.0.certificate_pem().map_err(core_error)?, out))
+            boundary(|| write(self.0.certificate().to_pem(), out))
         }
+        #[diplomat::attr(js, disable)]
         pub fn sign(
             &self,
             invoice: &mut FinalizedInvoice,
@@ -259,12 +258,34 @@ pub mod ffi {
                 ))))
             })
         }
+        /// `sign` with the host's current time (RFC 3339) for the certificate
+        /// validity check; JavaScript supplies it, as WASM has no clock.
+        #[diplomat::attr(not(js), disable)]
+        pub fn sign_at(
+            &self,
+            invoice: &mut FinalizedInvoice,
+            host_time: &DiplomatStr,
+        ) -> Result<Box<SignedInvoice>, Box<BindingError>> {
+            boundary(|| with_host_time(host_time, || self.sign(invoice)))
+        }
+        #[diplomat::attr(js, disable)]
         pub fn sign_xml(
             &self,
             xml: &DiplomatStr,
             out: &mut DiplomatWrite,
         ) -> Result<(), Box<BindingError>> {
             boundary(|| write(&self.0.sign_xml(text(xml)?).map_err(core_error)?, out))
+        }
+        /// `sign_xml` with the host's current time (RFC 3339) for the certificate
+        /// validity check; JavaScript supplies it, as WASM has no clock.
+        #[diplomat::attr(not(js), disable)]
+        pub fn sign_xml_at(
+            &self,
+            xml: &DiplomatStr,
+            host_time: &DiplomatStr,
+            out: &mut DiplomatWrite,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| with_host_time(host_time, || self.sign_xml(xml, out)))
         }
     }
 }
