@@ -1,0 +1,15 @@
+[package]
+name = "fatoora-pkcs11-interop"
+version = "0.0.0"
+publish = false
+edition = "2024"
+description = "End-to-end check of two-phase signing against a PKCS#11 token (SoftHSM2 in CI)"
+
+[dependencies]
+cryptoki = "0.12.1"
+fatoora-core = { path = "../../fatoora-core" }
+k256 = { version = "0.14.0", features = ["ecdsa", "pkcs8"] }
+x509-cert = { version = "0.3.0", features = ["builder"] }
+
+[workspace]
+members = ["."]
