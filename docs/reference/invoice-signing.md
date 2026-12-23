@@ -5,20 +5,20 @@ description: Certificate and key requirements, signing methods, return values, o
 
 # Invoice signing reference
 
-Create a signer from an X.509 certificate and an unencrypted secp256k1 private key in PKCS#8 format. Use it to sign a finalized invoice or existing XML. For a complete workflow, see the [signing guide](../guides/invoice-signing.md).
+Create a signer from an X.509 certificate and an unencrypted secp256k1 private key in PKCS#8 format. Use it to sign a finalized invoice or existing XML. For a complete workflow, see the [signing guide](../guides/invoice-signing.md). For a key held in an HSM or KMS, see [HSM and KMS signing](../guides/external-signing.md).
 
 ## Inputs and behavior
 
 | Operation | Expected input | Result and behavior |
 | --- | --- | --- |
-| Create from PEM | Certificate PEM and private-key PEM text | A reusable signer; rejects invalid certificate/key encodings |
+| Create from PEM | Certificate PEM and private-key PEM text | A reusable signer; rejects invalid encodings and a key that does not match the certificate |
 | Create from DER | Certificate DER bytes and private-key PKCS#8 DER bytes | A reusable signer with the same behavior as PEM construction |
 | Export certificate | Live signer | Certificate as PEM text or DER bytes |
 | Sign finalized invoice | A finalized invoice and a live signer | A signed invoice; consumes the finalized invoice's state |
 | Sign existing XML | UBL invoice XML text | Signed XML text; preserves bytes outside the signing structures it owns. Re-signing requires the same certificate |
 | Hash existing XML | XML text | Base64 invoice digest after invoice-specific exclusions and canonicalization |
 
-Signer construction parses the certificate and key; it does not establish that they match, that the certificate is trusted, or that its dates are valid. Signing checks that the private key matches the certificate and rejects a mismatch. It does not run the complete invoice validator. Validate the resulting XML separately when you need a local compliance report.
+Signer construction parses the certificate and key and rejects a key that does not match the certificate. Signing rejects a certificate that is expired or not yet valid at the current time, before any signature is made; JavaScript supplies the host's clock, as WASM has none. Signing does not establish that the certificate is trusted or unrevoked, and it does not run the complete invoice validator. Validate the resulting XML separately when you need a local compliance report.
 
 Keep signed XML unchanged for storage and submission. Signing existing XML does not construct an invoice model or run all model-import checks.
 
@@ -80,14 +80,43 @@ The signed computed hash equals the XML hash operation on `xml()`. Signed import
     **Construct, export and sign**
 
     ```rust
+    InvoiceSigner::new(certificate: Certificate, key: csr::SigningKey) -> Result<InvoiceSigner, SigningError>
     InvoiceSigner::from_pem(cert_pem: &str, key_pem: &str) -> Result<InvoiceSigner, SigningError>
     InvoiceSigner::from_der(cert_der: &[u8], key_der: &[u8]) -> Result<InvoiceSigner, SigningError>
-    signer.certificate_pem() -> Result<String, SigningError>
-    signer.certificate_der() -> Result<Vec<u8>, SigningError>
+    signer.certificate() -> &Certificate
     signer.sign_xml(xml: &str) -> Result<String, SigningError>
     invoice.sign(signer: &InvoiceSigner) -> Result<SignedInvoice, SigningError>
     hash_xml(xml: &str) -> Result<InvoiceHash, SigningError>
     ```
+
+    **Sign with an external key**
+
+    ```rust
+    invoice.begin_signing(certificate: &Certificate) -> Result<PendingInvoiceSignature, SigningError>
+    fatoora_core::invoice::xml::begin_signing(xml: &str, certificate: &Certificate) -> Result<PendingXmlSignature, SigningError>
+    pending.prehash() -> &[u8; 32]
+    pending.finish_der(signature: &[u8]) -> Result<SignedInvoice, SigningError> // String for XML
+    pending.finish_raw(signature: &[u8]) -> Result<SignedInvoice, SigningError> // 64-byte r ‖ s
+    ```
+
+    `begin_signing` borrows the invoice. `finish_*` consumes the pending value, verifies the signature against the certificate's public key and returns the same output as software signing. See [HSM and KMS signing](../guides/external-signing.md) for the prehash contract.
+
+    **Certificates** (`fatoora_core::certificate`)
+
+    ```rust
+    Certificate::from_pem(pem: &str) -> Result<Certificate, CertificateError>
+    Certificate::from_der(der: &[u8]) -> Result<Certificate, CertificateError>
+    cert.to_pem() -> String
+    cert.to_der() -> Vec<u8>
+    cert.subject() / issuer() / serial_number() -> &str
+    cert.not_before() / not_after() -> DateTime<FixedOffset>
+    cert.is_within_validity_period(at: DateTime<FixedOffset>) -> bool
+    cert.vat_number() -> Option<&VatId>
+    cert.invoice_types() -> Option<CertificateInvoiceTypes> // standard(), simplified(), as_str()
+    cert.public_key() -> Result<PublicKey, CertificateError>
+    ```
+
+    Names are RFC 4514 strings and the serial number is decimal. The VAT number and invoice types come from the SAN directory name (`UID` and `title`) and are `None` when absent or ambiguous. `is_within_validity_period` checks time only, not trust.
 
     `hash_xml` returns the base64 SHA-256 invoice hash as an `InvoiceHash`, the value the next invoice carries as its previous invoice hash; use `as_str()` for the text.
 
