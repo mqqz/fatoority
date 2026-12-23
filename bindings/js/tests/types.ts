@@ -1,4 +1,5 @@
 import {
+  Certificate, PublicKey, Xml as SigningXml, type PendingXmlSignature,
   Address, Adjustment, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
   InvoiceSubType, InvoiceTypeKind, LineItemBuilder, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
   ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared,
@@ -87,5 +88,23 @@ const xml: string = invoice.xml;
 const counter: bigint = invoice.data().invoiceCounter;
 const url: string = prepared.url;
 
+declare const certificateDer: Uint8Array;
+declare const csrProperties: import('fatoority').CsrProperties;
+declare const finalizedInvoice: import('fatoority').FinalizedInvoice;
+const certificate = Certificate.fromDer(certificateDer);
+const vat: string | null = certificate.vatNumber;
+const permitsSimplified: boolean = certificate.permitsSimplifiedInvoices;
+const pendingXml: PendingXmlSignature = SigningXml.beginSigning('<Invoice/>', certificate);
+const prehash: Uint8Array = pendingXml.prehash();
+const signedXml: string = pendingXml.finishDer(prehash);
+const pendingInvoice = finalizedInvoice.beginSigning(certificate);
+const signedInvoice: import('fatoority').SignedInvoice = pendingInvoice.finishRaw(new Uint8Array(64));
+const csr: import('fatoority').Csr = csrProperties
+  .beginSigning(PublicKey.fromSec1(new Uint8Array(65)), Environment.Production)
+  .finishDer([0x30]);
+// @ts-expect-error the host clock is supplied by the facade
+SigningXml.beginSigningAt('<Invoice/>', certificate, '2026-01-01T00:00:00Z');
+
+void [vat, permitsSimplified, signedXml, signedInvoice, csr];
 void [response, sent, reported, cleared, line, legacy, valid, bogus, severity, environment, crypto,
   percentage, amount, city, district, environmentProperty, status, statusText, httpStatus, results, xml, counter, url];

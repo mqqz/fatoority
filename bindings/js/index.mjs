@@ -7,11 +7,12 @@ import { NetworkError } from './errors.mjs';
 // are replaced below. tests/runtime.test.mjs checks this list stays complete.
 export {
   Address, Adjustment, AdjustmentKind, AllowanceCharge, BindingError, Bytes, BytesList,
-  ClearanceMode, ClearanceStatus, ComplianceCsid, ComplianceRequest, Config, Csr, CsrProperties,
+  Certificate, ClearanceMode, ClearanceStatus, ComplianceCsid, ComplianceRequest, Config, Csr, CsrProperties,
   Environment, FinalizedInvoice, InvoiceBuilder, InvoiceData, InvoiceFlag, InvoiceLineItem,
   InvoiceNote, InvoiceOutcome, InvoiceRequest, InvoiceSigner, InvoiceSubType, InvoiceTotals,
   InvoiceTypeKind, LineItemBuilder, MessageType, OriginalInvoiceRef, OtherId, Party, PaymentMeans,
-  ProductionCsid, ProductionRequest, ReportingStatus, Severity, SignedInvoice, SigningKey,
+  PendingCsrSignature, PendingInvoiceSignature, PendingXmlSignature, ProductionCsid,
+  ProductionRequest, PublicKey, ReportingStatus, Severity, SignedInvoice, SigningKey,
   TaxExemption, ValidationLayer, ValidationLocationKind, ValidationMessage,
   ValidationResponse, ValidationResults, ValidationStatus, VatBreakdown, VatCategory, VatId,
   ZatcaStage, ZatcaStageStatus,
@@ -155,4 +156,5 @@ export class Xml {
   static validateZatca(xml, options = null) {
     return report(NativeXml.validateZatca(xml, withClock(optionsJson(options))));
   }
+  static beginSigning(xml, certificate) { return NativeXml.beginSigning(xml, certificate); }
 }
