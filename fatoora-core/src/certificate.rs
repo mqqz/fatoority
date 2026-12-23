@@ -12,7 +12,8 @@ use k256::ecdsa::VerifyingKey;
 use k256::pkcs8::DecodePublicKey;
 use thiserror::Error;
 use x509_cert::der::asn1::{Ia5StringRef, PrintableStringRef, TeletexStringRef, Utf8StringRef};
-use x509_cert::der::{Any, Decode, DecodePem, Encode};
+use x509_cert::der::referenced::OwnedToRef as _;
+use x509_cert::der::{Any, Decode, Encode};
 use x509_cert::ext::pkix::{SubjectAltName, name::GeneralName};
 
 const UID: ObjectIdentifier = ObjectIdentifier::new_unwrap("0.9.2342.19200300.100.1.1");
@@ -41,6 +42,10 @@ impl CertificateError {
 
 fn invalid(message: impl Into<String>) -> CertificateError {
     CertificateError::Invalid(crate::Diagnostic::new(message))
+}
+
+fn der_error(error: x509_cert::der::Error) -> CertificateError {
+    invalid(format!("certificate DER: {error}"))
 }
 
 /// Invoice types a certificate permits, from the SAN `title` attribute (for example `1100`).
@@ -121,9 +126,8 @@ impl Certificate {
         if der.len() > MAX_CERTIFICATE_BYTES {
             return Err(invalid("certificate exceeds 64 KiB"));
         }
-        let inner = x509_cert::Certificate::from_der(der)
-            .map_err(|e| invalid(format!("certificate DER: {e}")))?;
-        Self::from_inner(inner)
+        let inner = x509_cert::Certificate::from_der(der).map_err(der_error)?;
+        Self::from_parts(der.to_vec(), inner)
     }
 
     /// Parse a PEM-encoded certificate (`BEGIN CERTIFICATE`). Surrounding whitespace is ignored.
@@ -134,15 +138,16 @@ impl Certificate {
         if pem.len() > MAX_CERTIFICATE_BYTES * 2 {
             return Err(invalid("certificate exceeds 64 KiB"));
         }
-        let inner = x509_cert::Certificate::from_pem(pem.trim().as_bytes())
-            .map_err(|e| invalid(format!("certificate PEM: {e}")))?;
-        Self::from_inner(inner)
+        match x509_cert::der::pem::decode_vec(pem.trim().as_bytes()) {
+            Ok(("CERTIFICATE", der)) => Self::from_der(&der),
+            Ok((label, _)) => Err(invalid(format!(
+                "expected a CERTIFICATE PEM block, got {label}"
+            ))),
+            Err(error) => Err(invalid(format!("certificate PEM: {error}"))),
+        }
     }
 
-    fn from_inner(inner: x509_cert::Certificate) -> Result<Self, CertificateError> {
-        let der = inner
-            .to_der()
-            .map_err(|e| invalid(format!("certificate DER: {e}")))?;
+    fn from_parts(der: Vec<u8>, inner: x509_cert::Certificate) -> Result<Self, CertificateError> {
         let tbs = inner.tbs_certificate();
         let validity = tbs.validity();
         let (vat_number, invoice_types) = zatca_identity(&inner);
@@ -224,13 +229,10 @@ impl Certificate {
 
     /// The certificate's public key, if it is secp256k1.
     pub(crate) fn public_key(&self) -> Result<PublicKey, CertificateError> {
-        let spki = self
-            .inner
-            .tbs_certificate()
-            .subject_public_key_info()
-            .to_der()
-            .map_err(|e| invalid(format!("public key DER: {e}")))?;
-        PublicKey::from_spki_der(&spki)
+        let spki = self.inner.tbs_certificate().subject_public_key_info();
+        VerifyingKey::try_from(spki.owned_to_ref())
+            .map(PublicKey::from_verifying_key)
+            .map_err(spki_error)
     }
 
     pub(crate) fn inner(&self) -> &x509_cert::Certificate {
@@ -263,10 +265,11 @@ impl Certificate {
 
 fn to_datetime(time: x509_cert::time::Time) -> Result<DateTime<FixedOffset>, CertificateError> {
     let duration = time.to_unix_duration();
-    let seconds = i64::try_from(duration.as_secs()).map_err(|_| invalid("validity time"))?;
-    DateTime::from_timestamp(seconds, duration.subsec_nanos())
+    i64::try_from(duration.as_secs())
+        .ok()
+        .and_then(|seconds| DateTime::from_timestamp(seconds, duration.subsec_nanos()))
         .map(|time| time.fixed_offset())
-        .ok_or_else(|| invalid("validity time out of range"))
+        .ok_or(invalid("validity time out of range"))
 }
 
 fn directory_text(value: &Any) -> Option<String> {
@@ -479,8 +482,12 @@ mod tests {
         .unwrap();
         if !attributes.is_empty() {
             let name = x509_cert::name::Name::from_str(attributes).unwrap();
+            let dns = x509_cert::der::asn1::Ia5String::new("example.sa").unwrap();
             builder
-                .add_extension(&SubjectAltName(vec![GeneralName::DirectoryName(name)]))
+                .add_extension(&SubjectAltName(vec![
+                    GeneralName::DnsName(dns),
+                    GeneralName::DirectoryName(name),
+                ]))
                 .unwrap();
         }
         let cert = builder.build::<_, k256::ecdsa::DerSignature>(&key).unwrap();
@@ -502,6 +509,31 @@ mod tests {
             None,
             "missing UID"
         );
+    }
+
+    #[test]
+    fn directory_text_accepts_every_string_encoding() {
+        use x509_cert::der::asn1::{Ia5String, PrintableString, TeletexString, Utf8StringRef};
+        let text = "300000000000003";
+        for der in [
+            Utf8StringRef::new(text).unwrap().to_der().unwrap(),
+            PrintableString::new(text).unwrap().to_der().unwrap(),
+            Ia5String::new(text).unwrap().to_der().unwrap(),
+            TeletexString::new(text).unwrap().to_der().unwrap(),
+        ] {
+            let value = Any::from_der(&der).unwrap();
+            assert_eq!(directory_text(&value).as_deref(), Some(text));
+        }
+        let integer = Any::from_der(&7u8.to_der().unwrap()).unwrap();
+        assert_eq!(directory_text(&integer), None);
+    }
+
+    #[test]
+    fn pem_must_hold_a_certificate() {
+        let error =
+            Certificate::from_pem("-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----")
+                .unwrap_err();
+        assert!(error.to_string().contains("got PUBLIC KEY"), "{error}");
     }
 
     #[test]

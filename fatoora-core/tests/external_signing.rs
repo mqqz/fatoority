@@ -370,6 +370,16 @@ fn errors_carry_structured_details() {
         .unwrap();
     assert!(format!("{pending:?}").starts_with("PendingCsrSignature"));
     let csr_error: fatoora_core::Error = pending.finish_raw(&[0; 10]).unwrap_err().into();
+    let pending = csr_properties()
+        .begin_signing(&public, Environment::Simulation)
+        .unwrap();
+    assert!(
+        pending
+            .finish_der(b"not der")
+            .unwrap_err()
+            .to_string()
+            .contains("DER")
+    );
     let details: serde_json::Value = serde_json::from_str(&csr_error.details_json()).unwrap();
     assert_eq!(details["type"], "csr_signature");
 }

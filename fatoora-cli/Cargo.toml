@@ -29,3 +29,4 @@ roxmltree = "0.21.1"
 
 [dev-dependencies]
 k256 = { version = "0.14.0", features = ["ecdsa", "pkcs8"] }
+x509-cert = { version = "0.3.0", features = ["builder", "pem"] }

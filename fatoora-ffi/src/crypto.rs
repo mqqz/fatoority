@@ -357,11 +357,7 @@ mod tests {
             failure = signer.sign_xml_at(xml.as_bytes(), now, out).err();
         });
         assert!(failure.is_none());
-        let expected = written(|out| {
-            signer
-                .sign_xml(xml.as_bytes(), out)
-                .unwrap_or_else(|_| panic!("sign"))
-        });
+        let expected = written(|out| assert!(signer.sign_xml(xml.as_bytes(), out).is_ok()));
         assert_eq!(signed, expected);
         let rejected = written(|out| {
             failure = signer.sign_xml_at(xml.as_bytes(), b"yesterday", out).err();
@@ -372,10 +368,8 @@ mod tests {
         let mut invoice =
             FinalizedInvoice::from_xml(xml.as_bytes()).unwrap_or_else(|_| panic!("invoice"));
         assert!(signer.sign_at(&mut invoice, b"not a time").is_err());
-        let signed = signer
-            .sign_at(&mut invoice, now)
-            .unwrap_or_else(|_| panic!("sign_at"));
-        assert!(signed.0.is_some());
+        let signed = signer.sign_at(&mut invoice, now).ok();
+        assert!(signed.is_some_and(|signed| signed.0.is_some()));
         assert!(
             signer.sign_at(&mut invoice, now).is_err(),
             "invoice consumed"

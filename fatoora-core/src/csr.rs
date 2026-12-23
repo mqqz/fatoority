@@ -686,3 +686,11 @@ impl From<String> for CsrError {
         CsrError::Validation { message }
     }
 }
+
+#[cfg(test)]
+mod external_signing_tests {
+    #[test]
+    fn unexpected_build_failures_classify_as_crypto() {
+        assert_eq!(super::build_error("boom").kind(), crate::ErrorKind::Crypto);
+    }
+}

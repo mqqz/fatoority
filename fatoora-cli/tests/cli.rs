@@ -1706,3 +1706,182 @@ fn cert_info_text_output_and_errors() {
     assert!(!invalid.status.success());
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("failed to parse certificate"));
 }
+
+#[test]
+fn external_signing_inputs_report_missing_files() {
+    let corpus = parity_corpus();
+    let cert = corpus.join("credentials/certificate.der");
+    let input = corpus.join("cases/simplified-invoice/input.xml");
+    let absent = unique_temp_path("absent-input");
+    let stderr = |args: &[&std::ffi::OsStr]| {
+        let output = run_cli(args);
+        assert!(!output.status.success());
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    };
+    assert!(
+        stderr(&[
+            "prehash".as_ref(),
+            "--invoice".as_ref(),
+            absent.as_os_str(),
+            "--cert".as_ref(),
+            cert.as_os_str(),
+            "--cert-format".as_ref(),
+            "der".as_ref(),
+        ])
+        .contains("failed to read invoice file")
+    );
+    assert!(
+        stderr(&[
+            "prehash".as_ref(),
+            "--invoice".as_ref(),
+            input.as_os_str(),
+            "--cert".as_ref(),
+            absent.as_os_str(),
+        ])
+        .contains("failed to read cert file")
+    );
+    for format in ["pem", "der"] {
+        assert!(
+            stderr(&[
+                "prehash".as_ref(),
+                "--csr-config".as_ref(),
+                csr_config_fixture().as_os_str(),
+                "--public-key".as_ref(),
+                absent.as_os_str(),
+                "--public-key-format".as_ref(),
+                format.as_ref(),
+            ])
+            .contains("failed to read public key file"),
+            "{format}"
+        );
+    }
+    assert!(
+        stderr(&[
+            "prehash".as_ref(),
+            "--csr-config".as_ref(),
+            absent.as_os_str(),
+            "--public-key".as_ref(),
+            absent.as_os_str(),
+        ])
+        .contains("failed to read public key file")
+    );
+    let public = unique_temp_path("public-key.pem");
+    std::fs::write(
+        &public,
+        "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n",
+    )
+    .unwrap();
+    assert!(
+        stderr(&[
+            "prehash".as_ref(),
+            "--csr-config".as_ref(),
+            absent.as_os_str(),
+            "--public-key".as_ref(),
+            public.as_os_str(),
+        ])
+        .contains("failed to parse public key")
+    );
+    std::fs::remove_file(public).unwrap();
+}
+
+#[test]
+fn external_outputs_report_unwritable_paths_and_csr_config_errors() {
+    use k256::pkcs8::{DecodePrivateKey, EncodePublicKey};
+    let corpus = parity_corpus();
+    let key_der = std::fs::read(corpus.join("credentials/private-key.der")).unwrap();
+    let key = k256::ecdsa::SigningKey::from_pkcs8_der(&key_der).unwrap();
+    let directory = unique_temp_path("unwritable-output");
+    std::fs::create_dir(&directory).unwrap();
+    let public = directory.join("public.pem");
+    std::fs::write(
+        &public,
+        key.verifying_key()
+            .to_public_key_pem(k256::pkcs8::LineEnding::LF)
+            .unwrap(),
+    )
+    .unwrap();
+    let missing_config = run_cli(&[
+        "prehash".as_ref(),
+        "--csr-config".as_ref(),
+        directory.join("absent.properties").as_os_str(),
+        "--public-key".as_ref(),
+        public.as_os_str(),
+    ]);
+    assert!(String::from_utf8_lossy(&missing_config.stderr).contains("failed to read CSR config"));
+
+    let input = corpus.join("cases/simplified-invoice/input.xml");
+    let cert = corpus.join("credentials/certificate.der");
+    let prehash = run_cli(&[
+        "prehash".as_ref(),
+        "--invoice".as_ref(),
+        input.as_os_str(),
+        "--cert".as_ref(),
+        cert.as_os_str(),
+        "--cert-format".as_ref(),
+        "der".as_ref(),
+        "--format".as_ref(),
+        "raw".as_ref(),
+    ]);
+    let signature = directory.join("signature.der");
+    std::fs::write(&signature, external_sign(&prehash.stdout, false)).unwrap();
+    let unwritable = directory.join("no-such-dir").join("signed.xml");
+    let output = run_cli(&[
+        "sign".as_ref(),
+        "--invoice".as_ref(),
+        input.as_os_str(),
+        "--cert".as_ref(),
+        cert.as_os_str(),
+        "--cert-format".as_ref(),
+        "der".as_ref(),
+        "--signature".as_ref(),
+        signature.as_os_str(),
+        "--signature-format".as_ref(),
+        "der".as_ref(),
+        "--signed-invoice".as_ref(),
+        unwritable.as_os_str(),
+    ]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("failed to write signed invoice"));
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn cert_info_reports_absent_zatca_fields() {
+    use std::str::FromStr;
+    use x509_cert::builder::{Builder, CertificateBuilder, profile};
+    use x509_cert::der::EncodePem;
+    let key = k256::ecdsa::SigningKey::from_bytes((&[0x51; 32]).into()).unwrap();
+    let subject = x509_cert::name::Name::from_str("CN=Plain,O=Test,C=SA").unwrap();
+    let spki = x509_cert::spki::SubjectPublicKeyInfo::from_key(key.verifying_key()).unwrap();
+    let certificate = CertificateBuilder::new(
+        profile::cabf::Root::new(false, subject).unwrap(),
+        x509_cert::serial_number::SerialNumber::from(1u32),
+        x509_cert::time::Validity::from_now(std::time::Duration::from_secs(3600)).unwrap(),
+        spki,
+    )
+    .unwrap()
+    .build::<_, k256::ecdsa::DerSignature>(&key)
+    .unwrap();
+    let path = unique_temp_path("plain-cert.pem");
+    std::fs::write(
+        &path,
+        certificate
+            .to_pem(x509_cert::der::pem::LineEnding::LF)
+            .unwrap(),
+    )
+    .unwrap();
+    let text = run_cli(&["cert-info".as_ref(), "--cert".as_ref(), path.as_os_str()]);
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(text.contains("VAT number:    (absent)"), "{text}");
+    assert!(text.contains("Invoice types: (absent)"), "{text}");
+    let json = run_cli(&[
+        "cert-info".as_ref(),
+        "--cert".as_ref(),
+        path.as_os_str(),
+        "--format".as_ref(),
+        "json".as_ref(),
+    ]);
+    let info: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert!(info["vat_number"].is_null() && info["invoice_types"].is_null());
+    std::fs::remove_file(path).unwrap();
+}

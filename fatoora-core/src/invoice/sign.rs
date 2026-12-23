@@ -250,10 +250,7 @@ impl InvoiceSigner {
 
     fn sign_prehash(&self, prehash: &[u8; 32]) -> Result<Signature, SigningError> {
         use k256::ecdsa::signature::hazmat::PrehashSigner;
-        self.key
-            .inner()
-            .sign_prehash(prehash)
-            .map_err(|e| SigningError::SigningError(e.to_string()))
+        self.key.inner().sign_prehash(prehash).map_err(crypto_error)
     }
 }
 
@@ -430,10 +427,9 @@ impl Prepared {
         let signing_time =
             fragments::signing_time(&xml, certificate.der()).map_err(invalid_input)?;
         let signing_time = InvoiceTimestamp::parse_xades(&signing_time)?;
-        let invoice_hash = invoice_hash_base64_from_xml(&xml)?;
-        let hash_bytes = Base64::decode_vec(&invoice_hash)
-            .map_err(|e| SigningError::SigningError(format!("invoice hash: {e}")))?;
-        let prehash: [u8; 32] = Sha256::digest(&hash_bytes).into();
+        let digest = invoice_digest(&xml)?;
+        let prehash: [u8; 32] = Sha256::digest(digest).into();
+        let invoice_hash = Base64::encode_string(&digest);
         let cert_hash = certificate_hash_base64(certificate.inner())?;
         let (issuer, serial) = issuer_and_serial(certificate.inner())?;
         let properties =
@@ -509,9 +505,17 @@ impl Prepared {
 // Canonicalize the original source before hashing.
 
 pub(crate) fn invoice_hash_base64_from_xml(xml: &str) -> Result<String, SigningError> {
+    invoice_digest(xml).map(|digest| Base64::encode_string(&digest))
+}
+
+fn invoice_digest(xml: &str) -> Result<[u8; 32], SigningError> {
     let canonical = super::xml::canonicalize::prepare_invoice_digest_input(xml)
         .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e)))?;
-    Ok(Base64::encode_string(&Sha256::digest(canonical)))
+    Ok(Sha256::digest(canonical).into())
+}
+
+fn crypto_error(error: impl std::fmt::Display) -> SigningError {
+    SigningError::SigningError(error.to_string())
 }
 
 fn certificate_hash_base64(cert: &x509_cert::Certificate) -> Result<String, SigningError> {
@@ -730,6 +734,11 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn unexpected_crypto_failures_classify_as_crypto() {
+        assert_eq!(crypto_error("boom").kind(), crate::ErrorKind::Crypto);
     }
 
     #[test]
