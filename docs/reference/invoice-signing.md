@@ -110,13 +110,11 @@ The signed computed hash equals the XML hash operation on `xml()`. Signed import
     cert.to_der() -> Vec<u8>
     cert.subject() / issuer() / serial_number() -> &str
     cert.not_before() / not_after() -> DateTime<FixedOffset>
-    cert.is_within_validity_period(at: DateTime<FixedOffset>) -> bool
     cert.vat_number() -> Option<&VatId>
     cert.invoice_types() -> Option<CertificateInvoiceTypes> // standard(), simplified(), as_str()
-    cert.public_key() -> Result<PublicKey, CertificateError>
     ```
 
-    Names are RFC 4514 strings and the serial number is decimal. The VAT number and invoice types come from the SAN directory name (`UID` and `title`) and are `None` when absent or ambiguous. `is_within_validity_period` checks time only, not trust.
+    Names are RFC 4514 strings and the serial number is decimal. The VAT number and invoice types come from the SAN directory name (`UID` and `title`) and are `None` when absent or ambiguous.
 
     `hash_xml` returns the base64 SHA-256 invoice hash as an `InvoiceHash`, the value the next invoice carries as its previous invoice hash; use `as_str()` for the text.
 

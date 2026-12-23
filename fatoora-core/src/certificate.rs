@@ -208,9 +208,7 @@ impl Certificate {
     }
 
     /// Whether `at` falls inside the validity period, both ends inclusive.
-    ///
-    /// This is a time check only. It does not establish that the certificate is trusted.
-    pub fn is_within_validity_period(&self, at: DateTime<FixedOffset>) -> bool {
+    pub(crate) fn is_within_validity_period(&self, at: DateTime<FixedOffset>) -> bool {
         self.not_before <= at && at <= self.not_after
     }
 
@@ -224,12 +222,8 @@ impl Certificate {
         self.invoice_types
     }
 
-    /// The certificate's public key.
-    ///
-    /// # Errors
-    /// Returns [`CertificateError::UnsupportedKey`] if the key is not secp256k1.
-    /// Issuing and root CAs may use other algorithms.
-    pub fn public_key(&self) -> Result<PublicKey, CertificateError> {
+    /// The certificate's public key, if it is secp256k1.
+    pub(crate) fn public_key(&self) -> Result<PublicKey, CertificateError> {
         let spki = self
             .inner
             .tbs_certificate()
