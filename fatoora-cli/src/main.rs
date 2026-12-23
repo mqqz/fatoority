@@ -570,7 +570,8 @@ fn write_or_print(path: Option<&str>, output: &str, what: &str) -> Result<()> {
 }
 
 fn print_certificate(certificate: &Certificate, format: ValidationFormat) {
-    let types = certificate.invoice_types();
+    let standard = certificate.permits_standard_invoices();
+    let simplified = certificate.permits_simplified_invoices();
     match format {
         ValidationFormat::Json => println!(
             "{}",
@@ -581,11 +582,9 @@ fn print_certificate(certificate: &Certificate, format: ValidationFormat) {
                 "not_before": certificate.not_before().to_rfc3339(),
                 "not_after": certificate.not_after().to_rfc3339(),
                 "vat_number": certificate.vat_number().map(|vat| vat.as_str()),
-                "invoice_types": types.map(|t| json!({
-                    "flags": t.as_str(),
-                    "standard": t.standard(),
-                    "simplified": t.simplified(),
-                })),
+                "invoice_types": certificate.invoice_types(),
+                "permits_standard_invoices": standard,
+                "permits_simplified_invoices": simplified,
             })
         ),
         ValidationFormat::Text => {
@@ -594,21 +593,12 @@ fn print_certificate(certificate: &Certificate, format: ValidationFormat) {
             println!("Serial number: {}", certificate.serial_number());
             println!("Not before:    {}", certificate.not_before().to_rfc3339());
             println!("Not after:     {}", certificate.not_after().to_rfc3339());
-            println!(
-                "VAT number:    {}",
-                certificate
-                    .vat_number()
-                    .map_or("(absent)", |vat| vat.as_str())
-            );
-            match types {
-                Some(t) => println!(
-                    "Invoice types: {} (standard: {}, simplified: {})",
-                    t.as_str(),
-                    t.standard(),
-                    t.simplified()
-                ),
-                None => println!("Invoice types: (absent)"),
-            }
+            let vat = certificate
+                .vat_number()
+                .map_or("(absent)", |vat| vat.as_str());
+            println!("VAT number:    {vat}");
+            let types = certificate.invoice_types().unwrap_or("(absent)");
+            println!("Invoice types: {types} (standard: {standard}, simplified: {simplified})");
         }
     }
 }

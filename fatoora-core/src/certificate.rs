@@ -48,36 +48,10 @@ fn der_error(error: x509_cert::der::Error) -> CertificateError {
     invalid(format!("certificate DER: {error}"))
 }
 
-/// Invoice types a certificate permits, from the SAN `title` attribute (for example `1100`).
-///
-/// ZATCA encodes four flags: standard (tax) invoices first, simplified invoices
-/// second; the last two are reserved.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct CertificateInvoiceTypes([u8; 4]);
-
-impl CertificateInvoiceTypes {
-    fn parse(value: &str) -> Option<Self> {
-        let bytes: [u8; 4] = value.as_bytes().try_into().ok()?;
-        bytes
-            .iter()
-            .all(|b| matches!(b, b'0' | b'1'))
-            .then_some(Self(bytes))
-    }
-
-    /// Whether standard (B2B tax) invoices are permitted.
-    pub fn standard(&self) -> bool {
-        self.0[0] == b'1'
-    }
-
-    /// Whether simplified (B2C) invoices are permitted.
-    pub fn simplified(&self) -> bool {
-        self.0[1] == b'1'
-    }
-
-    /// The four-digit flag string as it appears in the certificate.
-    pub fn as_str(&self) -> &str {
-        std::str::from_utf8(&self.0).unwrap_or_default()
-    }
+// ZATCA's SAN `title`: four flags, standard (tax) invoices first, simplified
+// invoices second; the last two are reserved.
+fn invoice_type_flags(value: &str) -> Option<String> {
+    (value.len() == 4 && value.bytes().all(|b| matches!(b, b'0' | b'1'))).then(|| value.to_owned())
 }
 
 /// One X.509 certificate.
@@ -106,7 +80,7 @@ pub struct Certificate {
     not_before: DateTime<FixedOffset>,
     not_after: DateTime<FixedOffset>,
     vat_number: Option<VatId>,
-    invoice_types: Option<CertificateInvoiceTypes>,
+    invoice_types: Option<String>,
 }
 
 impl PartialEq for Certificate {
@@ -222,9 +196,28 @@ impl Certificate {
         self.vat_number.as_ref()
     }
 
-    /// Permitted invoice types from the SAN directory name `title` attribute.
-    pub fn invoice_types(&self) -> Option<CertificateInvoiceTypes> {
+    /// Invoice-type flags from the SAN directory name `title` attribute, such as `1100`.
+    ///
+    /// Four binary digits: standard (tax) invoices, simplified invoices, then two
+    /// reserved flags. `None` when absent or not in that form.
+    pub fn invoice_types(&self) -> Option<&str> {
+        self.invoice_types.as_deref()
+    }
+
+    /// Whether the certificate permits standard (B2B tax) invoices. False when
+    /// the invoice-type flags are absent.
+    pub fn permits_standard_invoices(&self) -> bool {
         self.invoice_types
+            .as_deref()
+            .is_some_and(|flags| flags.starts_with('1'))
+    }
+
+    /// Whether the certificate permits simplified (B2C) invoices. False when
+    /// the invoice-type flags are absent.
+    pub fn permits_simplified_invoices(&self) -> bool {
+        self.invoice_types
+            .as_deref()
+            .is_some_and(|flags| flags.as_bytes()[1] == b'1')
     }
 
     /// The certificate's public key, if it is secp256k1.
@@ -284,9 +277,7 @@ fn directory_text(value: &Any) -> Option<String> {
 
 // ZATCA places the VAT number (UID) and invoice types (title) in a SAN
 // directory name. Any ambiguity (repeated or malformed values) yields None.
-fn zatca_identity(
-    certificate: &x509_cert::Certificate,
-) -> (Option<VatId>, Option<CertificateInvoiceTypes>) {
+fn zatca_identity(certificate: &x509_cert::Certificate) -> (Option<VatId>, Option<String>) {
     let Ok(Some((_, san))) = certificate
         .tbs_certificate()
         .get_extension::<SubjectAltName>()
@@ -312,7 +303,7 @@ fn zatca_identity(
     };
     (
         single(uid).and_then(|v| VatId::parse(v).ok()),
-        single(title).and_then(|v| CertificateInvoiceTypes::parse(&v)),
+        single(title).and_then(|v| invoice_type_flags(&v)),
     )
 }
 
@@ -398,9 +389,8 @@ mod tests {
         );
         assert!(cert.subject().contains("CN=TST-886431145-399999999900003"));
         assert_eq!(cert.vat_number().unwrap().as_str(), "399999999900003");
-        let types = cert.invoice_types().unwrap();
-        assert_eq!(types.as_str(), "1100");
-        assert!(types.standard() && types.simplified());
+        assert_eq!(cert.invoice_types(), Some("1100"));
+        assert!(cert.permits_standard_invoices() && cert.permits_simplified_invoices());
         assert_eq!(cert.not_before().to_rfc3339(), "2024-01-11T09:19:30+00:00");
         assert_eq!(cert.not_after().to_rfc3339(), "2029-01-09T09:19:30+00:00");
         assert!(cert.public_key().is_ok());
@@ -500,10 +490,11 @@ mod tests {
         assert_eq!((none.vat_number(), none.invoice_types()), (None, None));
         let printable = certificate_with_san("UID=300000000000003,title=0100");
         assert_eq!(printable.vat_number().unwrap().as_str(), "300000000000003");
-        assert!(printable.invoice_types().unwrap().simplified());
+        assert!(printable.permits_simplified_invoices() && !printable.permits_standard_invoices());
         let repeated = certificate_with_san("UID=300000000000003+UID=399999999900003,title=01");
         assert_eq!(repeated.vat_number(), None, "two UIDs are ambiguous");
         assert_eq!(repeated.invoice_types(), None, "title must be four flags");
+        assert!(!repeated.permits_standard_invoices() && !repeated.permits_simplified_invoices());
         assert_eq!(
             certificate_with_san("title=1100").vat_number(),
             None,
@@ -538,11 +529,9 @@ mod tests {
 
     #[test]
     fn invoice_type_flags_require_four_binary_digits() {
-        assert!(
-            CertificateInvoiceTypes::parse("0100").is_some_and(|t| !t.standard() && t.simplified())
-        );
+        assert!(invoice_type_flags("0100").as_deref() == Some("0100"));
         for bad in ["", "110", "11000", "1102", "abcd"] {
-            assert!(CertificateInvoiceTypes::parse(bad).is_none(), "{bad}");
+            assert!(invoice_type_flags(bad).is_none(), "{bad}");
         }
     }
 

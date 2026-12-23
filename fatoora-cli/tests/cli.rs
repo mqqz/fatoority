@@ -1495,7 +1495,9 @@ fn cert_info_reports_zatca_fields() {
     );
     let info: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(info["vat_number"], "399999999900003");
-    assert_eq!(info["invoice_types"]["flags"], "1100");
+    assert_eq!(info["invoice_types"], "1100");
+    assert_eq!(info["permits_standard_invoices"], true);
+    assert_eq!(info["permits_simplified_invoices"], true);
     assert_eq!(info["not_after"], "2029-01-09T09:19:30+00:00");
     assert!(
         info["issuer"]
@@ -1873,7 +1875,10 @@ fn cert_info_reports_absent_zatca_fields() {
     let text = run_cli(&["cert-info".as_ref(), "--cert".as_ref(), path.as_os_str()]);
     let text = String::from_utf8(text.stdout).unwrap();
     assert!(text.contains("VAT number:    (absent)"), "{text}");
-    assert!(text.contains("Invoice types: (absent)"), "{text}");
+    assert!(
+        text.contains("Invoice types: (absent) (standard: false, simplified: false)"),
+        "{text}"
+    );
     let json = run_cli(&[
         "cert-info".as_ref(),
         "--cert".as_ref(),
@@ -1883,5 +1888,6 @@ fn cert_info_reports_absent_zatca_fields() {
     ]);
     let info: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
     assert!(info["vat_number"].is_null() && info["invoice_types"].is_null());
+    assert_eq!(info["permits_standard_invoices"], false);
     std::fs::remove_file(path).unwrap();
 }
