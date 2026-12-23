@@ -185,7 +185,7 @@ def test_parsing_classmethods_and_hashes():
 def test_invoice_signer_signs_finalized_invoices():
     signer = InvoiceSigner.from_der((CREDENTIALS / "certificate.der").read_bytes(),
                                     (CREDENTIALS / "private-key.der").read_bytes())
-    assert "BEGIN CERTIFICATE" in signer.certificate_pem
+    assert "BEGIN CERTIFICATE" in signer.certificate.to_pem()
     invoice = complete(header()).build()
     invoice_id = invoice.id  # caches the invoice data
     signed = invoice.sign(signer)

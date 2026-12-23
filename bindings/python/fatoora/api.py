@@ -409,9 +409,144 @@ class Config(_Owned):
     def env(self) -> Environment:
         return Environment(self._invoke("env"))
 
+class Certificate(_Owned):
+    """One X.509 certificate, such as a ZATCA CSID."""
+    _repr_fields = ('subject', 'not_after')
+    _factories = "Certificate.from_pem(pem) or Certificate.from_der(der)"
+
+    @classmethod
+    def from_pem(cls, pem: str) -> 'Certificate':
+        return cls._wrap(_call(_native.Certificate.from_pem, pem))
+
+    @classmethod
+    def from_der(cls, der: bytes) -> 'Certificate':
+        return cls._wrap(_call(_native.Certificate.from_der, der))
+
+    def to_pem(self) -> str:
+        return self._invoke("to_pem")
+
+    def to_der(self) -> bytes:
+        return self._invoke("to_der")
+
+    @property
+    def subject(self) -> str:
+        """Subject distinguished name (RFC 4514)."""
+        return self._invoke("subject")
+
+    @property
+    def issuer(self) -> str:
+        """Issuer distinguished name (RFC 4514)."""
+        return self._invoke("issuer")
+
+    @property
+    def serial_number(self) -> str:
+        """Serial number in decimal."""
+        return self._invoke("serial_number")
+
+    @property
+    def not_before(self) -> datetime:
+        """Start of the validity period (aware, UTC)."""
+        return _parse_timestamp(self._invoke("not_before"))
+
+    @property
+    def not_after(self) -> datetime:
+        """End of the validity period, inclusive (aware, UTC)."""
+        return _parse_timestamp(self._invoke("not_after"))
+
+    @property
+    def vat_number(self) -> Optional[str]:
+        """VAT registration number from the SAN directory name ``UID``."""
+        return self._invoke("vat_number")
+
+    @property
+    def invoice_types(self) -> Optional[str]:
+        """Invoice-type flags from the SAN directory name ``title``, such as ``"1100"``."""
+        return self._invoke("invoice_types")
+
+    @property
+    def permits_standard_invoices(self) -> bool:
+        return self._invoke("permits_standard_invoices")
+
+    @property
+    def permits_simplified_invoices(self) -> bool:
+        return self._invoke("permits_simplified_invoices")
+
+
+class PublicKey(_Owned):
+    """A secp256k1 public key, for building a CSR for a key held in an HSM or KMS."""
+    _factories = "PublicKey.from_spki_der(der), PublicKey.from_spki_pem(pem) or PublicKey.from_sec1(point)"
+
+    @classmethod
+    def from_spki_der(cls, der: bytes) -> 'PublicKey':
+        """DER ``SubjectPublicKeyInfo``, as returned by AWS KMS ``GetPublicKey``."""
+        return cls._wrap(_call(_native.PublicKey.from_spki_der, der))
+
+    @classmethod
+    def from_spki_pem(cls, pem: str) -> 'PublicKey':
+        """PEM ``SubjectPublicKeyInfo`` (``BEGIN PUBLIC KEY``)."""
+        return cls._wrap(_call(_native.PublicKey.from_spki_pem, pem))
+
+    @classmethod
+    def from_sec1(cls, point: bytes) -> 'PublicKey':
+        """SEC1 point: uncompressed (65 bytes) or compressed (33 bytes)."""
+        return cls._wrap(_call(_native.PublicKey.from_sec1, point))
+
+
+class _PendingSignature(_Owned):
+    """Sign ``prehash`` as-is with ECDSA secp256k1, then call ``finish_der`` or ``finish_raw``.
+
+    ``prehash`` is the exact 32 bytes ECDSA signs: do not hash it again. Finishing
+    verifies the signature and consumes the object, even when it fails.
+    """
+    _factories = "the begin_signing functions"
+
+    @property
+    def prehash(self) -> bytes:
+        return self._invoke("prehash_bytes")
+
+    def _finish(self, method: str, signature: bytes):
+        return self._invoke(method, signature)
+
+
+class PendingInvoiceSignature(_PendingSignature):
+    def finish_der(self, signature: bytes) -> 'SignedInvoice':
+        """Finish with a DER ECDSA signature (AWS KMS, Google Cloud KMS)."""
+        return SignedInvoice._wrap(self._finish("finish_der", signature))
+
+    def finish_raw(self, signature: bytes) -> 'SignedInvoice':
+        """Finish with a raw 64-byte ``r || s`` signature (PKCS#11, Azure Key Vault)."""
+        return SignedInvoice._wrap(self._finish("finish_raw", signature))
+
+
+class PendingXmlSignature(_PendingSignature):
+    def finish_der(self, signature: bytes) -> str:
+        """Finish with a DER ECDSA signature and return the signed XML."""
+        return self._finish("finish_der", signature)
+
+    def finish_raw(self, signature: bytes) -> str:
+        """Finish with a raw 64-byte ``r || s`` signature and return the signed XML."""
+        return self._finish("finish_raw", signature)
+
+
+class PendingCsrSignature(_PendingSignature):
+    def finish_der(self, signature: bytes) -> 'Csr':
+        """Finish with a DER ECDSA signature."""
+        return Csr._wrap(self._finish("finish_der", signature))
+
+    def finish_raw(self, signature: bytes) -> 'Csr':
+        """Finish with a raw 64-byte ``r || s`` signature."""
+        return Csr._wrap(self._finish("finish_raw", signature))
+
+
 class InvoiceSigner(_Owned):
-    """Signs invoices with a certificate and its private key."""
-    _factories = "InvoiceSigner.from_pem(cert_pem, key_pem) or InvoiceSigner.from_der(cert_der, key_der)"
+    """Signs invoices with a certificate and its private key.
+
+    Every constructor rejects a key that does not match the certificate. Signing
+    rejects a certificate outside its validity period.
+    """
+
+    def __init__(self, certificate: Certificate, key: 'SigningKey') -> None:
+        self._attach(_call(_native.InvoiceSigner.new, certificate, key))
 
     def sign_xml(self, xml: str) -> str:
         return self._invoke("sign_xml", xml)
@@ -425,12 +560,8 @@ class InvoiceSigner(_Owned):
         return cls._wrap(_call(_native.InvoiceSigner.from_der, cert_der, key_der))
 
     @property
-    def certificate_der(self) -> bytes:
-        return self._invoke("certificate_der")
-
-    @property
-    def certificate_pem(self) -> str:
-        return self._invoke("certificate_pem")
+    def certificate(self) -> Certificate:
+        return Certificate._wrap(self._invoke("certificate"))
 
 class SigningKey(_Owned):
     _factories = "SigningKey.generate(), SigningKey.from_pem(pem) or SigningKey.from_der(der)"
@@ -475,6 +606,10 @@ class CsrProperties(_Owned):
 
     def build(self, key: SigningKey, env: Environment) -> 'Csr':
         return Csr._wrap(self._invoke("build", key, int(env)))
+
+    def begin_signing(self, public_key: PublicKey, env: Environment) -> PendingCsrSignature:
+        """Prepare a CSR for a key held by an external signer (HSM, KMS, ...)."""
+        return PendingCsrSignature._wrap(self._invoke("begin_signing", public_key, int(env)))
 
 class Csr(_Owned):
     _repr_fields = ('subject_string',)
@@ -1383,6 +1518,10 @@ class FinalizedInvoice(_Invoice):
         """Read and parse an unsigned invoice XML file."""
         return super().from_file(path)
 
+    def begin_signing(self, certificate: Certificate) -> PendingInvoiceSignature:
+        """Prepare the invoice for an external signer (HSM, KMS, ...); the invoice stays usable."""
+        return PendingInvoiceSignature._wrap(self._invoke("begin_signing", certificate))
+
     def sign(self, signer: InvoiceSigner) -> SignedInvoice:
         with self._lock:
             try:
@@ -2050,6 +2189,14 @@ def validate_zatca(xml: str, *, previous_invoice_hash: Optional[str] = None,
 def validate_xml(xml: str) -> bool:
     """Validate the invoice against the bundled UBL XSD; ``True`` or raises."""
     return _call(_native.Xml.validate, xml)
+
+
+def begin_signing_xml(xml: str, certificate: Certificate) -> PendingXmlSignature:
+    """Prepare invoice XML for an external signer (HSM, KMS, ...).
+
+    Sign ``pending.prehash`` as-is, then call ``finish_der`` or ``finish_raw`` for the signed XML.
+    """
+    return PendingXmlSignature._wrap(_call(_native.Xml.begin_signing, xml, certificate))
 
 
 def hash_xml(xml: str) -> str:
