@@ -511,9 +511,14 @@ fn main() -> Result<ExitCode> {
 
 impl ExternalSignature {
     fn require(&self) -> Result<(Vec<u8>, SignatureFormat)> {
-        let (Some(path), Some(format)) = (&self.signature, self.signature_format) else {
-            bail!("--signature and --signature-format are required");
-        };
+        // clap enforces that --signature and --signature-format come together.
+        let path = self
+            .signature
+            .as_deref()
+            .context("--signature is required")?;
+        let format = self
+            .signature_format
+            .context("--signature-format is required")?;
         let bytes =
             std::fs::read(path).with_context(|| format!("failed to read signature file {path}"))?;
         Ok((bytes, format))

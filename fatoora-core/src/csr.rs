@@ -423,17 +423,19 @@ impl PendingCsrSignature {
     fn finish(self, signature: k256::ecdsa::Signature) -> Result<Csr, CsrError> {
         let signature = crate::invoice::sign::verify_prehash(&self.key.0, &self.prehash, signature)
             .map_err(|message| CsrError::InvalidSignature { message })?;
-        let signature = BitString::from_bytes(signature.to_der().as_bytes()).map_err(|e| {
-            CsrError::CsrBuild {
-                message: e.to_string(),
-            }
-        })?;
-        self.builder
+        let signature =
+            BitString::from_bytes(signature.to_der().as_bytes()).map_err(build_error)?;
+        let inner = self
+            .builder
             .assemble(signature, &self.key)
-            .map(|inner| Csr { inner })
-            .map_err(|e| CsrError::CsrBuild {
-                message: e.to_string(),
-            })
+            .map_err(build_error)?;
+        Ok(Csr { inner })
+    }
+}
+
+fn build_error(error: impl std::fmt::Display) -> CsrError {
+    CsrError::CsrBuild {
+        message: error.to_string(),
     }
 }
 
@@ -546,9 +548,7 @@ impl CsrProperties {
         let signature = signer
             .inner()
             .sign_prehash(pending.prehash())
-            .map_err(|e| CsrError::CsrBuild {
-                message: e.to_string(),
-            })?;
+            .map_err(build_error)?;
         pending.finish(signature)
     }
 
@@ -600,9 +600,7 @@ impl CsrProperties {
                 message: e.to_string(),
             })?;
         let key = PublicKeyOnly(*public_key.verifying_key());
-        let info = csr_builder.finalize(&key).map_err(|e| CsrError::CsrBuild {
-            message: e.to_string(),
-        })?;
+        let info = csr_builder.finalize(&key).map_err(build_error)?;
         Ok(PendingCsrSignature {
             prehash: Sha256::digest(&info).into(),
             builder: csr_builder,

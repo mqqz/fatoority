@@ -21,8 +21,10 @@ pub(crate) fn with_test_time<R>(now: DateTime<FixedOffset>, f: impl FnOnce() -> 
     })
 }
 
+type Now = Result<DateTime<FixedOffset>, crate::invoice::sign::SigningError>;
+
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn now() -> Result<DateTime<FixedOffset>, &'static str> {
+pub(crate) fn now() -> Now {
     #[cfg(test)]
     if let Some(now) = TEST_NOW.with(std::cell::Cell::get) {
         return Ok(now);
@@ -31,10 +33,12 @@ pub(crate) fn now() -> Result<DateTime<FixedOffset>, &'static str> {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn now() -> Result<DateTime<FixedOffset>, &'static str> {
-    host::NOW
-        .with(std::cell::Cell::get)
-        .ok_or("no host clock: WASM signing requires the host to supply the current time")
+pub(crate) fn now() -> Now {
+    host::NOW.with(std::cell::Cell::get).ok_or_else(|| {
+        crate::invoice::sign::SigningError::InvalidInput(crate::Diagnostic::new(
+            "no host clock: WASM signing requires the host to supply the current time",
+        ))
+    })
 }
 
 #[cfg(target_arch = "wasm32")]

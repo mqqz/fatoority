@@ -249,9 +249,7 @@ impl Certificate {
 
     /// Reject a certificate outside its validity period at the current time.
     pub(crate) fn ensure_valid_now(&self) -> Result<(), crate::invoice::sign::SigningError> {
-        let now = crate::clock::now().map_err(|message| {
-            crate::invoice::sign::SigningError::InvalidInput(crate::Diagnostic::new(message))
-        })?;
+        let now = crate::clock::now()?;
         if self.is_within_validity_period(now) {
             return Ok(());
         }
@@ -436,6 +434,79 @@ mod tests {
         assert!(cert.is_within_validity_period(cert.not_after().with_timezone(&riyadh)));
         assert!(
             !cert.is_within_validity_period((cert.not_after() + second).with_timezone(&riyadh))
+        );
+    }
+
+    #[test]
+    fn errors_classify_as_invalid_input() {
+        let oversized = vec![0u8; MAX_CERTIFICATE_BYTES + 1];
+        let error = Certificate::from_der(&oversized).unwrap_err();
+        assert_eq!(error.kind(), crate::ErrorKind::InvalidInput);
+        assert!(error.to_string().contains("64 KiB"));
+        let oversized = "A".repeat(MAX_CERTIFICATE_BYTES * 2 + 1);
+        assert!(
+            Certificate::from_pem(&oversized)
+                .unwrap_err()
+                .to_string()
+                .contains("64 KiB")
+        );
+    }
+
+    #[test]
+    fn non_secp256k1_keys_are_unsupported() {
+        // A P-256 SubjectPublicKeyInfo: well-formed, wrong curve.
+        let p256 = Base64::decode_vec(
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Z5A/4QCLi8maQa6elWKLxk8vGyDC1+n1F3o8KU1EYimQ==",
+        )
+        .unwrap();
+        assert!(matches!(
+            PublicKey::from_spki_der(&p256),
+            Err(CertificateError::UnsupportedKey(_))
+        ));
+        assert!(matches!(
+            PublicKey::from_spki_der(b"not a key"),
+            Err(CertificateError::Invalid(_))
+        ));
+        assert!(PublicKey::from_spki_pem("not a key").is_err());
+    }
+
+    fn certificate_with_san(attributes: &str) -> Certificate {
+        use std::str::FromStr;
+        use x509_cert::builder::{Builder, CertificateBuilder, profile};
+        let key = k256::ecdsa::SigningKey::from_bytes((&[0x43; 32]).into()).unwrap();
+        let subject = x509_cert::name::Name::from_str("CN=Test,O=Fatoora,C=SA").unwrap();
+        let spki = x509_cert::spki::SubjectPublicKeyInfo::from_key(key.verifying_key()).unwrap();
+        let mut builder = CertificateBuilder::new(
+            profile::cabf::Root::new(false, subject).unwrap(),
+            x509_cert::serial_number::SerialNumber::from(7u32),
+            x509_cert::time::Validity::from_now(std::time::Duration::from_secs(60)).unwrap(),
+            spki,
+        )
+        .unwrap();
+        if !attributes.is_empty() {
+            let name = x509_cert::name::Name::from_str(attributes).unwrap();
+            builder
+                .add_extension(&SubjectAltName(vec![GeneralName::DirectoryName(name)]))
+                .unwrap();
+        }
+        let cert = builder.build::<_, k256::ecdsa::DerSignature>(&key).unwrap();
+        Certificate::from_der(&cert.to_der().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn zatca_fields_are_none_when_absent_ambiguous_or_malformed() {
+        let none = certificate_with_san("");
+        assert_eq!((none.vat_number(), none.invoice_types()), (None, None));
+        let printable = certificate_with_san("UID=300000000000003,title=0100");
+        assert_eq!(printable.vat_number().unwrap().as_str(), "300000000000003");
+        assert!(printable.invoice_types().unwrap().simplified());
+        let repeated = certificate_with_san("UID=300000000000003+UID=399999999900003,title=01");
+        assert_eq!(repeated.vat_number(), None, "two UIDs are ambiguous");
+        assert_eq!(repeated.invoice_types(), None, "title must be four flags");
+        assert_eq!(
+            certificate_with_san("title=1100").vat_number(),
+            None,
+            "missing UID"
         );
     }
 

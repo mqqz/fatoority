@@ -1504,3 +1504,205 @@ fn cert_info_reports_zatca_fields() {
             .contains("PRZEINVOICESCA4-CA")
     );
 }
+
+#[test]
+fn external_csr_covers_formats_environments_and_outputs() {
+    use k256::pkcs8::{DecodePrivateKey, EncodePublicKey};
+    let key_der = std::fs::read(parity_corpus().join("credentials/private-key.der")).unwrap();
+    let key = k256::ecdsa::SigningKey::from_pkcs8_der(&key_der).unwrap();
+    let directory = unique_temp_path("external-csr-formats");
+    std::fs::create_dir(&directory).unwrap();
+    let public = directory.join("public.der");
+    std::fs::write(
+        &public,
+        key.verifying_key().to_public_key_der().unwrap().as_bytes(),
+    )
+    .unwrap();
+    let config = csr_config_fixture();
+    let prehash = run_cli(&[
+        "prehash".as_ref(),
+        "--csr-config".as_ref(),
+        config.as_os_str(),
+        "--public-key".as_ref(),
+        public.as_os_str(),
+        "--public-key-format".as_ref(),
+        "der".as_ref(),
+        "--env".as_ref(),
+        "simulation".as_ref(),
+        "--format".as_ref(),
+        "raw".as_ref(),
+    ]);
+    assert!(
+        prehash.status.success(),
+        "{}",
+        String::from_utf8_lossy(&prehash.stderr)
+    );
+    let signature = directory.join("signature.raw");
+    std::fs::write(&signature, external_sign(&prehash.stdout, true)).unwrap();
+    let output = directory.join("csr.pem");
+    let csr = run_cli(&[
+        "csr".as_ref(),
+        "--csr-config".as_ref(),
+        config.as_os_str(),
+        "--public-key".as_ref(),
+        public.as_os_str(),
+        "--public-key-format".as_ref(),
+        "der".as_ref(),
+        "--env".as_ref(),
+        "simulation".as_ref(),
+        "--signature".as_ref(),
+        signature.as_os_str(),
+        "--signature-format".as_ref(),
+        "raw".as_ref(),
+        "--pem".as_ref(),
+        "--generated-csr".as_ref(),
+        output.as_os_str(),
+    ]);
+    assert!(
+        csr.status.success(),
+        "{}",
+        String::from_utf8_lossy(&csr.stderr)
+    );
+    let pem = std::fs::read_to_string(&output).unwrap();
+    assert!(pem.starts_with("-----BEGIN CERTIFICATE REQUEST-----"));
+
+    // A signature over the simulation request does not complete a production one.
+    let mismatch = run_cli(&[
+        "csr".as_ref(),
+        "--csr-config".as_ref(),
+        config.as_os_str(),
+        "--public-key".as_ref(),
+        public.as_os_str(),
+        "--public-key-format".as_ref(),
+        "der".as_ref(),
+        "--env".as_ref(),
+        "production".as_ref(),
+        "--signature".as_ref(),
+        signature.as_os_str(),
+        "--signature-format".as_ref(),
+        "raw".as_ref(),
+    ]);
+    assert!(!mismatch.status.success());
+
+    // --signature without --public-key would sign with a fresh key: rejected.
+    let without_key = run_cli(&[
+        "csr".as_ref(),
+        "--csr-config".as_ref(),
+        config.as_os_str(),
+        "--signature".as_ref(),
+        signature.as_os_str(),
+        "--signature-format".as_ref(),
+        "raw".as_ref(),
+    ]);
+    assert!(!without_key.status.success());
+    assert!(String::from_utf8_lossy(&without_key.stderr).contains("--public-key"));
+
+    // Software CSRs honor --env too.
+    let software = run_cli(&[
+        "csr".as_ref(),
+        "--csr-config".as_ref(),
+        config.as_os_str(),
+        "--env".as_ref(),
+        "production".as_ref(),
+    ]);
+    assert!(software.status.success());
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn prehash_requires_a_complete_input_pair_and_external_sign_writes_files() {
+    let corpus = parity_corpus();
+    let cert = corpus.join("credentials/certificate.der");
+    let incomplete = run_cli(&["prehash".as_ref(), "--cert".as_ref(), cert.as_os_str()]);
+    assert!(!incomplete.status.success());
+    assert!(String::from_utf8_lossy(&incomplete.stderr).contains("prehash needs"));
+
+    let directory = unique_temp_path("external-sign-files");
+    std::fs::create_dir(&directory).unwrap();
+    let cert_pem = directory.join("cert.pem");
+    let cert_der = std::fs::read(&cert).unwrap();
+    std::fs::write(
+        &cert_pem,
+        fatoora_core::certificate::Certificate::from_der(&cert_der)
+            .unwrap()
+            .to_pem(),
+    )
+    .unwrap();
+    let input = corpus.join("cases/simplified-invoice/input.xml");
+    let prehash = run_cli(&[
+        "prehash".as_ref(),
+        "--invoice".as_ref(),
+        input.as_os_str(),
+        "--cert".as_ref(),
+        cert_pem.as_os_str(),
+        "--format".as_ref(),
+        "raw".as_ref(),
+    ]);
+    assert!(prehash.status.success());
+    let signature = directory.join("signature.der");
+    std::fs::write(&signature, external_sign(&prehash.stdout, false)).unwrap();
+    let signed = directory.join("signed.xml");
+    let result = run_cli(&[
+        "sign".as_ref(),
+        "--invoice".as_ref(),
+        input.as_os_str(),
+        "--cert".as_ref(),
+        cert_pem.as_os_str(),
+        "--signature".as_ref(),
+        signature.as_os_str(),
+        "--signature-format".as_ref(),
+        "der".as_ref(),
+        "--signed-invoice".as_ref(),
+        signed.as_os_str(),
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(
+        std::fs::read_to_string(&signed)
+            .unwrap()
+            .contains("ds:SignatureValue")
+    );
+
+    let missing = run_cli(&[
+        "sign".as_ref(),
+        "--invoice".as_ref(),
+        input.as_os_str(),
+        "--cert".as_ref(),
+        cert_pem.as_os_str(),
+        "--signature".as_ref(),
+        directory.join("absent.der").as_os_str(),
+        "--signature-format".as_ref(),
+        "der".as_ref(),
+    ]);
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("failed to read signature file"));
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn cert_info_text_output_and_errors() {
+    let pem =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../docs/assets/examples/certificate.pem");
+    let output = run_cli(&["cert-info".as_ref(), "--cert".as_ref(), pem.as_os_str()]);
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    for expected in [
+        "Subject:",
+        "Issuer:",
+        "Serial number:",
+        "Not after:     2029-01-09T09:19:30+00:00",
+        "VAT number:    399999999900003",
+        "Invoice types: 1100 (standard: true, simplified: true)",
+    ] {
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+    let invalid = run_cli(&[
+        "cert-info".as_ref(),
+        "--cert".as_ref(),
+        csr_config_fixture().as_os_str(),
+    ]);
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("failed to parse certificate"));
+}

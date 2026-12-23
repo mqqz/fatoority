@@ -342,3 +342,34 @@ fn external_csr_rejects_wrong_key_and_double_hashing() {
     let doubled: Signature = key.sign(pending.prehash());
     assert!(pending.finish_raw(&doubled.to_bytes()).is_err());
 }
+
+#[test]
+fn errors_carry_structured_details() {
+    let invalid: fatoora_core::Error = Certificate::from_der(b"junk").unwrap_err().into();
+    assert_eq!(invalid.kind(), fatoora_core::ErrorKind::InvalidInput);
+    let details: serde_json::Value = serde_json::from_str(&invalid.details_json()).unwrap();
+    assert_eq!(details["type"], "certificate");
+
+    let p256_point = [&[4u8][..], &[1; 64][..]].concat();
+    assert!(PublicKey::from_sec1(&p256_point).is_err());
+    let unsupported: fatoora_core::Error = PublicKey::from_spki_der(
+        &Base64::decode_vec(
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Z5A/4QCLi8maQa6elWKLxk8vGyDC1+n1F3o8KU1EYimQ==",
+        )
+        .unwrap(),
+    )
+    .unwrap_err()
+    .into();
+    let details: serde_json::Value = serde_json::from_str(&unsupported.details_json()).unwrap();
+    assert_eq!(details["type"], "unsupported_key");
+
+    let key = SigningKey::from_bytes((&[0x31; 32]).into()).unwrap();
+    let public = PublicKey::from_sec1(&key.verifying_key().to_sec1_bytes()).unwrap();
+    let pending = csr_properties()
+        .begin_signing(&public, Environment::Simulation)
+        .unwrap();
+    assert!(format!("{pending:?}").starts_with("PendingCsrSignature"));
+    let csr_error: fatoora_core::Error = pending.finish_raw(&[0; 10]).unwrap_err().into();
+    let details: serde_json::Value = serde_json::from_str(&csr_error.details_json()).unwrap();
+    assert_eq!(details["type"], "csr_signature");
+}

@@ -338,6 +338,51 @@ mod tests {
     }
 
     #[test]
+    fn host_time_variants_validate_the_time_and_sign() {
+        use crate::common::test_support::written;
+        use crate::invoice::ffi::FinalizedInvoice;
+        let root = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../fatoora-core/tests/fixtures/sdk-parity"
+        );
+        let cert = std::fs::read(format!("{root}/credentials/certificate.der")).unwrap();
+        let key = std::fs::read(format!("{root}/credentials/private-key.der")).unwrap();
+        let xml =
+            std::fs::read_to_string(format!("{root}/cases/simplified-invoice/input.xml")).unwrap();
+        let signer = InvoiceSigner::from_der(&cert, &key).unwrap_or_else(|_| panic!("signer"));
+        let now = b"2026-12-23T12:00:00+03:00";
+
+        let mut failure = None;
+        let signed = written(|out| {
+            failure = signer.sign_xml_at(xml.as_bytes(), now, out).err();
+        });
+        assert!(failure.is_none());
+        let expected = written(|out| {
+            signer
+                .sign_xml(xml.as_bytes(), out)
+                .unwrap_or_else(|_| panic!("sign"))
+        });
+        assert_eq!(signed, expected);
+        let rejected = written(|out| {
+            failure = signer.sign_xml_at(xml.as_bytes(), b"yesterday", out).err();
+        });
+        assert!(rejected.is_empty());
+        assert_eq!(failure.map(|e| e.code()), Some(1));
+
+        let mut invoice =
+            FinalizedInvoice::from_xml(xml.as_bytes()).unwrap_or_else(|_| panic!("invoice"));
+        assert!(signer.sign_at(&mut invoice, b"not a time").is_err());
+        let signed = signer
+            .sign_at(&mut invoice, now)
+            .unwrap_or_else(|_| panic!("sign_at"));
+        assert!(signed.0.is_some());
+        assert!(
+            signer.sign_at(&mut invoice, now).is_err(),
+            "invoice consumed"
+        );
+    }
+
+    #[test]
     fn byte_list_returns_independent_owned_values_and_checks_bounds() {
         let list = BytesList(vec![vec![0, 255, 1], vec![]]);
         assert_eq!(list.len(), 2);
