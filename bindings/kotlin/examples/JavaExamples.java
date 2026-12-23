@@ -16,6 +16,17 @@ public final class JavaExamples {
     }
     // --8<-- [end:signing]
 
+    // --8<-- [start:external-signing]
+    // kmsSign signs the 32-byte prehash as-is (no hashing) and returns a DER signature.
+    public static String signWithExternalKey(String xml, String certificatePem,
+                                             java.util.function.UnaryOperator<byte[]> kmsSign) {
+        try (Certificate certificate = Certificate.fromPem(certificatePem);
+             PendingXmlSignature pending = Xml.beginSigning(xml, certificate)) {
+            return pending.finishDer(kmsSign.apply(pending.prehash()));
+        }
+    }
+    // --8<-- [end:external-signing]
+
     // --8<-- [start:validation]
     public static boolean validateInvoice(String xml) {
         try (ZatcaValidationReport report = Xml.validateZatca(xml)) {

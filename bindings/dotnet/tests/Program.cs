@@ -102,7 +102,66 @@ NativeError(() => builder.SetId("again"), 1, "consumed");
 
 var corpus = Path.Combine(root, "fatoora-core/tests/fixtures/sdk-parity");
 using var signer = InvoiceSigner.FromDer(File.ReadAllBytes(Path.Combine(corpus, "credentials/certificate.der")), File.ReadAllBytes(Path.Combine(corpus, "credentials/private-key.der")));
-Check(Copy(signer.CertificateDer()).SequenceEqual(File.ReadAllBytes(Path.Combine(corpus, "credentials/certificate.der"))), "Certificate fixture");
+using (var signerCertificate = signer.Certificate())
+    Check(Copy(signerCertificate.ToDer()).SequenceEqual(File.ReadAllBytes(Path.Combine(corpus, "credentials/certificate.der"))), "Certificate fixture");
+{
+    // Two-phase signing: the deterministic software signature stands in for an HSM.
+    var certDer = File.ReadAllBytes(Path.Combine(corpus, "credentials/certificate.der"));
+    var keyDer = File.ReadAllBytes(Path.Combine(corpus, "credentials/private-key.der"));
+    var unsigned = File.ReadAllText(Path.Combine(corpus, "cases/simplified-invoice/input.xml"));
+    using var certificate = Certificate.FromDer(certDer);
+    Check(Copy(certificate.ToDer()).SequenceEqual(certDer), "Certificate DER round trip");
+    using (var fromPem = Certificate.FromPem(certificate.ToPem()))
+        Check(fromPem.Subject == certificate.Subject, "Certificate PEM round trip");
+    Check(certificate.Issuer.Contains("PRZEINVOICESCA4-CA"), "Certificate issuer");
+    Check(certificate.NotAfter == "2029-01-09T09:19:30+00:00", "Certificate not after");
+    Check(certificate.VatNumber == "399999999900003" && certificate.InvoiceTypes == "1100", "Certificate ZATCA fields");
+    Check(certificate.PermitsStandardInvoices && certificate.PermitsSimplifiedInvoices, "Certificate permissions");
+    NativeError(() => Certificate.FromDer(new byte[] { 1, 2, 3 }).Dispose(), 1);
+    using (var signingKey = SigningKey.FromDer(keyDer))
+    using (var created = InvoiceSigner.Create(certificate, signingKey))
+        Check(created.SignXml(unsigned) == signer.SignXml(unsigned), "InvoiceSigner.Create signs");
+    using (var otherKey = SigningKey.Generate())
+        NativeError(() => InvoiceSigner.Create(certificate, otherKey).Dispose(), 1, "does not match");
+
+    string softwareXml;
+    byte[] softwareSignature;
+    using (var finalized = FinalizedInvoice.FromXml(unsigned))
+    using (var softwareSigned = signer.Sign(finalized))
+    {
+        softwareXml = softwareSigned.Xml;
+        softwareSignature = Convert.FromBase64String(softwareSigned.Signature);
+    }
+    using (var pending = Xml.BeginSigning(unsigned, certificate))
+    {
+        var prehash = pending.Prehash();
+        var expectedPrehash = System.Security.Cryptography.SHA256.HashData(Convert.FromBase64String(Xml.Hash(unsigned)));
+        Check(prehash.SequenceEqual(expectedPrehash), "Prehash is SHA-256 of the invoice hash");
+        Check(pending.FinishDer(softwareSignature) == softwareXml, "XML two-phase signing");
+        NativeError(() => pending.FinishDer(softwareSignature), 1, "consumed");
+        Check(pending.Prehash().SequenceEqual(prehash), "Prehash readable after finish");
+    }
+    using (var finalized = FinalizedInvoice.FromXml(unsigned))
+    {
+        using (var failed = finalized.BeginSigning(certificate))
+            NativeError(() => failed.FinishRaw(new byte[10]), 1, "64 bytes");
+        using var retry = finalized.BeginSigning(certificate);
+        using var externallySigned = retry.FinishDer(softwareSignature);
+        Check(externallySigned.Xml == softwareXml, "Invoice two-phase signing after retry");
+    }
+    using (var properties = CsrProperties.FromStr(File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/csr-configs/csr-config-example-EN.properties"))))
+    using (var signingKey = SigningKey.FromDer(keyDer))
+    using (var expectedCsr = properties.Build(signingKey, ZatcaEnvironment.Production))
+    {
+        // PKCS#8 for secp256k1 ends with the 65-byte uncompressed public point.
+        using var publicKey = PublicKey.FromSec1(keyDer[^65..]);
+        using var pending = properties.BeginSigning(publicKey, ZatcaEnvironment.Production);
+        Check(pending.Prehash().Length == 32, "CSR prehash length");
+        NativeError(() => pending.FinishDer(new byte[] { 0x30 }), 1);
+        NativeError(() => pending.FinishDer(new byte[] { 0x30 }), 1, "consumed");
+        NativeError(() => PublicKey.FromSpkiDer(new byte[] { 1 }).Dispose(), 1);
+    }
+}
 using var config = Config.Create(ZatcaEnvironment.NonProduction);
 Check(config.Env == ZatcaEnvironment.NonProduction, "Environment round trip");
 using var client = ZatcaClient.Create(config);
