@@ -13,12 +13,17 @@
 #include <cstdlib>
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
+#include "Certificate.hpp"
+#include "PendingXmlSignature.hpp"
 #include "ZatcaValidationReport.hpp"
 
 
 namespace fatoora {
 namespace capi {
     extern "C" {
+
+    typedef struct fatoora_Xml_begin_signing_result {union {fatoora::capi::PendingXmlSignature* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_begin_signing_result;
+    fatoora_Xml_begin_signing_result fatoora_Xml_begin_signing(diplomat::capi::DiplomatStringView xml, const fatoora::capi::Certificate* certificate);
 
     typedef struct fatoora_Xml_validate_zatca_result {union {fatoora::capi::ZatcaValidationReport* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_validate_zatca_result;
     fatoora_Xml_validate_zatca_result fatoora_Xml_validate_zatca(diplomat::capi::DiplomatStringView xml, diplomat::capi::OptionStringView options_json);
@@ -34,6 +39,12 @@ namespace capi {
     } // extern "C"
 } // namespace capi
 } // namespace
+
+inline diplomat::result<std::unique_ptr<fatoora::PendingXmlSignature>, std::unique_ptr<fatoora::BindingError>> fatoora::Xml::begin_signing(std::string_view xml, const fatoora::Certificate& certificate) {
+    auto result = fatoora::capi::fatoora_Xml_begin_signing({xml.data(), xml.size()},
+        certificate.AsFFI());
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::PendingXmlSignature>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::PendingXmlSignature>>(std::unique_ptr<fatoora::PendingXmlSignature>(fatoora::PendingXmlSignature::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::PendingXmlSignature>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
 
 inline diplomat::result<std::unique_ptr<fatoora::ZatcaValidationReport>, std::unique_ptr<fatoora::BindingError>> fatoora::Xml::validate_zatca(std::string_view xml, std::optional<std::string_view> options_json) {
     auto result = fatoora::capi::fatoora_Xml_validate_zatca({xml.data(), xml.size()},

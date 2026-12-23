@@ -14,6 +14,8 @@
 #include "BindingError.hpp"
 #include "Csr.hpp"
 #include "Environment.hpp"
+#include "PendingCsrSignature.hpp"
+#include "PublicKey.hpp"
 #include "SigningKey.hpp"
 #include "diplomat_runtime.hpp"
 
@@ -33,6 +35,9 @@ namespace capi {
 
     typedef struct fatoora_CsrProperties_build_result {union {_native::capi::Csr* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_CsrProperties_build_result;
     fatoora_CsrProperties_build_result fatoora_CsrProperties_build(const _native::capi::CsrProperties* self, const _native::capi::SigningKey* key, _native::capi::Environment env);
+
+    typedef struct fatoora_CsrProperties_begin_signing_result {union {_native::capi::PendingCsrSignature* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_CsrProperties_begin_signing_result;
+    fatoora_CsrProperties_begin_signing_result fatoora_CsrProperties_begin_signing(const _native::capi::CsrProperties* self, const _native::capi::PublicKey* public_key, _native::capi::Environment env);
 
     void fatoora_CsrProperties_destroy(CsrProperties* self);
 
@@ -68,6 +73,13 @@ inline _native::diplomat::result<std::unique_ptr<_native::Csr>, std::unique_ptr<
         key.AsFFI(),
         env.AsFFI());
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::Csr>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::Csr>>(std::unique_ptr<_native::Csr>(_native::Csr::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::Csr>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::PendingCsrSignature>, std::unique_ptr<_native::BindingError>> _native::CsrProperties::begin_signing(const _native::PublicKey& public_key, _native::Environment env) const {
+    auto result = _native::capi::fatoora_CsrProperties_begin_signing(this->AsFFI(),
+        public_key.AsFFI(),
+        env.AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::PendingCsrSignature>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::PendingCsrSignature>>(std::unique_ptr<_native::PendingCsrSignature>(_native::PendingCsrSignature::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::PendingCsrSignature>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
 inline const _native::capi::CsrProperties* _native::CsrProperties::AsFFI() const {

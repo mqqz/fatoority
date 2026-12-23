@@ -35,4 +35,11 @@ class CsrProperties internal constructor(internal val raw: com.fatoora.raw.CsrPr
     fun build(key: SigningKey, env: Environment): Csr = nativeCall(listOfNotNull(this, key)) {
         Csr(unwrap(raw.build(key.raw, com.fatoora.raw.Environment.valueOf(env.name))))
     }
+
+    /**
+     * Prepare a CSR for a key held by an external signer (HSM, KMS, ...).
+     */
+    fun beginSigning(publicKey: PublicKey, env: Environment): PendingCsrSignature = nativeCall(listOfNotNull(this, publicKey)) {
+        PendingCsrSignature(unwrap(raw.beginSigning(publicKey.raw, com.fatoora.raw.Environment.valueOf(env.name))))
+    }
 }

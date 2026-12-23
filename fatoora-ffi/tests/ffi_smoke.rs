@@ -1,7 +1,9 @@
 use diplomat_runtime::DiplomatWrite;
 use fatoora_ffi::common::ffi::BindingError;
 use fatoora_ffi::common::ffi::Environment;
-use fatoora_ffi::crypto::ffi::{Csr, CsrProperties, InvoiceSigner, SigningKey};
+use fatoora_ffi::crypto::ffi::{
+    Certificate as FfiCertificate, Csr, CsrProperties, InvoiceSigner, PublicKey, SigningKey,
+};
 use fatoora_ffi::invoice::ffi::{FinalizedInvoice, SignedInvoice, Xml};
 
 const INVOICE: &[u8] =
@@ -144,7 +146,7 @@ fn csr_build_preserves_subject_key_and_owned_extensions() {
 #[test]
 fn signer_certificate_der_is_exact_and_xml_errors_are_fallible() {
     let signer = ok(InvoiceSigner::from_der(CERT, KEY));
-    assert_eq!(ok(signer.certificate_der()).as_slice(), CERT);
+    assert_eq!(signer.certificate().to_der().as_slice(), CERT);
     written(|out| assert!(signer.sign_xml(b"<broken", out).is_err()));
     written(|out| assert!(signer.sign_xml(b"<Invoice/>\0", out).is_err()));
 }
@@ -188,7 +190,10 @@ fn pem_signing_and_exports_preserve_certificate_key_and_signature() {
     ));
     drop(restored_key);
     drop(key);
-    assert_eq!(written(|out| ok(signer.certificate_pem(out))), cert_pem);
+    assert_eq!(
+        written(|out| ok(signer.certificate().to_pem(out))),
+        cert_pem
+    );
     let xml = written(|out| ok(signer.sign_xml(INVOICE, out)));
     let signed = ok(SignedInvoice::from_xml(xml.as_bytes()));
     let public_key = Base64::decode_vec(&written(|out| ok(signed.public_key(out)))).unwrap();
@@ -415,4 +420,157 @@ fn deep_recognized_xml_returns_binding_errors_before_model_recursion() {
     }
     assert!(FinalizedInvoice::from_xml(INVOICE).is_ok());
     assert!(SignedInvoice::from_xml(INVOICE).is_ok());
+}
+
+// Stands in for an HSM: signs the 32-byte prehash as-is.
+fn hsm_sign(prehash: &[u8]) -> k256::ecdsa::Signature {
+    use k256::ecdsa::signature::hazmat::PrehashSigner;
+    use k256::pkcs8::DecodePrivateKey;
+    let key = k256::ecdsa::SigningKey::from_pkcs8_der(KEY).unwrap();
+    key.sign_prehash(prehash).unwrap()
+}
+
+#[test]
+fn certificate_exposes_zatca_metadata_and_round_trips() {
+    let certificate = ok(FfiCertificate::from_der(CERT));
+    assert_eq!(certificate.to_der().as_slice(), CERT);
+    let pem = written(|out| ok(certificate.to_pem(out)));
+    let reparsed = ok(FfiCertificate::from_pem(pem.as_bytes()));
+    assert_eq!(reparsed.to_der().as_slice(), CERT);
+    assert!(written(|out| ok(certificate.issuer(out))).contains("PRZEINVOICESCA4-CA"));
+    assert!(written(|out| ok(certificate.subject(out))).contains("CN=TST-"));
+    assert!(!written(|out| ok(certificate.serial_number(out))).is_empty());
+    assert_eq!(
+        written(|out| ok(certificate.not_after(out))),
+        "2029-01-09T09:19:30+00:00"
+    );
+    assert!(written(|out| ok(certificate.not_before(out))).starts_with("2024-01-11"));
+    let mut present = None;
+    let vat = written(|out| present = certificate.vat_number(out));
+    assert_eq!((present, vat.as_str()), (Some(()), "399999999900003"));
+    let flags = written(|out| present = certificate.invoice_types(out));
+    assert_eq!((present, flags.as_str()), (Some(()), "1100"));
+    assert!(certificate.permits_standard_invoices() && certificate.permits_simplified_invoices());
+    assert!(FfiCertificate::from_der(b"junk").is_err());
+    assert!(FfiCertificate::from_pem(b"junk\0").is_err());
+}
+
+#[test]
+fn public_keys_parse_every_supported_encoding() {
+    use k256::pkcs8::{DecodePrivateKey, EncodePublicKey, LineEnding};
+    let key = k256::ecdsa::SigningKey::from_pkcs8_der(KEY).unwrap();
+    let verifying = key.verifying_key();
+    assert!(PublicKey::from_spki_der(verifying.to_public_key_der().unwrap().as_bytes()).is_ok());
+    let pem = verifying.to_public_key_pem(LineEnding::LF).unwrap();
+    assert!(PublicKey::from_spki_pem(pem.as_bytes()).is_ok());
+    assert!(PublicKey::from_sec1(&verifying.to_sec1_bytes()).is_ok());
+    assert!(PublicKey::from_sec1(&[4; 10]).is_err());
+    assert!(PublicKey::from_spki_der(b"junk").is_err());
+    assert!(PublicKey::from_spki_pem(b"junk").is_err());
+}
+
+#[test]
+fn signer_new_validates_the_key_pair_and_exposes_its_certificate() {
+    let certificate = ok(FfiCertificate::from_der(CERT));
+    let key = ok(SigningKey::from_der(KEY));
+    let signer = ok(InvoiceSigner::new(&certificate, &key));
+    assert_eq!(signer.certificate().to_der().as_slice(), CERT);
+    let other = ok(SigningKey::generate());
+    assert_eq!(
+        InvoiceSigner::new(&certificate, &other)
+            .err()
+            .map(|e| e.code()),
+        Some(1)
+    );
+}
+
+#[test]
+fn two_phase_invoice_signing_matches_software_signing_and_consumes() {
+    let certificate = ok(FfiCertificate::from_der(CERT));
+    let signer = ok(InvoiceSigner::from_der(CERT, KEY));
+    let invoice = ok(FinalizedInvoice::from_xml(INVOICE));
+    let mut pending = ok(invoice.begin_signing(&certificate));
+    let prehash = pending.prehash().to_vec();
+    assert_eq!(prehash.len(), 32);
+    assert_eq!(pending.prehash_copy().as_ref(), prehash.as_slice());
+    assert_eq!(pending.prehash_bytes().as_slice(), prehash.as_slice());
+    let signature = hsm_sign(&prehash);
+    let signed = ok(pending.finish_raw(&signature.to_bytes()));
+    // Consumed: a second finish fails, but the prehash stays readable.
+    assert_eq!(
+        pending
+            .finish_der(signature.to_der().as_bytes())
+            .err()
+            .map(|e| e.code()),
+        Some(1)
+    );
+    assert_eq!(pending.prehash(), prehash.as_slice());
+
+    let mut copy = ok(FinalizedInvoice::from_xml(INVOICE));
+    let software = ok(signer.sign(&mut copy));
+    let xml = |invoice: &SignedInvoice| written(|out| ok(invoice.xml(out)));
+    assert_eq!(xml(&signed), xml(&software));
+
+    // begin_signing borrows: the original invoice can be prepared again.
+    let mut again = ok(invoice.begin_signing(&certificate));
+    assert_eq!(again.prehash(), prehash.as_slice());
+    assert!(again.finish_der(b"not der").is_err());
+    let mut at = ok(invoice.begin_signing_at(&certificate, b"2026-12-23T12:00:00Z"));
+    assert!(at.finish_der(signature.to_der().as_bytes()).is_ok());
+    assert!(invoice.begin_signing_at(&certificate, b"soon").is_err());
+}
+
+#[test]
+fn two_phase_xml_signing_matches_sign_xml() {
+    let certificate = ok(FfiCertificate::from_der(CERT));
+    let signer = ok(InvoiceSigner::from_der(CERT, KEY));
+    let expected = written(|out| ok(signer.sign_xml(INVOICE, out)));
+    let mut pending = ok(Xml::begin_signing(INVOICE, &certificate));
+    assert_eq!(pending.prehash_copy().as_ref(), pending.prehash());
+    assert_eq!(pending.prehash_bytes().as_slice(), pending.prehash());
+    let signature = hsm_sign(pending.prehash());
+    assert_eq!(
+        written(|out| ok(pending.finish_der(signature.to_der().as_bytes(), out))),
+        expected
+    );
+    written(|out| assert!(pending.finish_raw(&signature.to_bytes(), out).is_err()));
+    let mut at = ok(Xml::begin_signing_at(
+        INVOICE,
+        &certificate,
+        b"2026-12-23T12:00:00Z",
+    ));
+    assert_eq!(
+        written(|out| ok(at.finish_raw(&signature.to_bytes(), out))),
+        expected
+    );
+    assert!(Xml::begin_signing(b"<broken", &certificate).is_err());
+    assert!(Xml::begin_signing_at(INVOICE, &certificate, b"later").is_err());
+}
+
+#[test]
+fn two_phase_csr_matches_the_software_csr() {
+    use k256::pkcs8::{DecodePrivateKey, EncodePublicKey};
+    let config = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../fatoora-core/tests/fixtures/csr-configs/csr-config-example-EN.properties"
+    ))
+    .unwrap();
+    let properties = ok(CsrProperties::from_str(&config));
+    let key = k256::ecdsa::SigningKey::from_pkcs8_der(KEY).unwrap();
+    let spki = key.verifying_key().to_public_key_der().unwrap();
+    let public = ok(PublicKey::from_spki_der(spki.as_bytes()));
+    let mut pending = ok(properties.begin_signing(&public, Environment::Production));
+    assert_eq!(pending.prehash_copy().as_ref(), pending.prehash());
+    assert_eq!(pending.prehash_bytes().as_slice(), pending.prehash());
+    let signature = hsm_sign(pending.prehash());
+    let csr = ok(pending.finish_der(signature.to_der().as_bytes()));
+    assert!(pending.finish_raw(&signature.to_bytes()).is_err());
+    let software_key = ok(SigningKey::from_der(KEY));
+    let software = ok(properties.build(&software_key, Environment::Production));
+    assert_eq!(
+        ok(csr.to_der()).as_slice(),
+        ok(software.to_der()).as_slice()
+    );
+    let mut raw = ok(properties.begin_signing(&public, Environment::Production));
+    assert!(raw.finish_raw(&hsm_sign(raw.prehash()).to_bytes()).is_ok());
 }

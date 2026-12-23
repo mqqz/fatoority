@@ -13,8 +13,10 @@
 #include <cstdlib>
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
+#include "Certificate.hpp"
 #include "InvoiceData.hpp"
 #include "InvoiceTotals.hpp"
+#include "PendingInvoiceSignature.hpp"
 
 
 namespace fatoora {
@@ -38,6 +40,9 @@ namespace capi {
 
     typedef struct fatoora_FinalizedInvoice_xml_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_FinalizedInvoice_xml_result;
     fatoora_FinalizedInvoice_xml_result fatoora_FinalizedInvoice_xml(const fatoora::capi::FinalizedInvoice* self, diplomat::capi::DiplomatWrite* write);
+
+    typedef struct fatoora_FinalizedInvoice_begin_signing_result {union {fatoora::capi::PendingInvoiceSignature* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_FinalizedInvoice_begin_signing_result;
+    fatoora_FinalizedInvoice_begin_signing_result fatoora_FinalizedInvoice_begin_signing(const fatoora::capi::FinalizedInvoice* self, const fatoora::capi::Certificate* certificate);
 
     void fatoora_FinalizedInvoice_destroy(FinalizedInvoice* self);
 
@@ -93,6 +98,12 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
     auto result = fatoora::capi::fatoora_FinalizedInvoice_xml(this->AsFFI(),
         &write);
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::PendingInvoiceSignature>, std::unique_ptr<fatoora::BindingError>> fatoora::FinalizedInvoice::begin_signing(const fatoora::Certificate& certificate) const {
+    auto result = fatoora::capi::fatoora_FinalizedInvoice_begin_signing(this->AsFFI(),
+        certificate.AsFFI());
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::PendingInvoiceSignature>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::PendingInvoiceSignature>>(std::unique_ptr<fatoora::PendingInvoiceSignature>(fatoora::PendingInvoiceSignature::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::PendingInvoiceSignature>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline const fatoora::capi::FinalizedInvoice* fatoora::FinalizedInvoice::AsFFI() const {

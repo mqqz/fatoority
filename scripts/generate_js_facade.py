@@ -20,12 +20,13 @@ The shape matches the Kotlin and .NET facades:
   (the FFI's ``x_present``/``x`` pair, see docs/development/diplomat.md) is
   one ``string | null`` property; patch.mjs removes ``xPresent``;
 * the Rust ``new`` constructor is ``create``; patch.mjs removes ``new_``;
-* a method ``xAt(..., hostTime: string)`` (an FFI ``x_at`` taking the host's
-  current time, which WASM cannot read itself) is ``x(...)``: patch.mjs passes
-  ``new Date().toISOString()`` as the last argument;
+* a method ``xAt(..., hostTime: string)``, static or not (an FFI ``x_at``
+  taking the host's current time, which WASM cannot read itself), is
+  ``x(...)``: patch.mjs passes ``new Date().toISOString()`` as the last argument;
 * binary data is a ``Uint8Array``: the ``&[u8]`` getter ``Bytes::as_slice``
-  (Diplomat's ``asSlice(): Array<number>``) is ``toUint8Array()``, returning
-  an independent copy, and ``&[u8]`` parameters accept a ``Uint8Array`` or an
+  (Diplomat's ``asSlice(): Array<number>``) is ``toUint8Array()`` and the
+  pending signatures' ``prehash()`` keeps its name, each returning an
+  independent copy, and ``&[u8]`` parameters accept a ``Uint8Array`` or an
   array of byte values.
 
 Decimal amounts stay decimal strings: JavaScript has no decimal type and
@@ -50,7 +51,11 @@ SCALARS = {"string", "number", "bigint", "boolean"}
 BYTE_SLICE = "Array<number>"
 BYTE_INPUT = "Uint8Array | readonly number[]"
 # `&[u8]` results renamed to a method returning a `Uint8Array` copy.
-BYTE_RESULTS = {"Bytes": {"asSlice": "toUint8Array"}}
+BYTE_RESULTS = {
+    "Bytes": {"asSlice": "toUint8Array"},
+    **{name: {"prehash": "prehash"} for name in (
+        "PendingCsrSignature", "PendingInvoiceSignature", "PendingXmlSignature")},
+}
 BYTE_RESULT_DOC = "  /** Copy the bytes into a new `Uint8Array`, independent of this object. */\n"
 HOST_TIME = ", hostTime: string"
 HOST_TIME_DOC = "  /** Uses the host's current time for the certificate validity check. */\n"
@@ -131,16 +136,17 @@ def facade():
             prefix = "  " + doc.replace("\n    ", "\n  ").strip() + "\n" if doc else ""
             params = params.replace(BYTE_SLICE, BYTE_INPUT)
             if method.endswith("At") and params.endswith(HOST_TIME):
-                if static:
-                    raise SystemExit(f"{name}.{method}: host-time methods must be instance methods")
                 public = method.removesuffix("At")
-                host_clock.setdefault(name, {})[method] = public
-                body.append(f"{HOST_TIME_DOC}  {public}({params.removesuffix(HOST_TIME)}): {shown};")
+                key = f"static {method}" if static else method
+                host_clock.setdefault(name, {})[key] = public
+                body.append(f"{HOST_TIME_DOC}  {'static ' if static else ''}{public}"
+                            f"({params.removesuffix(HOST_TIME)}): {shown};")
             elif ret == BYTE_SLICE:
                 renamed = BYTE_RESULTS.get(name, {}).get(method)
                 if renamed is None or static or params:
                     raise SystemExit(f"{name}.{method}: add the byte slice result to BYTE_RESULTS")
-                body.append(f"{BYTE_RESULT_DOC}  {renamed}(): Uint8Array;")
+                doc = prefix if renamed == method and prefix else BYTE_RESULT_DOC
+                body.append(f"{doc}  {renamed}(): Uint8Array;")
             elif is_property(method, static, params, ret, enums):
                 properties.setdefault(name, []).append(method)
                 body.append(f"{prefix}  get {method}(): {shown};")
@@ -157,7 +163,7 @@ def facade():
 
     def pairs_table(entries):
         return "{\n" + "".join(
-            f"  {name}: {{ {', '.join(f'{m}: {h!r}' for m, h in sorted(pairs.items()))} }},\n"
+            f"  {name}: {{ {', '.join(f'{m if m.isidentifier() else repr(m)}: {h!r}' for m, h in sorted(pairs.items()))} }},\n"
             for name, pairs in sorted(entries.items())) + "}"
 
     members_mjs = (

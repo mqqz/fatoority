@@ -7,6 +7,7 @@ pub mod ffi {
     use crate::common::ffi::{BindingError, Environment};
     use crate::common::{
         boundary, core_error, environment_to_ffi, local_error, text, with_host_time, write,
+        write_optional,
     };
     use crate::invoice::ffi::{FinalizedInvoice, SignedInvoice};
     use diplomat_runtime::{DiplomatStr, DiplomatWrite};
@@ -172,6 +173,19 @@ pub mod ffi {
                     .map_err(core_error)?)))
             })
         }
+        /// Prepare a CSR for a key held by an external signer (HSM, KMS, ...).
+        pub fn begin_signing(
+            &self,
+            public_key: &PublicKey,
+            env: Environment,
+        ) -> Result<Box<PendingCsrSignature>, Box<BindingError>> {
+            boundary(|| {
+                let pending = self.0.begin_signing(&public_key.0, env.into());
+                Ok(Box::new(PendingCsrSignature(
+                    pending.map_err(core_error)?.into(),
+                )))
+            })
+        }
     }
 
     #[diplomat::opaque]
@@ -236,11 +250,22 @@ pub mod ffi {
                 )))
             })
         }
-        pub fn certificate_der(&self) -> Result<Box<Bytes>, Box<BindingError>> {
-            boundary(|| Ok(Box::new(Bytes(self.0.certificate().to_der()))))
+        /// Combine a certificate with its private key; rejects a key that does not match.
+        pub fn new(
+            certificate: &Certificate,
+            key: &SigningKey,
+        ) -> Result<Box<InvoiceSigner>, Box<BindingError>> {
+            boundary(|| {
+                let signer = fatoora_core::invoice::sign::InvoiceSigner::new(
+                    certificate.0.clone(),
+                    key.0.clone(),
+                );
+                Ok(Box::new(Self(signer.map_err(core_error)?)))
+            })
         }
-        pub fn certificate_pem(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| write(self.0.certificate().to_pem(), out))
+        /// The signing certificate.
+        pub fn certificate(&self) -> Box<Certificate> {
+            Box::new(Certificate(self.0.certificate().clone()))
         }
         #[diplomat::attr(js, disable)]
         pub fn sign(
@@ -286,6 +311,236 @@ pub mod ffi {
             out: &mut DiplomatWrite,
         ) -> Result<(), Box<BindingError>> {
             boundary(|| with_host_time(host_time, || self.sign_xml(xml, out)))
+        }
+    }
+
+    /// One X.509 certificate, such as a ZATCA CSID.
+    #[diplomat::opaque]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct Certificate(pub(crate) fatoora_core::certificate::Certificate);
+
+    impl Certificate {
+        pub fn from_pem(pem: &DiplomatStr) -> Result<Box<Certificate>, Box<BindingError>> {
+            boundary(|| {
+                let certificate = fatoora_core::certificate::Certificate::from_pem(text(pem)?);
+                Ok(Box::new(Self(certificate.map_err(core_error)?)))
+            })
+        }
+        pub fn from_der(der: &[u8]) -> Result<Box<Certificate>, Box<BindingError>> {
+            boundary(|| {
+                let certificate = fatoora_core::certificate::Certificate::from_der(der);
+                Ok(Box::new(Self(certificate.map_err(core_error)?)))
+            })
+        }
+        pub fn to_der(&self) -> Box<Bytes> {
+            Box::new(Bytes(self.0.to_der()))
+        }
+        pub fn to_pem(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.to_pem(), out))
+        }
+        /// Subject distinguished name (RFC 4514).
+        pub fn subject(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.subject(), out))
+        }
+        /// Issuer distinguished name (RFC 4514).
+        pub fn issuer(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.issuer(), out))
+        }
+        /// Serial number in decimal.
+        pub fn serial_number(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.serial_number(), out))
+        }
+        /// Start of the validity period, RFC 3339 in UTC.
+        pub fn not_before(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.not_before().to_rfc3339(), out))
+        }
+        /// End of the validity period (inclusive), RFC 3339 in UTC.
+        pub fn not_after(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.not_after().to_rfc3339(), out))
+        }
+        /// VAT registration number from the SAN directory name `UID`, if present.
+        pub fn vat_number(&self, out: &mut DiplomatWrite) -> Option<()> {
+            write_optional(self.0.vat_number().map(|vat| vat.as_str()), out)
+        }
+        /// Invoice-type flags from the SAN directory name `title`, such as `1100`, if present.
+        pub fn invoice_types(&self, out: &mut DiplomatWrite) -> Option<()> {
+            write_optional(self.0.invoice_types(), out)
+        }
+        pub fn permits_standard_invoices(&self) -> bool {
+            self.0.permits_standard_invoices()
+        }
+        pub fn permits_simplified_invoices(&self) -> bool {
+            self.0.permits_simplified_invoices()
+        }
+    }
+
+    /// A secp256k1 public key, for building a CSR for an external key.
+    #[diplomat::opaque]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct PublicKey(pub(crate) fatoora_core::certificate::PublicKey);
+
+    impl PublicKey {
+        /// DER `SubjectPublicKeyInfo`, as returned by AWS KMS.
+        pub fn from_spki_der(der: &[u8]) -> Result<Box<PublicKey>, Box<BindingError>> {
+            boundary(|| {
+                let key = fatoora_core::certificate::PublicKey::from_spki_der(der);
+                Ok(Box::new(Self(key.map_err(core_error)?)))
+            })
+        }
+        /// PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+        pub fn from_spki_pem(pem: &DiplomatStr) -> Result<Box<PublicKey>, Box<BindingError>> {
+            boundary(|| {
+                let key = fatoora_core::certificate::PublicKey::from_spki_pem(text(pem)?);
+                Ok(Box::new(Self(key.map_err(core_error)?)))
+            })
+        }
+        /// SEC1 point, uncompressed (65 bytes) or compressed (33 bytes).
+        pub fn from_sec1(point: &[u8]) -> Result<Box<PublicKey>, Box<BindingError>> {
+            boundary(|| {
+                let key = fatoora_core::certificate::PublicKey::from_sec1(point);
+                Ok(Box::new(Self(key.map_err(core_error)?)))
+            })
+        }
+    }
+
+    /// An invoice prepared for an external signer. Sign `prehash` as-is, then finish.
+    #[diplomat::opaque_mut]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct PendingInvoiceSignature(
+        pub(crate) crate::common::Pending<fatoora_core::invoice::sign::PendingInvoiceSignature>,
+    );
+
+    impl PendingInvoiceSignature {
+        /// The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
+        #[allow(clippy::needless_lifetimes)] // Diplomat requires an explicit return lifetime.
+        #[diplomat::attr(any(dotnet, nanobind), disable)]
+        pub fn prehash<'a>(&'a self) -> &'a [u8] {
+            &self.0.prehash
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        #[diplomat::attr(dotnet, rename = "Prehash")]
+        pub fn prehash_copy(&self) -> Box<[u8]> {
+            Box::new(self.0.prehash)
+        }
+        #[diplomat::attr(not(nanobind), disable)]
+        pub fn prehash_bytes(&self) -> Box<Bytes> {
+            Box::new(Bytes(self.0.prehash.to_vec()))
+        }
+        /// Finish with a DER ECDSA signature. Consumes the pending signature, even on failure.
+        pub fn finish_der(
+            &mut self,
+            signature: &[u8],
+        ) -> Result<Box<SignedInvoice>, Box<BindingError>> {
+            boundary(|| {
+                let signed = self.0.take()?.finish_der(signature);
+                Ok(Box::new(SignedInvoice(Some(signed.map_err(core_error)?))))
+            })
+        }
+        /// Finish with a raw 64-byte `r ‖ s` signature. Consumes the pending signature, even on failure.
+        pub fn finish_raw(
+            &mut self,
+            signature: &[u8],
+        ) -> Result<Box<SignedInvoice>, Box<BindingError>> {
+            boundary(|| {
+                let signed = self.0.take()?.finish_raw(signature);
+                Ok(Box::new(SignedInvoice(Some(signed.map_err(core_error)?))))
+            })
+        }
+    }
+
+    /// Invoice XML prepared for an external signer. Sign `prehash` as-is, then finish.
+    #[diplomat::opaque_mut]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct PendingXmlSignature(
+        pub(crate) crate::common::Pending<fatoora_core::invoice::sign::PendingXmlSignature>,
+    );
+
+    impl PendingXmlSignature {
+        /// The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
+        #[allow(clippy::needless_lifetimes)] // Diplomat requires an explicit return lifetime.
+        #[diplomat::attr(any(dotnet, nanobind), disable)]
+        pub fn prehash<'a>(&'a self) -> &'a [u8] {
+            &self.0.prehash
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        #[diplomat::attr(dotnet, rename = "Prehash")]
+        pub fn prehash_copy(&self) -> Box<[u8]> {
+            Box::new(self.0.prehash)
+        }
+        #[diplomat::attr(not(nanobind), disable)]
+        pub fn prehash_bytes(&self) -> Box<Bytes> {
+            Box::new(Bytes(self.0.prehash.to_vec()))
+        }
+        /// Finish with a DER ECDSA signature and return the signed XML. Consumes the pending signature.
+        pub fn finish_der(
+            &mut self,
+            signature: &[u8],
+            out: &mut DiplomatWrite,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                write(
+                    self.0.take()?.finish_der(signature).map_err(core_error)?,
+                    out,
+                )
+            })
+        }
+        /// Finish with a raw 64-byte `r ‖ s` signature and return the signed XML. Consumes the pending signature.
+        pub fn finish_raw(
+            &mut self,
+            signature: &[u8],
+            out: &mut DiplomatWrite,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                write(
+                    self.0.take()?.finish_raw(signature).map_err(core_error)?,
+                    out,
+                )
+            })
+        }
+    }
+
+    /// A CSR prepared for an external signer. Sign `prehash` as-is, then finish.
+    #[diplomat::opaque_mut]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct PendingCsrSignature(
+        pub(crate) crate::common::Pending<fatoora_core::csr::PendingCsrSignature>,
+    );
+
+    impl PendingCsrSignature {
+        /// The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
+        #[allow(clippy::needless_lifetimes)] // Diplomat requires an explicit return lifetime.
+        #[diplomat::attr(any(dotnet, nanobind), disable)]
+        pub fn prehash<'a>(&'a self) -> &'a [u8] {
+            &self.0.prehash
+        }
+        #[diplomat::attr(not(dotnet), disable)]
+        #[diplomat::attr(dotnet, rename = "Prehash")]
+        pub fn prehash_copy(&self) -> Box<[u8]> {
+            Box::new(self.0.prehash)
+        }
+        #[diplomat::attr(not(nanobind), disable)]
+        pub fn prehash_bytes(&self) -> Box<Bytes> {
+            Box::new(Bytes(self.0.prehash.to_vec()))
+        }
+        /// Finish with a DER ECDSA signature. Consumes the pending signature, even on failure.
+        pub fn finish_der(&mut self, signature: &[u8]) -> Result<Box<Csr>, Box<BindingError>> {
+            boundary(|| {
+                Ok(Box::new(Csr(self
+                    .0
+                    .take()?
+                    .finish_der(signature)
+                    .map_err(core_error)?)))
+            })
+        }
+        /// Finish with a raw 64-byte `r ‖ s` signature. Consumes the pending signature, even on failure.
+        pub fn finish_raw(&mut self, signature: &[u8]) -> Result<Box<Csr>, Box<BindingError>> {
+            boundary(|| {
+                Ok(Box::new(Csr(self
+                    .0
+                    .take()?
+                    .finish_raw(signature)
+                    .map_err(core_error)?)))
+            })
         }
     }
 }

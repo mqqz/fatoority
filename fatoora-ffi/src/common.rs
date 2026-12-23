@@ -116,6 +116,35 @@ pub(crate) fn with_host_time<T>(
     }
 }
 
+/// A consumable pending signature: the prehash stays readable after `finish`.
+pub(crate) struct Pending<T> {
+    pub(crate) prehash: [u8; 32],
+    inner: Option<T>,
+}
+
+impl<T> Pending<T> {
+    pub(crate) fn take(&mut self) -> Result<T, Box<ffi::BindingError>> {
+        self.inner
+            .take()
+            .ok_or_else(|| local_error(1, "pending signature has been consumed"))
+    }
+}
+
+macro_rules! pending_from {
+    ($($core:ty),*) => {$(
+        impl From<$core> for Pending<$core> {
+            fn from(pending: $core) -> Self {
+                Self { prehash: *pending.prehash(), inner: Some(pending) }
+            }
+        }
+    )*};
+}
+pending_from!(
+    fatoora_core::invoice::sign::PendingInvoiceSignature,
+    fatoora_core::invoice::sign::PendingXmlSignature,
+    fatoora_core::csr::PendingCsrSignature
+);
+
 pub(crate) fn boundary<T>(
     f: impl FnOnce() -> Result<T, Box<ffi::BindingError>>,
 ) -> Result<T, Box<ffi::BindingError>> {

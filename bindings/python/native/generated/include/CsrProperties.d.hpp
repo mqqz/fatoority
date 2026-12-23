@@ -17,6 +17,10 @@ namespace capi { struct Csr; }
 class Csr;
 namespace capi { struct CsrProperties; }
 class CsrProperties;
+namespace capi { struct PendingCsrSignature; }
+class PendingCsrSignature;
+namespace capi { struct PublicKey; }
+class PublicKey;
 namespace capi { struct SigningKey; }
 class SigningKey;
 class Environment;
@@ -47,6 +51,11 @@ public:
   inline static _native::diplomat::result<std::unique_ptr<_native::CsrProperties>, std::unique_ptr<_native::BindingError>> from_file(std::string_view path);
 
   inline _native::diplomat::result<std::unique_ptr<_native::Csr>, std::unique_ptr<_native::BindingError>> build(const _native::SigningKey& key, _native::Environment env) const;
+
+  /**
+   * Prepare a CSR for a key held by an external signer (HSM, KMS, ...).
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::PendingCsrSignature>, std::unique_ptr<_native::BindingError>> begin_signing(const _native::PublicKey& public_key, _native::Environment env) const;
 
     inline const _native::capi::CsrProperties* AsFFI() const;
     inline _native::capi::CsrProperties* AsFFI();

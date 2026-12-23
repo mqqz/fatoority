@@ -10,6 +10,8 @@
 #include "BindingError.d.h"
 #include "Csr.d.h"
 #include "Environment.d.h"
+#include "PendingCsrSignature.d.h"
+#include "PublicKey.d.h"
 #include "SigningKey.d.h"
 
 #include "CsrProperties.d.h"
@@ -30,6 +32,9 @@ fatoora_CsrProperties_from_file_result fatoora_CsrProperties_from_file(DiplomatS
 
 typedef struct fatoora_CsrProperties_build_result {union {Csr* ok; BindingError* err;}; bool is_ok;} fatoora_CsrProperties_build_result;
 fatoora_CsrProperties_build_result fatoora_CsrProperties_build(const CsrProperties* self, const SigningKey* key, Environment env);
+
+typedef struct fatoora_CsrProperties_begin_signing_result {union {PendingCsrSignature* ok; BindingError* err;}; bool is_ok;} fatoora_CsrProperties_begin_signing_result;
+fatoora_CsrProperties_begin_signing_result fatoora_CsrProperties_begin_signing(const CsrProperties* self, const PublicKey* public_key, Environment env);
 
 void fatoora_CsrProperties_destroy(CsrProperties* self);
 

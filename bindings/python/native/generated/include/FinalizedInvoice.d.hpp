@@ -13,12 +13,16 @@
 namespace _native {
 namespace capi { struct BindingError; }
 class BindingError;
+namespace capi { struct Certificate; }
+class Certificate;
 namespace capi { struct FinalizedInvoice; }
 class FinalizedInvoice;
 namespace capi { struct InvoiceData; }
 class InvoiceData;
 namespace capi { struct InvoiceTotals; }
 class InvoiceTotals;
+namespace capi { struct PendingInvoiceSignature; }
+class PendingInvoiceSignature;
 } // namespace _native
 
 
@@ -48,6 +52,11 @@ public:
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> xml() const;
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> xml_write(W& writeable_output) const;
+
+  /**
+   * Prepare the invoice for an external signer (HSM, KMS, ...). The invoice stays usable.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::PendingInvoiceSignature>, std::unique_ptr<_native::BindingError>> begin_signing(const _native::Certificate& certificate) const;
 
     inline const _native::capi::FinalizedInvoice* AsFFI() const;
     inline _native::capi::FinalizedInvoice* AsFFI();

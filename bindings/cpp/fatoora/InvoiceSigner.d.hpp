@@ -14,14 +14,16 @@
 namespace fatoora {
 namespace capi { struct BindingError; }
 class BindingError;
-namespace capi { struct Bytes; }
-class Bytes;
+namespace capi { struct Certificate; }
+class Certificate;
 namespace capi { struct FinalizedInvoice; }
 class FinalizedInvoice;
 namespace capi { struct InvoiceSigner; }
 class InvoiceSigner;
 namespace capi { struct SignedInvoice; }
 class SignedInvoice;
+namespace capi { struct SigningKey; }
+class SigningKey;
 } // namespace fatoora
 
 
@@ -41,11 +43,15 @@ public:
 
   inline static diplomat::result<std::unique_ptr<fatoora::InvoiceSigner>, std::unique_ptr<fatoora::BindingError>> from_der(diplomat::span<const uint8_t> cert_der, diplomat::span<const uint8_t> key_der);
 
-  inline diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>> certificate_der() const;
+  /**
+   * Combine a certificate with its private key; rejects a key that does not match.
+   */
+  inline static diplomat::result<std::unique_ptr<fatoora::InvoiceSigner>, std::unique_ptr<fatoora::BindingError>> new_(const fatoora::Certificate& certificate, const fatoora::SigningKey& key);
 
-  inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> certificate_pem() const;
-  template<typename W>
-  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> certificate_pem_write(W& writeable_output) const;
+  /**
+   * The signing certificate.
+   */
+  inline std::unique_ptr<fatoora::Certificate> certificate() const;
 
   inline diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>> sign(fatoora::FinalizedInvoice& invoice) const;
 

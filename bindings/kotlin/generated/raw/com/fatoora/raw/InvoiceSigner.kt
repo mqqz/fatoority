@@ -9,8 +9,8 @@ internal interface InvoiceSignerLib: Library {
     fun fatoora_InvoiceSigner_destroy(handle: Pointer)
     fun fatoora_InvoiceSigner_from_pem(certPem: Slice, keyPem: Slice): ResultPointerPointer
     fun fatoora_InvoiceSigner_from_der(certDer: Slice, keyDer: Slice): ResultPointerPointer
-    fun fatoora_InvoiceSigner_certificate_der(handle: Pointer): ResultPointerPointer
-    fun fatoora_InvoiceSigner_certificate_pem(handle: Pointer, write: Pointer): ResultUnitPointer
+    fun fatoora_InvoiceSigner_new(certificate: Pointer, key: Pointer): ResultPointerPointer
+    fun fatoora_InvoiceSigner_certificate(handle: Pointer): Pointer
     fun fatoora_InvoiceSigner_sign(handle: Pointer, invoice: Pointer): ResultPointerPointer
     fun fatoora_InvoiceSigner_sign_xml(handle: Pointer, xml: Slice, write: Pointer): ResultUnitPointer
 }
@@ -93,40 +93,39 @@ class InvoiceSigner internal constructor (
                 keyDerSliceMemory.close()
             }
         }
-    }
+        @JvmStatic
 
-    fun certificateDer(): Result<Bytes> {
+        /**
+         * Combine a certificate with its private key; rejects a key that does not match.
+         */
+        fun new_(certificate: Certificate, key: SigningKey): Result<InvoiceSigner> {
 
-        val returnVal = lib.fatoora_InvoiceSigner_certificate_der(handle);
-        val nativeOkVal = returnVal.getNativeOk();
-        if (nativeOkVal != null) {
-            val selfEdges: List<Any> = listOf()
-            val handle = nativeOkVal
-            val returnOpaque = Bytes(handle, selfEdges, true)
-            return returnOpaque.ok()
-        } else {
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal.getNativeErr()!!
-            val returnOpaque = BindingError(handle, selfEdges, true)
-            return returnOpaque.err()
+            val returnVal = lib.fatoora_InvoiceSigner_new(certificate.handle, key.handle);
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                val selfEdges: List<Any> = listOf()
+                val handle = nativeOkVal
+                val returnOpaque = InvoiceSigner(handle, selfEdges, true)
+                return returnOpaque.ok()
+            } else {
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal.getNativeErr()!!
+                val returnOpaque = BindingError(handle, selfEdges, true)
+                return returnOpaque.err()
+            }
         }
     }
 
-    fun certificatePem(): Result<String> {
-        val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.fatoora_InvoiceSigner_certificate_pem(handle, write);
-        val nativeOkVal = returnVal.getNativeOk();
-        if (nativeOkVal != null) {
+    /**
+     * The signing certificate.
+     */
+    fun certificate(): Certificate {
 
-            val returnString = DW.writeToString(write)
-            return returnString.ok()
-        } else {
-            DW.lib.diplomat_buffer_write_destroy(write)
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal.getNativeErr()!!
-            val returnOpaque = BindingError(handle, selfEdges, true)
-            return returnOpaque.err()
-        }
+        val returnVal = lib.fatoora_InvoiceSigner_certificate(handle);
+        val selfEdges: List<Any> = listOf()
+        val handle = returnVal
+        val returnOpaque = Certificate(handle, selfEdges, true)
+        return returnOpaque
     }
 
     fun sign(invoice: FinalizedInvoice): Result<SignedInvoice> {

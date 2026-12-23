@@ -13,14 +13,16 @@
 namespace _native {
 namespace capi { struct BindingError; }
 class BindingError;
-namespace capi { struct Bytes; }
-class Bytes;
+namespace capi { struct Certificate; }
+class Certificate;
 namespace capi { struct FinalizedInvoice; }
 class FinalizedInvoice;
 namespace capi { struct InvoiceSigner; }
 class InvoiceSigner;
 namespace capi { struct SignedInvoice; }
 class SignedInvoice;
+namespace capi { struct SigningKey; }
+class SigningKey;
 } // namespace _native
 
 
@@ -39,11 +41,15 @@ public:
 
   inline static _native::diplomat::result<std::unique_ptr<_native::InvoiceSigner>, std::unique_ptr<_native::BindingError>> from_der(_native::diplomat::span<const uint8_t> cert_der, _native::diplomat::span<const uint8_t> key_der);
 
-  inline _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>> certificate_der() const;
+  /**
+   * Combine a certificate with its private key; rejects a key that does not match.
+   */
+  inline static _native::diplomat::result<std::unique_ptr<_native::InvoiceSigner>, std::unique_ptr<_native::BindingError>> new_(const _native::Certificate& certificate, const _native::SigningKey& key);
 
-  inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> certificate_pem() const;
-  template<typename W>
-  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> certificate_pem_write(W& writeable_output) const;
+  /**
+   * The signing certificate.
+   */
+  inline std::unique_ptr<_native::Certificate> certificate() const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::SignedInvoice>, std::unique_ptr<_native::BindingError>> sign(_native::FinalizedInvoice& invoice) const;
 

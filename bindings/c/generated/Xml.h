@@ -8,6 +8,8 @@
 #include "diplomat_runtime.h"
 
 #include "BindingError.d.h"
+#include "Certificate.d.h"
+#include "PendingXmlSignature.d.h"
 #include "ZatcaValidationReport.d.h"
 
 #include "Xml.d.h"
@@ -16,6 +18,9 @@
 
 
 
+
+typedef struct fatoora_Xml_begin_signing_result {union {PendingXmlSignature* ok; BindingError* err;}; bool is_ok;} fatoora_Xml_begin_signing_result;
+fatoora_Xml_begin_signing_result fatoora_Xml_begin_signing(DiplomatStringView xml, const Certificate* certificate);
 
 typedef struct fatoora_Xml_validate_zatca_result {union {ZatcaValidationReport* ok; BindingError* err;}; bool is_ok;} fatoora_Xml_validate_zatca_result;
 fatoora_Xml_validate_zatca_result fatoora_Xml_validate_zatca(DiplomatStringView xml, OptionStringView options_json);

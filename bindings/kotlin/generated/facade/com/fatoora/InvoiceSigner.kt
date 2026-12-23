@@ -19,15 +19,21 @@ class InvoiceSigner internal constructor(internal val raw: com.fatoora.raw.Invoi
         fun fromDer(certDer: ByteArray, keyDer: ByteArray): InvoiceSigner = nativeCall(listOfNotNull()) {
             InvoiceSigner(unwrap(com.fatoora.raw.InvoiceSigner.fromDer(certDer.asUByteArray(), keyDer.asUByteArray())))
         }
+
+        /**
+         * Combine a certificate with its private key; rejects a key that does not match.
+         */
+        @JvmStatic
+        fun create(certificate: Certificate, key: SigningKey): InvoiceSigner = nativeCall(listOfNotNull(certificate, key)) {
+            InvoiceSigner(unwrap(com.fatoora.raw.InvoiceSigner.new_(certificate.raw, key.raw)))
+        }
     }
 
-    val certificatePem: String
-        get() = nativeCall(listOfNotNull(this)) {
-            unwrap(raw.certificatePem())
-        }
-
-    fun certificateDer(): Bytes = nativeCall(listOfNotNull(this)) {
-        Bytes(unwrap(raw.certificateDer()))
+    /**
+     * The signing certificate.
+     */
+    fun certificate(): Certificate = nativeCall(listOfNotNull(this)) {
+        Certificate(raw.certificate())
     }
 
     fun sign(invoice: FinalizedInvoice): SignedInvoice = nativeCall(listOfNotNull(this, invoice)) {

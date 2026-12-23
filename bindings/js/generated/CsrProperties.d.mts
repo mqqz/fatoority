@@ -2,6 +2,8 @@
 import type { BindingError } from "./BindingError.mjs"
 import type { Csr } from "./Csr.mjs"
 import type { Environment } from "./Environment.mjs"
+import type { PendingCsrSignature } from "./PendingCsrSignature.mjs"
+import type { PublicKey } from "./PublicKey.mjs"
 import type { SigningKey } from "./SigningKey.mjs"
 import type { pointer, codepoint } from "./diplomat-runtime.mjs";
 
@@ -22,4 +24,9 @@ export class CsrProperties {
     static fromStr(properties: string): CsrProperties;
 
     build(key: SigningKey, env: Environment): Csr;
+
+    /**
+     * Prepare a CSR for a key held by an external signer (HSM, KMS, ...).
+     */
+    beginSigning(publicKey: PublicKey, env: Environment): PendingCsrSignature;
 }
