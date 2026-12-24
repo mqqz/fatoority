@@ -125,7 +125,10 @@ new value.
 Rust transport failures and timeouts are now `ZatcaError::NetworkError`
 instead of `ZatcaError::Http`; `kind()` is still `ErrorKind::Network`, so the
 bindings are unaffected. `Http` now only covers a client that could not be
-built or a malformed request. See [Resubmission](../reference/api-client.md#resubmission).
+built or a malformed request. CSID issuance now reports HTTP 5xx as a server
+error and HTTP 429 as an API response error (an API error in the bindings,
+previously a parse error), so both are transient. See
+[Resubmission](../reference/api-client.md#resubmission).
 
 ## New in 0.8
 

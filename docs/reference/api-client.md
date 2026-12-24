@@ -119,7 +119,9 @@ rejected as invalid input (`ErrorKind::InvalidInput`, details type
 JavaScript has no timeout option: its client sends through the `fetch` you supply,
 so bound requests there with an `AbortSignal`.
 
-Credential issuance requires a successful response. Renewal additionally supports
+Credential issuance requires a successful response. HTTP 429 keeps its status as
+an API response error and HTTP 5xx is a server error on every credential
+endpoint, so both are transient. Renewal additionally supports
 the gateway's 428 renewal response when it contains a decodable credential body.
 
 Where exposed, prepared requests let you use your own HTTP transport. Preparing

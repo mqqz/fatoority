@@ -34,6 +34,10 @@
   classified from its body.
 - Transport failures and timeouts are `ZatcaError::NetworkError` instead of
   `ZatcaError::Http` (`ErrorKind::Network` either way).
+- Compliance and production CSID issuance report HTTP 5xx as
+  `ZatcaError::ServerError` (as renewal already did) and every credential
+  endpoint reports HTTP 429 as `ZatcaError::Response`, both `ErrorKind::Api`,
+  instead of `ZatcaError::InvalidResponse` (`ErrorKind::Parse`).
 
 - Every `InvoiceSigner` constructor rejects a private key that does not match
   the certificate; previously the mismatch surfaced when signing.

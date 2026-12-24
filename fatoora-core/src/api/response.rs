@@ -176,6 +176,14 @@ pub struct HttpResponseError {
 }
 
 impl HttpResponseError {
+    pub(super) fn new(http_status: u16, body: String) -> Self {
+        let validation_response = serde_json::from_str(&body).ok();
+        Self {
+            http_status,
+            body,
+            validation_response,
+        }
+    }
     /// Returns the HTTP status code of the response.
     pub fn http_status(&self) -> u16 {
         self.http_status
@@ -324,6 +332,29 @@ pub(super) async fn read_validation_response(
     decode_validation_response(status, &body, operation)
 }
 
+/// Keep the usable fields of a partial duplicate body, such as a clearance
+/// 208 that returns `clearedInvoice` without `validationResults`.
+fn lenient_duplicate(body: &str, status: u16, operation: InvoiceOperation) -> ValidationResponse {
+    let mut value = match serde_json::from_str::<serde_json::Value>(body) {
+        Ok(serde_json::Value::Object(map)) => map,
+        _ => return ValidationResponse::empty(status, operation),
+    };
+    if !value
+        .get("validationResults")
+        .is_some_and(serde_json::Value::is_object)
+    {
+        value.insert("validationResults".into(), serde_json::json!({}));
+    }
+    match serde_json::from_value::<ValidationResponse>(value.into()) {
+        Ok(mut parsed) => {
+            parsed.http_status = Some(status);
+            parsed.operation = Some(operation);
+            parsed
+        }
+        Err(_) => ValidationResponse::empty(status, operation),
+    }
+}
+
 pub(super) fn decode_validation_response(
     status: u16,
     bytes: &[u8],
@@ -338,7 +369,7 @@ pub(super) fn decode_validation_response(
     if operation.duplicate_status() == Some(status) {
         // Duplicate bodies are inconsistent (empty, partial, or without
         // `validationResults`); the status alone establishes the outcome.
-        return Ok(parsed.unwrap_or_else(|_| ValidationResponse::empty(status, operation)));
+        return Ok(parsed.unwrap_or_else(|_| lenient_duplicate(&body, status, operation)));
     }
     if !(200..300).contains(&status) {
         return Err(ZatcaError::Response(Box::new(HttpResponseError {

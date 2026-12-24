@@ -73,6 +73,27 @@ async fn duplicate_submissions_are_classified_from_the_endpoint_status() {
         .await
         .unwrap();
     assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
+    // A partial body keeps the fields it has, notably the earlier cleared invoice.
+    for body in [
+        r#"{"clearanceStatus":"CLEARED","clearedInvoice":"PEludm9pY2UvPg=="}"#,
+        r#"{"validationResults":null,"clearedInvoice":"PEludm9pY2UvPg=="}"#,
+    ] {
+        let response = receive(208, body, InvoiceOperation::Clearance)
+            .await
+            .unwrap();
+        assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
+        assert_eq!(
+            response.cleared_invoice_xml().unwrap().as_deref(),
+            Some("<Invoice/>")
+        );
+    }
+    for body in ["[]", r#"{"clearedInvoice":7}"#] {
+        let response = receive(208, body, InvoiceOperation::Clearance)
+            .await
+            .unwrap();
+        assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
+        assert_eq!(response.cleared_invoice_base64(), None);
+    }
     let response = receive(208, "", InvoiceOperation::Clearance).await.unwrap();
     assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
     assert_eq!(response.cleared_invoice_xml().unwrap(), None);

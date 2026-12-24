@@ -185,6 +185,22 @@ fn check_status(status: u16) -> Result<http::StatusCode, ZatcaError> {
 fn decode_csid(status: u16, bytes: &[u8], renewal: bool) -> Result<CsidResponseBody, ZatcaError> {
     let status = check_status(status)?;
     let body = String::from_utf8_lossy(bytes).into_owned();
+    // Throttling and outages keep their status so `is_transient` sees them.
+    if status.as_u16() == 429 {
+        return Err(ZatcaError::Response(Box::new(HttpResponseError::new(
+            429, body,
+        ))));
+    }
+    if status.is_server_error() {
+        let parsed = serde_json::from_str::<ServerErrorResponse>(&body).unwrap_or_else(|_| {
+            ServerErrorResponse {
+                category: None,
+                code: Some("ServerError".into()),
+                message: Some(body.clone()),
+            }
+        });
+        return Err(ZatcaError::ServerError(parsed));
+    }
     if !renewal {
         if !status.is_success() {
             return Err(ZatcaError::InvalidResponse(format!(
@@ -211,16 +227,6 @@ fn decode_csid(status: u16, bytes: &[u8], renewal: bool) -> Result<CsidResponseB
             }
         });
         return Err(ZatcaError::Unauthorized(parsed));
-    }
-    if status.is_server_error() {
-        let parsed = serde_json::from_str::<ServerErrorResponse>(&body).unwrap_or_else(|_| {
-            ServerErrorResponse {
-                category: None,
-                code: Some("ServerError".into()),
-                message: Some(body.clone()),
-            }
-        });
-        return Err(ZatcaError::ServerError(parsed));
     }
     Err(ZatcaError::InvalidResponse(format!(
         "status {status}: {body}"
@@ -429,5 +435,19 @@ mod tests {
         ));
         let issuance = ProductionRequest::new(request, Environment::Simulation, false);
         assert!(issuance.decode(428, body).is_err());
+        // Throttling and outages stay transient on every credential endpoint.
+        for prepared in [&renewal, &issuance] {
+            let throttled = prepared
+                .decode(429, br#"{"message":"slow down"}"#)
+                .unwrap_err();
+            assert_eq!(throttled.http_status(), Some(429));
+            assert!(throttled.is_transient());
+            let outage = prepared.decode(503, b"down").unwrap_err();
+            assert!(matches!(outage, ZatcaError::ServerError(_)), "{outage:?}");
+            assert!(outage.is_transient());
+        }
+        let rejected = issuance.decode(400, b"bad").unwrap_err();
+        assert!(matches!(rejected, ZatcaError::InvalidResponse(_)));
+        assert!(!rejected.is_transient());
     }
 }
