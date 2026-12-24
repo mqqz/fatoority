@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## [0.8.0] - 2026-12-24
+
+Keys can now stay in an HSM, cloud KMS or other external signer: invoices, invoice
+XML and CSRs are signed in two steps, in Rust, the CLI and every binding. This
+release also adds the first Dart and Flutter package, certificate inspection, a
+duplicate outcome for invoices ZATCA already accepted, and a flag for errors that
+are safe to resend. It has breaking changes; upgrade language packages and native
+libraries together.
+
+Migration guide with before-and-after code for each language:
+[0.7 to 0.8](https://docs.fatoority.com/guides/migrate-0.8/).
 
 ### Rust (`fatoora-core`)
 
@@ -42,7 +52,6 @@
   (or a renewal 428) is `ZatcaError::ResponseRead` (`ErrorKind::Network`,
   transient) instead of `ZatcaError::InvalidResponse`. Error statuses still
   decode from the status alone.
-
 - Every `InvoiceSigner` constructor rejects a private key that does not match
   the certificate; previously the mismatch surfaced when signing.
 - Signing, software or external, rejects a certificate that is expired or not
@@ -72,9 +81,7 @@
 - `csr --env` selects the certificate template environment (default `non-production`, as before).
 - `fatoora cert-info` prints a certificate's subject, issuer, validity and ZATCA fields.
 
-### Bindings (Python, JavaScript/TypeScript, Kotlin/Java, C#/.NET, C/C++)
-
-Migration guide: [0.7 to 0.8](https://docs.fatoority.com/guides/migrate-0.8/).
+### Bindings (Python, JavaScript/TypeScript, Kotlin/Java, C#/.NET, C/C++, Dart/Flutter)
 
 #### Added
 

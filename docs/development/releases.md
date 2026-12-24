@@ -13,13 +13,13 @@ Create a `release/<version>` branch. Keep one version across all packages:
 
 | Update | Files |
 | --- | --- |
-| Rust packages and internal dependencies | The four crate manifests and root `Cargo.lock` |
+| Rust packages and internal dependencies | The three crate manifests and root `Cargo.lock` |
 | Python | `bindings/python/pyproject.toml` and `bindings/python/uv.lock` |
 | JavaScript | `bindings/js/package.json` and `bindings/js/package-lock.json` |
 | C# | `bindings/dotnet/Fatoora.csproj` |
 | Kotlin and Java | `bindings/kotlin/build.gradle.kts` |
 | Dart | `bindings/dart/pubspec.yaml`, and a heading for the version in `bindings/dart/CHANGELOG.md` |
-| Independent Rust workspaces | `fuzz/Cargo.lock` and `scripts/xsd-compat/Cargo.lock` |
+| Independent Rust workspaces | `fuzz/Cargo.lock`, `interop/pkcs11/Cargo.lock` and `scripts/xsd-compat/Cargo.lock` |
 
 Avoid unrelated dependency upgrades. Add a curated changelog entry, including migration instructions for changed public contracts. Leave the release date as `Unreleased` until publication.
 
@@ -28,7 +28,7 @@ Avoid unrelated dependency upgrades. Add a curated changelog entry, including mi
 Run the [workspace checks](../contributing.md#make-and-check-a-change), [affected binding checks](diplomat.md) and the following commands. Substitute the intended release tag:
 
 ```sh
-python3 scripts/check_release.py --tag v0.7.0
+python3 scripts/check_release.py --tag v0.8.0
 python3 -m unittest discover -s scripts/tests -v
 cargo doc --workspace --no-deps --locked
 cargo package --workspace --list
@@ -45,7 +45,7 @@ Confirm registry ownership and credentials without printing secret values. Versi
 
 | Destination | Publication setup |
 | --- | --- |
-| crates.io | `CARGO_REGISTRY_TOKEN` with access to all four crates |
+| crates.io | `CARGO_REGISTRY_TOKEN` with access to all three crates |
 | PyPI | Trusted publisher for `python.yml` and the `pypi` environment |
 | npm | `NPM_TOKEN` with access to `fatoority` |
 | NuGet | Trusted publisher for `dotnet.yml` |
@@ -70,8 +70,8 @@ for this repository with the tag pattern `v{{ '{{version}}' }}`. Set `PUB_DEV_PU
 After the release PR is reviewed and merged, tag the exact tested commit. Replace the version and commit below:
 
 ```sh
-git tag -a v0.7.0 TESTED_COMMIT_SHA -m "Release v0.7.0"
-git push origin v0.7.0
+git tag -a v0.8.0 TESTED_COMMIT_SHA -m "Release v0.8.0"
+git push origin v0.8.0
 ```
 
 Check each registry and native release asset independently. Verify installation in fresh consumers and the docs.rs build, then publish the curated release notes and date. An uploaded artifact or one green workflow is not proof that every package was published.

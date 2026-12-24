@@ -136,7 +136,7 @@ and most packages are named `fatoority`; existing API names such as Python's
     ```kotlin
     repositories { mavenCentral() }
     dependencies {
-        implementation("com.fatoority:fatoority:0.7.0")
+        implementation("com.fatoority:fatoority:0.8.0")
     }
     ```
 
@@ -146,14 +146,14 @@ and most packages are named `fatoority`; existing API names such as Python's
     <dependency>
       <groupId>com.fatoority</groupId>
       <artifactId>fatoority</artifactId>
-      <version>0.7.0</version>
+      <version>0.8.0</version>
     </dependency>
     ```
 
     Import `com.fatoora` in your code.
     [Follow the Kotlin/Java examples](reference/bindings/kotlin.md) for
     supported platforms and Android setup. For Android, use
-    `com.fatoority:fatoority-android:0.7.0` instead of the desktop artifact.
+    `com.fatoority:fatoority-android:0.8.0` instead of the desktop artifact.
 
 === "Dart / Flutter"
 
