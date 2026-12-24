@@ -7,7 +7,6 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/mqqz/fatoority"
 readme = "../README.md"
 authors = ["mqqz"]
-homepage = "https://github.com/mqqz/fatoority"
 documentation = "https://docs.rs/fatoora-core"
 keywords = ["zatca", "e-invoice", "invoice", "ubl", "saudi"]
 categories = ["api-bindings", "cryptography", "parser-implementations"]
