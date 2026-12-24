@@ -24,6 +24,7 @@ nav:
       - Pricing and Invoice Recipes: guides/invoice-recipes.md
       - CSR Generation: guides/csr.md
       - Invoice Signing: guides/invoice-signing.md
+      - HSM and KMS Signing: guides/external-signing.md
       - Validation: guides/validation.md
       - QR Codes: guides/qr.md
       - ZATCA API Client: guides/api.md
@@ -36,6 +37,7 @@ nav:
           - Kotlin / Java: guides/migrate-0.6/kotlin.md
           - C# / .NET: guides/migrate-0.6/csharp.md
           - C/C++: guides/migrate-0.6/c.md
+      - Migrate from 0.7 to 0.8: guides/migrate-0.8.md
       - Migrate from 0.6 to 0.7:
           - Overview: guides/migrate-0.7/index.md
           - Rust: guides/migrate-0.7/rust.md
@@ -52,6 +54,7 @@ nav:
           - JavaScript / TypeScript: reference/bindings/javascript.md
           - C# / .NET: reference/bindings/csharp.md
           - Kotlin / Java: reference/bindings/kotlin.md
+          - Dart / Flutter: reference/bindings/dart.md
           - C/C++ (FFI): reference/bindings/c.md
       - Invoice:
           - Model: reference/invoice-model.md

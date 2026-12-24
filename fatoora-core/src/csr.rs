@@ -1,12 +1,16 @@
 //! CSR generation and helpers.
+use crate::certificate::PublicKey;
 use crate::config::Environment;
 use base64ct::{Base64, Encoding};
 use ecdsa;
 use ecdsa::elliptic_curve::Generate;
-use fatoora_derive::Validate;
 use java_properties::PropertiesIter;
 use k256::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding as KeyLineEnding};
-use k256::{Secp256k1, ecdsa::SigningKey as K256SigningKey};
+use k256::{
+    Secp256k1,
+    ecdsa::{SigningKey as K256SigningKey, VerifyingKey},
+};
+use sha2::{Digest, Sha256};
 use std::{
     io::Cursor,
     path::{self, PathBuf},
@@ -17,7 +21,7 @@ use thiserror::Error;
 use x509_cert::{
     builder::{Builder, RequestBuilder},
     der::{
-        Decode, Encode, EncodePem, Length, Result as DerResult, Writer,
+        AnyRef, Decode, Encode, EncodePem, Length, Result as DerResult, Writer, asn1::BitString,
         pem::LineEnding as CsrLineEnding,
     },
     ext::{
@@ -26,6 +30,7 @@ use x509_cert::{
     },
     name,
     request::CertReq,
+    spki::{AlgorithmIdentifier, SignatureAlgorithmIdentifier},
 };
 
 /// Errors that can occur while generating or validating CSRs.
@@ -122,10 +127,20 @@ pub enum CsrError {
         source: crate::Diagnostic,
     },
 
+    /// An externally produced CSR signature is malformed or does not verify
+    /// against the supplied public key.
+    #[error("invalid CSR signature: {message}")]
+    InvalidSignature {
+        /// Description of the failure.
+        message: String,
+    },
+
     /// A CSR property value failed validation (empty, forbidden characters,
     /// non alpha-2 country code, or an invoice type that is not four binary digits).
     #[error("validation error: {message}")]
     Validation {
+        /// The [`CsrFields`] field that failed, e.g. `"invoice_type"`.
+        field: &'static str,
         /// Description of the failed rule.
         message: String,
     },
@@ -147,6 +162,7 @@ impl CsrError {
             Self::KeyDecode { .. } => crate::ErrorKind::InvalidInput,
             Self::KeyEncode { .. } => crate::ErrorKind::Crypto,
             Self::Validation { .. } => crate::ErrorKind::Validation,
+            Self::InvalidSignature { .. } => crate::ErrorKind::InvalidInput,
         }
     }
 }
@@ -261,6 +277,11 @@ impl SigningKey {
     pub(crate) fn inner(&self) -> &K256SigningKey {
         &self.inner
     }
+
+    #[cfg(test)]
+    pub(crate) fn from_k256(inner: K256SigningKey) -> Self {
+        Self { inner }
+    }
 }
 
 /// Wrapper for certificate signing requests.
@@ -352,6 +373,91 @@ impl Csr {
     }
 }
 
+/// A CSR prepared for signing by an external signer.
+///
+/// Created by [`CsrProperties::begin_signing`]. Sign [`prehash`](Self::prehash)
+/// with the private key matching the supplied public key, without hashing it
+/// again, then pass the signature to [`finish_der`](Self::finish_der) or
+/// [`finish_raw`](Self::finish_raw).
+pub struct PendingCsrSignature {
+    builder: RequestBuilder,
+    key: PublicKeyOnly,
+    prehash: [u8; 32],
+}
+
+impl std::fmt::Debug for PendingCsrSignature {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingCsrSignature")
+            .field("prehash", &self.prehash)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PendingCsrSignature {
+    /// The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
+    pub fn prehash(&self) -> &[u8; 32] {
+        &self.prehash
+    }
+
+    /// Complete the CSR with a DER-encoded ECDSA signature (AWS KMS, Google Cloud KMS).
+    ///
+    /// The signature is verified against the public key before the CSR is assembled.
+    ///
+    /// # Errors
+    /// Returns [`CsrError::InvalidSignature`] if the signature is malformed or does not verify.
+    pub fn finish_der(self, signature: &[u8]) -> Result<Csr, CsrError> {
+        let signature = crate::invoice::sign::parse_der_signature(signature)
+            .map_err(|message| CsrError::InvalidSignature { message })?;
+        self.finish(signature)
+    }
+
+    /// Complete the CSR with a raw 64-byte `r ‖ s` ECDSA signature (PKCS#11, Azure Key Vault).
+    ///
+    /// # Errors
+    /// Returns [`CsrError::InvalidSignature`] if the signature is malformed or does not verify.
+    pub fn finish_raw(self, signature: &[u8]) -> Result<Csr, CsrError> {
+        let signature = crate::invoice::sign::parse_raw_signature(signature)
+            .map_err(|message| CsrError::InvalidSignature { message })?;
+        self.finish(signature)
+    }
+
+    fn finish(self, signature: k256::ecdsa::Signature) -> Result<Csr, CsrError> {
+        let signature = crate::invoice::sign::verify_prehash(&self.key.0, &self.prehash, signature)
+            .map_err(|message| CsrError::InvalidSignature { message })?;
+        let signature =
+            BitString::from_bytes(signature.to_der().as_bytes()).map_err(build_error)?;
+        let inner = self
+            .builder
+            .assemble(signature, &self.key)
+            .map_err(build_error)?;
+        Ok(Csr { inner })
+    }
+}
+
+fn build_error(error: impl std::fmt::Display) -> CsrError {
+    CsrError::CsrBuild {
+        message: error.to_string(),
+    }
+}
+
+// Lets the x509-cert request builder serialize CertificationRequestInfo from a
+// public key alone; the signature is produced outside this library.
+#[derive(Clone)]
+struct PublicKeyOnly(VerifyingKey);
+
+impl k256::ecdsa::signature::Keypair for PublicKeyOnly {
+    type VerifyingKey = VerifyingKey;
+    fn verifying_key(&self) -> VerifyingKey {
+        self.0
+    }
+}
+
+impl SignatureAlgorithmIdentifier for PublicKeyOnly {
+    type Params = AnyRef<'static>;
+    const SIGNATURE_ALGORITHM_IDENTIFIER: AlgorithmIdentifier<AnyRef<'static>> =
+        <VerifyingKey as SignatureAlgorithmIdentifier>::SIGNATURE_ALGORITHM_IDENTIFIER;
+}
+
 /// CSR properties parsed from the SDK properties file.
 ///
 /// # Examples
@@ -366,22 +472,103 @@ impl Csr {
 /// use fatoora_core::csr::CsrError;
 /// # Ok::<(), CsrError>(())
 /// ```
-#[allow(dead_code)]
-#[derive(Validate, Debug, Clone, PartialEq, Eq, Hash)]
-#[validate_error(CsrError)]
-#[validate(non_empty, no_special_chars)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CsrProperties {
     common_name: String,
     serial_number: String,
     organization_identifier: String,
     organization_unit_name: String,
     organization_name: String,
-    #[validate(is_country_code)]
     country_name: String,
-    #[validate(non_empty, no_special_chars, four_binary_digits)]
     invoice_type: String,
     location_address: String,
     industry_business_category: String,
+}
+
+/// Named inputs for [`CsrProperties::new`].
+///
+/// Each field corresponds to a `csr.*` key in the ZATCA SDK properties file.
+///
+/// # Examples
+/// ```rust
+/// use fatoora_core::csr::{CsrFields, CsrProperties};
+///
+/// let props = CsrProperties::new(CsrFields {
+///     common_name: "TST-886431145-399999999900003".into(),
+///     serial_number: "1-TST|2-TST|3-ed22f1d8-e6a2-1118-9b58-d9a8f11e445f".into(),
+///     organization_identifier: "399999999900003".into(),
+///     organization_unit_name: "Riyadh Branch".into(),
+///     organization_name: "Maximum Speed Tech Supply LTD".into(),
+///     country_name: "SA".into(),
+///     invoice_type: "1100".into(),
+///     location_address: "RRRD2929".into(),
+///     industry_business_category: "Supply activities".into(),
+/// })?;
+/// # let _ = props;
+/// # Ok::<(), fatoora_core::csr::CsrError>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CsrFields {
+    /// `csr.common.name`: the EGS unit name.
+    pub common_name: String,
+    /// `csr.serial.number`: `1-<solution>|2-<model>|3-<serial>`.
+    pub serial_number: String,
+    /// `csr.organization.identifier`: the 15-digit VAT registration number.
+    pub organization_identifier: String,
+    /// `csr.organization.unit.name`: the branch name, or the 10-digit TIN for VAT groups.
+    pub organization_unit_name: String,
+    /// `csr.organization.name`: the taxpayer name.
+    pub organization_name: String,
+    /// `csr.country.name`: an ISO 3166-1 alpha-2 country code, e.g. `SA`.
+    pub country_name: String,
+    /// `csr.invoice.type`: four binary flags (standard, simplified, and two reserved), e.g. `1100`.
+    pub invoice_type: String,
+    /// `csr.location.address`: the branch address.
+    pub location_address: String,
+    /// `csr.industry.business.category`: the industry or business category.
+    pub industry_business_category: String,
+}
+
+const FORBIDDEN_CHARS: &[char] = &['!', '@', '#', '$', '%', '&', '*', '_', '<'];
+
+fn invalid(field: &'static str, message: String) -> CsrError {
+    CsrError::Validation { field, message }
+}
+
+fn check_text(field: &'static str, value: &str) -> Result<(), CsrError> {
+    if value.trim().is_empty() {
+        return Err(invalid(field, format!("{field} must be non-empty")));
+    }
+    if value.chars().any(|c| FORBIDDEN_CHARS.contains(&c)) {
+        return Err(invalid(
+            field,
+            format!(
+                "Invalid {field}, The {field} should only contain alphanumeric characters, whitespace, dashes, Arabic letters, and special characters except these: !@#$%&*_<"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn check_country(field: &'static str, value: &str) -> Result<(), CsrError> {
+    if value.len() != 2 || !value.chars().all(|c| c.is_ascii_alphabetic()) {
+        return Err(invalid(
+            field,
+            format!("{field} must be a valid 2-letter ISO-3166-1 alpha-2 country code"),
+        ));
+    }
+    Ok(())
+}
+
+fn check_invoice_type(field: &'static str, value: &str) -> Result<(), CsrError> {
+    check_text(field, value)?;
+    if value.len() != 4 || !value.bytes().all(|byte| matches!(byte, b'0' | b'1')) {
+        return Err(invalid(
+            field,
+            format!("{field} must contain exactly four binary digits"),
+        ));
+    }
+    Ok(())
 }
 
 // Encode values as hex escapes before embedding them in a DN. Delimiters and
@@ -396,6 +583,47 @@ fn dn_value(value: &str) -> String {
 }
 
 impl CsrProperties {
+    /// Validate named CSR inputs.
+    ///
+    /// Text fields must be non-empty and free of `!@#$%&*_<`; `country_name`
+    /// must be two ASCII letters; `invoice_type` must be four binary digits.
+    ///
+    /// # Errors
+    /// Returns [`CsrError::Validation`] naming the first field that fails.
+    pub fn new(fields: CsrFields) -> Result<Self, CsrError> {
+        let CsrFields {
+            common_name,
+            serial_number,
+            organization_identifier,
+            organization_unit_name,
+            organization_name,
+            country_name,
+            invoice_type,
+            location_address,
+            industry_business_category,
+        } = fields;
+        check_text("common_name", &common_name)?;
+        check_text("serial_number", &serial_number)?;
+        check_text("organization_identifier", &organization_identifier)?;
+        check_text("organization_unit_name", &organization_unit_name)?;
+        check_text("organization_name", &organization_name)?;
+        check_country("country_name", &country_name)?;
+        check_invoice_type("invoice_type", &invoice_type)?;
+        check_text("location_address", &location_address)?;
+        check_text("industry_business_category", &industry_business_category)?;
+        Ok(Self {
+            common_name,
+            serial_number,
+            organization_identifier,
+            organization_unit_name,
+            organization_name,
+            country_name,
+            invoice_type,
+            location_address,
+            industry_business_category,
+        })
+    }
+
     fn generate_subject(&self) -> Result<name::Name, CsrError> {
         name::Name::from_str(&format!(
             "CN={},O={},OU={},C={}",
@@ -432,11 +660,49 @@ impl CsrProperties {
         Ok(SubjectAltName::from(vec![dir_name]))
     }
 
-    /// Build a CSR using the provided signer.
+    /// Build a CSR signed with an in-memory key.
     ///
     /// # Errors
     /// Returns [`CsrError`] when subject or extension generation fails.
     pub fn build(&self, signer: &SigningKey, env: Environment) -> Result<Csr, CsrError> {
+        use k256::ecdsa::signature::hazmat::PrehashSigner;
+        let public_key = PublicKey::from_verifying_key(*signer.inner().verifying_key());
+        let pending = self.begin_signing(&public_key, env)?;
+        let signature = signer
+            .inner()
+            .sign_prehash(pending.prehash())
+            .map_err(build_error)?;
+        pending.finish(signature)
+    }
+
+    /// Prepare a CSR for a key held by an external signer (HSM, KMS, ...).
+    ///
+    /// No private key is needed. Sign the returned
+    /// [`prehash`](PendingCsrSignature::prehash), `SHA-256(DER(CertificationRequestInfo))`,
+    /// with the key matching `public_key`, then call `finish_der` or `finish_raw`.
+    ///
+    /// # Examples
+    /// ```rust,no_run
+    /// # fn kms_public_key() -> Vec<u8> { unimplemented!() }
+    /// # fn kms_sign(prehash: &[u8; 32]) -> Vec<u8> { unimplemented!() }
+    /// use fatoora_core::{certificate::PublicKey, config::Environment, csr::CsrProperties};
+    ///
+    /// let props = CsrProperties::from_file("csr.properties")?;
+    /// let public_key = PublicKey::from_spki_der(&kms_public_key())?;
+    /// let pending = props.begin_signing(&public_key, Environment::Production)?;
+    /// let signature = kms_sign(pending.prehash()); // DER ECDSA over the prehash
+    /// let csr = pending.finish_der(&signature)?;
+    /// # let _ = csr;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`CsrError`] when subject or extension generation fails.
+    pub fn begin_signing(
+        &self,
+        public_key: &PublicKey,
+        env: Environment,
+    ) -> Result<PendingCsrSignature, CsrError> {
         let subject = self.generate_subject()?;
         let asn1_extension = self.generate_template_name_extension(env)?;
         let san_extension = self.generate_san_extension()?;
@@ -456,12 +722,13 @@ impl CsrProperties {
                 which: "SubjectAltName",
                 message: e.to_string(),
             })?;
-        csr_builder
-            .build::<_, ecdsa::der::Signature<_>>(signer.inner())
-            .map_err(|e| CsrError::CsrBuild {
-                message: e.to_string(),
-            })
-            .map(|inner| Csr { inner })
+        let key = PublicKeyOnly(*public_key.verifying_key());
+        let info = csr_builder.finalize(&key).map_err(build_error)?;
+        Ok(PendingCsrSignature {
+            prehash: Sha256::digest(&info).into(),
+            builder: csr_builder,
+            key,
+        })
     }
 
     /// Parse a CSR properties file (the ZATCA SDK `csr-config` format).
@@ -521,24 +788,24 @@ impl FromStr for CsrProperties {
                 })
         };
 
-        let csr = CsrProperties::new(
-            req("csr.common.name")?,
-            req("csr.serial.number")?,
-            req("csr.organization.identifier")?,
-            req("csr.organization.unit.name")?,
-            req("csr.organization.name")?,
-            req("csr.country.name")?,
-            req("csr.invoice.type")?,
-            req("csr.location.address")?,
-            req("csr.industry.business.category")?,
-        )?;
-
-        Ok(csr)
+        CsrProperties::new(CsrFields {
+            common_name: req("csr.common.name")?,
+            serial_number: req("csr.serial.number")?,
+            organization_identifier: req("csr.organization.identifier")?,
+            organization_unit_name: req("csr.organization.unit.name")?,
+            organization_name: req("csr.organization.name")?,
+            country_name: req("csr.country.name")?,
+            invoice_type: req("csr.invoice.type")?,
+            location_address: req("csr.location.address")?,
+            industry_business_category: req("csr.industry.business.category")?,
+        })
     }
 }
 
-impl From<String> for CsrError {
-    fn from(message: String) -> Self {
-        CsrError::Validation { message }
+#[cfg(test)]
+mod external_signing_tests {
+    #[test]
+    fn unexpected_build_failures_classify_as_crypto() {
+        assert_eq!(super::build_error("boom").kind(), crate::ErrorKind::Crypto);
     }
 }

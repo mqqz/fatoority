@@ -2,7 +2,6 @@
 resolver = "3"
 
 members = [
-    "fatoora-derive",
     "fatoora-core",
     "fatoora-cli",
     "fatoora-ffi",

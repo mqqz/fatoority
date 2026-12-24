@@ -26,6 +26,8 @@ export { Bytes } from "./Bytes.mjs"
 
 export { BytesList } from "./BytesList.mjs"
 
+export { Certificate } from "./Certificate.mjs"
+
 export { Config } from "./Config.mjs"
 
 export { Csr } from "./Csr.mjs"
@@ -33,6 +35,14 @@ export { Csr } from "./Csr.mjs"
 export { CsrProperties } from "./CsrProperties.mjs"
 
 export { InvoiceSigner } from "./InvoiceSigner.mjs"
+
+export { PendingCsrSignature } from "./PendingCsrSignature.mjs"
+
+export { PendingInvoiceSignature } from "./PendingInvoiceSignature.mjs"
+
+export { PendingXmlSignature } from "./PendingXmlSignature.mjs"
+
+export { PublicKey } from "./PublicKey.mjs"
 
 export { SigningKey } from "./SigningKey.mjs"
 

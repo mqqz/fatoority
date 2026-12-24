@@ -3,6 +3,7 @@
 
 #include "CsrProperties.hpp"
 #include "Environment.hpp"
+#include "PublicKey.hpp"
 #include "SigningKey.hpp"
 
 namespace _native {
@@ -14,6 +15,7 @@ void add_CsrProperties_binding(nb::module_ mod) {
     
     nb::class_<_native::CsrProperties> opaque(mod, "CsrProperties", nb::type_slots(_native_CsrProperties_slots));
     opaque
+        .def("begin_signing", std::move(maybe_op_unwrap(&_native::CsrProperties::begin_signing)), "public_key"_a, "env"_a, "Prepare a CSR for a key held by an external signer (HSM, KMS, ...).")
         .def("build", std::move(maybe_op_unwrap(&_native::CsrProperties::build)), "key"_a, "env"_a)
         .def_static("from_file", std::move(maybe_op_unwrap(&_native::CsrProperties::from_file)), "path"_a, "Load a `csr.*` properties file, mirroring core `CsrProperties::from_file`.")
         .def_static("from_str", std::move(maybe_op_unwrap(&_native::CsrProperties::from_str)), "properties"_a, "Parse `csr.*` properties text, mirroring core `CsrProperties::from_str`.")

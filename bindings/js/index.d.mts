@@ -5,8 +5,8 @@
 export * from './raw.mjs';
 export * from './errors.mjs';
 import type {
-  ClearanceMode, ComplianceCsid, ComplianceRequest, Config, Csr, InvoiceRequest,
-  ProductionCsid, ProductionRequest, SignedInvoice, ValidationResponse,
+  Certificate, ClearanceMode, ComplianceCsid, ComplianceRequest, Config, Csr, InvoiceRequest,
+  PendingXmlSignature, ProductionCsid, ProductionRequest, SignedInvoice, ValidationResponse,
 } from './raw.mjs';
 
 // ---------------------------------------------------------------------------
@@ -18,7 +18,7 @@ export type ClearanceModeValue = 'Disabled' | 'Enabled';
 export type ClearanceStatusValue = 'Unknown' | 'Cleared' | 'NotCleared';
 export type EnvironmentValue = 'NonProduction' | 'Simulation' | 'Production';
 export type InvoiceFlagValue = 'ThirdParty' | 'Nominal' | 'Export' | 'Summary' | 'SelfBilled';
-export type InvoiceOutcomeValue = 'Unknown' | 'Accepted' | 'Rejected';
+export type InvoiceOutcomeValue = 'Unknown' | 'Accepted' | 'Rejected' | 'Duplicate';
 export type InvoiceSubTypeValue = 'Standard' | 'Simplified';
 export type InvoiceTypeKindValue = 'Tax' | 'Prepayment' | 'CreditNote' | 'DebitNote';
 export type MessageTypeValue = 'Unknown' | 'Info' | 'Warning' | 'Error';
@@ -114,6 +114,11 @@ export declare class Xml {
    * `evaluated_at`). The host clock is used when no instant is given.
    */
   static validateZatca(xml: string, options?: ZatcaValidationOptions | string | null): ZatcaValidationReport;
+  /**
+   * Prepare invoice XML for an external signer (HSM, KMS). Sign `prehash()` as-is,
+   * then call `finishDer` or `finishRaw`. Uses the host clock for the certificate validity check.
+   */
+  static beginSigning(xml: string, certificate: Certificate): PendingXmlSignature;
 }
 
 // ---------------------------------------------------------------------------

@@ -35,6 +35,8 @@ With bindings and support for many programming languages:
 
 - ☕ Kotlin / Java / Android <a href="https://central.sonatype.com/artifact/com.fatoority/fatoority"><img src="https://img.shields.io/maven-central/v/com.fatoority/fatoority?logo=kotlin" alt="Maven Central Version"/></a>
 
+- 🎯🦋 Dart/Flutter <a href="https://pub.dev/packages/fatoority"><img src="https://img.shields.io/pub/v/fatoority?logo=dart" alt="Pub Version"/></a>
+
 - 🌀 C/C++ (through the C FFI see [releases](https://github.com/mqqz/fatoority/releases))
 
 - 🔌 Also, a Command Line Interface (CLI) Tool  <a href="https://crates.io/crates/fatoora-cli"><img src="https://img.shields.io/crates/v/fatoora-cli?logo=rust&label=fatoora-cli" alt="fatoora-cli Crates.io Version"/></a>
@@ -61,19 +63,22 @@ For local XML output, start with [invoice creation](https://docs.fatoority.com/g
 | </>  [XML import](https://docs.fatoority.com/reference/xml/) | Read supported invoice fields into structured data. Signed import checks signature, digest, and QR consistency and retains the original XML. |
 | ✅ [Local validation](https://docs.fatoority.com/guides/validation/) | UBL schemas and all 257 business-rule assertions in the pinned SDK 238-R3.4.8 profile, with structured findings and explicit stage coverage. |
 | ✍️ [Invoice Signing](https://docs.fatoority.com/guides/invoice-signing/) | Sign XML with a matching certificate and key, and compute invoice hashes. |
+| 🔐 [HSM and KMS Signing](https://docs.fatoority.com/guides/external-signing/) | Generate the CSR and sign invoices with a key that never leaves an HSM, cloud KMS or other external signer. |
 | 𖣯 [QR Generation](https://docs.fatoority.com/guides/qr/) | Generate base64 QR payloads or read them from signed XML. |
 | 📩 [CSR Generation](https://docs.fatoority.com/guides/csr/) | Generate signing keys and certificate requests for device onboarding. |
 | 📨 [API Requests](https://docs.fatoority.com/guides/api/) | Obtain and renew credentials, check compliance, report simplified invoices, and request standard-invoice clearance. |
 
 Local invoice processing needs no official SDK installation or network access.
 The Rust core has no Java dependency.
-Use the JavaScript WebAssembly package in Node.js or a browser, and the Android
-artifact in mobile applications. API calls require network access; prepared
+Use the JavaScript WebAssembly package in Node.js or a browser, the Dart package in
+Flutter apps for mobile and desktop, and the Kotlin/Java artifact in native Android apps. API calls require network access; prepared
 requests let you use your own HTTP transport.
 
 🚀 The recorded .NET benchmarks measured hashing at 8.5–14.1×, signing at 11.3–15.6×,
 and validation at about 44× the speed of the official .NET SDK on the tested
-fixtures. The separate CLI hashing benchmark measured about 187×, including
+fixtures. Against the official Java SDK, the recorded Java benchmarks measured
+hashing at 1.8–2.9×, signing at 3.4–4.4×, and validation at about 18×. The
+separate CLI hashing benchmark measured about 187×, including
 process startup. See [benchmarks](https://docs.fatoority.com/benchmarks/) for
 hardware, versions, timings, and reproduction instructions.
 
@@ -126,7 +131,7 @@ Install a published release from Maven Central.
 ```kotlin
 repositories { mavenCentral() }
 dependencies {
-    implementation("com.fatoority:fatoority:0.7.0")
+    implementation("com.fatoority:fatoority:0.8.0")
 }
 ```
 
@@ -136,12 +141,34 @@ dependencies {
 <dependency>
   <groupId>com.fatoority</groupId>
   <artifactId>fatoority</artifactId>
-  <version>0.7.0</version>
+  <version>0.8.0</version>
 </dependency>
 ```
 
-For Android, use `com.fatoority:fatoority-android:0.7.0` instead of the desktop
+For Android, use `com.fatoority:fatoority-android:0.8.0` instead of the desktop
 artifact. Java/Kotlin imports remain `com.fatoora`.
+
+</details>
+
+<details>
+<summary>Dart / Flutter</summary>
+
+**Dart** 3.10 or later:
+
+```sh
+dart pub add fatoority
+```
+
+**Flutter** 3.38.1 or later:
+
+```sh
+flutter pub add fatoority
+```
+
+Then import it with `import 'package:fatoority/fatoority.dart';`. The package includes
+the native libraries for Android, iOS, macOS, Windows and Linux. See the
+[Dart reference](https://docs.fatoority.com/reference/bindings/dart/) for supported
+architectures and the network permission that Android and macOS apps need.
 
 </details>
 
@@ -282,6 +309,17 @@ import { CsrProperties, Environment, SigningKey } from 'fatoority';
 const key = SigningKey.generate();
 const csr = CsrProperties.fromStr(propertiesText).build(key, Environment.NonProduction);
 const csrPem = csr.toPem();
+```
+
+Dart
+```dart
+import 'package:fatoority/fatoority.dart';
+
+final key = SigningKey.generate();
+final csr = CsrProperties.fromFile('csr.properties').build(key, Environment.nonProduction);
+final csrPem = csr.toPem();
+final keyPem = key.toPem();
+key.dispose();
 ```
 
 CLI

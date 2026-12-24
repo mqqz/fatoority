@@ -38,4 +38,11 @@ class FinalizedInvoice internal constructor(internal val raw: com.fatoora.raw.Fi
     fun totals(): InvoiceTotals = nativeCall(listOfNotNull(this)) {
         InvoiceTotals(unwrap(raw.totals()))
     }
+
+    /**
+     * Prepare the invoice for an external signer (HSM, KMS, ...). The invoice stays usable.
+     */
+    fun beginSigning(certificate: Certificate): PendingInvoiceSignature = nativeCall(listOfNotNull(this, certificate)) {
+        PendingInvoiceSignature(unwrap(raw.beginSigning(certificate.raw)))
+    }
 }

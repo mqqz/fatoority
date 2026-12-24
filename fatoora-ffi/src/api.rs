@@ -135,10 +135,14 @@ pub mod ffi {
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct ValidationMessage(pub(crate) fatoora_core::api::ValidationMessage);
 
+    /// Classification of a submission response. `Duplicate` means ZATCA had
+    /// already accepted an invoice with the same hash (HTTP 208 from clearance,
+    /// HTTP 409 from reporting); treat it as accepted and stop resending.
     pub enum InvoiceOutcome {
         Unknown = 0,
         Accepted = 1,
         Rejected = 2,
+        Duplicate = 3,
     }
 
     /// Value of the `Clearance-Status` header sent with reporting and clearance requests.
@@ -367,7 +371,7 @@ pub mod ffi {
         }
         /// Create a client whose requests fail with a network error after
         /// the given number of milliseconds. Zero is rejected.
-        #[diplomat::attr(js, disable)]
+        #[diplomat::attr(any(js, dart), disable)]
         pub fn with_timeout(
             config: &Config,
             timeout_ms: u32,
@@ -382,7 +386,7 @@ pub mod ffi {
             })
         }
         #[cfg(not(target_arch = "wasm32"))]
-        #[diplomat::attr(js, disable)]
+        #[diplomat::attr(any(js, dart), disable)]
         pub fn request_compliance_csid(
             &self,
             csr: &Csr,
@@ -394,7 +398,7 @@ pub mod ffi {
             })
         }
         #[cfg(not(target_arch = "wasm32"))]
-        #[diplomat::attr(js, disable)]
+        #[diplomat::attr(any(js, dart), disable)]
         pub fn request_production_csid(
             &self,
             credentials: &ComplianceCsid,
@@ -405,7 +409,7 @@ pub mod ffi {
             })
         }
         #[cfg(not(target_arch = "wasm32"))]
-        #[diplomat::attr(js, disable)]
+        #[diplomat::attr(any(js, dart), disable)]
         pub fn renew_csid(
             &self,
             credentials: &ProductionCsid,
@@ -424,7 +428,7 @@ pub mod ffi {
             })
         }
         #[cfg(not(target_arch = "wasm32"))]
-        #[diplomat::attr(js, disable)]
+        #[diplomat::attr(any(js, dart), disable)]
         pub fn check_invoice_compliance(
             &self,
             invoice: &SignedInvoice,
@@ -440,7 +444,7 @@ pub mod ffi {
             })
         }
         #[cfg(not(target_arch = "wasm32"))]
-        #[diplomat::attr(js, disable)]
+        #[diplomat::attr(any(js, dart), disable)]
         pub fn report_simplified_invoice(
             &self,
             invoice: &SignedInvoice,
@@ -463,7 +467,7 @@ pub mod ffi {
             })
         }
         #[cfg(not(target_arch = "wasm32"))]
-        #[diplomat::attr(js, disable)]
+        #[diplomat::attr(any(js, dart), disable)]
         pub fn clear_standard_invoice(
             &self,
             invoice: &SignedInvoice,
@@ -600,6 +604,7 @@ pub mod ffi {
             match self.0.outcome() {
                 fatoora_core::api::InvoiceOutcome::Accepted => InvoiceOutcome::Accepted,
                 fatoora_core::api::InvoiceOutcome::Rejected => InvoiceOutcome::Rejected,
+                fatoora_core::api::InvoiceOutcome::Duplicate => InvoiceOutcome::Duplicate,
                 _ => InvoiceOutcome::Unknown,
             }
         }

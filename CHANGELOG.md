@@ -1,6 +1,132 @@
 # Changelog
 
-## Unreleased
+## [0.8.0] - 2026-12-24
+
+Keys can now stay in an HSM, cloud KMS or other external signer: invoices, invoice
+XML and CSRs are signed in two steps, in Rust, the CLI and every binding. This
+release also adds the first Dart and Flutter package, certificate inspection, a
+duplicate outcome for invoices ZATCA already accepted, and a flag for errors that
+are safe to resend. It has breaking changes; upgrade language packages and native
+libraries together.
+
+Migration guide with before-and-after code for each language:
+[0.7 to 0.8](https://docs.fatoority.com/guides/migrate-0.8/).
+
+### Rust (`fatoora-core`)
+
+#### Added
+
+- Two-phase signing for keys held in an HSM, cloud KMS or other external
+  signer: `FinalizedInvoice::begin_signing`, `invoice::xml::begin_signing` and
+  `CsrProperties::begin_signing` return `PendingInvoiceSignature`,
+  `PendingXmlSignature` and `PendingCsrSignature`. Each exposes `prehash()`, the
+  exact 32 bytes ECDSA signs, and `finish_der` / `finish_raw`, which verify the
+  signature against the expected public key before assembling the result.
+- `certificate::Certificate` with metadata getters (subject, issuer, serial
+  number, validity period, VAT number and invoice-type flags from the SAN, with
+  `permits_standard_invoices()` / `permits_simplified_invoices()`),
+  `certificate::PublicKey` (SPKI DER/PEM and SEC1) and `CertificateError`.
+- `InvoiceSigner::new(Certificate, csr::SigningKey)` and `InvoiceSigner::certificate()`.
+- `CsrError::InvalidSignature`.
+- `InvoiceOutcome::Duplicate`: HTTP 208 from clearance and HTTP 409 from
+  reporting mean ZATCA already accepted an invoice with the same hash.
+  `ensure_accepted()` passes for it.
+- `ZatcaError::is_transient()`: true for transport failures, failed body reads,
+  HTTP 429 and 5xx, where resending the same signed invoice is safe. Error
+  details for API errors carry the same flag as `transient`. The client still
+  never retries on its own.
+
+#### Changed (breaking)
+
+- A reporting HTTP 409 returns `Ok(ValidationResponse)` with outcome
+  `Duplicate`, even when the body is empty or says `NOT_REPORTED`, instead of
+  `ZatcaError::Response`. A clearance 208 is `Duplicate` instead of being
+  classified from its body.
+- Transport failures and timeouts are `ZatcaError::NetworkError` instead of
+  `ZatcaError::Http` (`ErrorKind::Network` either way).
+- Compliance and production CSID issuance report HTTP 5xx as
+  `ZatcaError::ServerError` (as renewal already did) and every credential
+  endpoint reports HTTP 429 as `ZatcaError::Response`, both `ErrorKind::Api`,
+  instead of `ZatcaError::InvalidResponse` (`ErrorKind::Parse`).
+- A credential response whose body fails to arrive after a success status
+  (or a renewal 428) is `ZatcaError::ResponseRead` (`ErrorKind::Network`,
+  transient) instead of `ZatcaError::InvalidResponse`. Error statuses still
+  decode from the status alone.
+- Every `InvoiceSigner` constructor rejects a private key that does not match
+  the certificate; previously the mismatch surfaced when signing.
+- Signing, software or external, rejects a certificate that is expired or not
+  yet valid at the current time. On WASM, the host supplies the time.
+- `InvoiceSigner::certificate_pem()` and `certificate_der()` are replaced by
+  `signer.certificate().to_pem()` and `to_der()`, which cannot fail.
+- `CsrProperties::new` takes a `CsrFields` struct with named fields instead of
+  nine positional `String`s. The validation rules are unchanged.
+- `CsrError::Validation` gains `field`, the name of the field that failed.
+- `impl From<String> for CsrError` is removed.
+
+#### Removed
+
+- The `fatoora-derive` crate. Its only use was generating
+  `CsrProperties::new`, which is now written by hand. `fatoora-core` 0.8 no
+  longer depends on it, and no further versions will be published.
+
+### CLI (`fatoora-cli`)
+
+#### Added
+
+- `fatoora prehash` prints the prehash for an invoice (`--invoice`, `--cert`)
+  or CSR (`--csr-config`, `--public-key`) as base64 (default), hex or raw bytes.
+- `sign --signature FILE --signature-format der|raw` and
+  `csr --public-key FILE --signature FILE --signature-format der|raw` complete
+  signing with an external signature. Existing flags are unchanged.
+- `csr --env` selects the certificate template environment (default `non-production`, as before).
+- `fatoora cert-info` prints a certificate's subject, issuer, validity and ZATCA fields.
+
+### Bindings (Python, JavaScript/TypeScript, Kotlin/Java, C#/.NET, C/C++, Dart/Flutter)
+
+#### Added
+
+- The official Java SDK comparison harness (`bench/java`), recorded
+  hashing/signing/validation benchmarks for the Java bindings, and reproduction
+  instructions.
+- Dart and Flutter bindings, published as `fatoority` on pub.dev for Android,
+  iOS, macOS, Windows and Linux. They cover building, signing, validation, CSRs
+  and asynchronous API requests, and need no Rust toolchain. See the
+  [Dart reference](https://docs.fatoority.com/reference/bindings/dart/).
+- `Certificate` (PEM/DER parsing and encoding; subject, issuer, serial number,
+  validity period, VAT number, invoice-type flags and the `permits_*` checks)
+  and `PublicKey` (SPKI DER/PEM, SEC1).
+- Two-phase signing: `begin_signing` / `beginSigning` on finalized invoices,
+  invoice XML (`begin_signing_xml` in Python, `Xml.beginSigning` elsewhere) and
+  CSR properties returns `PendingInvoiceSignature`, `PendingXmlSignature` or
+  `PendingCsrSignature`. The prehash is a native byte array (`bytes`,
+  `Uint8Array`, `byte[]`, `ByteArray`, a C byte view); `finish_der` /
+  `finish_raw` consume the pending object, even on failure.
+- `InvoiceSigner` from a `Certificate` and `SigningKey` (`InvoiceSigner(...)`
+  in Python, `create` / `Create` elsewhere) and `signer.certificate`.
+- `InvoiceOutcome.Duplicate` (`DUPLICATE` in Python, `FATOORA_OUTCOME_DUPLICATE`
+  in C) and a `transient` field in API error details. JavaScript transport
+  failures set it too, except when the caller's `AbortSignal` cancelled the
+  request (an expired `AbortSignal.timeout` stays transient).
+
+#### Changed (breaking)
+
+- `certificate_pem` / `certificate_der` (and `certificatePem`, `CertificatePem`,
+  `getCertificatePem()`, `certificateDer()`, `fatoora_invoice_signer_certificate_pem`
+  / `_der`) are replaced by `signer.certificate`, which returns a `Certificate`.
+- Signer construction rejects a mismatched key, and signing rejects a
+  certificate outside its validity period, as in Rust.
+- A reporting 409 returns a response with the duplicate outcome instead of
+  throwing, and a clearance 208 is a duplicate, as in Rust.
+- `csr_validation` error details gain `field`, the property that failed (for
+  example `invoice_type`). Constructor signatures are unchanged.
+- JavaScript passes the host's current time for that check; `InvoiceSigner.sign`,
+  `signXml` and `beginSigning` keep their signatures. The raw WASM exports take
+  the time explicitly (`*_at`).
+
+#### Fixed
+
+- The Kotlin/Java sources JAR no longer contains the native libraries, which made
+  it 15 MB. The main JAR is unchanged.
 
 ## [0.7.0] - 2026-11-18
 

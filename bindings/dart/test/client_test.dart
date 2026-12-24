@@ -1,0 +1,485 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fatoority/fatoority.dart';
+import 'package:http/http.dart' as http;
+import 'package:test/test.dart';
+
+import 'fixtures.dart';
+
+const token = 'TOKEN-7f3a';
+const secret = 'SECRET-91bc';
+const accepted =
+    '{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}';
+
+final credentials = ProductionCsid(
+  environment: Environment.nonProduction,
+  binarySecurityToken: token,
+  secret: secret,
+);
+final compliance = ComplianceCsid(
+  environment: Environment.nonProduction,
+  binarySecurityToken: token,
+  secret: secret,
+  requestId: '1234',
+);
+
+/// A request as the server received it.
+typedef Received = ({
+  String method,
+  String path,
+  HttpHeaders headers,
+  List<int> body,
+});
+
+/// Connects every `dart:io` HTTP client to a local server, whatever the URL.
+/// No test can reach ZATCA.
+final class Redirected extends HttpOverrides {
+  Redirected(this.connect);
+
+  final Future<Socket> Function() connect;
+  final created = <HttpClient>[];
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    final client = super.createHttpClient(context)
+      ..connectionFactory = (_, _, _) async =>
+          ConnectionTask.fromSocket(connect(), () {});
+    created.add(client);
+    return client;
+  }
+}
+
+/// Fails if a test uses it before it is closed on purpose.
+final class TrackingClient extends http.BaseClient {
+  TrackingClient(this.handler);
+
+  final Future<http.StreamedResponse> Function(http.BaseRequest) handler;
+  bool closed = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      handler(request);
+
+  @override
+  void close() => closed = true;
+}
+
+void main() {
+  final received = <Received>[];
+  late HttpServer server;
+  late Future<void> Function(HttpResponse) respond;
+
+  setUp(() async {
+    received.clear();
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      final body = <int>[];
+      await request.forEach(body.addAll);
+      received.add((
+        method: request.method,
+        path: request.uri.path,
+        headers: request.headers,
+        body: body,
+      ));
+      await respond(request.response);
+    }, onError: (_) {});
+    respond = (response) async {
+      response.write(accepted);
+      await response.close();
+    };
+  });
+  tearDown(() => server.close(force: true));
+
+  Future<Socket> connect() =>
+      Socket.connect(InternetAddress.loopbackIPv4, server.port);
+
+  /// Runs [body] with a client the package created itself.
+  Future<T> withClient<T>(
+    Future<T> Function(ZatcaClient) body, {
+    Duration? timeout,
+    Future<Socket> Function()? connection,
+  }) => HttpOverrides.runWithHttpOverrides(() async {
+    final client = ZatcaClient(Environment.nonProduction, timeout: timeout);
+    try {
+      return await body(client);
+    } finally {
+      client.dispose();
+    }
+  }, Redirected(connection ?? connect));
+
+  Future<ValidationResponse> report(ZatcaClient client) =>
+      client.reportSimplifiedInvoice(signedInvoice(), credentials);
+
+  void answer(
+    int status,
+    String body, {
+    Map<String, String> headers = const {},
+  }) {
+    respond = (response) async {
+      response.statusCode = status;
+      headers.forEach(response.headers.set);
+      response.write(body);
+      await response.close();
+    };
+  }
+
+  Matcher networkError(String message, {required bool transient}) => throwsA(
+    isA<NetworkException>()
+        .having((e) => e.message, 'message', contains(message))
+        .having((e) => e.isTransient, 'isTransient', transient)
+        .having((e) => '$e ${e.details}', 'secrets', isNot(contains('SECRET')))
+        .having((e) => '$e ${e.details}', 'token', isNot(contains('TOKEN'))),
+  );
+
+  test('sends the prepared request unchanged', () async {
+    await withClient((client) async {
+      final invoice = signedInvoice();
+      final prepared = client.prepareReportSimplifiedInvoice(
+        invoice,
+        credentials,
+        acceptLanguage: 'ar',
+      );
+      final pending = client.reportSimplifiedInvoice(
+        invoice,
+        credentials,
+        acceptLanguage: 'ar',
+      );
+      // Everything was read before the future was returned.
+      invoice.dispose();
+      final response = await pending;
+      expect(response.outcome, InvoiceOutcome.accepted);
+      expect(response.reportingStatus, ReportingStatus.reported);
+      expect(response.reportingStatusRaw, 'REPORTED');
+      expect(response.clearanceStatus, isNull);
+      expect(response.clearedInvoiceXml, isNull);
+      expect(response.validationResults.status, ValidationStatus.pass);
+      response.ensureAccepted();
+
+      final request = received.single;
+      expect(request.method, prepared.method);
+      expect(request.path, prepared.url.path);
+      expect(request.body, prepared.body);
+      prepared.headers.forEach(
+        (name, value) => expect(request.headers.value(name), value),
+      );
+      expect(prepared.headers.values, contains('ar'));
+      expect(request.headers.value('user-agent'), isNull);
+    });
+  });
+
+  test('decodes credentials', () async {
+    answer(
+      200,
+      jsonEncode({
+        'requestID': 42,
+        'binarySecurityToken': 'new-token',
+        'secret': 'new-secret',
+      }),
+    );
+    await withClient((client) async {
+      final csr = CsrProperties.parse(
+        csrProperties,
+      ).build(SigningKey.generate(), Environment.nonProduction);
+      final first = await client.requestComplianceCsid(csr, '123345');
+      expect(first.requestId, '42');
+      expect(first.binarySecurityToken, 'new-token');
+      final production = await client.requestProductionCsid(compliance);
+      expect(production.secret, 'new-secret');
+      final renewed = await client.renewCsid(credentials, csr, '123345');
+      expect(renewed.environment, Environment.nonProduction);
+      expect(received.map((r) => r.method), ['POST', 'POST', 'PATCH']);
+      answer(200, accepted);
+      expect(
+        (await client.checkInvoiceCompliance(
+          signedInvoice(),
+          compliance,
+        )).httpStatus,
+        200,
+      );
+    });
+  });
+
+  test('compressed responses are decoded', () async {
+    respond = (response) async {
+      response.headers.set('content-encoding', 'gzip');
+      response.add(gzip.encode(utf8.encode(accepted)));
+      await response.close();
+    };
+    expect((await withClient(report)).outcome, InvoiceOutcome.accepted);
+  });
+
+  test('duplicates are answers, not errors', () async {
+    answer(409, '{"validationResults":{"status":"ERROR"}}');
+    final response = await withClient(report);
+    expect(response.outcome, InvoiceOutcome.duplicate);
+    expect(response.httpStatus, 409);
+  });
+
+  test('server errors are transient and never retried', () async {
+    answer(503, 'unavailable');
+    await expectLater(
+      withClient(report),
+      throwsA(isA<ApiException>().having((e) => e.isTransient, 't', isTrue)),
+    );
+    answer(401, '');
+    await expectLater(
+      withClient(report),
+      throwsA(isA<UnauthorizedException>()),
+    );
+    expect(received, hasLength(2));
+  });
+
+  test('redirects are not followed', () async {
+    for (final status in [302, 307, 308]) {
+      received.clear();
+      answer(status, '', headers: {'location': 'https://example.invalid/'});
+      await expectLater(withClient(report), throwsA(isA<FatooraException>()));
+      expect(received, hasLength(1));
+    }
+  });
+
+  test('rejected and cleared invoices', () async {
+    answer(
+      200,
+      '{"validationResults":{"status":"ERROR","errorMessages":[{"type":"ERROR",'
+      '"code":"X","message":"no"}]},"reportingStatus":"NOT_REPORTED"}',
+    );
+    final rejected = await withClient(report);
+    expect(rejected.validationResults.errors.single.code, 'X');
+    expect(rejected.validationResults.errors.single.status, isNull);
+    expect(rejected.outcome, InvoiceOutcome.rejected);
+    expect(rejected.ensureAccepted, throwsA(isA<ApiException>()));
+    answer(200, '{"validationResults":{},"clearedInvoice":"PEludm9pY2UvPg=="}');
+    expect((await withClient(report)).clearedInvoiceXml, '<Invoice/>');
+    answer(200, '{"validationResults":{},"clearedInvoice":"!!!"}');
+    final broken = await withClient(report);
+    expect(broken.clearedInvoiceBase64, '!!!');
+    expect(() => broken.clearedInvoiceXml, throwsA(isA<ParseException>()));
+  });
+
+  group('timeout', () {
+    const limit = Duration(milliseconds: 250);
+
+    Future<void> expectTimeout({Future<Socket> Function()? connection}) async {
+      final watch = Stopwatch()..start();
+      await expectLater(
+        withClient(report, timeout: limit, connection: connection),
+        networkError('timed out after 250 ms', transient: true),
+      );
+      expect(watch.elapsedMilliseconds, inInclusiveRange(200, 2000));
+    }
+
+    test('covers connecting', () async {
+      await expectTimeout(connection: () => Completer<Socket>().future);
+    });
+
+    test('covers waiting for a response', () async {
+      final closed = Completer<void>();
+      respond = (response) async {
+        final socket = await response.detachSocket(writeHeaders: false);
+        socket.listen(null, onDone: closed.complete, onError: (_) {});
+      };
+      await expectTimeout();
+      await closed.future.timeout(const Duration(seconds: 2));
+    });
+
+    test('covers reading the body', () async {
+      respond = (response) async {
+        response.contentLength = 1000;
+        response.write('{');
+        await response.flush();
+      };
+      await expectTimeout();
+    });
+
+    test('nothing is sent once it has passed', () async {
+      final opened = Completer<void>();
+      await HttpOverrides.runWithHttpOverrides(
+        () async {
+          // A supplied client does not know the limit and keeps connecting.
+          final supplied = http.Client();
+          final client = ZatcaClient(
+            Environment.nonProduction,
+            timeout: limit,
+            httpClient: supplied,
+          );
+          await expectLater(
+            report(client),
+            networkError('timed out', transient: true),
+          );
+          await opened.future;
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+          expect(received, isEmpty);
+          supplied.close();
+        },
+        Redirected(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          final socket = await connect();
+          opened.complete();
+          return socket;
+        }),
+      );
+    });
+
+    test('must be positive and fit 32 bits of milliseconds', () {
+      for (final bad in [
+        Duration.zero,
+        const Duration(milliseconds: -1),
+        const Duration(milliseconds: 4294967295, microseconds: 1),
+      ]) {
+        expect(
+          () => ZatcaClient(Environment.nonProduction, timeout: bad),
+          throwsArgumentError,
+        );
+      }
+      for (final (given, used) in [
+        (const Duration(microseconds: 1), const Duration(milliseconds: 1)),
+        (
+          const Duration(milliseconds: 4294967295),
+          const Duration(milliseconds: 4294967295),
+        ),
+      ]) {
+        final client = ZatcaClient(Environment.nonProduction, timeout: given);
+        expect(client.timeout, used);
+        client.dispose();
+      }
+    });
+  });
+
+  group('transport failures', () {
+    test('refused connections', () async {
+      final port = server.port;
+      await server.close(force: true);
+      await expectLater(
+        withClient(
+          report,
+          connection: () => Socket.connect(InternetAddress.loopbackIPv4, port),
+        ),
+        networkError('ZATCA request failed', transient: true),
+      );
+    });
+
+    test('bodies cut short', () async {
+      respond = (response) async {
+        final socket = await response.detachSocket(writeHeaders: false);
+        socket.write('HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{');
+        await socket.flush();
+        socket.destroy();
+      };
+      await expectLater(withClient(report), throwsA(isA<NetworkException>()));
+      final client = ZatcaClient(
+        Environment.nonProduction,
+        httpClient: TrackingClient(
+          (_) async => http.StreamedResponse(
+            Stream.error(http.ClientException('cut')),
+            200,
+          ),
+        ),
+      );
+      await expectLater(
+        report(client),
+        networkError('Could not read the ZATCA response', transient: true),
+      );
+    });
+
+    test('programming errors in a supplied client are not hidden', () async {
+      final client = ZatcaClient(
+        Environment.nonProduction,
+        httpClient: TrackingClient((_) => throw UnsupportedError('bug')),
+      );
+      await expectLater(report(client), throwsUnsupportedError);
+    });
+  });
+
+  group('dispose', () {
+    test('stops running requests and closes its own client', () async {
+      final arrived = Completer<void>();
+      final closed = Completer<void>();
+      respond = (response) async {
+        final socket = await response.detachSocket(writeHeaders: false);
+        socket.listen(null, onDone: closed.complete, onError: (_) {});
+        arrived.complete();
+      };
+      await withClient((client) async {
+        final request = report(client);
+        final stopped = expectLater(
+          request,
+          networkError('disposed during a request', transient: false),
+        );
+        await arrived.future;
+        client.dispose();
+        client.dispose();
+        await stopped;
+        await closed.future.timeout(const Duration(seconds: 2));
+        await expectLater(report(client), throwsStateError);
+      });
+    });
+
+    test('leaves a supplied client open', () async {
+      final cancelled = Completer<void>();
+      final late = Completer<http.StreamedResponse>();
+      final supplied = TrackingClient((_) => late.future);
+      final client = ZatcaClient(
+        Environment.nonProduction,
+        httpClient: supplied,
+      );
+      final stopped = expectLater(
+        report(client),
+        networkError('disposed', transient: false),
+      );
+      client.dispose();
+      await stopped;
+      expect(supplied.closed, isFalse);
+      // A response that arrives anyway is dropped, not leaked.
+      late.complete(
+        http.StreamedResponse(
+          StreamController<List<int>>(onCancel: cancelled.complete).stream,
+          200,
+        ),
+      );
+      await cancelled.future.timeout(const Duration(seconds: 2));
+    });
+  });
+
+  test('prepared requests work with another transport', () {
+    final client = ZatcaClient(Environment.nonProduction);
+    final request = client.prepareReportSimplifiedInvoice(
+      signedInvoice(),
+      credentials,
+    );
+    client.dispose();
+    expect(request.method, 'POST');
+    expect(request.url.scheme, 'https');
+    expect(utf8.decode(request.body), contains('invoiceHash'));
+    expect(
+      request.decode(200, utf8.encode(accepted)).outcome,
+      InvoiceOutcome.accepted,
+    );
+    expect(() => request.decode(-1, []), throwsRangeError);
+    expect(
+      () => request.decode(400, utf8.encode('bad response')),
+      throwsA(isA<FatooraException>()),
+    );
+    request.dispose();
+    request.dispose();
+    expect(() => request.decode(200, []), throwsStateError);
+  });
+
+  test('the isolate stays responsive while a request runs', () async {
+    respond = (response) async {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      response.write(accepted);
+      await response.close();
+    };
+    var ticks = 0;
+    final timer = Timer.periodic(
+      const Duration(milliseconds: 20),
+      (_) => ticks++,
+    );
+    await withClient(report);
+    timer.cancel();
+    expect(ticks, greaterThan(10));
+  });
+}

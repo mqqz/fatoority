@@ -15,11 +15,11 @@ internal partial struct InvoiceSigner
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceSigner_from_der", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultInvoiceSignerBindingError FromDer(DiplomatSliceU8 certDer, DiplomatSliceU8 keyDer);
 
-    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceSigner_certificate_der", CallingConvention = CallingConvention.Cdecl)]
-    internal static unsafe extern DiplomatResultBytesBindingError CertificateDer(InvoiceSigner* handle);
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceSigner_new", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultInvoiceSignerBindingError New(Certificate* certificate, SigningKey* key);
 
-    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceSigner_certificate_pem", CallingConvention = CallingConvention.Cdecl)]
-    internal static unsafe extern DiplomatResultVoidBindingError CertificatePem(InvoiceSigner* handle, DiplomatWrite* writeable);
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceSigner_certificate", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern Certificate* Certificate(InvoiceSigner* handle);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceSigner_sign", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultSignedInvoiceBindingError Sign(InvoiceSigner* handle, FinalizedInvoice* invoice);

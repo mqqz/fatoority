@@ -16,6 +16,19 @@ export function signInvoice(xml, certificatePem, keyPem) {
 }
 // --8<-- [end:signing]
 
+// --8<-- [start:external-signing]
+import * as fatoority from 'fatoority';
+
+// `kmsSign` signs the 32-byte prehash as-is (no hashing) and resolves to a DER signature,
+// for example AWS KMS `Sign` with MessageType "DIGEST" and an ECC_SECG_P256K1 key.
+export async function signWithExternalKey(xml, certificatePem, kmsSign) {
+  const certificate = fatoority.Certificate.fromPem(certificatePem);
+  const pending = fatoority.Xml.beginSigning(xml, certificate);
+  const signature = await kmsSign(pending.prehash());
+  return pending.finishDer(signature);
+}
+// --8<-- [end:external-signing]
+
 // --8<-- [start:validation]
 import { Xml } from 'fatoority';
 

@@ -140,14 +140,21 @@ def test_response_bodies_are_decoded_by_the_core(monkeypatch):
         assert response.cleared_invoice_xml == xml
 
 
-@pytest.mark.parametrize("status", [400, 401, 409, 503])
+@pytest.mark.parametrize("status", [400, 401, 503])
 def test_http_error_statuses_raise_the_core_errors(monkeypatch, status):
     body = json.dumps({"validationResults": {"status": "ERROR"}, "reportingStatus": "NOT_REPORTED"})
     with gateway(monkeypatch, status, body), pytest.raises(UnauthorizedError if status == 401 else ApiError) as caught:
         report()
     assert caught.value.details["type"] == "api_response"
     assert caught.value.details["http_status"] == status
+    assert caught.value.details["transient"] == (status == 503)
     assert caught.value.details["body"] == body
+
+
+def test_duplicate_reporting_resolves_to_a_duplicate_outcome(monkeypatch):
+    with gateway(monkeypatch, 409, ""), report() as response:
+        assert response.outcome == InvoiceOutcome.DUPLICATE
+        response.ensure_accepted()
 
 
 def test_malformed_success_body_raises_parse_error(monkeypatch):
@@ -209,6 +216,7 @@ def test_timeout_raises_network_error(monkeypatch):
             report(timeout=0.1)
         assert time.monotonic() - started < 0.9
     assert caught.value.details["type"] == "network"
+    assert caught.value.details["transient"] is True
     assert isinstance(caught.value.__cause__, asyncio.TimeoutError)
 
 
@@ -248,7 +256,7 @@ def test_stalled_invoice_body_is_a_response_read_error(monkeypatch):
 
     with server(monkeypatch, handler), pytest.raises(NetworkError) as caught:
         report(timeout=0.2)
-    assert caught.value.details == {"type": "api_response_read", "http_status": 200,
+    assert caught.value.details == {"type": "api_response_read", "http_status": 200, "transient": True,
                                     "message": caught.value.details["message"]}
 
 
@@ -276,6 +284,24 @@ def test_truncated_body(monkeypatch):
     assert caught.value.details["type"] == "api_unauthorized"
 
 
+def test_truncated_credential_body_is_a_transient_read_error(monkeypatch):
+    def handler(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(200)
+        self.send_header("Content-Length", "100")
+        self.end_headers()
+        self.wfile.write(b'{"partial"')
+
+    async def renew():
+        async with AsyncZatcaClient(Config(ENV)) as client:
+            return await client.renew_csid(pcsid(), csr(), "123345")
+
+    with server(monkeypatch, handler), pytest.raises(NetworkError) as caught:
+        run(renew())
+    assert caught.value.details["type"] == "api_response_read"
+    assert caught.value.details["transient"] is True
+
+
 def test_transport_failure_raises_network_error(monkeypatch):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -286,7 +312,16 @@ def test_transport_failure_raises_network_error(monkeypatch):
     assert caught.value.code == 7
     assert caught.value.details["type"] == "network"
     assert caught.value.details["diagnostics"][0]["message"]
+    assert caught.value.details["transient"] is True
     assert isinstance(caught.value.__cause__, httpx.TransportError)
+
+
+@pytest.mark.parametrize("base_url", ["localhost:8080", "ftp://127.0.0.1"])
+def test_unsendable_base_url_is_not_transient(monkeypatch, base_url):
+    monkeypatch.setenv("FATOORA_ZATCA_BASE_URL", base_url)
+    with pytest.raises(NetworkError) as caught:
+        report()
+    assert caught.value.details["transient"] is False
 
 
 def test_preparation_errors_are_raised_before_sending(monkeypatch):

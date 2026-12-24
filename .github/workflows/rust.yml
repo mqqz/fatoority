@@ -19,15 +19,16 @@ on:
       - 'bindings/js/package-lock.json'
       - 'bindings/dotnet/Fatoora.csproj'
       - 'bindings/kotlin/build.gradle.kts'
+      - 'bindings/dart/pubspec.yaml'
       - 'scripts/check_release.py'
       - '.cargo/**'
       - 'rust-toolchain*'
       - 'fatoora-core/**'
-      - 'fatoora-derive/**'
       - 'fatoora-ffi/**'
       - 'LICENSE-*'
       - 'THIRD_PARTY_NOTICES.md'
       - 'fatoora-cli/**'
+      - 'interop/**'
       - 'bindings/c/**'
       - 'bindings/cpp/**'
       - 'bindings/python/native/generated/**'
@@ -36,6 +37,7 @@ on:
       - 'bindings/kotlin/generated/**'
       - 'scripts/**'
       - 'bench/dotnet/**'
+      - 'bench/java/**'
       - 'README.md'
       - 'rustfmt.toml'
       - '.rustfmt.toml'
@@ -81,15 +83,16 @@ jobs:
               - 'bindings/js/package-lock.json'
               - 'bindings/dotnet/Fatoora.csproj'
               - 'bindings/kotlin/build.gradle.kts'
+              - 'bindings/dart/pubspec.yaml'
               - 'scripts/check_release.py'
               - '.cargo/**'
               - 'rust-toolchain*'
               - 'fatoora-core/**'
-              - 'fatoora-derive/**'
               - 'fatoora-ffi/**'
               - 'LICENSE-*'
               - 'THIRD_PARTY_NOTICES.md'
               - 'fatoora-cli/**'
+              - 'interop/**'
               - 'bindings/c/**'
               - 'bindings/cpp/**'
               - 'bindings/python/native/generated/**'
@@ -98,6 +101,7 @@ jobs:
               - 'bindings/kotlin/generated/**'
               - 'scripts/**'
               - 'bench/dotnet/**'
+              - 'bench/java/**'
               - 'README.md'
               - 'rustfmt.toml'
               - '.rustfmt.toml'
@@ -136,6 +140,32 @@ jobs:
           EOF
           echo 'pub use fatoora_core::*;' > "$consumer/src/lib.rs"
           cargo build --manifest-path "$consumer/Cargo.toml"
+
+  pkcs11-interop:
+    # Two-phase signing end to end with a secp256k1 key that stays in SoftHSM2:
+    # an external CSR and an externally signed invoice.
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Rust
+        run: rustup update stable
+      - name: Install SoftHSM2
+        run: sudo apt-get update && sudo apt-get install -y softhsm2
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: interop/pkcs11
+      - name: Onboard and sign with a token-held key
+        shell: bash
+        run: |
+          export SOFTHSM2_CONF="$RUNNER_TEMP/softhsm2.conf"
+          mkdir -p "$RUNNER_TEMP/softhsm-tokens"
+          printf 'directories.tokendir = %s\nobjectstore.backend = file\n' "$RUNNER_TEMP/softhsm-tokens" > "$SOFTHSM2_CONF"
+          softhsm2-util --init-token --free --label fatoority --so-pin 0000 --pin 1234
+          FATOORA_PKCS11_MODULE=/usr/lib/softhsm/libsofthsm2.so FATOORA_PKCS11_PIN=1234 \
+            cargo run --locked --manifest-path interop/pkcs11/Cargo.toml
 
   semver-checks:
     # Guards the 0.7.x line: PRs into main must stay compatible with v0.7.0.
@@ -295,7 +325,6 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          cargo publish -p fatoora-derive --locked
           cargo publish -p fatoora-core --locked
           cargo publish -p fatoora-ffi --locked
           cargo publish -p fatoora-cli --locked

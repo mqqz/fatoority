@@ -100,6 +100,18 @@ def main():
             *(["--check"] if args.check else []),
         ], cwd=ROOT, check=True)
 
+    # The Dart generator has its own pin. The dart workflow always checks it, so
+    # the other languages' workflows do not have to install it.
+    dart_tool = os.environ.get("DIPLOMAT_TOOL_DART", str(ROOT / ".tools/diplomat-dart/bin" /
+        ("diplomat-tool.exe" if os.name == "nt" else "diplomat-tool")))
+    if not shutil.which(dart_tool):
+        print("Dart generator not installed, skipping; run scripts/install_dart_generator.py")
+    else:
+        subprocess.run([
+            sys.executable, str(ROOT / "scripts/generate_dart.py"),
+            *(["--check"] if args.check else []),
+        ], cwd=ROOT, check=True)
+
 
 if __name__ == "__main__":
     main()

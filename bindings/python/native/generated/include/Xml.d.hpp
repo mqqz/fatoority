@@ -13,6 +13,10 @@
 namespace _native {
 namespace capi { struct BindingError; }
 class BindingError;
+namespace capi { struct Certificate; }
+class Certificate;
+namespace capi { struct PendingXmlSignature; }
+class PendingXmlSignature;
 namespace capi { struct ZatcaValidationReport; }
 class ZatcaValidationReport;
 } // namespace _native
@@ -28,6 +32,11 @@ namespace capi {
 namespace _native {
 class Xml {
 public:
+
+  /**
+   * Prepare invoice XML for an external signer (HSM, KMS, ...).
+   */
+  inline static _native::diplomat::result<std::unique_ptr<_native::PendingXmlSignature>, std::unique_ptr<_native::BindingError>> begin_signing(std::string_view xml, const _native::Certificate& certificate);
 
   /**
    * Run the local ZATCA validation profile and return its owned report.

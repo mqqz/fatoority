@@ -1,6 +1,6 @@
 use base64ct::{Base64, Encoding};
 use fatoora_core::config::Environment;
-use fatoora_core::csr::{CsrError, CsrProperties, SigningKey};
+use fatoora_core::csr::{CsrError, CsrFields, CsrProperties, SigningKey};
 use std::path::Path;
 use std::str::FromStr;
 
@@ -58,16 +58,119 @@ fn csr_templates_remain_noncritical_and_signatures_verify_in_all_environments() 
     }
 }
 
+fn fields() -> CsrFields {
+    CsrFields {
+        common_name: "Device".into(),
+        serial_number: "1-TST|2-TST|3-123".into(),
+        organization_identifier: "399999999900003".into(),
+        organization_unit_name: "Branch".into(),
+        organization_name: "Company".into(),
+        country_name: "SA".into(),
+        invoice_type: "1100".into(),
+        location_address: "Riyadh".into(),
+        industry_business_category: "Supply".into(),
+    }
+}
+
+#[test]
+fn named_fields_match_the_properties_file() {
+    let source = include_str!("fixtures/csr-configs/csr-config-example-EN.properties");
+    let value = |key: &str| {
+        source
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{key}=")))
+            .unwrap()
+            .to_owned()
+    };
+    let named = CsrProperties::new(CsrFields {
+        common_name: value("csr.common.name"),
+        serial_number: value("csr.serial.number"),
+        organization_identifier: value("csr.organization.identifier"),
+        organization_unit_name: value("csr.organization.unit.name"),
+        organization_name: value("csr.organization.name"),
+        country_name: value("csr.country.name"),
+        invoice_type: value("csr.invoice.type"),
+        location_address: value("csr.location.address"),
+        industry_business_category: value("csr.industry.business.category"),
+    })
+    .unwrap();
+    assert_eq!(named, CsrProperties::from_str(source).unwrap());
+}
+
+#[test]
+fn validation_errors_name_the_failing_field() {
+    type Case = (&'static str, fn(&mut CsrFields), &'static str);
+    let cases: [Case; 11] = [
+        (
+            "common_name",
+            |f| f.common_name = " ".into(),
+            "common_name must be non-empty",
+        ),
+        (
+            "serial_number",
+            |f| f.serial_number = "1_TST".into(),
+            "Invalid serial_number",
+        ),
+        (
+            "organization_identifier",
+            |f| f.organization_identifier.clear(),
+            "must be non-empty",
+        ),
+        (
+            "organization_unit_name",
+            |f| f.organization_unit_name = "a<b".into(),
+            "Invalid",
+        ),
+        (
+            "organization_name",
+            |f| f.organization_name = "A&B".into(),
+            "Invalid",
+        ),
+        ("country_name", |f| f.country_name = "SAU".into(), "alpha-2"),
+        ("country_name", |f| f.country_name = "S1".into(), "alpha-2"),
+        (
+            "invoice_type",
+            |f| f.invoice_type = "1020".into(),
+            "four binary digits",
+        ),
+        (
+            "invoice_type",
+            |f| f.invoice_type.clear(),
+            "must be non-empty",
+        ),
+        (
+            "location_address",
+            |f| f.location_address = "#1".into(),
+            "Invalid",
+        ),
+        (
+            "industry_business_category",
+            |f| f.industry_business_category.clear(),
+            "non-empty",
+        ),
+    ];
+    for (field, edit, message) in cases {
+        let mut input = fields();
+        edit(&mut input);
+        match CsrProperties::new(input).unwrap_err() {
+            CsrError::Validation {
+                field: actual,
+                message: text,
+            } => {
+                assert_eq!(actual, field);
+                assert!(text.contains(message), "{field}: {text}");
+            }
+            other => panic!("{field}: unexpected {other:?}"),
+        }
+    }
+}
+
 #[test]
 fn test_parse_csr_config() {
     let config_path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/csr-configs/csr-config-example-EN.properties");
     let csr_config = CsrProperties::from_file(&config_path).unwrap();
-    let env = Environment::from_str("non_production")
-        .map_err(|e| CsrError::Validation {
-            message: e.to_string(),
-        })
-        .unwrap();
+    let env = Environment::from_str("non_production").unwrap();
     let key = SigningKey::generate();
     let csr = csr_config.build(&key, env).unwrap();
     let subject_str = csr.subject_string();
@@ -84,11 +187,7 @@ fn test_generate_csr() {
     let csr_props = std::fs::read_to_string(&config_path).unwrap();
     let csr_config = CsrProperties::from_str(&csr_props).unwrap();
 
-    let env = Environment::from_str("non_production")
-        .map_err(|e| CsrError::Validation {
-            message: e.to_string(),
-        })
-        .unwrap();
+    let env = Environment::from_str("non_production").unwrap();
     let key = SigningKey::generate();
     let csr = csr_config.build(&key, env).unwrap();
 
@@ -225,17 +324,11 @@ fn csr_names_preserve_literal_delimiters_in_subject_and_san() {
         r"device\name",
         " شركة الرياض ",
     ] {
-        let properties = CsrProperties::new(
-            value.into(),
-            "1-TST|2-TST|3-123".into(),
-            "399999999900003".into(),
-            "Branch".into(),
-            "Company".into(),
-            "SA".into(),
-            "1100".into(),
-            value.into(),
-            "Supply".into(),
-        )
+        let properties = CsrProperties::new(CsrFields {
+            common_name: value.into(),
+            location_address: value.into(),
+            ..fields()
+        })
         .unwrap();
         let csr = properties.build(&key, Environment::NonProduction).unwrap();
         let parsed = CertReq::from_der(&csr.to_der().unwrap()).unwrap();
@@ -325,7 +418,7 @@ fn properties_preserve_validation_failures_when_loaded_from_a_file() {
         let details: serde_json::Value = serde_json::from_str(&error.details_json()).unwrap();
         assert_eq!(
             details,
-            serde_json::json!({"type":"csr_validation", "diagnostics":[{"message":"invoice_type must contain exactly four binary digits"}]})
+            serde_json::json!({"type":"csr_validation", "field":"invoice_type", "diagnostics":[{"message":"invoice_type must contain exactly four binary digits"}]})
         );
     }
 }

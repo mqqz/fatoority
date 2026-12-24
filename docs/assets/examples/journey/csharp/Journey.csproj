@@ -6,6 +6,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Fatoority" Version="0.7.0" />
+    <PackageReference Include="Fatoority" Version="0.8.0" />
   </ItemGroup>
 </Project>

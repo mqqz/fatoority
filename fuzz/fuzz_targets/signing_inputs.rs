@@ -39,7 +39,7 @@ fuzz_target!(|data: &[u8]| {
                 InvoiceSigner::from_der(CERT, payload)
             };
             if let Ok(signer) = result {
-                let cert = signer.certificate_der().unwrap();
+                let cert = signer.certificate().to_der();
                 assert_eq!(cert, if mode % 5 == 1 { payload } else { CERT });
                 check_signature(&signer, XML);
             }

@@ -31,6 +31,21 @@ pub(crate) fn local_error(code: i32, message: &str) -> Box<ffi::BindingError> {
     }))
 }
 
+/// Write a core value as JSON for `read_json` in the same library version.
+pub(crate) fn write_json(
+    value: &impl serde::Serialize,
+    out: &mut diplomat_runtime::DiplomatWrite,
+) -> Result<(), Box<ffi::BindingError>> {
+    let json = serde_json::to_string(value).map_err(|e| local_error(9, &e.to_string()))?;
+    write(json, out)
+}
+
+pub(crate) fn read_json<T: serde::de::DeserializeOwned>(
+    json: &diplomat_runtime::DiplomatStr,
+) -> Result<T, Box<ffi::BindingError>> {
+    serde_json::from_str(text(json)?).map_err(|e| local_error(1, &format!("invalid state: {e}")))
+}
+
 pub(crate) fn text(bytes: &diplomat_runtime::DiplomatStr) -> Result<&str, Box<ffi::BindingError>> {
     let value =
         std::str::from_utf8(bytes).map_err(|_| local_error(1, "text must be valid UTF-8"))?;
@@ -98,6 +113,53 @@ impl From<ffi::Environment> for fatoora_core::config::Environment {
         }
     }
 }
+/// Run `f` with the host-supplied current time (RFC 3339) for pre-sign
+/// certificate checks. WASM has no system clock; native targets validate the
+/// value and keep using the system clock, so it never overrides the check.
+pub(crate) fn with_host_time<T>(
+    host_time: &diplomat_runtime::DiplomatStr,
+    f: impl FnOnce() -> Result<T, Box<ffi::BindingError>>,
+) -> Result<T, Box<ffi::BindingError>> {
+    let now = chrono::DateTime::parse_from_rfc3339(text(host_time)?)
+        .map_err(|_| local_error(1, "host time must be an RFC 3339 timestamp"))?;
+    #[cfg(target_arch = "wasm32")]
+    return fatoora_core::host_clock::with_host_time(now, f);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = now;
+        f()
+    }
+}
+
+/// A consumable pending signature: the prehash stays readable after `finish`.
+pub(crate) struct Pending<T> {
+    pub(crate) prehash: [u8; 32],
+    inner: Option<T>,
+}
+
+impl<T> Pending<T> {
+    pub(crate) fn take(&mut self) -> Result<T, Box<ffi::BindingError>> {
+        self.inner
+            .take()
+            .ok_or_else(|| local_error(1, "pending signature has been consumed"))
+    }
+}
+
+macro_rules! pending_from {
+    ($($core:ty),*) => {$(
+        impl From<$core> for Pending<$core> {
+            fn from(pending: $core) -> Self {
+                Self { prehash: *pending.prehash(), inner: Some(pending) }
+            }
+        }
+    )*};
+}
+pending_from!(
+    fatoora_core::invoice::sign::PendingInvoiceSignature,
+    fatoora_core::invoice::sign::PendingXmlSignature,
+    fatoora_core::csr::PendingCsrSignature
+);
+
 pub(crate) fn boundary<T>(
     f: impl FnOnce() -> Result<T, Box<ffi::BindingError>>,
 ) -> Result<T, Box<ffi::BindingError>> {

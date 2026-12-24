@@ -45,7 +45,8 @@ typedef enum FatooraInvoiceFlag {
 typedef enum FatooraInvoiceOutcome {
     FATOORA_OUTCOME_UNKNOWN = 0,
     FATOORA_OUTCOME_ACCEPTED = 1,
-    FATOORA_OUTCOME_REJECTED = 2
+    FATOORA_OUTCOME_REJECTED = 2,
+    FATOORA_OUTCOME_DUPLICATE = 3
 } FatooraInvoiceOutcome;
 typedef enum FatooraInvoiceSubType {
     FATOORA_STANDARD = 0,
@@ -138,6 +139,7 @@ typedef struct Adjustment FatooraAdjustment;
 typedef struct AllowanceCharge FatooraAllowanceCharge;
 typedef struct Bytes FatooraBytes;
 typedef struct BytesList FatooraBytesList;
+typedef struct Certificate FatooraCertificate;
 typedef struct ComplianceCsid FatooraComplianceCsid;
 typedef struct ComplianceRequest FatooraComplianceRequest;
 typedef struct Config FatooraConfig;
@@ -156,8 +158,12 @@ typedef struct OriginalInvoiceRef FatooraOriginalInvoiceRef;
 typedef struct OtherId FatooraOtherId;
 typedef struct Party FatooraParty;
 typedef struct PaymentMeans FatooraPaymentMeans;
+typedef struct PendingCsrSignature FatooraPendingCsrSignature;
+typedef struct PendingInvoiceSignature FatooraPendingInvoiceSignature;
+typedef struct PendingXmlSignature FatooraPendingXmlSignature;
 typedef struct ProductionCsid FatooraProductionCsid;
 typedef struct ProductionRequest FatooraProductionRequest;
+typedef struct PublicKey FatooraPublicKey;
 typedef struct SignedInvoice FatooraSignedInvoice;
 typedef struct SigningKey FatooraSigningKey;
 typedef struct TaxExemption FatooraTaxExemption;
@@ -357,6 +363,47 @@ FatooraStatus fatoora_bytes_list_get(const FatooraBytesList *self,
     FatooraBytes **out,
     FatooraError **error);
 void fatoora_bytes_list_free(FatooraBytesList *self);
+FatooraStatus fatoora_certificate_from_pem(const char *pem,
+    FatooraCertificate **out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_from_der(const uint8_t *der,
+    size_t der_len,
+    FatooraCertificate **out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_to_der(const FatooraCertificate *self,
+    FatooraBytes **out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_to_pem(const FatooraCertificate *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_subject(const FatooraCertificate *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_issuer(const FatooraCertificate *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_serial_number(const FatooraCertificate *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_not_before(const FatooraCertificate *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_not_after(const FatooraCertificate *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_vat_number(const FatooraCertificate *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_invoice_types(const FatooraCertificate *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_permits_standard_invoices(const FatooraCertificate *self,
+    bool *out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_permits_simplified_invoices(const FatooraCertificate *self,
+    bool *out,
+    FatooraError **error);
+void fatoora_certificate_free(FatooraCertificate *self);
 FatooraStatus fatoora_compliance_csid_new(FatooraEnvironment environment,
     const char *request_id,
     const char *token,
@@ -439,6 +486,11 @@ FatooraStatus fatoora_csr_properties_build(const FatooraCsrProperties *self,
     FatooraEnvironment env,
     FatooraCsr **out,
     FatooraError **error);
+FatooraStatus fatoora_csr_properties_begin_signing(const FatooraCsrProperties *self,
+    const FatooraPublicKey *public_key,
+    FatooraEnvironment env,
+    FatooraPendingCsrSignature **out,
+    FatooraError **error);
 void fatoora_csr_properties_free(FatooraCsrProperties *self);
 FatooraStatus fatoora_finalized_invoice_from_xml(const char *value,
     FatooraFinalizedInvoice **out,
@@ -457,6 +509,10 @@ FatooraStatus fatoora_finalized_invoice_hash(const FatooraFinalizedInvoice *self
     FatooraError **error);
 FatooraStatus fatoora_finalized_invoice_xml(const FatooraFinalizedInvoice *self,
     char **out,
+    FatooraError **error);
+FatooraStatus fatoora_finalized_invoice_begin_signing(const FatooraFinalizedInvoice *self,
+    const FatooraCertificate *certificate,
+    FatooraPendingInvoiceSignature **out,
     FatooraError **error);
 void fatoora_finalized_invoice_free(FatooraFinalizedInvoice *self);
 FatooraStatus fatoora_invoice_builder_add_seller_identifier(FatooraInvoiceBuilder *self,
@@ -844,11 +900,12 @@ FatooraStatus fatoora_invoice_signer_from_der(const uint8_t *cert_der,
     size_t key_der_len,
     FatooraInvoiceSigner **out,
     FatooraError **error);
-FatooraStatus fatoora_invoice_signer_certificate_der(const FatooraInvoiceSigner *self,
-    FatooraBytes **out,
+FatooraStatus fatoora_invoice_signer_new(const FatooraCertificate *certificate,
+    const FatooraSigningKey *key,
+    FatooraInvoiceSigner **out,
     FatooraError **error);
-FatooraStatus fatoora_invoice_signer_certificate_pem(const FatooraInvoiceSigner *self,
-    char **out,
+FatooraStatus fatoora_invoice_signer_certificate(const FatooraInvoiceSigner *self,
+    FatooraCertificate **out,
     FatooraError **error);
 FatooraStatus fatoora_invoice_signer_sign(const FatooraInvoiceSigner *self,
     FatooraFinalizedInvoice *invoice,
@@ -1061,6 +1118,48 @@ FatooraStatus fatoora_payment_means_payment_terms(const FatooraPaymentMeans *sel
     char **out,
     FatooraError **error);
 void fatoora_payment_means_free(FatooraPaymentMeans *self);
+FatooraStatus fatoora_pending_csr_signature_prehash(const FatooraPendingCsrSignature *self,
+    FatooraBytesView *out,
+    FatooraError **error);
+FatooraStatus fatoora_pending_csr_signature_finish_der(FatooraPendingCsrSignature *self,
+    const uint8_t *signature,
+    size_t signature_len,
+    FatooraCsr **out,
+    FatooraError **error);
+FatooraStatus fatoora_pending_csr_signature_finish_raw(FatooraPendingCsrSignature *self,
+    const uint8_t *signature,
+    size_t signature_len,
+    FatooraCsr **out,
+    FatooraError **error);
+void fatoora_pending_csr_signature_free(FatooraPendingCsrSignature *self);
+FatooraStatus fatoora_pending_invoice_signature_prehash(const FatooraPendingInvoiceSignature *self,
+    FatooraBytesView *out,
+    FatooraError **error);
+FatooraStatus fatoora_pending_invoice_signature_finish_der(FatooraPendingInvoiceSignature *self,
+    const uint8_t *signature,
+    size_t signature_len,
+    FatooraSignedInvoice **out,
+    FatooraError **error);
+FatooraStatus fatoora_pending_invoice_signature_finish_raw(FatooraPendingInvoiceSignature *self,
+    const uint8_t *signature,
+    size_t signature_len,
+    FatooraSignedInvoice **out,
+    FatooraError **error);
+void fatoora_pending_invoice_signature_free(FatooraPendingInvoiceSignature *self);
+FatooraStatus fatoora_pending_xml_signature_prehash(const FatooraPendingXmlSignature *self,
+    FatooraBytesView *out,
+    FatooraError **error);
+FatooraStatus fatoora_pending_xml_signature_finish_der(FatooraPendingXmlSignature *self,
+    const uint8_t *signature,
+    size_t signature_len,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_pending_xml_signature_finish_raw(FatooraPendingXmlSignature *self,
+    const uint8_t *signature,
+    size_t signature_len,
+    char **out,
+    FatooraError **error);
+void fatoora_pending_xml_signature_free(FatooraPendingXmlSignature *self);
 FatooraStatus fatoora_production_csid_new(FatooraEnvironment environment,
     const char *request_id,
     const char *token,
@@ -1099,6 +1198,18 @@ FatooraStatus fatoora_production_request_decode(const FatooraProductionRequest *
     FatooraProductionCsid **out,
     FatooraError **error);
 void fatoora_production_request_free(FatooraProductionRequest *self);
+FatooraStatus fatoora_public_key_from_spki_der(const uint8_t *der,
+    size_t der_len,
+    FatooraPublicKey **out,
+    FatooraError **error);
+FatooraStatus fatoora_public_key_from_spki_pem(const char *pem,
+    FatooraPublicKey **out,
+    FatooraError **error);
+FatooraStatus fatoora_public_key_from_sec1(const uint8_t *point,
+    size_t point_len,
+    FatooraPublicKey **out,
+    FatooraError **error);
+void fatoora_public_key_free(FatooraPublicKey *self);
 FatooraStatus fatoora_signed_invoice_from_xml(const char *value,
     FatooraSignedInvoice **out,
     FatooraError **error);
@@ -1306,6 +1417,10 @@ FatooraStatus fatoora_vat_id_value(const FatooraVatId *self,
     char **out,
     FatooraError **error);
 void fatoora_vat_id_free(FatooraVatId *self);
+FatooraStatus fatoora_xml_begin_signing(const char *xml,
+    const FatooraCertificate *certificate,
+    FatooraPendingXmlSignature **out,
+    FatooraError **error);
 FatooraStatus fatoora_xml_validate_zatca(const char *xml,
     const char *options_json,
     FatooraZatcaValidationReport **out,

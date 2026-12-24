@@ -112,22 +112,36 @@ test('all credential operations, including renewal 428, share Rust decoding', as
 });
 
 test('HTTP failures decode in Rust; network, body-read and cancellation failures stay transport errors', async () => {
-  for (const status of [400, 401, 409, 500]) {
+  for (const status of [400, 401, 429, 500]) {
     const client = new sdk.ZatcaClient(config, { fetch: async () => json(validationBody, status) });
     await assert.rejects(client.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled), (e) => {
       assert.ok(e instanceof sdk.FatooraError);
       assert.equal(e.details.http_status, status);
+      assert.equal(e.details.transient, status >= 429);
       assert.equal(JSON.parse(e.cause.detailsJson()).http_status, status); return true;
     });
   }
+  // A repeated invoice hash is a duplicate acceptance, not an error, even with an empty body.
+  for (const body of ['', JSON.stringify({ reportingStatus: 'NOT_REPORTED' })]) {
+    const duplicate = new sdk.ZatcaClient(config, { fetch: async () => new Response(body, { status: 409 }) });
+    const response = await duplicate.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled);
+    assert.equal(response.httpStatus, 409);
+    assert.equal(response.outcome, sdk.InvoiceOutcome.Duplicate);
+    response.ensureAccepted();
+  }
+  const offline = new sdk.ZatcaClient(config, { fetch: async () => { throw new TypeError('fetch failed'); } });
+  await assert.rejects(offline.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled), e => e instanceof sdk.NetworkError && e.details.transient === true);
   const malformed = new sdk.ZatcaClient(config, { fetch: async () => new Response('bad') });
   await assert.rejects(malformed.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled), code(3));
   const broken = new sdk.ZatcaClient(config, { fetch: async () => ({ status: 200, arrayBuffer: async () => { throw new Error('read'); } }) });
   await assert.rejects(broken.requestProductionCsid(ccsid()), e => e instanceof sdk.NetworkError && e.code === 7 && e.kind === sdk.ErrorKind.Network
-    && e.details.type === 'api_response_read' && e.details.http_status === 200 && e.cause.message === 'read');
+    && e.details.type === 'api_response_read' && e.details.http_status === 200 && e.details.transient === true && e.cause.message === 'read');
   const abort = new AbortController(); abort.abort();
   const cancelled = new sdk.ZatcaClient(config, { fetch: async (_url, {signal}) => { signal.throwIfAborted(); } });
-  await assert.rejects(cancelled.requestProductionCsid(ccsid(), {signal: abort.signal}), e => e instanceof sdk.NetworkError && e.details.type === 'network' && e.cause.name === 'AbortError');
+  await assert.rejects(cancelled.requestProductionCsid(ccsid(), {signal: abort.signal}), e => e instanceof sdk.NetworkError && e.details.type === 'network' && e.details.transient === false && e.cause.name === 'AbortError');
+  const expired = AbortSignal.timeout(1);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await assert.rejects(cancelled.requestProductionCsid(ccsid(), {signal: expired}), e => e instanceof sdk.NetworkError && e.details.transient === true && e.cause.name === 'TimeoutError');
 });
 
 test('validation uses supplied time and the public facade supplies a default', () => {
@@ -219,9 +233,13 @@ test('documented examples and signing work in the optimized artifact', async () 
   const cert = readFileSync(new URL('../../../fatoora-core/tests/fixtures/sdk-parity/credentials/certificate.der', import.meta.url));
   const key = readFileSync(new URL('../../../fatoora-core/tests/fixtures/sdk-parity/credentials/private-key.der', import.meta.url));
   const signer = sdk.InvoiceSigner.fromDer(cert, key);
-  const signed = examples.signInvoice(xml, signer.certificatePem, sdk.SigningKey.fromDer(key).toPem());
+  const signed = examples.signInvoice(xml, signer.certificate().toPem(), sdk.SigningKey.fromDer(key).toPem());
   assert.equal(sdk.Xml.hash(signed), sdk.Xml.hash(xml));
   assert.ok(sdk.SignedInvoice.fromXml(signed).signature);
+  // WASM has no clock: the facade supplies the host time and hides the `*At` forms.
+  for (const name of ['signAt', 'signXmlAt']) assert.equal(name in sdk.InvoiceSigner.prototype, false, name);
+  const finalized = sdk.FinalizedInvoice.fromXml(loadFixture('sdk-parity/cases/simplified-invoice/input.xml'));
+  assert.equal(signer.sign(finalized).xml, signer.signXml(loadFixture('sdk-parity/cases/simplified-invoice/input.xml')));
 });
 
 test('binary data is a Uint8Array copy in and out', () => {
@@ -348,7 +366,7 @@ test('library failures throw one error class per code', () => {
 
 test('create replaces new_ and the package root exports a deliberate API', () => {
   const withCreate = Object.entries(generated).filter(([, value]) => typeof value?.create === 'function').map(([name]) => name);
-  assert.equal(withCreate.length, 14);
+  assert.equal(withCreate.length, 15);
   for (const name of withCreate) {
     assert.equal(generated[name].new_, undefined, name);
     if (name !== 'ZatcaClient') assert.equal(sdk[name], generated[name]);
@@ -393,6 +411,78 @@ test('generated boolean getters return booleans', () => {
   assert.equal(typeof report.isValid, 'boolean');
   assert.equal(sdk.PaymentMeans.create('10', null).hasAccount, false);
   assert.equal(sdk.Xml.validate(loadFixture('sdk-parity/cases/simplified-invoice/sdk-signed.xml')), true);
+});
+
+test('two-phase signing: prehash bytes, host clock, consumption and CSR', async () => {
+  const { createHash, createPrivateKey, createPublicKey, sign } = await import('node:crypto');
+  const fixture = (path) => readFileSync(new URL(`../../../fatoora-core/tests/fixtures/sdk-parity/${path}`, import.meta.url));
+  const certDer = fixture('credentials/certificate.der');
+  const keyDer = fixture('credentials/private-key.der');
+  const xml = loadFixture('sdk-parity/cases/simplified-invoice/input.xml');
+  const privateKey = createPrivateKey({ key: keyDer, format: 'der', type: 'pkcs8' });
+  // DER ECDSA-Sig-Value → 64-byte r ‖ s.
+  const rawSignature = (der) => {
+    const integer = (offset) => {
+      const length = der[offset + 1];
+      const bytes = der.subarray(offset + 2, offset + 2 + length);
+      return [Buffer.concat([Buffer.alloc(32), bytes.subarray(bytes[0] === 0 ? 1 : 0)]).subarray(-32), offset + 2 + length];
+    };
+    const [r, next] = integer(2);
+    return Buffer.concat([r, integer(next)[0]]);
+  };
+
+  const certificate = sdk.Certificate.fromDer(certDer);
+  assert.equal(certificate.vatNumber, '399999999900003');
+  assert.equal(certificate.invoiceTypes, '1100');
+  assert.equal(certificate.permitsStandardInvoices, true);
+  assert.equal(certificate.permitsSimplifiedInvoices, true);
+  assert.equal(certificate.notAfter, '2029-01-09T09:19:30+00:00');
+  assert.deepEqual(certificate.toDer().toUint8Array(), new Uint8Array(certDer));
+  assert.equal(sdk.Certificate.fromPem(certificate.toPem()).subject, certificate.subject);
+
+  const signer = sdk.InvoiceSigner.create(certificate, sdk.SigningKey.fromDer(keyDer));
+  assert.throws(() => sdk.InvoiceSigner.create(certificate, sdk.SigningKey.generate()), sdk.InvalidInputError);
+  const software = signer.sign(sdk.FinalizedInvoice.fromXml(xml));
+  // Deterministic ECDSA: the software signature is what an HSM holding the key returns.
+  const hsmDer = Buffer.from(software.signature, 'base64');
+
+  const pending = sdk.Xml.beginSigning(xml, certificate);
+  const prehash = pending.prehash();
+  assert.ok(prehash instanceof Uint8Array);
+  const hash = createHash('sha256').update(Buffer.from(sdk.Xml.hash(xml), 'base64')).digest();
+  assert.deepEqual(Buffer.from(prehash), hash, 'prehash = SHA-256(invoice hash)');
+  assert.equal(pending.finishDer(hsmDer), software.xml);
+  assert.throws(() => pending.finishDer(hsmDer), sdk.InvalidInputError, 'consumed');
+  assert.equal('beginSigningAt' in sdk.FinalizedInvoice.prototype, false);
+  assert.equal('beginSigningAt' in sdk.Xml, false);
+
+  // Node's crypto.sign hashes EC input again: the classic mistake, caught by finish.
+  const doubleHashed = sdk.Xml.beginSigning(xml, certificate);
+  assert.throws(() => doubleHashed.finishDer(sign(null, doubleHashed.prehash(), privateKey)), /without hashing it again/);
+
+  const finalized = sdk.FinalizedInvoice.fromXml(xml);
+  const invoicePending = finalized.beginSigning(certificate);
+  assert.equal(invoicePending.finishRaw(rawSignature(hsmDer)).xml, software.xml);
+  assert.deepEqual(finalized.beginSigning(certificate).prehash(), prehash, 'the invoice stays usable');
+
+  // CSR: ECDSA-SHA256 over CertificationRequestInfo equals ECDSA over the prehash.
+  const publicKey = sdk.PublicKey.fromSpkiDer(createPublicKey(privateKey).export({ type: 'spki', format: 'der' }));
+  const properties = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'));
+  const expected = properties.build(sdk.SigningKey.fromDer(keyDer), sdk.Environment.Production);
+  const csrDer = expected.toDer().toUint8Array();
+  const header = csrDer[1] & 0x80 ? 2 + (csrDer[1] & 0x7f) : 2;
+  const infoLength = csrDer[header + 1] & 0x80
+    ? 2 + (csrDer[header + 1] & 0x7f) + Number(csrDer.subarray(header + 2, header + 2 + (csrDer[header + 1] & 0x7f)).reduce((n, b) => n * 256 + b, 0))
+    : 2 + csrDer[header + 1];
+  const info = csrDer.subarray(header, header + infoLength);
+  const csrPending = properties.beginSigning(publicKey, sdk.Environment.Production);
+  assert.deepEqual(Buffer.from(csrPending.prehash()), createHash('sha256').update(info).digest());
+  // Node uses a random nonce, so compare the signed request body; finish verified the signature.
+  const csr = csrPending.finishDer(sign('sha256', info, privateKey));
+  assert.deepEqual(csr.toDer().toUint8Array().subarray(header, header + infoLength), info);
+
+  const examples = await import('../examples/sdk.mjs');
+  assert.equal(await examples.signWithExternalKey(xml, certificate.toPem(), async () => hsmDer), software.xml);
 });
 
 test('renamed members have only their core names', () => {

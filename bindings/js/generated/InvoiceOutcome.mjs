@@ -4,13 +4,19 @@ import * as diplomatRuntime from "./diplomat-runtime.mjs";
 
 
 
+/**
+ * Classification of a submission response. `Duplicate` means ZATCA had
+ * already accepted an invoice with the same hash (HTTP 208 from clearance,
+ * HTTP 409 from reporting); treat it as accepted and stop resending.
+ */
 export class InvoiceOutcome {
     #value = undefined;
 
     static #values = new Map([
         ["Unknown", 0],
         ["Accepted", 1],
-        ["Rejected", 2]
+        ["Rejected", 2],
+        ["Duplicate", 3]
     ]);
 
     static getAllEntries() {
@@ -59,11 +65,13 @@ export class InvoiceOutcome {
         new InvoiceOutcome(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 0),
         new InvoiceOutcome(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 1),
         new InvoiceOutcome(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 2),
+        new InvoiceOutcome(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 3),
     ];
 
     static Unknown = InvoiceOutcome.#objectValues[0];
     static Accepted = InvoiceOutcome.#objectValues[1];
     static Rejected = InvoiceOutcome.#objectValues[2];
+    static Duplicate = InvoiceOutcome.#objectValues[3];
 
 
     constructor(value) {

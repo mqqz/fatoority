@@ -15,6 +15,7 @@ typedef enum InvoiceOutcome {
   InvoiceOutcome_Unknown = 0,
   InvoiceOutcome_Accepted = 1,
   InvoiceOutcome_Rejected = 2,
+  InvoiceOutcome_Duplicate = 3,
 } InvoiceOutcome;
 
 typedef struct InvoiceOutcome_option {union { InvoiceOutcome ok; }; bool is_ok; } InvoiceOutcome_option;

@@ -12,6 +12,8 @@
 #include <optional>
 #include <cstdlib>
 #include "BindingError.hpp"
+#include "Certificate.hpp"
+#include "PendingXmlSignature.hpp"
 #include "ZatcaValidationReport.hpp"
 #include "diplomat_runtime.hpp"
 
@@ -19,6 +21,9 @@
 namespace _native {
 namespace capi {
     extern "C" {
+
+    typedef struct fatoora_Xml_begin_signing_result {union {_native::capi::PendingXmlSignature* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_begin_signing_result;
+    fatoora_Xml_begin_signing_result fatoora_Xml_begin_signing(_native::diplomat::capi::DiplomatStringView xml, const _native::capi::Certificate* certificate);
 
     typedef struct fatoora_Xml_validate_zatca_result {union {_native::capi::ZatcaValidationReport* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_validate_zatca_result;
     fatoora_Xml_validate_zatca_result fatoora_Xml_validate_zatca(_native::diplomat::capi::DiplomatStringView xml, _native::diplomat::capi::OptionStringView options_json);
@@ -34,6 +39,12 @@ namespace capi {
     } // extern "C"
 } // namespace capi
 } // namespace
+
+inline _native::diplomat::result<std::unique_ptr<_native::PendingXmlSignature>, std::unique_ptr<_native::BindingError>> _native::Xml::begin_signing(std::string_view xml, const _native::Certificate& certificate) {
+    auto result = _native::capi::fatoora_Xml_begin_signing({xml.data(), xml.size()},
+        certificate.AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::PendingXmlSignature>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::PendingXmlSignature>>(std::unique_ptr<_native::PendingXmlSignature>(_native::PendingXmlSignature::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::PendingXmlSignature>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
 
 inline _native::diplomat::result<std::unique_ptr<_native::ZatcaValidationReport>, std::unique_ptr<_native::BindingError>> _native::Xml::validate_zatca(std::string_view xml, std::optional<std::string_view> options_json) {
     auto result = _native::capi::fatoora_Xml_validate_zatca({xml.data(), xml.size()},

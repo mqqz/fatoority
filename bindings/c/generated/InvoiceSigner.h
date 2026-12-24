@@ -8,9 +8,10 @@
 #include "diplomat_runtime.h"
 
 #include "BindingError.d.h"
-#include "Bytes.d.h"
+#include "Certificate.d.h"
 #include "FinalizedInvoice.d.h"
 #include "SignedInvoice.d.h"
+#include "SigningKey.d.h"
 
 #include "InvoiceSigner.d.h"
 
@@ -25,11 +26,10 @@ fatoora_InvoiceSigner_from_pem_result fatoora_InvoiceSigner_from_pem(DiplomatStr
 typedef struct fatoora_InvoiceSigner_from_der_result {union {InvoiceSigner* ok; BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_from_der_result;
 fatoora_InvoiceSigner_from_der_result fatoora_InvoiceSigner_from_der(DiplomatU8View cert_der, DiplomatU8View key_der);
 
-typedef struct fatoora_InvoiceSigner_certificate_der_result {union {Bytes* ok; BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_certificate_der_result;
-fatoora_InvoiceSigner_certificate_der_result fatoora_InvoiceSigner_certificate_der(const InvoiceSigner* self);
+typedef struct fatoora_InvoiceSigner_new_result {union {InvoiceSigner* ok; BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_new_result;
+fatoora_InvoiceSigner_new_result fatoora_InvoiceSigner_new(const Certificate* certificate, const SigningKey* key);
 
-typedef struct fatoora_InvoiceSigner_certificate_pem_result {union { BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_certificate_pem_result;
-fatoora_InvoiceSigner_certificate_pem_result fatoora_InvoiceSigner_certificate_pem(const InvoiceSigner* self, DiplomatWrite* write);
+Certificate* fatoora_InvoiceSigner_certificate(const InvoiceSigner* self);
 
 typedef struct fatoora_InvoiceSigner_sign_result {union {SignedInvoice* ok; BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_sign_result;
 fatoora_InvoiceSigner_sign_result fatoora_InvoiceSigner_sign(const InvoiceSigner* self, FinalizedInvoice* invoice);

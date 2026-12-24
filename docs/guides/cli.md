@@ -88,7 +88,9 @@ This writes `csr.pem` and `key.pem`. Keep the key private. Before onboarding you
 own device, replace the sample properties using the [CSR guide](csr.md).
 
 `--pem` selects PEM text; without it, output is base64 DER. Without output-file
-options, the command writes the CSR and key to standard output.
+options, the command writes the CSR and key to standard output. The certificate
+template defaults to the non-production sandbox; pass `--env simulation` or
+`--env production` for those environments.
 
 ## Sign invoice XML
 
@@ -107,6 +109,34 @@ next validation step. Certificate and key formats must match: both PEM, or both
 DER with `--cert-format der --key-format der`.
 
 Output-file commands can replace existing files; choose paths appropriate to your workflow.
+
+## Sign with an HSM or KMS
+
+When the private key cannot leave an external signer, print the prehash, sign
+it there, and pass the signature back:
+
+```sh
+fatoora prehash --invoice invoice.xml --cert certificate.pem --format raw > invoice.prehash
+# sign invoice.prehash with your HSM or KMS, as-is, into invoice.sig
+fatoora sign --invoice invoice.xml --cert certificate.pem \
+  --signature invoice.sig --signature-format der --signed-invoice signed.xml
+```
+
+`--format` is `base64` (default), `hex` or `raw`. `--signature-format` is `der`
+or `raw` (64-byte `r ‖ s`) and is required with `--signature`, which replaces
+`--key`. `prehash --csr-config ... --public-key ...` and
+`csr --public-key ... --signature ...` do the same for onboarding. See
+[HSM and KMS signing](external-signing.md) for the prehash contract and a full walkthrough.
+
+## Inspect a certificate
+
+```sh
+fatoora cert-info --cert certificate.pem
+```
+
+This prints the subject, issuer, serial number, validity period, VAT number and
+permitted invoice types. Add `--format json` for machine-readable output and
+`--cert-format der` for DER input. It does not check issuer trust.
 
 ## Read or generate QR payloads
 

@@ -192,6 +192,57 @@ class ContractsTest {
         assertFailsWith<IllegalArgumentException> { timeoutMillis(java.time.Duration.ofMillis(4294967295L).plusNanos(1)) }
     }
 
+    @Test fun twoPhaseSigningForExternalKeys() {
+        val root = File(System.getProperty("fatoora.fixtures"))
+        val certDer = File(root, "credentials/certificate.der").readBytes()
+        val keyDer = File(root, "credentials/private-key.der").readBytes()
+        val xml = File(root, "cases/simplified-invoice/input.xml").readText()
+        Certificate.fromDer(certDer).use { certificate ->
+            certificate.toDer().use { assertContentEquals(certDer, it.toByteArray()) }
+            Certificate.fromPem(certificate.toPem()).use { assertEquals(certificate.subject, it.subject) }
+            assertEquals("399999999900003", certificate.vatNumber)
+            assertEquals("1100", certificate.invoiceTypes)
+            assertEquals("2029-01-09T09:19:30+00:00", certificate.notAfter)
+            assertTrue(certificate.permitsStandardInvoices && certificate.permitsSimplifiedInvoices)
+            assertFailsWith<InvalidInputException> { Certificate.fromDer(byteArrayOf(1, 2, 3)) }
+            SigningKey.generate().use { other ->
+                assertFailsWith<InvalidInputException> { InvoiceSigner.create(certificate, other) }
+            }
+            SigningKey.fromDer(keyDer).use { key -> InvoiceSigner.create(certificate, key).use { signer ->
+                signer.certificate().use { own -> own.toDer().use { assertContentEquals(certDer, it.toByteArray()) } }
+                // Deterministic ECDSA: the software signature stands in for an HSM.
+                val software = FinalizedInvoice.fromXml(xml).use { signer.sign(it) }.use { it.xml to java.util.Base64.getDecoder().decode(it.signature) }
+                Xml.beginSigning(xml, certificate).use { pending ->
+                    val prehash = pending.prehash()
+                    val expected = java.security.MessageDigest.getInstance("SHA-256").digest(java.util.Base64.getDecoder().decode(Xml.hash(xml)))
+                    assertContentEquals(expected, prehash)
+                    assertEquals(software.first, pending.finishDer(software.second))
+                    assertFailsWith<InvalidInputException> { pending.finishDer(software.second) }
+                    assertContentEquals(prehash, pending.prehash())
+                }
+                FinalizedInvoice.fromXml(xml).use { invoice ->
+                    invoice.beginSigning(certificate).use { failed ->
+                        assertFailsWith<InvalidInputException> { failed.finishRaw(ByteArray(10)) }
+                    }
+                    invoice.beginSigning(certificate).use { retry ->
+                        retry.finishDer(software.second).use { assertEquals(software.first, it.xml) }
+                    }
+                }
+                val properties = CsrProperties.fromStr(File(root, "../csr-configs/csr-config-example-EN.properties").readText())
+                properties.use {
+                    // PKCS#8 for secp256k1 ends with the 65-byte uncompressed public point.
+                    PublicKey.fromSec1(keyDer.copyOfRange(keyDer.size - 65, keyDer.size)).use { publicKey ->
+                        it.beginSigning(publicKey, Environment.Production).use { pending ->
+                            assertEquals(32, pending.prehash().size)
+                            assertFailsWith<InvalidInputException> { pending.finishDer(byteArrayOf(0x30)) }
+                            assertFailsWith<InvalidInputException> { pending.finishDer(byteArrayOf(0x30)) }
+                        }
+                    }
+                }
+            } }
+        }
+    }
+
     @Test fun sdkHashSigningAndPreparedRequests() {
         val root = File(System.getProperty("fatoora.fixtures"))
         val xml = File(root, "cases/simplified-invoice/input.xml").readText()

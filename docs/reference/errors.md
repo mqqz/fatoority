@@ -13,29 +13,29 @@ Every failure has one `ErrorKind` with a stable numeric code. Each binding
 throws one class per kind under a common base, with the same names in every
 language:
 
-| Code | `ErrorKind` | Python | JavaScript | C# | Kotlin / Java | C status | Meaning |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| | *(base)* | `FatooraError` | `FatooraError` | `FatooraException` | `FatooraException` | | Every library failure; also thrown alone for an unknown code |
-| 1 | `InvalidInput` | `InvalidInputError` | `InvalidInputError` | `InvalidInputException` | `InvalidInputException` | `FATOORA_INVALID_INPUT` | An argument, key, certificate, option or context is invalid |
-| 2 | `Validation` | `ValidationError` | `ValidationError` | `ValidationException` | `ValidationException` | `FATOORA_VALIDATION` | A model validation failure or interrupted rule evaluation |
-| 3 | `Parse` | `ParseError` | `ParseError` | `ParseException` | `ParseException` | `FATOORA_PARSE` | Structured data, a successful API response, or returned cleared XML could not be decoded |
-| 4 | `Xml` | `XmlError` | `XmlError` | `XmlException` | `XmlException` | `FATOORA_XML` | An XML operation failed |
-| 5 | `Crypto` | `CryptoError` | `CryptoError` | `CryptoException` | `CryptoException` | `FATOORA_CRYPTO` | A cryptographic operation failed |
-| 6 | `Io` | `IoError` | `IoError` | `IoException` | `IoException` | `FATOORA_IO` | A file or other I/O operation failed |
-| 7 | `Network` | `NetworkError` | `NetworkError` | `NetworkException` | `NetworkException` | `FATOORA_NETWORK` | A network operation failed |
-| 8 | `Unauthorized` | `UnauthorizedError` | `UnauthorizedError` | `UnauthorizedException` | `UnauthorizedException` | `FATOORA_UNAUTHORIZED` | The service rejected authorization |
-| 9 | `Internal` | `InternalError` | `InternalError` | `InternalException` | `InternalException` | `FATOORA_INTERNAL` | An internal operation failed |
-| 10 | `Api` | `ApiError` | `ApiError` | `ApiException` | `ApiException` | `FATOORA_API` | A non-authorization API response or acceptance check failed |
+| Code | `ErrorKind` | Python | JavaScript | C# | Kotlin / Java | Dart | C status | Meaning |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| | *(base)* | `FatooraError` | `FatooraError` | `FatooraException` | `FatooraException` | `FatooraException` | | Every library failure; also thrown alone for an unknown code |
+| 1 | `InvalidInput` | `InvalidInputError` | `InvalidInputError` | `InvalidInputException` | `InvalidInputException` | `InvalidInputException` | `FATOORA_INVALID_INPUT` | An argument, key, certificate, option or context is invalid |
+| 2 | `Validation` | `ValidationError` | `ValidationError` | `ValidationException` | `ValidationException` | `ValidationException` | `FATOORA_VALIDATION` | A model validation failure or interrupted rule evaluation |
+| 3 | `Parse` | `ParseError` | `ParseError` | `ParseException` | `ParseException` | `ParseException` | `FATOORA_PARSE` | Structured data, a successful API response, or returned cleared XML could not be decoded |
+| 4 | `Xml` | `XmlError` | `XmlError` | `XmlException` | `XmlException` | `XmlException` | `FATOORA_XML` | An XML operation failed |
+| 5 | `Crypto` | `CryptoError` | `CryptoError` | `CryptoException` | `CryptoException` | `CryptoException` | `FATOORA_CRYPTO` | A cryptographic operation failed |
+| 6 | `Io` | `IoError` | `IoError` | `IoException` | `IoException` | `IoException` | `FATOORA_IO` | A file or other I/O operation failed |
+| 7 | `Network` | `NetworkError` | `NetworkError` | `NetworkException` | `NetworkException` | `NetworkException` | `FATOORA_NETWORK` | A network operation failed |
+| 8 | `Unauthorized` | `UnauthorizedError` | `UnauthorizedError` | `UnauthorizedException` | `UnauthorizedException` | `UnauthorizedException` | `FATOORA_UNAUTHORIZED` | The service rejected authorization |
+| 9 | `Internal` | `InternalError` | `InternalError` | `InternalException` | `InternalException` | `InternalException` | `FATOORA_INTERNAL` | An internal operation failed |
+| 10 | `Api` | `ApiError` | `ApiError` | `ApiException` | `ApiException` | `ApiException` | `FATOORA_API` | A non-authorization API response or acceptance check failed |
 
 Every error object carries the same data, spelled in each language's style:
 
-| Data | Rust | Python | JavaScript | C# | Kotlin (Java) | C |
-| --- | --- | --- | --- | --- | --- | --- |
-| Kind | `kind()` → `ErrorKind` | `.kind` → `ErrorKind` (`IntEnum`, `INVALID_INPUT`) | `.kind` → `ErrorKind` string (`'InvalidInput'`) | `Kind` → `ErrorKind?` | `kind` (`getKind()`) → `ErrorKind?` | — |
-| Code | `kind() as i32` | `.code` | `.code` | `Code` | `code` (`getCode()`) | `fatoora_error_code()` |
-| Message | `Display` | `.message`, `str(error)` | `.message` | `Message` | `message` (`getMessage()`) | `fatoora_error_message()` |
-| Details | `details_json()` | `.details` (`dict`) | `.details` (object) | `DetailsJson` (string) | `detailsJson` (`getDetailsJson()`) | `fatoora_error_details_json()` |
-| Create by code | — | `FatooraError.from_code(code, message, details)` | `FatooraError.fromCode(code, message, { details })` | `FatooraException.FromCode(code, message, detailsJson)` | `FatooraException.fromCode(code, message, detailsJson)` | — |
+| Data | Rust | Python | JavaScript | C# | Kotlin (Java) | Dart | C |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Kind | `kind()` → `ErrorKind` | `.kind` → `ErrorKind` (`IntEnum`, `INVALID_INPUT`) | `.kind` → `ErrorKind` string (`'InvalidInput'`) | `Kind` → `ErrorKind?` | `kind` (`getKind()`) → `ErrorKind?` | `kind` → `ErrorKind?` (`ErrorKind.invalidInput`) | — |
+| Code | `kind() as i32` | `.code` | `.code` | `Code` | `code` (`getCode()`) | `code` | `fatoora_error_code()` |
+| Message | `Display` | `.message`, `str(error)` | `.message` | `Message` | `message` (`getMessage()`) | `message` | `fatoora_error_message()` |
+| Details | `details_json()` | `.details` (`dict`) | `.details` (object) | `DetailsJson` (string) | `detailsJson` (`getDetailsJson()`) | `details` (`Map`) | `fatoora_error_details_json()` |
+| Create by code | — | `FatooraError.from_code(code, message, details)` | `FatooraError.fromCode(code, message, { details })` | `FatooraException.FromCode(code, message, detailsJson)` | `FatooraException.fromCode(code, message, detailsJson)` | `FatooraException.fromCode(code, message, details: details)` | — |
 
 Kind is null (`None`) only for a code this version does not recognize; the
 error is then the base class and keeps its code and details.
@@ -123,7 +123,9 @@ Classification follows the cause: an XML failure during signing is `Xml`, while 
     `"InvalidInput"`), `message` and `details` (parsed JSON object); `cause` is
     the underlying `BindingError`. Fetch, cancellation and response-body read
     failures throw `NetworkError` with the host error in `cause` and `details`
-    of type `network`, or `api_response_read` with `http_status`.
+    of type `network`, or `api_response_read` with `http_status`. `transient`
+    is true unless your `AbortSignal` cancelled the request; an expired
+    `AbortSignal.timeout` counts as transient.
 
     ```javascript
     import { ErrorKind, FatooraError, ValidationError } from "fatoority";
@@ -180,6 +182,16 @@ Classification follows the cause: an XML failure during signing is `Xml`, while 
     ```
 
     A returned local validation report still needs its `is_valid` field checked.
+
+=== "Dart"
+
+    Library failures throw a `FatooraException` subclass for each `ErrorKind`; catch `FatooraException` last for the rest. `details` is an unmodifiable `Map<String, Object?>`, and `isTransient` is true for transport failures, HTTP 429 and HTTP 5xx, where resending the same signed XML is safe. Exceptions hold plain data, need no cleanup and can be sent between isolates.
+
+    ```dart
+    --8<-- "bindings/dart/example/validation.dart:errors"
+    ```
+
+    Misuse throws Dart's own errors instead: `ArgumentError` or `RangeError` for a value the binding cannot represent, and `StateError` for an object used after `dispose()`. An incomplete or rejected `ZatcaValidationReport` does not throw; check `isValid`.
 
 === "C"
 
@@ -258,6 +270,7 @@ amounts are null.
 | `io` | `path`, `diagnostics` |
 | `der_encode` | `context`, `diagnostics` |
 | `csr_extension` | `extension`, `diagnostics` |
+| `csr_validation` | `field` (such as `invoice_type`), `diagnostics` |
 | `missing_field` | `field` |
 | `invalid_value` | `field`, `value` |
 | `invalid_xsd_path` | `path` |
@@ -265,9 +278,15 @@ amounts are null.
 | `qr_value_too_long` | `tag`, `length`, `limit` (255 bytes) |
 | `qr_encoded_too_long` | `length`, `limit` (700 encoded characters) |
 
+Every API client error (the `api_*` types, `network`, `invalid_response`,
+`http`, `client_state` and `invalid_timeout`) also has a boolean `transient`:
+true for transport failures, failed response-body reads, HTTP 429 and HTTP 5xx,
+where resending the same signed invoice is safe. See
+[Resubmission](api-client.md#resubmission).
+
 Message-only failures use `diagnostics` containing a message. Their types are
 `xml_parse`, `xpath`, `qr_xml`, `signing`, `invalid_subject`, `invalid_san`,
-`csr_request`, `csr_build`, `key_decode`, `key_encode`, `csr_validation`,
+`csr_request`, `csr_build`, `key_decode`, `key_encode`,
 `network`, `invalid_response`, `http`, and `client_state`.
 
 Types without additional fields are `invalid_decimal`, `decimal_out_of_range`,

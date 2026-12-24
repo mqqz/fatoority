@@ -1,0 +1,4 @@
+analyzer:
+  exclude:
+    # Needs Flutter; analyzed as its own project.
+    - android_proof/**

@@ -168,6 +168,32 @@ Choose your language, then follow its setup and run instructions.
     ```
 
 
+=== "Dart"
+
+    Use Dart 3.10 or later. In an empty folder, create a project and add the package:
+
+    ```sh
+    dart create --template=console --force .
+    dart pub add fatoority
+    ```
+
+    Save the code as `bin/main.dart`, put the input files in the project folder, and run:
+
+    ```sh
+    dart run bin/main.dart
+    ```
+
+    [View this example on GitHub](https://github.com/mqqz/fatoority/blob/main/bindings/dart/example/signing.dart).
+    For Flutter, supported platforms and memory use, see
+    [Dart setup](../reference/bindings/dart.md).
+
+    The example also shows signing with a key you do not hold; see
+    [HSM and KMS signing](external-signing.md).
+
+    ```dart
+    --8<-- "bindings/dart/example/signing.dart"
+    ```
+
 === "C"
     Download and extract the `fatoora-ffi-*` archive for your platform from
     [GitHub Releases](https://github.com/mqqz/fatoority/releases).

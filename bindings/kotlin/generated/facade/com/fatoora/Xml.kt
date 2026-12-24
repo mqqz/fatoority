@@ -11,6 +11,14 @@ class Xml internal constructor(internal val raw: com.fatoora.raw.Xml) : NativeRe
     }
     companion object {
         /**
+         * Prepare invoice XML for an external signer (HSM, KMS, ...).
+         */
+        @JvmStatic
+        fun beginSigning(xml: String, certificate: Certificate): PendingXmlSignature = nativeCall(listOfNotNull(certificate)) {
+            PendingXmlSignature(unwrap(com.fatoora.raw.Xml.beginSigning(checkedText(xml), certificate.raw)))
+        }
+
+        /**
          * Run the local ZATCA validation profile and return its owned report.
          *
          * Inspect `is_valid` before acceptance. Options default when absent;

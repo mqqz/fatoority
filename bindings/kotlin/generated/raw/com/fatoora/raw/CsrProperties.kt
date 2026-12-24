@@ -11,6 +11,7 @@ internal interface CsrPropertiesLib: Library {
     fun fatoora_CsrProperties_from_str(properties: Slice): ResultPointerPointer
     fun fatoora_CsrProperties_from_file(path: Slice): ResultPointerPointer
     fun fatoora_CsrProperties_build(handle: Pointer, key: Pointer, env: Int): ResultPointerPointer
+    fun fatoora_CsrProperties_begin_signing(handle: Pointer, publicKey: Pointer, env: Int): ResultPointerPointer
 }
 
 class CsrProperties internal constructor (
@@ -142,6 +143,26 @@ class CsrProperties internal constructor (
             val selfEdges: List<Any> = listOf()
             val handle = nativeOkVal
             val returnOpaque = Csr(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Prepare a CSR for a key held by an external signer (HSM, KMS, ...).
+     */
+    fun beginSigning(publicKey: PublicKey, env: Environment): Result<PendingCsrSignature> {
+
+        val returnVal = lib.fatoora_CsrProperties_begin_signing(handle, publicKey.handle, env.toNative());
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = PendingCsrSignature(handle, selfEdges, true)
             return returnOpaque.ok()
         } else {
             val selfEdges: List<Any> = listOf()

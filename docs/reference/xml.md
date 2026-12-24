@@ -151,6 +151,22 @@ Choose your language for imports, exact calls, returns, and ownership behavior.
 
     Static `fromFile` methods take a local path. String results remain valid after the invoice is closed. `intoXml()` consumes signed state; later access fails, and closing remains safe. The other accessors preserve state. Finalized output uses two-space indentation; signed output is exact stored text.
 
+=== "Dart"
+
+    Import `package:fatoority/fatoority.dart`. Factories throw a `FatooraException` on failure.
+
+    ```dart
+    FinalizedInvoice.fromXml(String xml)
+    FinalizedInvoice.fromFile(String path)
+    SignedInvoice.fromXml(String xml)
+    SignedInvoice.fromFile(String path)
+    String get FinalizedInvoice.xml
+    String get SignedInvoice.xml
+    String SignedInvoice.toXmlBase64()
+    ```
+
+    `fromFile` takes a local path. Reading `xml` or `toXmlBase64()` leaves the invoice available. Finalized output uses default two-space indentation; signed output is exact stored text. Call `dispose()` when you finish with an invoice.
+
 === "C"
 
     Include `fatoora.h`. All calls below return `FatooraStatus` and take `FatooraError **error` as their final argument. Check status before reading an output; free any returned error with `fatoora_error_free()`.

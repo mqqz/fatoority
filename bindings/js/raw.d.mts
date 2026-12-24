@@ -107,6 +107,47 @@ export declare class BytesList {
   get(index: number): Bytes;
 }
 
+/**
+ * One X.509 certificate, such as a ZATCA CSID.
+ */
+export declare class Certificate {
+  private constructor();
+  static fromPem(pem: string): Certificate;
+  static fromDer(der: Uint8Array | readonly number[]): Certificate;
+  toDer(): Bytes;
+  toPem(): string;
+  /**
+   * Subject distinguished name (RFC 4514).
+   */
+  get subject(): string;
+  /**
+   * Issuer distinguished name (RFC 4514).
+   */
+  get issuer(): string;
+  /**
+   * Serial number in decimal.
+   */
+  get serialNumber(): string;
+  /**
+   * Start of the validity period, RFC 3339 in UTC.
+   */
+  get notBefore(): string;
+  /**
+   * End of the validity period (inclusive), RFC 3339 in UTC.
+   */
+  get notAfter(): string;
+  /**
+   * VAT registration number from the SAN directory name `UID`, if present.
+   */
+  get vatNumber(): string | null;
+  /**
+   * Invoice-type flags from the SAN directory name `title`, such as `1100`, if present.
+   */
+  get invoiceTypes(): string | null;
+  get permitsStandardInvoices(): boolean;
+  get permitsSimplifiedInvoices(): boolean;
+}
+
 export declare class ComplianceCsid {
   private constructor();
   static create(environment: Environment, requestId: string | null, token: string, secret: string): ComplianceCsid;
@@ -153,6 +194,10 @@ export declare class CsrProperties {
    */
   static fromStr(properties: string): CsrProperties;
   build(key: SigningKey, env: Environment): Csr;
+  /**
+   * Prepare a CSR for a key held by an external signer (HSM, KMS, ...).
+   */
+  beginSigning(publicKey: PublicKey, env: Environment): PendingCsrSignature;
 }
 
 export declare class FinalizedInvoice {
@@ -162,6 +207,8 @@ export declare class FinalizedInvoice {
   totals(): InvoiceTotals;
   get hash(): string;
   get xml(): string;
+  /** Uses the host's current time for the certificate validity check. */
+  beginSigning(certificate: Certificate): PendingInvoiceSignature;
 }
 
 export declare class InvoiceBuilder {
@@ -310,9 +357,17 @@ export declare class InvoiceSigner {
   private constructor();
   static fromPem(certPem: string, keyPem: string): InvoiceSigner;
   static fromDer(certDer: Uint8Array | readonly number[], keyDer: Uint8Array | readonly number[]): InvoiceSigner;
-  certificateDer(): Bytes;
-  get certificatePem(): string;
+  /**
+   * Combine a certificate with its private key; rejects a key that does not match.
+   */
+  static create(certificate: Certificate, key: SigningKey): InvoiceSigner;
+  /**
+   * The signing certificate.
+   */
+  certificate(): Certificate;
+  /** Uses the host's current time for the certificate validity check. */
   sign(invoice: FinalizedInvoice): SignedInvoice;
+  /** Uses the host's current time for the certificate validity check. */
   signXml(xml: string): string;
 }
 
@@ -401,6 +456,63 @@ export declare class PaymentMeans {
   get paymentTerms(): string | null;
 }
 
+/**
+ * A CSR prepared for an external signer. Sign `prehash` as-is, then finish.
+ */
+export declare class PendingCsrSignature {
+  private constructor();
+  /**
+   * The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
+   */
+  prehash(): Uint8Array;
+  /**
+   * Finish with a DER ECDSA signature. Consumes the pending signature, even on failure.
+   */
+  finishDer(signature: Uint8Array | readonly number[]): Csr;
+  /**
+   * Finish with a raw 64-byte `r ‖ s` signature. Consumes the pending signature, even on failure.
+   */
+  finishRaw(signature: Uint8Array | readonly number[]): Csr;
+}
+
+/**
+ * An invoice prepared for an external signer. Sign `prehash` as-is, then finish.
+ */
+export declare class PendingInvoiceSignature {
+  private constructor();
+  /**
+   * The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
+   */
+  prehash(): Uint8Array;
+  /**
+   * Finish with a DER ECDSA signature. Consumes the pending signature, even on failure.
+   */
+  finishDer(signature: Uint8Array | readonly number[]): SignedInvoice;
+  /**
+   * Finish with a raw 64-byte `r ‖ s` signature. Consumes the pending signature, even on failure.
+   */
+  finishRaw(signature: Uint8Array | readonly number[]): SignedInvoice;
+}
+
+/**
+ * Invoice XML prepared for an external signer. Sign `prehash` as-is, then finish.
+ */
+export declare class PendingXmlSignature {
+  private constructor();
+  /**
+   * The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
+   */
+  prehash(): Uint8Array;
+  /**
+   * Finish with a DER ECDSA signature and return the signed XML. Consumes the pending signature.
+   */
+  finishDer(signature: Uint8Array | readonly number[]): string;
+  /**
+   * Finish with a raw 64-byte `r ‖ s` signature and return the signed XML. Consumes the pending signature.
+   */
+  finishRaw(signature: Uint8Array | readonly number[]): string;
+}
+
 export declare class ProductionCsid {
   private constructor();
   static create(environment: Environment, requestId: string | null, token: string, secret: string): ProductionCsid;
@@ -420,6 +532,25 @@ export declare class ProductionRequest {
   get headersJson(): string;
   body(): Bytes;
   decode(status: number, body: Uint8Array | readonly number[]): ProductionCsid;
+}
+
+/**
+ * A secp256k1 public key, for building a CSR for an external key.
+ */
+export declare class PublicKey {
+  private constructor();
+  /**
+   * DER `SubjectPublicKeyInfo`, as returned by AWS KMS.
+   */
+  static fromSpkiDer(der: Uint8Array | readonly number[]): PublicKey;
+  /**
+   * PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+   */
+  static fromSpkiPem(pem: string): PublicKey;
+  /**
+   * SEC1 point, uncompressed (65 bytes) or compressed (33 bytes).
+   */
+  static fromSec1(point: Uint8Array | readonly number[]): PublicKey;
 }
 
 export declare class SignedInvoice {
@@ -554,6 +685,8 @@ export declare class VatId {
 
 export declare class Xml {
   private constructor();
+  /** Uses the host's current time for the certificate validity check. */
+  static beginSigning(xml: string, certificate: Certificate): PendingXmlSignature;
   /**
    * Run the local ZATCA validation profile and return its owned report.
    *

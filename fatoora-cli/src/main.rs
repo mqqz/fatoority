@@ -8,6 +8,7 @@ use anyhow::{Context, Result, bail};
 use base64ct::{Base64, Encoding};
 use clap::{Parser, Subcommand, ValueEnum};
 use fatoora_core::{
+    certificate::{Certificate, PublicKey},
     config::Environment,
     csr::CsrProperties,
     invoice::{
@@ -36,20 +37,76 @@ enum Commands {
     Csr {
         #[arg(long, help = "Path to CSR properties file")]
         csr_config: String,
-        #[arg(long, help = "Write generated private key to this path")]
+        #[arg(
+            long,
+            conflicts_with = "public_key",
+            help = "Write generated private key to this path"
+        )]
         private_key: Option<String>,
         #[arg(long, help = "Write generated CSR to this path")]
         generated_csr: Option<String>,
         #[arg(long, help = "Output PEM instead of base64 DER")]
         pem: bool,
+        #[arg(long, value_enum, default_value_t = CliEnvironment::NonProduction, help = "ZATCA environment for the certificate template")]
+        env: CliEnvironment,
+        #[arg(
+            long,
+            requires = "signature",
+            help = "Public key of an external signer (HSM/KMS) instead of generating a key"
+        )]
+        public_key: Option<String>,
+        #[arg(long, value_enum, default_value_t = KeyFormat::Pem, help = "Public key format")]
+        public_key_format: KeyFormat,
+        #[command(flatten)]
+        external: ExternalSignature,
+    },
+    /// Print the 32 bytes an external signer must sign (invoice or CSR).
+    Prehash {
+        #[arg(long, requires = "cert", help = "Path to invoice XML")]
+        invoice: Option<String>,
+        #[arg(long, help = "Path to signing certificate")]
+        cert: Option<String>,
+        #[arg(long, value_enum, default_value_t = KeyFormat::Pem, help = "Certificate format")]
+        cert_format: KeyFormat,
+        #[arg(
+            long,
+            conflicts_with = "invoice",
+            requires = "public_key",
+            help = "Path to CSR properties file"
+        )]
+        csr_config: Option<String>,
+        #[arg(long, help = "Public key of the external signer")]
+        public_key: Option<String>,
+        #[arg(long, value_enum, default_value_t = KeyFormat::Pem, help = "Public key format")]
+        public_key_format: KeyFormat,
+        #[arg(long, value_enum, default_value_t = CliEnvironment::NonProduction, help = "ZATCA environment for the certificate template (CSR)")]
+        env: CliEnvironment,
+        #[arg(long, value_enum, default_value_t = PrehashFormat::Base64, help = "Output encoding; raw writes the 32 bytes")]
+        format: PrehashFormat,
+    },
+    /// Show a certificate's subject, issuer, validity and ZATCA fields.
+    CertInfo {
+        #[arg(long, help = "Path to certificate")]
+        cert: String,
+        #[arg(long, value_enum, default_value_t = KeyFormat::Pem, help = "Certificate format")]
+        cert_format: KeyFormat,
+        #[arg(long, value_enum, default_value_t = ValidationFormat::Text, help = "Output format")]
+        format: ValidationFormat,
     },
     Sign {
         #[arg(long, help = "Path to input invoice XML")]
         invoice: String,
         #[arg(long, help = "Path to signing certificate")]
         cert: String,
-        #[arg(long, help = "Path to signing key")]
-        key: String,
+        #[arg(
+            long,
+            required_unless_present = "signature",
+            conflicts_with = "signature",
+            help = "Path to signing key"
+        )]
+        key: Option<String>,
+        #[command(flatten)]
+        external: ExternalSignature,
         #[arg(long, value_enum, default_value_t = KeyFormat::Pem, help = "Certificate format")]
         cert_format: KeyFormat,
         #[arg(long, value_enum, default_value_t = KeyFormat::Pem, help = "Key format")]
@@ -97,6 +154,56 @@ enum Commands {
     },
 }
 
+/// A signature produced outside the CLI over the output of `fatoora prehash`.
+#[derive(clap::Args, Debug)]
+struct ExternalSignature {
+    #[arg(
+        long,
+        requires = "signature_format",
+        help = "Path to an external signature over the prehash (binary file)"
+    )]
+    signature: Option<String>,
+    #[arg(
+        long,
+        value_enum,
+        requires = "signature",
+        help = "Encoding of --signature"
+    )]
+    signature_format: Option<SignatureFormat>,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum SignatureFormat {
+    /// DER ECDSA (AWS KMS, Google Cloud KMS)
+    Der,
+    /// 64-byte r || s (PKCS#11, Azure Key Vault)
+    Raw,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum PrehashFormat {
+    Base64,
+    Hex,
+    Raw,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum CliEnvironment {
+    NonProduction,
+    Simulation,
+    Production,
+}
+
+impl From<CliEnvironment> for Environment {
+    fn from(env: CliEnvironment) -> Self {
+        match env {
+            CliEnvironment::NonProduction => Environment::NonProduction,
+            CliEnvironment::Simulation => Environment::Simulation,
+            CliEnvironment::Production => Environment::Production,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum KeyFormat {
     Pem,
@@ -124,15 +231,37 @@ fn main() -> Result<ExitCode> {
             private_key,
             generated_csr,
             pem,
+            env,
+            public_key,
+            public_key_format,
+            external,
         } => {
-            let csr_contents = std::fs::read_to_string(&csr_config)
-                .with_context(|| format!("failed to read CSR config from {csr_config}"))?;
-            let csr_config = csr_contents
-                .parse::<CsrProperties>()
-                .context("failed to parse CSR config")?;
+            let csr_config = read_csr_config(&csr_config)?;
+            if let Some(public_key) = public_key {
+                let public_key = read_public_key(&public_key, public_key_format)?;
+                let pending = csr_config
+                    .begin_signing(&public_key, env.into())
+                    .context("failed to prepare CSR")?;
+                let (signature, format) = external.require()?;
+                let csr = match format {
+                    SignatureFormat::Der => pending.finish_der(&signature),
+                    SignatureFormat::Raw => pending.finish_raw(&signature),
+                }
+                .context("failed to complete CSR with the external signature")?;
+                let csr_output = if pem {
+                    csr.to_pem().context("failed to encode CSR as PEM")?
+                } else {
+                    csr.to_base64().context("failed to encode CSR as base64")?
+                };
+                write_or_print(generated_csr.as_deref(), &csr_output, "CSR")?;
+                return Ok(ExitCode::SUCCESS);
+            }
+            if external.signature.is_some() {
+                bail!("--signature requires --public-key");
+            }
             let signer = fatoora_core::csr::SigningKey::generate();
             let csr = csr_config
-                .build(&signer, Environment::NonProduction)
+                .build(&signer, env.into())
                 .context("failed to generate CSR")?;
 
             let csr_output = if pem {
@@ -170,6 +299,7 @@ fn main() -> Result<ExitCode> {
             invoice,
             cert,
             key,
+            external,
             cert_format,
             key_format,
             signed_invoice,
@@ -177,6 +307,17 @@ fn main() -> Result<ExitCode> {
             let xml = std::fs::read_to_string(&invoice)
                 .with_context(|| format!("failed to read invoice file {invoice}"))?;
 
+            let Some(key) = key else {
+                let certificate = read_certificate(&cert, cert_format)?;
+                let pending = fatoora_core::invoice::xml::begin_signing(&xml, &certificate)?;
+                let (signature, format) = external.require()?;
+                let signed_xml = match format {
+                    SignatureFormat::Der => pending.finish_der(&signature),
+                    SignatureFormat::Raw => pending.finish_raw(&signature),
+                }?;
+                write_or_print(signed_invoice.as_deref(), &signed_xml, "signed invoice")?;
+                return Ok(ExitCode::SUCCESS);
+            };
             let signer = match (cert_format, key_format) {
                 (KeyFormat::Pem, KeyFormat::Pem) => {
                     let cert_pem = std::fs::read_to_string(&cert)
@@ -207,6 +348,61 @@ fn main() -> Result<ExitCode> {
             } else {
                 println!("{signed_xml}");
             }
+        }
+        Commands::Prehash {
+            invoice,
+            cert,
+            cert_format,
+            csr_config,
+            public_key,
+            public_key_format,
+            env,
+            format,
+        } => {
+            let prehash = match (invoice, cert, csr_config, public_key) {
+                (Some(invoice), Some(cert), None, _) => {
+                    let xml = std::fs::read_to_string(&invoice)
+                        .with_context(|| format!("failed to read invoice file {invoice}"))?;
+                    let certificate = read_certificate(&cert, cert_format)?;
+                    *fatoora_core::invoice::xml::begin_signing(&xml, &certificate)?.prehash()
+                }
+                (None, _, Some(csr_config), Some(public_key)) => {
+                    let public_key = read_public_key(&public_key, public_key_format)?;
+                    *read_csr_config(&csr_config)?
+                        .begin_signing(&public_key, env.into())
+                        .context("failed to prepare CSR")?
+                        .prehash()
+                }
+                _ => {
+                    bail!("prehash needs --invoice with --cert, or --csr-config with --public-key")
+                }
+            };
+            match format {
+                PrehashFormat::Base64 => println!("{}", Base64::encode_string(&prehash)),
+                PrehashFormat::Hex => {
+                    println!(
+                        "{}",
+                        prehash
+                            .iter()
+                            .map(|b| format!("{b:02x}"))
+                            .collect::<String>()
+                    );
+                }
+                PrehashFormat::Raw => {
+                    use std::io::Write;
+                    let mut stdout = std::io::stdout().lock();
+                    stdout.write_all(&prehash)?;
+                    stdout.flush()?;
+                }
+            }
+        }
+        Commands::CertInfo {
+            cert,
+            cert_format,
+            format,
+        } => {
+            let certificate = read_certificate(&cert, cert_format)?;
+            print_certificate(&certificate, format);
         }
         Commands::Validate {
             invoice,
@@ -311,6 +507,100 @@ fn main() -> Result<ExitCode> {
     }
 
     Ok(ExitCode::SUCCESS)
+}
+
+impl ExternalSignature {
+    fn require(&self) -> Result<(Vec<u8>, SignatureFormat)> {
+        // clap enforces that --signature and --signature-format come together.
+        let path = self
+            .signature
+            .as_deref()
+            .context("--signature is required")?;
+        let format = self
+            .signature_format
+            .context("--signature-format is required")?;
+        let bytes =
+            std::fs::read(path).with_context(|| format!("failed to read signature file {path}"))?;
+        Ok((bytes, format))
+    }
+}
+
+fn read_csr_config(path: &str) -> Result<CsrProperties> {
+    std::fs::read_to_string(path)
+        .with_context(|| format!("failed to read CSR config from {path}"))?
+        .parse::<CsrProperties>()
+        .context("failed to parse CSR config")
+}
+
+fn read_certificate(path: &str, format: KeyFormat) -> Result<Certificate> {
+    let certificate = match format {
+        KeyFormat::Pem => Certificate::from_pem(
+            &std::fs::read_to_string(path)
+                .with_context(|| format!("failed to read cert file {path}"))?,
+        ),
+        KeyFormat::Der => Certificate::from_der(
+            &std::fs::read(path).with_context(|| format!("failed to read cert file {path}"))?,
+        ),
+    };
+    certificate.with_context(|| format!("failed to parse certificate {path}"))
+}
+
+fn read_public_key(path: &str, format: KeyFormat) -> Result<PublicKey> {
+    let key = match format {
+        KeyFormat::Pem => PublicKey::from_spki_pem(
+            &std::fs::read_to_string(path)
+                .with_context(|| format!("failed to read public key file {path}"))?,
+        ),
+        KeyFormat::Der => PublicKey::from_spki_der(
+            &std::fs::read(path)
+                .with_context(|| format!("failed to read public key file {path}"))?,
+        ),
+    };
+    key.with_context(|| format!("failed to parse public key {path}"))
+}
+
+fn write_or_print(path: Option<&str>, output: &str, what: &str) -> Result<()> {
+    if let Some(path) = path {
+        std::fs::write(path, output.as_bytes())
+            .with_context(|| format!("failed to write {what} to {path}"))?;
+    } else {
+        println!("{output}");
+    }
+    Ok(())
+}
+
+fn print_certificate(certificate: &Certificate, format: ValidationFormat) {
+    let standard = certificate.permits_standard_invoices();
+    let simplified = certificate.permits_simplified_invoices();
+    match format {
+        ValidationFormat::Json => println!(
+            "{}",
+            json!({
+                "subject": certificate.subject(),
+                "issuer": certificate.issuer(),
+                "serial_number": certificate.serial_number(),
+                "not_before": certificate.not_before().to_rfc3339(),
+                "not_after": certificate.not_after().to_rfc3339(),
+                "vat_number": certificate.vat_number().map(|vat| vat.as_str()),
+                "invoice_types": certificate.invoice_types(),
+                "permits_standard_invoices": standard,
+                "permits_simplified_invoices": simplified,
+            })
+        ),
+        ValidationFormat::Text => {
+            println!("Subject:       {}", certificate.subject());
+            println!("Issuer:        {}", certificate.issuer());
+            println!("Serial number: {}", certificate.serial_number());
+            println!("Not before:    {}", certificate.not_before().to_rfc3339());
+            println!("Not after:     {}", certificate.not_after().to_rfc3339());
+            let vat = certificate
+                .vat_number()
+                .map_or("(absent)", |vat| vat.as_str());
+            println!("VAT number:    {vat}");
+            let types = certificate.invoice_types().unwrap_or("(absent)");
+            println!("Invoice types: {types} (standard: {standard}, simplified: {simplified})");
+        }
+    }
 }
 
 fn validate_command(

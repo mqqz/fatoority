@@ -23,6 +23,7 @@ impl Error {
             Self::Decimal(error) => decimal_details(error),
             Self::Csr(error) => error.details(),
             Self::Invoice(error) => error.details(),
+            Self::Certificate(error) => error.details(),
             Self::Signing(error) => error.details(),
             Self::Qr(error) => error.details(),
             Self::Xml(error) => error.details(),
@@ -99,6 +100,17 @@ impl InvoiceXmlError {
     }
 }
 
+impl crate::certificate::CertificateError {
+    fn details(&self) -> Value {
+        match self {
+            Self::Invalid(source) => diagnostics("certificate", std::slice::from_ref(source)),
+            Self::UnsupportedKey(source) => {
+                diagnostics("unsupported_key", std::slice::from_ref(source))
+            }
+        }
+    }
+}
+
 impl SigningError {
     fn details(&self) -> Value {
         match self {
@@ -157,7 +169,10 @@ impl CsrError {
             Self::CsrBuild { message } => message_details("csr_build", message),
             Self::KeyDecode { message } => message_details("key_decode", message),
             Self::KeyEncode { message } => message_details("key_encode", message),
-            Self::Validation { message } => message_details("csr_validation", message),
+            Self::Validation { field, message } => {
+                json!({"type": "csr_validation", "field": field, "diagnostics": [{"message": message}]})
+            }
+            Self::InvalidSignature { message } => message_details("csr_signature", message),
         }
     }
 }
@@ -181,6 +196,12 @@ impl QrCodeError {
 
 impl ZatcaError {
     fn details(&self) -> Value {
+        let mut details = self.base_details();
+        details["transient"] = Value::Bool(self.is_transient());
+        details
+    }
+
+    fn base_details(&self) -> Value {
         match self {
             Self::Response(response) => {
                 json!({"type": "api_response", "http_status": response.http_status(), "body": response.body(), "response": serde_json::from_str::<Value>(response.body()).ok()})
@@ -195,7 +216,7 @@ impl ZatcaError {
                 json!({"type": "api_response_read", "http_status": http_status, "message": message})
             }
             Self::NotAccepted(response) => {
-                json!({"type": "api_not_accepted", "http_status": response.http_status(), "outcome": match response.outcome() { crate::api::InvoiceOutcome::Accepted => "accepted", crate::api::InvoiceOutcome::Rejected => "rejected", crate::api::InvoiceOutcome::Unknown => "unknown" }, "response": response})
+                json!({"type": "api_not_accepted", "http_status": response.http_status(), "outcome": match response.outcome() { crate::api::InvoiceOutcome::Accepted => "accepted", crate::api::InvoiceOutcome::Rejected => "rejected", crate::api::InvoiceOutcome::Unknown => "unknown", crate::api::InvoiceOutcome::Duplicate => "duplicate" }, "response": response})
             }
             Self::ClearedInvoice {
                 http_status,

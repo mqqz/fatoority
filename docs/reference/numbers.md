@@ -117,6 +117,10 @@ rules. Run [local validation](../guides/validation.md) for that rule profile.
 
     Pass quantities, prices, rates and amounts as `java.math.BigDecimal`; amount getters return `BigDecimal`. Conversion is exact: the binding sends `toPlainString()` and parses results with `BigDecimal(String)`, so no digits are lost. Compare values with `compareTo`, since returned values are normalized (`10.50` reads back as `10.5`).
 
+=== "Dart"
+
+    Pass quantities, prices, rates and amounts as `Decimal`, which the package exports from [`package:decimal`](https://pub.dev/packages/decimal); amount getters return `Decimal`. Create values with `Decimal.parse('0.3333')` or `Decimal.fromInt(2)`, not from a `double`. Conversion is exact in both directions, and `10.50` equals `10.5`.
+
 === "C"
 
     Inputs are NUL-terminated UTF-8 decimal strings, such as `"0.3333"`. Numeric getters return owned text through `char **out`; release it with `fatoora_string_free()`. Check the returned `FatooraStatus` before reading the output.

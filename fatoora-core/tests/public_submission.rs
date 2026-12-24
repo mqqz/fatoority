@@ -30,8 +30,14 @@ fn public_submission_contract() {
         (
             "http_error",
             "reporting/single",
+            400,
+            json!({"validationResults": {"status": "ERROR"}, "reportingStatus": "NOT_REPORTED", "gatewayDetail": "invalid"}),
+        ),
+        (
+            "duplicate",
+            "reporting/single",
             409,
-            json!({"validationResults": {"status": "ERROR"}, "reportingStatus": "NOT_REPORTED", "gatewayDetail": "duplicate"}),
+            json!({"validationResults": {"status": "ERROR"}, "reportingStatus": "NOT_REPORTED"}),
         ),
         (
             "clearance",
@@ -130,7 +136,7 @@ fn submission_worker() {
             let ZatcaError::Response(error) = result.unwrap_err() else {
                 panic!("expected HTTP response error")
             };
-            assert_eq!(error.http_status(), 409);
+            assert_eq!(error.http_status(), 400);
             assert!(error.body().contains("gatewayDetail"));
             assert_eq!(
                 error.validation_response().unwrap().outcome(),
@@ -138,7 +144,21 @@ fn submission_worker() {
             );
         } else {
             let response = result.unwrap();
-            if case == "rejected" {
+            if case == "duplicate" {
+                assert_eq!(response.http_status(), Some(409));
+                assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
+                response.ensure_accepted().unwrap();
+            } else if case == "clearance" {
+                // A repeated clearance returns the earlier cleared invoice with HTTP 208.
+                assert_eq!(response.http_status(), Some(208));
+                assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
+                response.ensure_accepted().unwrap();
+                assert_eq!(response.cleared_invoice_base64(), Some("PGNsZWFyZWQvPg=="));
+                assert_eq!(
+                    response.cleared_invoice_xml().unwrap().as_deref(),
+                    Some("<cleared/>")
+                );
+            } else if case == "rejected" {
                 assert_eq!(response.http_status(), Some(200));
                 assert_eq!(response.outcome(), InvoiceOutcome::Rejected);
                 assert!(matches!(
@@ -148,16 +168,7 @@ fn submission_worker() {
             } else {
                 assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
                 response.ensure_accepted().unwrap();
-                if case == "clearance" {
-                    assert_eq!(response.http_status(), Some(208));
-                    assert_eq!(response.cleared_invoice_base64(), Some("PGNsZWFyZWQvPg=="));
-                    assert_eq!(
-                        response.cleared_invoice_xml().unwrap().as_deref(),
-                        Some("<cleared/>")
-                    );
-                } else {
-                    assert_eq!(response.http_status(), Some(200));
-                }
+                assert_eq!(response.http_status(), Some(200));
             }
         }
     });

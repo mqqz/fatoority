@@ -10,7 +10,7 @@ plugins {
     `maven-publish`
 }
 group = "com.fatoority"
-version = "0.7.0"
+version = "0.8.0"
 
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_1_8); freeCompilerArgs.add("-opt-in=kotlin.ExperimentalUnsignedTypes") }
@@ -33,6 +33,9 @@ tasks.test {
 }
 sourceSets.test { java.srcDir("examples") }
 sourceSets.main { resources.srcDir(layout.buildDirectory.dir("nativeResources")) }
+// The native libraries are resources for the main JAR only. A second copy here
+// would add 15 MB to every release, and Maven Central limits the monthly total.
+tasks.named<Jar>("sourcesJar") { exclude("**/*.so", "**/*.dll", "**/*.dylib") }
 tasks.jar {
     from(rootDir.resolve("README.md"))
     from(rootDir.resolve("../../THIRD_PARTY_NOTICES.md"))

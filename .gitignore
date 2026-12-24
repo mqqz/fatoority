@@ -67,5 +67,15 @@ node_modules/
 
 # Kotlin / Gradle build outputs
 /bindings/kotlin/**/.gradle/
+/bench/java/.gradle/
 /bindings/kotlin/**/build/
 /bindings/kotlin/local.properties
+
+# Dart sources live under lib/; native libraries and app scaffolding are generated.
+!/bindings/dart/lib/
+/bindings/dart/native/
+/bindings/dart/**/.dart_tool/
+/bindings/dart/**/pubspec.lock
+/bindings/dart/android_proof/*
+!/bindings/dart/android_proof/lib/
+!/bindings/dart/android_proof/pubspec.yaml

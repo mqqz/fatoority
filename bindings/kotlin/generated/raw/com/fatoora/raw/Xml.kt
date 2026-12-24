@@ -7,6 +7,7 @@ import com.sun.jna.Structure
 
 internal interface XmlLib: Library {
     fun fatoora_Xml_destroy(handle: Pointer)
+    fun fatoora_Xml_begin_signing(xml: Slice, certificate: Pointer): ResultPointerPointer
     fun fatoora_Xml_validate_zatca(xml: Slice, optionsJson: OptionSlice): ResultPointerPointer
     fun fatoora_Xml_validate(xml: Slice): ResultBytePointer
     fun fatoora_Xml_hash(xml: Slice, write: Pointer): ResultUnitPointer
@@ -40,6 +41,32 @@ class Xml internal constructor (
     companion object {
         internal val libClass: Class<XmlLib> = XmlLib::class.java
         internal val lib: XmlLib = Native.load("fatoora_ffi", libClass)
+        @JvmStatic
+
+        /**
+         * Prepare invoice XML for an external signer (HSM, KMS, ...).
+         */
+        fun beginSigning(xml: String, certificate: Certificate): Result<PendingXmlSignature> {
+            val xmlSliceMemory = PrimitiveArrayTools.borrowUtf8(xml)
+
+            val returnVal = lib.fatoora_Xml_begin_signing(xmlSliceMemory.slice, certificate.handle);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = PendingXmlSignature(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                xmlSliceMemory.close()
+            }
+        }
         @JvmStatic
 
         /**

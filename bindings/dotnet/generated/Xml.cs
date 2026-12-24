@@ -59,6 +59,38 @@ public partial class Xml: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
+    /// A <c>PendingXmlSignature</c> allocated on Rust side.
+    /// </returns>
+    public static PendingXmlSignature BeginSigning(string xml, Certificate certificate)
+    {
+        unsafe
+        {
+            if (xml == null) throw new ArgumentNullException(nameof(xml));
+            if (certificate == null) throw new ArgumentNullException(nameof(certificate));
+            byte[] xmlBytes = Diplomat.Utf8.Clone(xml);
+            BorrowLease<Raw.Certificate>? certificateLease = null;
+            try
+            {
+                certificateLease = certificate._diplomatHandle.Lease(BorrowKind.Shared);
+                fixed (byte* xmlPtr = xmlBytes)
+                {
+                    var result = Raw.Xml.BeginSigning(new DiplomatSliceU8 { Ptr = xmlPtr, Len = (nuint)xmlBytes.Length }, certificateLease!.Ptr);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return new PendingXmlSignature(result.Ok);
+                }
+            }
+            finally
+            {
+                certificateLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
     /// A <c>ZatcaValidationReport</c> allocated on Rust side.
     /// </returns>
     public static ZatcaValidationReport ValidateZatca(string xml, string? optionsJson)

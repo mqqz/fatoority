@@ -95,6 +95,10 @@ def collect(repository, version):
         with ZipFile(directory / f"{base}-sources.jar") as archive:
             if not any(n.endswith("SigningKey.kt") for n in archive.namelist()):
                 raise ValueError(f"Missing binding sources in {base}")
+            if any(
+                n.endswith((".so", ".dll", ".dylib")) for n in archive.namelist()
+            ):
+                raise ValueError(f"Native libraries in the sources of {base}")
         with ZipFile(directory / f"{base}-javadoc.jar") as archive:
             if "index.html" not in archive.namelist():
                 raise ValueError(f"Missing API documentation in {base}")

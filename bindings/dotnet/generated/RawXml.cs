@@ -9,6 +9,9 @@ namespace Fatoora.Raw;
 internal partial struct Xml
 {
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Xml_begin_signing", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultPendingXmlSignatureBindingError BeginSigning(DiplomatSliceU8 xml, Certificate* certificate);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Xml_validate_zatca", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultZatcaValidationReportBindingError ValidateZatca(DiplomatSliceU8 xml, DiplomatOptionSliceU8 optionsJson);
 

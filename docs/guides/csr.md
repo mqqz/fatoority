@@ -176,6 +176,29 @@ Choose your language, then follow its setup and run instructions.
     ```
 
 
+=== "Dart"
+
+    Use Dart 3.10 or later. In an empty folder, create a project and add the package:
+
+    ```sh
+    dart create --template=console --force .
+    dart pub add fatoority
+    ```
+
+    Save the code as `bin/main.dart`, put the input files in the project folder, and run:
+
+    ```sh
+    dart run bin/main.dart
+    ```
+
+    [View this example on GitHub](https://github.com/mqqz/fatoority/blob/main/bindings/dart/example/csr.dart).
+    For Flutter, supported platforms and memory use, see
+    [Dart setup](../reference/bindings/dart.md).
+
+    ```dart
+    --8<-- "bindings/dart/example/csr.dart"
+    ```
+
 === "C"
     Download and extract the `fatoora-ffi-*` archive for your platform from
     [GitHub Releases](https://github.com/mqqz/fatoority/releases).
@@ -227,6 +250,9 @@ the representation required by the receiving endpoint rather than encoding PEM a
 | Configuration file not found | Run from the folder containing `csr.properties`, or change the path in your example. |
 | Properties cannot be parsed | Check spelling, missing values, and the property names in the table above. |
 | Onboarding rejects the request | Check business identifiers, the required device fields, OTP, and environment against the portal response. |
+
+If your private key lives in an HSM or KMS, build the CSR from its public key
+instead; see [HSM and KMS signing](external-signing.md).
 
 Next, [request credentials and connect to ZATCA](api.md#obtain-credentials).
 See the [CSR reference](../reference/csr.md) for additional formats and constructors.

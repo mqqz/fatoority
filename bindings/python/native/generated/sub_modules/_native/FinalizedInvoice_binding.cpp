@@ -1,6 +1,7 @@
 #include "diplomat_nanobind_common.hpp"
 
 
+#include "Certificate.hpp"
 #include "FinalizedInvoice.hpp"
 
 namespace _native {
@@ -12,6 +13,7 @@ void add_FinalizedInvoice_binding(nb::module_ mod) {
     
     nb::class_<_native::FinalizedInvoice> opaque(mod, "FinalizedInvoice", nb::type_slots(_native_FinalizedInvoice_slots));
     opaque
+        .def("begin_signing", std::move(maybe_op_unwrap(&_native::FinalizedInvoice::begin_signing)), "certificate"_a, "Prepare the invoice for an external signer (HSM, KMS, ...). The invoice stays usable.")
         .def("data", std::move(maybe_op_unwrap(&_native::FinalizedInvoice::data)))
         .def_static("from_file", std::move(maybe_op_unwrap(&_native::FinalizedInvoice::from_file)), "value"_a)
         .def_static("from_xml", std::move(maybe_op_unwrap(&_native::FinalizedInvoice::from_xml)), "value"_a)

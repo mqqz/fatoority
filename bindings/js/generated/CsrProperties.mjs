@@ -2,6 +2,8 @@
 import { BindingError } from "./BindingError.mjs"
 import { Csr } from "./Csr.mjs"
 import { Environment } from "./Environment.mjs"
+import { PendingCsrSignature } from "./PendingCsrSignature.mjs"
+import { PublicKey } from "./PublicKey.mjs"
 import { SigningKey } from "./SigningKey.mjs"
 import wasm from "./diplomat-wasm.mjs";
 import * as diplomatRuntime from "./diplomat-runtime.mjs";
@@ -112,6 +114,29 @@ export class CsrProperties {
                 throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
             }
             return new Csr(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * Prepare a CSR for a key held by an external signer (HSM, KMS, ...).
+     */
+    beginSigning(publicKey, env) {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_CsrProperties_begin_signing(diplomatReceive.buffer, this.ffiValue, publicKey instanceof PublicKey ? publicKey.ffiValue : typeError('publicKey', 'PublicKey'), new Environment(env).ffiValue);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new PendingCsrSignature(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
         }
 
         finally {

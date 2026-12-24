@@ -23,7 +23,7 @@ async fn receive(
 #[tokio::test]
 async fn response_contract_preserves_rejections_and_status() {
     let body = r#"{"validationResults":{"status":"ERROR","errorMessages":[{"code":"BR-KSA-37","message":"invalid address"}]},"reportingStatus":"NOT_REPORTED"}"#;
-    for status in [400, 409, 401, 403, 406, 429, 500, 503] {
+    for status in [400, 401, 403, 406, 429, 500, 503] {
         let err = receive(status, body, InvoiceOperation::Reporting)
             .await
             .unwrap_err();
@@ -44,11 +44,114 @@ async fn response_contract_preserves_rejections_and_status() {
         let details: serde_json::Value =
             serde_json::from_str(&crate::Error::from(err).details_json()).unwrap();
         assert_eq!(details["http_status"], status);
+        assert_eq!(details["transient"], status == 429 || status >= 500);
         assert_eq!(
             details["response"]["validationResults"]["errorMessages"][0]["code"],
             "BR-KSA-37"
         );
     }
+}
+
+#[tokio::test]
+async fn duplicate_submissions_are_classified_from_the_endpoint_status() {
+    // Live 409 bodies are empty, lack `validationResults`, or report stale statuses.
+    for body in [
+        "",
+        "not json",
+        r#"{"errorMessages":[{"category":"Duplicate-Invoice","message":"Invoice Hash Previously Submitted"}],"reportingStatus":"REPORTED_SUCCESSFULLY_EARLIER"}"#,
+        r#"{"validationResults":{"status":"ERROR","errorMessages":[{"code":"Invoice-Errors"}]},"reportingStatus":"NOT_REPORTED"}"#,
+    ] {
+        let response = receive(409, body, InvoiceOperation::Reporting)
+            .await
+            .unwrap();
+        assert_eq!(response.http_status(), Some(409));
+        assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
+        response.ensure_accepted().unwrap();
+    }
+    let stale = r#"{"validationResults":{"status":"ERROR"},"clearanceStatus":"NOT_CLEARED"}"#;
+    let response = receive(208, stale, InvoiceOperation::Clearance)
+        .await
+        .unwrap();
+    assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
+    // A partial body keeps the fields it has, notably the earlier cleared invoice.
+    for body in [
+        r#"{"clearanceStatus":"CLEARED","clearedInvoice":"PEludm9pY2UvPg=="}"#,
+        r#"{"validationResults":null,"clearedInvoice":"PEludm9pY2UvPg=="}"#,
+    ] {
+        let response = receive(208, body, InvoiceOperation::Clearance)
+            .await
+            .unwrap();
+        assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
+        assert_eq!(
+            response.cleared_invoice_xml().unwrap().as_deref(),
+            Some("<Invoice/>")
+        );
+    }
+    for body in ["[]", r#"{"clearedInvoice":7}"#] {
+        let response = receive(208, body, InvoiceOperation::Clearance)
+            .await
+            .unwrap();
+        assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
+        assert_eq!(response.cleared_invoice_base64(), None);
+    }
+    let response = receive(208, "", InvoiceOperation::Clearance).await.unwrap();
+    assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
+    assert_eq!(response.cleared_invoice_xml().unwrap(), None);
+
+    // Only the endpoint's own duplicate status counts.
+    for operation in [InvoiceOperation::Clearance, InvoiceOperation::Compliance] {
+        let err = receive(409, stale, operation).await.unwrap_err();
+        assert!(matches!(err, ZatcaError::Response(_)), "{err:?}");
+        assert!(!err.is_transient());
+    }
+    let reported = r#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#;
+    for operation in [InvoiceOperation::Reporting, InvoiceOperation::Compliance] {
+        let response = receive(208, reported, operation).await.unwrap();
+        assert_ne!(response.outcome(), InvoiceOutcome::Duplicate);
+    }
+    assert!(matches!(
+        receive(208, "", InvoiceOperation::Reporting).await,
+        Err(ZatcaError::ResponseDecode { .. })
+    ));
+}
+
+#[test]
+fn transient_errors_are_the_ones_worth_resending() {
+    let response = |status| {
+        response::decode_validation_response(status, b"", InvoiceOperation::Compliance).unwrap_err()
+    };
+    for status in [429, 500, 502, 503, 504, 599] {
+        assert!(response(status).is_transient(), "{status}");
+    }
+    for status in [400, 401, 403, 404, 422, 600] {
+        assert!(!response(status).is_transient(), "{status}");
+    }
+    assert!(ZatcaError::NetworkError("reset".into()).is_transient());
+    assert!(
+        ZatcaError::ResponseRead {
+            http_status: 200,
+            message: "eof".into()
+        }
+        .is_transient()
+    );
+    let server: ServerErrorResponse = serde_json::from_str("{}").unwrap();
+    assert!(ZatcaError::ServerError(server).is_transient());
+    for error in [
+        ZatcaError::Http("bad header".into()),
+        ZatcaError::InvalidResponse("bad".into()),
+        ZatcaError::ClientState("mismatch".into()),
+        ZatcaError::InvalidTimeout,
+    ] {
+        assert!(!error.is_transient(), "{error:?}");
+        let details: serde_json::Value =
+            serde_json::from_str(&crate::Error::from(error).details_json()).unwrap();
+        assert_eq!(details["transient"], false);
+    }
+    let details: serde_json::Value = serde_json::from_str(
+        &crate::Error::from(ZatcaError::NetworkError("reset".into())).details_json(),
+    )
+    .unwrap();
+    assert_eq!(details["transient"], true);
 }
 
 #[tokio::test]
@@ -311,14 +414,28 @@ async fn response_contract_all_invoice_endpoints_reject_http_400() {
 }
 
 #[tokio::test]
-async fn native_csid_body_read_failures_keep_legacy_classification() {
+async fn unbuildable_requests_are_not_transient() {
+    let client = ZatcaClient::new(Config::default()).unwrap();
+    let request = HttpRequest::new("POST", "localhost:8080/invoices".into());
+    let err = client
+        .send(&request, BodyReadPolicy::Invoice)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ZatcaError::Http(_)), "{err:?}");
+    assert!(!err.is_transient());
+}
+
+#[tokio::test]
+async fn native_body_read_failures_are_transient_unless_the_status_decides() {
     use std::io::{Read, Write};
     for (policy, status, empty) in [
         (BodyReadPolicy::Invoice, 200, false),
+        (BodyReadPolicy::Invoice, 400, false),
         (BodyReadPolicy::Issuance, 200, false),
         (BodyReadPolicy::Issuance, 401, true),
-        (BodyReadPolicy::Renewal, 200, true),
-        (BodyReadPolicy::Renewal, 428, true),
+        (BodyReadPolicy::Renewal, 200, false),
+        (BodyReadPolicy::Renewal, 428, false),
+        (BodyReadPolicy::Renewal, 401, true),
     ] {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
@@ -338,10 +455,11 @@ async fn native_csid_body_read_failures_keep_legacy_classification() {
         server.join().unwrap();
         if empty {
             assert_eq!(result.unwrap(), (status, vec![]));
-        } else if matches!(policy, BodyReadPolicy::Invoice) {
-            assert!(matches!(result, Err(ZatcaError::ResponseRead { .. })));
         } else {
-            assert!(matches!(result, Err(ZatcaError::InvalidResponse(_))));
+            let err = result.unwrap_err();
+            assert!(matches!(err, ZatcaError::ResponseRead { .. }), "{err:?}");
+            assert_eq!(err.http_status(), Some(status));
+            assert!(err.is_transient());
         }
     }
 }

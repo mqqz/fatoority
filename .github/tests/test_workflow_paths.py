@@ -64,9 +64,12 @@ class WorkflowPaths(unittest.TestCase):
             'bindings/js/index.mjs': {'javascript'},
             'bindings/dotnet/tests/Program.cs': {'dotnet'},
             'bindings/kotlin/src/main/kotlin/Runtime.kt': {'kotlin'},
+            'bindings/dart/lib/fatoority.dart': {'dart'},
+            'scripts/build_dart.py': {'dart', 'rust'},
+            'scripts/package_dart.py': {'dart', 'rust'},
             'scripts/package_dotnet.py': {'dotnet', 'rust'},
             'scripts/build_kotlin.py': {'kotlin', 'rust'},
-            'scripts/check_dotnet_linux.py': {'dotnet', 'kotlin', 'rust'},
+            'scripts/check_dotnet_linux.py': {'dart', 'dotnet', 'kotlin', 'rust'},
             'scripts/check_wasm_size.py': {'javascript', 'rust'},
             'fuzz/seeds/xml_parse/malformed.xml': {'fuzz'},
         }
@@ -80,8 +83,8 @@ class WorkflowPaths(unittest.TestCase):
                 self.assertEqual(selected('global.json', event), {'dotnet'})
 
     def test_core_and_bridge_changes_reach_consumers(self):
-        consumers = {'rust', 'python', 'javascript', 'dotnet', 'kotlin', 'release'}
-        for path in ['fatoora-core/src/invoice.rs', 'fatoora-core/assets/schema.xsd', 'fatoora-derive/src/lib.rs']:
+        consumers = {'rust', 'python', 'javascript', 'dotnet', 'kotlin', 'dart', 'release'}
+        for path in ['fatoora-core/src/invoice.rs', 'fatoora-core/assets/schema.xsd']:
             self.assertEqual(selected(path), consumers | {'fuzz'})
         self.assertEqual(selected('fatoora-ffi/src/crypto.rs'), consumers)
         self.assertEqual(selected('fatoora-cli/src/main.rs'), {'rust', 'release'})
@@ -94,6 +97,7 @@ class WorkflowPaths(unittest.TestCase):
             'bindings/python/pyproject.toml', 'bindings/python/uv.lock',
             'bindings/js/package.json', 'bindings/js/package-lock.json',
             'bindings/dotnet/Fatoora.csproj', 'bindings/kotlin/build.gradle.kts',
+            'bindings/dart/pubspec.yaml',
         ]:
             with self.subTest(path=path):
                 self.assertTrue(expected <= selected(path), expected - selected(path))

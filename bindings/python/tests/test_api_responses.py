@@ -53,16 +53,25 @@ def report(clearance_options=None, **client_options):
         return client.report_simplified_invoice(invoice, credentials, accept_language="en", **clearance_options)
 
 
-@pytest.mark.parametrize("status", [400, 409, 401, 503])
+@pytest.mark.parametrize("status", [400, 401, 429, 503])
 def test_http_error_details_survive_native_boundary(monkeypatch, status):
     body = json.dumps({"validationResults": {"status": "ERROR", "errorMessages": [{"code": "BR-KSA-37"}]}, "reportingStatus": "NOT_REPORTED", "futureField": "preserved"})
     with gateway(monkeypatch, status, body), pytest.raises(UnauthorizedError if status == 401 else ApiError) as caught:
         report()
     details = caught.value.details
     assert details["http_status"] == status
+    assert details["transient"] == (status >= 429)
     assert details["body"] == body
     assert details["response"]["futureField"] == "preserved"
     assert details["response"]["validationResults"]["errorMessages"][0]["code"] == "BR-KSA-37"
+
+
+@pytest.mark.parametrize("body", ["", json.dumps({"validationResults": {"status": "ERROR"}, "reportingStatus": "NOT_REPORTED"})])
+def test_duplicate_reporting_is_an_accepted_outcome(monkeypatch, body):
+    with gateway(monkeypatch, 409, body), report() as response:
+        assert response.http_status == 409
+        assert response.outcome == InvoiceOutcome.DUPLICATE
+        response.ensure_accepted()
 
 
 @pytest.mark.parametrize("wire_status,outcome", [("REPORTED", InvoiceOutcome.ACCEPTED), ("NOT_REPORTED", InvoiceOutcome.REJECTED), ("NEW_STATUS", InvoiceOutcome.UNKNOWN)])

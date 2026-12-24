@@ -22,6 +22,15 @@ object SdkExamples {
         }
     // --8<-- [end:signing]
 
+    // --8<-- [start:external-signing]
+    // kmsSign signs the 32-byte prehash as-is (no hashing) and returns a DER signature,
+    // for example AWS KMS Sign with MessageType DIGEST and an ECC_SECG_P256K1 key.
+    fun signWithExternalKey(xml: String, certificatePem: String, kmsSign: (ByteArray) -> ByteArray): String =
+        Certificate.fromPem(certificatePem).use { certificate ->
+            Xml.beginSigning(xml, certificate).use { pending -> pending.finishDer(kmsSign(pending.prehash())) }
+        }
+    // --8<-- [end:external-signing]
+
     // --8<-- [start:validation]
     fun validateInvoice(xml: String, optionsJson: String? = null): Boolean =
         Xml.validateZatca(xml, optionsJson).use { report -> report.isValid }

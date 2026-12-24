@@ -14,6 +14,10 @@
 namespace fatoora {
 namespace capi { struct BindingError; }
 class BindingError;
+namespace capi { struct Certificate; }
+class Certificate;
+namespace capi { struct PendingXmlSignature; }
+class PendingXmlSignature;
 namespace capi { struct ZatcaValidationReport; }
 class ZatcaValidationReport;
 } // namespace fatoora
@@ -30,6 +34,11 @@ namespace capi {
 namespace fatoora {
 class Xml {
 public:
+
+  /**
+   * Prepare invoice XML for an external signer (HSM, KMS, ...).
+   */
+  inline static diplomat::result<std::unique_ptr<fatoora::PendingXmlSignature>, std::unique_ptr<fatoora::BindingError>> begin_signing(std::string_view xml, const fatoora::Certificate& certificate);
 
   /**
    * Run the local ZATCA validation profile and return its owned report.

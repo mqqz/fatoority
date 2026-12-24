@@ -29,6 +29,7 @@ inline _native::InvoiceOutcome _native::InvoiceOutcome::FromFFI(_native::capi::I
         case _native::capi::InvoiceOutcome_Unknown:
         case _native::capi::InvoiceOutcome_Accepted:
         case _native::capi::InvoiceOutcome_Rejected:
+        case _native::capi::InvoiceOutcome_Duplicate:
             return static_cast<_native::InvoiceOutcome::Value>(c_enum);
         default:
             std::abort();

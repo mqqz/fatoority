@@ -15,9 +15,28 @@ pub use error::{Diagnostic, DiagnosticSeverity, Error, ErrorKind};
 mod decimal;
 pub use decimal::{Decimal, DecimalError};
 pub mod api;
+pub mod certificate;
+mod clock;
 pub mod config;
 pub mod csr;
 pub mod invoice;
+
+/// Host-supplied time for WASM, where no system clock exists.
+#[cfg(target_arch = "wasm32")]
+#[doc(hidden)]
+pub mod host_clock {
+    use chrono::{DateTime, FixedOffset};
+
+    /// Run `f` with the current time supplied by the host (for pre-sign certificate checks).
+    pub fn with_host_time<R>(now: DateTime<FixedOffset>, f: impl FnOnce() -> R) -> R {
+        crate::clock::host::NOW.with(|cell| {
+            let previous = cell.replace(Some(now));
+            let result = f();
+            cell.set(previous);
+            result
+        })
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -72,6 +91,7 @@ mod tests {
         assert_eq!(err.kind(), ErrorKind::Internal);
 
         let err: Error = CsrError::Validation {
+            field: "common_name",
             message: "csr".into(),
         }
         .into();

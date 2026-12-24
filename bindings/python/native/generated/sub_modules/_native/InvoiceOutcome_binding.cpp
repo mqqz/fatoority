@@ -5,13 +5,14 @@
 
 namespace _native {
 void add_InvoiceOutcome_binding(nb::module_ mod) {
-    nb::class_<_native::InvoiceOutcome> e_class(mod, "InvoiceOutcome");
+    nb::class_<_native::InvoiceOutcome> e_class(mod, "InvoiceOutcome", "Classification of a submission response. `Duplicate` means ZATCA had\nalready accepted an invoice with the same hash (HTTP 208 from clearance,\nHTTP 409 from reporting); treat it as accepted and stop resending.");
     
         nb::enum_<_native::InvoiceOutcome::Value> enumerator(e_class, "InvoiceOutcome");
         enumerator
             .value("Unknown", _native::InvoiceOutcome::Unknown)
             .value("Accepted", _native::InvoiceOutcome::Accepted)
             .value("Rejected", _native::InvoiceOutcome::Rejected)
+            .value("Duplicate", _native::InvoiceOutcome::Duplicate)
             .export_values();
     
         e_class

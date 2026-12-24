@@ -53,6 +53,10 @@ The getter takes no arguments and leaves the signed invoice usable.
 
     `SignedInvoice.getQrCode()` returns a `String`.
 
+=== "Dart"
+
+    The `SignedInvoice.qrCode` property is a `String`.
+
 === "C"
 
     `fatoora_signed_invoice_qr_code(invoice, &out, &error)` returns `FatooraStatus`. `invoice` is a live `const FatooraSignedInvoice *`; `out` is an owned `char *`. On success, release the payload with `fatoora_string_free(out)`. Release any error with `fatoora_error_free(error)`.

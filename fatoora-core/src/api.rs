@@ -24,7 +24,8 @@ use thiserror::Error;
 #[derive(Error, Debug)]
 #[non_exhaustive]
 pub enum ZatcaError {
-    /// A non-success HTTP response. A duplicate submission can refer to an earlier acceptance.
+    /// A non-success HTTP response. Duplicate invoice submissions are not
+    /// errors; they decode to [`InvoiceOutcome::Duplicate`].
     #[error("ZATCA returned HTTP {0}")]
     Response(Box<HttpResponseError>),
     /// A successful HTTP response whose body could not be decoded.
@@ -54,8 +55,8 @@ pub enum ZatcaError {
         /// Description of the decoding failure.
         message: String,
     },
-    /// A network-level failure. Reserved for bindings and callers; the client
-    /// itself reports transport failures as [`ZatcaError::Http`].
+    /// The request could not be sent or no response arrived (connection
+    /// failure, timeout). ZATCA may or may not have received it.
     #[error("Network error: {0}")]
     NetworkError(String),
     /// A CSID endpoint returned an invalid HTTP status, an unexpected status,
@@ -69,8 +70,7 @@ pub enum ZatcaError {
     /// synthesized) body.
     #[error("Server error: {0:?}")]
     ServerError(ServerErrorResponse),
-    /// The HTTP client could not be built, the request method was invalid, or
-    /// the request could not be sent.
+    /// The HTTP client could not be built or the request was malformed.
     #[error("HTTP client error: {0}")]
     Http(String),
     /// The request was inconsistent with the client or credentials, e.g. an
@@ -93,6 +93,23 @@ impl ZatcaError {
             Self::NotAccepted(response) => response.http_status(),
             Self::ClearedInvoice { http_status, .. } => *http_status,
             _ => None,
+        }
+    }
+
+    /// Whether the failure may clear on its own: a transport failure, an
+    /// unread response body, HTTP 429, or HTTP 5xx.
+    ///
+    /// For an invoice submission, ZATCA may already have accepted the invoice.
+    /// Resend the exact same signed XML, never a re-signed copy: ZATCA detects
+    /// the repeated invoice hash and answers with [`InvoiceOutcome::Duplicate`].
+    /// The client never retries on its own.
+    pub fn is_transient(&self) -> bool {
+        match self {
+            Self::NetworkError(_) | Self::ResponseRead { .. } | Self::ServerError(_) => true,
+            Self::Response(response) => {
+                response.http_status() == 429 || (500..600).contains(&response.http_status())
+            }
+            _ => false,
         }
     }
 
@@ -238,7 +255,7 @@ impl ValidationResponse {
 }
 
 /// Validation results container.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ValidationResults {
     #[serde(rename = "infoMessages", default)]
     info_messages: MessageList,
@@ -862,6 +879,17 @@ enum BodyReadPolicy {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+impl BodyReadPolicy {
+    fn status_decodes_without_body(self, status: u16) -> bool {
+        match self {
+            Self::Invoice => false,
+            Self::Issuance => !(200..300).contains(&status),
+            Self::Renewal => !(200..300).contains(&status) && status != 428,
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 impl ZatcaClient {
     async fn send(
         &self,
@@ -878,29 +906,32 @@ impl ZatcaClient {
             .body(request.body().to_vec())
             .send()
             .await
-            .map_err(|e| ZatcaError::Http(e.to_string()))?;
+            .map_err(|e| {
+                // A request that could not be built (e.g. a malformed base URL)
+                // was never sent and fails identically on every attempt.
+                if e.is_builder() {
+                    ZatcaError::Http(e.to_string())
+                } else {
+                    ZatcaError::NetworkError(e.to_string())
+                }
+            })?;
         let status = response.status().as_u16();
         let body = match response.bytes().await {
             Ok(body) => body.to_vec(),
             // A body that stalls past the client timeout is a network failure on
             // every endpoint, not a malformed or empty response.
             Err(error) if error.is_timeout() && !matches!(policy, BodyReadPolicy::Invoice) => {
-                return Err(ZatcaError::Http(error.to_string()));
+                return Err(ZatcaError::NetworkError(error.to_string()));
             }
-            Err(error) => match policy {
-                // Preserve the existing native CSID endpoint error contracts.
-                BodyReadPolicy::Renewal => Vec::new(),
-                BodyReadPolicy::Issuance if !(200..300).contains(&status) => Vec::new(),
-                BodyReadPolicy::Issuance => {
-                    return Err(ZatcaError::InvalidResponse(error.to_string()));
-                }
-                BodyReadPolicy::Invoice => {
-                    return Err(ZatcaError::ResponseRead {
-                        http_status: status,
-                        message: error.to_string(),
-                    });
-                }
-            },
+            // A credential error status decodes from the status alone; a lost
+            // body that would carry the result is a transient read failure.
+            Err(_) if policy.status_decodes_without_body(status) => Vec::new(),
+            Err(error) => {
+                return Err(ZatcaError::ResponseRead {
+                    http_status: status,
+                    message: error.to_string(),
+                });
+            }
         };
         Ok((status, body))
     }
@@ -1491,7 +1522,7 @@ mod tests {
     }
 
     #[test]
-    fn with_timeout_fails_stalled_requests_as_http_errors() {
+    fn with_timeout_fails_stalled_requests_as_network_errors() {
         use std::io::Read;
         // Accepts the connection and reads the request but never answers.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1523,7 +1554,8 @@ mod tests {
         done_tx.send(()).unwrap();
         server.join().unwrap();
 
-        assert!(matches!(err, ZatcaError::Http(_)), "{err:?}");
+        assert!(matches!(err, ZatcaError::NetworkError(_)), "{err:?}");
+        assert!(err.is_transient());
         assert_eq!(err.kind(), crate::ErrorKind::Network);
         assert!(
             started.elapsed() < std::time::Duration::from_secs(10),
@@ -1587,7 +1619,7 @@ mod tests {
         server.join().unwrap();
 
         for err in [issuance, renewal] {
-            assert!(matches!(err, ZatcaError::Http(_)), "{err:?}");
+            assert!(matches!(err, ZatcaError::NetworkError(_)), "{err:?}");
             assert_eq!(err.kind(), crate::ErrorKind::Network);
         }
     }
@@ -1870,7 +1902,7 @@ mod tests {
     }
 
     #[test]
-    fn report_handles_conflict_response() {
+    fn report_classifies_conflict_as_duplicate() {
         let server = match try_start_server() {
             Some(server) => server,
             None => return,
@@ -1905,7 +1937,12 @@ mod tests {
             let result = client
                 .report_simplified_invoice(&invoice, &pcsid, ClearanceMode::Disabled, None)
                 .await;
-            assert_eq!(result.unwrap_err().http_status(), Some(409));
+            let response = result.expect("duplicate is not an error");
+            assert_eq!(response.http_status(), Some(409));
+            assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
+            response
+                .ensure_accepted()
+                .expect("duplicate counts as accepted");
 
             report_mock.assert();
         });

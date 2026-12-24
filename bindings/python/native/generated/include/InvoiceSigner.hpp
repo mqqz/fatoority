@@ -12,9 +12,10 @@
 #include <optional>
 #include <cstdlib>
 #include "BindingError.hpp"
-#include "Bytes.hpp"
+#include "Certificate.hpp"
 #include "FinalizedInvoice.hpp"
 #include "SignedInvoice.hpp"
+#include "SigningKey.hpp"
 #include "diplomat_runtime.hpp"
 
 
@@ -28,11 +29,10 @@ namespace capi {
     typedef struct fatoora_InvoiceSigner_from_der_result {union {_native::capi::InvoiceSigner* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_from_der_result;
     fatoora_InvoiceSigner_from_der_result fatoora_InvoiceSigner_from_der(_native::diplomat::capi::DiplomatU8View cert_der, _native::diplomat::capi::DiplomatU8View key_der);
 
-    typedef struct fatoora_InvoiceSigner_certificate_der_result {union {_native::capi::Bytes* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_certificate_der_result;
-    fatoora_InvoiceSigner_certificate_der_result fatoora_InvoiceSigner_certificate_der(const _native::capi::InvoiceSigner* self);
+    typedef struct fatoora_InvoiceSigner_new_result {union {_native::capi::InvoiceSigner* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_new_result;
+    fatoora_InvoiceSigner_new_result fatoora_InvoiceSigner_new(const _native::capi::Certificate* certificate, const _native::capi::SigningKey* key);
 
-    typedef struct fatoora_InvoiceSigner_certificate_pem_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_certificate_pem_result;
-    fatoora_InvoiceSigner_certificate_pem_result fatoora_InvoiceSigner_certificate_pem(const _native::capi::InvoiceSigner* self, _native::diplomat::capi::DiplomatWrite* write);
+    _native::capi::Certificate* fatoora_InvoiceSigner_certificate(const _native::capi::InvoiceSigner* self);
 
     typedef struct fatoora_InvoiceSigner_sign_result {union {_native::capi::SignedInvoice* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_sign_result;
     fatoora_InvoiceSigner_sign_result fatoora_InvoiceSigner_sign(const _native::capi::InvoiceSigner* self, _native::capi::FinalizedInvoice* invoice);
@@ -58,24 +58,15 @@ inline _native::diplomat::result<std::unique_ptr<_native::InvoiceSigner>, std::u
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::InvoiceSigner>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::InvoiceSigner>>(std::unique_ptr<_native::InvoiceSigner>(_native::InvoiceSigner::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::InvoiceSigner>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
-inline _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>> _native::InvoiceSigner::certificate_der() const {
-    auto result = _native::capi::fatoora_InvoiceSigner_certificate_der(this->AsFFI());
-    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::Bytes>>(std::unique_ptr<_native::Bytes>(_native::Bytes::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+inline _native::diplomat::result<std::unique_ptr<_native::InvoiceSigner>, std::unique_ptr<_native::BindingError>> _native::InvoiceSigner::new_(const _native::Certificate& certificate, const _native::SigningKey& key) {
+    auto result = _native::capi::fatoora_InvoiceSigner_new(certificate.AsFFI(),
+        key.AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::InvoiceSigner>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::InvoiceSigner>>(std::unique_ptr<_native::InvoiceSigner>(_native::InvoiceSigner::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::InvoiceSigner>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
-inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> _native::InvoiceSigner::certificate_pem() const {
-    std::string output;
-    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteFromString(output);
-    auto result = _native::capi::fatoora_InvoiceSigner_certificate_pem(this->AsFFI(),
-        &write);
-    return result.is_ok ? _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::string>(std::move(output))) : _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
-}
-template<typename W>
-inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::InvoiceSigner::certificate_pem_write(W& writeable) const {
-    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteTrait<W>::Construct(writeable);
-    auto result = _native::capi::fatoora_InvoiceSigner_certificate_pem(this->AsFFI(),
-        &write);
-    return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+inline std::unique_ptr<_native::Certificate> _native::InvoiceSigner::certificate() const {
+    auto result = _native::capi::fatoora_InvoiceSigner_certificate(this->AsFFI());
+    return std::unique_ptr<_native::Certificate>(_native::Certificate::FromFFI(result));
 }
 
 inline _native::diplomat::result<std::unique_ptr<_native::SignedInvoice>, std::unique_ptr<_native::BindingError>> _native::InvoiceSigner::sign(_native::FinalizedInvoice& invoice) const {

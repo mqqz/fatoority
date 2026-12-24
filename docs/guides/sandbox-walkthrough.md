@@ -36,10 +36,10 @@ flowchart TD
     L --> M[Request clearance before issue]
     K --> N{API outcome}
     M --> N
-    N -->|Accepted| O[Store XML and response]
+    N -->|Accepted or duplicate| O[Store XML and response]
     O --> P[Standard only: deliver cleared XML]
     N -->|Rejected| Q[Follow correction procedure]
-    N -->|Unknown| R[Reconcile before retry]
+    N -->|Unknown| R[Resend the same signed XML]
 ```
 
 Keep credentials under lifecycle management too: renew them before expiry and
@@ -117,7 +117,7 @@ invoice. Each run generates a new UUID and the current UTC issue time.
 
     [Download the Python project](../assets/examples/journey/python.zip){ .md-button }
 
-    Use CPython 3.13 for this walkthrough. Version 0.7.0 publishes wheels for
+    Use CPython 3.13 for this walkthrough. Version 0.8.0 publishes wheels for
     CPython 3.10–3.13; Python 3.14 needs a source build and is outside this setup. Individual files: [main.py](../assets/examples/journey/python/main.py) and
     [requirements.txt](../assets/examples/journey/python/requirements.txt).
 
