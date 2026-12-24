@@ -1,0 +1,12 @@
+{
+  "head": "1707955d688ea6eba0a9fcdbaa7809c20c04481c",
+  "platform": "Linux-6.18.67_1-x86_64-with-glibc2.41",
+  "java": [
+    "openjdk version \"11.0.25\" 2024-10-15",
+    "OpenJDK Runtime Environment (build 11.0.25+5-void-r3)",
+    "OpenJDK 64-Bit Server VM (build 11.0.25+5-void-r3, mixed mode)"
+  ],
+  "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+  "official_jar_sha256": "48abeb828d453ef6fafba792fddbbb2701da5c7018c24bde918853e80ff5d530",
+  "native_sha256": "ae0c0996aab55413d4511a1c58d67cdc7d1b54ece1063638ce04574f85566b18"
+}
