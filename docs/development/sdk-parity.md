@@ -56,7 +56,7 @@ Exceeding a limit produces an execution error, potentially with a partial report
 
 The frozen manifest retains the historical `SDK-QR-001` mismatch from its capture; it does not describe current QR generation. Current regression tests require both SDK and Rust QR tag 4 to match `PayableAmount`.
 
-The [frozen corpus](https://github.com/mqqz/fatoority/tree/main/fatoora-core/tests/fixtures/sdk-parity) records SDK outputs and checksums. The [recorded verification report](sdk-parity-verification.json) identifies the source and artifacts checked in that run; it is not a verification of every subsequent commit.
+The [frozen corpus](https://github.com/mqqz/fatoority/tree/main/fatoora-core/tests/fixtures/sdk-parity) records SDK outputs and checksums.
 
 Contributors changing these behaviors should follow [validation testing](business-rules.md).
 
