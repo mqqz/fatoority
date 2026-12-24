@@ -7,7 +7,7 @@ description: The breaking changes between fatoority 0.7 and 0.8 in every languag
 
 0.8 adds signing with keys held in an HSM, cloud KMS or other external signer
 (see [HSM and KMS signing](external-signing.md)), and certificate inspection.
-Three changes can break existing code. They are the same in every language.
+Four changes can break existing code. They are the same in every language.
 
 | Language | Package |
 | --- | --- |
@@ -112,6 +112,24 @@ Tests that sign with long-expired fixture certificates need certificates valid
 today. The check uses the current time, not the invoice issue date, so
 re-signing historical invoices with a current certificate keeps working.
 
+## Duplicate submissions are an outcome, not an error
+
+ZATCA answers a repeated invoice hash with HTTP 208 (clearance) or HTTP 409
+(reporting). In 0.7 a reporting 409 raised an API error and a clearance 208
+was classified from its body. In 0.8 both return a response whose outcome is
+the new `Duplicate`, and `ensure_accepted` / `ensureAccepted` passes. Code that
+caught the 409 error to detect duplicates should check the outcome instead.
+Exhaustive matches on `InvoiceOutcome` (C#, Kotlin `when`, C `switch`) need the
+new value.
+
+Rust transport failures and timeouts are now `ZatcaError::NetworkError`
+instead of `ZatcaError::Http`; `kind()` is still `ErrorKind::Network`, so the
+bindings are unaffected. `Http` now only covers a client that could not be
+built or a malformed request. CSID issuance now reports HTTP 5xx as a server
+error and HTTP 429 as an API response error (an API error in the bindings,
+previously a parse error), so both are transient. See
+[Resubmission](../reference/api-client.md#resubmission).
+
 ## New in 0.8
 
 - Two-phase signing: `begin_signing` / `beginSigning` on invoices, invoice XML
@@ -123,5 +141,8 @@ re-signing historical invoices with a current certificate keeps working.
 - `PublicKey`: build a CSR from an external key's public key (SPKI DER or PEM, or a SEC1 point).
 - `InvoiceSigner` from a `Certificate` and a `SigningKey` (`InvoiceSigner(...)`
   in Python, `create` elsewhere).
+- `InvoiceOutcome::Duplicate`, and a transient flag on API errors
+  (`ZatcaError::is_transient()` in Rust, `transient` in the error details
+  elsewhere) for deciding when to resend the same signed invoice.
 - CLI: `fatoora prehash`, `--signature` / `--signature-format` on `sign` and
   `csr`, `csr --env` and `fatoora cert-info`.

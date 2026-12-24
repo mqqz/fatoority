@@ -18,8 +18,30 @@
   `certificate::PublicKey` (SPKI DER/PEM and SEC1) and `CertificateError`.
 - `InvoiceSigner::new(Certificate, csr::SigningKey)` and `InvoiceSigner::certificate()`.
 - `CsrError::InvalidSignature`.
+- `InvoiceOutcome::Duplicate`: HTTP 208 from clearance and HTTP 409 from
+  reporting mean ZATCA already accepted an invoice with the same hash.
+  `ensure_accepted()` passes for it.
+- `ZatcaError::is_transient()`: true for transport failures, failed body reads,
+  HTTP 429 and 5xx, where resending the same signed invoice is safe. Error
+  details for API errors carry the same flag as `transient`. The client still
+  never retries on its own.
 
 #### Changed (breaking)
+
+- A reporting HTTP 409 returns `Ok(ValidationResponse)` with outcome
+  `Duplicate`, even when the body is empty or says `NOT_REPORTED`, instead of
+  `ZatcaError::Response`. A clearance 208 is `Duplicate` instead of being
+  classified from its body.
+- Transport failures and timeouts are `ZatcaError::NetworkError` instead of
+  `ZatcaError::Http` (`ErrorKind::Network` either way).
+- Compliance and production CSID issuance report HTTP 5xx as
+  `ZatcaError::ServerError` (as renewal already did) and every credential
+  endpoint reports HTTP 429 as `ZatcaError::Response`, both `ErrorKind::Api`,
+  instead of `ZatcaError::InvalidResponse` (`ErrorKind::Parse`).
+- A credential response whose body fails to arrive after a success status
+  (or a renewal 428) is `ZatcaError::ResponseRead` (`ErrorKind::Network`,
+  transient) instead of `ZatcaError::InvalidResponse`. Error statuses still
+  decode from the status alone.
 
 - Every `InvoiceSigner` constructor rejects a private key that does not match
   the certificate; previously the mismatch surfaced when signing.
@@ -57,6 +79,10 @@ Migration guide: [0.7 to 0.8](https://docs.fatoority.com/guides/migrate-0.8/).
   `finish_raw` consume the pending object, even on failure.
 - `InvoiceSigner` from a `Certificate` and `SigningKey` (`InvoiceSigner(...)`
   in Python, `create` / `Create` elsewhere) and `signer.certificate`.
+- `InvoiceOutcome.Duplicate` (`DUPLICATE` in Python, `FATOORA_OUTCOME_DUPLICATE`
+  in C) and a `transient` field in API error details. JavaScript transport
+  failures set it too, except when the caller's `AbortSignal` cancelled the
+  request (an expired `AbortSignal.timeout` stays transient).
 
 #### Changed (breaking)
 
@@ -65,6 +91,8 @@ Migration guide: [0.7 to 0.8](https://docs.fatoority.com/guides/migrate-0.8/).
   / `_der`) are replaced by `signer.certificate`, which returns a `Certificate`.
 - Signer construction rejects a mismatched key, and signing rejects a
   certificate outside its validity period, as in Rust.
+- A reporting 409 returns a response with the duplicate outcome instead of
+  throwing, and a clearance 208 is a duplicate, as in Rust.
 - JavaScript passes the host's current time for that check; `InvoiceSigner.sign`,
   `signXml` and `beginSigning` keep their signatures. The raw WASM exports take
   the time explicitly (`*_at`).

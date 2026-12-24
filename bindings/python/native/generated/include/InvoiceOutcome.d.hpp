@@ -18,6 +18,7 @@ namespace capi {
       InvoiceOutcome_Unknown = 0,
       InvoiceOutcome_Accepted = 1,
       InvoiceOutcome_Rejected = 2,
+      InvoiceOutcome_Duplicate = 3,
     };
 
     typedef struct InvoiceOutcome_option {union { InvoiceOutcome ok; }; bool is_ok; } InvoiceOutcome_option;
@@ -25,12 +26,18 @@ namespace capi {
 } // namespace
 
 namespace _native {
+/**
+ * Classification of a submission response. `Duplicate` means ZATCA had
+ * already accepted an invoice with the same hash (HTTP 208 from clearance,
+ * HTTP 409 from reporting); treat it as accepted and stop resending.
+ */
 class InvoiceOutcome {
 public:
     enum Value {
         Unknown = 0,
         Accepted = 1,
         Rejected = 2,
+        Duplicate = 3,
     };
 
     InvoiceOutcome(): value(Value::Unknown) {}

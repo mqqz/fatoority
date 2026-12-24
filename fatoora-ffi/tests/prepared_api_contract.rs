@@ -152,6 +152,26 @@ fn prepared_invoices_own_wire_data_and_decode_operation_specific_outcomes() {
             assert_eq!(details["http_status"], 422);
             assert_eq!(details["response"], body);
         }
+        // Duplicates are keyed on the endpoint's status, even with an empty or stale body.
+        let duplicate = match field {
+            "reportingStatus" => Some(409),
+            "clearanceStatus" => Some(208),
+            _ => None,
+        };
+        for status in [208, 409] {
+            let stale = br#"{"validationResults":{"status":"ERROR"},"reportingStatus":"NOT_REPORTED","clearanceStatus":"NOT_CLEARED"}"#;
+            for body in [&b""[..], &stale[..]] {
+                match request.decode(status, body) {
+                    Ok(response) if duplicate == Some(status) => {
+                        assert_eq!(response.outcome() as u8, 3);
+                        assert!(response.ensure_accepted().is_ok());
+                    }
+                    // A 208 elsewhere is an ordinary 2xx: the body decides.
+                    Ok(response) => assert_ne!(response.outcome() as u8, 3),
+                    Err(_) => assert_ne!(duplicate, Some(status)),
+                }
+            }
+        }
         assert!(request.decode(200, b"not json").is_err());
         assert!(request.decode(0, b"{}").is_err());
         drop(request);

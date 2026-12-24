@@ -23,10 +23,16 @@ class Environment(IntEnum):
     PRODUCTION = 2
 
 class InvoiceOutcome(IntEnum):
-    """Outcome of the invoked operation; compliance acceptance only means the check passed."""
+    """Outcome of the invoked operation; compliance acceptance only means the check passed.
+
+    ``DUPLICATE`` means ZATCA already accepted an invoice with the same hash
+    (HTTP 208 from clearance, HTTP 409 from reporting). Treat it as accepted
+    and stop resending.
+    """
     UNKNOWN = 0
     ACCEPTED = 1
     REJECTED = 2
+    DUPLICATE = 3
 
 class ClearanceMode(IntEnum):
     """The ``Clearance-Status`` request header sent when reporting or clearing an invoice.

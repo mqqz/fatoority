@@ -45,7 +45,8 @@ typedef enum FatooraInvoiceFlag {
 typedef enum FatooraInvoiceOutcome {
     FATOORA_OUTCOME_UNKNOWN = 0,
     FATOORA_OUTCOME_ACCEPTED = 1,
-    FATOORA_OUTCOME_REJECTED = 2
+    FATOORA_OUTCOME_REJECTED = 2,
+    FATOORA_OUTCOME_DUPLICATE = 3
 } FatooraInvoiceOutcome;
 typedef enum FatooraInvoiceSubType {
     FATOORA_STANDARD = 0,

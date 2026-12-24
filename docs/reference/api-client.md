@@ -44,7 +44,7 @@ certificate. Preserve the request ID returned during compliance onboarding.
 
 A successful HTTP status means that a response body was decoded. **Check acceptance
 before treating an invoice as reported or cleared.** The acceptance helper fails
-for both rejected and unknown outcomes.
+for both rejected and unknown outcomes, and passes for accepted and duplicate ones.
 
 | Invoked operation | Accepted status | Rejected status |
 | --- | --- | --- |
@@ -57,10 +57,18 @@ status accompanied by validation errors also produces an unknown outcome.
 Warnings alone do not prevent acceptance. Only the status for the operation
 actually invoked determines its outcome.
 
+A **duplicate** outcome means ZATCA already accepted an invoice with the same
+hash: HTTP 208 from clearance or HTTP 409 from reporting. It comes from the
+HTTP status alone, because duplicate bodies may be empty or carry stale
+statuses such as `NOT_REPORTED`. Treat the invoice as reported or cleared. A 208
+normally returns the earlier cleared invoice; if it is missing, keep the cleared
+XML you stored the first time. A 409 from clearance or compliance, or a 208 from
+reporting or compliance, is not a duplicate and follows the ordinary rules.
+
 | Returned field | Value | Meaning |
 | --- | --- | --- |
 | HTTP status | Optional integer | Actual response status, when attached by the client. |
-| Outcome | Accepted, rejected, or unknown | Classification for the invoked operation. |
+| Outcome | Accepted, rejected, unknown, or duplicate | Classification for the invoked operation. |
 | Validation results | Result object | Contains message collections and optional overall status. |
 | Reporting / clearance status | Optional status enum (Python: optional text) | Gateway status for each operation; unrecognized values map to `Other`/`Unknown`, and the bindings' `*_raw` getters return the exact text. |
 | Seller / buyer QR status | Optional text | Raw QR status returned by the gateway. |
@@ -77,12 +85,31 @@ assuming that every response contains a complete diagnostic.
 
 ## HTTP failures and custom transport
 
-Invoice operations treat every non-2xx response as an error, including 400 and
-409. A duplicate-reporting 409 does not establish that an earlier submission was
-rejected. A 208 clearance response follows the successful-response path and still
-requires an acceptance check. Redirects are not followed; a 303 does not trigger
-automatic reporting. A malformed successful body is a decoding error, and a failed
-body read is a transport error.
+Invoice operations treat every non-2xx response as an error, except a 409 from
+reporting, which is a duplicate outcome. Redirects are not followed; a 303 does
+not trigger automatic reporting. A malformed successful body is a decoding error,
+and a failed body read is a transport error.
+
+## Resubmission
+
+The client never retries. Errors carry a transient flag (`is_transient()` in
+Rust, `transient` in the error details elsewhere) that is true for transport
+failures, failed response-body reads, HTTP 429 and HTTP 5xx. ZATCA may have
+received and accepted the invoice before any of these failures.
+
+| Result | Invoice state | Action |
+| --- | --- | --- |
+| Accepted | Reported or cleared | Store the response (and the cleared XML for clearance). |
+| Duplicate | Accepted by an earlier submission | Same as accepted. Stop resending. |
+| Rejected | Not accepted | Correct the invoice as a new invoice; do not resend it unchanged. |
+| Unknown | Unresolved | Resend the same signed XML, or reconcile manually. |
+| Transient error | Unresolved | Resend the same signed XML, with a backoff and a retry limit. |
+| Other error | Not sent, or refused for this request | Fix the cause; resending the same request fails the same way. |
+
+**Resend the exact signed XML you stored, never a re-signed or rebuilt copy.**
+ZATCA recognises a resubmission by its invoice hash, so the same bytes yield a
+duplicate outcome if the first attempt succeeded. A re-signed invoice has a new
+hash and would be reported or cleared a second time.
 
 No client-side request timeout applies by default. Construct the client with a
 timeout to bound each request, from connecting until the response body is read.
@@ -92,7 +119,9 @@ rejected as invalid input (`ErrorKind::InvalidInput`, details type
 JavaScript has no timeout option: its client sends through the `fetch` you supply,
 so bound requests there with an `AbortSignal`.
 
-Credential issuance requires a successful response. Renewal additionally supports
+Credential issuance requires a successful response. HTTP 429 keeps its status as
+an API response error and HTTP 5xx is a server error on every credential
+endpoint, so both are transient. Renewal additionally supports
 the gateway's 428 renewal response when it contains a decodable credential body.
 
 Where exposed, prepared requests let you use your own HTTP transport. Preparing
@@ -129,8 +158,8 @@ context needed for acceptance checks. Keep redirects disabled in custom transpor
     Import client, credential, and response types from `fatoora_core::api`.
     `ZatcaClient::new(config: Config)` returns `Result<ZatcaClient, ZatcaError>`.
     `ZatcaClient::with_timeout(config: Config, timeout: Duration)` does the same with
-    a per-request timeout; a timeout surfaces as `ZatcaError::Http` (or
-    `ZatcaError::ResponseRead` mid-body), both `ErrorKind::Network`. A zero
+    a per-request timeout; a timeout surfaces as `ZatcaError::NetworkError` (or
+    `ZatcaError::ResponseRead` mid-body), both `ErrorKind::Network` and transient. A zero
     timeout returns `ZatcaError::InvalidTimeout` (`ErrorKind::InvalidInput`).
     HTTP methods are async; call them with `.await`. Inputs below are borrowed.
 
@@ -170,7 +199,7 @@ context needed for acceptance checks. Keep redirects disabled in custom transpor
     | Method | Returns |
     | --- | --- |
     | `response.http_status()` | `Option<u16>` |
-    | `response.outcome()` | `InvoiceOutcome::{Accepted, Rejected, Unknown}` |
+    | `response.outcome()` | `InvoiceOutcome::{Accepted, Rejected, Unknown, Duplicate}` |
     | `response.ensure_accepted()` | `Result<(), ZatcaError>` |
     | `response.validation_results()` | `&ValidationResults` |
     | `response.reporting_status()` | `Option<&ReportingStatus>`: `Reported`, `NotReported`, `Other(String)` |
@@ -241,7 +270,7 @@ context needed for acceptance checks. Keep redirects disabled in custom transpor
     | Property or method | Value |
     | --- | --- |
     | `response.http_status` | `Optional[int]` |
-    | `response.outcome` | `InvoiceOutcome.ACCEPTED`, `.REJECTED`, or `.UNKNOWN` |
+    | `response.outcome` | `InvoiceOutcome.ACCEPTED`, `.REJECTED`, `.UNKNOWN`, or `.DUPLICATE` |
     | `response.ensure_accepted()` | `None`; raises `ApiError` if not accepted. |
     | `response.validation_results` | `ValidationResults` |
     | `response.reporting_status` | `Optional[ReportingStatus]`: `REPORTED`, `NOT_REPORTED` |
@@ -317,7 +346,7 @@ context needed for acceptance checks. Keep redirects disabled in custom transpor
     | Member | Value |
     | --- | --- |
     | `response.httpStatus` | Number or `null` |
-    | `response.outcome` | `InvoiceOutcome.Accepted`, `.Rejected`, or `.Unknown` |
+    | `response.outcome` | `InvoiceOutcome.Accepted`, `.Rejected`, `.Unknown`, or `.Duplicate` |
     | `response.ensureAccepted()` | `undefined`; throws unless accepted. |
     | `response.validationResults()` | `ValidationResults` |
     | `response.reportingStatus` | `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) or `null` |
@@ -396,7 +425,7 @@ context needed for acceptance checks. Keep redirects disabled in custom transpor
     | Member | Returns |
     | --- | --- |
     | `response.HttpStatus` | `ushort?` |
-    | `response.Outcome` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`) |
+    | `response.Outcome` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`, `Duplicate`) |
     | `response.EnsureAccepted()` | No value; throws unless accepted. |
     | `response.ValidationResults()` | `ValidationResults` |
     | `response.ReportingStatus` | `ReportingStatus?` (`Reported`, `NotReported`, `Unknown`) |
@@ -471,7 +500,7 @@ context needed for acceptance checks. Keep redirects disabled in custom transpor
     | Member | Returns |
     | --- | --- |
     | `response.httpStatus` | `Int?` |
-    | `response.outcome` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`) |
+    | `response.outcome` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`, `Duplicate`) |
     | `response.ensureAccepted()` | No value; throws unless accepted. |
     | `response.validationResults()` | `ValidationResults` |
     | `response.reportingStatus` | Nullable `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) |
@@ -545,7 +574,7 @@ context needed for acceptance checks. Keep redirects disabled in custom transpor
     | Method | Returns |
     | --- | --- |
     | `response.getHttpStatus()` | `Integer (nullable)` |
-    | `response.getOutcome()` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`) |
+    | `response.getOutcome()` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`, `Duplicate`) |
     | `response.ensureAccepted()` | No value; throws unless accepted. |
     | `response.validationResults()` | `ValidationResults` |
     | `response.getReportingStatus()` | Nullable `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) |

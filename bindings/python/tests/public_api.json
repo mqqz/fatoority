@@ -506,7 +506,8 @@
   "InvoiceOutcome": {
     "UNKNOWN": "member",
     "ACCEPTED": "member",
-    "REJECTED": "member"
+    "REJECTED": "member",
+    "DUPLICATE": "member"
   },
   "InvoiceSigner": {
     "__init__": [

@@ -194,6 +194,12 @@ impl QrCodeError {
 
 impl ZatcaError {
     fn details(&self) -> Value {
+        let mut details = self.base_details();
+        details["transient"] = Value::Bool(self.is_transient());
+        details
+    }
+
+    fn base_details(&self) -> Value {
         match self {
             Self::Response(response) => {
                 json!({"type": "api_response", "http_status": response.http_status(), "body": response.body(), "response": serde_json::from_str::<Value>(response.body()).ok()})
@@ -208,7 +214,7 @@ impl ZatcaError {
                 json!({"type": "api_response_read", "http_status": http_status, "message": message})
             }
             Self::NotAccepted(response) => {
-                json!({"type": "api_not_accepted", "http_status": response.http_status(), "outcome": match response.outcome() { crate::api::InvoiceOutcome::Accepted => "accepted", crate::api::InvoiceOutcome::Rejected => "rejected", crate::api::InvoiceOutcome::Unknown => "unknown" }, "response": response})
+                json!({"type": "api_not_accepted", "http_status": response.http_status(), "outcome": match response.outcome() { crate::api::InvoiceOutcome::Accepted => "accepted", crate::api::InvoiceOutcome::Rejected => "rejected", crate::api::InvoiceOutcome::Unknown => "unknown", crate::api::InvoiceOutcome::Duplicate => "duplicate" }, "response": response})
             }
             Self::ClearedInvoice {
                 http_status,

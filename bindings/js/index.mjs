@@ -28,6 +28,11 @@ function requireClearanceMode(value) {
   throw new TypeError('clearanceMode must be ClearanceMode.Enabled or ClearanceMode.Disabled');
 }
 
+// An explicit abort is the caller's decision; a timeout (`AbortSignal.timeout`) is not.
+function transientFailure(signal) {
+  return !signal?.aborted || signal.reason?.name === 'TimeoutError';
+}
+
 /** Send an owned prepared request using the caller's fetch implementation. */
 export async function sendPrepared(request, { fetch: fetchImpl = globalThis.fetch, signal } = {}) {
   // Complete every read of WASM memory before invoking user code or awaiting IO.
@@ -40,13 +45,13 @@ export async function sendPrepared(request, { fetch: fetchImpl = globalThis.fetc
   try { response = await fetchImpl(url, init); }
   catch (cause) {
     const message = 'ZATCA request failed';
-    throw new NetworkError(message, { cause, details: { type: 'network', diagnostics: [{ message: String(cause?.message ?? cause) }] } });
+    throw new NetworkError(message, { cause, details: { type: 'network', transient: transientFailure(signal), diagnostics: [{ message: String(cause?.message ?? cause) }] } });
   }
   let body;
   try { body = new Uint8Array(await response.arrayBuffer()); }
   catch (cause) {
     const message = 'Could not read ZATCA response';
-    throw new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: response.status, message: String(cause?.message ?? cause) } });
+    throw new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: response.status, transient: transientFailure(signal), message: String(cause?.message ?? cause) } });
   }
   // Non-2xx statuses must reach Rust; HTTP success is not invoice acceptance.
   return request.decode(response.status, body);

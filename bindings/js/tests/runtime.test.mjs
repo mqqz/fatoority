@@ -112,22 +112,36 @@ test('all credential operations, including renewal 428, share Rust decoding', as
 });
 
 test('HTTP failures decode in Rust; network, body-read and cancellation failures stay transport errors', async () => {
-  for (const status of [400, 401, 409, 500]) {
+  for (const status of [400, 401, 429, 500]) {
     const client = new sdk.ZatcaClient(config, { fetch: async () => json(validationBody, status) });
     await assert.rejects(client.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled), (e) => {
       assert.ok(e instanceof sdk.FatooraError);
       assert.equal(e.details.http_status, status);
+      assert.equal(e.details.transient, status >= 429);
       assert.equal(JSON.parse(e.cause.detailsJson()).http_status, status); return true;
     });
   }
+  // A repeated invoice hash is a duplicate acceptance, not an error, even with an empty body.
+  for (const body of ['', JSON.stringify({ reportingStatus: 'NOT_REPORTED' })]) {
+    const duplicate = new sdk.ZatcaClient(config, { fetch: async () => new Response(body, { status: 409 }) });
+    const response = await duplicate.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled);
+    assert.equal(response.httpStatus, 409);
+    assert.equal(response.outcome, sdk.InvoiceOutcome.Duplicate);
+    response.ensureAccepted();
+  }
+  const offline = new sdk.ZatcaClient(config, { fetch: async () => { throw new TypeError('fetch failed'); } });
+  await assert.rejects(offline.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled), e => e instanceof sdk.NetworkError && e.details.transient === true);
   const malformed = new sdk.ZatcaClient(config, { fetch: async () => new Response('bad') });
   await assert.rejects(malformed.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled), code(3));
   const broken = new sdk.ZatcaClient(config, { fetch: async () => ({ status: 200, arrayBuffer: async () => { throw new Error('read'); } }) });
   await assert.rejects(broken.requestProductionCsid(ccsid()), e => e instanceof sdk.NetworkError && e.code === 7 && e.kind === sdk.ErrorKind.Network
-    && e.details.type === 'api_response_read' && e.details.http_status === 200 && e.cause.message === 'read');
+    && e.details.type === 'api_response_read' && e.details.http_status === 200 && e.details.transient === true && e.cause.message === 'read');
   const abort = new AbortController(); abort.abort();
   const cancelled = new sdk.ZatcaClient(config, { fetch: async (_url, {signal}) => { signal.throwIfAborted(); } });
-  await assert.rejects(cancelled.requestProductionCsid(ccsid(), {signal: abort.signal}), e => e instanceof sdk.NetworkError && e.details.type === 'network' && e.cause.name === 'AbortError');
+  await assert.rejects(cancelled.requestProductionCsid(ccsid(), {signal: abort.signal}), e => e instanceof sdk.NetworkError && e.details.type === 'network' && e.details.transient === false && e.cause.name === 'AbortError');
+  const expired = AbortSignal.timeout(1);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await assert.rejects(cancelled.requestProductionCsid(ccsid(), {signal: expired}), e => e instanceof sdk.NetworkError && e.details.transient === true && e.cause.name === 'TimeoutError');
 });
 
 test('validation uses supplied time and the public facade supplies a default', () => {
