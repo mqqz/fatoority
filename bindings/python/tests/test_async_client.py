@@ -316,6 +316,14 @@ def test_transport_failure_raises_network_error(monkeypatch):
     assert isinstance(caught.value.__cause__, httpx.TransportError)
 
 
+@pytest.mark.parametrize("base_url", ["localhost:8080", "ftp://127.0.0.1"])
+def test_unsendable_base_url_is_not_transient(monkeypatch, base_url):
+    monkeypatch.setenv("FATOORA_ZATCA_BASE_URL", base_url)
+    with pytest.raises(NetworkError) as caught:
+        report()
+    assert caught.value.details["transient"] is False
+
+
 def test_preparation_errors_are_raised_before_sending(monkeypatch):
     async def main():
         async with AsyncZatcaClient(Config(ENV)) as client:

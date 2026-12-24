@@ -178,7 +178,8 @@ class AsyncZatcaClient:
             if status is not None and invoice:
                 raise _read_error(status, exc) from exc
             raise _network_error("ZATCA request timed out", exc) from exc
-        except httpx.InvalidURL as exc:
+        except (httpx.InvalidURL, httpx.UnsupportedProtocol) as exc:
+            # Never sent: resending the same request fails the same way.
             raise _network_error("ZATCA request failed", exc, transient=False) from exc
         except (httpx.HTTPError, OSError) as exc:
             if status is None:
