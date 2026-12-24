@@ -1,11 +1,13 @@
 import 'dart:ffi';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'proof.dart';
 
-/// Runs the proof at startup and logs one line that CI looks for in logcat.
+/// Runs the proof at startup and prints one line for CI. A Windows app has no
+/// console, so the line also goes to the file in FATOORA_PROOF_FILE.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Tells a crash in the engine from one in the native library.
@@ -27,5 +29,8 @@ Future<void> main() async {
   }
   // ignore: avoid_print
   print(result);
+  if (Platform.environment['FATOORA_PROOF_FILE'] case final path?) {
+    File(path).writeAsStringSync(result);
+  }
   runApp(Directionality(textDirection: TextDirection.ltr, child: Text(result)));
 }

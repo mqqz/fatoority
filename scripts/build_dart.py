@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage native libraries for bindings/dart and prepare the Android proof app."""
+"""Stage native libraries for bindings/dart and prepare the proof app."""
 import argparse
 import os
 from pathlib import Path
@@ -18,6 +18,17 @@ ANDROID = {
     "arm64": ("aarch64-linux-android", "aarch64-linux-android"),
     "x64": ("x86_64-linux-android", "x86_64-linux-android"),
 }
+# Hook target: Rust target. Flutter builds universal macOS apps and simulator
+# apps for both architectures, so each needs an x64 library too.
+APPLE = {
+    "macos_arm64": "aarch64-apple-darwin",
+    "macos_x64": "x86_64-apple-darwin",
+    "ios_arm64": "aarch64-apple-ios",
+    "ios_simulator_arm64": "aarch64-apple-ios-sim",
+    "ios_simulator_x64": "x86_64-apple-ios",
+}
+# Flutter's minimum iOS version.
+IOS_VERSION = "13.0"
 
 
 def build(target=None, env=None):
@@ -53,13 +64,27 @@ def build_android(arch, ndk):
     stage(build(rust, env) / "libfatoora_ffi.so", f"android_{arch}")
 
 
+def build_apple(name):
+    rust = APPLE[name]
+    env = dict(os.environ) | {
+        # Dart and Xcode rewrite the install name, which needs room in the header.
+        f"CARGO_TARGET_{rust.replace('-', '_').upper()}_RUSTFLAGS":
+            "-C link-arg=-Wl,-headerpad_max_install_names"
+            " -C link-arg=-Wl,-install_name,@rpath/libfatoora_ffi.dylib",
+    }
+    if name.startswith("ios"):
+        env["IPHONEOS_DEPLOYMENT_TARGET"] = IOS_VERSION
+    stage(build(rust, env) / "libfatoora_ffi.dylib", name)
+
+
 def build_host():
+    arch = {"x86_64": "x64", "AMD64": "x64", "aarch64": "arm64", "arm64": "arm64"}[platform.machine()]
+    if platform.system() == "Darwin":
+        return build_apple(f"macos_{arch}")
     system, filename = {
         "Linux": ("linux", "libfatoora_ffi.so"),
-        "Darwin": ("macos", "libfatoora_ffi.dylib"),
         "Windows": ("windows", "fatoora_ffi.dll"),
     }[platform.system()]
-    arch = {"x86_64": "x64", "AMD64": "x64", "aarch64": "arm64", "arm64": "arm64"}[platform.machine()]
     stage(build() / filename, f"{system}_{arch}")
 
 
@@ -80,6 +105,8 @@ def main():
     parser.add_argument("--android", choices=ANDROID, action="append", default=[],
                         help="Android architecture to build instead of the host; repeatable")
     parser.add_argument("--ndk", type=Path, help="Android NDK r28+; required with --android")
+    parser.add_argument("--apple", choices=APPLE, action="append", default=[],
+                        help="Apple target to build instead of the host, on macOS; repeatable")
     parser.add_argument("--proof-app", action="store_true", help="Only copy fixtures into the proof app")
     args = parser.parse_args()
     if args.android and not args.ndk:
@@ -89,6 +116,9 @@ def main():
     elif args.android:
         for arch in args.android:
             build_android(arch, args.ndk)
+    elif args.apple:
+        for name in args.apple:
+            build_apple(name)
     else:
         build_host()
 

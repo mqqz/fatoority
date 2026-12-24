@@ -5,6 +5,14 @@ on:
       - '.github/workflows/dart.yml'
       - '**/Cargo.toml'
       - '**/Cargo.lock'
+      - 'bindings/python/pyproject.toml'
+      - 'bindings/python/uv.lock'
+      - 'bindings/js/package.json'
+      - 'bindings/js/package-lock.json'
+      - 'bindings/dotnet/Fatoora.csproj'
+      - 'bindings/kotlin/build.gradle.kts'
+      - 'bindings/dart/pubspec.yaml'
+      - 'scripts/check_release.py'
       - '.cargo/**'
       - 'rust-toolchain*'
       - 'fatoora-core/**'
@@ -17,6 +25,11 @@ on:
       - 'scripts/generate_kotlin.py'
       - 'scripts/install_dart_generator.py'
       - 'scripts/build_dart.py'
+      - 'scripts/package_dart.py'
+      - 'scripts/check_dart_package.py'
+      - 'scripts/check_dart_app.py'
+      - 'scripts/check_dotnet_linux.py'
+      - 'scripts/check_native_packages.py'
       - 'scripts/check_dart_android.py'
       - 'scripts/run_dart_android_proof.sh'
       - 'scripts/tests/test_dart_android.py'
@@ -25,6 +38,14 @@ on:
       - '.github/workflows/dart.yml'
       - '**/Cargo.toml'
       - '**/Cargo.lock'
+      - 'bindings/python/pyproject.toml'
+      - 'bindings/python/uv.lock'
+      - 'bindings/js/package.json'
+      - 'bindings/js/package-lock.json'
+      - 'bindings/dotnet/Fatoora.csproj'
+      - 'bindings/kotlin/build.gradle.kts'
+      - 'bindings/dart/pubspec.yaml'
+      - 'scripts/check_release.py'
       - '.cargo/**'
       - 'rust-toolchain*'
       - 'fatoora-core/**'
@@ -37,17 +58,23 @@ on:
       - 'scripts/generate_kotlin.py'
       - 'scripts/install_dart_generator.py'
       - 'scripts/build_dart.py'
+      - 'scripts/package_dart.py'
+      - 'scripts/check_dart_package.py'
+      - 'scripts/check_dart_app.py'
+      - 'scripts/check_dotnet_linux.py'
+      - 'scripts/check_native_packages.py'
       - 'scripts/check_dart_android.py'
       - 'scripts/run_dart_android_proof.sh'
       - 'scripts/tests/test_dart_android.py'
     # The feature branch runs here until its pull request exists (#117).
     branches: [main, feat/dart-bindings]
+    tags: ["v*"]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: dart-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 jobs:
   generator:
     runs-on: ubuntu-latest
@@ -65,34 +92,85 @@ jobs:
       - if: steps.diplomat-dart.outputs.cache-hit != 'true'
         run: python3 scripts/install_dart_generator.py
       - run: python3 scripts/generate_dart.py --check
-      - run: python3 -m unittest discover -s scripts/tests -p test_dart_android.py -v
-  linux:
+      - run: python3 -m unittest discover -s scripts/tests -p 'test_dart_*.py' -v
+      - run: python3 scripts/check_release.py
+  # Builds every desktop and iOS library in the package.
+  native:
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Oldest supported glibc.
+          - os: ubuntu-22.04
+            container: quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae
+          - os: windows-latest
+          - os: macos-latest
+            targets: x86_64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+            args: --apple macos_arm64 --apple macos_x64 --apple ios_arm64 --apple ios_simulator_arm64 --apple ios_simulator_x64
+    steps:
+      - uses: actions/checkout@v5
+      - if: runner.os == 'Linux'
+        run: echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
+      - uses: actions/setup-python@v7
+        if: runner.os != 'Linux'
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: dart-native-${{ matrix.container || matrix.os }}
+      - run: python scripts/build_dart.py ${{ matrix.args }}
+      - if: runner.os == 'Linux'
+        run: python scripts/check_dotnet_linux.py bindings/dart/native/linux_x64/libfatoora_ffi.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dart-native-${{ matrix.os }}
+          path: bindings/dart/native
+          if-no-files-found: error
+  test:
+    needs: native
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # The minimum supported release and the current stable one. The ARM
-        # runner executes 64-bit ARM code on real hardware, not an emulator.
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        # The minimum supported release and the current stable one.
+        os: [ubuntu-latest, windows-latest, macos-latest]
         sdk: ['3.10.0', stable]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: dart-native-${{ matrix.os == 'ubuntu-latest' && 'ubuntu-22.04' || matrix.os }}
+          path: bindings/dart/native
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - working-directory: bindings/dart
+        shell: bash
+        run: dart pub get && dart analyze --fatal-infos && dart test
+      - name: Test the lowest supported dependencies
+        if: matrix.sdk == '3.10.0' && matrix.os == 'ubuntu-latest'
+        working-directory: bindings/dart
+        run: |
+          dart pub downgrade code_assets decimal ffi hooks http meta
+          dart analyze --fatal-infos && dart test
+  # Runs 64-bit ARM code on real hardware, not an emulator. Not in the package.
+  linux-arm:
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          key: dart-${{ matrix.os }}
+          key: dart-ubuntu-24.04-arm
       - run: python3 scripts/build_dart.py
       - uses: dart-lang/setup-dart@v1
-        with:
-          sdk: ${{ matrix.sdk }}
       - working-directory: bindings/dart
-        run: dart pub get && dart analyze --fatal-infos && dart test
-      - name: Test the lowest supported dependencies
-        if: matrix.sdk == '3.10.0'
-        working-directory: bindings/dart
-        run: |
-          dart pub downgrade code_assets decimal ffi hooks http meta
-          dart analyze --fatal-infos && dart test
+        run: dart pub get && dart test
   android-native:
     runs-on: ubuntu-latest
     strategy:
@@ -125,6 +203,117 @@ jobs:
           name: dart-native-android_${{ matrix.arch }}
           path: bindings/dart/native
           if-no-files-found: error
+  package:
+    needs: [native, android-native]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dart-native-*
+          path: bindings/dart/native
+          merge-multiple: true
+      - run: python3 scripts/package_dart.py "$RUNNER_TEMP/dart-package"
+      - uses: dart-lang/setup-dart@v1
+      # The changelog names the next version before the release bumps it.
+      - name: Check it can be published
+        run: cd "$RUNNER_TEMP/dart-package" && dart pub publish --dry-run --ignore-warnings
+      - name: Check the compressed size
+        run: |
+          size=$(tar -C "$RUNNER_TEMP/dart-package" --exclude .dart_tool -czf - . | wc -c)
+          echo "$size bytes compressed"
+          test "$size" -lt 100000000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dart-package
+          path: ${{ runner.temp }}/dart-package
+          if-no-files-found: error
+  consumer:
+    needs: package
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dart-package
+          path: ${{ runner.temp }}/dart-package
+      - uses: dart-lang/setup-dart@v1
+      - shell: bash
+        run: python scripts/check_dart_package.py "$RUNNER_TEMP/dart-package"
+  flutter-desktop:
+    needs: native
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            native: ubuntu-22.04
+            platform: linux
+          - os: windows-latest
+            native: windows-latest
+            platform: windows
+          - os: macos-latest
+            native: macos-latest
+            platform: macos
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev xvfb
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+        with:
+          flutter-version: '3.50.4'
+          cache: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: dart-native-${{ matrix.native }}
+          path: bindings/dart/native
+      - run: python scripts/build_dart.py --proof-app
+      - name: Build the release app
+        working-directory: bindings/dart/android_proof
+        shell: bash
+        run: |
+          flutter create --platforms=${{ matrix.platform }} --org com.fatoora.proof --project-name fatoora_proof .
+          flutter build ${{ matrix.platform }} --release
+      - name: Run it
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} python scripts/check_dart_app.py ${{ matrix.platform }}
+  ios:
+    needs: native
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+        with:
+          flutter-version: '3.50.4'
+          cache: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: dart-native-macos-latest
+          path: bindings/dart/native
+      - run: python3 scripts/build_dart.py --proof-app
+      - name: Build device and simulator apps
+        working-directory: bindings/dart/android_proof
+        run: |
+          flutter create --platforms=ios --org com.fatoora.proof --project-name fatoora_proof .
+          flutter build ios --release --no-codesign
+          flutter build ios --simulator --debug
+      - run: python3 scripts/check_dart_app.py ios
+      - run: python3 scripts/check_dart_app.py ios-simulator
   android-app:
     needs: android-native
     runs-on: ubuntu-latest
@@ -145,7 +334,7 @@ jobs:
           cache: true
       - uses: actions/download-artifact@v4
         with:
-          pattern: dart-native-*
+          pattern: dart-native-android_*
           path: bindings/dart/native
           merge-multiple: true
       - run: python3 scripts/build_dart.py --proof-app
@@ -242,3 +431,28 @@ jobs:
           script: |
             sh scripts/run_dart_android_proof.sh ${{ matrix.page-size }} dist/dart-apk-3.50.4 ${{ matrix.abis }}
             sh scripts/run_dart_android_proof.sh ${{ matrix.page-size }} dist/dart-apk-3.38.1 x86_64:android_x64
+  # pub.dev needs the first version published by hand. After that, allow
+  # publishing from tags on pub.dev and set the PUB_DEV_PUBLISH variable.
+  publish:
+    needs: [generator, test, consumer, flutter-desktop, ios, android-run]
+    if: |
+      github.repository == 'mqqz/fatoority' && github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/tags/v') && vars.PUB_DEV_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: python3 scripts/check_release.py --tag "$RELEASE_TAG"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dart-package
+          path: ${{ runner.temp }}/dart-package
+      - uses: dart-lang/setup-dart@v1
+      - run: cd "$RUNNER_TEMP/dart-package" && dart pub publish --force

@@ -8,6 +8,9 @@ const _root = '../../fatoora-core/tests/fixtures';
 final invoiceXml = File(
   '$_root/sdk-parity/cases/simplified-invoice/input.xml',
 ).readAsStringSync();
+final standardXml = File(
+  '$_root/sdk-parity/cases/standard-invoice/input.xml',
+).readAsStringSync();
 final certificateDer = File(
   '$_root/sdk-parity/credentials/certificate.der',
 ).readAsBytesSync();

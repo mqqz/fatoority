@@ -58,6 +58,24 @@ String runProof({
     final external = pending.finishDer(base64.decode(signed.signature));
     _check(external.xml == signed.xml, 'external signing matches software');
 
+    // Creating a client sets up the native TLS stack. Nothing is sent.
+    final client = ZatcaClient(Environment.nonProduction);
+    final request = timed(
+      'prepare',
+      () => client.prepareReportSimplifiedInvoice(
+        signed,
+        ProductionCsid(
+          environment: Environment.nonProduction,
+          binarySecurityToken: 'token',
+          secret: 'secret',
+        ),
+        ClearanceMode.disabled,
+      ),
+    );
+    _check(request.body.isNotEmpty, 'prepared request');
+    request.dispose();
+    client.dispose();
+
     for (final step in ['validate_first', 'validate_again']) {
       final report = timed(
         step,

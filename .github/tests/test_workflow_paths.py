@@ -66,9 +66,10 @@ class WorkflowPaths(unittest.TestCase):
             'bindings/kotlin/src/main/kotlin/Runtime.kt': {'kotlin'},
             'bindings/dart/lib/fatoority.dart': {'dart'},
             'scripts/build_dart.py': {'dart', 'rust'},
+            'scripts/package_dart.py': {'dart', 'rust'},
             'scripts/package_dotnet.py': {'dotnet', 'rust'},
             'scripts/build_kotlin.py': {'kotlin', 'rust'},
-            'scripts/check_dotnet_linux.py': {'dotnet', 'kotlin', 'rust'},
+            'scripts/check_dotnet_linux.py': {'dart', 'dotnet', 'kotlin', 'rust'},
             'scripts/check_wasm_size.py': {'javascript', 'rust'},
             'fuzz/seeds/xml_parse/malformed.xml': {'fuzz'},
         }
@@ -96,6 +97,7 @@ class WorkflowPaths(unittest.TestCase):
             'bindings/python/pyproject.toml', 'bindings/python/uv.lock',
             'bindings/js/package.json', 'bindings/js/package-lock.json',
             'bindings/dotnet/Fatoora.csproj', 'bindings/kotlin/build.gradle.kts',
+            'bindings/dart/pubspec.yaml',
         ]:
             with self.subTest(path=path):
                 self.assertTrue(expected <= selected(path), expected - selected(path))
