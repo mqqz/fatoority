@@ -10,15 +10,18 @@ void main() {
     final parity = '$fixtures/sdk-parity';
     printOnFailure(
       runProof(
-        invoiceXml: File('$parity/cases/simplified-invoice/input.xml')
-            .readAsStringSync(),
+        invoiceXml: File(
+          '$parity/cases/simplified-invoice/input.xml',
+        ).readAsStringSync(),
         csrProperties: File(
           '$fixtures/csr-configs/csr-config-example-EN.properties',
         ).readAsStringSync(),
-        certificateDer: File('$parity/credentials/certificate.der')
-            .readAsBytesSync(),
-        privateKeyDer: File('$parity/credentials/private-key.der')
-            .readAsBytesSync(),
+        certificateDer: File(
+          '$parity/credentials/certificate.der',
+        ).readAsBytesSync(),
+        privateKeyDer: File(
+          '$parity/credentials/private-key.der',
+        ).readAsBytesSync(),
       ),
     );
   });

@@ -63,24 +63,26 @@ jobs:
       - run: python3 scripts/generate_dart.py --check
       - run: python3 -m unittest discover -s scripts/tests -p test_dart_android.py -v
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The minimum supported release and the current stable one. The ARM
+        # runner executes 64-bit ARM code on real hardware, not an emulator.
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        sdk: ['3.10.0', stable]
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          key: dart-linux
+          key: dart-${{ matrix.os }}
       - run: python3 scripts/build_dart.py
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: '3.10.0'
-      - name: Minimum Dart
-        working-directory: bindings/dart
+          sdk: ${{ matrix.sdk }}
+      - working-directory: bindings/dart
         run: dart pub get && dart analyze --fatal-infos && dart test
-      - uses: dart-lang/setup-dart@v1
-      - name: Stable Dart
-        working-directory: bindings/dart
-        run: dart pub upgrade && dart analyze --fatal-infos && dart test
   android-native:
     runs-on: ubuntu-latest
     strategy:
@@ -176,24 +178,38 @@ jobs:
   android-run:
     needs: android-app
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: android-run (API ${{ matrix.api }}, ${{ matrix.target }})
     strategy:
       fail-fast: false
       matrix:
         include:
           # Flutter's oldest supported Android version.
           - api: 24
-            target: default
+            target: google_apis
+            page-size: 4096
+            # This image did not boot with 4 GiB.
+            ram-size: 2048M
+            abis: x86_64:android_x64
+          # The Kotlin package's minimum.
+          - api: 26
+            target: google_apis
             page-size: 4096
             abis: x86_64:android_x64
-          # This image translates ARM code, so it runs all three libraries.
+          # This image also translates 32-bit ARM code. Its 64-bit translator
+          # stops on an unsupported instruction, so newer images cover arm64.
           - api: 30
             target: google_apis
             page-size: 4096
-            abis: x86_64:android_x64 arm64-v8a:android_arm64 armeabi-v7a:android_arm
+            abis: x86_64:android_x64 armeabi-v7a:android_arm
           - api: 35
             target: google_apis_ps16k
             page-size: 16384
-            abis: x86_64:android_x64
+            abis: x86_64:android_x64 arm64-v8a:android_arm64
+          - api: 34
+            target: google_apis
+            page-size: 4096
+            abis: x86_64:android_x64 arm64-v8a:android_arm64
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -210,7 +226,8 @@ jobs:
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: ${{ matrix.target }}
-          ram-size: 4096M
+          ram-size: ${{ matrix.ram-size || '4096M' }}
+          emulator-boot-timeout: 300
           disable-animations: true
           script: |
             sh scripts/run_dart_android_proof.sh ${{ matrix.page-size }} dist/dart-apk-3.50.4 ${{ matrix.abis }}

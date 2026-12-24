@@ -28,6 +28,7 @@ for pair in "$@"; do
     [ -z "$line" ] || break
     sleep 1
   done
+  adb logcat -d | grep -m1 -o 'FATOORA_START .*' || echo 'crashed or hung before reaching Dart code'
   echo "${line:-no result within 60 s}"
   # The app reports the ABI it really runs as, so a fallback cannot pass.
   case "$line" in

@@ -8,6 +8,9 @@ import 'proof.dart';
 /// Runs the proof at startup and logs one line that CI looks for in logcat.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Tells a crash in the engine from one in the native library.
+  // ignore: avoid_print
+  print('FATOORA_START abi=${Abi.current()}');
   String result;
   try {
     Future<Uint8List> bytes(String name) async =>

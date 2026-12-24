@@ -35,10 +35,9 @@ String runProof({
 
     final csr = timed(
       'csr',
-      () =>
-          CsrProperties.fromStr(csrProperties)
-              .build(SigningKey.generate(), Environment.nonProduction)
-              .toPem(),
+      () => CsrProperties.fromStr(
+        csrProperties,
+      ).build(SigningKey.generate(), Environment.nonProduction).toPem(),
     );
     _check(csr.contains('CERTIFICATE REQUEST'), 'CSR');
 
@@ -49,8 +48,9 @@ String runProof({
     );
     _check(signed.qrCode().isNotEmpty, 'QR code');
 
-    final pending = FinalizedInvoice.fromXml(invoiceXml)
-        .beginSigning(Certificate.fromDer(certificateDer));
+    final pending = FinalizedInvoice.fromXml(
+      invoiceXml,
+    ).beginSigning(Certificate.fromDer(certificateDer));
     _check(pending.prehash().length == 32, 'prehash length');
     final external = pending.finishDer(base64.decode(signed.signature()));
     _check(external.xml() == signed.xml(), 'external signing matches software');
