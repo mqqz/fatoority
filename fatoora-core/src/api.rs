@@ -879,6 +879,17 @@ enum BodyReadPolicy {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+impl BodyReadPolicy {
+    fn status_decodes_without_body(self, status: u16) -> bool {
+        match self {
+            Self::Invoice => false,
+            Self::Issuance => !(200..300).contains(&status),
+            Self::Renewal => !(200..300).contains(&status) && status != 428,
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 impl ZatcaClient {
     async fn send(
         &self,
@@ -904,20 +915,15 @@ impl ZatcaClient {
             Err(error) if error.is_timeout() && !matches!(policy, BodyReadPolicy::Invoice) => {
                 return Err(ZatcaError::NetworkError(error.to_string()));
             }
-            Err(error) => match policy {
-                // Preserve the existing native CSID endpoint error contracts.
-                BodyReadPolicy::Renewal => Vec::new(),
-                BodyReadPolicy::Issuance if !(200..300).contains(&status) => Vec::new(),
-                BodyReadPolicy::Issuance => {
-                    return Err(ZatcaError::InvalidResponse(error.to_string()));
-                }
-                BodyReadPolicy::Invoice => {
-                    return Err(ZatcaError::ResponseRead {
-                        http_status: status,
-                        message: error.to_string(),
-                    });
-                }
-            },
+            // A credential error status decodes from the status alone; a lost
+            // body that would carry the result is a transient read failure.
+            Err(_) if policy.status_decodes_without_body(status) => Vec::new(),
+            Err(error) => {
+                return Err(ZatcaError::ResponseRead {
+                    http_status: status,
+                    message: error.to_string(),
+                });
+            }
         };
         Ok((status, body))
     }

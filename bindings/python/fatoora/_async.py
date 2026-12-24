@@ -30,17 +30,19 @@ def _import_httpx():
     return httpx
 
 
-def _network_error(message: str, cause: BaseException) -> NetworkError:
+def _network_error(message: str, cause: BaseException, transient: bool = True) -> NetworkError:
     # The shape of the core's transport errors (details type "network").
     return NetworkError(f"{message}: {cause}" if str(cause) else message,
-                        details={"type": "network", "diagnostics": [{"message": str(cause) or message}]})
+                        details={"type": "network", "transient": transient,
+                                 "diagnostics": [{"message": str(cause) or message}]})
 
 
 def _read_error(status: int, cause: BaseException) -> NetworkError:
     # The core's ``ZatcaError::ResponseRead``: headers arrived, the body did not.
     text = str(cause) or type(cause).__name__
     return NetworkError(f"Failed to read ZATCA response (HTTP {status}): {text}",
-                        details={"type": "api_response_read", "http_status": status, "message": text})
+                        details={"type": "api_response_read", "http_status": status, "transient": True,
+                                 "message": text})
 
 
 class AsyncZatcaClient:
@@ -176,10 +178,14 @@ class AsyncZatcaClient:
             if status is not None and invoice:
                 raise _read_error(status, exc) from exc
             raise _network_error("ZATCA request timed out", exc) from exc
-        except (httpx.HTTPError, httpx.InvalidURL, OSError) as exc:
+        except httpx.InvalidURL as exc:
+            raise _network_error("ZATCA request failed", exc, transient=False) from exc
+        except (httpx.HTTPError, OSError) as exc:
             if status is None:
                 raise _network_error("ZATCA request failed", exc) from exc
-            if invoice:
+            # A lost body matters when it would carry the result; an error
+            # status decodes from the status alone, as in the native client.
+            if invoice or 200 <= status < 300 or status == 428:
                 raise _read_error(status, exc) from exc
             body = b""
         assert status is not None

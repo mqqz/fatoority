@@ -38,6 +38,10 @@
   `ZatcaError::ServerError` (as renewal already did) and every credential
   endpoint reports HTTP 429 as `ZatcaError::Response`, both `ErrorKind::Api`,
   instead of `ZatcaError::InvalidResponse` (`ErrorKind::Parse`).
+- A credential response whose body fails to arrive after a success status
+  (or a renewal 428) is `ZatcaError::ResponseRead` (`ErrorKind::Network`,
+  transient) instead of `ZatcaError::InvalidResponse`. Error statuses still
+  decode from the status alone.
 
 - Every `InvoiceSigner` constructor rejects a private key that does not match
   the certificate; previously the mismatch surfaced when signing.

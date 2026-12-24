@@ -414,14 +414,16 @@ async fn response_contract_all_invoice_endpoints_reject_http_400() {
 }
 
 #[tokio::test]
-async fn native_csid_body_read_failures_keep_legacy_classification() {
+async fn native_body_read_failures_are_transient_unless_the_status_decides() {
     use std::io::{Read, Write};
     for (policy, status, empty) in [
         (BodyReadPolicy::Invoice, 200, false),
+        (BodyReadPolicy::Invoice, 400, false),
         (BodyReadPolicy::Issuance, 200, false),
         (BodyReadPolicy::Issuance, 401, true),
-        (BodyReadPolicy::Renewal, 200, true),
-        (BodyReadPolicy::Renewal, 428, true),
+        (BodyReadPolicy::Renewal, 200, false),
+        (BodyReadPolicy::Renewal, 428, false),
+        (BodyReadPolicy::Renewal, 401, true),
     ] {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
@@ -441,10 +443,11 @@ async fn native_csid_body_read_failures_keep_legacy_classification() {
         server.join().unwrap();
         if empty {
             assert_eq!(result.unwrap(), (status, vec![]));
-        } else if matches!(policy, BodyReadPolicy::Invoice) {
-            assert!(matches!(result, Err(ZatcaError::ResponseRead { .. })));
         } else {
-            assert!(matches!(result, Err(ZatcaError::InvalidResponse(_))));
+            let err = result.unwrap_err();
+            assert!(matches!(err, ZatcaError::ResponseRead { .. }), "{err:?}");
+            assert_eq!(err.http_status(), Some(status));
+            assert!(err.is_transient());
         }
     }
 }
