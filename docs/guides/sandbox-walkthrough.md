@@ -36,10 +36,10 @@ flowchart TD
     L --> M[Request clearance before issue]
     K --> N{API outcome}
     M --> N
-    N -->|Accepted| O[Store XML and response]
+    N -->|Accepted or duplicate| O[Store XML and response]
     O --> P[Standard only: deliver cleared XML]
     N -->|Rejected| Q[Follow correction procedure]
-    N -->|Unknown| R[Reconcile before retry]
+    N -->|Unknown| R[Resend the same signed XML]
 ```
 
 Keep credentials under lifecycle management too: renew them before expiry and

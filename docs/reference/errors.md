@@ -123,7 +123,8 @@ Classification follows the cause: an XML failure during signing is `Xml`, while 
     `"InvalidInput"`), `message` and `details` (parsed JSON object); `cause` is
     the underlying `BindingError`. Fetch, cancellation and response-body read
     failures throw `NetworkError` with the host error in `cause` and `details`
-    of type `network`, or `api_response_read` with `http_status`.
+    of type `network`, or `api_response_read` with `http_status`. `transient`
+    is true unless your `AbortSignal` cancelled the request.
 
     ```javascript
     import { ErrorKind, FatooraError, ValidationError } from "fatoority";
@@ -264,6 +265,12 @@ amounts are null.
 | `invalid_environment`, `invalid_country_code`, `invalid_currency_code`, `invalid_timestamp`, `invalid_issue_date` | `value` |
 | `qr_value_too_long` | `tag`, `length`, `limit` (255 bytes) |
 | `qr_encoded_too_long` | `length`, `limit` (700 encoded characters) |
+
+Every API client error (the `api_*` types, `network`, `invalid_response`,
+`http`, `client_state` and `invalid_timeout`) also has a boolean `transient`:
+true for transport failures, failed response-body reads, HTTP 429 and HTTP 5xx,
+where resending the same signed invoice is safe. See
+[Resubmission](api-client.md#resubmission).
 
 Message-only failures use `diagnostics` containing a message. Their types are
 `xml_parse`, `xpath`, `qr_xml`, `signing`, `invalid_subject`, `invalid_san`,
