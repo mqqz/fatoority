@@ -275,9 +275,12 @@ mod tests {
         let response = prepared.decode(200, body).unwrap();
         assert_eq!(response.outcome(), InvoiceOutcome::Rejected);
         assert!(response.ensure_accepted().is_err());
+        let duplicate = prepared.decode(409, body).unwrap();
+        assert_eq!(duplicate.http_status(), Some(409));
+        assert_eq!(duplicate.outcome(), InvoiceOutcome::Duplicate);
         assert_eq!(
-            prepared.decode(409, body).unwrap_err().http_status(),
-            Some(409)
+            prepared.decode(422, body).unwrap_err().http_status(),
+            Some(422)
         );
         assert!(matches!(
             prepared.decode(200, b"bad"),

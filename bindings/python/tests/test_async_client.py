@@ -140,14 +140,21 @@ def test_response_bodies_are_decoded_by_the_core(monkeypatch):
         assert response.cleared_invoice_xml == xml
 
 
-@pytest.mark.parametrize("status", [400, 401, 409, 503])
+@pytest.mark.parametrize("status", [400, 401, 503])
 def test_http_error_statuses_raise_the_core_errors(monkeypatch, status):
     body = json.dumps({"validationResults": {"status": "ERROR"}, "reportingStatus": "NOT_REPORTED"})
     with gateway(monkeypatch, status, body), pytest.raises(UnauthorizedError if status == 401 else ApiError) as caught:
         report()
     assert caught.value.details["type"] == "api_response"
     assert caught.value.details["http_status"] == status
+    assert caught.value.details["transient"] == (status == 503)
     assert caught.value.details["body"] == body
+
+
+def test_duplicate_reporting_resolves_to_a_duplicate_outcome(monkeypatch):
+    with gateway(monkeypatch, 409, ""), report() as response:
+        assert response.outcome == InvoiceOutcome.DUPLICATE
+        response.ensure_accepted()
 
 
 def test_malformed_success_body_raises_parse_error(monkeypatch):

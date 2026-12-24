@@ -3,6 +3,11 @@ import type { pointer, codepoint } from "./diplomat-runtime.mjs";
 
 
 
+/**
+ * Classification of a submission response. `Duplicate` means ZATCA had
+ * already accepted an invoice with the same hash (HTTP 208 from clearance,
+ * HTTP 409 from reporting); treat it as accepted and stop resending.
+ */
 export class InvoiceOutcome {
 
     /** @internal */
@@ -16,6 +21,7 @@ export class InvoiceOutcome {
     static Unknown : InvoiceOutcome;
     static Accepted : InvoiceOutcome;
     static Rejected : InvoiceOutcome;
+    static Duplicate : InvoiceOutcome;
 
 
     constructor(value: InvoiceOutcome | string );

@@ -142,6 +142,11 @@ pub enum InvoiceOutcome {
     Rejected,
     /// Missing, unrecognized, contradictory, or detached response context.
     Unknown,
+    /// ZATCA already accepted an invoice with the same hash: HTTP 208 from
+    /// clearance or HTTP 409 from reporting. Classified from the HTTP status
+    /// alone, because duplicate bodies can be empty or carry stale statuses
+    /// such as `NOT_REPORTED`. Treat the invoice as accepted and stop resending it.
+    Duplicate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -149,6 +154,17 @@ pub(super) enum InvoiceOperation {
     Reporting,
     Clearance,
     Compliance,
+}
+
+impl InvoiceOperation {
+    /// HTTP status ZATCA uses to report an already accepted invoice hash.
+    fn duplicate_status(self) -> Option<u16> {
+        match self {
+            Self::Clearance => Some(208),
+            Self::Reporting => Some(409),
+            Self::Compliance => None,
+        }
+    }
 }
 
 /// An HTTP response retained on failure, including unrecognized gateway fields.
@@ -181,6 +197,19 @@ impl fmt::Display for HttpResponseError {
 }
 
 impl ValidationResponse {
+    fn empty(status: u16, operation: InvoiceOperation) -> Self {
+        Self {
+            http_status: Some(status),
+            operation: Some(operation),
+            cleared_invoice: None,
+            validation_results: super::ValidationResults::default(),
+            reporting_status: None,
+            clearance_status: None,
+            qr_seller_status: None,
+            qr_buyer_status: None,
+        }
+    }
+
     /// Actual HTTP status, or `None` for a standalone deserialized JSON body.
     pub fn http_status(&self) -> Option<u16> {
         self.http_status
@@ -189,6 +218,13 @@ impl ValidationResponse {
     /// Classify only the invoked endpoint; unfamiliar or contradictory evidence is unknown.
     /// Warnings alone do not prevent acceptance. A compliance pass is not production acceptance.
     pub fn outcome(&self) -> InvoiceOutcome {
+        if self
+            .operation
+            .zip(self.http_status)
+            .is_some_and(|(operation, status)| operation.duplicate_status() == Some(status))
+        {
+            return InvoiceOutcome::Duplicate;
+        }
         let verdict = match self.operation {
             Some(InvoiceOperation::Reporting) => match self.reporting_status() {
                 Some(ReportingStatus::Reported) => Some(true),
@@ -222,12 +258,16 @@ impl ValidationResponse {
     }
 
     /// Fail for rejected or unknown outcomes, retaining the response for inspection.
+    /// A [`InvoiceOutcome::Duplicate`] counts as accepted.
     ///
     /// # Errors
     /// Returns [`ZatcaError::NotAccepted`] unless [`ValidationResponse::outcome`]
-    /// is [`InvoiceOutcome::Accepted`].
+    /// is [`InvoiceOutcome::Accepted`] or [`InvoiceOutcome::Duplicate`].
     pub fn ensure_accepted(&self) -> Result<(), ZatcaError> {
-        if self.outcome() == InvoiceOutcome::Accepted {
+        if matches!(
+            self.outcome(),
+            InvoiceOutcome::Accepted | InvoiceOutcome::Duplicate
+        ) {
             Ok(())
         } else {
             Err(ZatcaError::NotAccepted(Box::new(self.clone())))
@@ -295,6 +335,11 @@ pub(super) fn decode_validation_response(
         parsed.operation = Some(operation);
         parsed
     });
+    if operation.duplicate_status() == Some(status) {
+        // Duplicate bodies are inconsistent (empty, partial, or without
+        // `validationResults`); the status alone establishes the outcome.
+        return Ok(parsed.unwrap_or_else(|_| ValidationResponse::empty(status, operation)));
+    }
     if !(200..300).contains(&status) {
         return Err(ZatcaError::Response(Box::new(HttpResponseError {
             http_status: status,

@@ -29,6 +29,7 @@ inline fatoora::InvoiceOutcome fatoora::InvoiceOutcome::FromFFI(fatoora::capi::I
         case fatoora::capi::InvoiceOutcome_Unknown:
         case fatoora::capi::InvoiceOutcome_Accepted:
         case fatoora::capi::InvoiceOutcome_Rejected:
+        case fatoora::capi::InvoiceOutcome_Duplicate:
             return static_cast<fatoora::InvoiceOutcome::Value>(c_enum);
         default:
             std::abort();

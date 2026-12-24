@@ -40,13 +40,15 @@ export async function sendPrepared(request, { fetch: fetchImpl = globalThis.fetc
   try { response = await fetchImpl(url, init); }
   catch (cause) {
     const message = 'ZATCA request failed';
-    throw new NetworkError(message, { cause, details: { type: 'network', diagnostics: [{ message: String(cause?.message ?? cause) }] } });
+    // A caller-initiated abort is a decision, not a transient failure.
+    const transient = !signal?.aborted;
+    throw new NetworkError(message, { cause, details: { type: 'network', transient, diagnostics: [{ message: String(cause?.message ?? cause) }] } });
   }
   let body;
   try { body = new Uint8Array(await response.arrayBuffer()); }
   catch (cause) {
     const message = 'Could not read ZATCA response';
-    throw new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: response.status, message: String(cause?.message ?? cause) } });
+    throw new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: response.status, transient: !signal?.aborted, message: String(cause?.message ?? cause) } });
   }
   // Non-2xx statuses must reach Rust; HTTP success is not invoice acceptance.
   return request.decode(response.status, body);
