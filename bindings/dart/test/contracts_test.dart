@@ -454,6 +454,18 @@ void main() {
       );
     });
 
+    test('reports can be sent between isolates, invoice data cannot', () async {
+      final xml = invoiceXml;
+      final report = await Isolate.run(() => Xml.validateZatca(xml));
+      expect(report.stages, isNotEmpty);
+      for (final read in <Object Function()>[
+        () => FinalizedInvoice.fromXml(xml).data,
+        () => FinalizedInvoice.fromXml(xml).totals,
+      ]) {
+        await expectLater(Isolate.run(read), throwsA(anything));
+      }
+    });
+
     test('native objects work inside other isolates', () async {
       final xml = invoiceXml;
       expect(

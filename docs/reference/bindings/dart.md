@@ -63,8 +63,9 @@ long-running apps:
 | Objects | What to do |
 | --- | --- |
 | `SigningKey`, `InvoiceSigner`, `Certificate`, `InvoiceBuilder`, `LineItemBuilder`, `FinalizedInvoice`, `SignedInvoice`, pending signatures, `PreparedRequest`, `ZatcaClient` | Call `dispose()` when finished, usually in `finally` |
-| Small inputs, such as `Address`, `CsrProperties`, `Csr`, `ProductionCsid` | Nothing |
-| Results, such as `InvoiceData`, `InvoiceTotals`, `ZatcaValidationReport`, `ValidationResponse`, exceptions | Nothing; these are plain Dart copies |
+| Small values, such as `Address`, `PaymentMeans`, `InvoiceLineItem`, `CsrProperties`, `Csr`, `ProductionCsid` | Nothing |
+| `InvoiceData`, `InvoiceTotals` | Nothing; they stay valid after the invoice is disposed |
+| `ZatcaValidationReport`, `ValidationResponse`, exceptions | Nothing; these are plain Dart data |
 
 Calling `dispose()` twice is safe. Using an object afterwards throws `StateError`.
 Building an invoice consumes its builder, and signing consumes the finalized invoice.
@@ -79,8 +80,10 @@ Validation can take long enough to drop frames, above all the first time, when t
 load. `Xml.validateAsync` and `Xml.validateZatcaAsync` run on a background isolate, and
 API requests never block. Signing and building run on the calling isolate.
 
-Objects that hold native memory cannot be sent to another isolate. Send XML or PEM text
-and recreate them there. Results and exceptions can be sent.
+Validation reports, API responses and exceptions can be sent between isolates. Other
+invoice and credential objects hold native memory and cannot, including `InvoiceData` and `InvoiceTotals`, whose
+line items and VAT breakdown do. Send the XML or PEM text and recreate the object there,
+or send only the fields you need.
 
 ## Values
 

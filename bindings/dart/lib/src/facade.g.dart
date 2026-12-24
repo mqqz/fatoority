@@ -332,6 +332,10 @@ final class InvoiceBuilder {
   void dispose() => _raw.dispose();
 }
 
+/// The contents of an invoice, still valid after the invoice is disposed.
+///
+/// It holds native values, so it cannot be sent to another isolate; send the
+/// invoice XML instead.
 final class InvoiceData {
   InvoiceData._(raw.InvoiceData native)
     : issueTime = native.issueTime(),
@@ -547,6 +551,10 @@ final class InvoiceSigner {
   void dispose() => _raw.dispose();
 }
 
+/// The totals of an invoice, still valid after the invoice is disposed.
+///
+/// It holds native values, so it cannot be sent to another isolate; send the
+/// invoice XML instead.
 final class InvoiceTotals {
   InvoiceTotals._(raw.InvoiceTotals native)
     : vatBreakdown = _list(native.vatBreakdownLen(), (i) => VatBreakdown._(native.vatBreakdown(i))),

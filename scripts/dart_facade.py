@@ -182,6 +182,12 @@ Builds an invoice step by step.
 
 Setters return nothing; chain them with cascades (`..`). [build] consumes the
 builder, even when it fails. Later calls then throw an [InvalidInputException].""",
+} | {(c, None): what + """, still valid after the invoice is disposed.
+
+It holds native values, so it cannot be sent to another isolate; send the
+invoice XML instead.""" for c, what in {
+    "InvoiceData": "The contents of an invoice", "InvoiceTotals": "The totals of an invoice",
+}.items()} | {
     ("InvoiceBuilder", "setIssueDatetime"): "Sets the issue time, stored in UTC without fractions of a second.",
     ("InvoiceBuilder", "setFlags"): "Sets the invoice flags, replacing any set earlier.",
     ("InvoiceBuilder", "setInvoiceCounter"): "Sets the invoice counter value (ICV).",

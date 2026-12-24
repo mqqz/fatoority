@@ -24,7 +24,7 @@ APPS = {
 
 
 def simulator_command(app):
-    """Install the app on a booted simulator and return the command that runs it."""
+    """Install the app on a booted simulator and return the commands that run it and read its log."""
     devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
     device = next(d["udid"] for runtime, found in sorted(devices["devices"].items(), reverse=True)
                   if "iOS" in runtime for d in found if d["name"].startswith("iPhone"))
@@ -32,22 +32,26 @@ def simulator_command(app):
     subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], check=True, timeout=600)
     subprocess.run(["xcrun", "simctl", "install", device, str(app)], check=True)
     identifier = plistlib.loads((app / "Info.plist").read_bytes())["CFBundleIdentifier"]
-    return ["xcrun", "simctl", "launch", "--console-pty", device, identifier]
+    # iOS sends Dart's print to the system log, and the proof's result file never appears.
+    return (["xcrun", "simctl", "launch", "--console-pty", device, identifier],
+            ["xcrun", "simctl", "spawn", device, "log", "show", "--last", "5m",
+             "--style", "compact", "--predicate", 'process == "Runner"'])
 
 
-def run(command, seconds):
+def run(command, seconds, system_log=None):
     """Start the app, wait for its result, and stop it. It has no exit of its own."""
     with tempfile.TemporaryDirectory() as directory:
         result, log = Path(directory) / "result.txt", Path(directory) / "log.txt"
         with log.open("wb") as output:
-            # simctl passes on only variables with its prefix, without the prefix.
-            variables = {f"{prefix}FATOORA_PROOF_FILE": str(result) for prefix in ("", "SIMCTL_CHILD_")}
             process = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT,
-                                       env=dict(os.environ) | variables)
+                                       env=dict(os.environ) | {"FATOORA_PROOF_FILE": str(result)})
             try:
                 deadline = time.monotonic() + seconds
                 while time.monotonic() < deadline:
                     printed = log.read_text(errors="replace")
+                    if system_log:
+                        printed += subprocess.run(system_log, stdout=subprocess.PIPE, text=True,
+                                                  errors="replace", timeout=120).stdout
                     if result.exists() and (text := result.read_text()):
                         return text
                     for line in printed.splitlines():
@@ -59,11 +63,7 @@ def run(command, seconds):
             finally:
                 process.kill()
                 process.wait()
-        if command[0] == "xcrun":
-            # iOS sends Dart's print to the system log instead of the console.
-            subprocess.run(["xcrun", "simctl", "spawn", "booted", "log", "show", "--last", "5m",
-                            "--style", "compact", "--predicate", 'process == "Runner"'], check=False)
-        raise SystemExit(f"No result (exit {process.returncode}):\n{log.read_text(errors='replace')}")
+        raise SystemExit(f"No result (exit {process.returncode}):\n{printed}")
 
 
 def main():
@@ -80,13 +80,14 @@ def main():
         if actual != architectures:
             raise SystemExit(f"{library} is built for {sorted(actual)}")
     print(f"{args.platform}: bundles {library}")
+    system_log = None
     if args.platform == "ios-simulator":
-        command = simulator_command(app)
+        command, system_log = simulator_command(app)
     elif program:
         command = [str(app / program)]
     else:
         return
-    line = run(command, 180)
+    line = run(command, 180, system_log)
     print(line)
     if not line.startswith("FATOORA_PROOF PASS "):
         raise SystemExit("The proof app failed")
