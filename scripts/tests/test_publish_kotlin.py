@@ -94,6 +94,15 @@ class CentralBundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "native platforms"):
             publisher.collect(self.root, VERSION)
 
+    def test_rejects_native_libraries_in_sources(self):
+        Path(str(self.desktop) + "-sources.jar").write_bytes(
+            archive_bytes(
+                ["com/fatoora/SigningKey.kt", "linux-x86-64/libfatoora_ffi.so"]
+            )
+        )
+        with self.assertRaisesRegex(ValueError, "Native libraries"):
+            publisher.collect(self.root, VERSION)
+
     def test_rejects_missing_docs(self):
         Path(str(self.desktop) + "-javadoc.jar").unlink()
         with self.assertRaisesRegex(ValueError, "Missing"):

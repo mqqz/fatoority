@@ -123,6 +123,11 @@ Migration guide with before-and-after code for each language:
   `signXml` and `beginSigning` keep their signatures. The raw WASM exports take
   the time explicitly (`*_at`).
 
+#### Fixed
+
+- The Kotlin/Java sources JAR no longer contains the native libraries, which made
+  it 15 MB. The main JAR is unchanged.
+
 ## [0.7.0] - 2026-11-18
 
 The breaking 0.7 release. It removes every name deprecated in 0.6, gives the
