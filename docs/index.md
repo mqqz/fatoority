@@ -11,7 +11,7 @@ and prepayment invoices. Calculate totals and VAT, generate UBL XML, then sign
 and validate invoices locally before submitting them through the ZATCA APIs.
 
 Use the Rust library, add it to your application in Python, JavaScript/TypeScript,
-C#, Kotlin/Java (including Android), or C/C++, or run the command-line tool from your terminal.
+C#, Kotlin/Java (including Android), Dart/Flutter, or C/C++, or run the command-line tool from your terminal.
 
 [Run the sandbox walkthrough](guides/sandbox-walkthrough.md){ .md-button .md-button--primary }
 [Choose your language](#choose-your-language){ .md-button }
@@ -38,8 +38,9 @@ covering creation through reporting, with a diagram of the ZATCA journey.
 
 Local invoice processing needs no official SDK installation or network access.
 The Rust core has no Java dependency.
-The JavaScript package includes WebAssembly for Node.js and browsers; Kotlin/Java
-also has an Android artifact. Use prepared API requests when your application
+The JavaScript package includes WebAssembly for Node.js and browsers, Kotlin/Java
+also has an Android artifact, and the Dart package runs in Flutter apps on Android,
+iOS, macOS, Windows and Linux. Use prepared API requests when your application
 needs its own HTTP transport.
 
 Local validation helps catch problems before submission. It does not establish
@@ -153,6 +154,16 @@ and most packages are named `fatoority`; existing API names such as Python's
     [Follow the Kotlin/Java examples](reference/bindings/kotlin.md) for
     supported platforms and Android setup. For Android, use
     `com.fatoority:fatoority-android:0.7.0` instead of the desktop artifact.
+
+=== "Dart / Flutter"
+
+    ```sh
+    dart pub add fatoority     # or: flutter pub add fatoority
+    ```
+
+    Import `package:fatoority/fatoority.dart` with Dart 3.10 or Flutter 3.38.1 or later.
+    [Follow the Dart setup and examples](reference/bindings/dart.md), including
+    supported platforms and app permissions.
 
 === "C / C++"
     Download the `fatoora-ffi-*` archive with the native library and C/C++ headers from

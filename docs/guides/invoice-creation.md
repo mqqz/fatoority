@@ -70,8 +70,9 @@ for calculated and supplied amounts.
 Use the [pricing and invoice recipes](invoice-recipes.md) for discounts,
 charges, mixed VAT, credit/debit notes, and prepayment adjustments. The
 [invoice model reference](../reference/invoice-model.md) covers additional
-fields and the language bindings. JavaScript/TypeScript, C#, Kotlin/Java, and
-C/C++ expose builders through the same core.
+fields and the language bindings. JavaScript/TypeScript, C#, Kotlin/Java,
+Dart/Flutter, and C/C++ expose builders through the same core. For a complete Dart
+example, see [Dart setup](../reference/bindings/dart.md#create-an-invoice).
 
 If your application already has XML, use [XML import](../reference/xml.md)
 to inspect the supported fields or pass the document to the signing guide.

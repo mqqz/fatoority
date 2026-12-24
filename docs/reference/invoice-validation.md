@@ -94,7 +94,7 @@ Execution details include `kind`, optional `stage`, `assertion_site`, `location`
 
 ## Report object in the generated bindings
 
-JavaScript, C#, Kotlin, Java, and C return an owned `ZatcaValidationReport` that
+JavaScript, C#, Kotlin, Java, Dart, and C return a `ZatcaValidationReport` that
 mirrors the Rust report. Python keeps returning the JSON dictionary.
 
 | Object | Accessors |
@@ -104,7 +104,7 @@ mirrors the Rust report. Python keeps returning the JSON dictionary.
 | `ZatcaRuleSource` | `stylesheet`, `sha256` |
 | `ZatcaFinding` | nullable `assertion_site`, `layer` (`ValidationLayer`), `code`, `severity` (`Severity`), `message`, nullable `location_kind` (`ValidationLocationKind`: `Field`, `XPath`, `Xml`), nullable `location_path` for field and XPath locations, nullable `location_line` and `location_column` for XML coordinates |
 
-Names follow each language's convention (the C# `IsValid` property, `fatoora_zatca_validation_report_is_valid`); Kotlin and the JavaScript `fatoority/raw` report expose the zero-argument value accessors as properties (`report.isValid`, `stage.status`), which Java reads as `isValid()` and `getStatus()`.
+Names follow each language's convention (the C# `IsValid` property, `fatoora_zatca_validation_report_is_valid`); Kotlin and the JavaScript `fatoority/raw` report expose the zero-argument value accessors as properties (`report.isValid`, `stage.status`), which Java reads as `isValid()` and `getStatus()`. Dart has lists instead of length and index accessors: `report.stages`, `stage.findings` and `stage.evaluatedAssertions`.
 Stage, status, and layer enums carry an `Unknown` variant for values added by a later core version.
 Child objects are independent snapshots and outlive the report.
 
@@ -226,6 +226,21 @@ Child objects are independent snapshots and outlive the report.
     `validate` returns `true` on schema success and throws `FatooraException` on violations or execution failures. `validateZatca` returns an owned report even if validation rejects the invoice or coverage is incomplete. Close it with try-with-resources and inspect `isValid()`; `toJson()` returns the JSON report.
 
     The one-argument overload uses default options. The second argument accepts null or a JSON object string with the documented context keys, limited to 4096 UTF-8 bytes. On failure, `error.getDetailsJson()` returns structured details with an optional partial `report`; earlier input rejection may omit it.
+
+=== "Dart"
+
+    Import `package:fatoority/fatoority.dart`.
+
+    ```dart
+    void Xml.validate(String xml)
+    Future<void> Xml.validateAsync(String xml)
+    ZatcaValidationReport Xml.validateZatca(String xml, {String? previousInvoiceHash, DateTime? evaluatedAt})
+    Future<ZatcaValidationReport> Xml.validateZatcaAsync(String xml, {String? previousInvoiceHash, DateTime? evaluatedAt})
+    ```
+
+    `validate` returns normally on schema success; violations throw `ValidationException`, and malformed XML throws `XmlException`. `validateZatca` returns a report for completed calls, including rejected or incomplete invoices: inspect `isValid`, `isComplete` and `stages`. `toJson()` returns the JSON report as a `Map`. The context options are named arguments, not JSON.
+
+    The `*Async` forms run on a background isolate; prefer them in Flutter. A report is plain Dart data: it needs no `dispose()` and can be sent between isolates. Execution failures throw a `FatooraException` whose `details` may hold a partial `report`.
 
 === "C"
 

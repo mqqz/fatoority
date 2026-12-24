@@ -133,6 +133,7 @@ tests run or compile each one.
 | JavaScript | `Xml.beginSigning(xml, certificate)`, `invoice.beginSigning(certificate)`, `properties.beginSigning(publicKey, env)` | `pending.prehash()` (`Uint8Array`) | `finishDer` / `finishRaw` |
 | C# | `Xml.BeginSigning(xml, certificate)`, `invoice.BeginSigning(certificate)`, `properties.BeginSigning(publicKey, env)` | `pending.Prehash()` (`byte[]`) | `FinishDer` / `FinishRaw` |
 | Kotlin / Java | `Xml.beginSigning(xml, certificate)`, `invoice.beginSigning(certificate)`, `properties.beginSigning(publicKey, env)` | `pending.prehash()` (`ByteArray` / `byte[]`) | `finishDer` / `finishRaw` |
+| Dart | `Xml.beginSigning(xml, certificate)`, `invoice.beginSigning(certificate)`, `properties.beginSigning(publicKey, environment)` | `pending.prehash` (`Uint8List`) | `finishDer` / `finishRaw` |
 | C | `fatoora_xml_begin_signing`, `fatoora_finalized_invoice_begin_signing`, `fatoora_csr_properties_begin_signing` | `fatoora_pending_*_prehash` (`FatooraBytesView`) | `fatoora_pending_*_finish_der` / `_finish_raw` |
 
 Load the certificate with `Certificate.from_pem` / `fromPem` (or the DER form) and
@@ -163,6 +164,12 @@ facade supplies the host clock for the certificate validity check.
 === "Java"
     ```java
     --8<-- "bindings/kotlin/examples/JavaExamples.java:external-signing"
+    ```
+
+=== "Dart"
+
+    ```dart
+    --8<-- "bindings/dart/example/signing.dart:external-signing"
     ```
 
 === "C"

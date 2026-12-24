@@ -28,8 +28,8 @@ pub mod ffi {
     use super::{PartyData, decimal, inv_core, party};
     use crate::common::ffi::BindingError;
     use crate::common::{
-        boundary, core_error, local_error, optional_text, text, with_host_time, write,
-        write_optional,
+        boundary, core_error, local_error, optional_text, read_json, text, with_host_time, write,
+        write_json, write_optional,
     };
     use crate::crypto::ffi::{Certificate, PendingInvoiceSignature, PendingXmlSignature};
     use crate::validation::ffi::ZatcaValidationReport;
@@ -109,6 +109,16 @@ pub mod ffi {
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct Address(pub(crate) inv_core::Address);
     impl Address {
+        /// The exact value as JSON, for a binding that keeps no native object.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write_json(&self.0, out))
+        }
+        /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn from_json(json: &DiplomatStr) -> Result<Box<Address>, Box<BindingError>> {
+            boundary(|| Ok(Box::new(Self(read_json(json)?))))
+        }
         pub fn with_province(
             &self,
             value: &DiplomatStr,
@@ -217,6 +227,16 @@ pub mod ffi {
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct OriginalInvoiceRef(pub(crate) inv_core::OriginalInvoiceRef);
     impl OriginalInvoiceRef {
+        /// The exact value as JSON, for a binding that keeps no native object.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write_json(&self.0, out))
+        }
+        /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn from_json(json: &DiplomatStr) -> Result<Box<OriginalInvoiceRef>, Box<BindingError>> {
+            boundary(|| Ok(Box::new(Self(read_json(json)?))))
+        }
         pub fn new(
             id: &DiplomatStr,
             uuid: Option<&DiplomatStr>,
@@ -300,6 +320,16 @@ pub mod ffi {
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct TaxExemption(pub(crate) inv_core::TaxExemption);
     impl TaxExemption {
+        /// The exact value as JSON, for a binding that keeps no native object.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write_json(&self.0, out))
+        }
+        /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn from_json(json: &DiplomatStr) -> Result<Box<TaxExemption>, Box<BindingError>> {
+            boundary(|| Ok(Box::new(Self(read_json(json)?))))
+        }
         pub fn new(
             code: Option<&DiplomatStr>,
             reason: Option<&DiplomatStr>,
@@ -326,6 +356,16 @@ pub mod ffi {
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct AllowanceCharge(pub(crate) inv_core::AllowanceCharge);
     impl AllowanceCharge {
+        /// The exact value as JSON, for a binding that keeps no native object.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write_json(&self.0, out))
+        }
+        /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn from_json(json: &DiplomatStr) -> Result<Box<AllowanceCharge>, Box<BindingError>> {
+            boundary(|| Ok(Box::new(Self(read_json(json)?))))
+        }
         pub fn has_vat_rate(&self) -> bool {
             self.0.has_vat_rate()
         }
@@ -451,6 +491,16 @@ pub mod ffi {
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct VatBreakdown(pub(crate) inv_core::VatBreakdown);
     impl VatBreakdown {
+        /// The exact value as JSON, for a binding that keeps no native object.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write_json(&self.0, out))
+        }
+        /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn from_json(json: &DiplomatStr) -> Result<Box<VatBreakdown>, Box<BindingError>> {
+            boundary(|| Ok(Box::new(Self(read_json(json)?))))
+        }
         pub fn has_vat_rate(&self) -> bool {
             self.0.has_vat_rate()
         }
@@ -502,6 +552,16 @@ pub mod ffi {
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct Adjustment(pub(crate) inv_core::Adjustment);
     impl Adjustment {
+        /// The exact value as JSON, for a binding that keeps no native object.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write_json(&self.0, out))
+        }
+        /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn from_json(json: &DiplomatStr) -> Result<Box<Adjustment>, Box<BindingError>> {
+            boundary(|| Ok(Box::new(Self(read_json(json)?))))
+        }
         pub fn amount(value: &DiplomatStr) -> Result<Box<Adjustment>, Box<BindingError>> {
             boundary(|| {
                 Ok(Box::new(Self(inv_core::Adjustment::amount(decimal(
@@ -750,6 +810,16 @@ pub mod ffi {
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct PaymentMeans(pub(crate) inv_core::PaymentMeans);
     impl PaymentMeans {
+        /// The exact value as JSON, for a binding that keeps no native object.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write_json(&self.0, out))
+        }
+        /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn from_json(json: &DiplomatStr) -> Result<Box<PaymentMeans>, Box<BindingError>> {
+            boundary(|| Ok(Box::new(Self(read_json(json)?))))
+        }
         pub fn with_instruction_note(
             &self,
             value: &DiplomatStr,
@@ -1616,6 +1686,16 @@ pub mod ffi {
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct InvoiceLineItem(pub(crate) inv_core::LineItem);
     impl InvoiceLineItem {
+        /// The exact value as JSON, for a binding that keeps no native object.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write_json(&self.0, out))
+        }
+        /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
+        #[diplomat::attr(not(dart), disable)]
+        pub fn from_json(json: &DiplomatStr) -> Result<Box<InvoiceLineItem>, Box<BindingError>> {
+            boundary(|| Ok(Box::new(Self(read_json(json)?))))
+        }
         pub fn item_gross_price(&self, out: &mut DiplomatWrite) -> Option<()> {
             write_optional(self.0.item_gross_price().map(|v| v.to_string()), out)
         }
@@ -1996,5 +2076,115 @@ impl ffi::LineItemBuilder {
             .ok_or_else(|| local_error(1, "line builder consumed"))?;
         self.0 = Some(f(b));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod json_tests {
+    use super::ffi::{
+        Address, Adjustment, AllowanceCharge, InvoiceLineItem, OriginalInvoiceRef, PaymentMeans,
+        TaxExemption, VatBreakdown,
+    };
+    use crate::common::test_support::written;
+    use fatoora_core::Decimal;
+    use fatoora_core::invoice::{self as core, AdjustmentKind, VatCategory};
+
+    fn d(value: &str) -> Decimal {
+        Decimal::parse(value).unwrap()
+    }
+
+    macro_rules! round_trips {
+        ($type:ident, $value:expr) => {{
+            let value = $type($value);
+            let json = written(|out| assert!(value.to_json(out).is_ok()));
+            let restored = $type::from_json(json.as_bytes()).ok().unwrap();
+            assert_eq!(restored.0, value.0);
+            assert!($type::from_json(b"{").is_err());
+        }};
+    }
+
+    #[test]
+    fn values_survive_json_exactly() {
+        let exemption = || {
+            core::TaxExemption::default()
+                .with_reason_code("VATEX-SA-29")
+                .with_reason("خدمات مالية")
+        };
+        let reference = || {
+            core::OriginalInvoiceRef::new("INV-0")
+                .with_uuid(core::InvoiceUuid::parse("uuid-0").unwrap())
+                .with_issue_date("2024-01-31".parse().unwrap())
+                .with_document_type_code("386")
+        };
+        let subtotal = || {
+            core::VatBreakdown::new(VatCategory::OutOfScope, d("0"), d("100"), d("0"))
+                .unwrap()
+                .with_exemption(exemption())
+                .omit_vat_rate()
+                .unwrap()
+        };
+        let share = || core::Adjustment::percent_of(d("200"), d("12.5")).with_reason("Sale");
+        round_trips!(TaxExemption, exemption());
+        round_trips!(OriginalInvoiceRef, reference());
+        round_trips!(VatBreakdown, subtotal());
+        round_trips!(Adjustment, share());
+        round_trips!(Adjustment, share().supplied_amount(d("25")));
+        round_trips!(
+            Address,
+            core::Address::new(
+                core::CountryCode::parse("SA").unwrap(),
+                "الرياض",
+                "King Fahd",
+                "1234",
+                "12345"
+            )
+            .with_province("Riyadh")
+        );
+        round_trips!(
+            PaymentMeans,
+            core::PaymentMeans::new("30")
+                .with_instruction_note("Returned")
+                .with_payee_financial_account(
+                    core::PaymentAccount::default().with_payment_account_identifier("SA03"),
+                )
+        );
+        round_trips!(
+            AllowanceCharge,
+            core::AllowanceCharge::new(
+                AdjustmentKind::Allowance,
+                d("5.25"),
+                VatCategory::OutOfScope,
+                d("0")
+            )
+            .with_exemption(exemption())
+            .with_tax_category_count(2)
+            .omit_vat_rate()
+        );
+        // Precision beyond a double, and amounts the constructor would calculate.
+        let precise = core::LineItem::new(
+            "Item",
+            d("1234.567890123456789"),
+            "PCE",
+            d("0.1"),
+            d("15"),
+            VatCategory::Standard,
+        )
+        .unwrap()
+        .with_id("7")
+        .document_reference(reference())
+        .tax_subtotal(subtotal());
+        round_trips!(InvoiceLineItem, precise);
+        let adjusted = core::LineItemBuilder::default()
+            .item_name("Item")
+            .invoiced_quantity(d("1"))
+            .invoiced_quantity_unit_code("PCE")
+            .item_net_price(d("10"))
+            .vat_rate(d("15"))
+            .vat_category(VatCategory::Standard)
+            .charge(core::Adjustment::amount(d("3")))
+            .allowance(core::Adjustment::amount(d("2")))
+            .build()
+            .unwrap();
+        round_trips!(InvoiceLineItem, adjusted);
     }
 }

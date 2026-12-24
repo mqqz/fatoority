@@ -35,6 +35,8 @@ With bindings and support for many programming languages:
 
 - ☕ Kotlin / Java / Android <a href="https://central.sonatype.com/artifact/com.fatoority/fatoority"><img src="https://img.shields.io/maven-central/v/com.fatoority/fatoority?logo=kotlin" alt="Maven Central Version"/></a>
 
+- 🎯🦋 Dart/Flutter <a href="https://pub.dev/packages/fatoority"><img src="https://img.shields.io/pub/v/fatoority?logo=dart" alt="Pub Version"/></a>
+
 - 🌀 C/C++ (through the C FFI see [releases](https://github.com/mqqz/fatoority/releases))
 
 - 🔌 Also, a Command Line Interface (CLI) Tool  <a href="https://crates.io/crates/fatoora-cli"><img src="https://img.shields.io/crates/v/fatoora-cli?logo=rust&label=fatoora-cli" alt="fatoora-cli Crates.io Version"/></a>
@@ -68,8 +70,8 @@ For local XML output, start with [invoice creation](https://docs.fatoority.com/g
 
 Local invoice processing needs no official SDK installation or network access.
 The Rust core has no Java dependency.
-Use the JavaScript WebAssembly package in Node.js or a browser, and the Android
-artifact in mobile applications. API calls require network access; prepared
+Use the JavaScript WebAssembly package in Node.js or a browser, the Dart package in
+Flutter apps for mobile and desktop, and the Kotlin/Java artifact in native Android apps. API calls require network access; prepared
 requests let you use your own HTTP transport.
 
 🚀 The recorded .NET benchmarks measured hashing at 8.5–14.1×, signing at 11.3–15.6×,
@@ -145,6 +147,28 @@ dependencies {
 
 For Android, use `com.fatoority:fatoority-android:0.7.0` instead of the desktop
 artifact. Java/Kotlin imports remain `com.fatoora`.
+
+</details>
+
+<details>
+<summary>Dart / Flutter</summary>
+
+**Dart** 3.10 or later:
+
+```sh
+dart pub add fatoority
+```
+
+**Flutter** 3.38.1 or later:
+
+```sh
+flutter pub add fatoority
+```
+
+Then import it with `import 'package:fatoority/fatoority.dart';`. The package includes
+the native libraries for Android, iOS, macOS, Windows and Linux. See the
+[Dart reference](https://docs.fatoority.com/reference/bindings/dart/) for supported
+architectures and the network permission that Android and macOS apps need.
 
 </details>
 
@@ -285,6 +309,17 @@ import { CsrProperties, Environment, SigningKey } from 'fatoority';
 const key = SigningKey.generate();
 const csr = CsrProperties.fromStr(propertiesText).build(key, Environment.NonProduction);
 const csrPem = csr.toPem();
+```
+
+Dart
+```dart
+import 'package:fatoority/fatoority.dart';
+
+final key = SigningKey.generate();
+final csr = CsrProperties.fromFile('csr.properties').build(key, Environment.nonProduction);
+final csrPem = csr.toPem();
+final keyPem = key.toPem();
+key.dispose();
 ```
 
 CLI

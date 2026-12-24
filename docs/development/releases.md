@@ -1,11 +1,11 @@
 ---
 title: Release checklist
-description: Prepare and verify a fatoority release across Rust, Python, JavaScript, C#, JVM and native packages.
+description: Prepare and verify a fatoority release across Rust, Python, JavaScript, C#, JVM, Dart and native packages.
 ---
 
 # Release checklist
 
-This page is for maintainers publishing a release. A version tag starts independent publication workflows for crates.io, PyPI, npm, NuGet, Maven Central and native release assets. Merging a release PR does not publish packages.
+This page is for maintainers publishing a release. A version tag starts independent publication workflows for crates.io, PyPI, npm, NuGet, Maven Central, pub.dev and native release assets. Merging a release PR does not publish packages.
 
 ## Prepare the candidate
 
@@ -18,6 +18,7 @@ Create a `release/<version>` branch. Keep one version across all packages:
 | JavaScript | `bindings/js/package.json` and `bindings/js/package-lock.json` |
 | C# | `bindings/dotnet/Fatoora.csproj` |
 | Kotlin and Java | `bindings/kotlin/build.gradle.kts` |
+| Dart | `bindings/dart/pubspec.yaml`, and a heading for the version in `bindings/dart/CHANGELOG.md` |
 | Independent Rust workspaces | `fuzz/Cargo.lock` and `scripts/xsd-compat/Cargo.lock` |
 
 Avoid unrelated dependency upgrades. Add a curated changelog entry, including migration instructions for changed public contracts. Leave the release date as `Unreleased` until publication.
@@ -49,8 +50,20 @@ Confirm registry ownership and credentials without printing secret values. Versi
 | npm | `NPM_TOKEN` with access to `fatoority` |
 | NuGet | Trusted publisher for `dotnet.yml` |
 | Maven Central | Verified namespace, Central token and signing key |
+| pub.dev | Automated publishing for `dart.yml`, and the repository variable `PUB_DEV_PUBLISH` set to `true` |
 
 The publication workflows in `.github/workflows/` define the registry configuration.
+
+### First pub.dev release
+
+pub.dev only accepts automated publishing for a package that already exists, so publish
+the first version by hand. After tagging, download the `dart-package` artifact from the
+tag's `dart.yml` run, extract it outside the repository and run `dart pub publish` in it.
+Publishing from `bindings/dart` does not work: the native libraries are not in Git.
+
+Then open the package's Admin tab on pub.dev and enable publishing from GitHub Actions
+for this repository with the tag pattern `v{{ '{{version}}' }}`. Set `PUB_DEV_PUBLISH` to
+`true` in the repository variables. Later tags publish on their own.
 
 ## Publish and verify
 
@@ -67,4 +80,4 @@ Check each registry and native release asset independently. Verify installation 
 
 Keep the tag fixed. Check which versions exist and whether a registry deployment is still pending before retrying. Resume only missing publications from that same commit.
 
-The sequential Cargo publisher can stop on an already-published crate; do not blindly rerun it. npm, NuGet and Central support workflow-specific retries on the existing tag. For Central, inspect the deployment status before uploading another bundle. Published versions are immutable; a code fix needs a new version.
+The sequential Cargo publisher can stop on an already-published crate; do not blindly rerun it. npm, NuGet and Central support workflow-specific retries on the existing tag. pub.dev rejects a version that exists, so rerun its job only if the version is missing. For Central, inspect the deployment status before uploading another bundle. Published versions are immutable; a code fix needs a new version.

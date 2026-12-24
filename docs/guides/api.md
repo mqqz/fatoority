@@ -244,6 +244,36 @@ Choose your language, then follow its setup and run instructions.
     ```
 
 
+=== "Dart"
+
+    Use Dart 3.10 or later. In an empty folder, create a project and add the package:
+
+    ```sh
+    dart create --template=console --force .
+    dart pub add fatoority
+    ```
+
+    Save the code as `bin/main.dart`, put the input files in the project folder, and run:
+
+    ```sh
+    dart run bin/main.dart
+    ```
+
+    [View this example on GitHub](https://github.com/mqqz/fatoority/blob/main/bindings/dart/example/api.dart).
+    For Flutter, supported platforms and memory use, see
+    [Dart setup](../reference/bindings/dart.md).
+
+    Set `ZATCA_TOKEN` and `ZATCA_SECRET` in your process environment before running.
+    The example makes a real request to the non-production gateway. It also contains
+    functions for onboarding and clearance, which `main` does not call.
+
+    Requests are asynchronous and do not block the calling isolate. In an app, read the
+    credentials from secure storage instead of the environment.
+
+    ```dart
+    --8<-- "bindings/dart/example/api.dart"
+    ```
+
 === "C"
     Download and extract the `fatoora-ffi-*` archive for your platform from
     [GitHub Releases](https://github.com/mqqz/fatoority/releases).

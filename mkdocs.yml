@@ -54,6 +54,7 @@ nav:
           - JavaScript / TypeScript: reference/bindings/javascript.md
           - C# / .NET: reference/bindings/csharp.md
           - Kotlin / Java: reference/bindings/kotlin.md
+          - Dart / Flutter: reference/bindings/dart.md
           - C/C++ (FFI): reference/bindings/c.md
       - Invoice:
           - Model: reference/invoice-model.md

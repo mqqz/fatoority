@@ -296,6 +296,35 @@ Constructors that take individual fields use the order in the property table abo
     Environment values are `Environment.NonProduction`, `.Simulation`, and
     `.Production`. Building and serializing do not consume the properties, key, or CSR.
 
+=== "Dart"
+
+    Import `package:fatoority/fatoority.dart`. Only `SigningKey` and `PendingCsrSignature` need `dispose()`. Failures throw a `FatooraException` subclass. Binary values are `Uint8List`.
+
+    **Properties**
+
+    `CsrProperties({commonName, serialNumber, organizationIdentifier,
+    organizationUnitName, organizationName, countryName, invoiceType, locationAddress,
+    industryBusinessCategory})` takes nine required named `String` values.
+
+    | Call | Input | Returns |
+    | --- | --- | --- |
+    | `CsrProperties.parse(text)` | `String` properties text | `CsrProperties` |
+    | `CsrProperties.fromFile(path)` | `String` file path | `CsrProperties` |
+    | `properties.build(key, environment)` | `SigningKey`, `Environment` | `Csr` |
+    | `properties.beginSigning(publicKey, environment)` | `PublicKey`, `Environment` | `PendingCsrSignature` (`prehash`, `finishDer`, `finishRaw`) |
+    | `PublicKey.fromSpkiDer(der)` / `fromSpkiPem(pem)` / `fromSec1(point)` | bytes / `String` / bytes | `PublicKey` |
+    | `SigningKey.generate()` | None | `SigningKey` |
+    | `SigningKey.fromPem(pem)` / `fromDer(der)` | PKCS#8 `String` / bytes | `SigningKey` |
+    | `key.toPem()` / `key.toDer()` | None | `String` / `Uint8List` |
+    | `Csr.fromDer(der)` | CSR DER bytes | `Csr` |
+    | `csr.toPem()` / `csr.toDer()` | None | `String` / `Uint8List` |
+    | `csr.toBase64()` / `csr.toPemBase64()` | None | `String` |
+    | `csr.subject` | None | `String` |
+    | `csr.extensionValuesDer` | None | `List<Uint8List>` |
+
+    Environment values are `Environment.nonProduction`, `.simulation` and `.production`.
+    Building and serializing do not consume the properties, key, or CSR.
+
 === "C"
     Include `fatoora.h`. All options fields are required UTF-8 strings. Pass environment
     `FATOORA_NON_PRODUCTION`, `FATOORA_SIMULATION`, or `FATOORA_PRODUCTION`; other

@@ -13,6 +13,7 @@ on:
       - 'bindings/js/package-lock.json'
       - 'bindings/dotnet/Fatoora.csproj'
       - 'bindings/kotlin/build.gradle.kts'
+      - 'bindings/dart/pubspec.yaml'
       - 'scripts/check_release.py'
       - '.cargo/**'
       - 'rust-toolchain*'

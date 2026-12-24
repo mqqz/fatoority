@@ -1,0 +1,36 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:fatoority/fatoority.dart';
+
+const _root = '../../fatoora-core/tests/fixtures';
+
+final invoiceXml = File(
+  '$_root/sdk-parity/cases/simplified-invoice/input.xml',
+).readAsStringSync();
+final standardXml = File(
+  '$_root/sdk-parity/cases/standard-invoice/input.xml',
+).readAsStringSync();
+final certificateDer = File(
+  '$_root/sdk-parity/credentials/certificate.der',
+).readAsBytesSync();
+final privateKeyDer = File(
+  '$_root/sdk-parity/credentials/private-key.der',
+).readAsBytesSync();
+final csrProperties = File(
+  '$_root/csr-configs/csr-config-example-EN.properties',
+).readAsStringSync();
+
+/// The initial previous-invoice hash.
+const previousInvoiceHash =
+    'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==';
+
+InvoiceSigner newSigner() =>
+    InvoiceSigner.fromDer(certDer: certificateDer, keyDer: privateKeyDer);
+
+SignedInvoice signedInvoice() =>
+    newSigner().sign(FinalizedInvoice.fromXml(invoiceXml));
+
+Uint8List uncompressedPublicKey() =>
+    // PKCS#8 for secp256k1 ends with the 65-byte uncompressed public point.
+    privateKeyDer.sublist(privateKeyDer.length - 65);
