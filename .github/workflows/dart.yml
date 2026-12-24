@@ -13,6 +13,8 @@ on:
       - 'THIRD_PARTY_NOTICES.md'
       - 'bindings/dart/**'
       - 'scripts/generate_dart.py'
+      - 'scripts/dart_facade.py'
+      - 'scripts/generate_kotlin.py'
       - 'scripts/install_dart_generator.py'
       - 'scripts/build_dart.py'
       - 'scripts/check_dart_android.py'
@@ -31,6 +33,8 @@ on:
       - 'THIRD_PARTY_NOTICES.md'
       - 'bindings/dart/**'
       - 'scripts/generate_dart.py'
+      - 'scripts/dart_facade.py'
+      - 'scripts/generate_kotlin.py'
       - 'scripts/install_dart_generator.py'
       - 'scripts/build_dart.py'
       - 'scripts/check_dart_android.py'
@@ -83,6 +87,12 @@ jobs:
           sdk: ${{ matrix.sdk }}
       - working-directory: bindings/dart
         run: dart pub get && dart analyze --fatal-infos && dart test
+      - name: Test the lowest supported dependencies
+        if: matrix.sdk == '3.10.0'
+        working-directory: bindings/dart
+        run: |
+          dart pub downgrade code_assets decimal ffi hooks http meta
+          dart analyze --fatal-infos && dart test
   android-native:
     runs-on: ubuntu-latest
     strategy:

@@ -2,7 +2,7 @@ name: fatoority
 description: ZATCA e-invoicing SDK. Build, sign and validate invoices offline.
 version: 0.7.0
 repository: https://github.com/mqqz/fatoority
-# The facade is not written yet; see issue #117.
+# Not released yet; see issue #117.
 publish_to: none
 
 environment:
@@ -11,8 +11,12 @@ environment:
 dependencies:
   # Wide ranges: Flutter pins meta, which holds these back on older releases.
   code_assets: '>=1.0.0 <3.0.0'
+  # 3.2.0 cannot print fractions such as 0.05.
+  decimal: ^3.2.1
   ffi: ^2.1.0
   hooks: '>=1.0.0 <3.0.0'
+  # AbortableRequest needs 1.5.0.
+  http: ^1.5.0
   meta: ^1.17.0
 
 dev_dependencies:

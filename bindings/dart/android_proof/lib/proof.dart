@@ -35,44 +35,47 @@ String runProof({
 
     final csr = timed(
       'csr',
-      () => CsrProperties.fromStr(
+      () => CsrProperties.parse(
         csrProperties,
       ).build(SigningKey.generate(), Environment.nonProduction).toPem(),
     );
     _check(csr.contains('CERTIFICATE REQUEST'), 'CSR');
 
-    final signer = InvoiceSigner.fromDer(certificateDer, privateKeyDer);
+    final signer = InvoiceSigner.fromDer(
+      certDer: certificateDer,
+      keyDer: privateKeyDer,
+    );
     final signed = timed(
       'sign',
       () => signer.sign(FinalizedInvoice.fromXml(invoiceXml)),
     );
-    _check(signed.qrCode().isNotEmpty, 'QR code');
+    _check(signed.qrCode.isNotEmpty, 'QR code');
 
     final pending = FinalizedInvoice.fromXml(
       invoiceXml,
     ).beginSigning(Certificate.fromDer(certificateDer));
-    _check(pending.prehash().length == 32, 'prehash length');
-    final external = pending.finishDer(base64.decode(signed.signature()));
-    _check(external.xml() == signed.xml(), 'external signing matches software');
+    _check(pending.prehash.length == 32, 'prehash length');
+    final external = pending.finishDer(base64.decode(signed.signature));
+    _check(external.xml == signed.xml, 'external signing matches software');
 
     for (final step in ['validate_first', 'validate_again']) {
       final report = timed(
         step,
-        () => Xml.validateZatca(
-          signed.xml(),
-          jsonEncode({'previous_invoice_hash': _previousHash}),
-        ),
+        () => Xml.validateZatca(signed.xml, previousInvoiceHash: _previousHash),
       );
-      _check(report.isComplete() && report.isValid(), 'ZATCA validation');
+      _check(report.isComplete && report.isValid, 'ZATCA validation');
     }
     final invalid = Xml.validateZatca('<wrong/>');
-    _check(invalid.stage(0).finding(0).code() == 'XSD_INVALID', 'finding');
+    _check(
+      invalid.stages.first.findings.first.code == 'XSD_INVALID',
+      'finding',
+    );
 
     var rejected = false;
     try {
       Certificate.fromDer([1, 2, 3]);
-    } on BindingError catch (error) {
-      rejected = error.code() == 1;
+    } on InvalidInputException {
+      rejected = true;
     }
     _check(rejected, 'typed error');
 
@@ -85,8 +88,8 @@ String runProof({
       disposed = true;
     }
     _check(disposed, 'use after dispose');
-  } on BindingError catch (error) {
-    throw StateError('native error ${error.code()}: ${error.message()}');
+  } on FatooraException catch (error) {
+    throw StateError('native error ${error.code}: $error');
   }
   return timings.join(' ');
 }

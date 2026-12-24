@@ -1,0 +1,130 @@
+part of 'facade.dart';
+
+/// Runs native code, turning a native error into its [FatooraException].
+T _native<T>(T Function() action) {
+  try {
+    return action();
+  } on raw.BindingError catch (error, stackTrace) {
+    Error.throwWithStackTrace(_exception(error), stackTrace);
+  }
+}
+
+/// Copies plain data out of a native object, then releases it.
+T _copy<N, T>(N native, void Function() dispose, T Function(N) read) {
+  try {
+    return _native(() => read(native));
+  } finally {
+    dispose();
+  }
+}
+
+FatooraException _exception(raw.BindingError error) {
+  try {
+    Object? details;
+    try {
+      details = jsonDecode(error.detailsJson());
+    } on FormatException {
+      // Details only add to the code and message.
+    }
+    return FatooraException.fromCode(
+      error.code(),
+      error.message(),
+      details: details is Map<String, Object?> ? details : const {},
+    );
+  } finally {
+    error.dispose();
+  }
+}
+
+/// Rejects lone surrogates, which UTF-8 encoding would silently replace.
+///
+/// The value is left out of the error because it may be a secret.
+String _text(String value) {
+  for (var i = 0; i < value.length; i++) {
+    final unit = value.codeUnitAt(i);
+    if (unit & 0xF800 != 0xD800) continue;
+    final paired =
+        unit < 0xDC00 &&
+        i + 1 < value.length &&
+        value.codeUnitAt(i + 1) & 0xFC00 == 0xDC00;
+    if (!paired) {
+      throw ArgumentError('Text contains an unpaired UTF-16 surrogate');
+    }
+    i++;
+  }
+  return value;
+}
+
+String? _optionalText(String? value) => value == null ? null : _text(value);
+
+/// Rejects values that are not bytes, which the native layer would clamp.
+List<int> _bytes(List<int> value) {
+  if (value is! Uint8List && value.any((byte) => byte < 0 || byte > 255)) {
+    throw ArgumentError('Bytes must be between 0 and 255');
+  }
+  return value;
+}
+
+Uint8List _takeBytes(raw.Bytes native) => _copy(
+  native,
+  native.dispose,
+  (bytes) => Uint8List.fromList(bytes.asSlice()),
+);
+
+List<Uint8List> _takeBytesList(raw.BytesList native) => _copy(
+  native,
+  native.dispose,
+  (list) => _list(list.len(), (i) => _takeBytes(list.get(i))),
+);
+
+List<T> _list<T>(int length, T Function(int) item) =>
+    List.unmodifiable(Iterable.generate(length, item));
+
+/// Plain notation; the native parser rejects what it cannot hold exactly.
+String _decimalText(Decimal value) => value.toString();
+
+Decimal? _optionalDecimal(String? value) =>
+    value == null ? null : Decimal.parse(value);
+
+int _unsigned(int value, int? max, String name) =>
+    RangeError.checkValueInInterval(value, 0, max ?? 0x7FFFFFFFFFFFFFFF, name);
+
+/// `YYYY-MM-DDTHH:MM:SSZ`, dropping fractions of a second.
+String _timestamp(DateTime value) {
+  final utc = value.toUtc();
+  RangeError.checkValueInInterval(utc.year, 0, 9999, 'year');
+  return '${utc.toIso8601String().substring(0, 19)}Z';
+}
+
+const _flagBits = {
+  InvoiceFlag.thirdParty: 1,
+  InvoiceFlag.nominal: 2,
+  InvoiceFlag.export: 4,
+  InvoiceFlag.summary: 8,
+  InvoiceFlag.selfBilled: 16,
+};
+
+int _flagsToBits(Set<InvoiceFlag> flags) =>
+    flags.fold(0, (bits, flag) => bits | _flagBits[flag]!);
+
+Set<InvoiceFlag> _flagsFromBits(int bits) => Set.unmodifiable({
+  for (final MapEntry(key: flag, value: bit) in _flagBits.entries)
+    if (bits & bit != 0) flag,
+});
+
+const _maxTimeoutMs = 0xFFFFFFFF;
+
+/// Whole milliseconds, rounded up, within the range every binding accepts.
+Duration? _checkedTimeout(Duration? timeout) {
+  if (timeout == null) return null;
+  final ms = (timeout.inMicroseconds / Duration.microsecondsPerMillisecond)
+      .ceil();
+  if (timeout <= Duration.zero || ms > _maxTimeoutMs) {
+    throw ArgumentError.value(
+      timeout,
+      'timeout',
+      'must be positive and at most $_maxTimeoutMs milliseconds',
+    );
+  }
+  return Duration(milliseconds: ms);
+}
