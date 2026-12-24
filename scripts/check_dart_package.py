@@ -39,6 +39,9 @@ def main():
     dart = shutil.which("dart")
     if not dart:
         parser.error("dart is not on PATH")
+    if platform.system() == "Windows":
+        # PATHEXT gives dart.EXE, and Dart's hook runner looks for a lowercase .exe.
+        dart = Path(dart).with_suffix(".exe")
     library = {"Linux": "libfatoora_ffi.so", "Darwin": "libfatoora_ffi.dylib",
                "Windows": "fatoora_ffi.dll"}[platform.system()]
     with tempfile.TemporaryDirectory(prefix="fatoora-dart-consumer-") as directory:

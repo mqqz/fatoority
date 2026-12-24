@@ -40,8 +40,10 @@ def run(command, seconds):
     with tempfile.TemporaryDirectory() as directory:
         result, log = Path(directory) / "result.txt", Path(directory) / "log.txt"
         with log.open("wb") as output:
+            # simctl passes on only variables with its prefix, without the prefix.
+            variables = {f"{prefix}FATOORA_PROOF_FILE": str(result) for prefix in ("", "SIMCTL_CHILD_")}
             process = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT,
-                                       env=dict(os.environ) | {"FATOORA_PROOF_FILE": str(result)})
+                                       env=dict(os.environ) | variables)
             try:
                 deadline = time.monotonic() + seconds
                 while time.monotonic() < deadline:
@@ -57,6 +59,10 @@ def run(command, seconds):
             finally:
                 process.kill()
                 process.wait()
+        if command[0] == "xcrun":
+            # iOS sends Dart's print to the system log instead of the console.
+            subprocess.run(["xcrun", "simctl", "spawn", "booted", "log", "show", "--last", "5m",
+                            "--style", "compact", "--predicate", 'process == "Runner"'], check=False)
         raise SystemExit(f"No result (exit {process.returncode}):\n{log.read_text(errors='replace')}")
 
 
