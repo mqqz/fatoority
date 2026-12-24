@@ -24,17 +24,31 @@ for pair in "$@"; do
   since="$(adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')"
   adb shell am start -W -n "$package/.MainActivity" || true
   line=''
+  gone=0
   for _ in $(seq 60); do
     line="$(adb logcat -d -T "$since" | grep -m1 -o 'FATOORA_PROOF .*' | tr -d '\r' || true)"
     [ -z "$line" ] || break
+    # `pidof` fails once the process is gone, but the log can lag behind it.
+    if [ -z "$(adb shell pidof "$package" | tr -d '\r')" ]; then
+      gone=$((gone + 1))
+      [ "$gone" -lt 5 ] || break
+    else
+      gone=0
+    fi
     sleep 1
   done
   adb logcat -d -T "$since" | grep -m1 -o 'FATOORA_START .*' || echo 'crashed or hung before reaching Dart code'
+  if [ -z "$line" ] && [ "$gone" -ge 5 ]; then
+    line='the app process died without a result'
+  fi
   echo "${line:-no result within 60 s}"
   # The app reports the ABI it really runs as, so a fallback cannot pass.
   case "$line" in
     "FATOORA_PROOF PASS abi=$dart_abi "*) ;;
-    *) failed=1; adb logcat -d -b crash -T "$since" | tail -40; adb logcat -d -T "$since" | grep -iE 'flutter|dlopen|fatoora|linker' | tail -40 || true ;;
+    *) failed=1
+      # Android 11 and later record why a process ended.
+      adb shell dumpsys activity exit-info "$package" | head -40 || true
+      adb logcat -d -b crash -T "$since" | tail -40; adb logcat -d -T "$since" | grep -iE 'flutter|dlopen|fatoora|linker|libc  |DEBUG|tombstone|translation|berberis|lowmemory|lmkd|Zygote' | tail -60 || true ;;
   esac
 done
 exit "$failed"

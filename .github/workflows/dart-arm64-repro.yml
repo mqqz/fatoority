@@ -1,0 +1,40 @@
+# Temporary: finds out why the arm64 app sometimes dies under translation.
+name: dart-arm64-repro
+on:
+  push:
+    branches: [feat/dart-bindings]
+    paths: ['.github/workflows/dart-arm64-repro.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['51599080630', '51603882890']
+        shard: [1, 2, 3]
+    name: ${{ matrix.run }} (${{ matrix.shard }})
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: dart-apk-3.50.4
+          path: dist
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis_ps16k
+          ram-size: 4096M
+          emulator-boot-timeout: 300
+          disable-animations: true
+          script: sh scripts/run_dart_android_proof.sh 16384 dist $(yes arm64-v8a:android_arm64 | head -30)
