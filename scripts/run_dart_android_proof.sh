@@ -12,14 +12,23 @@ if [ "$page_size" = '16384' ]; then
   test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = '16384'
 fi
 
-# Runs one APK. Returns 0 if it passed, 1 if it failed, and 2 if the emulator's
-# Android system broke or the app vanished without a recorded crash.
-run_apk() {
-  abi="$1"
-  dart_abi="$2"
+failed=0
+for pair in "$@"; do
+  abi="${pair%%:*}"
+  dart_abi="${pair##*:}"
+  echo "== $abi"
   adb uninstall "$package" >/dev/null 2>&1 || true
-  adb install "$directory/app-$abi-release.apk" || return 2
+  adb install "$directory/app-$abi-release.apk"
   adb shell dumpsys package "$package" | grep -m1 primaryCpuAbi || true
+  if [ "$page_size" = '16384' ]; then
+    # Android 16 runs misaligned libraries in a compatibility mode, which would
+    # hide that they do not support 16 KiB pages.
+    compat="$(adb shell dumpsys package "$package" | grep -m1 -o 'pageSizeCompat=[0-9]*' || true)"
+    if [ "$compat" != 'pageSizeCompat=0' ]; then
+      echo "expected pageSizeCompat=0, got '${compat:-nothing}'"
+      failed=1
+    fi
+  fi
   # Clearing logcat can fail silently, so read only what follows this launch.
   since="$(adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')"
   adb shell am start -W -n "$package/.MainActivity" || true
@@ -28,7 +37,7 @@ run_apk() {
   for _ in $(seq 60); do
     line="$(adb logcat -d -T "$since" | grep -m1 -o 'FATOORA_PROOF .*' | tr -d '\r' || true)"
     [ -z "$line" ] || break
-    # The log can lag behind the process, so wait a little after it is gone.
+    # `pidof` fails once the process is gone, but the log can lag behind it.
     if [ -z "$(adb shell pidof "$package" | tr -d '\r')" ]; then
       gone=$((gone + 1))
       [ "$gone" -lt 5 ] || break
@@ -38,54 +47,17 @@ run_apk() {
     sleep 1
   done
   adb logcat -d -T "$since" | grep -m1 -o 'FATOORA_START .*' || echo 'crashed or hung before reaching Dart code'
+  if [ -z "$line" ] && [ "$gone" -ge 5 ]; then
+    line='the app process died without a result'
+  fi
+  echo "${line:-no result within 60 s}"
   # The app reports the ABI it really runs as, so a fallback cannot pass.
   case "$line" in
-    "FATOORA_PROOF PASS abi=$dart_abi "*) echo "$line"; return 0 ;;
+    "FATOORA_PROOF PASS abi=$dart_abi "*) ;;
+    *) failed=1
+      # Android 11 and later record why a process ended.
+      adb shell dumpsys activity exit-info "$package" | head -40 || true
+      adb logcat -d -b crash -T "$since" | tail -40; adb logcat -d -T "$since" | grep -iE 'flutter|dlopen|fatoora|linker|libc  |DEBUG|tombstone|translation|berberis|lowmemory|lmkd|Zygote' | tail -60 || true ;;
   esac
-  crash="$(adb logcat -d -b crash -T "$since" | tail -40 || true)"
-  # Android 11 and later record why a process ended.
-  exit_info="$(adb shell dumpsys activity exit-info "$package" | head -40 || true)"
-  echo "$exit_info"
-  echo "$crash"
-  adb logcat -d -T "$since" | grep -iE 'flutter|dlopen|fatoora|linker|libc  |DEBUG|tombstone|lowmemory|lmkd|Zygote' | tail -60 || true
-  if [ -n "$line" ]; then
-    echo "$line"
-    return 1
-  elif [ "$gone" -lt 5 ]; then
-    echo 'no result within 60 s'
-    return 1
-  fi
-  echo 'the app process ended without a result'
-  if printf '%s\n%s\n' "$exit_info" "$crash" | grep -qE 'CRASH|ANR|Fatal signal|FATAL EXCEPTION'; then
-    return 1
-  fi
-  return 2
-}
-
-# Waits until Android's services answer again after a restart.
-wait_for_system() {
-  for _ in $(seq 60); do
-    if adb shell pm path android 2>/dev/null | grep -q '^package:' &&
-      [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = '1' ]; then
-      return 0
-    fi
-    sleep 2
-  done
-  echo 'the emulator did not recover'
-  return 1
-}
-
-failed=0
-for pair in "$@"; do
-  echo "== ${pair%%:*}"
-  status=0
-  run_apk "${pair%%:*}" "${pair##*:}" || status=$?
-  if [ "$status" -eq 2 ]; then
-    # Emulator images sometimes lose their system services under load.
-    echo "::warning::Retrying ${pair%%:*} once after an emulator failure"
-    status=0
-    wait_for_system && run_apk "${pair%%:*}" "${pair##*:}" || status=$?
-  fi
-  [ "$status" -eq 0 ] || failed=1
 done
 exit "$failed"

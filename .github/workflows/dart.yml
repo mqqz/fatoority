@@ -403,9 +403,12 @@ jobs:
             target: google_apis
             page-size: 4096
             abis: x86_64:android_x64 armeabi-v7a:android_arm
-          - api: 35
+          # The API 35 image with 16 KiB pages corrupts its own memory, and its
+          # system_server crashes at random. API 36 does not.
+          - api: 36
             target: google_apis_ps16k
             page-size: 16384
+            ram-size: 6144M
             abis: x86_64:android_x64 arm64-v8a:android_arm64
           - api: 34
             target: google_apis
