@@ -15,6 +15,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
+ "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -509,7 +510,6 @@ dependencies = [
  "ecdsa",
  "encoding_rs",
  "fancy-regex",
- "fatoora-derive",
  "http",
  "iso_currency",
  "isocountry",
@@ -533,15 +533,6 @@ dependencies = [
  "x509-cert",
  "xml-sec",
  "xsd-schema",
-]
-
-[[package]]
-name = "fatoora-derive"
-version = "0.7.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]

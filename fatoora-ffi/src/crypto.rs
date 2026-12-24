@@ -126,17 +126,17 @@ pub mod ffi {
         ) -> Result<Box<CsrProperties>, Box<BindingError>> {
             boundary(|| {
                 Ok(Box::new(Self(
-                    fatoora_core::csr::CsrProperties::new(
-                        text(common_name)?.to_owned(),
-                        text(serial_number)?.to_owned(),
-                        text(organization_identifier)?.to_owned(),
-                        text(organization_unit_name)?.to_owned(),
-                        text(organization_name)?.to_owned(),
-                        text(country_name)?.to_owned(),
-                        text(invoice_type)?.to_owned(),
-                        text(location_address)?.to_owned(),
-                        text(industry_business_category)?.to_owned(),
-                    )
+                    fatoora_core::csr::CsrProperties::new(fatoora_core::csr::CsrFields {
+                        common_name: text(common_name)?.to_owned(),
+                        serial_number: text(serial_number)?.to_owned(),
+                        organization_identifier: text(organization_identifier)?.to_owned(),
+                        organization_unit_name: text(organization_unit_name)?.to_owned(),
+                        organization_name: text(organization_name)?.to_owned(),
+                        country_name: text(country_name)?.to_owned(),
+                        invoice_type: text(invoice_type)?.to_owned(),
+                        location_address: text(location_address)?.to_owned(),
+                        industry_business_category: text(industry_business_category)?.to_owned(),
+                    })
                     .map_err(core_error)?,
                 )))
             })

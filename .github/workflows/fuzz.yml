@@ -17,7 +17,6 @@ on:
       - '.cargo/**'
       - 'rust-toolchain*'
       - 'fatoora-core/**'
-      - 'fatoora-derive/**'
       - 'fuzz/**'
       - 'rustfmt.toml'
       - '.rustfmt.toml'

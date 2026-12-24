@@ -23,7 +23,6 @@ on:
       - '.cargo/**'
       - 'rust-toolchain*'
       - 'fatoora-core/**'
-      - 'fatoora-derive/**'
       - 'fatoora-ffi/**'
       - 'LICENSE-*'
       - 'THIRD_PARTY_NOTICES.md'
@@ -86,7 +85,6 @@ jobs:
               - '.cargo/**'
               - 'rust-toolchain*'
               - 'fatoora-core/**'
-              - 'fatoora-derive/**'
               - 'fatoora-ffi/**'
               - 'LICENSE-*'
               - 'THIRD_PARTY_NOTICES.md'
@@ -323,7 +321,6 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          cargo publish -p fatoora-derive --locked
           cargo publish -p fatoora-core --locked
           cargo publish -p fatoora-ffi --locked
           cargo publish -p fatoora-cli --locked

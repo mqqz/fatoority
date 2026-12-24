@@ -7,7 +7,8 @@ description: The breaking changes between fatoority 0.7 and 0.8 in every languag
 
 0.8 adds signing with keys held in an HSM, cloud KMS or other external signer
 (see [HSM and KMS signing](external-signing.md)), and certificate inspection.
-Four changes can break existing code. They are the same in every language.
+Four changes can break existing code in every language, and Rust has one more
+(named CSR fields).
 
 | Language | Package |
 | --- | --- |
@@ -129,6 +130,31 @@ built or a malformed request. CSID issuance now reports HTTP 5xx as a server
 error and HTTP 429 as an API response error (an API error in the bindings,
 previously a parse error), so both are transient. See
 [Resubmission](../reference/api-client.md#resubmission).
+
+## Rust: `CsrProperties::new` takes named fields
+
+Rust only. `CsrProperties::new` takes a `CsrFields` struct instead of nine
+positional strings, so two fields can no longer be swapped silently:
+
+```rust
+use fatoora_core::csr::{CsrFields, CsrProperties};
+
+let properties = CsrProperties::new(CsrFields {
+    common_name: "TST-886431145-399999999900003".into(),
+    serial_number: "1-TST|2-TST|3-ed22f1d8-e6a2-1118-9b58-d9a8f11e445f".into(),
+    organization_identifier: "399999999900003".into(),
+    organization_unit_name: "Riyadh Branch".into(),
+    organization_name: "Maximum Speed Tech Supply LTD".into(),
+    country_name: "SA".into(),
+    invoice_type: "1100".into(),
+    location_address: "RRRD2929".into(),
+    industry_business_category: "Supply activities".into(),
+})?;
+```
+
+`CsrError::Validation` now carries `field` alongside `message`, and every
+binding's `csr_validation` error details include it. The `fatoora-derive`
+crate is gone; remove it if you depended on it directly.
 
 ## New in 0.8
 

@@ -5,7 +5,6 @@ edition = "2024"
 description = "Command-line interface for the fatoora ZATCA SDK"
 license = "MIT OR Apache-2.0"
 authors = ["mqqz"]
-homepage = "https://github.com/mqqz/fatoority"
 documentation = "https://docs.rs/fatoora-cli"
 repository = "https://github.com/mqqz/fatoority"
 readme = "../README.md"

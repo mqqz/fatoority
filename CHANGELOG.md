@@ -49,6 +49,16 @@
   yet valid at the current time. On WASM, the host supplies the time.
 - `InvoiceSigner::certificate_pem()` and `certificate_der()` are replaced by
   `signer.certificate().to_pem()` and `to_der()`, which cannot fail.
+- `CsrProperties::new` takes a `CsrFields` struct with named fields instead of
+  nine positional `String`s. The validation rules are unchanged.
+- `CsrError::Validation` gains `field`, the name of the field that failed.
+- `impl From<String> for CsrError` is removed.
+
+#### Removed
+
+- The `fatoora-derive` crate. Its only use was generating
+  `CsrProperties::new`, which is now written by hand. `fatoora-core` 0.8 no
+  longer depends on it, and no further versions will be published.
 
 ### CLI (`fatoora-cli`)
 
@@ -93,6 +103,8 @@ Migration guide: [0.7 to 0.8](https://docs.fatoority.com/guides/migrate-0.8/).
   certificate outside its validity period, as in Rust.
 - A reporting 409 returns a response with the duplicate outcome instead of
   throwing, and a clearance 208 is a duplicate, as in Rust.
+- `csr_validation` error details gain `field`, the property that failed (for
+  example `invoice_type`). Constructor signatures are unchanged.
 - JavaScript passes the host's current time for that check; `InvoiceSigner.sign`,
   `signXml` and `beginSigning` keep their signatures. The raw WASM exports take
   the time explicitly (`*_at`).

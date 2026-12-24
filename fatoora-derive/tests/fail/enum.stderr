@@ -1,7 +1,0 @@
-error: Validate can only be used on structs
- --> tests/fail/enum.rs:3:10
-  |
-3 | #[derive(Validate)]
-  |          ^^^^^^^^
-  |
-  = note: this error originates in the derive macro `Validate` (in Nightly builds, run with -Z macro-backtrace for more info)

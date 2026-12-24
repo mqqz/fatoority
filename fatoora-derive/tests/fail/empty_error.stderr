@@ -1,5 +1,0 @@
-error: unexpected end of input, expected one of: `for`, parentheses, `fn`, `unsafe`, `extern`, identifier, `::`, `<`, `dyn`, square brackets, `*`, `&`, `!`, `impl`, `_`, lifetime
- --> tests/fail/empty_error.rs:4:18
-  |
-4 | #[validate_error()]
-  |                  ^

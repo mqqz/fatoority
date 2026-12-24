@@ -260,6 +260,7 @@ amounts are null.
 | `io` | `path`, `diagnostics` |
 | `der_encode` | `context`, `diagnostics` |
 | `csr_extension` | `extension`, `diagnostics` |
+| `csr_validation` | `field` (such as `invoice_type`), `diagnostics` |
 | `missing_field` | `field` |
 | `invalid_value` | `field`, `value` |
 | `invalid_xsd_path` | `path` |
@@ -275,7 +276,7 @@ where resending the same signed invoice is safe. See
 
 Message-only failures use `diagnostics` containing a message. Their types are
 `xml_parse`, `xpath`, `qr_xml`, `signing`, `invalid_subject`, `invalid_san`,
-`csr_request`, `csr_build`, `key_decode`, `key_encode`, `csr_validation`,
+`csr_request`, `csr_build`, `key_decode`, `key_encode`,
 `network`, `invalid_response`, `http`, and `client_state`.
 
 Types without additional fields are `invalid_decimal`, `decimal_out_of_range`,

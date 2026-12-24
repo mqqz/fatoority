@@ -91,6 +91,7 @@ mod tests {
         assert_eq!(err.kind(), ErrorKind::Internal);
 
         let err: Error = CsrError::Validation {
+            field: "common_name",
             message: "csr".into(),
         }
         .into();

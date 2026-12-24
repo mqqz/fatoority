@@ -4,7 +4,6 @@ use crate::config::Environment;
 use base64ct::{Base64, Encoding};
 use ecdsa;
 use ecdsa::elliptic_curve::Generate;
-use fatoora_derive::Validate;
 use java_properties::PropertiesIter;
 use k256::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding as KeyLineEnding};
 use k256::{
@@ -140,6 +139,8 @@ pub enum CsrError {
     /// non alpha-2 country code, or an invoice type that is not four binary digits).
     #[error("validation error: {message}")]
     Validation {
+        /// The [`CsrFields`] field that failed, e.g. `"invoice_type"`.
+        field: &'static str,
         /// Description of the failed rule.
         message: String,
     },
@@ -471,22 +472,103 @@ impl SignatureAlgorithmIdentifier for PublicKeyOnly {
 /// use fatoora_core::csr::CsrError;
 /// # Ok::<(), CsrError>(())
 /// ```
-#[allow(dead_code)]
-#[derive(Validate, Debug, Clone, PartialEq, Eq, Hash)]
-#[validate_error(CsrError)]
-#[validate(non_empty, no_special_chars)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CsrProperties {
     common_name: String,
     serial_number: String,
     organization_identifier: String,
     organization_unit_name: String,
     organization_name: String,
-    #[validate(is_country_code)]
     country_name: String,
-    #[validate(non_empty, no_special_chars, four_binary_digits)]
     invoice_type: String,
     location_address: String,
     industry_business_category: String,
+}
+
+/// Named inputs for [`CsrProperties::new`].
+///
+/// Each field corresponds to a `csr.*` key in the ZATCA SDK properties file.
+///
+/// # Examples
+/// ```rust
+/// use fatoora_core::csr::{CsrFields, CsrProperties};
+///
+/// let props = CsrProperties::new(CsrFields {
+///     common_name: "TST-886431145-399999999900003".into(),
+///     serial_number: "1-TST|2-TST|3-ed22f1d8-e6a2-1118-9b58-d9a8f11e445f".into(),
+///     organization_identifier: "399999999900003".into(),
+///     organization_unit_name: "Riyadh Branch".into(),
+///     organization_name: "Maximum Speed Tech Supply LTD".into(),
+///     country_name: "SA".into(),
+///     invoice_type: "1100".into(),
+///     location_address: "RRRD2929".into(),
+///     industry_business_category: "Supply activities".into(),
+/// })?;
+/// # let _ = props;
+/// # Ok::<(), fatoora_core::csr::CsrError>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CsrFields {
+    /// `csr.common.name`: the EGS unit name.
+    pub common_name: String,
+    /// `csr.serial.number`: `1-<solution>|2-<model>|3-<serial>`.
+    pub serial_number: String,
+    /// `csr.organization.identifier`: the 15-digit VAT registration number.
+    pub organization_identifier: String,
+    /// `csr.organization.unit.name`: the branch name, or the 10-digit TIN for VAT groups.
+    pub organization_unit_name: String,
+    /// `csr.organization.name`: the taxpayer name.
+    pub organization_name: String,
+    /// `csr.country.name`: an ISO 3166-1 alpha-2 country code, e.g. `SA`.
+    pub country_name: String,
+    /// `csr.invoice.type`: four binary flags (standard, simplified, and two reserved), e.g. `1100`.
+    pub invoice_type: String,
+    /// `csr.location.address`: the branch address.
+    pub location_address: String,
+    /// `csr.industry.business.category`: the industry or business category.
+    pub industry_business_category: String,
+}
+
+const FORBIDDEN_CHARS: &[char] = &['!', '@', '#', '$', '%', '&', '*', '_', '<'];
+
+fn invalid(field: &'static str, message: String) -> CsrError {
+    CsrError::Validation { field, message }
+}
+
+fn check_text(field: &'static str, value: &str) -> Result<(), CsrError> {
+    if value.trim().is_empty() {
+        return Err(invalid(field, format!("{field} must be non-empty")));
+    }
+    if value.chars().any(|c| FORBIDDEN_CHARS.contains(&c)) {
+        return Err(invalid(
+            field,
+            format!(
+                "Invalid {field}, The {field} should only contain alphanumeric characters, whitespace, dashes, Arabic letters, and special characters except these: !@#$%&*_<"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn check_country(field: &'static str, value: &str) -> Result<(), CsrError> {
+    if value.len() != 2 || !value.chars().all(|c| c.is_ascii_alphabetic()) {
+        return Err(invalid(
+            field,
+            format!("{field} must be a valid 2-letter ISO-3166-1 alpha-2 country code"),
+        ));
+    }
+    Ok(())
+}
+
+fn check_invoice_type(field: &'static str, value: &str) -> Result<(), CsrError> {
+    check_text(field, value)?;
+    if value.len() != 4 || !value.bytes().all(|byte| matches!(byte, b'0' | b'1')) {
+        return Err(invalid(
+            field,
+            format!("{field} must contain exactly four binary digits"),
+        ));
+    }
+    Ok(())
 }
 
 // Encode values as hex escapes before embedding them in a DN. Delimiters and
@@ -501,6 +583,47 @@ fn dn_value(value: &str) -> String {
 }
 
 impl CsrProperties {
+    /// Validate named CSR inputs.
+    ///
+    /// Text fields must be non-empty and free of `!@#$%&*_<`; `country_name`
+    /// must be two ASCII letters; `invoice_type` must be four binary digits.
+    ///
+    /// # Errors
+    /// Returns [`CsrError::Validation`] naming the first field that fails.
+    pub fn new(fields: CsrFields) -> Result<Self, CsrError> {
+        let CsrFields {
+            common_name,
+            serial_number,
+            organization_identifier,
+            organization_unit_name,
+            organization_name,
+            country_name,
+            invoice_type,
+            location_address,
+            industry_business_category,
+        } = fields;
+        check_text("common_name", &common_name)?;
+        check_text("serial_number", &serial_number)?;
+        check_text("organization_identifier", &organization_identifier)?;
+        check_text("organization_unit_name", &organization_unit_name)?;
+        check_text("organization_name", &organization_name)?;
+        check_country("country_name", &country_name)?;
+        check_invoice_type("invoice_type", &invoice_type)?;
+        check_text("location_address", &location_address)?;
+        check_text("industry_business_category", &industry_business_category)?;
+        Ok(Self {
+            common_name,
+            serial_number,
+            organization_identifier,
+            organization_unit_name,
+            organization_name,
+            country_name,
+            invoice_type,
+            location_address,
+            industry_business_category,
+        })
+    }
+
     fn generate_subject(&self) -> Result<name::Name, CsrError> {
         name::Name::from_str(&format!(
             "CN={},O={},OU={},C={}",
@@ -665,25 +788,17 @@ impl FromStr for CsrProperties {
                 })
         };
 
-        let csr = CsrProperties::new(
-            req("csr.common.name")?,
-            req("csr.serial.number")?,
-            req("csr.organization.identifier")?,
-            req("csr.organization.unit.name")?,
-            req("csr.organization.name")?,
-            req("csr.country.name")?,
-            req("csr.invoice.type")?,
-            req("csr.location.address")?,
-            req("csr.industry.business.category")?,
-        )?;
-
-        Ok(csr)
-    }
-}
-
-impl From<String> for CsrError {
-    fn from(message: String) -> Self {
-        CsrError::Validation { message }
+        CsrProperties::new(CsrFields {
+            common_name: req("csr.common.name")?,
+            serial_number: req("csr.serial.number")?,
+            organization_identifier: req("csr.organization.identifier")?,
+            organization_unit_name: req("csr.organization.unit.name")?,
+            organization_name: req("csr.organization.name")?,
+            country_name: req("csr.country.name")?,
+            invoice_type: req("csr.invoice.type")?,
+            location_address: req("csr.location.address")?,
+            industry_business_category: req("csr.industry.business.category")?,
+        })
     }
 }
 
