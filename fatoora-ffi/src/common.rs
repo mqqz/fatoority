@@ -31,6 +31,21 @@ pub(crate) fn local_error(code: i32, message: &str) -> Box<ffi::BindingError> {
     }))
 }
 
+/// Write a core value as JSON for `read_json` in the same library version.
+pub(crate) fn write_json(
+    value: &impl serde::Serialize,
+    out: &mut diplomat_runtime::DiplomatWrite,
+) -> Result<(), Box<ffi::BindingError>> {
+    let json = serde_json::to_string(value).map_err(|e| local_error(9, &e.to_string()))?;
+    write(json, out)
+}
+
+pub(crate) fn read_json<T: serde::de::DeserializeOwned>(
+    json: &diplomat_runtime::DiplomatStr,
+) -> Result<T, Box<ffi::BindingError>> {
+    serde_json::from_str(text(json)?).map_err(|e| local_error(1, &format!("invalid state: {e}")))
+}
+
 pub(crate) fn text(bytes: &diplomat_runtime::DiplomatStr) -> Result<&str, Box<ffi::BindingError>> {
     let value =
         std::str::from_utf8(bytes).map_err(|_| local_error(1, "text must be valid UTF-8"))?;

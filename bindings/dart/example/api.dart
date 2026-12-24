@@ -28,11 +28,7 @@ Future<bool> reportInvoice(
   ProductionCsid credentials,
 ) async {
   try {
-    final response = await client.reportSimplifiedInvoice(
-      invoice,
-      credentials,
-      ClearanceMode.disabled,
-    );
+    final response = await client.reportSimplifiedInvoice(invoice, credentials);
     for (final warning in response.validationResults.warnings) {
       print('${warning.code}: ${warning.message}');
     }
@@ -53,11 +49,7 @@ Future<String> clearInvoice(
   SignedInvoice invoice,
   ProductionCsid credentials,
 ) async {
-  final response = await client.clearStandardInvoice(
-    invoice,
-    credentials,
-    ClearanceMode.enabled,
-  );
+  final response = await client.clearStandardInvoice(invoice, credentials);
   response.ensureAccepted();
   return response.clearedInvoiceXml ?? invoice.xml;
 }

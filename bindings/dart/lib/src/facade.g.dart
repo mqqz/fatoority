@@ -3,10 +3,21 @@
 
 part of 'facade.dart';
 
-final class Address {
-  Address._(this._raw);
+/// A postal address. Its content is checked when the invoice is built.
+final class Address with _Value {
+  Address._(raw.Address native)
+    : province = native.province(),
+      city = native.city(),
+      street = native.street(),
+      buildingNumber = native.buildingNumber(),
+      postalCode = native.postalCode(),
+      countryCode = native.countryCode(),
+      additionalStreet = native.additionalStreet(),
+      additionalNumber = native.additionalNumber(),
+      district = native.district(),
+      _state = native.toJson();
 
-  final raw.Address _raw;
+  static Address _from(raw.Address native) => _copy(native, native.dispose, Address._);
 
   /// Creates a postal address.
   factory Address({
@@ -19,93 +30,187 @@ final class Address {
     String? additionalNumber,
     String? district,
     String? province,
-  }) {
-    final address = _native(() => raw.Address.new_(_text(countryCode), _text(city), _text(street), _text(buildingNumber), _text(postalCode), additionalStreet: _optionalText(additionalStreet), additionalNumber: _optionalText(additionalNumber), district: _optionalText(district)));
-    if (province == null) return Address._(address);
-    return Address._(_copy(address, address.dispose, (native) => native.withProvince(_text(province))));
+  }) => _native(() {
+    final address = raw.Address.new_(_text(countryCode), _text(city), _text(street), _text(buildingNumber), _text(postalCode), additionalStreet: _optionalText(additionalStreet), additionalNumber: _optionalText(additionalNumber), district: _optionalText(district));
+    if (province == null) return Address._from(address);
+    return Address._from(_copy(address, address.dispose, (native) => native.withProvince(_text(province))));
+  });
+
+  /// The province or region.
+  final String? province;
+
+  /// The city name.
+  final String city;
+
+  /// The street name.
+  final String street;
+
+  /// The building number.
+  final String buildingNumber;
+
+  /// The postal code.
+  final String postalCode;
+
+  /// The ISO 3166-1 alpha-2 country code, such as `SA`.
+  final String countryCode;
+
+  /// An additional street name.
+  final String? additionalStreet;
+
+  /// The additional (plot) number.
+  final String? additionalNumber;
+
+  /// The city district.
+  final String? district;
+
+  /// The exact native value. It stays private: its format is not stable.
+  final String _state;
+
+  raw.Address _lend(_Scope scope) {
+    final native = raw.Address.fromJson(_state);
+    scope.add(native.dispose);
+    return native;
   }
 
-  String? get province => _native(() => _raw.province());
+  @override
+  String get _name => 'Address';
 
-  String get city => _native(() => _raw.city());
-
-  String get street => _native(() => _raw.street());
-
-  String get buildingNumber => _native(() => _raw.buildingNumber());
-
-  String get postalCode => _native(() => _raw.postalCode());
-
-  String get countryCode => _native(() => _raw.countryCode());
-
-  String? get additionalStreet => _native(() => _raw.additionalStreet());
-
-  String? get additionalNumber => _native(() => _raw.additionalNumber());
-
-  String? get district => _native(() => _raw.district());
+  @override
+  Map<String, Object?> get _fields => {'province': province, 'city': city, 'street': street, 'buildingNumber': buildingNumber, 'postalCode': postalCode, 'countryCode': countryCode, 'additionalStreet': additionalStreet, 'additionalNumber': additionalNumber, 'district': district};
 }
 
-final class Adjustment {
-  Adjustment._(this._raw);
+/// A discount or charge: a fixed amount, or a percentage of a base amount.
+final class Adjustment with _Value {
+  Adjustment._(raw.Adjustment native)
+    : value = Decimal.parse(native.value()),
+      baseAmount = _optionalDecimal(native.baseAmount()),
+      percentage = _optionalDecimal(native.percentage()),
+      reason = native.reason(),
+      reasonCode = native.reasonCode(),
+      _state = native.toJson();
 
-  final raw.Adjustment _raw;
+  static Adjustment _from(raw.Adjustment native) => _copy(native, native.dispose, Adjustment._);
 
-  factory Adjustment.amount(Decimal value) => Adjustment._(_native(() => raw.Adjustment.amount(_decimalText(value))));
+  /// Creates an adjustment of a fixed amount.
+  factory Adjustment.amount(Decimal value) => _native(() => Adjustment._from(raw.Adjustment.amount(_decimalText(value))));
 
   /// Create an adjustment of `percent` percent of `base`.
-  factory Adjustment.percentOf({required Decimal base, required Decimal percent}) => Adjustment._(_native(() => raw.Adjustment.percentOf(_decimalText(base), _decimalText(percent))));
+  factory Adjustment.percentOf({required Decimal base, required Decimal percent}) => _native(() => Adjustment._from(raw.Adjustment.percentOf(_decimalText(base), _decimalText(percent))));
 
   /// Return a copy with an explicit amount, checked against the percentage calculation.
-  Adjustment suppliedAmount(Decimal value) => _native(() => Adjustment._(_raw.suppliedAmount(_decimalText(value))));
+  Adjustment suppliedAmount(Decimal value) => _lending((scope) => Adjustment._from(_lend(scope).suppliedAmount(_decimalText(value))));
 
-  Adjustment withReason({String? reason, String? reasonCode}) => _native(() => Adjustment._(_raw.withReason(reason: _optionalText(reason), code: _optionalText(reasonCode))));
+  /// Returns a copy with a reason, a reason code or both.
+  Adjustment withReason({String? reason, String? reasonCode}) => _lending((scope) => Adjustment._from(_lend(scope).withReason(reason: _optionalText(reason), code: _optionalText(reasonCode))));
 
-  Decimal get value => _native(() => Decimal.parse(_raw.value()));
+  /// The adjustment amount, rounded to two decimals when it is a percentage.
+  final Decimal value;
 
-  Decimal? get baseAmount => _native(() => _optionalDecimal(_raw.baseAmount()));
+  /// The amount the percentage applies to, or null for a fixed amount.
+  final Decimal? baseAmount;
 
-  Decimal? get percentage => _native(() => _optionalDecimal(_raw.percentage()));
+  /// The percentage, or null for a fixed amount.
+  final Decimal? percentage;
 
-  String? get reason => _native(() => _raw.reason());
+  /// The reason as text, such as `Loyalty discount`.
+  final String? reason;
 
-  String? get reasonCode => _native(() => _raw.reasonCode());
+  /// The reason code, such as `95` for a discount.
+  final String? reasonCode;
+
+  /// The exact native value. It stays private: its format is not stable.
+  final String _state;
+
+  raw.Adjustment _lend(_Scope scope) {
+    final native = raw.Adjustment.fromJson(_state);
+    scope.add(native.dispose);
+    return native;
+  }
+
+  @override
+  String get _name => 'Adjustment';
+
+  @override
+  Map<String, Object?> get _fields => {'value': value, 'baseAmount': baseAmount, 'percentage': percentage, 'reason': reason, 'reasonCode': reasonCode};
 }
 
-final class AllowanceCharge {
-  AllowanceCharge._(this._raw);
+/// A document-level discount or charge with its own VAT treatment.
+final class AllowanceCharge with _Value {
+  AllowanceCharge._(raw.AllowanceCharge native)
+    : hasVatRate = native.hasVatRate(),
+      baseAmount = _optionalDecimal(native.baseAmount()),
+      percentage = _optionalDecimal(native.percentage()),
+      kind = AdjustmentKind.values[native.kind().index],
+      amount = Decimal.parse(native.amount()),
+      rate = Decimal.parse(native.rate()),
+      category = VatCategory.values[native.category().index],
+      taxCategoryCount = native.taxCategoryCount(),
+      reason = native.reason(),
+      reasonCode = native.reasonCode(),
+      exemption = TaxExemption._from(native.exemption()),
+      _state = native.toJson();
 
-  final raw.AllowanceCharge _raw;
+  static AllowanceCharge _from(raw.AllowanceCharge native) => _copy(native, native.dispose, AllowanceCharge._);
 
-  factory AllowanceCharge({required AdjustmentKind kind, required Decimal amount, required VatCategory category, required Decimal rate, TaxExemption? exemption, String? reason, String? reasonCode}) => AllowanceCharge._(_native(() => raw.AllowanceCharge.new_(raw.AdjustmentKind.values[kind.index], _decimalText(amount), raw.VatCategory.values[category.index], _decimalText(rate), (exemption ?? TaxExemption())._raw, reason: _optionalText(reason), reasonCode: _optionalText(reasonCode))));
+  /// Creates a discount or charge of [amount], excluding VAT.
+  factory AllowanceCharge({required AdjustmentKind kind, required Decimal amount, required VatCategory category, required Decimal rate, TaxExemption? exemption, String? reason, String? reasonCode}) => _lending((scope) => AllowanceCharge._from(raw.AllowanceCharge.new_(raw.AdjustmentKind.values[kind.index], _decimalText(amount), raw.VatCategory.values[category.index], _decimalText(rate), (exemption ?? TaxExemption())._lend(scope), reason: _optionalText(reason), reasonCode: _optionalText(reasonCode))));
 
-  bool get hasVatRate => _native(() => _raw.hasVatRate());
-
-  AllowanceCharge omitVatRate() => _native(() => AllowanceCharge._(_raw.omitVatRate()));
+  /// Returns a copy whose XML leaves the VAT rate out. Only for a zero rate that is out of scope.
+  AllowanceCharge omitVatRate() => _lending((scope) => AllowanceCharge._from(_lend(scope).omitVatRate()));
 
   /// Retain this adjustment's metadata and check its percentage calculation.
-  AllowanceCharge withPercentage({required Decimal base, required Decimal percent}) => _native(() => AllowanceCharge._(_raw.withPercentage(_decimalText(base), _decimalText(percent))));
-
-  Decimal? get baseAmount => _native(() => _optionalDecimal(_raw.baseAmount()));
-
-  Decimal? get percentage => _native(() => _optionalDecimal(_raw.percentage()));
-
-  AdjustmentKind get kind => _native(() => AdjustmentKind.values[_raw.kind().index]);
-
-  Decimal get amount => _native(() => Decimal.parse(_raw.amount()));
-
-  Decimal get rate => _native(() => Decimal.parse(_raw.rate()));
-
-  VatCategory get category => _native(() => VatCategory.values[_raw.category().index]);
+  AllowanceCharge withPercentage({required Decimal base, required Decimal percent}) => _lending((scope) => AllowanceCharge._from(_lend(scope).withPercentage(_decimalText(base), _decimalText(percent))));
 
   /// Return an independent adjustment with the given number of identical tax classifications.
-  AllowanceCharge withTaxCategoryCount(int count) => _native(() => AllowanceCharge._(_raw.withTaxCategoryCount(_unsigned(count, null, 'count'))));
+  AllowanceCharge withTaxCategoryCount(int count) => _lending((scope) => AllowanceCharge._from(_lend(scope).withTaxCategoryCount(_unsigned(count, null, 'count'))));
 
-  int get taxCategoryCount => _native(() => _raw.taxCategoryCount());
+  /// Whether the XML states the VAT rate.
+  final bool hasVatRate;
 
-  String? get reason => _native(() => _raw.reason());
+  /// The amount the percentage applies to, or null for a fixed amount.
+  final Decimal? baseAmount;
 
-  String? get reasonCode => _native(() => _raw.reasonCode());
+  /// The percentage, or null for a fixed amount.
+  final Decimal? percentage;
 
-  TaxExemption get exemption => _native(() => TaxExemption._(_raw.exemption()));
+  /// Whether this is a discount or a charge.
+  final AdjustmentKind kind;
+
+  /// The amount, excluding VAT.
+  final Decimal amount;
+
+  /// The VAT rate in percent.
+  final Decimal rate;
+
+  /// The VAT category.
+  final VatCategory category;
+
+  /// How many identical tax categories the XML repeats, normally 1.
+  final int taxCategoryCount;
+
+  /// The reason as text.
+  final String? reason;
+
+  /// The reason code, such as `95` for a discount.
+  final String? reasonCode;
+
+  /// Why VAT does not apply. Empty for a standard-rated entry.
+  final TaxExemption exemption;
+
+  /// The exact native value. It stays private: its format is not stable.
+  final String _state;
+
+  raw.AllowanceCharge _lend(_Scope scope) {
+    final native = raw.AllowanceCharge.fromJson(_state);
+    scope.add(native.dispose);
+    return native;
+  }
+
+  @override
+  String get _name => 'AllowanceCharge';
+
+  @override
+  Map<String, Object?> get _fields => {'hasVatRate': hasVatRate, 'baseAmount': baseAmount, 'percentage': percentage, 'kind': kind, 'amount': amount, 'rate': rate, 'category': category, 'taxCategoryCount': taxCategoryCount, 'reason': reason, 'reasonCode': reasonCode, 'exemption': exemption};
 }
 
 /// One X.509 certificate, such as a ZATCA CSID.
@@ -114,12 +219,16 @@ final class Certificate {
 
   final raw.Certificate _raw;
 
+  /// Reads a PEM certificate.
   factory Certificate.fromPem(String pem) => Certificate._(_native(() => raw.Certificate.fromPem(_text(pem))));
 
+  /// Reads a DER certificate.
   factory Certificate.fromDer(List<int> der) => Certificate._(_native(() => raw.Certificate.fromDer(_bytes(der))));
 
+  /// The certificate as DER.
   Uint8List toDer() => _native(() => _takeBytes(_raw.toDer()));
 
+  /// The certificate as PEM.
   String toPem() => _native(() => _raw.toPem());
 
   /// Subject distinguished name (RFC 4514).
@@ -143,8 +252,10 @@ final class Certificate {
   /// Invoice-type flags from the SAN directory name `title`, such as `1100`, if present.
   String? get invoiceTypes => _native(() => _raw.invoiceTypes());
 
+  /// Whether the certificate may sign standard invoices. False when it does not say.
   bool get permitsStandardInvoices => _native(() => _raw.permitsStandardInvoices());
 
+  /// Whether the certificate may sign simplified invoices. False when it does not say.
   bool get permitsSimplifiedInvoices => _native(() => _raw.permitsSimplifiedInvoices());
 
   /// Releases the native object. Calling this again does nothing; any other
@@ -152,47 +263,63 @@ final class Certificate {
   void dispose() => _raw.dispose();
 }
 
+/// Credentials for ZATCA's compliance checks, exchanged for a [ProductionCsid].
 final class ComplianceCsid {
   ComplianceCsid._(this._raw);
 
   final raw.ComplianceCsid _raw;
 
+  /// Restores credentials saved from an earlier request.
   factory ComplianceCsid({required Environment environment, required String binarySecurityToken, required String secret, String? requestId}) => ComplianceCsid._(_native(() => raw.ComplianceCsid.new_(raw.Environment.values[environment.index], _text(binarySecurityToken), _text(secret), _optionalText(requestId))));
 
+  /// The environment that issued these credentials.
   Environment get environment => _native(() => Environment.values[_raw.env().index]);
 
+  /// ZATCA's `requestID`, or null when it was not given.
   String? get requestId => _native(() => _raw.requestId());
 
+  /// The Base64 certificate, used as the user name of API requests.
   String get binarySecurityToken => _native(() => _raw.binarySecurityToken());
 
+  /// The API secret. Store it as carefully as a password.
   String get secret => _native(() => _raw.secret());
 }
 
+/// A certificate signing request, sent to ZATCA to obtain a certificate.
 final class Csr {
   Csr._(this._raw);
 
   final raw.Csr _raw;
 
+  /// Reads a DER request.
   factory Csr.fromDer(List<int> der) => Csr._(_native(() => raw.Csr.fromDer(_bytes(der))));
 
+  /// The request as DER.
   Uint8List toDer() => _native(() => _takeBytes(_raw.toDer()));
 
+  /// The request as PEM.
   String toPem() => _native(() => _raw.toPem());
 
+  /// The DER form as Base64.
   String toBase64() => _native(() => _raw.toBase64());
 
+  /// The PEM text as Base64, the form ZATCA's API expects.
   String toPemBase64() => _native(() => _raw.toPemBase64());
 
+  /// The subject distinguished name.
   String get subject => _native(() => _raw.subjectString());
 
+  /// The DER value of each attribute in the request.
   late final List<Uint8List> extensionValuesDer = _native(() => _takeBytesList(_raw.extensionValuesDer()));
 }
 
+/// The device and organization details for a [Csr].
 final class CsrProperties {
   CsrProperties._(this._raw);
 
   final raw.CsrProperties _raw;
 
+  /// Creates the properties. The names match ZATCA's `csr.*` keys.
   factory CsrProperties({required String commonName, required String serialNumber, required String organizationIdentifier, required String organizationUnitName, required String organizationName, required String countryName, required String invoiceType, required String locationAddress, required String industryBusinessCategory}) => CsrProperties._(_native(() => raw.CsrProperties.new_(_text(commonName), _text(serialNumber), _text(organizationIdentifier), _text(organizationUnitName), _text(organizationName), _text(countryName), _text(invoiceType), _text(locationAddress), _text(industryBusinessCategory))));
 
   /// Parses `csr.*` properties text.
@@ -201,27 +328,53 @@ final class CsrProperties {
   /// Loads a `csr.*` properties file.
   factory CsrProperties.fromFile(String path) => CsrProperties._(_native(() => raw.CsrProperties.fromFile(_text(path))));
 
+  /// Creates a request signed with [key] for a certificate of [environment].
   Csr build(SigningKey key, Environment environment) => _native(() => Csr._(_raw.build(key._raw, raw.Environment.values[environment.index])));
 
   /// Prepare a CSR for a key held by an external signer (HSM, KMS, ...).
   PendingCsrSignature beginSigning(PublicKey publicKey, Environment environment) => _native(() => PendingCsrSignature._(_raw.beginSigning(publicKey._raw, raw.Environment.values[environment.index])));
 }
 
+/// A complete invoice that is ready to sign.
 final class FinalizedInvoice {
-  FinalizedInvoice._(this._raw);
+  FinalizedInvoice._(this._handle);
 
-  final raw.FinalizedInvoice _raw;
+  final raw.FinalizedInvoice _handle;
+  bool _consumed = false;
 
+  raw.FinalizedInvoice get _raw => _consumed
+      ? throw StateError('This FinalizedInvoice was already signed')
+      : _handle;
+
+  T _consume<T>(T Function(raw.FinalizedInvoice native) action) {
+    final native = _raw;
+    try {
+      final result = action(native);
+      _consumed = true;
+      return result;
+    } on raw.BindingError {
+      // A failed native call uses the object up too.
+      _consumed = true;
+      rethrow;
+    }
+  }
+
+  /// Reads invoice XML.
   factory FinalizedInvoice.fromXml(String xml) => FinalizedInvoice._(_native(() => raw.FinalizedInvoice.fromXml(_text(xml))));
 
+  /// Reads invoice XML from a local file.
   factory FinalizedInvoice.fromFile(String path) => FinalizedInvoice._(_native(() => raw.FinalizedInvoice.fromFile(_text(path))));
 
+  /// The invoice's contents.
   late final InvoiceData data = _native(() => InvoiceData._from(_raw.data()));
 
+  /// The calculated totals.
   late final InvoiceTotals totals = _native(() => InvoiceTotals._from(_raw.totals()));
 
+  /// The invoice hash in Base64. The next invoice needs it as its previous invoice hash.
   String get hash => _native(() => _raw.hash());
 
+  /// The unsigned invoice XML.
   String get xml => _native(() => _raw.xml());
 
   /// Prepare the invoice for an external signer (HSM, KMS, ...). The invoice stays usable.
@@ -229,17 +382,35 @@ final class FinalizedInvoice {
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
-  void dispose() => _raw.dispose();
+  void dispose() => _handle.dispose();
 }
 
 /// Builds an invoice step by step.
 ///
 /// Setters return nothing; chain them with cascades (`..`). [build] consumes the
-/// builder, even when it fails. Later calls then throw an [InvalidInputException].
+/// builder, even when it fails. Any later call throws a [StateError].
 final class InvoiceBuilder {
-  InvoiceBuilder._(this._raw);
+  InvoiceBuilder._(this._handle);
 
-  final raw.InvoiceBuilder _raw;
+  final raw.InvoiceBuilder _handle;
+  bool _consumed = false;
+
+  raw.InvoiceBuilder get _raw => _consumed
+      ? throw StateError('This InvoiceBuilder was already built')
+      : _handle;
+
+  T _consume<T>(T Function(raw.InvoiceBuilder native) action) {
+    final native = _raw;
+    try {
+      final result = action(native);
+      _consumed = true;
+      return result;
+    } on raw.BindingError {
+      // A failed native call uses the object up too.
+      _consumed = true;
+      rethrow;
+    }
+  }
 
   /// Starts an invoice.
   ///
@@ -260,87 +431,112 @@ final class InvoiceBuilder {
     return builder;
   }
 
+  /// Adds another seller identifier.
   void addSellerIdentifier(String value, {String? scheme}) => _native(() => _raw.addSellerIdentifier(_text(value), _optionalText(scheme)));
 
+  /// Adds another buyer identifier. Needs a buyer.
   void addBuyerIdentifier(String value, {String? scheme}) => _native(() => _raw.addBuyerIdentifier(_text(value), _optionalText(scheme)));
 
-  void addVatBreakdown(VatBreakdown value) => _native(() => _raw.addVatBreakdown(value._raw));
+  /// Adds a VAT subtotal to state as given, after checking its arithmetic.
+  void addVatBreakdown(VatBreakdown value) => _lending((scope) => _raw.addVatBreakdown(value._lend(scope)));
 
-  void addPaymentMeans(PaymentMeans value) => _native(() => _raw.addPaymentMeans(value._raw));
+  /// Adds a means of payment.
+  void addPaymentMeans(PaymentMeans value) => _lending((scope) => _raw.addPaymentMeans(value._lend(scope)));
 
+  /// Adds a note. [language] is a code such as `ar`.
   void addNote(String value, {String? language}) => _native(() => _raw.addNote(_text(value), _optionalText(language)));
 
   /// Adds a document-level allowance (discount).
-  void addAllowance(Adjustment allowance, VatCategory category, Decimal rate, {TaxExemption? exemption}) => _native(() => _raw.addAllowance(allowance._raw, raw.VatCategory.values[category.index], _decimalText(rate), (exemption ?? TaxExemption())._raw));
+  void addAllowance(Adjustment allowance, VatCategory category, Decimal rate, {TaxExemption? exemption}) => _lending((scope) => _raw.addAllowance(allowance._lend(scope), raw.VatCategory.values[category.index], _decimalText(rate), (exemption ?? TaxExemption())._lend(scope)));
 
   /// Adds a document-level charge.
-  void addCharge(Adjustment charge, VatCategory category, Decimal rate, {TaxExemption? exemption}) => _native(() => _raw.addCharge(charge._raw, raw.VatCategory.values[category.index], _decimalText(rate), (exemption ?? TaxExemption())._raw));
+  void addCharge(Adjustment charge, VatCategory category, Decimal rate, {TaxExemption? exemption}) => _lending((scope) => _raw.addCharge(charge._lend(scope), raw.VatCategory.values[category.index], _decimalText(rate), (exemption ?? TaxExemption())._lend(scope)));
 
+  /// Sets a buyer whose address is unknown.
   void setBuyerWithoutAddress(String name, {String? vatId, String? otherId, String? scheme}) => _native(() => _raw.setBuyerWithoutAddress(_text(name), vatId: _optionalText(vatId), otherId: _optionalText(otherId), scheme: _optionalText(scheme)));
 
+  /// Sets the note on the first means of payment, such as the reason for a credit note.
   void setPaymentInstruction(String instruction) => _native(() => _raw.setPaymentInstruction(_text(instruction)));
 
+  /// Sets the amount already paid.
   void setPrepaidAmount(Decimal amount) => _native(() => _raw.setPrepaidAmount(_decimalText(amount)));
 
+  /// Sets the rounding added to the payable amount.
   void setPayableRoundingAmount(Decimal amount) => _native(() => _raw.setPayableRoundingAmount(_decimalText(amount)));
 
+  /// Sets the delivery dates, as `YYYY-MM-DD`.
   void setDelivery({String? actual, String? latest}) => _native(() => _raw.setDelivery(actual: _optionalText(actual), latest: _optionalText(latest)));
 
+  /// Sets the currency for tax reporting and the VAT total in it.
   void setTaxCurrency(String currency, Decimal amount) => _native(() => _raw.setTaxCurrency(_text(currency), _decimalText(amount)));
 
-  void addTaxExemption(VatCategory category, Decimal rate, TaxExemption exemption) => _native(() => _raw.addTaxExemption(raw.VatCategory.values[category.index], _decimalText(rate), exemption._raw));
+  /// States why VAT does not apply to [category] at [rate].
+  void addTaxExemption(VatCategory category, Decimal rate, TaxExemption exemption) => _lending((scope) => _raw.addTaxExemption(raw.VatCategory.values[category.index], _decimalText(rate), exemption._lend(scope)));
 
-  void addAdjustment(AllowanceCharge adjustment) => _native(() => _raw.addAdjustment(adjustment._raw));
+  /// Adds a document-level discount or charge, such as one read from another invoice.
+  void addAdjustment(AllowanceCharge adjustment) => _lending((scope) => _raw.addAdjustment(adjustment._lend(scope)));
 
-  void addItem(InvoiceLineItem item) => _native(() => _raw.addItem(item._raw));
+  /// Adds a line, after any earlier ones.
+  void addItem(InvoiceLineItem item) => _lending((scope) => _raw.addItem(item._lend(scope)));
 
-  void addBillingReference(OriginalInvoiceRef value) => _native(() => _raw.addBillingReference(value._raw));
+  /// Adds a reference to an earlier invoice.
+  void addBillingReference(OriginalInvoiceRef value) => _lending((scope) => _raw.addBillingReference(value._lend(scope)));
 
+  /// Sets the purchase order number.
   void setPurchaseOrderId(String value) => _native(() => _raw.setPurchaseOrderId(_text(value)));
 
+  /// Sets the contract number.
   void setContractId(String value) => _native(() => _raw.setContractId(_text(value)));
 
+  /// Sets the invoice number.
   void setId(String value) => _native(() => _raw.setId(_text(value)));
 
+  /// Sets the invoice UUID.
   void setUuid(String value) => _native(() => _raw.setUuid(_text(value)));
 
   /// Sets the issue time, stored in UTC without fractions of a second.
   void setIssueDateTime(DateTime value) => _native(() => _raw.setIssueDatetime(_timestamp(value)));
 
+  /// Sets the document currency, an ISO 4217 code such as `SAR`.
   void setCurrency(String value) => _native(() => _raw.setCurrency(_text(value)));
 
+  /// Sets the hash of the previous invoice, which links the invoices in a chain.
   void setPreviousInvoiceHash(String value) => _native(() => _raw.setPreviousInvoiceHash(_text(value)));
 
   /// Sets the invoice counter value (ICV).
   void setInvoiceCounter(int value) => _native(() => _raw.setInvoiceCounter(_unsigned(value, null, 'value')));
 
+  /// Sets the VAT category of the document.
   void setVatCategory(VatCategory value) => _native(() => _raw.setVatCategory(raw.VatCategory.values[value.index]));
 
   /// Sets the invoice flags, replacing any set earlier.
   void setFlags(Set<InvoiceFlag> value) => _native(() => _raw.setFlags(_flagsToBits(value)));
 
-  void setSeller({required String name, required Address address, required String vatId, String? otherId, String? scheme}) => _native(() => _raw.setSeller(_text(name), address._raw, _text(vatId), otherId: _optionalText(otherId), scheme: _optionalText(scheme)));
+  /// Sets the seller. [otherId] is a further identifier, such as a commercial registration number with the [scheme] `CRN`.
+  void setSeller({required String name, required Address address, required String vatId, String? otherId, String? scheme}) => _lending((scope) => _raw.setSeller(_text(name), address._lend(scope), _text(vatId), otherId: _optionalText(otherId), scheme: _optionalText(scheme)));
 
-  void setBuyer({required String name, required Address address, String? vatId, String? otherId, String? scheme}) => _native(() => _raw.setBuyer(_text(name), address._raw, vatId: _optionalText(vatId), otherId: _optionalText(otherId), scheme: _optionalText(scheme)));
+  /// Sets the buyer. A standard invoice needs one.
+  void setBuyer({required String name, required Address address, String? vatId, String? otherId, String? scheme}) => _lending((scope) => _raw.setBuyer(_text(name), address._lend(scope), vatId: _optionalText(vatId), otherId: _optionalText(otherId), scheme: _optionalText(scheme)));
 
+  /// Adds a line and calculates its amounts. See [InvoiceLineItem.new].
   void addLineItem({required String description, required Decimal quantity, required String unitCode, required Decimal unitPrice, required Decimal vatRate, required VatCategory category}) => _native(() => _raw.addLineItem(_text(description), _decimalText(quantity), _text(unitCode), _decimalText(unitPrice), _decimalText(vatRate), raw.VatCategory.values[category.index]));
 
-  FinalizedInvoice build() => _native(() => FinalizedInvoice._(_raw.build()));
+  /// Checks the values, calculates the totals and returns the invoice.
+  ///
+  /// Throws a [ValidationException] listing every missing or invalid field.
+  FinalizedInvoice build() => _native(() => _consume((native) => FinalizedInvoice._(native.build())));
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
-  void dispose() => _raw.dispose();
+  void dispose() => _handle.dispose();
 }
 
-/// The contents of an invoice, still valid after the invoice is disposed.
-///
-/// It holds native values, so it cannot be sent to another isolate; send the
-/// invoice XML instead.
-final class InvoiceData {
+/// The contents of an invoice.
+final class InvoiceData with _Value {
   InvoiceData._(raw.InvoiceData native)
     : issueTime = native.issueTime(),
       issueDate = native.issueDate(),
-      paymentMeans = _list(native.paymentMeansLen(), (i) => PaymentMeans._(native.paymentMeans(i))),
+      paymentMeans = _list(native.paymentMeansLen(), (i) => PaymentMeans._from(native.paymentMeans(i))),
       purchaseOrderId = native.purchaseOrderId(),
       contractId = native.contractId(),
       paymentInstruction = native.paymentInstruction(),
@@ -348,7 +544,7 @@ final class InvoiceData {
       latestDeliveryDate = native.latestDeliveryDate(),
       taxCurrency = native.taxCurrency(),
       taxCurrencyAmount = _optionalDecimal(native.taxCurrencyAmount()),
-      adjustments = _list(native.adjustmentsLen(), (i) => AllowanceCharge._(native.adjustment(i))),
+      adjustments = _list(native.adjustmentsLen(), (i) => AllowanceCharge._from(native.adjustment(i))),
       id = native.id(),
       uuid = native.uuid(),
       previousInvoiceHash = native.previousInvoiceHash(),
@@ -365,51 +561,71 @@ final class InvoiceData {
       invoiceSubType = InvoiceSubType.values[native.invoiceSubType().index],
       seller = Party._from(native.seller()),
       buyer = switch (native.buyer()) { final value? => Party._from(value), null => null },
-      lineItems = _list(native.lineItemsLen(), (i) => InvoiceLineItem._(native.lineItem(i))),
+      lineItems = _list(native.lineItemsLen(), (i) => InvoiceLineItem._from(native.lineItem(i))),
       originalInvoiceReason = native.originalInvoiceReason(),
       notes = _list(native.notesLen(), (i) => InvoiceNote._from(native.noteAt(i))),
-      billingReferences = _list(native.billingReferencesLen(), (i) => OriginalInvoiceRef._(native.billingReference(i)));
+      billingReferences = _list(native.billingReferencesLen(), (i) => OriginalInvoiceRef._from(native.billingReference(i)));
 
   static InvoiceData _from(raw.InvoiceData native) => _copy(native, native.dispose, InvoiceData._);
 
+  /// The issue time of day exactly as in the XML.
   final String issueTime;
 
+  /// The issue date exactly as in the XML.
   final String issueDate;
 
+  /// The means of payment, in order.
   final List<PaymentMeans> paymentMeans;
 
+  /// The purchase order number.
   final String? purchaseOrderId;
 
+  /// The contract number.
   final String? contractId;
 
+  /// The first note of the first means of payment.
   final String? paymentInstruction;
 
+  /// The delivery date, as `YYYY-MM-DD`.
   final String? actualDeliveryDate;
 
+  /// The last delivery date, as `YYYY-MM-DD`.
   final String? latestDeliveryDate;
 
+  /// The currency for tax reporting, when stated.
   final String? taxCurrency;
 
+  /// The VAT total in [taxCurrency].
   final Decimal? taxCurrencyAmount;
 
+  /// Document-level discounts and charges.
   final List<AllowanceCharge> adjustments;
 
+  /// The invoice number.
   final String id;
 
+  /// The invoice UUID.
   final String uuid;
 
+  /// The hash of the previous invoice, in Base64.
   final String previousInvoiceHash;
 
+  /// The code of the first means of payment, or empty when there is none.
   final String paymentMeansCode;
 
+  /// The document currency, an ISO 4217 code.
   final String currency;
 
+  /// The issue time, in UTC.
   final DateTime issueDateTime;
 
+  /// The total of the document-level charges.
   final Decimal invoiceLevelCharge;
 
+  /// The total of the document-level discounts.
   final Decimal invoiceLevelDiscount;
 
+  /// The reason shared by every entry of [adjustments], or null when they differ or have none.
   final String? allowanceReason;
 
   final int _invoiceCounter;
@@ -422,97 +638,178 @@ final class InvoiceData {
       ? _invoiceCounter
       : throw StateError('The invoice counter does not fit a Dart int');
 
+  /// The VAT category of the document.
   final VatCategory vatCategory;
 
+  /// The invoice's characteristics.
   final Set<InvoiceFlag> flags;
 
+  /// The kind of document.
   final InvoiceTypeKind invoiceTypeKind;
 
+  /// Whether the invoice is standard or simplified.
   final InvoiceSubType invoiceSubType;
 
+  /// The seller.
   final Party seller;
 
+  /// The buyer, or null when the invoice names none.
   final Party? buyer;
 
+  /// The invoice lines, in order.
   final List<InvoiceLineItem> lineItems;
 
+  /// Why a credit or debit note was issued, or null for other invoices.
   final String? originalInvoiceReason;
 
+  /// The invoice notes, in order.
   final List<InvoiceNote> notes;
 
+  /// The earlier invoices this one refers to. A note starts with the invoice it corrects.
   final List<OriginalInvoiceRef> billingReferences;
+
+  @override
+  String get _name => 'InvoiceData';
+
+  @override
+  Map<String, Object?> get _fields => {'issueTime': issueTime, 'issueDate': issueDate, 'paymentMeans': paymentMeans, 'purchaseOrderId': purchaseOrderId, 'contractId': contractId, 'paymentInstruction': paymentInstruction, 'actualDeliveryDate': actualDeliveryDate, 'latestDeliveryDate': latestDeliveryDate, 'taxCurrency': taxCurrency, 'taxCurrencyAmount': taxCurrencyAmount, 'adjustments': adjustments, 'id': id, 'uuid': uuid, 'previousInvoiceHash': previousInvoiceHash, 'paymentMeansCode': paymentMeansCode, 'currency': currency, 'issueDateTime': issueDateTime, 'invoiceLevelCharge': invoiceLevelCharge, 'invoiceLevelDiscount': invoiceLevelDiscount, 'allowanceReason': allowanceReason, 'invoiceCounter': _invoiceCounter, 'vatCategory': vatCategory, 'flags': flags, 'invoiceTypeKind': invoiceTypeKind, 'invoiceSubType': invoiceSubType, 'seller': seller, 'buyer': buyer, 'lineItems': lineItems, 'originalInvoiceReason': originalInvoiceReason, 'notes': notes, 'billingReferences': billingReferences};
 }
 
-final class InvoiceLineItem {
-  InvoiceLineItem._(this._raw);
+/// One line of an invoice.
+final class InvoiceLineItem with _Value {
+  InvoiceLineItem._(raw.InvoiceLineItem native)
+    : itemGrossPrice = _optionalDecimal(native.itemGrossPrice()),
+      itemPriceDiscount = _optionalDecimal(native.itemPriceDiscount()),
+      itemPriceBaseQuantity = _optionalDecimal(native.itemPriceBaseQuantity()),
+      itemPriceBaseQuantityUnitCode = native.itemPriceBaseQuantityUnitCode(),
+      allowances = _lineAdjustments(native, raw.AdjustmentKind.allowance),
+      charges = _lineAdjustments(native, raw.AdjustmentKind.charge),
+      itemSellerIdentifier = switch (native.itemSellerIdentifier()) { final value? => OtherId._from(value), null => null },
+      itemBuyerIdentifier = switch (native.itemBuyerIdentifier()) { final value? => OtherId._from(value), null => null },
+      itemStandardIdentifier = switch (native.itemStandardIdentifier()) { final value? => OtherId._from(value), null => null },
+      documentReferences = _list(native.documentReferencesLen(), (i) => OriginalInvoiceRef._from(native.documentReference(i))),
+      taxSubtotals = _list(native.taxSubtotalsLen(), (i) => VatBreakdown._from(native.taxSubtotal(i))),
+      id = native.id(),
+      exemption = TaxExemption._from(native.exemption()),
+      description = native.description(),
+      unitCode = native.unitCode(),
+      quantity = Decimal.parse(native.quantity()),
+      unitPrice = Decimal.parse(native.unitPrice()),
+      totalAmount = Decimal.parse(native.totalAmount()),
+      vatRate = Decimal.parse(native.vatRate()),
+      vatAmount = Decimal.parse(native.vatAmount()),
+      hasVatRate = native.hasVatRate(),
+      hasTaxTotal = native.hasTaxTotal(),
+      hasGrossAmount = native.hasGrossAmount(),
+      vatCategory = VatCategory.values[native.vatCategory().index],
+      _state = native.toJson();
 
-  final raw.InvoiceLineItem _raw;
+  static InvoiceLineItem _from(raw.InvoiceLineItem native) => _copy(native, native.dispose, InvoiceLineItem._);
 
-  factory InvoiceLineItem({required String description, required Decimal quantity, required String unitCode, required Decimal unitPrice, required Decimal vatRate, required VatCategory category}) => InvoiceLineItem._(_native(() => raw.InvoiceLineItem.new_(_text(description), _decimalText(quantity), _text(unitCode), _decimalText(unitPrice), _decimalText(vatRate), raw.VatCategory.values[category.index])));
+  /// Creates a line, calculating its net and VAT amounts.
+  ///
+  /// [unitPrice] excludes VAT. Use a [LineItemBuilder] for discounts, price bases or amounts you calculated yourself.
+  factory InvoiceLineItem({required String description, required Decimal quantity, required String unitCode, required Decimal unitPrice, required Decimal vatRate, required VatCategory category}) => _native(() => InvoiceLineItem._from(raw.InvoiceLineItem.new_(_text(description), _decimalText(quantity), _text(unitCode), _decimalText(unitPrice), _decimalText(vatRate), raw.VatCategory.values[category.index])));
 
-  Decimal? get itemGrossPrice => _native(() => _optionalDecimal(_raw.itemGrossPrice()));
+  /// Returns a copy that also refers to [reference], such as a prepayment invoice.
+  InvoiceLineItem withDocumentReference(OriginalInvoiceRef reference) => _lending((scope) => InvoiceLineItem._from(_lend(scope).withDocumentReference(reference._lend(scope))));
 
-  Decimal? get itemPriceDiscount => _native(() => _optionalDecimal(_raw.itemPriceDiscount()));
+  /// Returns a copy with another VAT subtotal, used for prepayments.
+  InvoiceLineItem withTaxSubtotal(VatBreakdown subtotal) => _lending((scope) => InvoiceLineItem._from(_lend(scope).withTaxSubtotal(subtotal._lend(scope))));
 
-  Decimal? get itemPriceBaseQuantity => _native(() => _optionalDecimal(_raw.itemPriceBaseQuantity()));
+  /// Returns a copy with [exemption] and, when given, the line number [id].
+  InvoiceLineItem withMetadata(TaxExemption exemption, {String? id}) => _lending((scope) => InvoiceLineItem._from(_lend(scope).withMetadata(exemption._lend(scope), _optionalText(id))));
 
-  String? get itemPriceBaseQuantityUnitCode => _native(() => _raw.itemPriceBaseQuantityUnitCode());
+  /// The unit price before [itemPriceDiscount].
+  final Decimal? itemGrossPrice;
 
-  OtherId? get itemSellerIdentifier => _native(() => switch (_raw.itemSellerIdentifier()) { final value? => OtherId._from(value), null => null });
+  /// The discount per unit, included in [unitPrice].
+  final Decimal? itemPriceDiscount;
 
-  OtherId? get itemBuyerIdentifier => _native(() => switch (_raw.itemBuyerIdentifier()) { final value? => OtherId._from(value), null => null });
+  /// The quantity that [unitPrice] is for, or null for 1.
+  final Decimal? itemPriceBaseQuantity;
 
-  OtherId? get itemStandardIdentifier => _native(() => switch (_raw.itemStandardIdentifier()) { final value? => OtherId._from(value), null => null });
-
-  InvoiceLineItem withDocumentReference(OriginalInvoiceRef reference) => _native(() => InvoiceLineItem._(_raw.withDocumentReference(reference._raw)));
-
-  InvoiceLineItem withTaxSubtotal(VatBreakdown subtotal) => _native(() => InvoiceLineItem._(_raw.withTaxSubtotal(subtotal._raw)));
-
-  late final List<OriginalInvoiceRef> documentReferences = _native(() => _list(_raw.documentReferencesLen(), (i) => OriginalInvoiceRef._(_raw.documentReference(i))));
-
-  late final List<VatBreakdown> taxSubtotals = _native(() => _list(_raw.taxSubtotalsLen(), (i) => VatBreakdown._(_raw.taxSubtotal(i))));
-
-  InvoiceLineItem withMetadata(TaxExemption exemption, {String? id}) => _native(() => InvoiceLineItem._(_raw.withMetadata(exemption._raw, _optionalText(id))));
-
-  String? get id => _native(() => _raw.id());
-
-  TaxExemption get exemption => _native(() => TaxExemption._(_raw.exemption()));
-
-  String get description => _native(() => _raw.description());
-
-  String get unitCode => _native(() => _raw.unitCode());
-
-  Decimal get quantity => _native(() => Decimal.parse(_raw.quantity()));
-
-  Decimal get unitPrice => _native(() => Decimal.parse(_raw.unitPrice()));
-
-  Decimal get totalAmount => _native(() => Decimal.parse(_raw.totalAmount()));
-
-  Decimal get vatRate => _native(() => Decimal.parse(_raw.vatRate()));
-
-  Decimal get vatAmount => _native(() => Decimal.parse(_raw.vatAmount()));
-
-  bool get hasVatRate => _native(() => _raw.hasVatRate());
-
-  bool get hasTaxTotal => _native(() => _raw.hasTaxTotal());
-
-  bool get hasGrossAmount => _native(() => _raw.hasGrossAmount());
-
-  VatCategory get vatCategory => _native(() => VatCategory.values[_raw.vatCategory().index]);
+  /// The unit of [itemPriceBaseQuantity].
+  final String? itemPriceBaseQuantityUnitCode;
 
   /// Discounts on this line.
-  late final List<Adjustment> allowances = _adjustments(raw.AdjustmentKind.allowance);
+  final List<Adjustment> allowances;
 
   /// Charges on this line.
-  late final List<Adjustment> charges = _adjustments(raw.AdjustmentKind.charge);
+  final List<Adjustment> charges;
 
-  List<Adjustment> _adjustments(raw.AdjustmentKind kind) => _native(() => List.unmodifiable([
-    for (var i = 0; i < _raw.adjustmentsLen(); i++)
-      if (_raw.adjustmentKind(i) == kind) Adjustment._(_raw.adjustment(i)),
-  ]));
+  /// The seller's identifier for the item.
+  final OtherId? itemSellerIdentifier;
+
+  /// The buyer's identifier for the item.
+  final OtherId? itemBuyerIdentifier;
+
+  /// A standard identifier for the item, such as a GTIN.
+  final OtherId? itemStandardIdentifier;
+
+  /// The documents this line refers to, such as a prepayment invoice.
+  final List<OriginalInvoiceRef> documentReferences;
+
+  /// VAT subtotals of the line, used for prepayments.
+  final List<VatBreakdown> taxSubtotals;
+
+  /// The line number given to it, or null when lines are numbered automatically.
+  final String? id;
+
+  /// Why VAT does not apply. Empty for a standard-rated line.
+  final TaxExemption exemption;
+
+  /// The item name.
+  final String description;
+
+  /// The unit of [quantity], such as `PCE`.
+  final String unitCode;
+
+  /// The invoiced quantity.
+  final Decimal quantity;
+
+  /// The net price, excluding VAT.
+  final Decimal unitPrice;
+
+  /// The net amount, excluding VAT.
+  final Decimal totalAmount;
+
+  /// The VAT rate in percent. Zero when the XML does not state one.
+  final Decimal vatRate;
+
+  /// The VAT amount.
+  final Decimal vatAmount;
+
+  /// Whether the XML states the VAT rate.
+  final bool hasVatRate;
+
+  /// Whether the XML states the line's VAT amount.
+  final bool hasTaxTotal;
+
+  /// Whether the XML states the line amount including VAT.
+  final bool hasGrossAmount;
+
+  /// The VAT category.
+  final VatCategory vatCategory;
+
+  /// The exact native value. It stays private: its format is not stable.
+  final String _state;
+
+  raw.InvoiceLineItem _lend(_Scope scope) {
+    final native = raw.InvoiceLineItem.fromJson(_state);
+    scope.add(native.dispose);
+    return native;
+  }
+
+  @override
+  String get _name => 'InvoiceLineItem';
+
+  @override
+  Map<String, Object?> get _fields => {'itemGrossPrice': itemGrossPrice, 'itemPriceDiscount': itemPriceDiscount, 'itemPriceBaseQuantity': itemPriceBaseQuantity, 'itemPriceBaseQuantityUnitCode': itemPriceBaseQuantityUnitCode, 'allowances': allowances, 'charges': charges, 'itemSellerIdentifier': itemSellerIdentifier, 'itemBuyerIdentifier': itemBuyerIdentifier, 'itemStandardIdentifier': itemStandardIdentifier, 'documentReferences': documentReferences, 'taxSubtotals': taxSubtotals, 'id': id, 'exemption': exemption, 'description': description, 'unitCode': unitCode, 'quantity': quantity, 'unitPrice': unitPrice, 'totalAmount': totalAmount, 'vatRate': vatRate, 'vatAmount': vatAmount, 'hasVatRate': hasVatRate, 'hasTaxTotal': hasTaxTotal, 'hasGrossAmount': hasGrossAmount, 'vatCategory': vatCategory};
 }
 
-final class InvoiceNote {
+/// A note on an invoice.
+final class InvoiceNote with _Value {
   InvoiceNote._(raw.InvoiceNote native)
     : languageId = native.languageId(),
       language = native.language(),
@@ -520,20 +817,32 @@ final class InvoiceNote {
 
   static InvoiceNote _from(raw.InvoiceNote native) => _copy(native, native.dispose, InvoiceNote._);
 
+  /// The language code as stated, or null when there is none.
   final String? languageId;
 
+  /// The language code, `en` when the invoice states none.
   final String language;
 
+  /// The text.
   final String text;
+
+  @override
+  String get _name => 'InvoiceNote';
+
+  @override
+  Map<String, Object?> get _fields => {'languageId': languageId, 'language': language, 'text': text};
 }
 
+/// Signs invoices with a certificate and its private key.
 final class InvoiceSigner {
   InvoiceSigner._(this._raw);
 
   final raw.InvoiceSigner _raw;
 
+  /// Creates a signer from a PEM certificate and a PEM private key.
   factory InvoiceSigner.fromPem({required String certPem, required String keyPem}) => InvoiceSigner._(_native(() => raw.InvoiceSigner.fromPem(_text(certPem), _text(keyPem))));
 
+  /// Creates a signer from a DER certificate and a DER PKCS#8 private key.
   factory InvoiceSigner.fromDer({required List<int> certDer, required List<int> keyDer}) => InvoiceSigner._(_native(() => raw.InvoiceSigner.fromDer(_bytes(certDer), _bytes(keyDer))));
 
   /// Combine a certificate with its private key; rejects a key that does not match.
@@ -542,8 +851,10 @@ final class InvoiceSigner {
   /// The signing certificate.
   Certificate certificate() => _native(() => Certificate._(_raw.certificate()));
 
-  SignedInvoice sign(FinalizedInvoice invoice) => _native(() => SignedInvoice._(_raw.sign(invoice._raw)));
+  /// Signs [invoice] and adds its QR code. Uses the invoice up, even when signing fails.
+  SignedInvoice sign(FinalizedInvoice invoice) => _native(() => invoice._consume((native) => SignedInvoice._(_raw.sign(native))));
 
+  /// Signs invoice XML and returns the signed XML, with its QR code.
   String signXml(String xml) => _native(() => _raw.signXml(_text(xml)));
 
   /// Releases the native object. Calling this again does nothing; any other
@@ -551,13 +862,10 @@ final class InvoiceSigner {
   void dispose() => _raw.dispose();
 }
 
-/// The totals of an invoice, still valid after the invoice is disposed.
-///
-/// It holds native values, so it cannot be sent to another isolate; send the
-/// invoice XML instead.
-final class InvoiceTotals {
+/// The totals of an invoice.
+final class InvoiceTotals with _Value {
   InvoiceTotals._(raw.InvoiceTotals native)
-    : vatBreakdown = _list(native.vatBreakdownLen(), (i) => VatBreakdown._(native.vatBreakdown(i))),
+    : vatBreakdown = _list(native.vatBreakdownLen(), (i) => VatBreakdown._from(native.vatBreakdown(i))),
       taxInclusive = Decimal.parse(native.taxInclusive()),
       taxAmount = Decimal.parse(native.taxAmount()),
       lineExtension = Decimal.parse(native.lineExtension()),
@@ -570,235 +878,435 @@ final class InvoiceTotals {
 
   static InvoiceTotals _from(raw.InvoiceTotals native) => _copy(native, native.dispose, InvoiceTotals._);
 
+  /// The VAT for each category and rate.
   final List<VatBreakdown> vatBreakdown;
 
+  /// The total including VAT.
   final Decimal taxInclusive;
 
+  /// The total VAT, in the document currency.
   final Decimal taxAmount;
 
+  /// The sum of the line net amounts.
   final Decimal lineExtension;
 
+  /// The total of the document-level discounts.
   final Decimal allowanceTotal;
 
+  /// The total of the document-level charges.
   final Decimal chargeTotal;
 
+  /// The total excluding VAT, after document-level discounts and charges.
   final Decimal taxableAmount;
 
+  /// The amount already paid.
   final Decimal prepaidAmount;
 
+  /// The rounding included in [payableAmount].
   final Decimal payableRoundingAmount;
 
+  /// The amount due for payment.
   final Decimal payableAmount;
+
+  @override
+  String get _name => 'InvoiceTotals';
+
+  @override
+  Map<String, Object?> get _fields => {'vatBreakdown': vatBreakdown, 'taxInclusive': taxInclusive, 'taxAmount': taxAmount, 'lineExtension': lineExtension, 'allowanceTotal': allowanceTotal, 'chargeTotal': chargeTotal, 'taxableAmount': taxableAmount, 'prepaidAmount': prepaidAmount, 'payableRoundingAmount': payableRoundingAmount, 'payableAmount': payableAmount};
 }
 
 /// Builds a line item from explicit values, for amounts [InvoiceLineItem.new] would calculate.
 ///
 /// [build] consumes the builder, even when it fails.
 final class LineItemBuilder {
-  LineItemBuilder._(this._raw);
+  LineItemBuilder._(this._handle);
 
-  final raw.LineItemBuilder _raw;
+  final raw.LineItemBuilder _handle;
+  bool _consumed = false;
 
+  raw.LineItemBuilder get _raw => _consumed
+      ? throw StateError('This LineItemBuilder was already built')
+      : _handle;
+
+  T _consume<T>(T Function(raw.LineItemBuilder native) action) {
+    final native = _raw;
+    try {
+      final result = action(native);
+      _consumed = true;
+      return result;
+    } on raw.BindingError {
+      // A failed native call uses the object up too.
+      _consumed = true;
+      rethrow;
+    }
+  }
+
+  /// Starts an empty line.
   factory LineItemBuilder() => LineItemBuilder._(_native(() => raw.LineItemBuilder.new_()));
 
+  /// Sets whether the XML states the line's VAT amount. It does by default, and must unless the VAT is zero.
   void setTaxTotalPresent(bool present) => _native(() => _raw.setTaxTotalPresent(present));
 
+  /// Sets whether the XML states the amount including VAT. It does by default.
   void setGrossAmountPresent(bool present) => _native(() => _raw.setGrossAmountPresent(present));
 
-  InvoiceLineItem build() => _native(() => InvoiceLineItem._(_raw.build()));
+  /// Calculates the amounts you did not set, checks those you did and returns the line.
+  InvoiceLineItem build() => _native(() => _consume((native) => InvoiceLineItem._from(native.build())));
 
+  /// Sets the item name. Required.
   void setItemName(String value) => _native(() => _raw.setItemName(_text(value)));
 
+  /// Sets the unit of the quantity, such as `PCE`.
   void setInvoicedQuantityUnitCode(String value) => _native(() => _raw.setInvoicedQuantityUnitCode(_text(value)));
 
+  /// Sets the unit of the price's base quantity.
   void setItemPriceBaseQuantityUnitCode(String value) => _native(() => _raw.setItemPriceBaseQuantityUnitCode(_text(value)));
 
+  /// Sets the line number. Lines without one are numbered automatically.
   void setId(String value) => _native(() => _raw.setId(_text(value)));
 
+  /// Sets the invoiced quantity. Required.
   void setInvoicedQuantity(Decimal value) => _native(() => _raw.setInvoicedQuantity(_decimalText(value)));
 
+  /// Sets the net unit price. Without it, it is the gross price less the discount.
   void setItemNetPrice(Decimal value) => _native(() => _raw.setItemNetPrice(_decimalText(value)));
 
+  /// Sets the unit price before the discount from [setItemPriceDiscount].
   void setItemGrossPrice(Decimal value) => _native(() => _raw.setItemGrossPrice(_decimalText(value)));
 
+  /// Sets the discount per unit.
   void setItemPriceDiscount(Decimal value) => _native(() => _raw.setItemPriceDiscount(_decimalText(value)));
 
+  /// Sets the quantity the price is for, 1 by default.
   void setItemPriceBaseQuantity(Decimal value) => _native(() => _raw.setItemPriceBaseQuantity(_decimalText(value)));
 
+  /// Sets the net amount, which must be within 0.01 of the calculated one.
   void setLineNetAmount(Decimal value) => _native(() => _raw.setLineNetAmount(_decimalText(value)));
 
+  /// Sets the VAT amount instead of calculating it.
   void setLineVatAmount(Decimal value) => _native(() => _raw.setLineVatAmount(_decimalText(value)));
 
+  /// Sets the amount including VAT, which must equal net plus VAT.
   void setLineAmountWithVat(Decimal value) => _native(() => _raw.setLineAmountWithVat(_decimalText(value)));
 
+  /// Sets the VAT rate in percent. Required unless the line is out of scope.
   void setVatRate(Decimal value) => _native(() => _raw.setVatRate(_decimalText(value)));
 
+  /// Sets the VAT category. Required.
   void setVatCategory(VatCategory value) => _native(() => _raw.setVatCategory(raw.VatCategory.values[value.index]));
 
-  void setExemption(TaxExemption value) => _native(() => _raw.setExemption(value._raw));
+  /// Sets why VAT does not apply.
+  void setExemption(TaxExemption value) => _lending((scope) => _raw.setExemption(value._lend(scope)));
 
-  void addAllowance(Adjustment value) => _native(() => _raw.addAllowance(value._raw));
+  /// Adds a discount, which reduces the net amount.
+  void addAllowance(Adjustment value) => _lending((scope) => _raw.addAllowance(value._lend(scope)));
 
-  void addCharge(Adjustment value) => _native(() => _raw.addCharge(value._raw));
+  /// Adds a charge, which increases the net amount.
+  void addCharge(Adjustment value) => _lending((scope) => _raw.addCharge(value._lend(scope)));
 
-  void addDocumentReference(OriginalInvoiceRef value) => _native(() => _raw.addDocumentReference(value._raw));
+  /// Adds a document this line refers to, such as a prepayment invoice.
+  void addDocumentReference(OriginalInvoiceRef value) => _lending((scope) => _raw.addDocumentReference(value._lend(scope)));
 
-  void addTaxSubtotal(VatBreakdown value) => _native(() => _raw.addTaxSubtotal(value._raw));
+  /// Adds a VAT subtotal, used for prepayments.
+  void addTaxSubtotal(VatBreakdown value) => _lending((scope) => _raw.addTaxSubtotal(value._lend(scope)));
 
+  /// Sets the seller's identifier for the item.
   void setItemSellerIdentifier(String value, {String? scheme}) => _native(() => _raw.setItemSellerIdentifier(_text(value), _optionalText(scheme)));
 
+  /// Sets the buyer's identifier for the item.
   void setItemBuyerIdentifier(String value, {String? scheme}) => _native(() => _raw.setItemBuyerIdentifier(_text(value), _optionalText(scheme)));
 
+  /// Sets a standard identifier for the item, such as a GTIN.
   void setItemStandardIdentifier(String value, {String? scheme}) => _native(() => _raw.setItemStandardIdentifier(_text(value), _optionalText(scheme)));
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
-  void dispose() => _raw.dispose();
+  void dispose() => _handle.dispose();
 }
 
-final class OriginalInvoiceRef {
-  OriginalInvoiceRef._(this._raw);
+/// A reference to an earlier document.
+final class OriginalInvoiceRef with _Value {
+  OriginalInvoiceRef._(raw.OriginalInvoiceRef native)
+    : issueTime = native.issueTime(),
+      documentTypeCode = native.documentTypeCode(),
+      id = native.id(),
+      uuid = native.uuid(),
+      issueDate = native.issueDate(),
+      _state = native.toJson();
 
-  final raw.OriginalInvoiceRef _raw;
+  static OriginalInvoiceRef _from(raw.OriginalInvoiceRef native) => _copy(native, native.dispose, OriginalInvoiceRef._);
 
-  factory OriginalInvoiceRef(String id, {String? uuid, String? issueDate, String? issueTime, String? documentTypeCode}) => OriginalInvoiceRef._(_native(() => raw.OriginalInvoiceRef.new_(_text(id), uuid: _optionalText(uuid), date: _optionalText(issueDate), time: _optionalText(issueTime), typeCode: _optionalText(documentTypeCode))));
+  /// Refers to the document numbered [id].
+  ///
+  /// [issueDate] is `YYYY-MM-DD` and [documentTypeCode] a UNCL1001 code, such as `386` for a prepayment invoice.
+  factory OriginalInvoiceRef(String id, {String? uuid, String? issueDate, String? issueTime, String? documentTypeCode}) => _native(() => OriginalInvoiceRef._from(raw.OriginalInvoiceRef.new_(_text(id), uuid: _optionalText(uuid), date: _optionalText(issueDate), time: _optionalText(issueTime), typeCode: _optionalText(documentTypeCode))));
 
-  String? get issueTime => _native(() => _raw.issueTime());
+  /// The issue time of day.
+  final String? issueTime;
 
-  String? get documentTypeCode => _native(() => _raw.documentTypeCode());
+  /// The UNCL1001 type code, such as `386` for a prepayment invoice.
+  final String? documentTypeCode;
 
-  String get id => _native(() => _raw.id());
+  /// The document number.
+  final String id;
 
-  String? get uuid => _native(() => _raw.uuid());
+  /// The document UUID.
+  final String? uuid;
 
-  String? get issueDate => _native(() => _raw.issueDate());
+  /// The issue date, as `YYYY-MM-DD`.
+  final String? issueDate;
+
+  /// The exact native value. It stays private: its format is not stable.
+  final String _state;
+
+  raw.OriginalInvoiceRef _lend(_Scope scope) {
+    final native = raw.OriginalInvoiceRef.fromJson(_state);
+    scope.add(native.dispose);
+    return native;
+  }
+
+  @override
+  String get _name => 'OriginalInvoiceRef';
+
+  @override
+  Map<String, Object?> get _fields => {'issueTime': issueTime, 'documentTypeCode': documentTypeCode, 'id': id, 'uuid': uuid, 'issueDate': issueDate};
 }
 
-final class OtherId {
+/// An identifier other than a VAT number.
+final class OtherId with _Value {
   OtherId._(raw.OtherId native)
     : value = native.value(),
       scheme = native.scheme();
 
   static OtherId _from(raw.OtherId native) => _copy(native, native.dispose, OtherId._);
 
+  /// The identifier.
   final String value;
 
+  /// What kind of identifier this is, such as `CRN` for a commercial registration number.
   final String? scheme;
+
+  @override
+  String get _name => 'OtherId';
+
+  @override
+  Map<String, Object?> get _fields => {'value': value, 'scheme': scheme};
 }
 
-final class Party {
+/// A seller or buyer.
+final class Party with _Value {
   Party._(raw.Party native)
     : identifiers = _list(native.identifiersLen(), (i) => OtherId._from(native.identifier(i))),
-      address = switch (native.address()) { final value? => Address._(value), null => null },
+      address = switch (native.address()) { final value? => Address._from(value), null => null },
       vatId = switch (native.vatId()) { final value? => value.value(), null => null },
       name = native.name();
 
   static Party _from(raw.Party native) => _copy(native, native.dispose, Party._);
 
+  /// Identifiers other than the VAT number.
   final List<OtherId> identifiers;
 
+  /// The address, or null when the invoice states none.
   final Address? address;
 
+  /// The VAT registration number, or null when the invoice states none.
   final String? vatId;
 
+  /// The registered name.
   final String name;
+
+  @override
+  String get _name => 'Party';
+
+  @override
+  Map<String, Object?> get _fields => {'identifiers': identifiers, 'address': address, 'vatId': vatId, 'name': name};
 }
 
-final class PaymentMeans {
-  PaymentMeans._(this._raw);
+/// A means of payment.
+final class PaymentMeans with _Value {
+  PaymentMeans._(raw.PaymentMeans native)
+    : instructionNotes = _list(native.instructionNotesLen(), (i) => native.instructionNoteAt(i)),
+      code = native.code(),
+      hasAccount = native.hasAccount(),
+      accountIdentifier = native.accountIdentifier(),
+      paymentTerms = native.paymentTerms(),
+      _state = native.toJson();
 
-  final raw.PaymentMeans _raw;
+  static PaymentMeans _from(raw.PaymentMeans native) => _copy(native, native.dispose, PaymentMeans._);
 
-  factory PaymentMeans(String code, {String? instruction}) => PaymentMeans._(_native(() => raw.PaymentMeans.new_(_text(code), _optionalText(instruction))));
+  /// Creates a means of payment from a UNTDID 4461 [code], such as `10` for cash.
+  factory PaymentMeans(String code, {String? instruction}) => _native(() => PaymentMeans._from(raw.PaymentMeans.new_(_text(code), _optionalText(instruction))));
 
-  PaymentMeans withInstructionNote(String value) => _native(() => PaymentMeans._(_raw.withInstructionNote(_text(value))));
+  /// Returns a copy with another note.
+  PaymentMeans withInstructionNote(String value) => _lending((scope) => PaymentMeans._from(_lend(scope).withInstructionNote(_text(value))));
 
-  late final List<String> instructionNotes = _native(() => _list(_raw.instructionNotesLen(), (i) => _raw.instructionNoteAt(i)));
+  /// Returns a copy with the payee's account [id], such as an IBAN, and payment [terms].
+  PaymentMeans withAccount({String? id, String? terms}) => _lending((scope) => PaymentMeans._from(_lend(scope).withAccount(id: _optionalText(id), terms: _optionalText(terms))));
 
-  PaymentMeans withAccount({String? id, String? terms}) => _native(() => PaymentMeans._(_raw.withAccount(id: _optionalText(id), terms: _optionalText(terms))));
+  /// Notes, such as the reason for a credit note.
+  final List<String> instructionNotes;
 
-  String get code => _native(() => _raw.code());
+  /// The UNTDID 4461 code, such as `10` for cash.
+  final String code;
 
-  bool get hasAccount => _native(() => _raw.hasAccount());
+  /// Whether the XML states a payee account, even an empty one.
+  final bool hasAccount;
 
-  String? get accountIdentifier => _native(() => _raw.accountIdentifier());
+  /// The payee's account, such as an IBAN.
+  final String? accountIdentifier;
 
-  String? get paymentTerms => _native(() => _raw.paymentTerms());
+  /// The payment terms.
+  final String? paymentTerms;
+
+  /// The exact native value. It stays private: its format is not stable.
+  final String _state;
+
+  raw.PaymentMeans _lend(_Scope scope) {
+    final native = raw.PaymentMeans.fromJson(_state);
+    scope.add(native.dispose);
+    return native;
+  }
+
+  @override
+  String get _name => 'PaymentMeans';
+
+  @override
+  Map<String, Object?> get _fields => {'instructionNotes': instructionNotes, 'code': code, 'hasAccount': hasAccount, 'accountIdentifier': accountIdentifier, 'paymentTerms': paymentTerms};
 }
 
 /// A CSR prepared for an external signer. Sign [prehash] as it is, then finish.
 final class PendingCsrSignature {
-  PendingCsrSignature._(this._raw);
+  PendingCsrSignature._(this._handle);
 
-  final raw.PendingCsrSignature _raw;
+  final raw.PendingCsrSignature _handle;
+  bool _consumed = false;
+
+  raw.PendingCsrSignature get _raw => _consumed
+      ? throw StateError('This PendingCsrSignature was already finished')
+      : _handle;
+
+  T _consume<T>(T Function(raw.PendingCsrSignature native) action) {
+    final native = _raw;
+    try {
+      final result = action(native);
+      _consumed = true;
+      return result;
+    } on raw.BindingError {
+      // A failed native call uses the object up too.
+      _consumed = true;
+      rethrow;
+    }
+  }
 
   /// The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
-  Uint8List get prehash => _native(() => Uint8List.fromList(_raw.prehash()));
+  Uint8List get prehash => _native(() => Uint8List.fromList(_handle.prehash()));
 
   /// Finish with a DER ECDSA signature. Consumes the pending signature, even on failure.
-  Csr finishDer(List<int> signature) => _native(() => Csr._(_raw.finishDer(_bytes(signature))));
+  Csr finishDer(List<int> signature) => _native(() => _consume((native) => Csr._(native.finishDer(_bytes(signature)))));
 
   /// Finish with a raw 64-byte `r ‖ s` signature. Consumes the pending signature, even on failure.
-  Csr finishRaw(List<int> signature) => _native(() => Csr._(_raw.finishRaw(_bytes(signature))));
+  Csr finishRaw(List<int> signature) => _native(() => _consume((native) => Csr._(native.finishRaw(_bytes(signature)))));
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
-  void dispose() => _raw.dispose();
+  void dispose() => _handle.dispose();
 }
 
 /// An invoice prepared for an external signer. Sign [prehash] as it is, then finish.
 final class PendingInvoiceSignature {
-  PendingInvoiceSignature._(this._raw);
+  PendingInvoiceSignature._(this._handle);
 
-  final raw.PendingInvoiceSignature _raw;
+  final raw.PendingInvoiceSignature _handle;
+  bool _consumed = false;
+
+  raw.PendingInvoiceSignature get _raw => _consumed
+      ? throw StateError('This PendingInvoiceSignature was already finished')
+      : _handle;
+
+  T _consume<T>(T Function(raw.PendingInvoiceSignature native) action) {
+    final native = _raw;
+    try {
+      final result = action(native);
+      _consumed = true;
+      return result;
+    } on raw.BindingError {
+      // A failed native call uses the object up too.
+      _consumed = true;
+      rethrow;
+    }
+  }
 
   /// The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
-  Uint8List get prehash => _native(() => Uint8List.fromList(_raw.prehash()));
+  Uint8List get prehash => _native(() => Uint8List.fromList(_handle.prehash()));
 
   /// Finish with a DER ECDSA signature. Consumes the pending signature, even on failure.
-  SignedInvoice finishDer(List<int> signature) => _native(() => SignedInvoice._(_raw.finishDer(_bytes(signature))));
+  SignedInvoice finishDer(List<int> signature) => _native(() => _consume((native) => SignedInvoice._(native.finishDer(_bytes(signature)))));
 
   /// Finish with a raw 64-byte `r ‖ s` signature. Consumes the pending signature, even on failure.
-  SignedInvoice finishRaw(List<int> signature) => _native(() => SignedInvoice._(_raw.finishRaw(_bytes(signature))));
+  SignedInvoice finishRaw(List<int> signature) => _native(() => _consume((native) => SignedInvoice._(native.finishRaw(_bytes(signature)))));
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
-  void dispose() => _raw.dispose();
+  void dispose() => _handle.dispose();
 }
 
 /// Invoice XML prepared for an external signer. Sign [prehash] as it is, then finish.
 final class PendingXmlSignature {
-  PendingXmlSignature._(this._raw);
+  PendingXmlSignature._(this._handle);
 
-  final raw.PendingXmlSignature _raw;
+  final raw.PendingXmlSignature _handle;
+  bool _consumed = false;
+
+  raw.PendingXmlSignature get _raw => _consumed
+      ? throw StateError('This PendingXmlSignature was already finished')
+      : _handle;
+
+  T _consume<T>(T Function(raw.PendingXmlSignature native) action) {
+    final native = _raw;
+    try {
+      final result = action(native);
+      _consumed = true;
+      return result;
+    } on raw.BindingError {
+      // A failed native call uses the object up too.
+      _consumed = true;
+      rethrow;
+    }
+  }
 
   /// The exact 32 bytes to sign with ECDSA secp256k1. Do not hash them again.
-  Uint8List get prehash => _native(() => Uint8List.fromList(_raw.prehash()));
+  Uint8List get prehash => _native(() => Uint8List.fromList(_handle.prehash()));
 
   /// Finish with a DER ECDSA signature and return the signed XML. Consumes the pending signature.
-  String finishDer(List<int> signature) => _native(() => _raw.finishDer(_bytes(signature)));
+  String finishDer(List<int> signature) => _native(() => _consume((native) => native.finishDer(_bytes(signature))));
 
   /// Finish with a raw 64-byte `r ‖ s` signature and return the signed XML. Consumes the pending signature.
-  String finishRaw(List<int> signature) => _native(() => _raw.finishRaw(_bytes(signature)));
+  String finishRaw(List<int> signature) => _native(() => _consume((native) => native.finishRaw(_bytes(signature))));
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
-  void dispose() => _raw.dispose();
+  void dispose() => _handle.dispose();
 }
 
+/// Credentials for reporting and clearing invoices.
 final class ProductionCsid {
   ProductionCsid._(this._raw);
 
   final raw.ProductionCsid _raw;
 
+  /// Restores credentials saved from an earlier request.
   factory ProductionCsid({required Environment environment, required String binarySecurityToken, required String secret, String? requestId}) => ProductionCsid._(_native(() => raw.ProductionCsid.new_(raw.Environment.values[environment.index], _text(binarySecurityToken), _text(secret), _optionalText(requestId))));
 
+  /// The environment that issued these credentials.
   Environment get environment => _native(() => Environment.values[_raw.env().index]);
 
+  /// ZATCA's `requestID`, or null when it was not given.
   String? get requestId => _native(() => _raw.requestId());
 
+  /// The Base64 certificate, used as the user name of API requests.
   String get binarySecurityToken => _native(() => _raw.binarySecurityToken());
 
+  /// The API secret. Store it as carefully as a password.
   String get secret => _native(() => _raw.secret());
 }
 
@@ -818,41 +1326,62 @@ final class PublicKey {
   factory PublicKey.fromSec1(List<int> point) => PublicKey._(_native(() => raw.PublicKey.fromSec1(_bytes(point))));
 }
 
+/// A signed invoice, ready to report or clear.
 final class SignedInvoice {
   SignedInvoice._(this._raw);
 
   final raw.SignedInvoice _raw;
 
+  /// Reads signed invoice XML. Does not verify the signature.
   factory SignedInvoice.fromXml(String xml) => SignedInvoice._(_native(() => raw.SignedInvoice.fromXml(_text(xml))));
 
+  /// Reads signed invoice XML from a local file. Does not verify the signature.
   factory SignedInvoice.fromFile(String path) => SignedInvoice._(_native(() => raw.SignedInvoice.fromFile(_text(path))));
 
+  /// The invoice's contents.
   late final InvoiceData data = _native(() => InvoiceData._from(_raw.data()));
 
+  /// The invoice's totals.
   late final InvoiceTotals totals = _native(() => InvoiceTotals._from(_raw.totals()));
 
+  /// The invoice hash in Base64, calculated from [xml]. The next invoice needs it as its previous invoice hash.
   String get hash => _native(() => _raw.hash());
 
+  /// The exact signed XML. Store and send it unchanged.
   String get xml => _native(() => _raw.xml());
 
+  /// The QR code's content in Base64. Draw it with any QR package.
   String get qrCode => _native(() => _raw.qrCode());
 
+  /// The signature, as Base64 DER.
   String get signature => _native(() => _raw.signature());
 
+  /// The public key of the signing certificate, as Base64 DER.
   String get publicKey => _native(() => _raw.publicKey());
 
-  String get invoiceHash => _native(() => _raw.invoiceHash());
+  /// The invoice hash stated in the signature.
+  ///
+  /// It equals [hash] unless the XML changed after signing. Use [Xml.validateZatca] to verify the signature itself.
+  String get signedHash => _native(() => _raw.invoiceHash());
 
+  /// The signed XML as Base64.
   String toXmlBase64() => _native(() => _raw.toXmlBase64());
 
+  /// The issuer of the signing certificate.
   String get issuer => _native(() => _raw.issuer());
 
-  String get serial => _native(() => _raw.serial());
+  /// The serial number of the signing certificate, in decimal.
+  String get serialNumber => _native(() => _raw.serial());
 
-  String get certHash => _native(() => _raw.certHash());
+  /// The hash of the signing certificate, as embedded in the signature.
+  String get certificateHash => _native(() => _raw.certHash());
 
-  String get signedPropsHash => _native(() => _raw.signedPropsHash());
+  /// The hash of the signature's signed properties.
+  String get signedPropertiesHash => _native(() => _raw.signedPropsHash());
 
+  /// The signing time exactly as in the signature.
+  ///
+  /// It is text because ZATCA's format has no time zone. This library states the issue time as the invoice gives it.
   String get signingTime => _native(() => _raw.signingTime());
 
   /// ZATCA's signature of the signing certificate in Base64, or null when absent.
@@ -863,19 +1392,25 @@ final class SignedInvoice {
   void dispose() => _raw.dispose();
 }
 
+/// A secp256k1 private key.
 final class SigningKey {
   SigningKey._(this._raw);
 
   final raw.SigningKey _raw;
 
+  /// Creates a random key.
   factory SigningKey.generate() => SigningKey._(_native(() => raw.SigningKey.generate()));
 
+  /// Reads a PEM private key.
   factory SigningKey.fromPem(String pem) => SigningKey._(_native(() => raw.SigningKey.fromPem(_text(pem))));
 
+  /// Reads a DER PKCS#8 private key.
   factory SigningKey.fromDer(List<int> der) => SigningKey._(_native(() => raw.SigningKey.fromDer(_bytes(der))));
 
+  /// The private key as PEM. Store it securely.
   String toPem() => _native(() => _raw.toPem());
 
+  /// The private key as DER PKCS#8. Store it securely.
   Uint8List toDer() => _native(() => _takeBytes(_raw.toDer()));
 
   /// Releases the native object. Calling this again does nothing; any other
@@ -883,19 +1418,42 @@ final class SigningKey {
   void dispose() => _raw.dispose();
 }
 
-final class TaxExemption {
-  TaxExemption._(this._raw);
+/// Why VAT does not apply to an amount.
+final class TaxExemption with _Value {
+  TaxExemption._(raw.TaxExemption native)
+    : reasonCode = native.reasonCode(),
+      reason = native.reason(),
+      _state = native.toJson();
 
-  final raw.TaxExemption _raw;
+  static TaxExemption _from(raw.TaxExemption native) => _copy(native, native.dispose, TaxExemption._);
 
-  factory TaxExemption({String? reasonCode, String? reason}) => TaxExemption._(_native(() => raw.TaxExemption.new_(code: _optionalText(reasonCode), reason: _optionalText(reason))));
+  /// Creates an exemption from a [reasonCode] such as `VATEX-SA-29`, a [reason] or both.
+  factory TaxExemption({String? reasonCode, String? reason}) => _native(() => TaxExemption._from(raw.TaxExemption.new_(code: _optionalText(reasonCode), reason: _optionalText(reason))));
 
-  String? get reasonCode => _native(() => _raw.reasonCode());
+  /// The reason code, such as `VATEX-SA-29`.
+  final String? reasonCode;
 
-  String? get reason => _native(() => _raw.reason());
+  /// The reason as text.
+  final String? reason;
+
+  /// The exact native value. It stays private: its format is not stable.
+  final String _state;
+
+  raw.TaxExemption _lend(_Scope scope) {
+    final native = raw.TaxExemption.fromJson(_state);
+    scope.add(native.dispose);
+    return native;
+  }
+
+  @override
+  String get _name => 'TaxExemption';
+
+  @override
+  Map<String, Object?> get _fields => {'reasonCode': reasonCode, 'reason': reason};
 }
 
-final class ValidationMessage {
+/// One message from ZATCA's checks.
+final class ValidationMessage with _Value {
   ValidationMessage._(raw.ValidationMessage native)
     : messageType = switch (native.messageType()) { final value? => MessageType.values[value.index], null => null },
       messageTypeRaw = native.messageTypeRaw(),
@@ -913,10 +1471,13 @@ final class ValidationMessage {
   /// The message `type` exactly as ZATCA sent it, or null when absent.
   final String? messageTypeRaw;
 
+  /// The rule or error code, such as `BR-KSA-98`.
   final String? code;
 
+  /// The check that produced the message.
   final String? category;
 
+  /// The text.
   final String? message;
 
   /// The parsed message `status`, or null when the message has none.
@@ -924,9 +1485,16 @@ final class ValidationMessage {
 
   /// The message `status` exactly as ZATCA sent it, or null when absent.
   final String? statusRaw;
+
+  @override
+  String get _name => 'ValidationMessage';
+
+  @override
+  Map<String, Object?> get _fields => {'messageType': messageType, 'messageTypeRaw': messageTypeRaw, 'code': code, 'category': category, 'message': message, 'status': status, 'statusRaw': statusRaw};
 }
 
-final class ValidationResults {
+/// The messages from ZATCA's checks.
+final class ValidationResults with _Value {
   ValidationResults._(raw.ValidationResults native)
     : status = switch (native.status()) { final value? => ValidationStatus.values[value.index], null => null },
       statusRaw = native.statusRaw(),
@@ -942,37 +1510,77 @@ final class ValidationResults {
   /// The overall status exactly as ZATCA sent it, or null when absent.
   final String? statusRaw;
 
+  /// Information that needs no action.
   final List<ValidationMessage> infos;
 
+  /// Problems that did not make ZATCA reject the invoice.
   final List<ValidationMessage> warnings;
 
+  /// Problems that made ZATCA reject the invoice.
   final List<ValidationMessage> errors;
+
+  @override
+  String get _name => 'ValidationResults';
+
+  @override
+  Map<String, Object?> get _fields => {'status': status, 'statusRaw': statusRaw, 'infos': infos, 'warnings': warnings, 'errors': errors};
 }
 
-final class VatBreakdown {
-  VatBreakdown._(this._raw);
+/// The VAT for one category and rate.
+final class VatBreakdown with _Value {
+  VatBreakdown._(raw.VatBreakdown native)
+    : hasVatRate = native.hasVatRate(),
+      category = VatCategory.values[native.category().index],
+      rate = Decimal.parse(native.rate()),
+      taxableAmount = Decimal.parse(native.taxableAmount()),
+      taxAmount = Decimal.parse(native.taxAmount()),
+      exemption = TaxExemption._from(native.exemption()),
+      _state = native.toJson();
 
-  final raw.VatBreakdown _raw;
+  static VatBreakdown _from(raw.VatBreakdown native) => _copy(native, native.dispose, VatBreakdown._);
 
-  factory VatBreakdown({required VatCategory category, required Decimal rate, required Decimal taxableAmount, required Decimal taxAmount, TaxExemption? exemption}) => VatBreakdown._(_native(() => raw.VatBreakdown.new_(raw.VatCategory.values[category.index], _decimalText(rate), _decimalText(taxableAmount), _decimalText(taxAmount), (exemption ?? TaxExemption())._raw)));
+  /// Creates a VAT subtotal, for an invoice that must state given amounts.
+  factory VatBreakdown({required VatCategory category, required Decimal rate, required Decimal taxableAmount, required Decimal taxAmount, TaxExemption? exemption}) => _lending((scope) => VatBreakdown._from(raw.VatBreakdown.new_(raw.VatCategory.values[category.index], _decimalText(rate), _decimalText(taxableAmount), _decimalText(taxAmount), (exemption ?? TaxExemption())._lend(scope))));
 
-  bool get hasVatRate => _native(() => _raw.hasVatRate());
+  /// Returns a copy whose XML leaves the VAT rate out. Only for a zero rate that is out of scope.
+  VatBreakdown omitVatRate() => _lending((scope) => VatBreakdown._from(_lend(scope).omitVatRate()));
 
-  VatBreakdown omitVatRate() => _native(() => VatBreakdown._(_raw.omitVatRate()));
+  /// Whether the XML states the VAT rate.
+  final bool hasVatRate;
 
-  VatCategory get category => _native(() => VatCategory.values[_raw.category().index]);
+  /// The VAT category.
+  final VatCategory category;
 
-  Decimal get rate => _native(() => Decimal.parse(_raw.rate()));
+  /// The VAT rate in percent.
+  final Decimal rate;
 
-  Decimal get taxableAmount => _native(() => Decimal.parse(_raw.taxableAmount()));
+  /// The amount that VAT applies to.
+  final Decimal taxableAmount;
 
-  Decimal get taxAmount => _native(() => Decimal.parse(_raw.taxAmount()));
+  /// The VAT amount.
+  final Decimal taxAmount;
 
-  TaxExemption get exemption => _native(() => TaxExemption._(_raw.exemption()));
+  /// Why VAT does not apply. Empty for a standard-rated amount.
+  final TaxExemption exemption;
+
+  /// The exact native value. It stays private: its format is not stable.
+  final String _state;
+
+  raw.VatBreakdown _lend(_Scope scope) {
+    final native = raw.VatBreakdown.fromJson(_state);
+    scope.add(native.dispose);
+    return native;
+  }
+
+  @override
+  String get _name => 'VatBreakdown';
+
+  @override
+  Map<String, Object?> get _fields => {'hasVatRate': hasVatRate, 'category': category, 'rate': rate, 'taxableAmount': taxableAmount, 'taxAmount': taxAmount, 'exemption': exemption};
 }
 
 /// One validation finding with its source assertion, when applicable.
-final class ZatcaFinding {
+final class ZatcaFinding with _Value {
   ZatcaFinding._(raw.ZatcaFinding native)
     : assertionSite = native.assertionSite(),
       layer = ValidationLayer.values[native.layer().index],
@@ -989,11 +1597,13 @@ final class ZatcaFinding {
   /// Rule assertion that produced the finding, for business-rule findings.
   final String? assertionSite;
 
+  /// The kind of check that produced the finding.
   final ValidationLayer layer;
 
   /// Library-owned rule identifier, independent of message wording.
   final String code;
 
+  /// Whether the finding makes the invoice invalid.
   final Severity severity;
 
   /// Human-readable text; the wording is not a stable API.
@@ -1010,10 +1620,16 @@ final class ZatcaFinding {
 
   /// One-based XML column, or null when unknown.
   final int? locationColumn;
+
+  @override
+  String get _name => 'ZatcaFinding';
+
+  @override
+  Map<String, Object?> get _fields => {'assertionSite': assertionSite, 'layer': layer, 'code': code, 'severity': severity, 'message': message, 'locationKind': locationKind, 'locationPath': locationPath, 'locationLine': locationLine, 'locationColumn': locationColumn};
 }
 
 /// Pinned upstream rule source of a business-rule stage.
-final class ZatcaRuleSource {
+final class ZatcaRuleSource with _Value {
   ZatcaRuleSource._(raw.ZatcaRuleSource native)
     : stylesheet = native.stylesheet(),
       sha256 = native.sha256();
@@ -1025,10 +1641,16 @@ final class ZatcaRuleSource {
 
   /// Hex SHA-256 digest of the pinned stylesheet.
   final String sha256;
+
+  @override
+  String get _name => 'ZatcaRuleSource';
+
+  @override
+  Map<String, Object?> get _fields => {'stylesheet': stylesheet, 'sha256': sha256};
 }
 
 /// Coverage and findings from one validation stage.
-final class ZatcaStageReport {
+final class ZatcaStageReport with _Value {
   ZatcaStageReport._(raw.ZatcaStageReport native)
     : stage = ZatcaStage.values[native.stage().index],
       status = ZatcaStageStatus.values[native.status().index],
@@ -1038,8 +1660,10 @@ final class ZatcaStageReport {
 
   static ZatcaStageReport _from(raw.ZatcaStageReport native) => _copy(native, native.dispose, ZatcaStageReport._);
 
+  /// Which stage this is.
   final ZatcaStage stage;
 
+  /// Whether the stage ran to completion.
   final ZatcaStageStatus status;
 
   /// Pinned rule source, for the CEN and KSA business-rule stages.
@@ -1048,14 +1672,21 @@ final class ZatcaStageReport {
   /// Rules whose selected contexts were all evaluated.
   final List<String> evaluatedAssertions;
 
+  /// The problems found.
   final List<ZatcaFinding> findings;
+
+  @override
+  String get _name => 'ZatcaStageReport';
+
+  @override
+  Map<String, Object?> get _fields => {'stage': stage, 'status': status, 'provenance': provenance, 'evaluatedAssertions': evaluatedAssertions, 'findings': findings};
 }
 
 /// Owned results of local ZATCA validation with explicit stage coverage.
 ///
 /// Completion and validity describe only the local profile; they do not
 /// establish acceptance by ZATCA or certificate issuer trust.
-final class ZatcaValidationReport {
+final class ZatcaValidationReport with _Value {
   ZatcaValidationReport._(raw.ZatcaValidationReport native)
     : schemaVersion = native.schemaVersion(),
       profile = native.profile(),
@@ -1093,11 +1724,19 @@ final class ZatcaValidationReport {
 
   /// The report in the library's stable JSON form.
   Map<String, Object?> toJson() => jsonDecode(_json) as Map<String, Object?>;
+
+  @override
+  String get _name => 'ZatcaValidationReport';
+
+  @override
+  Map<String, Object?> get _fields => {'schemaVersion': schemaVersion, 'profile': profile, 'evaluatedAt': evaluatedAt, 'isComplete': isComplete, 'hasErrors': hasErrors, 'isValid': isValid, 'stages': stages};
 }
 
 /// Whether a document-level adjustment is an allowance (discount) or a charge.
 enum AdjustmentKind {
+  /// Reduces the amount.
   allowance,
+  /// Increases the amount.
   charge
 }
 
@@ -1114,6 +1753,7 @@ enum ClearanceMode {
 /// [unknown] is a value this version does not recognize; its text is in the
 /// matching `Raw` property.
 enum ClearanceStatus {
+  /// A value this version does not recognize.
   unknown,
   /// Wire value `CLEARED`.
   cleared,
@@ -1126,17 +1766,25 @@ enum ClearanceStatus {
 /// Discriminants match the `u8` codes used before 0.6. .NET names it
 /// `ZatcaEnvironment` so it cannot be confused with `System.Environment`.
 enum Environment {
+  /// The developer portal's integration sandbox.
   nonProduction,
+  /// The simulation environment.
   simulation,
+  /// The live environment.
   production
 }
 
 /// Characteristics of an invoice.
 enum InvoiceFlag {
+  /// A third party issued the invoice for the seller.
   thirdParty,
+  /// A supply for no or token payment.
   nominal,
+  /// An export invoice.
   export,
+  /// The invoice covers several supplies.
   summary,
+  /// The buyer issued the invoice.
   selfBilled
 }
 
@@ -1144,15 +1792,21 @@ enum InvoiceFlag {
 /// already accepted an invoice with the same hash (HTTP 208 from clearance,
 /// HTTP 409 from reporting); treat it as accepted and stop resending.
 enum InvoiceOutcome {
+  /// The response does not say, or says something this version does not recognize.
   unknown,
+  /// ZATCA accepted the invoice.
   accepted,
+  /// ZATCA rejected the invoice.
   rejected,
+  /// ZATCA had already accepted an invoice with the same hash.
   duplicate
 }
 
 /// Standard (B2B, cleared) or simplified (B2C, reported) invoice.
 enum InvoiceSubType {
+  /// A standard invoice, cleared by ZATCA before it is issued.
   standard,
+  /// A simplified invoice, reported to ZATCA after it is issued.
   simplified
 }
 
@@ -1173,6 +1827,7 @@ enum InvoiceTypeKind {
 /// [unknown] is a value this version does not recognize; its text is in the
 /// matching `Raw` property.
 enum MessageType {
+  /// A value this version does not recognize.
   unknown,
   /// Wire value `INFO`.
   info,
@@ -1187,6 +1842,7 @@ enum MessageType {
 /// [unknown] is a value this version does not recognize; its text is in the
 /// matching `Raw` property.
 enum ReportingStatus {
+  /// A value this version does not recognize.
   unknown,
   /// Wire value `REPORTED`.
   reported,
@@ -1206,6 +1862,7 @@ enum Severity {
 ///
 /// `Unknown` marks a layer this binding version does not recognize.
 enum ValidationLayer {
+  /// A value this version does not recognize.
   unknown,
   /// Builder/model field checks.
   fieldChecks,
@@ -1225,6 +1882,7 @@ enum ValidationLayer {
 ///
 /// `Unknown` marks a location kind this binding version does not recognize.
 enum ValidationLocationKind {
+  /// A value this version does not recognize.
   unknown,
   /// A model field path such as `line_items[0].quantity`; see `locationPath`.
   field,
@@ -1239,6 +1897,7 @@ enum ValidationLocationKind {
 /// [unknown] is a value this version does not recognize; its text is in the
 /// matching `Raw` property.
 enum ValidationStatus {
+  /// A value this version does not recognize.
   unknown,
   /// Wire value `PASS`.
   pass,
@@ -1264,6 +1923,7 @@ enum VatCategory {
 ///
 /// `Unknown` marks a stage this binding version does not recognize.
 enum ZatcaStage {
+  /// A value this version does not recognize.
   unknown,
   /// UBL XML schema (XSD) validation.
   xsd,
@@ -1283,6 +1943,7 @@ enum ZatcaStage {
 ///
 /// `Unknown` marks a status this binding version does not recognize.
 enum ZatcaStageStatus {
+  /// A value this version does not recognize.
   unknown,
   /// The stage did not start, typically because an earlier stage failed.
   notRun,

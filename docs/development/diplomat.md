@@ -144,7 +144,7 @@ The combined check covers all generators, including C#, Kotlin and Dart. It skip
     dart test
     ```
 
-    The generated raw bindings stay private in `lib/src/raw`. `scripts/dart_facade.py` writes the public classes from them and fails on a class, method or type its tables do not mention, so a bridge change needs a decision there: `RESOURCES` have `dispose()`, `VALUES` are inputs that need none, and `SNAPSHOTS` are copied to plain Dart. The client, errors and XML functions are written by hand.
+    The generated raw bindings stay private in `lib/src/raw`. `scripts/dart_facade.py` writes the public classes from them and fails on a class, method or type its tables do not mention, so a bridge change needs a decision there: `RESOURCES` have `dispose()`, `HANDLES` are small inputs that need none, `VALUES` are plain Dart data that can be passed back as inputs, and `SNAPSHOTS` are read-only plain Dart data. A public member also needs documentation, from the bridge or from `scripts/dart_docs.py`. The client, errors and XML functions are written by hand.
 
     To test the package as users get it, build it with `python3 scripts/package_dart.py OUTPUT --target linux_x64` and run `python3 scripts/check_dart_package.py OUTPUT`. The Android, iOS and desktop app checks run in `dart.yml`.
 

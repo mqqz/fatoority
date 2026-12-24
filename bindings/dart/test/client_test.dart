@@ -110,11 +110,7 @@ void main() {
   }, Redirected(connection ?? connect));
 
   Future<ValidationResponse> report(ZatcaClient client) =>
-      client.reportSimplifiedInvoice(
-        signedInvoice(),
-        credentials,
-        ClearanceMode.disabled,
-      );
+      client.reportSimplifiedInvoice(signedInvoice(), credentials);
 
   void answer(
     int status,
@@ -143,13 +139,11 @@ void main() {
       final prepared = client.prepareReportSimplifiedInvoice(
         invoice,
         credentials,
-        ClearanceMode.enabled,
         acceptLanguage: 'ar',
       );
       final pending = client.reportSimplifiedInvoice(
         invoice,
         credentials,
-        ClearanceMode.enabled,
         acceptLanguage: 'ar',
       );
       // Everything was read before the future was returned.
@@ -454,7 +448,6 @@ void main() {
     final request = client.prepareReportSimplifiedInvoice(
       signedInvoice(),
       credentials,
-      ClearanceMode.disabled,
     );
     client.dispose();
     expect(request.method, 'POST');

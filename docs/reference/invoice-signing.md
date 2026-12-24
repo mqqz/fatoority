@@ -248,7 +248,7 @@ The signed computed hash equals the XML hash operation on `xml()`. Signed import
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (UTC `DateTime`), `vatNumber` and `invoiceTypes` (`String?`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`bool`); `toPem()` and `toDer()` are methods.
 
-    `SignedInvoice` text properties: `xml`, `qrCode`, `invoiceHash`, `hash`, `signature`, `publicKey`, `issuer`, `serial`, `certHash`, `signedPropsHash`, `signingTime`, each a `String`; `zatcaKeySignature` is `String?`. `toXmlBase64()` returns `String`.
+    `SignedInvoice` text properties: `xml`, `qrCode`, `hash`, `signedHash`, `signature`, `publicKey`, `issuer`, `serialNumber`, `certificateHash`, `signedPropertiesHash` and `signingTime`, each a `String`; `zatcaKeySignature` is `String?`. `signingTime` has no time zone in the XML, so it stays text. `hash` is calculated from the XML, and `signedHash` is the value stated in the signature. `toXmlBase64()` returns `String`.
 
     Call `dispose()` on signers, keys, certificates, invoices and pending signatures when you finish with them.
 

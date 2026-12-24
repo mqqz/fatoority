@@ -34,7 +34,11 @@ def run_on_simulator(app, seconds):
     device = next(d["udid"] for runtime, found in sorted(devices["devices"].items(), reverse=True)
                   if "iOS" in runtime for d in found if d["name"].startswith("iPhone"))
     subprocess.run(["xcrun", "simctl", "boot", device], check=False)
-    subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], check=True, timeout=900)
+    # A new simulator migrates its data for several minutes, reporting it every second.
+    print("Waiting for the simulator to boot", flush=True)
+    started = time.monotonic()
+    subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], check=True, timeout=900, stdout=subprocess.DEVNULL)
+    print(f"Booted after {time.monotonic() - started:.0f} s", flush=True)
     subprocess.run(["xcrun", "simctl", "install", device, str(app)], check=True, timeout=300)
     identifier = plistlib.loads((app / "Info.plist").read_bytes())["CFBundleIdentifier"]
     # The first launch after booting can take minutes on a CI machine. This returns once the app runs.

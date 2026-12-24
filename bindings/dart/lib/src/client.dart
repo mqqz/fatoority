@@ -88,16 +88,19 @@ final class ZatcaClient {
   ) async => _send(prepareCheckInvoiceCompliance(invoice, credentials));
 
   /// Reports a simplified invoice.
+  ///
+  /// [clearanceMode] is the `Clearance-Status` header, which rarely needs another
+  /// value. [acceptLanguage] is the language of ZATCA's messages, such as `ar`.
   Future<ValidationResponse> reportSimplifiedInvoice(
     SignedInvoice invoice,
-    ProductionCsid credentials,
-    ClearanceMode clearanceMode, {
+    ProductionCsid credentials, {
+    ClearanceMode clearanceMode = ClearanceMode.disabled,
     String? acceptLanguage,
   }) async => _send(
     prepareReportSimplifiedInvoice(
       invoice,
       credentials,
-      clearanceMode,
+      clearanceMode: clearanceMode,
       acceptLanguage: acceptLanguage,
     ),
   );
@@ -105,17 +108,18 @@ final class ZatcaClient {
   /// Submits a standard invoice for clearance.
   ///
   /// Give the buyer the invoice ZATCA returns in
-  /// [ValidationResponse.clearedInvoiceXml].
+  /// [ValidationResponse.clearedInvoiceXml]. See [reportSimplifiedInvoice] for the
+  /// optional arguments.
   Future<ValidationResponse> clearStandardInvoice(
     SignedInvoice invoice,
-    ProductionCsid credentials,
-    ClearanceMode clearanceMode, {
+    ProductionCsid credentials, {
+    ClearanceMode clearanceMode = ClearanceMode.enabled,
     String? acceptLanguage,
   }) async => _send(
     prepareClearStandardInvoice(
       invoice,
       credentials,
-      clearanceMode,
+      clearanceMode: clearanceMode,
       acceptLanguage: acceptLanguage,
     ),
   );
@@ -165,8 +169,8 @@ final class ZatcaClient {
   /// Prepares [reportSimplifiedInvoice] for another transport.
   PreparedRequest<ValidationResponse> prepareReportSimplifiedInvoice(
     SignedInvoice invoice,
-    ProductionCsid credentials,
-    ClearanceMode clearanceMode, {
+    ProductionCsid credentials, {
+    ClearanceMode clearanceMode = ClearanceMode.disabled,
     String? acceptLanguage,
   }) => PreparedRequest._invoice(
     _native(
@@ -182,8 +186,8 @@ final class ZatcaClient {
   /// Prepares [clearStandardInvoice] for another transport.
   PreparedRequest<ValidationResponse> prepareClearStandardInvoice(
     SignedInvoice invoice,
-    ProductionCsid credentials,
-    ClearanceMode clearanceMode, {
+    ProductionCsid credentials, {
+    ClearanceMode clearanceMode = ClearanceMode.enabled,
     String? acceptLanguage,
   }) => PreparedRequest._invoice(
     _native(

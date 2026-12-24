@@ -639,11 +639,11 @@ correspond to the fields above.
 
     `Address({countryCode, city, street, buildingNumber, postalCode, additionalStreet, additionalNumber, district, province})` requires the first five values. `OriginalInvoiceRef(id, {uuid, issueDate, issueTime, documentTypeCode})` takes dates as `YYYY-MM-DD` strings.
 
-    Setters replace values; `add*` calls append. Building consumes builder state even on validation failure, and `signer.sign` consumes the finalized invoice. Further calls on consumed state fail.
+    Setters replace values; `add*` calls append. Building consumes builder state even on validation failure, and `signer.sign` consumes the finalized invoice. Further calls on either throw `StateError`.
 
     **Read invoice data**
 
-    `invoice.data` returns an `InvoiceData` and `invoice.totals` an `InvoiceTotals`, on both finalized and signed invoices. Both are copies that stay valid after the invoice is disposed. Lists are `List` properties, with no length or index methods:
+    `invoice.data` returns an `InvoiceData` and `invoice.totals` an `InvoiceTotals`, on both finalized and signed invoices. Both are plain data that can be compared and sent to another isolate. Lists are `List` properties, with no length or index methods:
 
     | `InvoiceData` property | Type |
     | --- | --- |

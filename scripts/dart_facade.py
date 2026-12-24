@@ -6,6 +6,7 @@ generator, so a bridge change cannot silently reach or miss the public API.
 """
 import re
 
+import dart_docs
 import generate_kotlin
 
 # Objects the caller releases with dispose().
@@ -14,11 +15,13 @@ RESOURCES = {
     "PendingCsrSignature", "PendingInvoiceSignature", "PendingXmlSignature", "SignedInvoice",
     "SigningKey",
 }
-# Small immutable inputs. They keep a native object that needs no explicit release.
+# Small immutable inputs that keep a native object, which needs no explicit release.
+HANDLES = {"ComplianceCsid", "Csr", "CsrProperties", "ProductionCsid", "PublicKey"}
+# Plain Dart values that are also inputs. They keep their exact native state as JSON
+# and lend a temporary native object to each call.
 VALUES = {
-    "Address", "Adjustment", "AllowanceCharge", "ComplianceCsid", "Csr", "CsrProperties",
-    "InvoiceLineItem", "OriginalInvoiceRef", "PaymentMeans", "ProductionCsid", "PublicKey",
-    "TaxExemption", "VatBreakdown",
+    "Address", "Adjustment", "AllowanceCharge", "InvoiceLineItem", "OriginalInvoiceRef",
+    "PaymentMeans", "TaxExemption", "VatBreakdown",
 }
 # Results copied into plain Dart objects.
 SNAPSHOTS = {
@@ -40,13 +43,12 @@ OMITTED = {
     ("InvoiceData", "note"): "notes.first",
     ("InvoiceData", "originalInvoiceRef"): "billingReferences.first",
     ("InvoiceFlag", "bit"): "flags are a Set<InvoiceFlag>",
-    ("InvoiceLineItem", "adjustment"): "allowances and charges",
     ("InvoiceLineItem", "adjustmentKind"): "allowances and charges",
-    ("InvoiceLineItem", "adjustmentsLen"): "allowances and charges",
     ("Party", "otherId"): "identifiers.first",
     ("PaymentMeans", "instructionNote"): "instructionNotes.first",
     ("SignedInvoice", "intoXml"): "xml, without consuming the invoice",
 }
+OMITTED |= {(owner, method): "the private state" for owner in VALUES for method in ("fromJson", "toJson")}
 # Public names, where the raw one does not read well in Dart.
 RENAMED = {
     ("ComplianceCsid", "env"): "environment",
@@ -55,6 +57,10 @@ RENAMED = {
     ("InvoiceBuilder", "setIssueDatetime"): "setIssueDateTime",
     ("InvoiceData", "issueDatetime"): "issueDateTime",
     ("ProductionCsid", "env"): "environment",
+    ("SignedInvoice", "certHash"): "certificateHash",
+    ("SignedInvoice", "invoiceHash"): "signedHash",
+    ("SignedInvoice", "serial"): "serialNumber",
+    ("SignedInvoice", "signedPropsHash"): "signedPropertiesHash",
     ("ValidationResults", "error"): "errors",
     ("ValidationResults", "info"): "infos",
     ("ValidationResults", "warning"): "warnings",
@@ -96,6 +102,20 @@ DATE_TIMES = {
     ("InvoiceBuilder", "setIssueDatetime", "value"), ("InvoiceData", "issueDatetime"),
     ("ZatcaValidationReport", "evaluatedAt"),
 }
+# Methods that use up a native object, even when they fail. The value is the
+# argument used up instead of the receiver.
+CONSUMING = {
+    ("InvoiceBuilder", "build"): None, ("LineItemBuilder", "build"): None,
+    ("InvoiceSigner", "sign"): "invoice",
+} | {(f"Pending{kind}Signature", method): None
+     for kind in ("Csr", "Invoice", "Xml") for method in ("finishDer", "finishRaw")}
+# What a used-up object has been, for the error message.
+CONSUMED = {
+    "FinalizedInvoice": "signed", "InvoiceBuilder": "built", "LineItemBuilder": "built",
+    "PendingCsrSignature": "finished", "PendingInvoiceSignature": "finished",
+    "PendingXmlSignature": "finished",
+}
+READABLE_AFTERWARDS = {(f"Pending{kind}Signature", "prehash") for kind in ("Csr", "Invoice", "Xml")}
 # Exemptions only apply to some VAT categories, so these take one optionally.
 OPTIONAL_EXEMPTIONS = {
     ("AllowanceCharge", "new_"), ("InvoiceBuilder", "addAllowance"),
@@ -137,26 +157,22 @@ factory Address({
   String? additionalNumber,
   String? district,
   String? province,
-}) {
-  final address = _native(() => raw.Address.new_(_text(countryCode), _text(city), _text(street), _text(buildingNumber), _text(postalCode), additionalStreet: _optionalText(additionalStreet), additionalNumber: _optionalText(additionalNumber), district: _optionalText(district)));
-  if (province == null) return Address._(address);
-  return Address._(_copy(address, address.dispose, (native) => native.withProvince(_text(province))));
-}""",
+}) => _native(() {
+  final address = raw.Address.new_(_text(countryCode), _text(city), _text(street), _text(buildingNumber), _text(postalCode), additionalStreet: _optionalText(additionalStreet), additionalNumber: _optionalText(additionalNumber), district: _optionalText(district));
+  if (province == null) return Address._from(address);
+  return Address._from(_copy(address, address.dispose, (native) => native.withProvince(_text(province))));
+});""",
 }
-# Extra members per class.
-EXTRA = {
-    "InvoiceLineItem": ["""\
-/// Discounts on this line.
-late final List<Adjustment> allowances = _adjustments(raw.AdjustmentKind.allowance);""", """\
-/// Charges on this line.
-late final List<Adjustment> charges = _adjustments(raw.AdjustmentKind.charge);""", """\
-List<Adjustment> _adjustments(raw.AdjustmentKind kind) => _native(() => List.unmodifiable([
-  for (var i = 0; i < _raw.adjustmentsLen(); i++)
-    if (_raw.adjustmentKind(i) == kind) Adjustment._(_raw.adjustment(i)),
-]));"""],
-}
-# Snapshot fields that need their own source: (field declarations, initializer).
+# Snapshot fields that need their own source: (declarations, initializers, compared fields).
 SNAPSHOT_CUSTOM = {
+    ("InvoiceLineItem", "adjustmentsLen"): ("""\
+/// Discounts on this line.
+final List<Adjustment> allowances;
+
+/// Charges on this line.
+final List<Adjustment> charges;""",
+        "allowances = _lineAdjustments(native, raw.AdjustmentKind.allowance),\n"
+        "    charges = _lineAdjustments(native, raw.AdjustmentKind.charge)", ("allowances", "charges")),
     ("InvoiceData", "invoiceCounter"): ("""\
 final int _invoiceCounter;
 
@@ -167,13 +183,13 @@ final int _invoiceCounter;
 int get invoiceCounter => _invoiceCounter >= 0
     ? _invoiceCounter
     : throw StateError('The invoice counter does not fit a Dart int');""",
-        "_invoiceCounter = native.invoiceCounter()"),
+        "_invoiceCounter = native.invoiceCounter()", ("_invoiceCounter",)),
     ("ZatcaValidationReport", "toJson"): ("""\
 final String _json;
 
 /// The report in the library's stable JSON form.
 Map<String, Object?> toJson() => jsonDecode(_json) as Map<String, Object?>;""",
-        "_json = native.toJson()"),
+        "_json = native.toJson()", ()),
 }
 # Replacements for documentation written for the raw API.
 DOCS = {
@@ -181,14 +197,8 @@ DOCS = {
 Builds an invoice step by step.
 
 Setters return nothing; chain them with cascades (`..`). [build] consumes the
-builder, even when it fails. Later calls then throw an [InvalidInputException].""",
-} | {(c, None): what + """, still valid after the invoice is disposed.
-
-It holds native values, so it cannot be sent to another isolate; send the
-invoice XML instead.""" for c, what in {
-    "InvoiceData": "The contents of an invoice", "InvoiceTotals": "The totals of an invoice",
-}.items()} | {
-    ("InvoiceBuilder", "setIssueDatetime"): "Sets the issue time, stored in UTC without fractions of a second.",
+builder, even when it fails. Any later call throws a [StateError].""",
+    ("InvoiceBuilder", "setIssueDateTime"): "Sets the issue time, stored in UTC without fractions of a second.",
     ("InvoiceBuilder", "setFlags"): "Sets the invoice flags, replacing any set earlier.",
     ("InvoiceBuilder", "setInvoiceCounter"): "Sets the invoice counter value (ICV).",
     ("InvoiceBuilder", "addAllowance"): "Adds a document-level allowance (discount).",
@@ -200,7 +210,7 @@ Builds a line item from explicit values, for amounts [InvoiceLineItem.new] would
 [build] consumes the builder, even when it fails.""",
     ("Certificate", "notBefore"): "Start of the validity period.",
     ("Certificate", "notAfter"): "End of the validity period, inclusive.",
-    ("CsrProperties", "fromStr"): "Parses `csr.*` properties text.",
+    ("CsrProperties", "parse"): "Parses `csr.*` properties text.",
     ("CsrProperties", "fromFile"): "Loads a `csr.*` properties file.",
     ("PendingInvoiceSignature", None): "An invoice prepared for an external signer. Sign [prehash] as it is, then finish.",
     ("PendingXmlSignature", None): "Invoice XML prepared for an external signer. Sign [prehash] as it is, then finish.",
@@ -223,6 +233,9 @@ DOCS |= {(c, None): text for c, text in {
     "InvoiceSubType": "Standard (B2B, cleared) or simplified (B2C, reported) invoice.",
     "VatCategory": "VAT category of a line, breakdown or document-level adjustment.",
 }.items()}
+if repeated := DOCS.keys() & dart_docs.entries().keys():
+    raise SystemExit(f"scripts/dart_docs.py: also in dart_facade.py: {sorted(map(str, repeated))}")
+DOCS |= dart_docs.entries()
 
 MEMBER = re.compile(r"^  (static )?([A-Za-z][\w.<>?]*) (\w+)\((.*)\) \{$", re.M)
 
@@ -267,10 +280,10 @@ class Facade:
                 self.classes[m[1]] = source
             elif m := re.search(r"^enum (\w+) \{", source, re.M):
                 self.enums[m[1]] = source
-        known = RESOURCES | VALUES | SNAPSHOTS | HANDWRITTEN
+        known = RESOURCES | HANDLES | VALUES | SNAPSHOTS | HANDWRITTEN
         if known != self.classes.keys():
             fail(f"classify these classes: {sorted(known ^ self.classes.keys())}")
-        self.used = set()
+        self.used, self.undocumented, self.consumed = set(), [], set()
 
     def look(self, table, *key):
         """Read a table entry and remember it, so unused entries are reported."""
@@ -280,8 +293,12 @@ class Facade:
         return None
 
     def doc(self, owner, method, source, position):
-        text = self.look(DOCS, owner, method)
-        return comment(raw_doc(source, position) if text is None else text)
+        name = self.look(RENAMED, owner, method) or method
+        text = self.look(DOCS, owner, name)
+        text = raw_doc(source, position) if text is None else text
+        if not text:
+            self.undocumented.append(owner if name is None else f"{owner}.{name}")
+        return comment(text)
 
     # Values returned by the native API.
     def returned(self, owner, method, kind, expression):
@@ -314,9 +331,9 @@ class Facade:
             return convert("List<Uint8List>", lambda e: f"_takeBytesList({e})")
         if base == "VatId":
             return convert("String", lambda e: f"{e}.value()")
-        if base in SNAPSHOTS | HANDWRITTEN_SNAPSHOTS:
+        if base in SNAPSHOTS | VALUES | HANDWRITTEN_SNAPSHOTS:
             return convert(base, lambda e: f"{base}._from({e})")
-        if base in RESOURCES | VALUES:
+        if base in RESOURCES | HANDLES:
             return convert(base, lambda e: f"{base}._({e})")
         fail(f"no conversion for {owner}.{method} returning {kind}")
 
@@ -345,8 +362,10 @@ class Facade:
         if kind in self.enums:
             return kind, name, f"raw.{kind}.values[{name}.index]"
         if kind == "TaxExemption" and self.look(OPTIONAL_EXEMPTIONS, owner, method):
-            return "TaxExemption?", name, f"({name} ?? TaxExemption())._raw"
-        if kind in RESOURCES | VALUES:
+            return "TaxExemption?", name, f"({name} ?? TaxExemption())._lend(scope)"
+        if kind in VALUES:
+            return kind, name, f"{name}._lend(scope)"
+        if kind in RESOURCES | HANDLES:
             return kind, name, f"{name}._raw"
         fail(f"no conversion for the argument {owner}.{method}({kind} {raw_name})")
 
@@ -406,9 +425,8 @@ class Facade:
             stem, item = items
             kind, value = self.returned(owner, item[3], item[2], f"{target}.{item[3]}(i)")
             name = self.look(RENAMED, owner, stem) or stem
-            text = self.look(DOCS, owner, name)
-            doc = comment(raw_doc(source, item.start()) if text is None else text)
-            return name, f"List<{kind}>", f"_list({target}.{method}(), (i) => {value})", doc
+            return name, f"List<{kind}>", f"_list({target}.{method}(), (i) => {value})", self.doc(
+                owner, name, source, item.start())
         kind, value = self.returned(owner, method, m[2], f"{target}.{method}()")
         if optional:
             kind, value = kind + "?", f"{target}.{method}Present() ? {value} : null"
@@ -418,15 +436,21 @@ class Facade:
         source = self.classes[owner]
         return self.doc(owner, None, source, source.index(f"final class {owner} "))
 
+    def native_call(self, expression):
+        """Run a native call, releasing the native objects its arguments lend it."""
+        return f"_lending((scope) => {expression})" if "(scope)" in expression else f"_native(() => {expression})"
+
     def handle(self, owner):
         members = []
+        consumed = CONSUMED.get(owner)
         for m, items, optional in self.members(owner):
             method = m[3]
             if custom := self.look(CUSTOM, owner, method):
                 members.append(custom)
                 continue
             if not m[4] and not m[1] and not self.look(METHODS, owner, method):
-                name, kind, value, doc = self.read(owner, m, items, optional, "_raw")
+                target = "_handle" if self.look(READABLE_AFTERWARDS, owner, method) else "_raw"
+                name, kind, value, doc = self.read(owner, m, items, optional, target)
                 plain_copy = kind.startswith("List<") or kind in SNAPSHOTS
                 members.append(doc + (
                     f"late final {kind} {name} = _native(() => {value});" if plain_copy
@@ -437,35 +461,95 @@ class Facade:
             name = self.look(RENAMED, owner, method) or method
             if m[1] and m[2] == owner:
                 constructor = owner if method == "new_" else f"{owner}.{name}"
-                members.append(f"{doc}factory {constructor}({params}) => {owner}._(_native(() => raw.{owner}.{method}({args})));")
+                members.append(f"{doc}factory {constructor}({params}) => {owner}._({self.native_call(f'raw.{owner}.{method}({args})')});")
                 continue
             if m[1]:
                 fail(f"static method {owner}.{method}")
-            kind, value = self.returned(owner, method, m[2], f"_raw.{method}({args})")
-            members.append(f"{doc}{kind} {name}({params}) => _native(() => {value});")
-        members += EXTRA.get(owner, [])
+            target = "_raw"
+            if (owner, method) in CONSUMING:
+                used_up = self.look(CONSUMING, owner, method)
+                if used_up:
+                    args = args.replace(f"{used_up}._raw", "native")
+                else:
+                    target = "native"
+            kind, value = self.returned(owner, method, m[2], f"{target}.{method}({args})")
+            if (owner, method) in CONSUMING:
+                value = f"{used_up + '.' if used_up else ''}_consume((native) => {value})"
+            members.append(f"{doc}{kind} {name}({params}) => {self.native_call(value)};")
         members.sort(key=lambda member: not re.search(r"^factory ", member, re.M))
         if owner in RESOURCES:
             members.append("/// Releases the native object. Calling this again does nothing; any other\n"
-                           "/// use afterwards throws a [StateError].\nvoid dispose() => _raw.dispose();")
-        return [f"{owner}._(this._raw);\n\nfinal raw.{owner} _raw;", *members]
+                           "/// use afterwards throws a [StateError].\n"
+                           f"void dispose() => {'_handle' if consumed else '_raw'}.dispose();")
+        if not consumed:
+            return [f"{owner}._(this._raw);\n\nfinal raw.{owner} _raw;", *members]
+        self.consumed.add(owner)
+        return [f"""\
+{owner}._(this._handle);
+
+final raw.{owner} _handle;
+bool _consumed = false;
+
+raw.{owner} get _raw => _consumed
+    ? throw StateError('This {owner} was already {consumed}')
+    : _handle;
+
+T _consume<T>(T Function(raw.{owner} native) action) {{
+  final native = _raw;
+  try {{
+    final result = action(native);
+    _consumed = true;
+    return result;
+  }} on raw.BindingError {{
+    // A failed native call uses the object up too.
+    _consumed = true;
+    rethrow;
+  }}
+}}""", *members]
 
     def snapshot(self, owner):
-        fields, values = [], []
+        fields, values, compared, members = [], [], [], []
         for m, items, optional in self.members(owner):
-            if m[1] or m[4]:
-                fail(f"{owner}.{m[3]} is not a plain getter")
-            if custom := self.look(SNAPSHOT_CUSTOM, owner, m[3]):
+            method = m[3]
+            if custom := self.look(CUSTOM, owner, method):
+                members.append(custom)
+                continue
+            if custom := self.look(SNAPSHOT_CUSTOM, owner, method):
                 fields.append(custom[0])
                 values.append(custom[1])
+                compared += custom[2]
                 continue
+            if owner in VALUES and (m[1] or m[4] or self.look(METHODS, owner, method)):
+                doc = self.doc(owner, method, self.classes[owner], m.start())
+                params, args = self.call(owner, method, m[4])
+                if m[2] != owner:
+                    fail(f"{owner}.{method} does not return a new {owner}")
+                target = f"raw.{owner}" if m[1] else "_lend(scope)"
+                call = self.native_call(f"{owner}._from({target}.{method}({args}))")
+                name = owner if method == "new_" else f"{owner}.{method}"
+                members.append(f"{doc}factory {name}({params}) => {call};" if m[1]
+                               else f"{doc}{owner} {method}({params}) => {call};")
+                continue
+            if m[1] or m[4]:
+                fail(f"{owner}.{method} is not a plain getter")
             name, kind, value, doc = self.read(owner, m, items, optional, "native")
             fields.append(f"{doc}final {kind} {name};")
             values.append(f"{name} = {value}")
+            compared.append(name)
+        members.sort(key=lambda member: not re.search(r"^factory ", member, re.M))
+        state = []
+        if owner in VALUES:
+            values.append("_state = native.toJson()")
+            state = ["/// The exact native value. It stays private: its format is not stable.\nfinal String _state;",
+                     f"raw.{owner} _lend(_Scope scope) {{\n  final native = raw.{owner}.fromJson(_state);\n"
+                     "  scope.add(native.dispose);\n  return native;\n}"]
         return [
             f"{owner}._(raw.{owner} native)\n  : " + ",\n    ".join(values) + ";",
             f"static {owner} _from(raw.{owner} native) => _copy(native, native.dispose, {owner}._);",
-            *fields,
+            *members, *fields, *state,
+            f"@override\nString get _name => '{owner}';",
+            "@override\nMap<String, Object?> get _fields => {" + ", ".join(
+                f"'{name.lstrip('_')}': {name}" for name in compared) + "};",
         ]
 
     def enum(self, name):
@@ -474,8 +558,18 @@ class Facade:
         # Documentation can contain a semicolon, so end at the last variant's own.
         end = re.search(r"^  \w+;$", body, re.M).end() - 1
         variants = body[body.index("{") + 1:end]
+        previous = ""
+        for line in variants.splitlines():
+            line = line.strip()
+            if re.fullmatch(r"\w+,?", line) and not previous.startswith("///") and (
+                    name, line.rstrip(",")) not in DOCS:
+                self.undocumented.append(f"{name}.{line.rstrip(',')}")
+            previous = line if line and "// ignore" not in line else previous
         lines = [comment(line.strip()[4:]).strip() if line.strip().startswith("///") else line.strip()
                  for line in variants.splitlines() if line.strip() and "// ignore" not in line]
+        lines = [part for line in lines for part in (
+            [*comment(self.look(DOCS, name, line.rstrip(",")) or "").splitlines(), line]
+            if not line.startswith("///") else [line])]
         for line in lines:
             if not re.fullmatch(r"///.*|\w+,?", line):
                 fail(f"enum {name} line {line!r}")
@@ -487,11 +581,14 @@ class Facade:
 
     def build(self):
         parts = []
-        for owner in sorted(RESOURCES | VALUES | SNAPSHOTS):
-            members = self.snapshot(owner) if owner in SNAPSHOTS else self.handle(owner)
+        for owner in sorted(RESOURCES | HANDLES | VALUES | SNAPSHOTS):
+            plain = owner in SNAPSHOTS | VALUES
+            members = self.snapshot(owner) if plain else self.handle(owner)
             body = "\n\n".join(members).replace("\n", "\n  ").replace("\n  \n", "\n\n")
-            parts.append(f"{self.header(owner)}final class {owner} {{\n  {body}\n}}\n")
+            parts.append(f"{self.header(owner)}final class {owner} {'with _Value ' if plain else ''}{{\n  {body}\n}}\n")
         parts += [self.enum(name) for name in sorted(self.enums)]
+        if self.undocumented:
+            fail("add these to DOCS: " + ", ".join(sorted(self.undocumented)))
         self.check_tables()
         return ("// Generated by scripts/generate_dart.py; do not edit.\n// dart format off\n\n"
                 "part of 'facade.dart';\n\n" + "\n".join(parts))
@@ -499,12 +596,15 @@ class Facade:
     def check_tables(self):
         expected = set()
         for table in (OMITTED, RENAMED, RENAMED_ARGUMENTS, METHODS, INTEGERS, FLAGS, DATE_TIMES,
-                      OPTIONAL_EXEMPTIONS, NAMED, CUSTOM, SNAPSHOT_CUSTOM, DOCS):
+                      OPTIONAL_EXEMPTIONS, NAMED, CUSTOM, SNAPSHOT_CUSTOM, CONSUMING,
+                      READABLE_AFTERWARDS, DOCS):
             expected |= set(table)
         for owner, methods in generate_kotlin.DECIMAL_OUTPUTS.items():
             expected |= {("decimal", owner, method) for method in methods}
         for (owner, method), names in generate_kotlin.DECIMAL_INPUTS.items():
             expected |= {("decimal", owner, method, name) for name in names}
+        if self.consumed != CONSUMED.keys():
+            fail(f"these classes are not used up: {sorted(CONSUMED.keys() - self.consumed)}")
         if unused := expected - self.used:
             fail(f"these table entries match nothing: {sorted(map(str, unused))}")
 

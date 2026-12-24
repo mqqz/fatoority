@@ -63,12 +63,12 @@ long-running apps:
 | Objects | What to do |
 | --- | --- |
 | `SigningKey`, `InvoiceSigner`, `Certificate`, `InvoiceBuilder`, `LineItemBuilder`, `FinalizedInvoice`, `SignedInvoice`, pending signatures, `PreparedRequest`, `ZatcaClient` | Call `dispose()` when finished, usually in `finally` |
-| Small values, such as `Address`, `PaymentMeans`, `InvoiceLineItem`, `CsrProperties`, `Csr`, `ProductionCsid` | Nothing |
-| `InvoiceData`, `InvoiceTotals` | Nothing; they stay valid after the invoice is disposed |
-| `ZatcaValidationReport`, `ValidationResponse`, exceptions | Nothing; these are plain Dart data |
+| Values, results and exceptions, such as `Address`, `InvoiceLineItem`, `InvoiceData`, `ZatcaValidationReport` | Nothing; these are plain Dart data |
+| `Csr`, `CsrProperties`, `PublicKey`, `ComplianceCsid`, `ProductionCsid` | Nothing; they are small |
 
 Calling `dispose()` twice is safe. Using an object afterwards throws `StateError`.
-Building an invoice consumes its builder, and signing consumes the finalized invoice.
+Building an invoice uses its builder up, and signing uses up the finalized invoice, even
+when they fail. Using either again also throws `StateError`.
 
 A loop that never awaits also stops Dart from collecting objects you did not dispose.
 Disposing, or an occasional `await`, keeps memory level. Releasing native memory does
@@ -80,10 +80,15 @@ Validation can take long enough to drop frames, above all the first time, when t
 load. `Xml.validateAsync` and `Xml.validateZatcaAsync` run on a background isolate, and
 API requests never block. Signing and building run on the calling isolate.
 
-Validation reports, API responses and exceptions can be sent between isolates. Other
-invoice and credential objects hold native memory and cannot, including `InvoiceData` and `InvoiceTotals`, whose
-line items and VAT breakdown do. Send the XML or PEM text and recreate the object there,
-or send only the fields you need.
+Plain Dart data can be sent between isolates, so you can parse an invoice on a background
+isolate and return its contents:
+
+```dart
+final data = await Isolate.run(() => SignedInvoice.fromXml(xml).data);
+```
+
+Objects that hold native memory, the other two groups in the table above, cannot be sent.
+Send the XML or PEM text and recreate them there.
 
 ## Values
 
@@ -97,6 +102,10 @@ or send only the fields you need.
 | Invoice flags | `Set<InvoiceFlag>` |
 | Invoice counter | `int`, up to 2^63 - 1 |
 | Response status | Nullable enum; `null` when absent, `unknown` when not recognized. The `*Raw` property holds the exact text |
+
+Values such as `Address`, `InvoiceLineItem` and `InvoiceData` are equal when their contents
+are, and print their contents. That includes names and VAT numbers, so mind your logs.
+Credentials and keys never print theirs.
 
 Create amounts from text or integers, such as `Decimal.parse('10.50')`. A `double` cannot
 hold most decimal amounts exactly. See [decimal numbers](../numbers.md).

@@ -43,6 +43,32 @@ final class AllowanceCharge implements ffi.Finalizable {
 
   static final _finalizer = ffi.NativeFinalizer(ffi.Native.addressOf(_internal_fatoora_AllowanceCharge_destroy));
 
+  /// The exact value as JSON, for a binding that keeps no native object.
+  ///
+  /// Throws [BindingError] on failure.
+  String toJson() {
+    final write = _Write();
+    final result = _fatoora_AllowanceCharge_to_json(_ffi, write._ffi);
+    if (!result.isOk) {
+      write.discard();
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return write.finalize();
+  }
+
+  /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
+  ///
+  /// Throws [BindingError] on failure.
+  static AllowanceCharge fromJson(String json) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_AllowanceCharge_from_json(json._utf8AllocIn(temp.arena));
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return AllowanceCharge._fromFfi(result.union.ok, []);
+  }
+
   bool hasVatRate() {
     final result = _fatoora_AllowanceCharge_has_vat_rate(_ffi);
     return result;
@@ -195,6 +221,18 @@ final class AllowanceCharge implements ffi.Finalizable {
 @ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>)>(isLeaf: true, symbol: 'fatoora_AllowanceCharge_destroy')
 // ignore: non_constant_identifier_names
 external void _internal_fatoora_AllowanceCharge_destroy(ffi.Pointer<ffi.Void> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_AllowanceCharge_to_json')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_AllowanceCharge_to_json(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(_SliceUtf8)>(isLeaf: false, symbol: 'fatoora_AllowanceCharge_from_json')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_AllowanceCharge_from_json(_SliceUtf8 json);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

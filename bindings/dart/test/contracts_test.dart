@@ -32,6 +32,14 @@ Matcher throwsNative<T extends FatooraException>([String? message]) => throwsA(
   isA<T>().having((e) => e.message, 'message', contains(message ?? '')),
 );
 
+Matcher throwsUsed(String type, String how) => throwsA(
+  isStateError.having(
+    (e) => e.message,
+    'message',
+    'This $type was already $how',
+  ),
+);
+
 void main() {
   group('text', () {
     test('keeps Arabic, empty and missing values apart', () {
@@ -113,6 +121,19 @@ void main() {
       expect((share.baseAmount, share.percentage), (d('200'), d('10')));
       expect(share.reason, isNull);
       expect(share.withReason(reason: 'Sale', reasonCode: '95').reason, 'Sale');
+    });
+
+    test('invalid calculations fail when they are created', () {
+      final share = Adjustment.percentOf(base: d('200'), percent: d('10'));
+      expect(share.suppliedAmount(d('20')), share);
+      expect(
+        () => share.suppliedAmount(d('21')),
+        throwsNative<ValidationException>(),
+      );
+      expect(
+        () => Adjustment.amount(d('-1')),
+        throwsNative<ValidationException>(),
+      );
     });
 
     test('amounts that do not fit are rejected, not rounded', () {
@@ -267,16 +288,90 @@ void main() {
         InvoiceSubType.standard,
       );
       expect(empty.build, throwsNative<ValidationException>());
-      expect(
-        () => empty.setId('again'),
-        throwsNative<InvalidInputException>('consumed'),
-      );
+      expect(() => empty.setId('again'), throwsUsed('InvoiceBuilder', 'built'));
+      empty.dispose();
       empty.dispose();
       expect(() => empty.setId('again'), throwsStateError);
     });
   });
 
+  group('values', () {
+    test('are equal when their contents are', () {
+      expect(address(), address());
+      expect(address().hashCode, address().hashCode);
+      expect({address(), address()}, hasLength(1));
+      expect(PaymentMeans('10'), isNot(PaymentMeans('42')));
+      expect(TaxExemption(), isNot(OriginalInvoiceRef('INV-0')));
+      expect(lineItem(), lineItem());
+      expect(lineItem(), isNot(lineItem(quantity: '3')));
+      FinalizedInvoice parse() => FinalizedInvoice.fromXml(invoiceXml);
+      expect(parse().data, parse().data);
+      expect(parse().data.hashCode, parse().data.hashCode);
+      expect(parse().totals, parse().totals);
+    });
+
+    test('print their contents', () {
+      expect(
+        OriginalInvoiceRef('INV-0', issueDate: '2024-01-31').toString(),
+        'OriginalInvoiceRef(id: INV-0, issueDate: 2024-01-31)',
+      );
+      expect('${lineItem()}', contains('quantity: 2, '));
+      expect(
+        '${FinalizedInvoice.fromXml(invoiceXml).data}',
+        contains('seller: Party('),
+      );
+    });
+
+    test('parsed values can be added to a new invoice unchanged', () {
+      final data = FinalizedInvoice.fromXml(invoiceXml).data;
+      final builder = InvoiceBuilder(data.invoiceTypeKind, data.invoiceSubType)
+        ..setId(data.id)
+        ..setUuid(data.uuid)
+        ..setIssueDateTime(data.issueDateTime)
+        ..setCurrency(data.currency)
+        ..setPreviousInvoiceHash(data.previousInvoiceHash)
+        ..setInvoiceCounter(data.invoiceCounter)
+        ..setVatCategory(data.vatCategory)
+        ..setSeller(
+          name: data.seller.name,
+          vatId: data.seller.vatId!,
+          address: data.seller.address!,
+        );
+      data.lineItems.forEach(builder.addItem);
+      data.paymentMeans.forEach(builder.addPaymentMeans);
+      data.adjustments.forEach(builder.addAdjustment);
+      final rebuilt = builder.build();
+      expect(rebuilt.data.lineItems, data.lineItems);
+      expect(rebuilt.data.adjustments, data.adjustments);
+      expect(rebuilt.data.paymentMeans, data.paymentMeans);
+      expect(rebuilt.data.seller.address, data.seller.address);
+    });
+  });
+
   group('signing', () {
+    test('a signed invoice cannot be signed again', () {
+      final invoice = FinalizedInvoice.fromXml(invoiceXml);
+      final signer = newSigner();
+      final released = newSigner()..dispose();
+      // The signer failed before it used the invoice.
+      expect(() => released.sign(invoice), throwsStateError);
+      final signed = signer.sign(invoice);
+      expect(signed.hash, signed.signedHash);
+      // The XML states 12:30 without a time zone, which means Saudi time.
+      expect(signed.signingTime, '2024-01-01T12:30:00');
+      expect(signed.data.issueDateTime, DateTime.utc(2024, 1, 1, 9, 30));
+      expect(
+        signed.serialNumber,
+        Certificate.fromDer(certificateDer).serialNumber,
+      );
+      expect(
+        () => signer.sign(invoice),
+        throwsUsed('FinalizedInvoice', 'signed'),
+      );
+      expect(() => invoice.xml, throwsUsed('FinalizedInvoice', 'signed'));
+      invoice.dispose();
+    });
+
     test('matches the official SDK hash', () {
       expect(
         Xml.hash(invoiceXml),
@@ -314,7 +409,7 @@ void main() {
       expect(pendingXml.finishDer(signature), software.xml);
       expect(
         () => pendingXml.finishDer(signature),
-        throwsNative<InvalidInputException>('consumed'),
+        throwsUsed('PendingXmlSignature', 'finished'),
       );
       final prehash = pending.prehash;
       pending.dispose();
@@ -332,7 +427,7 @@ void main() {
       );
       expect(
         () => pending.finishRaw(List.filled(64, 1)),
-        throwsNative<InvalidInputException>('consumed'),
+        throwsUsed('PendingInvoiceSignature', 'finished'),
       );
     });
 
@@ -454,16 +549,21 @@ void main() {
       );
     });
 
-    test('reports can be sent between isolates, invoice data cannot', () async {
+    test('plain values can be sent and still used', () async {
       final xml = invoiceXml;
-      final report = await Isolate.run(() => Xml.validateZatca(xml));
+      final local = FinalizedInvoice.fromXml(xml);
+      final (data, totals, report) = await Isolate.run(() {
+        final invoice = FinalizedInvoice.fromXml(xml);
+        return (invoice.data, invoice.totals, Xml.validateZatca(xml));
+      });
+      expect(data, local.data);
+      expect(totals, local.totals);
       expect(report.stages, isNotEmpty);
-      for (final read in <Object Function()>[
-        () => FinalizedInvoice.fromXml(xml).data,
-        () => FinalizedInvoice.fromXml(xml).totals,
-      ]) {
-        await expectLater(Isolate.run(read), throwsA(anything));
-      }
+      // Values from another isolate are still valid builder inputs.
+      final item = data.lineItems.first;
+      final copy = item.withMetadata(TaxExemption(), id: '9');
+      expect(copy.id, '9');
+      expect(copy.totalAmount, item.totalAmount);
     });
 
     test('native objects work inside other isolates', () async {

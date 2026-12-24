@@ -18,6 +18,71 @@ T _copy<N, T>(N native, void Function() dispose, T Function(N) read) {
   }
 }
 
+/// Releases for the native objects that plain values lend to one call.
+typedef _Scope = List<void Function()>;
+
+/// [_native] for a call that borrows native objects from plain values.
+T _lending<T>(T Function(_Scope scope) action) {
+  final _Scope scope = [];
+  try {
+    return _native(() => action(scope));
+  } finally {
+    for (final release in scope) {
+      release();
+    }
+  }
+}
+
+/// Equality, hash code and text of a class that holds plain data.
+mixin _Value {
+  String get _name;
+  Map<String, Object?> get _fields;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _Value &&
+          other.runtimeType == runtimeType &&
+          _equal(_fields, other._fields);
+
+  @override
+  int get hashCode => Object.hash(runtimeType, _hash(_fields.values));
+
+  @override
+  String toString() {
+    final fields = [
+      for (final MapEntry(:key, :value) in _fields.entries)
+        if (value != null) '$key: $value',
+    ];
+    return '$_name(${fields.join(', ')})';
+  }
+}
+
+bool _equal(Object? a, Object? b) => switch ((a, b)) {
+  (final List<Object?> a, final List<Object?> b) =>
+    a.length == b.length &&
+        Iterable<int>.generate(a.length).every((i) => _equal(a[i], b[i])),
+  (final Set<Object?> a, final Set<Object?> b) =>
+    a.length == b.length && a.containsAll(b),
+  (final Map<String, Object?> a, final Map<String, Object?> b) =>
+    a.length == b.length && a.keys.every((key) => _equal(a[key], b[key])),
+  _ => a == b,
+};
+
+int _hash(Object? value) => switch (value) {
+  final Set<Object?> set => Object.hashAllUnordered(set),
+  final Iterable<Object?> items => Object.hashAll(items.map(_hash)),
+  _ => value.hashCode,
+};
+
+List<Adjustment> _lineAdjustments(
+  raw.InvoiceLineItem item,
+  raw.AdjustmentKind kind,
+) => List.unmodifiable([
+  for (var i = 0; i < item.adjustmentsLen(); i++)
+    if (item.adjustmentKind(i) == kind) Adjustment._from(item.adjustment(i)),
+]);
+
 FatooraException _exception(raw.BindingError error) {
   try {
     Object? details;

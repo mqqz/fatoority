@@ -69,7 +69,6 @@ String runProof({
           binarySecurityToken: 'token',
           secret: 'secret',
         ),
-        ClearanceMode.disabled,
       ),
     );
     _check(request.body.isNotEmpty, 'prepared request');

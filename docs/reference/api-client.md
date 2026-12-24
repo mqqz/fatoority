@@ -633,10 +633,12 @@ context needed for acceptance checks. Keep redirects disabled in custom transpor
     | `requestProductionCsid` | `ComplianceCsid` | `ProductionCsid` |
     | `renewCsid` | `ProductionCsid`, `Csr`, `String` OTP, `acceptLanguage:` | `ProductionCsid` |
     | `checkInvoiceCompliance` | `SignedInvoice`, `ComplianceCsid` | `ValidationResponse` |
-    | `reportSimplifiedInvoice` | `SignedInvoice`, `ProductionCsid`, `ClearanceMode`, `acceptLanguage:` | `ValidationResponse` |
-    | `clearStandardInvoice` | `SignedInvoice`, `ProductionCsid`, `ClearanceMode`, `acceptLanguage:` | `ValidationResponse` |
+    | `reportSimplifiedInvoice` | `SignedInvoice`, `ProductionCsid`, `clearanceMode:`, `acceptLanguage:` | `ValidationResponse` |
+    | `clearStandardInvoice` | `SignedInvoice`, `ProductionCsid`, `clearanceMode:`, `acceptLanguage:` | `ValidationResponse` |
 
-    `acceptLanguage` is an optional named `String`.
+    Arguments with a colon are optional and named. `clearanceMode` is
+    `ClearanceMode.disabled` for reporting and `ClearanceMode.enabled` for clearance
+    unless you set it. `acceptLanguage` is a `String`.
 
     **Credentials**
 
