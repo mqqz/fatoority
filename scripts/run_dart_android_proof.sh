@@ -18,22 +18,23 @@ for pair in "$@"; do
   dart_abi="${pair##*:}"
   echo "== $abi"
   adb uninstall "$package" >/dev/null 2>&1 || true
-  adb logcat -c || true
   adb install "$directory/app-$abi-release.apk"
   adb shell dumpsys package "$package" | grep -m1 primaryCpuAbi || true
+  # Clearing logcat can fail silently, so read only what follows this launch.
+  since="$(adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')"
   adb shell am start -W -n "$package/.MainActivity" || true
   line=''
   for _ in $(seq 60); do
-    line="$(adb logcat -d | grep -m1 -o 'FATOORA_PROOF .*' | tr -d '\r' || true)"
+    line="$(adb logcat -d -T "$since" | grep -m1 -o 'FATOORA_PROOF .*' | tr -d '\r' || true)"
     [ -z "$line" ] || break
     sleep 1
   done
-  adb logcat -d | grep -m1 -o 'FATOORA_START .*' || echo 'crashed or hung before reaching Dart code'
+  adb logcat -d -T "$since" | grep -m1 -o 'FATOORA_START .*' || echo 'crashed or hung before reaching Dart code'
   echo "${line:-no result within 60 s}"
   # The app reports the ABI it really runs as, so a fallback cannot pass.
   case "$line" in
     "FATOORA_PROOF PASS abi=$dart_abi "*) ;;
-    *) failed=1; adb logcat -d -b crash | tail -40; adb logcat -d | grep -iE 'flutter|dlopen|fatoora|linker' | tail -40 || true ;;
+    *) failed=1; adb logcat -d -b crash -T "$since" | tail -40; adb logcat -d -T "$since" | grep -iE 'flutter|dlopen|fatoora|linker' | tail -40 || true ;;
   esac
 done
 exit "$failed"

@@ -188,7 +188,7 @@ jobs:
           - api: 24
             target: google_apis
             page-size: 4096
-            # This image did not boot with 4 GiB.
+            # The API 24 emulator hung at boot with 4 GiB.
             ram-size: 2048M
             abis: x86_64:android_x64
           # The Kotlin package's minimum.
