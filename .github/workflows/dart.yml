@@ -1,0 +1,217 @@
+name: dart
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/dart.yml'
+      - '**/Cargo.toml'
+      - '**/Cargo.lock'
+      - '.cargo/**'
+      - 'rust-toolchain*'
+      - 'fatoora-core/**'
+      - 'fatoora-ffi/**'
+      - 'LICENSE-*'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'bindings/dart/**'
+      - 'scripts/generate_dart.py'
+      - 'scripts/install_dart_generator.py'
+      - 'scripts/build_dart.py'
+      - 'scripts/check_dart_android.py'
+      - 'scripts/run_dart_android_proof.sh'
+      - 'scripts/tests/test_dart_android.py'
+  push:
+    paths:
+      - '.github/workflows/dart.yml'
+      - '**/Cargo.toml'
+      - '**/Cargo.lock'
+      - '.cargo/**'
+      - 'rust-toolchain*'
+      - 'fatoora-core/**'
+      - 'fatoora-ffi/**'
+      - 'LICENSE-*'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'bindings/dart/**'
+      - 'scripts/generate_dart.py'
+      - 'scripts/install_dart_generator.py'
+      - 'scripts/build_dart.py'
+      - 'scripts/check_dart_android.py'
+      - 'scripts/run_dart_android_proof.sh'
+      - 'scripts/tests/test_dart_android.py'
+    # The feature branch runs here until its pull request exists (#117).
+    branches: [main, feat/dart-bindings]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dart-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  generator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        id: diplomat-dart
+        with:
+          path: .tools/diplomat-dart
+          key: diplomat-dart-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/install_dart_generator.py') }}
+      - if: steps.diplomat-dart.outputs.cache-hit != 'true'
+        run: python3 scripts/install_dart_generator.py
+      - run: python3 scripts/generate_dart.py --check
+      - run: python3 -m unittest discover -s scripts/tests -p test_dart_android.py -v
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: dart-linux
+      - run: python3 scripts/build_dart.py
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.10.0'
+      - name: Minimum Dart
+        working-directory: bindings/dart
+        run: dart pub get && dart analyze --fatal-infos && dart test
+      - uses: dart-lang/setup-dart@v1
+      - name: Stable Dart
+        working-directory: bindings/dart
+        run: dart pub upgrade && dart analyze --fatal-infos && dart test
+  android-native:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-linux-android
+          - arch: x64
+            target: x86_64-linux-android
+          - arch: arm
+            target: armv7-linux-androideabi
+    steps:
+      - uses: actions/checkout@v5
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '13114758'
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager "ndk;28.2.13676358"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: dart-android-${{ matrix.arch }}
+      - run: python3 scripts/build_dart.py --android ${{ matrix.arch }} --ndk "$ANDROID_HOME/ndk/28.2.13676358"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dart-native-android_${{ matrix.arch }}
+          path: bindings/dart/native
+          if-no-files-found: error
+  android-app:
+    needs: android-native
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The minimum supported release and the current stable one.
+        flutter: ['3.38.1', '3.50.4']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+        with:
+          flutter-version: ${{ matrix.flutter }}
+          cache: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dart-native-*
+          path: bindings/dart/native
+          merge-multiple: true
+      - run: python3 scripts/build_dart.py --proof-app
+      - name: Build release APKs and app bundle
+        working-directory: bindings/dart/android_proof
+        run: |
+          flutter create --platforms=android --org com.fatoora.proof --project-name fatoora_proof .
+          flutter analyze lib
+          flutter build apk --release --split-per-abi
+          flutter build appbundle --release
+          mkdir -p "$RUNNER_TEMP/out"
+          cp build/app/outputs/flutter-apk/app-*-release.apk build/app/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/out/"
+      - run: python3 scripts/check_dart_android.py "$RUNNER_TEMP/out"
+      - name: Check 16 KiB packaging
+        run: |
+          zipalign="$(ls -d "$ANDROID_HOME"/build-tools/3[5-9]* | sort -V | tail -1)/zipalign"
+          for abi in arm64-v8a x86_64; do
+            "$zipalign" -c -P 16 4 "$RUNNER_TEMP/out/app-$abi-release.apk"
+          done
+          curl -fsSL -o bundletool.jar https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  bundletool.jar' | sha256sum -c
+          java -jar bundletool.jar dump config --bundle "$RUNNER_TEMP/out/app-release.aab" | tee config.json
+          grep -q PAGE_ALIGNMENT_16K config.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dart-apk-${{ matrix.flutter }}
+          path: ${{ runner.temp }}/out/*.apk
+          if-no-files-found: error
+      - name: Missing ABI fails the build with a usable message
+        working-directory: bindings/dart/android_proof
+        run: |
+          rm -r ../native/android_arm
+          if flutter build apk --release > missing.log 2>&1; then
+            echo 'Build succeeded without an armv7 library'
+            exit 1
+          fi
+          tail -40 missing.log
+          grep -q 'no native library for android_arm' missing.log
+          flutter build apk --release --target-platform android-arm64,android-x64
+  android-run:
+    needs: android-app
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Flutter's oldest supported Android version.
+          - api: 24
+            target: default
+            page-size: 4096
+            abis: x86_64:android_x64
+          # This image translates ARM code, so it runs all three libraries.
+          - api: 30
+            target: google_apis
+            page-size: 4096
+            abis: x86_64:android_x64 arm64-v8a:android_arm64 armeabi-v7a:android_arm
+          - api: 35
+            target: google_apis_ps16k
+            page-size: 16384
+            abis: x86_64:android_x64
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dart-apk-*
+          path: dist
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.target }}
+          ram-size: 4096M
+          disable-animations: true
+          script: |
+            sh scripts/run_dart_android_proof.sh ${{ matrix.page-size }} dist/dart-apk-3.50.4 ${{ matrix.abis }}
+            sh scripts/run_dart_android_proof.sh ${{ matrix.page-size }} dist/dart-apk-3.38.1 x86_64:android_x64

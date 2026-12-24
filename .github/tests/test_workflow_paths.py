@@ -64,6 +64,8 @@ class WorkflowPaths(unittest.TestCase):
             'bindings/js/index.mjs': {'javascript'},
             'bindings/dotnet/tests/Program.cs': {'dotnet'},
             'bindings/kotlin/src/main/kotlin/Runtime.kt': {'kotlin'},
+            'bindings/dart/lib/fatoority.dart': {'dart'},
+            'scripts/build_dart.py': {'dart', 'rust'},
             'scripts/package_dotnet.py': {'dotnet', 'rust'},
             'scripts/build_kotlin.py': {'kotlin', 'rust'},
             'scripts/check_dotnet_linux.py': {'dotnet', 'kotlin', 'rust'},
@@ -80,7 +82,7 @@ class WorkflowPaths(unittest.TestCase):
                 self.assertEqual(selected('global.json', event), {'dotnet'})
 
     def test_core_and_bridge_changes_reach_consumers(self):
-        consumers = {'rust', 'python', 'javascript', 'dotnet', 'kotlin', 'release'}
+        consumers = {'rust', 'python', 'javascript', 'dotnet', 'kotlin', 'dart', 'release'}
         for path in ['fatoora-core/src/invoice.rs', 'fatoora-core/assets/schema.xsd']:
             self.assertEqual(selected(path), consumers | {'fuzz'})
         self.assertEqual(selected('fatoora-ffi/src/crypto.rs'), consumers)

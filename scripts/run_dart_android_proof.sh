@@ -1,0 +1,38 @@
+#!/usr/bin/env sh
+# Install and run release APKs of the Dart proof app on a booted emulator.
+# Usage: run_dart_android_proof.sh <expected page size> <APK dir> <abi>:<Dart ABI>...
+set -eu
+page_size="$1"
+directory="$2"
+shift 2
+package=com.fatoora.proof.fatoora_proof
+
+echo "API $(adb shell getprop ro.build.version.sdk | tr -d '\r'), ABIs $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
+if [ "$page_size" = '16384' ]; then
+  test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = '16384'
+fi
+
+failed=0
+for pair in "$@"; do
+  abi="${pair%%:*}"
+  dart_abi="${pair##*:}"
+  echo "== $abi"
+  adb uninstall "$package" >/dev/null 2>&1 || true
+  adb logcat -c || true
+  adb install "$directory/app-$abi-release.apk"
+  adb shell dumpsys package "$package" | grep -m1 primaryCpuAbi || true
+  adb shell am start -W -n "$package/.MainActivity" || true
+  line=''
+  for _ in $(seq 60); do
+    line="$(adb logcat -d | grep -m1 -o 'FATOORA_PROOF .*' | tr -d '\r' || true)"
+    [ -z "$line" ] || break
+    sleep 1
+  done
+  echo "${line:-no result within 60 s}"
+  # The app reports the ABI it really runs as, so a fallback cannot pass.
+  case "$line" in
+    "FATOORA_PROOF PASS abi=$dart_abi "*) ;;
+    *) failed=1; adb logcat -d -b crash | tail -40; adb logcat -d | grep -iE 'flutter|dlopen|fatoora|linker' | tail -40 || true ;;
+  esac
+done
+exit "$failed"
