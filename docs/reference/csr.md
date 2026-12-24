@@ -322,6 +322,7 @@ Constructors that take individual fields use the order in the property table abo
     | `csr.subject` | None | `String` |
     | `csr.extensionValuesDer` | None | `List<Uint8List>` |
 
+    Environment values are `Environment.nonProduction`, `.simulation` and `.production`.
     Building and serializing do not consume the properties, key, or CSR.
 
 === "C"

@@ -179,6 +179,7 @@ Choose your language, then follow its setup and run instructions.
     dart run bin/main.dart
     ```
 
+    [View this example on GitHub](https://github.com/mqqz/fatoority/blob/main/bindings/dart/example/qr.dart).
     For Flutter, supported platforms and memory use, see
     [Dart setup](../reference/bindings/dart.md).
 

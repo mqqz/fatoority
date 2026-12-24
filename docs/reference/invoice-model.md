@@ -74,22 +74,20 @@ The bindings expose `LineItemBuilder` for price bases and line adjustments. Buil
 the line, then append it with the invoice builder's `add_item` equivalent.
 `add_line_item` remains the shortcut for a line with quantity and unit price.
 
-| Operation | Python | JavaScript / TypeScript | C# | Kotlin / Java |
-| --- | --- | --- | --- | --- |
-| Create a line builder | `LineItemBuilder()` | `LineItemBuilder.create()` | `LineItemBuilder.Create()` | `LineItemBuilder.create()` |
-| Set price base | `set_item_price_base_quantity(value)` | `setItemPriceBaseQuantity(value)` | `SetItemPriceBaseQuantity(value)` | `setItemPriceBaseQuantity(value)` |
-| Add line allowance | `add_allowance(adjustment)` | `addAllowance(adjustment)` | `AddAllowance(adjustment)` | `addAllowance(adjustment)` |
-| Add line charge | `add_charge(adjustment)` | `addCharge(adjustment)` | `AddCharge(adjustment)` | `addCharge(adjustment)` |
-| Finish line | `build()` | `build()` | `Build()` | `build()` |
-| Append built line to invoice | `add_item(item)` | `addItem(item)` | `AddItem(item)` | `addItem(item)` |
-| Append document allowance | `add_allowance(...)` | `addAllowance(...)` | `AddAllowance(...)` | `addAllowance(...)` |
-| Append document charge | `add_charge(...)` | `addCharge(...)` | `AddCharge(...)` | `addCharge(...)` |
-| Set prepaid amount | `set_prepaid_amount(value)` | `setPrepaidAmount(value)` | `SetPrepaidAmount(value)` | `setPrepaidAmount(value)` |
-| Set payable rounding | `set_payable_rounding_amount(value)` | `setPayableRoundingAmount(value)` | `SetPayableRoundingAmount(value)` | `setPayableRoundingAmount(value)` |
-| Append billing reference | `add_billing_reference(reference)` | `addBillingReference(reference)` | `AddBillingReference(reference)` | `addBillingReference(reference)` |
-| Append payment entry | `add_payment_means(payment)` | `addPaymentMeans(payment)` | `AddPaymentMeans(payment)` | `addPaymentMeans(payment)` |
-
-Dart uses the Kotlin / Java method names, and creates a line builder with `LineItemBuilder()`.
+| Operation | Python | JavaScript / TypeScript | C# | Kotlin / Java | Dart |
+| --- | --- | --- | --- | --- | --- |
+| Create a line builder | `LineItemBuilder()` | `LineItemBuilder.create()` | `LineItemBuilder.Create()` | `LineItemBuilder.create()` | `LineItemBuilder()` |
+| Set price base | `set_item_price_base_quantity(value)` | `setItemPriceBaseQuantity(value)` | `SetItemPriceBaseQuantity(value)` | `setItemPriceBaseQuantity(value)` | `setItemPriceBaseQuantity(value)` |
+| Add line allowance | `add_allowance(adjustment)` | `addAllowance(adjustment)` | `AddAllowance(adjustment)` | `addAllowance(adjustment)` | `addAllowance(adjustment)` |
+| Add line charge | `add_charge(adjustment)` | `addCharge(adjustment)` | `AddCharge(adjustment)` | `addCharge(adjustment)` | `addCharge(adjustment)` |
+| Finish line | `build()` | `build()` | `Build()` | `build()` | `build()` |
+| Append built line to invoice | `add_item(item)` | `addItem(item)` | `AddItem(item)` | `addItem(item)` | `addItem(item)` |
+| Append document allowance | `add_allowance(...)` | `addAllowance(...)` | `AddAllowance(...)` | `addAllowance(...)` | `addAllowance(...)` |
+| Append document charge | `add_charge(...)` | `addCharge(...)` | `AddCharge(...)` | `addCharge(...)` | `addCharge(...)` |
+| Set prepaid amount | `set_prepaid_amount(value)` | `setPrepaidAmount(value)` | `SetPrepaidAmount(value)` | `setPrepaidAmount(value)` | `setPrepaidAmount(value)` |
+| Set payable rounding | `set_payable_rounding_amount(value)` | `setPayableRoundingAmount(value)` | `SetPayableRoundingAmount(value)` | `setPayableRoundingAmount(value)` | `setPayableRoundingAmount(value)` |
+| Append billing reference | `add_billing_reference(reference)` | `addBillingReference(reference)` | `AddBillingReference(reference)` | `addBillingReference(reference)` | `addBillingReference(reference)` |
+| Append payment entry | `add_payment_means(payment)` | `addPaymentMeans(payment)` | `AddPaymentMeans(payment)` | `addPaymentMeans(payment)` | `addPaymentMeans(payment)` |
 
 Document allowance and charge arguments are `(adjustment, category, rate, exemption)`,
 mirroring Rust `allowance` and `charge`. In Python the category, rate and exemption

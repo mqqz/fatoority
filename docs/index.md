@@ -38,8 +38,9 @@ covering creation through reporting, with a diagram of the ZATCA journey.
 
 Local invoice processing needs no official SDK installation or network access.
 The Rust core has no Java dependency.
-The JavaScript package includes WebAssembly for Node.js and browsers; Kotlin/Java
-also has an Android artifact. Use prepared API requests when your application
+The JavaScript package includes WebAssembly for Node.js and browsers, Kotlin/Java
+also has an Android artifact, and the Dart package runs in Flutter apps on Android,
+iOS, macOS, Windows and Linux. Use prepared API requests when your application
 needs its own HTTP transport.
 
 Local validation helps catch problems before submission. It does not establish

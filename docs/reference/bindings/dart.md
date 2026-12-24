@@ -36,6 +36,10 @@ Flutter Web, musl/Alpine, Linux ARM64 and Windows ARM64 are not included. Androi
 iOS are tested on emulators and simulators, not on physical devices. Building for a
 platform that is not listed fails with `fatoority has no native library for ...`.
 
+Windows also needs the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+The native DLL imports `VCRUNTIME140.dll`, which is not in the package. Install it with your
+app if your users may not have it.
+
 ### App permissions
 
 An Android app that calls the ZATCA API needs the internet permission in
@@ -133,11 +137,54 @@ Every exception has `code`, `message`, a `details` map and `isTransient`. See
 --8<-- "bindings/dart/example/validation.dart:errors"
 ```
 
+## Local validation
+
+| Method | Returns |
+| --- | --- |
+| `Xml.validate(xml)` | Nothing on schema success; throws `ValidationException` for a schema violation and `XmlException` for malformed XML |
+| `Xml.validateZatca(xml, {previousInvoiceHash, evaluatedAt})` | `ZatcaValidationReport`, including for a rejected or incomplete invoice |
+| `Xml.validateAsync`, `Xml.validateZatcaAsync` | Futures of the same results, computed on a background isolate |
+| `Xml.hash(xml)` | Base64 invoice hash |
+
+```dart
+--8<-- "bindings/dart/example/validation.dart:validation"
+```
+
+`isValid` is true only when validation is complete and found no errors. Without
+`previousInvoiceHash`, the stage that needs it reports `contextRequired` and the report is
+incomplete. `evaluatedAt` is the time for time-dependent rules, and defaults to now.
+
+Schemas and rules are included, so validation needs no external SDK or network. It does not
+establish gateway acceptance or certificate issuer trust. See the
+[validation reference](../invoice-validation.md).
+
 ## API requests
 
 ```dart
 --8<-- "bindings/dart/example/api.dart:client"
 ```
+
+`timeout` limits each whole request, from connecting until the response is read. It is
+rounded up to whole milliseconds, and a request that exceeds it throws `NetworkException`.
+Without it there is no limit. A zero, negative or longer-than-4294967.295-second timeout
+throws `ArgumentError`.
+
+| Method | Inputs | Returns a future of |
+| --- | --- | --- |
+| `requestComplianceCsid` | `Csr`, OTP | `ComplianceCsid` |
+| `requestProductionCsid` | `ComplianceCsid` | `ProductionCsid` |
+| `renewCsid` | `ProductionCsid`, `Csr`, OTP | `ProductionCsid` |
+| `checkInvoiceCompliance` | `SignedInvoice`, `ComplianceCsid` | `ValidationResponse` |
+| `reportSimplifiedInvoice` | `SignedInvoice`, `ProductionCsid` | `ValidationResponse` |
+| `clearStandardInvoice` | `SignedInvoice`, `ProductionCsid` | `ValidationResponse` |
+
+Renewal, reporting and clearance also take an optional `acceptLanguage`, the language of
+ZATCA's messages. Reporting and clearance set the right clearance header themselves; the
+optional `clearanceMode` overrides it.
+
+A returned response is not necessarily accepted. Check `outcome` or call
+`ensureAccepted()`. Calling `client.dispose()` stops running requests, which then throw
+`NetworkException`; ZATCA may still have received them.
 
 Requests are never retried, and redirects are not followed. `isTransient` is true when a
 failure may clear on its own. ZATCA may already have accepted the invoice, so resend the
@@ -154,10 +201,40 @@ Clearance returns the invoice to give the buyer:
 --8<-- "bindings/dart/example/api.dart:clear"
 ```
 
+See the [API reference](../api-client.md) for response fields and credentials.
+
+### Your own HTTP client
+
 By default the client uses `dart:io` and the certificates that Dart trusts on the device.
-Pass `httpClient` to change that; the client does not close one you pass in. It should
-not retry requests or log their headers, which contain credentials. See the
-[API reference](../api-client.md) for all methods, responses and prepared requests.
+`dart:io` has its own network stack, so Android's network security configuration does not
+apply to it. Pass any [`package:http`](https://pub.dev/packages/http) client as `httpClient`
+to control proxies or certificates. `ZatcaClient` does not close one you pass in. It should
+not retry requests or log their headers, which contain credentials.
+
+### Prepared requests
+
+To send a request with something other than `package:http`, use the `prepare` form of any
+method above. It sends nothing:
+
+```dart
+final request = client.prepareReportSimplifiedInvoice(invoice, credentials);
+try {
+  final (status, body) = await send(
+    request.method,
+    request.url,
+    request.headers,
+    request.body,
+  );
+  request.decode(status, body).ensureAccepted();
+} finally {
+  request.dispose();
+}
+```
+
+`send` is your own function. It must send exactly those values and not follow redirects.
+Pass every response to `decode`, including non-2xx ones: it returns the same type as the
+method, or throws the matching exception. Prepared requests hold copies of what they need,
+so you can dispose the client and invoice first. Headers contain credentials: do not log them.
 
 ## Keep private keys safe
 

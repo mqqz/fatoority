@@ -29,6 +29,10 @@ for the platforms you build.
 | Windows | x64 |
 | Linux (glibc 2.28+) | x64 |
 
+Windows also needs the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+The native DLL imports `VCRUNTIME140.dll`, which is not in the package. Install it with your
+app if your users may not have it.
+
 Flutter Web is not supported. Android and iOS are tested on emulators and
 simulators, not yet on physical devices; please
 [report](https://github.com/mqqz/fatoority/issues) how it works on yours.
