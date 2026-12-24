@@ -78,6 +78,9 @@ Migration guide: [0.7 to 0.8](https://docs.fatoority.com/guides/migrate-0.8/).
 
 #### Added
 
+- The official Java SDK comparison harness (`bench/java`), recorded
+  hashing/signing/validation benchmarks for the Java bindings, and reproduction
+  instructions.
 - `Certificate` (PEM/DER parsing and encoding; subject, issuer, serial number,
   validity period, VAT number, invoice-type flags and the `permits_*` checks)
   and `PublicKey` (SPKI DER/PEM, SEC1).

@@ -74,7 +74,9 @@ requests let you use your own HTTP transport.
 
 🚀 The recorded .NET benchmarks measured hashing at 8.5–14.1×, signing at 11.3–15.6×,
 and validation at about 44× the speed of the official .NET SDK on the tested
-fixtures. The separate CLI hashing benchmark measured about 187×, including
+fixtures. Against the official Java SDK, the recorded Java benchmarks measured
+hashing at 1.8–2.9×, signing at 3.4–4.4×, and validation at about 18×. The
+separate CLI hashing benchmark measured about 187×, including
 process startup. See [benchmarks](https://docs.fatoority.com/benchmarks/) for
 hardware, versions, timings, and reproduction instructions.
 

@@ -1,7 +1,7 @@
 # Benchmarks
 
 Benchmarks compare Fatoority with the official ZATCA SDK on local fixtures.
-CLI process timings and warm C# API timings measure different workloads.
+CLI process timings and warm C# and Java API timings measure different workloads.
 
 ## CLI hashing
 
@@ -56,4 +56,47 @@ Fresh-process medians, including startup and one simplified-invoice operation:
 See the [C# benchmark harness](https://github.com/mqqz/fatoority/tree/main/bench/dotnet)
 for reproduction commands and the
 [recorded results](https://github.com/mqqz/fatoority/blob/main/bench/dotnet/results/2026-10-12/report.md)
+for raw samples, binary hashes, and measurement details.
+
+## Java
+
+Measured on Linux x86_64 with an AMD Ryzen 7 7800X3D, OpenJDK 11.0.25 for both
+implementations, and a Rust release build on 2026-12-24. Each value is the
+median milliseconds per warm call across seven batches, after warming up for at
+least 15 calls and 3 seconds.
+
+| Operation | Invoice | Official Java SDK | Fatoority | Speedup |
+| --- | --- | ---: | ---: | ---: |
+| Hash | Simplified | 0.535 ms | 0.185 ms | 2.9× |
+| Hash | Standard | 0.644 ms | 0.352 ms | 1.8× |
+| Sign | Simplified | 4.226 ms | 0.956 ms | 4.4× |
+| Sign | Standard | 5.230 ms | 1.521 ms | 3.4× |
+| Validate | Simplified | 112.819 ms | 5.995 ms | 18.8× |
+| Validate | Standard | 111.658 ms | 6.196 ms | 18.0× |
+
+Both implementations matched expected hashes, both signing outputs passed
+official validation, and both validators accepted the same frozen signed
+documents.
+
+The official SDK documents only its command-line tool, so the harness calls the
+jar's hashing, signing and validation service classes directly; the CLI and the
+official .NET SDK use the same classes. Both signers reuse parsed key material.
+Official validation re-reads its configured certificate and predecessor hash and
+logs each stage on every call, as its CLI does. Validation passes when there
+are warnings but no errors, the official CLI's rule. The official Java SDK is
+much faster than the official .NET SDK, which runs the same Java code through
+IKVM, so the Java speedups are smaller than the C# ones.
+
+Fresh-process medians, including JVM startup and one simplified-invoice
+operation:
+
+| Operation | Official Java SDK | Fatoority |
+| --- | ---: | ---: |
+| Hash | 528 ms | 166 ms |
+| Sign | 599 ms | 153 ms |
+| Validate | 1,263 ms | 268 ms |
+
+See the [Java benchmark harness](https://github.com/mqqz/fatoority/tree/main/bench/java)
+for reproduction commands and the
+[recorded results](https://github.com/mqqz/fatoority/blob/main/bench/java/results/2026-12-24/report.md)
 for raw samples, binary hashes, and measurement details.
