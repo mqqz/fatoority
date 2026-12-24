@@ -81,7 +81,7 @@ class WorkflowPaths(unittest.TestCase):
 
     def test_core_and_bridge_changes_reach_consumers(self):
         consumers = {'rust', 'python', 'javascript', 'dotnet', 'kotlin', 'release'}
-        for path in ['fatoora-core/src/invoice.rs', 'fatoora-core/assets/schema.xsd', 'fatoora-derive/src/lib.rs']:
+        for path in ['fatoora-core/src/invoice.rs', 'fatoora-core/assets/schema.xsd']:
             self.assertEqual(selected(path), consumers | {'fuzz'})
         self.assertEqual(selected('fatoora-ffi/src/crypto.rs'), consumers)
         self.assertEqual(selected('fatoora-cli/src/main.rs'), {'rust', 'release'})

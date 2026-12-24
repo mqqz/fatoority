@@ -509,7 +509,6 @@ dependencies = [
  "ecdsa",
  "encoding_rs",
  "fancy-regex",
- "fatoora-derive",
  "http",
  "iso_currency",
  "isocountry",
@@ -533,15 +532,6 @@ dependencies = [
  "x509-cert",
  "xml-sec",
  "xsd-schema",
-]
-
-[[package]]
-name = "fatoora-derive"
-version = "0.7.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]

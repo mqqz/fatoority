@@ -26,7 +26,6 @@ Ordinary builds and tests need neither Java, an installed ZATCA SDK, nor a syste
 | `fatoora-core/` | Invoice model, signing, XML, validation and API client |
 | `fatoora-cli/` | Command-line interface |
 | `fatoora-ffi/` | Shared bridge for language bindings |
-| `fatoora-derive/` | Procedural macros |
 | `bindings/` | Language facades, packages and their tests |
 | `docs/` | Guides and reference pages |
 | `bench/` and `fuzz/` | Benchmark harnesses and fuzz targets |

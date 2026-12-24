@@ -94,20 +94,24 @@ for invoice signing. Serialization returns data and does not write files.
 Constructors that take individual fields use the order in the property table above.
 
 === "Rust"
-    Import `CsrProperties`, `SigningKey`, and `Csr` from `fatoora_core::csr`, and
+    Import `CsrProperties`, `CsrFields`, `SigningKey`, and `Csr` from `fatoora_core::csr`, and
     `Environment` from `fatoora_core::config`.
 
     **Properties**
 
     ```rust
-    CsrProperties::new(
-        common_name: impl Into<String>, serial_number: impl Into<String>,
-        organization_identifier: impl Into<String>, organization_unit_name: impl Into<String>,
-        organization_name: impl Into<String>, country_name: impl Into<String>,
-        invoice_type: impl Into<String>, location_address: impl Into<String>,
-        industry_business_category: impl Into<String>,
-    ) -> Result<CsrProperties, CsrError>
+    CsrProperties::new(CsrFields {
+        common_name: String, serial_number: String,
+        organization_identifier: String, organization_unit_name: String,
+        organization_name: String, country_name: String,
+        invoice_type: String, location_address: String,
+        industry_business_category: String,
+    }) -> Result<CsrProperties, CsrError>
     ```
+
+    Fields are named, so they cannot be passed in the wrong order. A failed rule
+    returns `CsrError::Validation { field, message }`, where `field` is the
+    `CsrFields` field name, such as `"invoice_type"`.
 
     | Call | Returns |
     | --- | --- |

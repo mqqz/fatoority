@@ -169,7 +169,9 @@ impl CsrError {
             Self::CsrBuild { message } => message_details("csr_build", message),
             Self::KeyDecode { message } => message_details("key_decode", message),
             Self::KeyEncode { message } => message_details("key_encode", message),
-            Self::Validation { message } => message_details("csr_validation", message),
+            Self::Validation { field, message } => {
+                json!({"type": "csr_validation", "field": field, "diagnostics": [{"message": message}]})
+            }
             Self::InvalidSignature { message } => message_details("csr_signature", message),
         }
     }
