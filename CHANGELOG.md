@@ -81,7 +81,8 @@ Migration guide: [0.7 to 0.8](https://docs.fatoority.com/guides/migrate-0.8/).
   in Python, `create` / `Create` elsewhere) and `signer.certificate`.
 - `InvoiceOutcome.Duplicate` (`DUPLICATE` in Python, `FATOORA_OUTCOME_DUPLICATE`
   in C) and a `transient` field in API error details. JavaScript transport
-  failures set it too, except when the caller's `AbortSignal` cancelled the request.
+  failures set it too, except when the caller's `AbortSignal` cancelled the
+  request (an expired `AbortSignal.timeout` stays transient).
 
 #### Changed (breaking)
 

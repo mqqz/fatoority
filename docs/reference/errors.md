@@ -124,7 +124,8 @@ Classification follows the cause: an XML failure during signing is `Xml`, while 
     the underlying `BindingError`. Fetch, cancellation and response-body read
     failures throw `NetworkError` with the host error in `cause` and `details`
     of type `network`, or `api_response_read` with `http_status`. `transient`
-    is true unless your `AbortSignal` cancelled the request.
+    is true unless your `AbortSignal` cancelled the request; an expired
+    `AbortSignal.timeout` counts as transient.
 
     ```javascript
     import { ErrorKind, FatooraError, ValidationError } from "fatoority";

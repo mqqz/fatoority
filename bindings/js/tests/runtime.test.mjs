@@ -139,6 +139,9 @@ test('HTTP failures decode in Rust; network, body-read and cancellation failures
   const abort = new AbortController(); abort.abort();
   const cancelled = new sdk.ZatcaClient(config, { fetch: async (_url, {signal}) => { signal.throwIfAborted(); } });
   await assert.rejects(cancelled.requestProductionCsid(ccsid(), {signal: abort.signal}), e => e instanceof sdk.NetworkError && e.details.type === 'network' && e.details.transient === false && e.cause.name === 'AbortError');
+  const expired = AbortSignal.timeout(1);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await assert.rejects(cancelled.requestProductionCsid(ccsid(), {signal: expired}), e => e instanceof sdk.NetworkError && e.details.transient === true && e.cause.name === 'TimeoutError');
 });
 
 test('validation uses supplied time and the public facade supplies a default', () => {
