@@ -906,7 +906,15 @@ impl ZatcaClient {
             .body(request.body().to_vec())
             .send()
             .await
-            .map_err(|e| ZatcaError::NetworkError(e.to_string()))?;
+            .map_err(|e| {
+                // A request that could not be built (e.g. a malformed base URL)
+                // was never sent and fails identically on every attempt.
+                if e.is_builder() {
+                    ZatcaError::Http(e.to_string())
+                } else {
+                    ZatcaError::NetworkError(e.to_string())
+                }
+            })?;
         let status = response.status().as_u16();
         let body = match response.bytes().await {
             Ok(body) => body.to_vec(),

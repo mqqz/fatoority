@@ -414,6 +414,18 @@ async fn response_contract_all_invoice_endpoints_reject_http_400() {
 }
 
 #[tokio::test]
+async fn unbuildable_requests_are_not_transient() {
+    let client = ZatcaClient::new(Config::default()).unwrap();
+    let request = HttpRequest::new("POST", "localhost:8080/invoices".into());
+    let err = client
+        .send(&request, BodyReadPolicy::Invoice)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ZatcaError::Http(_)), "{err:?}");
+    assert!(!err.is_transient());
+}
+
+#[tokio::test]
 async fn native_body_read_failures_are_transient_unless_the_status_decides() {
     use std::io::{Read, Write};
     for (policy, status, empty) in [
