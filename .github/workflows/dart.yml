@@ -67,7 +67,7 @@ on:
       - 'scripts/run_dart_android_proof.sh'
       - 'scripts/tests/test_dart_android.py'
     # The feature branch runs here until its pull request exists (#117).
-    branches: [main, feat/dart-bindings]
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 permissions:
