@@ -214,9 +214,12 @@ jobs:
           - api: 26
             target: google_apis
             page-size: 4096
-          - api: 35
+          # The API 35 image with 16 KiB pages corrupts its own memory, and its
+          # system_server crashes at random. API 36 does not.
+          - api: 36
             target: google_apis_ps16k
             page-size: 16384
+            ram-size: 6144M
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -246,8 +249,8 @@ jobs:
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: ${{ matrix.target }}
-          # The API 35 16 KiB image exhausts the emulator's default 2560 MiB.
-          ram-size: 4096M
+          # 16 KiB pages exhaust the emulator's default 2560 MiB.
+          ram-size: ${{ matrix.ram-size || '4096M' }}
           disable-animations: true
           script: sh scripts/run_android_instrumentation.sh ${{ matrix.page-size }}
       - name: Retry on a fresh emulator
@@ -257,8 +260,8 @@ jobs:
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: ${{ matrix.target }}
-          # The API 35 16 KiB image exhausts the emulator's default 2560 MiB.
-          ram-size: 4096M
+          # 16 KiB pages exhaust the emulator's default 2560 MiB.
+          ram-size: ${{ matrix.ram-size || '4096M' }}
           disable-animations: true
           script: sh scripts/run_android_instrumentation.sh ${{ matrix.page-size }}
 
