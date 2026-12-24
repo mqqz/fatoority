@@ -612,6 +612,67 @@ context needed for acceptance checks. Keep redirects disabled in custom transpor
     `byte[]` response body, and returns the matching credential or response type.
     Prepared requests own their input data and may outlive the original client and inputs.
 
+=== "Dart"
+
+    Import `package:fatoority/fatoority.dart`.
+    `ZatcaClient(environment, {Duration? timeout, http.Client? httpClient})` creates a
+    client. `timeout` limits each whole request, from connecting until the response body
+    is read; a request that exceeds it throws `NetworkException`, and a zero, negative or
+    too-long timeout throws `ArgumentError`. Pass `httpClient` for a proxy or your own
+    certificate policy.
+
+    HTTP methods return a `Future` and do not block the isolate. Arguments are read before
+    the method returns, so you can dispose them while the request runs. `client.dispose()`
+    stops running requests.
+
+    **HTTP operations**
+
+    | Method on `client` | Inputs in order | Returns a future of |
+    | --- | --- | --- |
+    | `requestComplianceCsid` | `Csr`, `String` OTP | `ComplianceCsid` |
+    | `requestProductionCsid` | `ComplianceCsid` | `ProductionCsid` |
+    | `renewCsid` | `ProductionCsid`, `Csr`, `String` OTP, `acceptLanguage:` | `ProductionCsid` |
+    | `checkInvoiceCompliance` | `SignedInvoice`, `ComplianceCsid` | `ValidationResponse` |
+    | `reportSimplifiedInvoice` | `SignedInvoice`, `ProductionCsid`, `ClearanceMode`, `acceptLanguage:` | `ValidationResponse` |
+    | `clearStandardInvoice` | `SignedInvoice`, `ProductionCsid`, `ClearanceMode`, `acceptLanguage:` | `ValidationResponse` |
+
+    `acceptLanguage` is an optional named `String`.
+
+    **Credentials**
+
+    `ComplianceCsid` and `ProductionCsid` share one constructor shape:
+    `ProductionCsid(environment: ..., binarySecurityToken: ..., secret: ..., requestId: ...)`,
+    where `requestId` is optional. The same names are properties.
+
+    **Responses**
+
+    A `ValidationResponse` is plain Dart data, with nothing to dispose.
+
+    | Member | Type |
+    | --- | --- |
+    | `httpStatus` | `int?` |
+    | `outcome` | `InvoiceOutcome` (`accepted`, `rejected`, `unknown`, `duplicate`) |
+    | `ensureAccepted()` | No value; throws `ApiException` unless accepted |
+    | `reportingStatus` / `clearanceStatus` | `ReportingStatus?` / `ClearanceStatus?` |
+    | `reportingStatusRaw` / `clearanceStatusRaw` / `qrSellerStatus` / `qrBuyerStatus` | `String?` |
+    | `clearedInvoiceBase64` / `clearedInvoiceXml` | `String?`; XML decoding can throw |
+    | `validationResults.status` / `statusRaw` | `ValidationStatus?` / `String?` |
+    | `validationResults.infos` / `warnings` / `errors` | `List<ValidationMessage>` |
+    | `message.messageType` / `status` | `MessageType?` / `ValidationStatus?` |
+    | `message.code` / `category` / `message` / `messageTypeRaw` / `statusRaw` | `String?` |
+
+    Status enums are `null` when the field is absent and `unknown` when this version does
+    not recognize the value; the matching `*Raw` property holds the exact text.
+
+    **Prepared requests**
+
+    Each HTTP method has a `prepare` counterpart with the same inputs, such as
+    `prepareReportSimplifiedInvoice`. It returns a `PreparedRequest<T>` without sending
+    anything. Send its `method`, `url` (`Uri`), `headers` (`Map<String, String>`) and `body`
+    (`Uint8List`) unchanged, then call `decode(status, body)` for the credential or response.
+    Pass non-2xx responses through decoding too, and disable redirects. Do not log the
+    headers: they contain credentials. Call `dispose()` afterwards.
+
 === "C"
     Include `fatoora.h`. Every operation returns `FatooraStatus`; `FATOORA_OK` means
     its output was written. Other statuses indicate failure; inspect the optional

@@ -45,6 +45,7 @@ Install the pinned generators once:
 cargo install diplomat-tool --version 0.17.0 --locked
 python3 scripts/install_dotnet_generator.py
 python3 scripts/install_kotlin_generator.py
+python3 scripts/install_dart_generator.py
 ```
 
 The installer scripts select the required fork revisions. Then run:
@@ -55,7 +56,7 @@ python3 scripts/generate_bindings.py --check
 cargo test -p fatoora-ffi --locked
 ```
 
-The combined check covers all generators, including C# and Kotlin. It requires all three installed tools. For work confined to a handwritten language facade, run that package's checks below without regenerating unchanged bridge code.
+The combined check covers all generators, including C#, Kotlin and Dart. It skips Dart, with a message, when the Dart generator is not installed; the other tools are required. For work confined to a handwritten language facade, run that package's checks below without regenerating unchanged bridge code.
 
 ## Check the affected package
 
@@ -129,6 +130,23 @@ The combined check covers all generators, including C# and Kotlin. It requires a
     ```
 
     The package check uses a fresh Java consumer. Android changes also need the Android build and emulator checks described in the package README. Preserve both language interfaces when changing factories, optional values or exceptions.
+
+=== "Dart"
+
+    Install Dart 3.10 or later, plus Rust and Python. Run:
+
+    ```sh
+    python3 scripts/generate_dart.py --check
+    python3 scripts/build_dart.py
+    cd bindings/dart
+    dart pub get
+    dart analyze --fatal-infos
+    dart test
+    ```
+
+    The generated raw bindings stay private in `lib/src/raw`. `scripts/dart_facade.py` writes the public classes from them and fails on a class, method or type its tables do not mention, so a bridge change needs a decision there: `RESOURCES` have `dispose()`, `VALUES` are inputs that need none, and `SNAPSHOTS` are copied to plain Dart. The client, errors and XML functions are written by hand.
+
+    To test the package as users get it, build it with `python3 scripts/package_dart.py OUTPUT --target linux_x64` and run `python3 scripts/check_dart_package.py OUTPUT`. The Android, iOS and desktop app checks run in `dart.yml`.
 
 ## Before submitting
 

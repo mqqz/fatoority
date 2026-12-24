@@ -35,23 +35,12 @@ Future<String> signWithExternalKey(
 }
 // --8<-- [end:external-signing]
 
-// --8<-- [start:qr]
-String readQr(String signedXml) {
-  final invoice = SignedInvoice.fromXml(signedXml);
-  try {
-    return invoice.qrCode;
-  } finally {
-    invoice.dispose();
-  }
-}
-// --8<-- [end:qr]
-
 void main() {
   final signed = signInvoice(
     File('invoice.xml').readAsStringSync(),
     File('certificate.pem').readAsStringSync(),
     File('private-key.pem').readAsStringSync(),
   );
-  File('signed-invoice.xml').writeAsStringSync(signed);
-  print(readQr(signed));
+  File('signed.xml').writeAsStringSync(signed);
+  print('Saved signed.xml');
 }

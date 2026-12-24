@@ -1,4 +1,6 @@
 // Onboards a device and submits invoices to ZATCA.
+import 'dart:io';
+
 import 'package:fatoority/fatoority.dart';
 
 // --8<-- [start:onboard]
@@ -37,8 +39,9 @@ Future<bool> reportInvoice(
     response.ensureAccepted();
     return true;
   } on FatooraException catch (error) {
-    if (error.isTransient) return false;
-    rethrow;
+    if (!error.isTransient) rethrow;
+    stderr.writeln(error.message);
+    return false;
   }
 }
 // --8<-- [end:report]
@@ -60,23 +63,32 @@ Future<String> clearInvoice(
 }
 // --8<-- [end:clear]
 
-Future<void> main(List<String> args) async {
-  final [signedXml, token, secret] = args;
+Future<void> main() async {
+  final token = Platform.environment['ZATCA_TOKEN'];
+  final secret = Platform.environment['ZATCA_SECRET'];
+  if (token == null || secret == null) {
+    stderr.writeln('Set ZATCA_TOKEN and ZATCA_SECRET first');
+    exitCode = 1;
+    return;
+  }
+  const environment = Environment.nonProduction; // Credentials must match.
+  final invoice = SignedInvoice.fromXml(File('signed.xml').readAsStringSync());
   // --8<-- [start:client]
-  final client = ZatcaClient(
-    Environment.nonProduction,
-    timeout: const Duration(seconds: 30),
-  );
+  final client = ZatcaClient(environment, timeout: const Duration(seconds: 30));
   // --8<-- [end:client]
-  final settled = await reportInvoice(
-    client,
-    SignedInvoice.fromXml(signedXml),
-    ProductionCsid(
-      environment: Environment.nonProduction,
-      binarySecurityToken: token,
-      secret: secret,
-    ),
-  );
-  print(settled ? 'Reported' : 'Try again later');
-  client.dispose();
+  try {
+    final settled = await reportInvoice(
+      client,
+      invoice,
+      ProductionCsid(
+        environment: environment,
+        binarySecurityToken: token,
+        secret: secret,
+      ),
+    );
+    print(settled ? 'Invoice reporting accepted' : 'Try again later');
+  } finally {
+    client.dispose();
+    invoice.dispose();
+  }
 }

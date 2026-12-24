@@ -118,6 +118,19 @@ Clients reject credentials issued for a different environment before sending a r
     Use try-with-resources or `close()` for configuration objects. See
     [Java setup](bindings/kotlin.md).
 
+=== "Dart"
+
+    There is no configuration object in Dart. Pass an `Environment` directly:
+
+    | Operation | Takes |
+    | --- | --- |
+    | `ZatcaClient(environment, {timeout, httpClient})` | `Environment`; no implicit default |
+    | `properties.build(key, environment)` | `Environment` |
+    | `ComplianceCsid(environment: ..., ...)`, `ProductionCsid(environment: ..., ...)` | `Environment` |
+
+    The values are `Environment.nonProduction`, `Environment.simulation` and
+    `Environment.production`. See [Dart setup](bindings/dart.md).
+
 === "C"
     Include `fatoora.h`. Pass `FATOORA_NON_PRODUCTION`, `FATOORA_SIMULATION`, or
     `FATOORA_PRODUCTION` (values `0`, `1`, and `2`). There is no implicit default; any

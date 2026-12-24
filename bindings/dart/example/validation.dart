@@ -34,12 +34,17 @@ String describeFailure(String xml) {
 }
 // --8<-- [end:errors]
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  final xml = File('invoice.xml').readAsStringSync();
+  if (!args.contains('--zatca')) {
+    Xml.validate(xml);
+    print('XSD valid');
+    return;
+  }
   final valid = await validateInvoice(
-    File('signed-invoice.xml').readAsStringSync(),
-    previousInvoiceHash: File(
-      'previous-invoice-hash.txt',
-    ).readAsStringSync().trim(),
+    xml,
+    previousInvoiceHash: File('previous-hash.txt').readAsStringSync().trim(),
   );
   print(valid ? 'Valid' : 'Not valid');
+  if (!valid) exitCode = 1;
 }

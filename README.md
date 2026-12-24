@@ -35,6 +35,8 @@ With bindings and support for many programming languages:
 
 - ☕ Kotlin / Java / Android <a href="https://central.sonatype.com/artifact/com.fatoority/fatoority"><img src="https://img.shields.io/maven-central/v/com.fatoority/fatoority?logo=kotlin" alt="Maven Central Version"/></a>
 
+- 🎯 Dart / Flutter <a href="https://pub.dev/packages/fatoority"><img src="https://img.shields.io/pub/v/fatoority?logo=dart" alt="pub.dev Version"/></a>
+
 - 🌀 C/C++ (through the C FFI see [releases](https://github.com/mqqz/fatoority/releases))
 
 - 🔌 Also, a Command Line Interface (CLI) Tool  <a href="https://crates.io/crates/fatoora-cli"><img src="https://img.shields.io/crates/v/fatoora-cli?logo=rust&label=fatoora-cli" alt="fatoora-cli Crates.io Version"/></a>
@@ -145,6 +147,17 @@ dependencies {
 
 For Android, use `com.fatoority:fatoority-android:0.7.0` instead of the desktop
 artifact. Java/Kotlin imports remain `com.fatoora`.
+
+</details>
+
+<details>
+<summary>Dart / Flutter</summary>
+
+From 0.8.0, with Dart 3.10 or Flutter 3.38.1 or later:
+
+```sh
+dart pub add fatoority     # or: flutter pub add fatoority
+```
 
 </details>
 

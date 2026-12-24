@@ -25,5 +25,6 @@ void main() {
   );
   File('csr.pem').writeAsStringSync(csrPem);
   // In production, keep the key in secure storage instead of a plain file.
-  File('private-key.pem').writeAsStringSync(keyPem);
+  File('key.pem').writeAsStringSync(keyPem);
+  print('Saved csr.pem and key.pem');
 }

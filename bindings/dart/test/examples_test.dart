@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../example/api.dart' as api;
 import '../example/csr.dart' as csr;
 import '../example/example.dart' as example;
+import '../example/qr.dart' as qr;
 import '../example/signing.dart' as signing;
 import '../example/validation.dart' as validation;
 import 'fixtures.dart';
@@ -37,7 +38,7 @@ void main() {
       previousInvoiceHash: previousInvoiceHash,
     );
     expect(await validation.validateInvoice(xml), isFalse);
-    expect(signing.readQr(xml), isNotEmpty);
+    expect(qr.readQr(xml), isNotEmpty);
   });
 
   test('CSR', () {

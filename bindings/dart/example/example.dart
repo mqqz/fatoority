@@ -78,7 +78,7 @@ Future<void> main(List<String> args) async {
     signer,
     previousInvoiceHash: firstHash,
   );
-  File('signed-invoice.xml').writeAsStringSync(xml);
+  File('signed.xml').writeAsStringSync(xml);
   invoice.dispose();
   signer.dispose();
 }

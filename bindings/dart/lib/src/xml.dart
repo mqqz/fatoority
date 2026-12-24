@@ -5,10 +5,10 @@ abstract final class Xml {
   /// The invoice hash (Base64 SHA-256), as the official ZATCA SDK computes it.
   static String hash(String xml) => _native(() => raw.Xml.hash(_text(xml)));
 
-  /// Checks [xml] against the UBL schema and business rules.
+  /// Checks [xml] against the UBL schema.
   ///
-  /// Throws a [ValidationException] if it breaks them. [validateZatca] also
-  /// checks ZATCA's own rules.
+  /// Throws a [ValidationException] if it does not match. [validateZatca] also
+  /// checks the business rules, signature and QR code.
   static void validate(String xml) =>
       _native(() => raw.Xml.validate(_text(xml)));
 

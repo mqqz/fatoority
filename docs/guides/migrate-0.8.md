@@ -17,6 +17,7 @@ Four changes can break existing code in every language, and Rust has one more
 | JavaScript / TypeScript | `fatoority@0.8.0` on npm |
 | Kotlin / Java | `com.fatoority:fatoority:0.8.0` |
 | C# / .NET | `Fatoority` 0.8.0 |
+| Dart / Flutter (new) | `fatoority: ^0.8.0` on pub.dev; see the [Dart reference](../reference/bindings/dart.md) |
 | C / C++ | `fatoora.h` and the C++ headers from the 0.8.0 release assets |
 
 ## The signer returns a `Certificate`

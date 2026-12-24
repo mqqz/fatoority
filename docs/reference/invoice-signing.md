@@ -230,6 +230,28 @@ The signed computed hash equals the XML hash operation on `xml()`. Signed import
 
     Use try-with-resources for native owners, including certificate `Bytes`. `Bytes.toByteArray()` returns a copied `byte[]`. Failures throw `FatooraException`.
 
+=== "Dart"
+
+    | Call | Return |
+    | --- | --- |
+    | `InvoiceSigner.fromPem(certPem: String, keyPem: String)` | `InvoiceSigner` |
+    | `InvoiceSigner.fromDer(certDer: List<int>, keyDer: List<int>)` | `InvoiceSigner` |
+    | `InvoiceSigner(Certificate certificate, SigningKey key)` | `InvoiceSigner`; rejects a mismatched key |
+    | `signer.certificate()` | `Certificate` |
+    | `signer.signXml(String xml)` | `String` |
+    | `signer.sign(FinalizedInvoice invoice)` | `SignedInvoice`; consumes invoice state |
+    | `Xml.hash(String xml)` | `String` |
+    | `invoice.beginSigning(certificate)` / `Xml.beginSigning(xml, certificate)` | `PendingInvoiceSignature` / `PendingXmlSignature` |
+    | `pending.prehash` | `Uint8List`, the 32 bytes to sign |
+    | `pending.finishDer(signature)` / `finishRaw(signature)` | `SignedInvoice` / `String`; consumes the pending object |
+    | `Certificate.fromPem(String pem)` / `fromDer(List<int> der)` | `Certificate` |
+
+    `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (UTC `DateTime`), `vatNumber` and `invoiceTypes` (`String?`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`bool`); `toPem()` and `toDer()` are methods.
+
+    `SignedInvoice` text properties: `xml`, `qrCode`, `invoiceHash`, `hash`, `signature`, `publicKey`, `issuer`, `serial`, `certHash`, `signedPropsHash`, `signingTime`, each a `String`; `zatcaKeySignature` is `String?`. `toXmlBase64()` returns `String`.
+
+    Call `dispose()` on signers, keys, certificates, invoices and pending signatures when you finish with them.
+
 === "C"
 
     Include `fatoora.h`. All functions return `FatooraStatus`; inspect outputs only after `FATOORA_OK`. Inputs are borrowed for the call. Release strings with `fatoora_string_free`, bytes with `fatoora_bytes_free`, errors with `fatoora_error_free` and objects with their corresponding free function. Optional text is `NULL` when absent. A prehash `FatooraBytesView` stays valid while its pending signature is alive; free pending signatures with `fatoora_pending_*_free`, finished or not.

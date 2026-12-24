@@ -89,18 +89,20 @@ the line, then append it with the invoice builder's `add_item` equivalent.
 | Append billing reference | `add_billing_reference(reference)` | `addBillingReference(reference)` | `AddBillingReference(reference)` | `addBillingReference(reference)` |
 | Append payment entry | `add_payment_means(payment)` | `addPaymentMeans(payment)` | `AddPaymentMeans(payment)` | `addPaymentMeans(payment)` |
 
+Dart uses the Kotlin / Java method names, and creates a line builder with `LineItemBuilder()`.
+
 Document allowance and charge arguments are `(adjustment, category, rate, exemption)`,
 mirroring Rust `allowance` and `charge`. In Python the category, rate and exemption
 default to the fields of the `Adjustment` value, and the exemption to empty metadata;
-the other bindings require a `TaxExemption` object. Category values and decimal
+in Dart the exemption is optional too. The other bindings require a `TaxExemption` object. Category values and decimal
 representations follow the language reference below.
 
 For a prepayment adjustment line, use `add_document_reference` and
 `add_tax_subtotal` on the Python line builder (`addDocumentReference` and
-`addTaxSubtotal` in JavaScript/Kotlin/Java; PascalCase in C#).
+`addTaxSubtotal` in JavaScript/Kotlin/Java/Dart; PascalCase in C#).
 `OriginalInvoiceRef` constructors accept ID, UUID, date, time, and document type
 code in that order. Set the last argument to `"386"`; in Python it is the optional
-`document_type_code` keyword. The [prepayment recipe](../guides/invoice-recipes.md#prepayments-and-final-payable-amounts)
+`document_type_code` keyword, and in Dart everything after the ID is a named argument. The [prepayment recipe](../guides/invoice-recipes.md#prepayments-and-final-payable-amounts)
 shows which line amounts must be zero and how to supply the advance VAT subtotal.
 
 For C, use `fatoora_line_item_builder_new(&line, &error)` and
@@ -612,6 +614,50 @@ correspond to the fields above.
     | `getPayableAmount()` | `BigDecimal` |
 
     Optional object accessors return null when absent. Line-item objects provide description, quantity, unit code, unit price, total amount, VAT rate, VAT amount, and category. See [XML](xml.md) and [signing](invoice-signing.md) for document and signature operations.
+
+=== "Dart"
+
+    Import `package:fatoority/fatoority.dart`. Quantities, prices, rates and amounts are exact `Decimal` values, counters are `int`, timestamps are `DateTime`, and optional values are nullable. Methods throw on failure.
+
+    Enums: `InvoiceTypeKind` (`tax`, `prepayment`, `creditNote`, `debitNote`), `InvoiceSubType` (`standard`, `simplified`) and `VatCategory` (`exempt`, `standard`, `zero`, `outOfScope`). Flags are a `Set<InvoiceFlag>`, such as `{InvoiceFlag.export, InvoiceFlag.summary}`; also `thirdParty`, `nominal` and `selfBilled`.
+
+    **Create and configure**
+
+    | Call on `InvoiceBuilder` | Notes |
+    | --- | --- |
+    | `InvoiceBuilder(kind, subtype, {OriginalInvoiceRef? originalInvoice, String? reason})` | Credit and debit notes need the original invoice and a reason; other kinds reject them |
+    | `setId(String)`, `setUuid(String)`, `setCurrency(String)`, `setPreviousInvoiceHash(String)` | |
+    | `setIssueDateTime(DateTime)` | Converted to UTC; fractions of a second are dropped |
+    | `setInvoiceCounter(int)`, `setVatCategory(VatCategory)`, `setFlags(Set<InvoiceFlag>)` | |
+    | `setSeller({name, address, vatId, otherId, scheme})` | `otherId` and `scheme` are optional |
+    | `setBuyer({name, address, vatId, otherId, scheme})` | Only `name` and `address` are required |
+    | `setBuyerWithoutAddress(name, {vatId, otherId, scheme})` | |
+    | `addPaymentMeans(PaymentMeans)`, `addNote(String, {String? language})` | |
+    | `addLineItem({description, quantity, unitCode, unitPrice, vatRate, category})` | All required |
+    | `addItem(InvoiceLineItem)` | A line from `InvoiceLineItem(...)` or `LineItemBuilder` |
+    | `build()` | Returns `FinalizedInvoice` |
+
+    `Address({countryCode, city, street, buildingNumber, postalCode, additionalStreet, additionalNumber, district, province})` requires the first five values. `OriginalInvoiceRef(id, {uuid, issueDate, issueTime, documentTypeCode})` takes dates as `YYYY-MM-DD` strings.
+
+    Setters replace values; `add*` calls append. Building consumes builder state even on validation failure, and `signer.sign` consumes the finalized invoice. Further calls on consumed state fail.
+
+    **Read invoice data**
+
+    `invoice.data` returns an `InvoiceData` and `invoice.totals` an `InvoiceTotals`, on both finalized and signed invoices. Both are copies that stay valid after the invoice is disposed. Lists are `List` properties, with no length or index methods:
+
+    | `InvoiceData` property | Type |
+    | --- | --- |
+    | `id`, `uuid`, `previousInvoiceHash`, `paymentMeansCode`, `currency` | `String` |
+    | `issueDateTime` | `DateTime`; `issueDate` and `issueTime` hold the exact text |
+    | `invoiceTypeKind`, `invoiceSubType`, `vatCategory`, `flags` | Enums; `Set<InvoiceFlag>` |
+    | `invoiceCounter` | `int` |
+    | `seller` / `buyer` | `Party` / `Party?` |
+    | `lineItems`, `paymentMeans`, `adjustments`, `notes`, `billingReferences` | `List` |
+    | `invoiceLevelCharge`, `invoiceLevelDiscount` | `Decimal` |
+    | `taxCurrencyAmount` | `Decimal?` |
+    | `allowanceReason`, `originalInvoiceReason`, `purchaseOrderId`, `contractId`, `paymentInstruction`, `actualDeliveryDate`, `latestDeliveryDate`, `taxCurrency` | `String?` |
+
+    `InvoiceTotals` has the `Decimal` properties `taxInclusive`, `taxAmount`, `lineExtension`, `allowanceTotal`, `chargeTotal`, `taxableAmount`, `prepaidAmount`, `payableRoundingAmount` and `payableAmount`, and `vatBreakdown`, a `List<VatBreakdown>`. See [XML](xml.md) and [signing](invoice-signing.md) for document and signature operations.
 
 === "C"
 
