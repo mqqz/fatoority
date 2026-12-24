@@ -32,7 +32,7 @@ k256 = { version = "0.14.0", features = [
     "pem",
 ] }
 const-oid = { version = "0.10.1", features = ["db"] }
-ecdsa = { version = "0.17.0", features = [
+ecdsa = { version = "0.17.1", features = [
     "algorithm",
     "alloc",
     "digest",
