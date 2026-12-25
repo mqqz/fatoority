@@ -1,0 +1,28 @@
+RESULT aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg=
+{"kind":"simplified","impl":"official","op":"hash","first_ms":55.5609,"iterations":63,"samples_ms":[3.0104111111111114,2.75431746031746,2.6988809523809527,2.468936507936508,2.4658444444444445,2.4565698412698413,2.448315873015873],"median_ms":2.468936507936508}
+RESULT aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg=
+{"kind":"simplified","impl":"ours","op":"hash","first_ms":1.3295,"iterations":1000,"samples_ms":[0.1730716,0.17113730000000002,0.1729409,0.1705738,0.171951,0.1710208,0.1713435],"median_ms":0.1713435}
+RESULT signed
+PREFLIGHT both signed outputs pass official validation and preserve expected hash
+{"kind":"simplified","impl":"official","op":"sign","first_ms":174.874,"iterations":14,"samples_ms":[13.853414285714285,13.852364285714286,13.831664285714286,13.787228571428571,13.779335714285713,13.837207142857142,13.837764285714286],"median_ms":13.837207142857142}
+RESULT signed
+PREFLIGHT both signed outputs pass official validation and preserve expected hash
+{"kind":"simplified","impl":"ours","op":"sign","first_ms":1.9181,"iterations":220,"samples_ms":[0.913285,0.9118745454545455,0.9257081818181818,0.9105722727272727,0.9314627272727273,0.9269209090909091,0.9233836363636363],"median_ms":0.9233836363636363}
+RESULT valid
+{"kind":"simplified","impl":"official","op":"validate","first_ms":1193.6789,"iterations":1,"samples_ms":[265.8199,264.728,266.2412,266.3814,267.3709,268.0512,267.3601],"median_ms":266.3814}
+RESULT valid
+{"kind":"simplified","impl":"ours","op":"validate","first_ms":103.4685,"iterations":154,"samples_ms":[1.2728077922077923,1.2669357142857143,1.2738681818181818,1.2912798701298702,1.2653214285714285,1.2674331168831168,1.2830844155844157],"median_ms":1.2728077922077923}
+RESULT XnojNFGYVaNWwqEh3NRN09p8Irx6n0H8ldi+A+XoRyg=
+{"kind":"standard","impl":"official","op":"hash","first_ms":52.4534,"iterations":58,"samples_ms":[3.148956896551724,2.911660344827586,2.932651724137931,2.9159879310344827,2.857046551724138,2.922103448275862,2.988646551724138],"median_ms":2.922103448275862}
+RESULT XnojNFGYVaNWwqEh3NRN09p8Irx6n0H8ldi+A+XoRyg=
+{"kind":"standard","impl":"ours","op":"hash","first_ms":1.5548,"iterations":624,"samples_ms":[0.32674375,0.32402628205128203,0.3269205128205128,0.32272211538461537,0.32076330128205127,0.3158355769230769,0.31866089743589743],"median_ms":0.32272211538461537}
+RESULT signed
+PREFLIGHT both signed outputs pass official validation and preserve expected hash
+{"kind":"standard","impl":"official","op":"sign","first_ms":177.2071,"iterations":12,"samples_ms":[15.395366666666668,15.422033333333333,15.3033,15.344149999999999,15.305991666666666,15.8116,15.866366666666666],"median_ms":15.395366666666668}
+RESULT signed
+PREFLIGHT both signed outputs pass official validation and preserve expected hash
+{"kind":"standard","impl":"ours","op":"sign","first_ms":2.4254,"iterations":144,"samples_ms":[1.4553423611111111,1.4367236111111112,1.459595138888889,1.4455472222222223,1.4478034722222222,1.443838888888889,1.4484625],"median_ms":1.4478034722222222}
+RESULT valid
+{"kind":"standard","impl":"official","op":"validate","first_ms":1095.0739,"iterations":1,"samples_ms":[287.8493,279.267,278.1403,279.7844,287.1905,268.7084,268.2328],"median_ms":279.267}
+RESULT valid
+{"kind":"standard","impl":"ours","op":"validate","first_ms":108.3942,"iterations":149,"samples_ms":[1.3754161073825504,1.3513369127516779,1.3499020134228188,1.3529295302013422,1.3529899328859059,1.354458389261745,1.3616093959731543],"median_ms":1.3529899328859059}

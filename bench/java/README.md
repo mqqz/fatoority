@@ -4,7 +4,7 @@ Compares the Fatoority Kotlin/Java bindings, called from Java, with the official
 ZATCA Java SDK 238-R3.4.8 using the same frozen invoice fixtures. It measures
 hashing, signing, and local validation, plus fresh-process latency.
 
-The [2026-12-24 results](results/2026-12-24/report.md) include raw samples,
+The [2026-12-25 results](results/2026-12-25/report.md) include raw samples,
 binary hashes, methodology, and limitations. Historical results are kept separate
 from new runs.
 

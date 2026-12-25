@@ -161,7 +161,7 @@ and `DetailsJson`. See [errors](../reference/errors.md).
 a native library written in Rust with the schemas and rules embedded.
 
 **How fast is it?** In the project's [recorded benchmarks](../benchmarks.md) it ran
-validation at about 44 times and signing at 11 to 15 times the speed of the
+validation at over 200 times and signing at 11 to 15 times the speed of the
 official .NET SDK on the tested fixtures.
 
 **Does it support .NET Framework?** No. The package targets .NET 8 and later.

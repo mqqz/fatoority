@@ -4,7 +4,7 @@ Compares the Fatoority C# bindings with the official ZATCA .NET SDK 238-R3.4.8
 using the same frozen invoice fixtures. It measures hashing, signing, and local
 validation through the public APIs, plus fresh-process latency.
 
-The [2026-10-12 results](results/2026-10-12/report.md) include raw samples,
+The [2026-12-25 results](results/2026-12-25/report.md) include raw samples,
 binary hashes, methodology, and limitations. Historical results are kept separate
 from new runs.
 

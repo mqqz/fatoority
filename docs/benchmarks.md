@@ -3,6 +3,10 @@
 Benchmarks compare Fatoority with the official ZATCA SDK on local fixtures.
 CLI process timings and warm C# and Java API timings measure different workloads.
 
+The C# and Java tables measure the unreleased code after 0.8.0, which validates
+faster. In earlier runs, before that change, a warm validation took about 6 ms:
+about 44× the speed of the official .NET SDK and 18× the official Java SDK.
+
 ## CLI hashing
 
 CLI invoice hashing benchmark results:
@@ -22,25 +26,25 @@ uses the local release or debug build for this project.
 
 ## C# / .NET
 
-Measured on Linux x86_64 with an AMD Ryzen 7 7800X3D, .NET SDK 8.0.425,
-and Release builds on 2026-10-12. Each value is the median milliseconds per
+Measured on Linux x86_64 with an AMD Ryzen 7 7800X3D, .NET SDK 8.0.428,
+and Release builds on 2026-12-25. Each value is the median milliseconds per
 warm call across seven batches after 15 warmup calls.
 
 | Operation | Invoice | Official .NET SDK | Fatoority | Speedup |
 | --- | --- | ---: | ---: | ---: |
-| Hash | Simplified | 2.487 ms | 0.176 ms | 14.1× |
-| Hash | Standard | 2.851 ms | 0.336 ms | 8.5× |
-| Sign | Simplified | 13.630 ms | 0.875 ms | 15.6× |
-| Sign | Standard | 15.423 ms | 1.366 ms | 11.3× |
-| Validate | Simplified | 265.453 ms | 5.940 ms | 44.7× |
-| Validate | Standard | 264.568 ms | 5.992 ms | 44.2× |
+| Hash | Simplified | 2.469 ms | 0.171 ms | 14.4× |
+| Hash | Standard | 2.922 ms | 0.323 ms | 9.1× |
+| Sign | Simplified | 13.837 ms | 0.923 ms | 15.0× |
+| Sign | Standard | 15.395 ms | 1.448 ms | 10.6× |
+| Validate | Simplified | 266.381 ms | 1.273 ms | 209.3× |
+| Validate | Standard | 279.267 ms | 1.353 ms | 206.4× |
 
 Both implementations matched expected hashes, and both signing outputs passed
 official validation. Both validators accepted the same frozen signed documents.
 The official SDK's external CEN/KSA rules match our pinned rule sources.
 
 These timings include public API costs: XML parsing, credential parsing in the
-official signing method, and JSON result parsing in our validator. Our signer
+official signing method, and reading the validation result. Our signer
 reuses parsed credentials. They describe these fixtures on this machine;
 large invoices, concurrency, HTTP, memory use, and other platforms were not
 measured.
@@ -49,30 +53,30 @@ Fresh-process medians, including startup and one simplified-invoice operation:
 
 | Operation | Official .NET SDK | Fatoority |
 | --- | ---: | ---: |
-| Hash | 120 ms | 50 ms |
-| Sign | 248 ms | 51 ms |
-| Validate | 1,260 ms | 184 ms |
+| Hash | 120 ms | 45 ms |
+| Sign | 251 ms | 53 ms |
+| Validate | 1,298 ms | 185 ms |
 
 See the [C# benchmark harness](https://github.com/mqqz/fatoority/tree/main/bench/dotnet)
 for reproduction commands and the
-[recorded results](https://github.com/mqqz/fatoority/blob/main/bench/dotnet/results/2026-10-12/report.md)
+[recorded results](https://github.com/mqqz/fatoority/blob/main/bench/dotnet/results/2026-12-25/report.md)
 for raw samples, binary hashes, and measurement details.
 
 ## Java
 
 Measured on Linux x86_64 with an AMD Ryzen 7 7800X3D, OpenJDK 11.0.25 for both
-implementations, and a Rust release build on 2026-12-24. Each value is the
+implementations, and a Rust release build on 2026-12-25. Each value is the
 median milliseconds per warm call across seven batches, after warming up for at
 least 15 calls and 3 seconds.
 
 | Operation | Invoice | Official Java SDK | Fatoority | Speedup |
 | --- | --- | ---: | ---: | ---: |
-| Hash | Simplified | 0.535 ms | 0.185 ms | 2.9× |
-| Hash | Standard | 0.644 ms | 0.352 ms | 1.8× |
-| Sign | Simplified | 4.226 ms | 0.956 ms | 4.4× |
-| Sign | Standard | 5.230 ms | 1.521 ms | 3.4× |
-| Validate | Simplified | 112.819 ms | 5.995 ms | 18.8× |
-| Validate | Standard | 111.658 ms | 6.196 ms | 18.0× |
+| Hash | Simplified | 0.460 ms | 0.180 ms | 2.6× |
+| Hash | Standard | 0.725 ms | 0.358 ms | 2.0× |
+| Sign | Simplified | 4.078 ms | 0.950 ms | 4.3× |
+| Sign | Standard | 4.996 ms | 1.533 ms | 3.3× |
+| Validate | Simplified | 112.934 ms | 1.322 ms | 85.4× |
+| Validate | Standard | 103.409 ms | 1.384 ms | 74.7× |
 
 Both implementations matched expected hashes, both signing outputs passed
 official validation, and both validators accepted the same frozen signed
@@ -92,11 +96,11 @@ operation:
 
 | Operation | Official Java SDK | Fatoority |
 | --- | ---: | ---: |
-| Hash | 528 ms | 166 ms |
-| Sign | 599 ms | 153 ms |
-| Validate | 1,263 ms | 268 ms |
+| Hash | 476 ms | 153 ms |
+| Sign | 589 ms | 150 ms |
+| Validate | 1,158 ms | 263 ms |
 
 See the [Java benchmark harness](https://github.com/mqqz/fatoority/tree/main/bench/java)
 for reproduction commands and the
-[recorded results](https://github.com/mqqz/fatoority/blob/main/bench/java/results/2026-12-24/report.md)
+[recorded results](https://github.com/mqqz/fatoority/blob/main/bench/java/results/2026-12-25/report.md)
 for raw samples, binary hashes, and measurement details.
