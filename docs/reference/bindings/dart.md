@@ -5,6 +5,9 @@ description: Install fatoority from pub.dev for Dart or Flutter. Find supported 
 
 # Dart and Flutter package reference
 
+New to the SDK? Start with the [Flutter and Dart integration guide](../../zatca-sdk/flutter.md):
+install, a complete example, expected output and common errors.
+
 Use `package:fatoority` to build, sign and validate invoices and send ZATCA API requests
 from Dart or Flutter. Amounts are exact `Decimal` values, timestamps are `DateTime`,
 API requests return futures, and failures throw a `FatooraException` subclass for each

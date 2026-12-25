@@ -18,6 +18,12 @@ theme:
 
 nav:
   - Home: index.md
+  - SDKs:
+      - Python: zatca-sdk/python.md
+      - Node.js / TypeScript: zatca-sdk/nodejs.md
+      - C# / .NET: zatca-sdk/csharp.md
+      - Android (Kotlin / Java): zatca-sdk/android.md
+      - Flutter / Dart: zatca-sdk/flutter.md
   - Guides:
       - First Sandbox Invoice: guides/sandbox-walkthrough.md
       - Create an Invoice: guides/invoice-creation.md
