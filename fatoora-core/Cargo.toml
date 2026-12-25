@@ -2,14 +2,15 @@
 name = "fatoora-core"
 version = "0.8.0"
 edition = "2024"
-description = "Rust Fatoora/ZATCA SDK with C ABI and multi-language bindings"
+description = "ZATCA Phase 2 e-invoicing SDK for Saudi Arabia (Fatoora): build, sign, validate and submit invoices"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/mqqz/fatoority"
-readme = "../README.md"
+homepage = "https://docs.fatoority.com"
+readme = "README.md"
 authors = ["mqqz"]
 documentation = "https://docs.rs/fatoora-core"
-keywords = ["zatca", "e-invoice", "invoice", "ubl", "saudi"]
-categories = ["api-bindings", "cryptography", "parser-implementations"]
+keywords = ["zatca", "fatoora", "e-invoicing", "saudi-arabia", "ubl"]
+categories = ["finance", "api-bindings", "cryptography", "parser-implementations"]
 
 [lints]
 workspace = true

@@ -2,14 +2,15 @@
 name = "fatoora-cli"
 version = "0.8.0"
 edition = "2024"
-description = "Command-line interface for the fatoora ZATCA SDK"
+description = "Command-line tool for ZATCA Phase 2 e-invoicing (Fatoora): sign, validate, hash and QR-encode Saudi invoices"
 license = "MIT OR Apache-2.0"
 authors = ["mqqz"]
 documentation = "https://docs.rs/fatoora-cli"
 repository = "https://github.com/mqqz/fatoority"
-readme = "../README.md"
-keywords = ["zatca", "e-invoice", "cli"]
-categories = ["command-line-utilities"]
+homepage = "https://docs.fatoority.com"
+readme = "README.md"
+keywords = ["zatca", "fatoora", "e-invoicing", "saudi-arabia", "cli"]
+categories = ["command-line-utilities", "finance"]
 
 [[bin]]
 name = "fatoora"
