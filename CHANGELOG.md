@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Python (`fatoority` on PyPI)
+
+#### Added
+
+- Wheels for CPython 3.14.
+
 ### JavaScript / TypeScript (`fatoority` on npm)
 
 #### Added
