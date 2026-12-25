@@ -282,10 +282,9 @@ impl ThreadSchema {
 
 impl Drop for ThreadSchema {
     fn drop(&mut self) {
-        if let Some(prepared) = self.prepared.take() {
-            let limit = available_parallelism().map_or(1, usize::from);
-            self.idle.put(prepared.into_owner(), limit);
-        }
+        let prepared = self.prepared.take().expect("held until drop");
+        let limit = available_parallelism().map_or(1, usize::from);
+        self.idle.put(prepared.into_owner(), limit);
     }
 }
 
