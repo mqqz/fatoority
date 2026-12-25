@@ -97,6 +97,14 @@ The baseline is built from the git tag, so your checkout needs the `v0.8.0` tag 
 
 Explain the problem, the resulting behavior and how you checked it. Include any remaining limitations. CI runs additional platform and package checks; a local pass does not replace those checks.
 
+CI runs only the jobs whose inputs changed. Each language workflow reports one check, such as `dart-ok`, which fails if any of its jobs failed and is skipped when the pull request does not touch that package. On pull requests and on `main`, the C#, Kotlin and Dart workflows build and test on Linux. Their Windows, macOS, iOS and Android jobs run every Monday, on version tags, on `release/*` branches, and when a pull request changes that package's platform build files. Pull requests that skip those jobs still compile the Rust code for Android. They also share one cached Linux library, built without LTO, that is only rebuilt when the Rust code changes. If your change could behave differently on another platform, such as a TLS, linking or `target_os` change, run the full matrix on your branch:
+
+```sh
+gh workflow run dart.yml --ref your-branch
+```
+
+`kotlin.yml`, `dotnet.yml` and `python.yml` work the same way.
+
 Follow the [code of conduct](https://github.com/mqqz/fatoority/blob/main/CODE_OF_CONDUCT.md). Original contributions are licensed under both MIT and Apache-2.0. Identify third-party material and retain its licenses and notices. For security reports, use the [security policy](security.md).
 
 Release maintainers can follow the [release checklist](development/releases.md).

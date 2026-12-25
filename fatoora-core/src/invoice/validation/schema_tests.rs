@@ -276,7 +276,7 @@ fn certificate_serial_numbers_keep_existing_digit_string_constraint() {
 
 #[test]
 fn streaming_adapter_rejects_parse_errors_and_missing_roots() {
-    let adapter = Adapter::compile().unwrap();
+    let adapter = Prepared::from_adapter(Adapter::compile().unwrap());
     assert!(matches!(
         adapter.validate("<Invoice"),
         Err(XmlValidationError::XmlParse { .. })
@@ -321,7 +321,7 @@ fn cached_compilation_failure_is_reported_and_isolated_to_its_thread() {
             .err()
             .expect("an unbundled schema must not compile")
             .to_string();
-        ADAPTER.with(|cache| assert!(cache.set(Err(failure.clone())).is_ok()));
+        SCHEMA.with(|cache| assert!(cache.set(Err(failure.clone())).is_ok()));
         for _ in 0..2 {
             let error = validate(INVOICE).unwrap_err();
             assert_eq!(error.kind(), crate::ErrorKind::Parse);
@@ -504,4 +504,38 @@ fn decimal_shim_preserves_extension_wildcard_boundaries() {
             "{child}"
         );
     }
+}
+
+#[test]
+fn idle_schema_sets_are_reused_up_to_the_limit() {
+    let idle = IdleAdapters::new();
+    assert!(idle.take().is_none());
+    idle.put(Adapter::compile().unwrap(), 1);
+    idle.put(Adapter::compile().unwrap(), 1);
+    let reused = Prepared::from_adapter(idle.take().expect("kept below the limit"));
+    assert!(idle.take().is_none(), "a full pool drops the schema set");
+    // Neither results nor errors carry over between documents or owners.
+    for _ in 0..2 {
+        reused.validate(INVOICE).unwrap();
+        assert!(reused.validate("<Invoice/>").is_err());
+    }
+    idle.put(reused.into_owner(), 1);
+    let next_owner = Prepared::from_adapter(idle.take().unwrap());
+    next_owner.validate(INVOICE).unwrap();
+}
+
+#[test]
+fn a_released_schema_set_goes_to_the_next_owner() {
+    static POOL: IdleAdapters = IdleAdapters::new();
+    let first = ThreadSchema::acquire(&POOL).unwrap();
+    first.validate(INVOICE).unwrap();
+    assert!(POOL.take().is_none(), "a set in use is not idle");
+    drop(first);
+
+    let second = ThreadSchema::acquire(&POOL).unwrap();
+    assert!(POOL.take().is_none(), "the idle set was taken over");
+    second.validate(INVOICE).unwrap();
+    assert!(second.validate("<Invoice/>").is_err());
+    drop(second);
+    assert!(POOL.take().is_some(), "the set is idle again");
 }

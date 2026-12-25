@@ -29,9 +29,12 @@ def main():
         subprocess.run(command, cwd=cwd, env=env, check=True, timeout=300)
     if not args.package_only:
         run([dotnet, "build", str(ROOT / "bindings/dotnet/examples/Examples.csproj")])
-        run(["cargo", "build", "-p", "fatoora-ffi", "--locked"])
+        library = os.environ.get("FATOORA_PREBUILT_LIBRARY")
+        if not library:
+            run(["cargo", "build", "-p", "fatoora-ffi", "--locked"])
+            library = target / "debug" / filename
         run([dotnet, "run", "--project", str(ROOT / "bindings/dotnet/tests/Smoke.csproj"),
-             f"-p:NativeLibrary={target / 'debug' / filename}", "--", str(ROOT)])
+             f"-p:NativeLibrary={library}", "--", str(ROOT)])
     if args.package_dir:
         version = tomllib.loads((ROOT / "fatoora-ffi/Cargo.toml").read_text())["package"]["version"]
         with tempfile.TemporaryDirectory() as directory:

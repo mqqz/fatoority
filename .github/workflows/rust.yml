@@ -29,6 +29,8 @@ on:
       - 'THIRD_PARTY_NOTICES.md'
       - 'fatoora-cli/**'
       - 'interop/**'
+      - 'docs/assets/examples/rust/**'
+      - 'docs/assets/examples/*'
       - 'bindings/c/**'
       - 'bindings/cpp/**'
       - 'bindings/python/native/generated/**'
@@ -38,7 +40,6 @@ on:
       - 'scripts/**'
       - 'bench/dotnet/**'
       - 'bench/java/**'
-      - 'README.md'
       - 'rustfmt.toml'
       - '.rustfmt.toml'
       - 'clippy.toml'
@@ -48,15 +49,22 @@ on:
     branches: ["main"]
     tags:
       - "v*"
+  schedule:
+    - cron: '47 4 * * 1'
   workflow_dispatch:
     inputs:
       publish:
         description: "Publish crates to crates.io"
         required: false
         default: "false"
+concurrency:
+  # Only pull requests cancel: a run on main, a schedule or a tag must finish.
+  group: rust-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -65,10 +73,13 @@ jobs:
       # skipped filter leaves its output empty, which reads as 'true' so the
       # required Rust jobs run instead of passing as skipped.
       rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust != 'false' }}
+      # The same, for inputs of the crates themselves. Scripts, generated
+      # bindings and package manifests alone skip the slow Rust steps.
+      crates: ${{ github.event_name != 'pull_request' || steps.filter.outputs.crates != 'false' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         if: github.event_name == 'pull_request'
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         id: filter
         if: github.event_name == 'pull_request'
         with:
@@ -93,6 +104,8 @@ jobs:
               - 'THIRD_PARTY_NOTICES.md'
               - 'fatoora-cli/**'
               - 'interop/**'
+              - 'docs/assets/examples/rust/**'
+              - 'docs/assets/examples/*'
               - 'bindings/c/**'
               - 'bindings/cpp/**'
               - 'bindings/python/native/generated/**'
@@ -102,7 +115,27 @@ jobs:
               - 'scripts/**'
               - 'bench/dotnet/**'
               - 'bench/java/**'
-              - 'README.md'
+              - 'rustfmt.toml'
+              - '.rustfmt.toml'
+              - 'clippy.toml'
+              - '.clippy.toml'
+              - 'codecov.yml'
+              - '.codecov.yml'
+            crates:
+              - '.github/workflows/rust.yml'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.cargo/**'
+              - 'rust-toolchain*'
+              - 'fatoora-core/**'
+              - 'fatoora-ffi/**'
+              - 'fatoora-cli/**'
+              - 'interop/**'
+              - 'docs/assets/examples/rust/**'
+              - 'docs/assets/examples/*'
+              - 'scripts/xsd-compat/**'
+              - 'LICENSE-*'
+              - 'THIRD_PARTY_NOTICES.md'
               - 'rustfmt.toml'
               - '.rustfmt.toml'
               - 'clippy.toml'
@@ -111,10 +144,11 @@ jobs:
               - '.codecov.yml'
   fresh-consumer:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.crates != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Install Rust
         run: rustup update stable
       - name: Build consumer with freshly resolved dependencies
@@ -145,17 +179,19 @@ jobs:
     # Two-phase signing end to end with a secp256k1 key that stays in SoftHSM2:
     # an external CSR and an externally signed invoice.
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.crates != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Install Rust
         run: rustup update stable
       - name: Install SoftHSM2
         run: sudo apt-get update && sudo apt-get install -y softhsm2
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: interop/pkcs11
       - name: Onboard and sign with a token-held key
         shell: bash
@@ -172,25 +208,26 @@ jobs:
     # PRs into next (0.9.0 breaking work) still run the check and report the
     # result, but a breaking change does not fail the job.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.rust != 'false' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.crates != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       CARGO_TERM_COLOR: always
       SEMVER_BASELINE: v0.8.0
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           # The baseline is built from the git tag, so fetch history and tags.
           fetch-depth: 0
       - name: Install Rust
         run: rustup update stable
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
             .
       - name: Install cargo-semver-checks
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-semver-checks@0.51.0
       - name: Check API compatibility with ${{ env.SEMVER_BASELINE }}
@@ -207,13 +244,14 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     env:
       CARGO_TERM_COLOR: always
       SKIP_ZATCA_LIVE_API: "1"
       PROPTEST_CASES: "256"
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Test native artifact import checks
@@ -233,26 +271,30 @@ jobs:
           rustup update stable
           rustup component add clippy rustfmt
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             .
       - name: Check formatting
+        if: needs.changes.outputs.crates != 'false'
         run: cargo fmt --all -- --check
       - name: Clippy
+        if: needs.changes.outputs.crates != 'false'
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Test XSD compatibility probe
+        if: needs.changes.outputs.crates != 'false'
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
         run: cargo test --locked --manifest-path scripts/xsd-compat/Cargo.toml
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: diplomat-fork
         with:
           path: .tools/diplomat-fork
           key: diplomat-fork-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/install_dotnet_generator.py') }}
       - if: steps.diplomat-fork.outputs.cache-hit != 'true'
         run: python3 scripts/install_dotnet_generator.py
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: diplomat-kotlin
         with:
           path: .tools/diplomat-kotlin
@@ -265,7 +307,10 @@ jobs:
           python3 scripts/generate_bindings.py --check
           python3 scripts/check_native_bindings.py
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@cargo-llvm-cov
+        if: needs.changes.outputs.crates != 'false'
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-llvm-cov
       - name: Test release checks and SDK capture harness
         run: python3 -m unittest discover -s scripts/tests -v
       - name: Check business-rule inventory and reference evidence
@@ -273,6 +318,7 @@ jobs:
           python3 scripts/business_rules.py check
           python3 scripts/integrity_validation.py check
       - name: Generate code coverage without the SDK
+        if: needs.changes.outputs.crates != 'false'
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/no-sdk"
@@ -289,7 +335,7 @@ jobs:
           test ! -e "$SDK_JAVA_PROBE"
       - name: Preserve property-test failure seeds
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: property-test-regressions
           path: |
@@ -297,10 +343,11 @@ jobs:
             fatoora-core/tests/*.proptest-regressions
           if-no-files-found: ignore
       - name: Verify packages without publishing
+        if: needs.changes.outputs.crates != 'false'
         run: cargo publish --workspace --locked --dry-run
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v5
-        if: github.repository == 'mqqz/fatoority'
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        if: github.repository == 'mqqz/fatoority' && needs.changes.outputs.crates != 'false'
         with:
           token: ${{ secrets.CODECOV_TOKEN }} # required for private repos or protected branches
           files: lcov.info
@@ -308,17 +355,19 @@ jobs:
 
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [coverage, fresh-consumer]
     if: |
       startsWith(github.ref, 'refs/tags/v') ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.publish == 'true')
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Install Rust
         run: rustup update stable
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             .
       - name: Publish crates

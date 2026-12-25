@@ -2,23 +2,17 @@ name: fuzz
 
 on:
   pull_request:
-    # Include shared build inputs and the cross-package release metadata check.
     paths:
       - '.github/workflows/fuzz.yml'
-      - '**/Cargo.toml'
-      - '**/Cargo.lock'
-      - 'bindings/python/pyproject.toml'
-      - 'bindings/python/uv.lock'
-      - 'bindings/js/package.json'
-      - 'bindings/js/package-lock.json'
-      - 'bindings/dotnet/Fatoora.csproj'
-      - 'bindings/kotlin/build.gradle.kts'
-      - 'bindings/dart/pubspec.yaml'
-      - 'scripts/check_release.py'
       - '.cargo/**'
       - 'rust-toolchain*'
-      - 'fatoora-core/**'
+      - 'Cargo.toml'
+      - 'fatoora-core/Cargo.toml'
+      - 'fatoora-core/build.rs'
+      - 'fatoora-core/src/**'
+      - 'fatoora-core/assets/**'
       - 'fuzz/**'
+      - 'scripts/check_release.py'
       - 'rustfmt.toml'
       - '.rustfmt.toml'
       - 'clippy.toml'
@@ -27,6 +21,11 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  # Only pull requests cancel: a run on main, a schedule or a tag must finish.
+  group: fuzz-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   smoke:
@@ -38,7 +37,7 @@ jobs:
       run:
         working-directory: fuzz
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Check release metadata
         working-directory: .
         run: python3 scripts/check_release.py
@@ -46,7 +45,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang
       - name: Install Rust
         run: rustup toolchain install nightly-2026-08-28 --profile minimal --component rust-src,rustfmt,clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: fuzz
           cache-directories: ~/.cargo/bin
@@ -78,7 +77,7 @@ jobs:
           done
       - name: Preserve failures and run logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fuzz-failures
           path: |

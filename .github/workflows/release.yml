@@ -2,32 +2,16 @@ name: release
 
 on:
   pull_request:
-    # Include shared build inputs and the cross-package release metadata check.
+    # The jobs only run on release/* branches, which always bump Cargo.toml.
     paths:
       - '.github/workflows/release.yml'
-      - '**/Cargo.toml'
-      - '**/Cargo.lock'
-      - 'bindings/python/pyproject.toml'
-      - 'bindings/python/uv.lock'
-      - 'bindings/js/package.json'
-      - 'bindings/js/package-lock.json'
-      - 'bindings/dotnet/Fatoora.csproj'
-      - 'bindings/kotlin/build.gradle.kts'
-      - 'bindings/dart/pubspec.yaml'
-      - 'scripts/check_release.py'
-      - '.cargo/**'
-      - 'rust-toolchain*'
-      - 'fatoora-core/**'
-      - 'fatoora-ffi/**'
-      - 'LICENSE-*'
-      - 'THIRD_PARTY_NOTICES.md'
-      - 'fatoora-cli/**'
-      - 'bindings/c/**'
-      - 'bindings/cpp/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'fatoora-cli/Cargo.toml'
       - 'scripts/package_c_api.py'
       - 'scripts/check_native_packages.py'
       - 'scripts/check_xml_free_artifacts.py'
-      - 'README.md'
+      - 'scripts/check_release.py'
   workflow_dispatch:
     inputs:
       tag:
@@ -41,9 +25,10 @@ on:
 jobs:
   release-cli:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     permissions:
       contents: read
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'remove-libxml-v2')
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
     strategy:
       fail-fast: false
       matrix:
@@ -62,11 +47,11 @@ jobs:
             lib_ext: dll
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Check release metadata
@@ -81,8 +66,9 @@ jobs:
       - name: Install Rust
         run: rustup update stable
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             .
 
@@ -121,16 +107,17 @@ jobs:
         run: python scripts/check_native_packages.py dist
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: native-cli-${{ matrix.target }}
           path: dist/*
 
   release-ffi:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     permissions:
       contents: read
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'remove-libxml-v2')
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
     strategy:
       fail-fast: false
       matrix:
@@ -149,11 +136,11 @@ jobs:
             lib_ext: dll
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Check release metadata
@@ -168,8 +155,9 @@ jobs:
       - name: Install Rust
         run: rustup update stable
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             .
 
@@ -220,7 +208,7 @@ jobs:
         run: python scripts/check_native_packages.py dist
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: native-ffi-${{ matrix.target }}
           path: dist/*
@@ -230,16 +218,17 @@ jobs:
     needs: [release-cli, release-ffi]
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: native-*
           path: dist
           merge-multiple: true
       - name: Upload release assets
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           files: dist/*

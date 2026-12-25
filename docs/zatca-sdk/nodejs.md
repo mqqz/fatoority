@@ -109,8 +109,8 @@ issue(@Body() sale: { invoiceId: string; lines: SaleLine[] }) {
 ```
 
 These calls are synchronous. On a desktop CPU, building and signing one invoice
-took about 6 ms and validating it about 35 ms; the first validation in a process
-took about 0.4 s while the rules load. Under heavy load, move the work to a worker
+took about 5 ms and validating it about 4 ms (about 32 ms in versions up to
+0.8.0); the first validation in a process took about 0.4 s while the rules load. Under heavy load, move the work to a worker
 thread; each worker loads its own copy of the module and its own signer.
 
 ## Report the invoice to ZATCA

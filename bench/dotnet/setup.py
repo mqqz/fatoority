@@ -87,7 +87,8 @@ def main():
     items = ET.SubElement(project, "ItemGroup")
     shutil.copy(Path(__file__).with_name("Program.cs"), work / "Program.cs")
     ET.SubElement(items, "Compile", Include="Program.cs")
-    ET.SubElement(items, "Compile", Include=str(ROOT / "bindings/dotnet/generated/*.cs"))
+    for sources in ("generated", "src"):
+        ET.SubElement(items, "Compile", Include=str(ROOT / "bindings/dotnet" / sources / "**/*.cs"))
     assemblies = sorted(official.glob("*.dll"))
     assemblies += sorted((official / "runtimes/linux/lib/net8.0").glob("*.dll"))
     for assembly in assemblies:

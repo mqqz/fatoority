@@ -37,7 +37,7 @@ cargo publish --workspace --locked --dry-run
 
 The release checker requires Python 3.11+; workspace publication requires Cargo 1.90+. Package verification can require registry access. Fix failures rather than bypassing verification.
 
-Inspect packages for expected code, schemas, native libraries, headers and licenses. Test installed packages in fresh consumers. Run `python3 scripts/check_xml_free_artifacts.py <artifact paths>` on the built native archives and wheels. Wait for the candidate's platform and package CI checks, and recheck the final commit after changes.
+Inspect packages for expected code, schemas, native libraries, headers and licenses. Test installed packages in fresh consumers. Run `python3 scripts/check_xml_free_artifacts.py <artifact paths>` on the built native archives and wheels. Wait for the candidate's platform and package CI checks, and recheck the final commit after changes. Pull requests from `release/*` branches run every platform job; other pull requests mostly run on Linux, so do not tag from a branch with another name.
 
 ## Check publication access
 

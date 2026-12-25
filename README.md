@@ -74,10 +74,10 @@ Use the JavaScript WebAssembly package in Node.js or a browser, the Dart package
 Flutter apps for mobile and desktop, and the Kotlin/Java artifact in native Android apps. API calls require network access; prepared
 requests let you use your own HTTP transport.
 
-🚀 The recorded .NET benchmarks measured hashing at 8.5–14.1×, signing at 11.3–15.6×,
-and validation at about 44× the speed of the official .NET SDK on the tested
+🚀 The recorded .NET benchmarks measured hashing at 9.1–14.4×, signing at 10.6–15.0×,
+and validation at over 200× the speed of the official .NET SDK on the tested
 fixtures. Against the official Java SDK, the recorded Java benchmarks measured
-hashing at 1.8–2.9×, signing at 3.4–4.4×, and validation at about 18×. The
+hashing at 2.0–2.6×, signing at 3.3–4.3×, and validation at 75–85×. The
 separate CLI hashing benchmark measured about 187×, including
 process startup. See [benchmarks](https://docs.fatoority.com/benchmarks/) for
 hardware, versions, timings, and reproduction instructions.

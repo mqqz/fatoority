@@ -14,7 +14,7 @@ device, without the official SDK.
 Runs on Java 8+ and Android API 26+. The native core is written in Rust and ships
 inside the artifact. In the project's
 [recorded benchmarks](https://docs.fatoority.com/benchmarks/) it ran validation at
-about 18× and signing at 3.4–4.4× the speed of the official Java SDK on the tested fixtures.
+75–85× and signing at 3.3–4.3× the speed of the official Java SDK on the tested fixtures.
 [Documentation](https://docs.fatoority.com) ·
 [Source](https://github.com/mqqz/fatoority) ·
 [Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)

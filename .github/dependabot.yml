@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # Actions are pinned to commits. One grouped pull request a month keeps them
+  # current; it runs the full matrix, because it changes the workflows.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/linux-library
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']

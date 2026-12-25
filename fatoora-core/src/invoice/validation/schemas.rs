@@ -1,7 +1,12 @@
 //! In-memory UBL validation with a narrowly scoped decimal-capacity adapter.
 use super::{XmlValidationError, decimal_lexical};
 use crate::Diagnostic;
-use std::{cell::OnceCell, convert::Infallible};
+use std::{
+    cell::OnceCell,
+    convert::Infallible,
+    sync::{Mutex, PoisonError},
+    thread::available_parallelism,
+};
 use xsd_schema::schema::model::DerivationSet;
 use xsd_schema::validation::{
     ElementStartView, EndElementInfo, ErrorOnlySink, SchemaInfo, SchemaValidator, SchemaValidity,
@@ -147,11 +152,11 @@ impl Adapter {
         })
     }
 
-    fn validate(&self, xml: &str) -> Result<(), XmlValidationError> {
-        let validator = SchemaValidator::new(
-            &self.schema,
-            ValidationFlags::default() | ValidationFlags::PROCESS_IDENTITY_CONSTRAINTS,
-        );
+    fn validate(
+        &self,
+        validator: &SchemaValidator<'_>,
+        xml: &str,
+    ) -> Result<(), XmlValidationError> {
         let mut errors = Vec::new();
         let mut handler = DecimalGuard {
             adapter: self,
@@ -195,22 +200,113 @@ fn validation_result(
     }
 }
 
-// NameTable uses interior mutability: cache compiled schemas per thread, while
-// every document gets a fresh runtime and guard (IDs and errors cannot leak).
+/// Compiled schemas left by threads that have exited.
+///
+/// Compiling costs far more than validating a document, so a new thread takes
+/// over an idle schema set when there is one.
+struct IdleAdapters(Mutex<Vec<Adapter>>);
+
+impl IdleAdapters {
+    const fn new() -> Self {
+        Self(Mutex::new(Vec::new()))
+    }
+
+    fn take(&self) -> Option<Adapter> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).pop()
+    }
+
+    /// Keeps at most `limit` sets, so a burst of threads does not hold its peak
+    /// memory for the life of the process.
+    fn put(&self, adapter: Adapter, limit: usize) {
+        let mut idle = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if idle.len() < limit {
+            idle.push(adapter);
+        }
+    }
+}
+
+static IDLE: IdleAdapters = IdleAdapters::new();
+
+self_cell::self_cell!(
+    /// A schema set with the validator that borrows it. Creating a validator
+    /// prepares every content model, which takes longer than validating an
+    /// invoice, so both are kept together.
+    struct Prepared {
+        owner: Adapter,
+        #[not_covariant]
+        dependent: SchemaValidator,
+    }
+);
+
+impl Prepared {
+    fn from_adapter(adapter: Adapter) -> Self {
+        Self::new(adapter, |adapter| {
+            SchemaValidator::new(
+                &adapter.schema,
+                ValidationFlags::default() | ValidationFlags::PROCESS_IDENTITY_CONSTRAINTS,
+            )
+        })
+    }
+
+    fn validate(&self, xml: &str) -> Result<(), XmlValidationError> {
+        self.with_dependent(|adapter, validator| adapter.validate(validator, xml))
+    }
+}
+
+/// The schema set a thread owns until it exits.
+struct ThreadSchema {
+    prepared: Option<Prepared>,
+    idle: &'static IdleAdapters,
+}
+
+impl ThreadSchema {
+    fn acquire(idle: &'static IdleAdapters) -> Result<Self, String> {
+        // The lock is released before compiling.
+        let adapter = match idle.take() {
+            Some(adapter) => adapter,
+            None => Adapter::compile()?,
+        };
+        Ok(Self {
+            prepared: Some(Prepared::from_adapter(adapter)),
+            idle,
+        })
+    }
+
+    fn validate(&self, xml: &str) -> Result<(), XmlValidationError> {
+        self.prepared
+            .as_ref()
+            .expect("held until drop")
+            .validate(xml)
+    }
+}
+
+impl Drop for ThreadSchema {
+    fn drop(&mut self) {
+        let prepared = self.prepared.take().expect("held until drop");
+        let limit = available_parallelism().map_or(1, usize::from);
+        self.idle.put(prepared.into_owner(), limit);
+    }
+}
+
+// NameTable uses interior mutability: a compiled schema set belongs to one thread
+// at a time, while every document gets a fresh runtime and guard (IDs and errors
+// cannot leak).
 thread_local! {
-    static ADAPTER: OnceCell<Result<Adapter, String>> = const { OnceCell::new() };
+    static SCHEMA: OnceCell<Result<ThreadSchema, String>> = const { OnceCell::new() };
 }
 
 pub(super) fn validate(xml: &str) -> Result<(), XmlValidationError> {
     crate::invoice::xml::lexical::document(xml).map_err(|error| XmlValidationError::XmlParse {
         message: error.to_string(),
     })?;
-    ADAPTER.with(|cache| match cache.get_or_init(Adapter::compile) {
-        Ok(adapter) => adapter.validate(xml),
-        Err(message) => Err(XmlValidationError::SchemaParse {
-            errors: vec![Diagnostic::new(message.clone())],
-        }),
-    })
+    SCHEMA.with(
+        |cache| match cache.get_or_init(|| ThreadSchema::acquire(&IDLE)) {
+            Ok(schema) => schema.validate(xml),
+            Err(message) => Err(XmlValidationError::SchemaParse {
+                errors: vec![Diagnostic::new(message.clone())],
+            }),
+        },
+    )
 }
 
 struct Frame {

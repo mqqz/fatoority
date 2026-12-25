@@ -85,7 +85,9 @@ def build_host():
         "Linux": ("linux", "libfatoora_ffi.so"),
         "Windows": ("windows", "fatoora_ffi.dll"),
     }[platform.system()]
-    stage(build() / filename, f"{system}_{arch}")
+    # CI checks share one library; see .github/actions/linux-library.
+    prebuilt = os.environ.get("FATOORA_PREBUILT_LIBRARY")
+    stage(Path(prebuilt) if prebuilt else build() / filename, f"{system}_{arch}")
 
 
 def prepare_proof_app():

@@ -1,54 +1,34 @@
 name: python
-
 on:
+  # No path filter here: the required check must report on every pull request.
+  # The plan job applies the same paths as push (kept equal by .github/tests).
   pull_request:
-    # Include shared build inputs and the cross-package release metadata check.
-    paths:
-      - '.github/workflows/python.yml'
-      - '**/Cargo.toml'
-      - '**/Cargo.lock'
-      - 'bindings/python/pyproject.toml'
-      - 'bindings/python/uv.lock'
-      - 'bindings/js/package.json'
-      - 'bindings/js/package-lock.json'
-      - 'bindings/dotnet/Fatoora.csproj'
-      - 'bindings/kotlin/build.gradle.kts'
-      - 'bindings/dart/pubspec.yaml'
-      - 'scripts/check_release.py'
-      - '.cargo/**'
-      - 'rust-toolchain*'
-      - 'fatoora-core/**'
-      - 'fatoora-ffi/**'
-      - 'LICENSE-*'
-      - 'THIRD_PARTY_NOTICES.md'
-      - 'bindings/python/**'
-      - 'scripts/check_xml_free_artifacts.py'
-    branches: ["**"]
   push:
-    # Include shared build inputs and the cross-package release metadata check.
+    branches: [main]
+    tags: ["v*"]
+    # Everything the package is built from, and nothing else: rust.yml checks
+    # release metadata across packages.
     paths:
       - '.github/workflows/python.yml'
-      - '**/Cargo.toml'
-      - '**/Cargo.lock'
-      - 'bindings/python/pyproject.toml'
-      - 'bindings/python/uv.lock'
-      - 'bindings/js/package.json'
-      - 'bindings/js/package-lock.json'
-      - 'bindings/dotnet/Fatoora.csproj'
-      - 'bindings/kotlin/build.gradle.kts'
-      - 'bindings/dart/pubspec.yaml'
-      - 'scripts/check_release.py'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - '.cargo/**'
       - 'rust-toolchain*'
-      - 'fatoora-core/**'
-      - 'fatoora-ffi/**'
+      - 'fatoora-core/Cargo.toml'
+      - 'fatoora-core/build.rs'
+      - 'fatoora-core/src/**'
+      - 'fatoora-core/assets/**'
+      - 'fatoora-core/tests/fixtures/**'
+      - 'fatoora-ffi/Cargo.toml'
+      - 'fatoora-ffi/src/**'
       - 'LICENSE-*'
       - 'THIRD_PARTY_NOTICES.md'
+      - 'scripts/check_release.py'
       - 'bindings/python/**'
       - 'scripts/check_xml_free_artifacts.py'
-    branches: ["main"]
-    tags:
-      - "v*"
+      - '!bindings/**/*.md'
+  schedule:
+    - cron: '17 4 * * 1'
   workflow_dispatch:
     inputs:
       publish:
@@ -56,22 +36,70 @@ on:
         required: false
         default: "false"
 
+concurrency:
+  # Only pull requests cancel: a run on main, a schedule or a tag must finish.
+  group: python-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  test-bindings:
+  plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # 'false' only when the filter ran and found no input of this package. If
+      # it fails, the jobs run or the required check fails.
+      run: ${{ github.event_name != 'pull_request' || steps.filter.outputs.run != 'false' }}
+    steps:
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            # A leading ! would match every other file here, so exclude inline.
+            run:
+              - '.github/workflows/python.yml'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.cargo/**'
+              - 'rust-toolchain*'
+              - 'fatoora-core/Cargo.toml'
+              - 'fatoora-core/build.rs'
+              - 'fatoora-core/src/**'
+              - 'fatoora-core/assets/**'
+              - 'fatoora-core/tests/fixtures/**'
+              - 'fatoora-ffi/Cargo.toml'
+              - 'fatoora-ffi/src/**'
+              - 'LICENSE-*'
+              - 'THIRD_PARTY_NOTICES.md'
+              - 'scripts/check_release.py'
+              - 'bindings/python/**/!(*.md)'
+              - 'scripts/check_xml_free_artifacts.py'
+  test-bindings:
+    needs: plan
+    if: needs.plan.outputs.run != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.14"]
+        # Pull requests test one version; main, tags and scheduled runs test both.
+        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.12"]' || '["3.12","3.14"]') }}
     env:
       SKIP_ZATCA_LIVE_API: "1"
+      # build-wheels builds what is published; these tests skip LTO except on tags.
+      CARGO_PROFILE_RELEASE_LTO: ${{ github.ref_type == 'tag' && 'true' || 'false' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.ref_type == 'tag' && '1' || '16' }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -87,13 +115,13 @@ jobs:
           test "$RELEASE_REF_TYPE" = tag
           python scripts/check_release.py --tag "$RELEASE_TAG"
 
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3.2.4
 
       - name: Create venv
         run: uv venv --python ${{ matrix.python-version }} .venv
 
       - name: Cache uv
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/uv
           key: uv-${{ runner.os }}-${{ hashFiles('bindings/python/uv.lock') }}
@@ -101,8 +129,9 @@ jobs:
             uv-${{ runner.os }}-
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             .
 
@@ -116,8 +145,9 @@ jobs:
         run: .venv/bin/python -m pytest bindings/python/tests
 
   build-wheels:
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'remove-libxml-v2')
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || startsWith(github.head_ref, 'release/')
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     needs: test-bindings
     strategy:
       fail-fast: false
@@ -125,16 +155,18 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
 
       - name: Cache uv
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/uv
           key: uv-${{ runner.os }}-${{ hashFiles('bindings/python/uv.lock') }}
@@ -142,8 +174,9 @@ jobs:
             uv-${{ runner.os }}-
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             .
 
@@ -173,13 +206,28 @@ jobs:
         run: python scripts/check_xml_free_artifacts.py bindings/dist
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: python-dist-${{ matrix.os }}
           path: bindings/dist/*
 
+  # The one check branch rules require from this workflow. Skipped jobs pass, and
+  # so does this one when the pull request does not touch the package.
+  python-ok:
+    needs: [plan, test-bindings, build-wheels]
+    if: ${{ always() && github.event_name == 'pull_request' && needs.plan.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job that ran to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case " $RESULTS " in *' failure '*|*' cancelled '*) exit 1 ;; esac
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: build-wheels
     if: |
       startsWith(github.ref, 'refs/tags/v') ||
@@ -190,13 +238,13 @@ jobs:
       contents: read
     steps:
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: python-dist-*
           path: dist
           merge-multiple: true
 
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist
