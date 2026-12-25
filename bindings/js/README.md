@@ -121,6 +121,7 @@ const keyPem = key.toPem();
 
 | Task | Guide |
 | --- | --- |
+| Step-by-step integration with NestJS, common errors | [Integration guide](https://docs.fatoority.com/zatca-sdk/nodejs/) |
 | End-to-end sandbox run in TypeScript: create, sign, validate, report | [Sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/) |
 | Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/), [recipes](https://docs.fatoority.com/guides/invoice-recipes/) |
 | Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/guides/invoice-signing/), [external signing](https://docs.fatoority.com/guides/external-signing/) |

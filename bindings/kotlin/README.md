@@ -189,6 +189,7 @@ CsrProperties.fromStr(File("csr.properties").readText()).use { properties ->
 
 | Task | Guide |
 | --- | --- |
+| Step-by-step Android integration, common errors | [Integration guide](https://docs.fatoority.com/zatca-sdk/android/) |
 | Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/), [recipes](https://docs.fatoority.com/guides/invoice-recipes/) |
 | Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/guides/invoice-signing/), [external signing](https://docs.fatoority.com/guides/external-signing/) |
 | Read validation reports | [Validation](https://docs.fatoority.com/guides/validation/) |
