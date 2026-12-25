@@ -24,6 +24,7 @@ on:
       - 'LICENSE-*'
       - 'THIRD_PARTY_NOTICES.md'
       - 'scripts/check_release.py'
+      - '.github/actions/linux-library/**'
       - 'bindings/dart/**'
       - 'scripts/generate_dart.py'
       - 'scripts/dart_facade.py'
@@ -72,7 +73,7 @@ jobs:
         (github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/') ||
         steps.filter.outputs.platform != 'false') }}
     steps:
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         id: filter
         if: github.event_name == 'pull_request'
         with:
@@ -94,6 +95,7 @@ jobs:
               - 'LICENSE-*'
               - 'THIRD_PARTY_NOTICES.md'
               - 'scripts/check_release.py'
+              - '.github/actions/linux-library/**'
               - 'bindings/dart/**/!(*.md)'
               - 'scripts/generate_dart.py'
               - 'scripts/dart_facade.py'
@@ -125,12 +127,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/cache@v4
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: diplomat-dart
         with:
           path: .tools/diplomat-dart
@@ -153,31 +157,33 @@ jobs:
     # Oldest supported glibc.
     container: ${{ matrix.os == 'ubuntu-22.04' && 'quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae' || '' }}
     env:
-      # The full matrix builds what is published. The Linux checks skip LTO, which
-      # more than halves the rebuild.
-      CARGO_PROFILE_JVM_RELEASE_LTO: ${{ needs.plan.outputs.full == 'true' && 'true' || 'false' }}
-      CARGO_PROFILE_JVM_RELEASE_CODEGEN_UNITS: ${{ needs.plan.outputs.full == 'true' && '1' || '16' }}
       APPLE_RUST_TARGETS: x86_64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
       APPLE_ARGS: --apple macos_arm64 --apple macos_x64 --apple ios_arm64 --apple ios_simulator_arm64 --apple ios_simulator_x64
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - if: runner.os == 'Linux'
         run: echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: runner.os != 'Linux'
         with:
           python-version: '3.12'
-      - uses: dtolnay/rust-toolchain@stable
+      # Libraries for publication are always built from source, with LTO.
+      - uses: ./.github/actions/linux-library
+        if: needs.plan.outputs.full != 'true'
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        if: needs.plan.outputs.full == 'true'
         with:
+          toolchain: stable
           targets: ${{ runner.os == 'macOS' && env.APPLE_RUST_TARGETS || '' }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: needs.plan.outputs.full == 'true'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           key: dart-native-${{ matrix.os }}
       - run: python scripts/build_dart.py ${{ runner.os == 'macOS' && env.APPLE_ARGS || '' }}
       - if: runner.os == 'Linux'
         run: python scripts/check_dotnet_linux.py bindings/dart/native/linux_x64/libfatoora_ffi.so
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dart-native-${{ matrix.os }}
           path: bindings/dart/native
@@ -193,12 +199,12 @@ jobs:
         os: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest"]') }}
         sdk: ['3.10.0', stable]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: dart-native-${{ matrix.os == 'ubuntu-latest' && 'ubuntu-22.04' || matrix.os }}
           path: bindings/dart/native
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           cache: 'false'
           sdk: ${{ matrix.sdk }}
@@ -218,14 +224,16 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           key: dart-ubuntu-24.04-arm
       - run: python3 scripts/build_dart.py
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           cache: 'false'
       - working-directory: bindings/dart
@@ -246,22 +254,23 @@ jobs:
           - arch: arm
             target: armv7-linux-androideabi
     steps:
-      - uses: actions/checkout@v5
-      - uses: android-actions/setup-android@v3
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           cmdline-tools-version: '13114758'
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
       - run: sdkmanager "ndk;28.2.13676358"
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           key: dart-android-${{ matrix.arch }}
       - run: python3 scripts/build_dart.py --android ${{ matrix.arch }} --ndk "$ANDROID_HOME/ndk/28.2.13676358"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dart-native-android_${{ matrix.arch }}
           path: bindings/dart/native
@@ -271,17 +280,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: dart-native-*
           path: bindings/dart/native
           merge-multiple: true
       - run: python3 scripts/package_dart.py "$RUNNER_TEMP/dart-package"
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           cache: 'false'
       # The changelog names the next version before the release bumps it.
@@ -292,7 +301,7 @@ jobs:
           size=$(tar -C "$RUNNER_TEMP/dart-package" --exclude .dart_tool -czf - . | wc -c)
           echo "$size bytes compressed"
           test "$size" -lt 100000000
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dart-package
           path: ${{ runner.temp }}/dart-package
@@ -306,15 +315,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: dart-package
           path: ${{ runner.temp }}/dart-package
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           cache: 'false'
       - shell: bash
@@ -338,8 +347,8 @@ jobs:
             native: macos-latest
             platform: macos
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - if: runner.os == 'Linux'
@@ -348,7 +357,7 @@ jobs:
         with:
           flutter-version: '3.50.4'
           cache: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: dart-native-${{ matrix.native }}
           path: bindings/dart/native
@@ -367,12 +376,12 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
         with:
           flutter-version: '3.50.4'
           cache: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: dart-native-macos-latest
           path: bindings/dart/native
@@ -395,8 +404,8 @@ jobs:
         # The minimum supported release and the current stable one.
         flutter: ['3.38.1', '3.50.4']
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '17'
@@ -404,7 +413,7 @@ jobs:
         with:
           flutter-version: ${{ matrix.flutter }}
           cache: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: dart-native-android_*
           path: bindings/dart/native
@@ -430,7 +439,7 @@ jobs:
           echo 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  bundletool.jar' | sha256sum -c
           java -jar bundletool.jar dump config --bundle "$RUNNER_TEMP/out/app-release.aab" | tee config.json
           grep -q PAGE_ALIGNMENT_16K config.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dart-apk-${{ matrix.flutter }}
           path: ${{ runner.temp }}/out/*.apk
@@ -485,8 +494,8 @@ jobs:
             page-size: 4096
             abis: x86_64:android_x64 arm64-v8a:android_arm64
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: dart-apk-*
           path: dist
@@ -495,7 +504,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
@@ -533,18 +542,18 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: python3 scripts/check_release.py --tag "$RELEASE_TAG"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: dart-package
           path: ${{ runner.temp }}/dart-package
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           cache: 'false'
       - run: cd "$RUNNER_TEMP/dart-package" && dart pub publish --force

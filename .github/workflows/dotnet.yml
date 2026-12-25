@@ -24,6 +24,7 @@ on:
       - 'LICENSE-*'
       - 'THIRD_PARTY_NOTICES.md'
       - 'scripts/check_release.py'
+      - '.github/actions/linux-library/**'
       - 'global.json'
       - 'bindings/dotnet/**'
       - 'scripts/check_dotnet.py'
@@ -65,7 +66,7 @@ jobs:
         (github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/') ||
         steps.filter.outputs.platform != 'false') }}
     steps:
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         id: filter
         if: github.event_name == 'pull_request'
         with:
@@ -87,6 +88,7 @@ jobs:
               - 'LICENSE-*'
               - 'THIRD_PARTY_NOTICES.md'
               - 'scripts/check_release.py'
+              - '.github/actions/linux-library/**'
               - 'global.json'
               - 'bindings/dotnet/**/!(*.md)'
               - 'scripts/check_dotnet.py'
@@ -108,27 +110,29 @@ jobs:
     timeout-minutes: 30
     # AlmaLinux 8 / glibc 2.28, compatible with .NET 8 on RHEL 8.
     container: ${{ matrix.os == 'ubuntu-22.04' && 'quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae' || '' }}
-    env:
-      # The full matrix builds what is published. The Linux checks skip LTO, which
-      # more than halves the rebuild.
-      CARGO_PROFILE_DOTNET_RELEASE_LTO: ${{ needs.plan.outputs.full == 'true' && 'true' || 'false' }}
-      CARGO_PROFILE_DOTNET_RELEASE_CODEGEN_UNITS: ${{ needs.plan.outputs.full == 'true' && '1' || '16' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Prepare Linux baseline container
         if: runner.os == 'Linux'
         run: |
           dnf install -y libicu
           echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: runner.os != 'Linux'
         with:
           python-version: '3.12'
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0.x'
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      # Libraries for publication are always built from source, with LTO.
+      - uses: ./.github/actions/linux-library
+        if: needs.plan.outputs.full != 'true'
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+        if: needs.plan.outputs.full == 'true'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: needs.plan.outputs.full == 'true'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           # Keep baseline-container dependencies separate from host builds.
@@ -149,7 +153,7 @@ jobs:
         if: runner.os == 'Linux'
         run: python scripts/check_dotnet_linux.py dist/native/runtimes/linux-x64/native/libfatoora_ffi.so
       - run: python scripts/check_dotnet.py --package-only --package-dir dist/dotnet
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dotnet-native-${{ matrix.os }}
           path: dist/native/
@@ -160,20 +164,20 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0.x'
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: dotnet-native-*
           path: dist/native
           merge-multiple: true
       - run: python scripts/package_dotnet.py --native-root dist/native --output-dir dist/nuget
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: nuget
           path: dist/nuget/*.nupkg
@@ -193,20 +197,20 @@ jobs:
     timeout-minutes: 15
     container: ${{ matrix.container }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Prepare Linux baseline container
         if: runner.os == 'Linux'
         run: |
           dnf install -y libicu
           echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0.x'
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: runner.os != 'Linux'
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: nuget
           path: dist/nuget
@@ -240,14 +244,14 @@ jobs:
       group: nuget-publish-${{ github.ref }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0.x'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: nuget
           path: dist/nuget
@@ -260,7 +264,7 @@ jobs:
           python scripts/check_release.py --tag "$RELEASE_TAG"
           test -f "dist/nuget/Fatoority.${RELEASE_TAG#v}.nupkg"
       - name: Authenticate to NuGet.org
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         with:
           user: mqqz

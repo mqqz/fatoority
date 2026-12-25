@@ -196,18 +196,22 @@ def main():
                 shutil.copyfile(source, dest)
         else:
             resource, filename = desktop_target()
-            run(
-                "cargo",
-                "build",
-                "--locked",
-                "-p",
-                "fatoora-ffi",
-                "--profile",
-                "jvm-release",
-            )
+            # CI checks share one library; see .github/actions/linux-library.
+            library = os.environ.get("FATOORA_PREBUILT_LIBRARY")
+            if not library:
+                run(
+                    "cargo",
+                    "build",
+                    "--locked",
+                    "-p",
+                    "fatoora-ffi",
+                    "--profile",
+                    "jvm-release",
+                )
+                library = target / "jvm-release" / filename
             dest = staging / resource / filename
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(target / "jvm-release" / filename, dest)
+            shutil.copyfile(library, dest)
             if args.stage_dir:
                 out = args.stage_dir / resource / filename
                 out.parent.mkdir(parents=True, exist_ok=True)

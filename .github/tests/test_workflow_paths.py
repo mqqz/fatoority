@@ -274,16 +274,33 @@ class WorkflowPaths(unittest.TestCase):
                         self.assertNotIn('always()', jobs[job].get('if', ''))
                 self.assertEqual(set(jobs) - reached, {'dart': {'linux-arm', 'dart-ok'}, 'kotlin': {'android-check', 'kotlin-ok'}, 'dotnet': {'dotnet-ok'}}[name])
 
-    def test_published_libraries_keep_link_time_optimization(self):
-        for name, job, profile in (('dart', 'native', 'JVM'), ('kotlin', 'desktop', 'JVM'), ('dotnet', 'native', 'DOTNET')):
-            env = WORKFLOWS[name]['jobs'][job]['env']
-            full = "${{ needs.plan.outputs.full == 'true' && "
-            self.assertEqual(env[f'CARGO_PROFILE_{profile}_RELEASE_LTO'], full + "'true' || 'false' }}")
-            self.assertEqual(env[f'CARGO_PROFILE_{profile}_RELEASE_CODEGEN_UNITS'], full + "'1' || '16' }}")
-        # Nothing overrides the profile where the other published artifacts are built.
-        for name, job in (('python', 'build-wheels'), ('javascript', 'wasm'), ('release', 'release-ffi'),
-                          ('release', 'release-cli'), ('dart', 'android-native'), ('kotlin', 'android')):
-            self.assertNotIn('CARGO_PROFILE', str(WORKFLOWS[name].get('env')) + str(WORKFLOWS[name]['jobs'][job]))
+    def test_published_libraries_are_built_from_source_with_lto(self):
+        for name, job in (('dart', 'native'), ('kotlin', 'desktop'), ('dotnet', 'native')):
+            steps = WORKFLOWS[name]['jobs'][job]['steps']
+            shared = [step for step in steps if step.get('uses') == './.github/actions/linux-library']
+            self.assertEqual([step['if'] for step in shared], ["needs.plan.outputs.full != 'true'"], name)
+        # Nothing else may use the shared library or override a release profile.
+        for name, workflow in WORKFLOWS.items():
+            self.assertNotIn('FATOORA_PREBUILT_LIBRARY', str(workflow))
+            for job, definition in workflow['jobs'].items():
+                if (name, job) != ('python', 'test-bindings'):
+                    self.assertNotIn('CARGO_PROFILE', str(definition) + str(workflow.get('env')), (name, job))
+
+    def test_shared_library_key_covers_every_rust_input(self):
+        steps = yaml.load((ROOT / '.github/actions/linux-library/action.yml').read_text(), Loader=yaml.BaseLoader)['runs']['steps']
+        hashed = re.findall(r"'([^']+)'", steps[0]['with']['key'])
+        rust = [path for path in event_paths(WORKFLOWS['dart'], 'push')
+                if path.startswith(('Cargo', '.cargo', 'rust-toolchain', 'fatoora-')) and 'fixtures' not in path]
+        self.assertEqual(set(hashed), {*rust, '.github/actions/linux-library/action.yml'})
+        # Fixtures are the one omission: only tests compile them in.
+        for step in steps[1:4]:
+            self.assertEqual(step['if'], "steps.library.outputs.cache-hit != 'true'")
+
+    def test_actions_are_pinned_to_commits(self):
+        for path in [*(ROOT / '.github/workflows').glob('*.yml'), *(ROOT / '.github/actions').rglob('*.yml')]:
+            for line in path.read_text().splitlines():
+                if match := re.match(r'\s*(?:- )?uses: (.+)', line):
+                    self.assertRegex(match[1], r'^(\./\S+|\S+@[0-9a-f]{40} # \S+)$', path.name)
 
     def test_caches_are_saved_from_main_only(self):
         # Caches saved elsewhere are invisible to other branches and evict
