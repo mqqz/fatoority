@@ -1,7 +1,7 @@
 import {
   Certificate, PublicKey, Xml as SigningXml, type PendingXmlSignature,
   Address, Adjustment, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
-  InvoiceSubType, InvoiceTypeKind, LineItemBuilder, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
+  InvoiceSubType, InvoiceTypeKind, LineItemBuilder, VatCategory, CsrProperties, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
   ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared,
   type EnvironmentValue, type ProductionCsid, type SeverityValue, type SignedInvoice,
   type ValidationResponse, type ZatcaFinding, type ZatcaStageReport, type ZatcaValidationReport,
@@ -24,6 +24,14 @@ client.clearStandardInvoice(invoice, production, true);
 client.clearStandardInvoice(invoice, production, 'Enabled');
 // @ts-expect-error nor may it be omitted
 client.reportSimplifiedInvoice(invoice, production);
+// @ts-expect-error compliance credentials cannot report invoices
+client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+// @ts-expect-error nor can production credentials check compliance
+client.checkInvoiceCompliance(invoice, production);
+// @ts-expect-error enums are not interchangeable
+Config.create(VatCategory.Standard);
+// @ts-expect-error a class without public members accepts only its instances
+CsrProperties.fromStr('').beginSigning('public key', Environment.Production);
 
 const builder: InvoiceBuilder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
 builder.addPaymentMeans(PaymentMeans.create('10', null));
@@ -67,7 +75,19 @@ for (const finding of errors) {
 }
 // @ts-expect-error severities are a closed union
 const bogus: SeverityValue = 'Fatal';
-const severity: SeverityValue = Severity.Error.value as SeverityValue;
+const severity: SeverityValue = Severity.Error.value; // `.value` is the union
+function vatLabel(category: VatCategory): string {
+  const value = category.value;
+  switch (value) {
+    case 'Exempt': return 'E';
+    case 'Standard': return 'S';
+    case 'Zero': return 'Z';
+    case 'OutOfScope': return 'O';
+    default: { const unreachable: never = value; return unreachable; }
+  }
+}
+// @ts-expect-error not a variant name
+const typo: boolean = VatCategory.Zero.value === 'Zeros';
 const environment: EnvironmentValue = 'Simulation';
 
 try { Config.create(Environment.Production); }
@@ -105,6 +125,7 @@ const csr: import('fatoority').Csr = csrProperties
 // @ts-expect-error the host clock is supplied by the facade
 SigningXml.beginSigningAt('<Invoice/>', certificate, '2026-01-01T00:00:00Z');
 
+void [vatLabel, typo];
 void [vat, permitsSimplified, signedXml, signedInvoice, csr];
 void [response, sent, reported, cleared, line, legacy, valid, bogus, severity, environment, crypto,
   percentage, amount, city, district, environmentProperty, status, statusText, httpStatus, results, xml, counter, url];

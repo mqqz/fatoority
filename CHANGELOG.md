@@ -1,12 +1,30 @@
 # Changelog
 
-## [Unreleased]
+## Unreleased
 
-### Python
+### Python (`fatoority` on PyPI)
 
 #### Added
 
 - Wheels for CPython 3.14.
+
+### JavaScript / TypeScript (`fatoority` on npm)
+
+#### Added
+
+- `package.json` has a top-level `types` field, for tools that do not read the
+  types from `exports`.
+
+#### Changed
+
+- Declarations no longer let one class stand in for another with the same shape.
+  Passing a `ComplianceCsid` as a `ProductionCsid`, one enum as another, or an
+  arbitrary value as a `PublicKey` is now a compile error. Code that passes
+  look-alike objects, such as test doubles, needs a cast. Runtime behavior is
+  unchanged.
+- An enum's `.value` has its string-literal union type, such as
+  `VatCategoryValue`, instead of `string`. The unions are also exported from
+  `fatoority/raw`.
 
 ## [0.8.0] - 2026-12-24
 

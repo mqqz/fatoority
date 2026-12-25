@@ -6,30 +6,9 @@ export * from './raw.mjs';
 export * from './errors.mjs';
 import type {
   Certificate, ClearanceMode, ComplianceCsid, ComplianceRequest, Config, Csr, InvoiceRequest,
-  PendingXmlSignature, ProductionCsid, ProductionRequest, SignedInvoice, ValidationResponse,
+  PendingXmlSignature, ProductionCsid, ProductionRequest, SeverityValue, SignedInvoice,
+  ValidationLayerValue, ValidationResponse, ZatcaStageStatusValue, ZatcaStageValue,
 } from './raw.mjs';
-
-// ---------------------------------------------------------------------------
-// Enum value names. Each union lists the `.value` strings of the enum class of
-// the same name; tests/runtime.test.mjs checks them against the runtime.
-
-export type AdjustmentKindValue = 'Allowance' | 'Charge';
-export type ClearanceModeValue = 'Disabled' | 'Enabled';
-export type ClearanceStatusValue = 'Unknown' | 'Cleared' | 'NotCleared';
-export type EnvironmentValue = 'NonProduction' | 'Simulation' | 'Production';
-export type InvoiceFlagValue = 'ThirdParty' | 'Nominal' | 'Export' | 'Summary' | 'SelfBilled';
-export type InvoiceOutcomeValue = 'Unknown' | 'Accepted' | 'Rejected' | 'Duplicate';
-export type InvoiceSubTypeValue = 'Standard' | 'Simplified';
-export type InvoiceTypeKindValue = 'Tax' | 'Prepayment' | 'CreditNote' | 'DebitNote';
-export type MessageTypeValue = 'Unknown' | 'Info' | 'Warning' | 'Error';
-export type ReportingStatusValue = 'Unknown' | 'Reported' | 'NotReported';
-export type SeverityValue = 'Warning' | 'Error';
-export type ValidationLayerValue = 'Unknown' | 'FieldChecks' | 'Xsd' | 'BusinessRules' | 'Signature' | 'Qr' | 'PreviousInvoiceHash';
-export type ValidationLocationKindValue = 'Unknown' | 'Field' | 'XPath' | 'Xml';
-export type ValidationStatusValue = 'Unknown' | 'Pass' | 'Warning' | 'Error';
-export type VatCategoryValue = 'Exempt' | 'Standard' | 'Zero' | 'OutOfScope';
-export type ZatcaStageValue = 'Unknown' | 'Xsd' | 'Cen' | 'Ksa' | 'Signature' | 'Qr' | 'PreviousInvoiceHash';
-export type ZatcaStageStatusValue = 'Unknown' | 'NotRun' | 'Completed' | 'NotApplicable' | 'ContextRequired' | 'EvaluationFailed';
 
 // ---------------------------------------------------------------------------
 // Local validation report: plain data copied out of WASM by `Xml.validateZatca`.
@@ -130,6 +109,7 @@ export function sendPrepared(request: InvoiceRequest, options?: TransportOptions
 export function sendPrepared(request: ComplianceRequest, options?: TransportOptions): Promise<ComplianceCsid>;
 export function sendPrepared(request: ProductionRequest, options?: TransportOptions): Promise<ProductionCsid>;
 export class ZatcaClient {
+  #private;
   constructor(config: Config, options?: Pick<TransportOptions, 'fetch'>);
   requestComplianceCsid(csr: Csr, otp: string, options?: RequestOptions): Promise<ComplianceCsid>;
   requestProductionCsid(credentials: ComplianceCsid, options?: RequestOptions): Promise<ProductionCsid>;
