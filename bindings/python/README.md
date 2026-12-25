@@ -1,114 +1,165 @@
-## Fatoority Python bindings
+# Fatoority: ZATCA Phase 2 SDK for Python
 
-This package wraps Diplomat-generated native bindings with the public `fatoora`
-Python API. Install with `pip install fatoority` and import as `fatoora`. See [Diplomat bindings](../../docs/development/diplomat.md).
+Open-source Python library for Saudi Arabian e-invoicing (Fatoora). Generate,
+sign, validate and submit ZATCA invoices without installing Java or the official SDK.
 
-### Development (uv)
+- Standard and simplified tax invoices, credit notes, debit notes and prepayments
+- UBL 2.1 XML generation with exact decimal VAT and totals
+- Offline XSD and business-rule validation (all 257 rules of ZATCA SDK 238-R3.4.8)
+- ECDSA signing, invoice hashes and QR code generation, with the key in memory or in an HSM or KMS
+- CSR generation and device onboarding (compliance and production CSIDs)
+- Clearance and reporting APIs, synchronous or `async`
 
-```bash
-uv venv
-uv pip install .
+The native core is written in Rust and ships inside the wheel. Typed, with no
+runtime dependencies. [Documentation](https://docs.fatoority.com) ·
+[Source](https://github.com/mqqz/fatoority) ·
+[Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)
+
+> Fatoority is not affiliated with or endorsed by ZATCA (Zakat, Tax and Customs Authority).
+
+## Installation
+
+```sh
+pip install fatoority
 ```
 
-### Build a wheel (uv)
+The import name is `fatoora`. Wheels are published for CPython 3.10 to 3.13 on
+Linux (glibc), macOS and Windows; nothing else needs to be installed.
 
-```bash
-uv build --wheel
-```
+## Quick start
 
-### Wheels (CI)
-
-- GitHub Actions uses `cibuildwheel` to produce platform wheels in `dist/` (wheel-only publishing).
-- See `.github/workflows/python.yml` for the build matrix.
-
-### Notes
-
-- The build step compiles `fatoora-ffi` with `cargo build -p fatoora-ffi --release`.
-- The shared library is bundled into the Python package.
-- Building the native extension requires CMake and a C++20 compiler. Nanobind is
-  pinned in the build dependencies. Reinstall the package after native changes.
-- ZATCA API responses are exposed via owned objects with read-only properties (no JSON payloads).
-- Errors are raised as `FatooraError` subclasses, one per `ErrorKind` (such as `InvalidInputError` or `NetworkError`). Each exception exposes `.code`, `.kind`, `.message`, and `.details`, a dictionary containing structured validation issues or diagnostics. Unknown codes raise plain `FatooraError` with `.kind` set to `None`.
-- Reinstall the package after changes; the extension loads its bundled shared library.
-
-### Examples
-
-```bash
-python examples/load_lib.py
-python examples/invoice_basic.py
-python examples/invoice_parse.py
-```
-
-### Tests
-
-```bash
-uv pip install -e .[dev]
-SKIP_ZATCA_LIVE_API=1 uv run pytest tests
-```
-
-### High-level API
+Build a simplified invoice, sign it and check it against ZATCA's rules, all
+offline. To try it without onboarding, use the demonstration
+[`certificate.pem` and `private-key.pem`](https://github.com/mqqz/fatoority/tree/main/docs/assets/examples).
 
 ```python
 from datetime import datetime, timezone
+from pathlib import Path
 from uuid import uuid4
 
-from fatoora import (Address, InvoiceBuilder, InvoiceSubType, InvoiceTypeKind,
-                     PaymentMeans, VatCategory)
+from fatoora import (Address, InvoiceBuilder, InvoiceSigner, InvoiceSubType,
+                     InvoiceTypeKind, PaymentMeans, VatCategory, validate_zatca)
+
+# Hash of the previous invoice; this is the fixed value for a device's first one.
+previous_hash = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ=="
 
 invoice = (
     InvoiceBuilder(
         InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED,
-        id="INV-1",
+        id="INV-1001",
         uuid=uuid4(),
         issue_datetime=datetime.now(timezone.utc),
         currency="SAR",
-        previous_invoice_hash="hash",
+        previous_invoice_hash=previous_hash,
         invoice_counter=1,
         vat_category=VatCategory.STANDARD,
     )
-    .set_seller("Acme Inc", vat_id="399999999900003",
-                address=Address("SAU", "Riyadh", "King Fahd", "1234", "12222"))
+    .set_seller(
+        "Example Store",
+        address=Address("SA", "Riyadh", "King Fahd Road", "1234", "12222",
+                        additional_number="5678", district="Olaya"),
+        vat_id="399999999900003", other_id="7003339333", other_id_scheme="CRN",
+    )
     .add_payment_means(PaymentMeans("10"))
-    .add_line_item(description="Item", quantity="1.0", unit_code="PCE",
-                   unit_price="100.0", vat_rate="15.0", vat_category=VatCategory.STANDARD)
+    .add_line_item(description="Notebook", quantity="2", unit_code="PCE", unit_price="50",
+                   vat_rate="15", vat_category=VatCategory.STANDARD)
     .build()
 )
-print(invoice.id, invoice.issue_datetime, invoice.totals.payable_amount)
-print(invoice.xml)
+print(invoice.totals.tax_amount, invoice.totals.payable_amount)  # 15 115
+
+# Sign with the certificate and key issued during onboarding.
+signer = InvoiceSigner.from_pem(Path("certificate.pem").read_text(),
+                                Path("private-key.pem").read_text())
+signed = invoice.sign(signer)
+Path("signed.xml").write_text(signed.xml, encoding="utf-8")
+print(signed.invoice_hash, signed.qr_code)
+
+# Run ZATCA's XSD and business rules locally before submitting.
+report = validate_zatca(signed.xml, previous_invoice_hash=previous_hash)
+for finding in report.findings:
+    print(finding.severity.value, finding.code, finding.message)
+print("valid:", report.is_valid)
 ```
 
-Header fields can be passed to the constructor or set with the chaining setters.
-Timestamps accept a timezone-aware `datetime` or `YYYY-MM-DDTHH:MM:SSZ` text; UUIDs
-accept `uuid.UUID` or text. Invoice data is read through properties
-(`invoice.seller.address.city`) and returned as frozen dataclasses (`Party`,
-`Address`, `Adjustment`, `InvoiceLineItem`, ...) that can be passed back to a
-builder: `InvoiceBuilder(..., seller=parsed.seller)`.
+## Submit to ZATCA
 
-### Local ZATCA validation
+Report a simplified invoice (or clear a standard one with
+`clear_standard_invoice`) using the credentials from onboarding:
 
 ```python
-from fatoora import validate_zatca
+import os
+from fatoora import ClearanceMode, Config, Environment, ProductionCsid, SignedInvoice, ZatcaClient
 
-report = validate_zatca(xml, previous_invoice_hash=previous_hash_from_history)
-if not report.is_valid:
-    for finding in report.findings:
-        print(finding.severity.value, finding.code, finding.message)
+environment = Environment.NON_PRODUCTION  # or SIMULATION, PRODUCTION
+with Config(environment) as config, ZatcaClient(config) as client:
+    with ProductionCsid(environment, token=os.environ["ZATCA_TOKEN"],
+                        secret=os.environ["ZATCA_SECRET"]) as credentials:
+        with SignedInvoice.from_file("signed.xml") as invoice:
+            with client.report_simplified_invoice(
+                invoice, credentials, clearance=ClearanceMode.DISABLED, accept_language="en"
+            ) as response:
+                response.ensure_accepted()
+                print(response.reporting_status)
 ```
 
-`validate_zatca` returns a frozen `ZatcaReport` dataclass (`report.to_json()` gives
-the JSON report). The report retains warnings and distinguishes rejection from
-incomplete coverage. Missing predecessor context leaves the report incomplete.
-Execution failures raise a typed exception with any partial report in
-`error.details["report"]`. Standard invoices skip signature/QR checks in this SDK
-profile. Local integrity does not establish issuer trust or remote acceptance. The
-wheel embeds runtime schemas and native rules; Java, SDK files and a source
-checkout are unnecessary.
+`pip install "fatoority[async]"` adds `AsyncZatcaClient`, which sends through `httpx`.
 
-### Upgrading
+## Onboard a device
 
-0.7 removes every name that 0.6 deprecated (`Signer`, `parse_signed_invoice_xml`,
-`clearance_status=`, ...). See the
-[0.6 to 0.7 migration guide](../../docs/guides/migrate-0.7/python.md) for each
-replacement, and the [Python reference](../../docs/reference/bindings/python.md#migrate-from-earlier-versions)
-for older upgrades. The public surface is recorded in `tests/public_api.json`; regenerate it after an
-intentional change with `python tests/test_public_api.py --update`.
+Generate the signing key and the certificate signing request that ZATCA exchanges
+for a compliance CSID:
+
+```python
+from fatoora import CsrProperties, Environment, SigningKey
+
+properties = CsrProperties.from_file("csr.properties")
+key = SigningKey.generate()
+csr = properties.build(key, Environment.NON_PRODUCTION)
+csr_pem, key_pem = csr.to_pem(), key.to_pem()
+```
+
+## Guides
+
+| Task | Guide |
+| --- | --- |
+| End-to-end sandbox run: create, sign, validate, report | [Sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/) |
+| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/), [recipes](https://docs.fatoority.com/guides/invoice-recipes/) |
+| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/guides/invoice-signing/), [external signing](https://docs.fatoority.com/guides/external-signing/) |
+| Read validation reports | [Validation](https://docs.fatoority.com/guides/validation/) |
+| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/guides/csr/), [API requests](https://docs.fatoority.com/guides/api/) |
+| Full Python API | [Python reference](https://docs.fatoority.com/reference/bindings/python/) |
+
+## Good to know
+
+- **Types.** Timestamps accept a timezone-aware `datetime` or `YYYY-MM-DDTHH:MM:SSZ`
+  text; UUIDs accept `uuid.UUID` or text. Amounts are exact decimals, never floats.
+  Invoice data is read through properties (`invoice.seller.address.city`) and
+  returned as frozen dataclasses that can be passed back to a builder.
+- **Errors.** Failures raise a `FatooraError` subclass per kind, such as
+  `InvalidInputError`, `ValidationError` or `NetworkError`, each with `.code`,
+  `.kind`, `.message` and structured `.details`.
+- **Validation.** `validate_zatca` returns a frozen `ZatcaReport` (`report.to_json()`
+  gives JSON). It keeps warnings and distinguishes rejection from incomplete
+  coverage: without the previous invoice hash the report is incomplete. Standard
+  invoices skip signature and QR checks in this SDK profile. Passing locally does
+  not establish certificate issuer trust or acceptance by the ZATCA gateway.
+- **Resources.** Native objects are context managers; use `with` to release keys
+  and large invoices promptly.
+
+## Upgrading
+
+See the migration guides for [0.8](https://docs.fatoority.com/guides/migrate-0.8/)
+and [0.7](https://docs.fatoority.com/guides/migrate-0.7/python/), and the
+[Python reference](https://docs.fatoority.com/reference/bindings/python/#migrate-from-earlier-versions)
+for older versions.
+
+## License
+
+Original project code is `MIT OR Apache-2.0`. The wheel also contains validation
+rules derived from ZATCA's SDK under their own terms; see `THIRD_PARTY_NOTICES.md`
+in the package or the
+[repository](https://github.com/mqqz/fatoority/blob/main/THIRD_PARTY_NOTICES.md).
+No ZATCA SDK JAR is bundled.
+
+Building from source and running the tests is covered in
+[DEVELOPMENT.md](https://github.com/mqqz/fatoority/blob/main/bindings/python/DEVELOPMENT.md).

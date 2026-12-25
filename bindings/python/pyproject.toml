@@ -5,26 +5,43 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fatoority"
 version = "0.8.0"
-description = "Python bindings for the fatoority library, providing ZATCA-compliant e-invoicing functionality."
+description = "ZATCA Phase 2 e-invoicing SDK for Python: generate, sign, validate and submit Saudi Arabian (Fatoora) invoices without Java or the official SDK."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "mqqz" }]
 dependencies = []
-keywords = ["zatca", "invoice", "e-invoicing", "sdk", "ffi"]
+keywords = [
+  "zatca", "zatca-sdk", "zatca-phase-2", "zatca-integration", "zatca-api",
+  "fatoora", "saudi-arabia", "ksa", "e-invoicing", "einvoicing", "e-invoice",
+  "invoice", "invoice-signing", "ubl", "xades", "qr-code", "csr", "vat",
+]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
-  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Rust",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Financial and Insurance Industry",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Topic :: Office/Business :: Financial :: Accounting",
+  "Topic :: Security :: Cryptography",
   "Topic :: Software Development :: Libraries",
+  "Typing :: Typed",
 ]
 
 [project.urls]
 Homepage = "https://docs.fatoority.com"
 Repository = "https://github.com/mqqz/fatoority"
-Documentation = "https://docs.fatoority.com"
+Documentation = "https://docs.fatoority.com/reference/bindings/python/"
 Issues = "https://github.com/mqqz/fatoority/issues"
+Changelog = "https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 # AsyncZatcaClient sends through httpx.
