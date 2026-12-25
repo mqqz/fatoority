@@ -193,6 +193,19 @@ source attribution and upstream terms above are retained for adapted material.
   Existing attribution, including the Mozilla enforcement-ladder reference,
   is retained.
 
+## Documentation fonts
+
+Files: `docs/assets/fonts/`.
+
+- Readex Pro: Copyright 2019 The Readex Pro Project Authors
+  ([source](https://github.com/ThomasJockin/readexpro)).
+- IBM Plex Mono: Copyright 2017 IBM Corp.
+  ([source](https://github.com/IBM/plex)).
+
+Both are unmodified subsets from [Fontsource](https://fontsource.org/), under
+the SIL Open Font License 1.1. The license texts sit beside the font files.
+The fonts are used by the documentation site only and ship in no package.
+
 ## Native dependencies
 
 Native binaries and Python wheels use the Rust XML implementations and do not

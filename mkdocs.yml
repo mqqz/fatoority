@@ -10,11 +10,15 @@ theme:
   features:
     - content.tabs.link
     - content.code.copy
-  logo: assets/images/crab-logo.png
+  logo: assets/images/crab-logo.webp
+  favicon: assets/images/crab-logo.png
+  # Colours and fonts live in assets/stylesheets/theme.css, shared with
+  # fatoority.com. Light or dark follows the reader's system setting.
   palette:
-    scheme: slate
-  font:
-    text: Inter
+    scheme: default
+    primary: custom
+    accent: custom
+  font: false
 
 nav:
   - Home: index.md
@@ -83,6 +87,7 @@ nav:
   - Security: security.md
 
 extra_css:
+  - assets/stylesheets/theme.css
   - assets/stylesheets/home.css
 
 plugins:
