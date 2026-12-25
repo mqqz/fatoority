@@ -48,7 +48,7 @@ package is needed.
 | Binary input | `Uint8Array` (including a Node.js `Buffer`) or an array of byte numbers, such as `SigningKey.fromDer(der)` |
 | Native object | Object managed by `FinalizationRegistry` |
 | Invoice outcome | `InvoiceOutcome.Accepted`, `Rejected`, or `Unknown` |
-| Enumerated code | Enum class static, such as `Environment.NonProduction`, `InvoiceTypeKind.Tax`, `InvoiceSubType.Simplified`, `VatCategory.Standard`, `AdjustmentKind.Charge`, or `ClearanceMode.Disabled`; `.value` is the variant name string, such as `'Standard'`. Each enum has a matching string-literal union type named with a `Value` suffix, such as `VatCategoryValue` |
+| Enumerated code | Enum class static, such as `Environment.NonProduction`, `InvoiceTypeKind.Tax`, `InvoiceSubType.Simplified`, `VatCategory.Standard`, `AdjustmentKind.Charge`, or `ClearanceMode.Disabled`; `.value` is the variant name string, such as `'Standard'`. Each enum has a matching string-literal union type named with a `Value` suffix, such as `VatCategoryValue`, which is the type of `.value` |
 | Response status | `ReportingStatus`, `ClearanceStatus`, `ValidationStatus`, or `MessageType` enum, or `null` when absent; `Unknown` means present but not recognized by this version, and the matching `*Raw` property returns the exact text |
 | Invoice flags | `number` bitmask; combine the `bit` property of `InvoiceFlag.ThirdParty`, `Nominal`, `Export`, `Summary`, and `SelfBilled` bits with bitwise OR |
 
@@ -60,6 +60,9 @@ optional text. Members that take arguments, return another native object
 convert or consume (`toPem()`, `intoXml()`, `withReason(...)`, `build()`) stay
 methods, as do `len()` and `isEmpty()`. Assigning to a property throws a
 `TypeError`.
+
+TypeScript treats each class and enum as its own type: passing a `ComplianceCsid`
+where a `ProductionCsid` is required, or one enum for another, is a compile error.
 
 Method names use camelCase. Constructors named `new` in the underlying API are
 `create`, such as `Config.create(Environment.NonProduction)`; the generated name

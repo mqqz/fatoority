@@ -27,7 +27,11 @@ The shape matches the Kotlin and .NET facades:
   (Diplomat's ``asSlice(): Array<number>``) is ``toUint8Array()`` and the
   pending signatures' ``prehash()`` keeps its name, each returning an
   independent copy, and ``&[u8]`` parameters accept a ``Uint8Array`` or an
-  array of byte values.
+  array of byte values;
+* every class declares ``#private``, as the generated classes really have
+  private fields. Without it TypeScript compares classes by shape, so any enum
+  passes for any other and a ``ComplianceCsid`` for a ``ProductionCsid``;
+* an enum's ``value`` is the ``<Enum>Value`` union of its variant names.
 
 Decimal amounts stay decimal strings: JavaScript has no decimal type and
 ``number`` would round money.
@@ -100,28 +104,35 @@ def facade():
             enums.add(name)
         elif name not in UNCHANGED:
             classes[name] = parsed
-    # Enums pass through unless they have value methods (`InvoiceFlag.bit()`),
-    # which become properties as on the classes.
-    enum_declarations = {}
+    # Enum value methods (`InvoiceFlag.bit()`) become properties as on the classes.
+    enum_declarations = []
     for name in sorted(enums):
         text = (GENERATED / f"{name}.d.mts").read_text()
         match = re.search(r"^((?:/\*\*.*?\*/\n)?)export class (\w+) \{\n(.*)^\}", text, re.M | re.S)
         body = match.group(3)
+        variants = re.findall(rf"^    static (\w+) : {name};$", body, re.M)
+        value_getter = "    get value(): string;"
+        if not variants or body.count(value_getter) != 1:
+            raise SystemExit(f"{name}: unexpected enum declaration")
+        body = body.replace(value_getter, f"    get value(): {name}Value;")
         for member in [m for m in map(MEMBER.match, body.splitlines()) if m]:
             if is_property(member["name"], bool(member["static"]), member["params"], member["ret"], enums):
                 properties.setdefault(name, []).append(member["name"])
                 body = body.replace(member.group(0), f"    get {member['name']}(): {member['ret']};")
-        if name in properties:
-            lines = re.sub(r"\n{3,}", "\n\n", body).strip("\n").splitlines()
-            body = "\n".join(line[2:] if line.startswith("    ") else line for line in lines)
-            enum_declarations[name] = f"{match.group(1)}export declare class {name} {{\n{body}\n}}"
+        lines = re.sub(r"\n{3,}", "\n\n", body).strip("\n").splitlines()
+        body = "\n".join(line[2:] if line.startswith("    ") else line for line in lines)
+        union = " | ".join(f"'{variant}'" for variant in variants)
+        enum_declarations.append(
+            f"/** Variant names of `{name}`, as returned by its `value`. */\n"
+            f"export type {name}Value = {union};\n\n"
+            f"{match.group(1)}export declare class {name} {{\n  #private;\n{body}\n}}")
     for path in sorted(GENERATED.glob("*.mjs")):
         for rust_type in re.findall(r'DiplomatBuf\.slice\(wasm, \w+, "(\w+)"\)', path.read_text()):
             if rust_type != "u8":
                 raise SystemExit(f"{path.name}: unexpected {rust_type} slice parameter")
     optionals, declarations, host_clock = {}, [], {}
     for name, (class_doc, members) in classes.items():
-        body = ["  private constructor();"]
+        body = ["  #private;", "  private constructor();"]
         getters = {m: r for _, static, m, params, r in members if not static and not params}
         pairs = {m: m + "Present" for m, r in getters.items()
                  if r == "string" and getters.get(m + "Present") == "boolean"}
@@ -181,16 +192,13 @@ def facade():
         + "/** Methods taking the host's current time last, by generated name: the public name supplies it. */\n"
         + f"export const hostTimeMethods = {pairs_table(host_clock)};\n"
     )
-    exported = sorted(enums - set(enum_declarations)) + sorted(UNCHANGED)
     raw_dts = (
         HEADER
         + "// The generated classes as adapted by patch.mjs: value getters are properties,\n"
         + "// optional strings are `string | null` and failures throw the classes from errors.mjs.\n"
-        + "import type { " + ", ".join(sorted(enums - set(enum_declarations)))
-        + " } from './generated/index.mjs';\n"
         + "export { codepoint } from './generated/index.mjs';\n"
-        + "export { " + ", ".join(exported) + " } from './generated/index.mjs';\n\n"
-        + "\n\n".join(list(enum_declarations.values()) + declarations) + "\n"
+        + "export { " + ", ".join(sorted(UNCHANGED)) + " } from './generated/index.mjs';\n\n"
+        + "\n\n".join(enum_declarations + declarations) + "\n"
     )
     return {JS / "members.mjs": members_mjs, JS / "raw.d.mts": raw_dts}
 
