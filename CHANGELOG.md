@@ -4,6 +4,11 @@
 
 ### JavaScript / TypeScript (`fatoority` on npm)
 
+#### Added
+
+- `package.json` has a top-level `types` field, for tools that do not read the
+  types from `exports`.
+
 #### Changed
 
 - Declarations no longer let one class stand in for another with the same shape.
