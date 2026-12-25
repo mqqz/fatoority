@@ -66,23 +66,30 @@ returns plain values for your database and receipt printer.
 --8<-- "docs/assets/examples/sdk/kotlin/InvoiceIssuer.kt"
 ```
 
-Call it from a `ViewModel`, off the main thread:
+Call it from a `ViewModel`, off the main thread. Each invoice needs the previous
+one's counter and hash, so hold one lock from reading them until the new invoice is
+saved. Otherwise a double tap can issue two invoices with the same counter:
 
 ```kotlin
+// One lock per device, shared by every screen that issues invoices.
+object InvoiceChain { val lock = Mutex() }   // kotlinx.coroutines.sync.Mutex
+
 class CheckoutViewModel(private val issuer: InvoiceIssuer, private val store: InvoiceStore) : ViewModel() {
     val receipt = MutableStateFlow<IssuedInvoice?>(null)
 
     fun checkout(lines: List<SaleLine>) = viewModelScope.launch {
         receipt.value = withContext(Dispatchers.Default) {
-            val device = store.chainState()          // Counter and previous hash, from Room.
-            val issued = issuer.issue(
-                invoiceId = "INV-${device.counter + 1}",
-                lines = lines,
-                counter = device.counter + 1,
-                previousHash = device.previousHash,
-            )
-            store.save(issued, counter = device.counter + 1)   // One transaction.
-            issued
+            InvoiceChain.lock.withLock {
+                val device = store.chainState()      // Counter and previous hash, from Room.
+                val issued = issuer.issue(
+                    invoiceId = "INV-${device.counter + 1}",
+                    lines = lines,
+                    counter = device.counter + 1,
+                    previousHash = device.previousHash,
+                )
+                store.save(issued, counter = device.counter + 1)   // One transaction.
+                issued
+            }
         }
     }
 }

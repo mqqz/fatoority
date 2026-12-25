@@ -82,8 +82,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
   InvoiceSigner? _signer;
   IssuedInvoice? _issued;
   String? _error;
+  bool _busy = false;
 
   Future<void> _checkout() async {
+    // One sale at a time: the next invoice needs this one's counter and hash.
+    if (_busy) return;
+    setState(() => _busy = true);
     try {
       // Demonstration files from assets; in production, read the key from secure storage.
       _signer ??= InvoiceSigner.fromPem(
@@ -96,14 +100,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
         counter: _counter + 1,
         previousHash: _previousHash,
       );
-      setState(() {
-        _issued = issued;
-        _error = null;
-        _counter += 1;
-        _previousHash = issued.hash;
-      });
+      _issued = issued;
+      _error = null;
+      _counter += 1;
+      _previousHash = issued.hash;
     } on FatooraException catch (error) {
-      setState(() => _error = '${error.runtimeType} (code ${error.code}): ${error.message}');
+      _error = '${error.runtimeType} (code ${error.code}): ${error.message}';
+    } finally {
+      _busy = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -128,7 +133,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
               Text('Invoice $_counter signed and validated'),
             ],
             if (_error != null) Text(_error!, style: const TextStyle(color: Colors.red)),
-            FilledButton(onPressed: _checkout, child: const Text('Issue invoice')),
+            FilledButton(
+              onPressed: _busy ? null : _checkout,
+              child: const Text('Issue invoice'),
+            ),
           ],
         ),
       ),
