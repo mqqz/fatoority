@@ -254,28 +254,37 @@ impl Prepared {
 }
 
 /// The schema set a thread owns until it exits.
-struct ThreadSchema(Option<Prepared>);
+struct ThreadSchema {
+    prepared: Option<Prepared>,
+    idle: &'static IdleAdapters,
+}
 
 impl ThreadSchema {
-    fn acquire() -> Result<Self, String> {
+    fn acquire(idle: &'static IdleAdapters) -> Result<Self, String> {
         // The lock is released before compiling.
-        let adapter = match IDLE.take() {
+        let adapter = match idle.take() {
             Some(adapter) => adapter,
             None => Adapter::compile()?,
         };
-        Ok(Self(Some(Prepared::from_adapter(adapter))))
+        Ok(Self {
+            prepared: Some(Prepared::from_adapter(adapter)),
+            idle,
+        })
     }
 
     fn validate(&self, xml: &str) -> Result<(), XmlValidationError> {
-        self.0.as_ref().expect("held until drop").validate(xml)
+        self.prepared
+            .as_ref()
+            .expect("held until drop")
+            .validate(xml)
     }
 }
 
 impl Drop for ThreadSchema {
     fn drop(&mut self) {
-        if let Some(prepared) = self.0.take() {
+        if let Some(prepared) = self.prepared.take() {
             let limit = available_parallelism().map_or(1, usize::from);
-            IDLE.put(prepared.into_owner(), limit);
+            self.idle.put(prepared.into_owner(), limit);
         }
     }
 }
@@ -291,12 +300,14 @@ pub(super) fn validate(xml: &str) -> Result<(), XmlValidationError> {
     crate::invoice::xml::lexical::document(xml).map_err(|error| XmlValidationError::XmlParse {
         message: error.to_string(),
     })?;
-    SCHEMA.with(|cache| match cache.get_or_init(ThreadSchema::acquire) {
-        Ok(schema) => schema.validate(xml),
-        Err(message) => Err(XmlValidationError::SchemaParse {
-            errors: vec![Diagnostic::new(message.clone())],
-        }),
-    })
+    SCHEMA.with(
+        |cache| match cache.get_or_init(|| ThreadSchema::acquire(&IDLE)) {
+            Ok(schema) => schema.validate(xml),
+            Err(message) => Err(XmlValidationError::SchemaParse {
+                errors: vec![Diagnostic::new(message.clone())],
+            }),
+        },
+    )
 }
 
 struct Frame {

@@ -523,3 +523,19 @@ fn idle_schema_sets_are_reused_up_to_the_limit() {
     let next_owner = Prepared::from_adapter(idle.take().unwrap());
     next_owner.validate(INVOICE).unwrap();
 }
+
+#[test]
+fn a_released_schema_set_goes_to_the_next_owner() {
+    static POOL: IdleAdapters = IdleAdapters::new();
+    let first = ThreadSchema::acquire(&POOL).unwrap();
+    first.validate(INVOICE).unwrap();
+    assert!(POOL.take().is_none(), "a set in use is not idle");
+    drop(first);
+
+    let second = ThreadSchema::acquire(&POOL).unwrap();
+    assert!(POOL.take().is_none(), "the idle set was taken over");
+    second.validate(INVOICE).unwrap();
+    assert!(second.validate("<Invoice/>").is_err());
+    drop(second);
+    assert!(POOL.take().is_some(), "the set is idle again");
+}
