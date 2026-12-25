@@ -1,6 +1,7 @@
 """Routing regressions for workflow-level path filters (no GitHub credentials)."""
 from pathlib import Path
 import re
+import subprocess
 import unittest
 
 import yaml
@@ -13,9 +14,9 @@ WORKFLOWS = {
 
 
 def matches(path, pattern):
-    """Match the *, ** and **/ subset used by these workflow paths."""
-    tokens = re.split(r'(\*\*/|\*\*|\*)', pattern)
-    expressions = {'**/': '(?:.*/)?', '**': '.*', '*': '[^/]*'}
+    """Match the *, **, **/ and !(*.md) subset used by these workflow paths."""
+    tokens = re.split(r'(!\(\*\.md\)|\*\*/|\*\*|\*)', pattern)
+    expressions = {'!(*.md)': r'(?![^/]*\.md$)[^/]*', '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*'}
     return re.fullmatch(''.join(expressions.get(t, re.escape(t)) for t in tokens), path) is not None
 
 
@@ -23,15 +24,16 @@ def event_paths(workflow, event):
     """Paths that start the workflow's jobs for ``event``.
 
     A workflow whose required checks must report on every pull request has no
-    workflow-level ``pull_request.paths``; its ``changes`` job filters instead.
+    workflow-level ``pull_request.paths``; its ``changes`` or ``plan`` job filters.
     """
     trigger = workflow['on'].get(event) or {}
     if 'paths' in trigger:
         return trigger['paths']
-    if event == 'pull_request' and 'changes' in workflow.get('jobs', {}):
-        for step in workflow['jobs']['changes']['steps']:
-            if step.get('uses', '').startswith('dorny/paths-filter@'):
-                return yaml.load(step['with']['filters'], Loader=yaml.BaseLoader)['rust']
+    if event == 'pull_request':
+        for job, key in (('changes', 'rust'), ('plan', 'run')):
+            for step in workflow.get('jobs', {}).get(job, {}).get('steps', []):
+                if step.get('uses', '').startswith('dorny/paths-filter@'):
+                    return yaml.load(step['with']['filters'], Loader=yaml.BaseLoader)[key]
     return []
 
 
@@ -178,9 +180,12 @@ class WorkflowPaths(unittest.TestCase):
                 self.assertTrue(paths, (name, event))
                 self.assertIn(name, selected(f'.github/workflows/{name}.yml', event))
                 # Keep matching semantics limited to this test's supported subset.
-                self.assertFalse(any(re.search(r'[!?+\[\]]', p.removeprefix('!')) for p in paths))
+                self.assertFalse(any(re.search(r'[!?+\[\]]', p.removeprefix('!').replace('!(*.md)', '')) for p in paths))
             if 'push' in events and 'pull_request' in events and name != 'release':
-                self.assertEqual(event_paths(workflow, 'push'), event_paths(workflow, 'pull_request'), name)
+                # paths-filter has no exclusion, so it spells the same rule inline.
+                push = [re.sub(r'^(bindings/.*)/\*\*$', r'\1/**/!(*.md)', p) if '!bindings/**/*.md' in event_paths(workflow, 'push') else p
+                        for p in event_paths(workflow, 'push') if not p.startswith('!')]
+                self.assertEqual(push, event_paths(workflow, 'pull_request'), name)
 
     def test_required_rust_checks_report_on_every_pull_request(self):
         # Branch rules require these checks; a workflow-level path filter would
@@ -195,6 +200,36 @@ class WorkflowPaths(unittest.TestCase):
                 self.assertIn('!cancelled()', rust['jobs'][job]['if'])
                 output = 'rust' if job == 'coverage' else 'crates'
                 self.assertIn(f"needs.changes.outputs.{output} != 'false'", rust['jobs'][job]['if'])
+
+    def test_required_package_checks_cover_every_job(self):
+        for name in ('dart', 'kotlin', 'dotnet', 'python', 'javascript'):
+            with self.subTest(workflow=name):
+                workflow = WORKFLOWS[name]
+                self.assertNotIn('paths', workflow['on']['pull_request'] or {})
+                jobs = workflow['jobs']
+                gate = jobs[f'{name}-ok']
+                self.assertEqual(set(gate['needs']), set(jobs) - {'publish', f'{name}-ok'})
+                # Runs after a failure or cancellation; skipped only for unrelated changes.
+                self.assertIn('always()', gate['if'])
+                self.assertIn("needs.plan.outputs.run != 'false'", gate['if'])
+                self.assertIn("steps.filter.outputs.run != 'false'", jobs['plan']['outputs']['run'])
+                for job, definition in jobs.items():
+                    needs = definition.get('needs', [])
+                    if job != 'plan':
+                        self.assertTrue(needs, (name, job))
+
+    def test_required_check_script(self):
+        script = WORKFLOWS['dart']['jobs']['dart-ok']['steps'][0]['run']
+        for results, code in {'success': 0, 'success skipped': 0, 'success failure skipped': 1,
+                              'cancelled success': 1, 'failure': 1}.items():
+            with self.subTest(results=results):
+                done = subprocess.run(['bash', '-e', '-c', script], env={'RESULTS': results}, capture_output=True)
+                self.assertEqual(done.returncode, code)
+
+    def test_every_job_has_a_time_limit(self):
+        for name, workflow in WORKFLOWS.items():
+            for job, definition in workflow['jobs'].items():
+                self.assertLessEqual(int(definition.get('timeout-minutes', 999)), 60, (name, job))
 
     def test_rust_steps_run_for_every_crate_input(self):
         rust = WORKFLOWS['rust']['jobs']
@@ -216,6 +251,7 @@ class WorkflowPaths(unittest.TestCase):
                 self.assertIn('schedule', workflow['on'])
                 # Only a push to main or an explicit 'false' from the filter is light.
                 full = workflow['jobs']['plan']['outputs']['full']
+                self.assertIn("steps.filter.outputs.run != 'false'", full)
                 self.assertIn("!(github.event_name == 'push' && github.ref == 'refs/heads/main')", full)
                 self.assertIn("steps.filter.outputs.platform != 'false'", full)
                 self.assertIn("startsWith(github.head_ref, 'release/')", full)
@@ -236,7 +272,7 @@ class WorkflowPaths(unittest.TestCase):
                         queue += [needs] if isinstance(needs, str) else needs
                     if job != 'publish':
                         self.assertNotIn('always()', jobs[job].get('if', ''))
-                self.assertEqual(set(jobs) - reached, {'linux-arm'} if name == 'dart' else set())
+                self.assertEqual(set(jobs) - reached, {'dart': {'linux-arm', 'dart-ok'}, 'kotlin': {'android-check', 'kotlin-ok'}, 'dotnet': {'dotnet-ok'}}[name])
 
     def test_published_libraries_keep_link_time_optimization(self):
         for name, job, profile in (('dart', 'native', 'JVM'), ('kotlin', 'desktop', 'JVM'), ('dotnet', 'native', 'DOTNET')):

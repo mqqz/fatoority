@@ -1,9 +1,14 @@
 name: dotnet
 on:
+  # No path filter here: the required check must report on every pull request.
+  # The plan job applies the same paths as push (kept equal by .github/tests).
   pull_request:
-    # Include everything the package is built from, and nothing else: rust.yml
-    # checks release metadata across packages.
-    paths: &paths
+  push:
+    branches: [main]
+    tags: ["v*"]
+    # Everything the package is built from, and nothing else: rust.yml checks
+    # release metadata across packages.
+    paths:
       - '.github/workflows/dotnet.yml'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -25,10 +30,6 @@ on:
       - 'scripts/check_dotnet_linux.py'
       - 'scripts/package_dotnet.py'
       - '!bindings/**/*.md'
-  push:
-    branches: [main]
-    tags: ["v*"]
-    paths: *paths
   schedule:
     - cron: '47 3 * * 1'
   workflow_dispatch:
@@ -49,13 +50,18 @@ jobs:
   # manual runs, on release/* branches and when platform packaging changes.
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
     outputs:
+      # 'false' only when the filter ran and found no input of this package. If
+      # it fails, the jobs run or the required check fails.
+      run: ${{ github.event_name != 'pull_request' || steps.filter.outputs.run != 'false' }}
       # Only an explicit 'false' from the filter skips platforms on a pull request.
       full: >-
         ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') &&
+        steps.filter.outputs.run != 'false' &&
         (github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/') ||
         steps.filter.outputs.platform != 'false') }}
     steps:
@@ -64,6 +70,28 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           filters: |
+            # A leading ! would match every other file here, so exclude inline.
+            run:
+              - '.github/workflows/dotnet.yml'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.cargo/**'
+              - 'rust-toolchain*'
+              - 'fatoora-core/Cargo.toml'
+              - 'fatoora-core/build.rs'
+              - 'fatoora-core/src/**'
+              - 'fatoora-core/assets/**'
+              - 'fatoora-core/tests/fixtures/**'
+              - 'fatoora-ffi/Cargo.toml'
+              - 'fatoora-ffi/src/**'
+              - 'LICENSE-*'
+              - 'THIRD_PARTY_NOTICES.md'
+              - 'scripts/check_release.py'
+              - 'global.json'
+              - 'bindings/dotnet/**/!(*.md)'
+              - 'scripts/check_dotnet.py'
+              - 'scripts/check_dotnet_linux.py'
+              - 'scripts/package_dotnet.py'
             platform:
               - '.github/workflows/dotnet.yml'
               - 'global.json'
@@ -71,11 +99,13 @@ jobs:
               - 'scripts/package_dotnet.py'
   native:
     needs: plan
+    if: needs.plan.outputs.run != 'false'
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["ubuntu-22.04","windows-latest","macos-latest"]' || '["ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     # AlmaLinux 8 / glibc 2.28, compatible with .NET 8 on RHEL 8.
     container: ${{ matrix.os == 'ubuntu-22.04' && 'quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae' || '' }}
     env:
@@ -128,6 +158,7 @@ jobs:
     needs: [plan, native]
     if: needs.plan.outputs.full == 'true'
     runs-on: ubuntu-22.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v6
@@ -159,6 +190,7 @@ jobs:
           - os: windows-latest
           - os: macos-latest
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     container: ${{ matrix.container }}
     steps:
       - uses: actions/checkout@v5
@@ -179,6 +211,20 @@ jobs:
           name: nuget
           path: dist/nuget
       - run: python scripts/check_dotnet.py --package-only --package-dir dist/nuget
+  # The one check branch rules require from this workflow. Skipped jobs pass, and
+  # so does this one when the pull request does not touch the package.
+  dotnet-ok:
+    needs: [plan, native, package, package-consumer]
+    if: ${{ always() && github.event_name == 'pull_request' && needs.plan.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job that ran to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case " $RESULTS " in *' failure '*|*' cancelled '*) exit 1 ;; esac
   publish:
     needs: package-consumer
     if: |
@@ -186,6 +232,7 @@ jobs:
       ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
        (github.event_name == 'workflow_dispatch' && inputs.publish))
     runs-on: ubuntu-22.04
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
