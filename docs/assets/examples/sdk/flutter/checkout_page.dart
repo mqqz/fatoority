@@ -1,9 +1,10 @@
 // A Flutter screen that issues a signed ZATCA simplified invoice and shows its QR code.
-// Needs: flutter pub add fatoority qr_flutter
+// Needs: flutter pub add fatoority qr_flutter uuid
 import 'package:fatoority/fatoority.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 /// Plain values, safe to keep after the native objects are disposed.
 class IssuedInvoice {
@@ -22,7 +23,7 @@ Future<IssuedInvoice> issueInvoice({
 }) async {
   final builder = InvoiceBuilder(InvoiceTypeKind.tax, InvoiceSubType.simplified)
     ..setId(invoiceId)
-    ..setUuid('8e6000cf-1a98-4174-b3e7-b5d5954bc10d') // Use a new UUID per invoice.
+    ..setUuid(const Uuid().v4())
     ..setIssueDateTime(DateTime.now())
     ..setInvoiceCounter(counter)
     ..setPreviousInvoiceHash(previousHash)

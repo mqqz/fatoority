@@ -24,7 +24,8 @@ pip install fatoority
 ```
 
 The import name is `fatoora`. Wheels are published for CPython 3.10 to 3.13 on
-Linux (glibc), macOS and Windows; nothing else needs to be installed.
+Linux x86-64 (glibc 2.28+), macOS on Apple Silicon and Windows x64; nothing else
+needs to be installed.
 
 ## Quick start
 

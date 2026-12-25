@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:fatoority/fatoority.dart';
+import 'package:uuid/uuid.dart';
 
 // Hash of the previous invoice from this device. A device's first invoice uses
 // this fixed value; afterwards, store each invoice hash and pass it to the next.
@@ -14,7 +15,7 @@ Future<void> main() async {
     // 1. Build the invoice. Totals and VAT are calculated for you.
     final builder = InvoiceBuilder(InvoiceTypeKind.tax, InvoiceSubType.simplified)
       ..setId('INV-1001')
-      ..setUuid('8e6000cf-1a98-4174-b3e7-b5d5954bc10d') // Use a new UUID per invoice.
+      ..setUuid(const Uuid().v4())
       ..setIssueDateTime(DateTime.now())
       ..setInvoiceCounter(1)
       ..setPreviousInvoiceHash(previousHash)

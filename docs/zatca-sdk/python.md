@@ -10,16 +10,16 @@ Saudi Arabia. It builds the UBL XML, calculates VAT, signs the invoice, generate
 the QR code, validates against ZATCA's rules and calls the reporting and clearance
 APIs. It installs with `pip` as a self-contained wheel.
 
-This guide takes you from an empty folder to a signed, validated invoice in about
-five minutes, then shows how to use it in FastAPI and Django and how to go live.
+This guide goes from an empty folder to a signed, validated invoice, then shows
+FastAPI and Django integration and what changes for production.
 
 ## What you need
 
 - CPython 3.10, 3.11, 3.12 or 3.13
-- Linux (glibc, x86-64), macOS or Windows (x64)
+- Linux x86-64 (glibc 2.28 or later), macOS on Apple Silicon, or Windows x64
 - No ZATCA account for the first example: it runs offline with a demonstration certificate
 
-## Install
+## Install the Python SDK
 
 ```sh
 python -m venv .venv
@@ -37,7 +37,7 @@ curl -O https://docs.fatoority.com/assets/examples/certificate.pem
 curl -O https://docs.fatoority.com/assets/examples/private-key.pem
 ```
 
-## Complete example
+## Complete example: sign and validate a ZATCA invoice in Python
 
 Save this as `quickstart.py`
 ([download](../assets/examples/sdk/python/quickstart.py)). It builds a simplified
@@ -173,12 +173,12 @@ A 2xx response is not acceptance: call `response.ensure_accepted()` or read
 The [sandbox walkthrough](../guides/sandbox-walkthrough.md) is a runnable Python
 program that does all of this against ZATCA's Integration Sandbox.
 
-## Common errors
+## Common errors and fixes
 
 | Error | Cause | Fix |
 | --- | --- | --- |
 | `ModuleNotFoundError: No module named 'fatoority'` | The import name differs from the package name | `import fatoora` |
-| `ERROR: No matching distribution found for fatoority` | No wheel for this platform: Alpine/musl, Python older than 3.10, or a 32-bit interpreter | Use a glibc image such as `python:3.12-slim`, and CPython 3.10 to 3.13 |
+| `ERROR: No matching distribution found for fatoority` | No wheel for this Python or platform: Python 3.9 or 3.14, Alpine/musl, Linux on arm64 (including Docker on Apple Silicon), or an Intel Mac | Use CPython 3.10 to 3.13 on a supported platform, for example `docker run --platform linux/amd64 python:3.13-slim` |
 | `ValueError: issue_datetime must be timezone-aware` | A naive `datetime` | `datetime.now(timezone.utc)` |
 | `TypeError: decimal values must be Decimal, str, or int` | A `float` amount such as `2.5` | Pass `"2.5"` or `Decimal("2.5")` |
 | `ValidationError: invoice validation failed; Seller: Missing` | A required field was not set before `build()` | Read `error.details["issues"]` for each field and set it |
@@ -203,13 +203,10 @@ library written in Rust with the schemas and rules embedded.
 **Does it work offline?** Building, signing, QR generation and validation need no
 network. Only onboarding, reporting and clearance call ZATCA.
 
-**Is local validation the same as ZATCA's?** It implements the schema and all 257
-business-rule assertions of ZATCA SDK 238-R3.4.8 and is tested against recorded
-results from the official SDK ([compatibility](../development/sdk-parity.md)). It
-does not establish certificate issuer trust, and the gateway has the final word.
-
-**Is it free?** Yes. The code is MIT or Apache-2.0 licensed
-([source](https://github.com/mqqz/fatoority)). fatoority is not affiliated with ZATCA.
+**Does passing local validation mean ZATCA will accept the invoice?** Not always.
+The local checks cover the schema and all 257 business rules of ZATCA SDK
+238-R3.4.8 and are [tested against the official SDK](../development/sdk-parity.md),
+but the gateway also checks your certificate's issuer and has the final word.
 
 ## Next steps
 
@@ -217,3 +214,5 @@ does not establish certificate issuer trust, and the gateway has the final word.
 - [Invoice recipes](../guides/invoice-recipes.md): discounts, mixed VAT, credit notes, prepayments
 - [Validation guide](../guides/validation.md): reading reports and incomplete results
 - Other languages: [Node.js](nodejs.md), [C#](csharp.md), [Android](android.md), [Flutter](flutter.md)
+
+fatoority is MIT or Apache-2.0 licensed and is not affiliated with ZATCA.

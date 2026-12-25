@@ -11,8 +11,8 @@ the QR code, validates against ZATCA's rules and calls the reporting and clearan
 APIs. It is one npm package with a WebAssembly core, bundled TypeScript types and
 no runtime dependencies or native build step.
 
-This guide takes you from an empty folder to a signed, validated invoice, then
-shows a NestJS service and how to go live.
+This guide goes from an empty folder to a signed, validated invoice, then shows
+a NestJS service and what changes for production.
 
 ## What you need
 
@@ -20,7 +20,7 @@ shows a NestJS service and how to go live.
 - An ES module project (`"type": "module"`), or `import()` from CommonJS
 - No ZATCA account for the first example: it runs offline with a demonstration certificate
 
-## Install
+## Install the Node.js SDK
 
 ```sh
 mkdir zatca-demo && cd zatca-demo
@@ -37,7 +37,7 @@ curl -O https://docs.fatoority.com/assets/examples/certificate.pem
 curl -O https://docs.fatoority.com/assets/examples/private-key.pem
 ```
 
-## Complete example
+## Complete example: sign and validate a ZATCA invoice in TypeScript
 
 Save this as `quickstart.ts`
 ([download](../assets/examples/sdk/typescript/quickstart.ts)). It builds a
@@ -108,9 +108,10 @@ issue(@Body() sale: { invoiceId: string; lines: SaleLine[] }) {
 }
 ```
 
-Building, signing and validating one invoice takes a few milliseconds of
-synchronous work. Under heavy load, move it to a worker thread; each worker loads
-its own copy of the module and its own signer.
+These calls are synchronous. On a desktop CPU, building and signing one invoice
+took about 6 ms and validating it about 35 ms; the first validation in a process
+took about 0.4 s while the rules load. Under heavy load, move the work to a worker
+thread; each worker loads its own copy of the module and its own signer.
 
 ## Report the invoice to ZATCA
 
@@ -144,7 +145,7 @@ read `response.outcome`. For clearance, use `clearStandardInvoice` and keep
 The [sandbox walkthrough](../guides/sandbox-walkthrough.md) has a complete
 TypeScript program that does all of this against ZATCA's Integration Sandbox.
 
-## Common errors
+## Common errors and fixes
 
 | Error | Cause | Fix |
 | --- | --- | --- |
@@ -178,13 +179,10 @@ browsers are tested. Keep signing keys on a server you control.
 **Does it work offline?** Building, signing, QR generation and validation need no
 network. Only onboarding, reporting and clearance call ZATCA.
 
-**Is local validation the same as ZATCA's?** It implements the schema and all 257
-business-rule assertions of ZATCA SDK 238-R3.4.8 and is tested against recorded
-results from the official SDK ([compatibility](../development/sdk-parity.md)). It
-does not establish certificate issuer trust, and the gateway has the final word.
-
-**Is it free?** Yes. The code is MIT or Apache-2.0 licensed
-([source](https://github.com/mqqz/fatoority)). fatoority is not affiliated with ZATCA.
+**Does passing local validation mean ZATCA will accept the invoice?** Not always.
+The local checks cover the schema and all 257 business rules of ZATCA SDK
+238-R3.4.8 and are [tested against the official SDK](../development/sdk-parity.md),
+but the gateway also checks your certificate's issuer and has the final word.
 
 ## Next steps
 
@@ -192,3 +190,5 @@ does not establish certificate issuer trust, and the gateway has the final word.
 - [Invoice recipes](../guides/invoice-recipes.md): discounts, mixed VAT, credit notes, prepayments
 - [Validation guide](../guides/validation.md): reading reports and incomplete results
 - Other languages: [Python](python.md), [C#](csharp.md), [Android](android.md), [Flutter](flutter.md)
+
+fatoority is MIT or Apache-2.0 licensed and is not affiliated with ZATCA.

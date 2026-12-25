@@ -5,12 +5,13 @@ description: ZATCA Phase 2 e-invoicing SDK for Android POS apps in Kotlin or Jav
 
 # ZATCA Android SDK: Kotlin and Java
 
-`fatoority-android` is an open-source ZATCA Phase 2 (Fatoora) SDK for Android. A
-point-of-sale app can build the invoice XML, sign it, generate the QR code for the
-receipt and validate it against ZATCA's rules on the device, with no connection
-and no server round trip, then report it when the network is available. The same
-API is published for the JVM, so the code also runs in a Kotlin or Java backend
-and in your unit tests.
+`fatoority-android` is an open-source ZATCA Phase 2 (Fatoora) SDK for Android, for
+Kotlin and Java. A point-of-sale app can build the invoice XML, sign it, generate
+the receipt's QR code and validate it against ZATCA's rules on the device, without
+a connection. It reports the invoice when the network is available.
+
+The same API is published for the JVM, so the code also runs in a Kotlin or Java
+backend and in your unit tests.
 
 ## What you need
 
@@ -18,7 +19,7 @@ and in your unit tests.
 - Kotlin or Java; the library itself runs on Java 8 and later
 - No ZATCA account for the first example: it runs offline with a demonstration certificate
 
-## Install
+## Install the Android SDK
 
 In `settings.gradle.kts`, make sure Maven Central is a repository:
 
@@ -54,7 +55,7 @@ dependencies {
 }
 ```
 
-## Complete example
+## Complete example: sign a ZATCA invoice on Android
 
 Add this class to your app
 ([download](../assets/examples/sdk/kotlin/InvoiceIssuer.kt)). It builds a
@@ -190,7 +191,7 @@ you give them to the buyer. See the [API guide](../guides/api.md).
 4. **Switch environment.** Use `Environment.Simulation` for end-to-end tests and
    `Environment.Production` to go live. Credentials belong to one environment.
 
-## Common errors
+## Common errors and fixes
 
 | Error | Cause | Fix |
 | --- | --- | --- |
@@ -212,23 +213,19 @@ and `detailsJson`. See [errors](../reference/errors.md).
 
 ## FAQ
 
-**Does signing work without internet?** Yes. Building, signing, QR generation and
-validation run on the device. Only onboarding and reporting need the network, so a
-POS keeps selling during an outage and reports later.
+**Does signing work without internet?** Yes. Only onboarding and reporting need
+the network, so a POS keeps selling during an outage and reports later.
 
-**Do I need the official ZATCA Java SDK?** No. The
-AAR contains a native library written in Rust with the schemas and rules embedded.
+**Do I need the official ZATCA Java SDK?** No. The AAR contains a native library
+written in Rust with the schemas and rules embedded.
 
 **Does it support 16 KB page sizes?** Yes. The native libraries are aligned for
 16 KiB pages.
 
-**Is local validation the same as ZATCA's?** It implements the schema and all 257
-business-rule assertions of ZATCA SDK 238-R3.4.8 and is tested against recorded
-results from the official SDK ([compatibility](../development/sdk-parity.md)). It
-does not establish certificate issuer trust, and the gateway has the final word.
-
-**Is it free?** Yes. The code is MIT or Apache-2.0 licensed
-([source](https://github.com/mqqz/fatoority)). fatoority is not affiliated with ZATCA.
+**Does passing local validation mean ZATCA will accept the invoice?** Not always.
+The local checks cover the schema and all 257 business rules of ZATCA SDK
+238-R3.4.8 and are [tested against the official SDK](../development/sdk-parity.md),
+but the gateway also checks your certificate's issuer and has the final word.
 
 ## Next steps
 
@@ -236,3 +233,5 @@ does not establish certificate issuer trust, and the gateway has the final word.
 - [Invoice recipes](../guides/invoice-recipes.md): discounts, mixed VAT, credit notes, prepayments
 - [Validation guide](../guides/validation.md): reading reports and incomplete results
 - Other platforms: [Flutter](flutter.md), [Python](python.md), [Node.js](nodejs.md), [C#](csharp.md)
+
+fatoority is MIT or Apache-2.0 licensed and is not affiliated with ZATCA.

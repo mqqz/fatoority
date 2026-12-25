@@ -7,9 +7,9 @@ description: ZATCA Phase 2 e-invoicing SDK for Flutter and Dart. Build, sign and
 
 `fatoority` is an open-source ZATCA Phase 2 (Fatoora) SDK for Flutter and Dart. A
 point-of-sale or invoicing app can build the invoice XML, sign it, show the QR
-code and validate it against ZATCA's rules on the device, with no connection and
-no backend, then report it when the network is available. One package covers
-Android, iOS, macOS, Windows and Linux.
+code and validate it against ZATCA's rules on the device, without a connection or
+a backend. It reports the invoice when the network is available. One package
+covers Android, iOS, macOS, Windows and Linux.
 
 ## What you need
 
@@ -28,7 +28,7 @@ Android, iOS, macOS, Windows and Linux.
 
 Flutter Web is not supported.
 
-## Install
+## Install the Flutter SDK
 
 ```sh
 flutter pub add fatoority
@@ -38,8 +38,8 @@ flutter pub add fatoority
 import 'package:fatoority/fatoority.dart';
 ```
 
-The package ships its native library for each platform and builds only the ones
-your app targets. You do not need Rust, the NDK or CocoaPods changes.
+The package includes the native library for each platform, and your app only gets
+the ones you build for. You do not need Rust.
 
 ## Complete example: a checkout screen
 
@@ -48,7 +48,7 @@ code ([download](../assets/examples/sdk/flutter/checkout_page.dart)).
 
 ```sh
 flutter create zatca_demo && cd zatca_demo
-flutter pub add fatoority qr_flutter
+flutter pub add fatoority qr_flutter uuid
 mkdir assets
 curl -o assets/certificate.pem https://docs.fatoority.com/assets/examples/certificate.pem
 curl -o assets/private-key.pem https://docs.fatoority.com/assets/examples/private-key.pem
@@ -107,7 +107,7 @@ To see the same steps without a UI, for a server, a CLI or a test, save this as
 
 ```sh
 dart create zatca_quickstart && cd zatca_quickstart
-dart pub add fatoority
+dart pub add fatoority uuid
 curl -O https://docs.fatoority.com/assets/examples/certificate.pem
 curl -O https://docs.fatoority.com/assets/examples/private-key.pem
 dart run bin/quickstart.dart
@@ -123,7 +123,7 @@ Local ZATCA validation: passed
 Saved signed.xml
 ```
 
-Your invoice hash differs because the issue time changes.
+Your invoice hash differs on every run because the UUID and issue time change.
 
 ## What the code does
 
@@ -133,8 +133,8 @@ Your invoice hash differs because the issue time changes.
 | Sign | `signer.sign(invoice)` | ECDSA signature, invoice hash and QR code added to the XML |
 | Validate | `Xml.validateZatcaAsync(xml, previousInvoiceHash: ...)` | UBL schema, all 257 ZATCA business rules, signature, QR and hash-chain checks, on a background isolate |
 
-Building and signing take a few milliseconds and run on the calling isolate.
-Validation loads the rules on first use, so call the `Async` variant from UI code.
+Building and signing run on the calling isolate. Validation is slower, above all
+the first time while the rules load, so call the `Async` variant from UI code.
 Objects that hold native memory (`InvoiceSigner`, invoices, the client) have a
 `dispose()` method; values such as totals and reports are plain Dart data.
 
@@ -185,7 +185,7 @@ A sandboxed macOS app needs the `com.apple.security.network.client` entitlement.
 4. **Switch environment.** Use `Environment.simulation` for end-to-end tests and
    `Environment.production` to go live. Credentials belong to one environment.
 
-## Common errors
+## Common errors and fixes
 
 | Error | Cause | Fix |
 | --- | --- | --- |
@@ -208,9 +208,8 @@ a `details` map and `isTransient`. See [errors](../reference/errors.md).
 
 ## FAQ
 
-**Does it work offline?** Yes. Building, signing, QR generation and validation
-run on the device. Only onboarding and reporting need the network, so a POS keeps
-selling during an outage and reports later.
+**Does it work offline?** Yes. Only onboarding and reporting need the network, so
+a POS keeps selling during an outage and reports later.
 
 **Do I need a backend or the official ZATCA SDK?** No. The package contains a
 native library written in Rust with the schemas and rules embedded.
@@ -219,13 +218,10 @@ native library written in Rust with the schemas and rules embedded.
 and simulators so far. Please [report](https://github.com/mqqz/fatoority/issues)
 how it works on your hardware.
 
-**Is local validation the same as ZATCA's?** It implements the schema and all 257
-business-rule assertions of ZATCA SDK 238-R3.4.8 and is tested against recorded
-results from the official SDK ([compatibility](../development/sdk-parity.md)). It
-does not establish certificate issuer trust, and the gateway has the final word.
-
-**Is it free?** Yes. The code is MIT or Apache-2.0 licensed
-([source](https://github.com/mqqz/fatoority)). fatoority is not affiliated with ZATCA.
+**Does passing local validation mean ZATCA will accept the invoice?** Not always.
+The local checks cover the schema and all 257 business rules of ZATCA SDK
+238-R3.4.8 and are [tested against the official SDK](../development/sdk-parity.md),
+but the gateway also checks your certificate's issuer and has the final word.
 
 ## Next steps
 
@@ -233,3 +229,5 @@ does not establish certificate issuer trust, and the gateway has the final word.
 - [Package on pub.dev](https://pub.dev/packages/fatoority)
 - [Invoice recipes](../guides/invoice-recipes.md): discounts, mixed VAT, credit notes, prepayments
 - Other platforms: [Android (Kotlin and Java)](android.md), [Python](python.md), [Node.js](nodejs.md), [C#](csharp.md)
+
+fatoority is MIT or Apache-2.0 licensed and is not affiliated with ZATCA.

@@ -10,8 +10,8 @@ builds the UBL XML, calculates VAT with `decimal`, signs the invoice, generates
 the QR code, validates against ZATCA's rules and calls the reporting and clearance
 APIs. It is a single NuGet package with its native library included.
 
-This guide takes you from `dotnet new` to a signed, validated invoice, then shows
-an ASP.NET Core service and how to go live.
+This guide goes from `dotnet new` to a signed, validated invoice, then shows an
+ASP.NET Core service and what changes for production.
 
 ## What you need
 
@@ -19,7 +19,7 @@ an ASP.NET Core service and how to go live.
 - Windows x64, Linux x64 (glibc 2.28 or later) or macOS on Apple Silicon
 - No ZATCA account for the first example: it runs offline with a demonstration certificate
 
-## Install
+## Install the C# SDK
 
 ```sh
 dotnet new console -n ZatcaDemo
@@ -37,7 +37,7 @@ curl -O https://docs.fatoority.com/assets/examples/certificate.pem
 curl -O https://docs.fatoority.com/assets/examples/private-key.pem
 ```
 
-## Complete example
+## Complete example: sign and validate a ZATCA invoice in C#
 
 Replace `Program.cs` with this
 ([download](../assets/examples/sdk/csharp/Program.cs)). It builds a simplified tax
@@ -83,8 +83,9 @@ the [invoice recipes](../guides/invoice-recipes.md).
 
 ## Use it in ASP.NET Core
 
-Register one issuer as a singleton so the certificate and key load once
-([download](../assets/examples/sdk/csharp/AspNetCore.cs)):
+Create a web project with `dotnet new web`, add the package, and use this as
+`Program.cs` ([download](../assets/examples/sdk/csharp/AspNetCore.cs)). One issuer
+is registered as a singleton, so the certificate and key load once:
 
 ```csharp
 --8<-- "docs/assets/examples/sdk/csharp/AspNetCore.cs"
@@ -133,13 +134,13 @@ you cancellation, Polly retries and your proxy settings. See the
 The [sandbox walkthrough](../guides/sandbox-walkthrough.md) has a complete C#
 program that does all of this against ZATCA's Integration Sandbox.
 
-## Common errors
+## Common errors and fixes
 
 | Error | Cause | Fix |
 | --- | --- | --- |
 | `The type or namespace name 'Fatoority' could not be found` | The namespace differs from the package name | `using Fatoora;` |
-| `'Environment' is an ambiguous reference` or the wrong `Environment` | `System.Environment` | The SDK's enum is `ZatcaEnvironment` |
-| `DllNotFoundException: Unable to load shared library 'fatoora_ffi'` | No native library for this platform: Alpine/musl, Linux arm64, 32-bit or Windows arm64 | Deploy on `linux-x64` (glibc 2.28+), `win-x64` or `osx-arm64`; use a Debian-based image such as `mcr.microsoft.com/dotnet/aspnet:8.0` |
+| `'Environment' does not contain a definition for 'NonProduction'` | `Environment` resolves to `System.Environment` | The SDK's enum is `ZatcaEnvironment` |
+| `DllNotFoundException: Unable to load shared library ...` | No native library for this platform: Alpine/musl, Linux arm64, 32-bit or Windows arm64 | Deploy on `linux-x64` (glibc 2.28+), `win-x64` or `osx-arm64`; use a Debian-based image such as `mcr.microsoft.com/dotnet/aspnet:8.0` |
 | `ValidationException: invoice validation failed; Seller: Missing` | A required field was not set before `Build()` | Read `error.DetailsJson` for each field and set it |
 | `InvalidInputException: invoice has been consumed` | The unsigned invoice was used after `signer.Sign(invoice)`, or a builder after `Build()` | Read from the signed invoice, or read what you need before signing |
 | `ObjectDisposedException` | An object was used after its `using` scope ended | Keep the object alive for as long as values read from it are needed, or copy the values out first |
@@ -168,13 +169,10 @@ official .NET SDK on the tested fixtures.
 **Does it work offline?** Building, signing, QR generation and validation need no
 network. Only onboarding, reporting and clearance call ZATCA.
 
-**Is local validation the same as ZATCA's?** It implements the schema and all 257
-business-rule assertions of ZATCA SDK 238-R3.4.8 and is tested against recorded
-results from the official SDK ([compatibility](../development/sdk-parity.md)). It
-does not establish certificate issuer trust, and the gateway has the final word.
-
-**Is it free?** Yes. The code is MIT or Apache-2.0 licensed
-([source](https://github.com/mqqz/fatoority)). fatoority is not affiliated with ZATCA.
+**Does passing local validation mean ZATCA will accept the invoice?** Not always.
+The local checks cover the schema and all 257 business rules of ZATCA SDK
+238-R3.4.8 and are [tested against the official SDK](../development/sdk-parity.md),
+but the gateway also checks your certificate's issuer and has the final word.
 
 ## Next steps
 
@@ -182,3 +180,5 @@ does not establish certificate issuer trust, and the gateway has the final word.
 - [Invoice recipes](../guides/invoice-recipes.md): discounts, mixed VAT, credit notes, prepayments
 - [Validation guide](../guides/validation.md): reading reports and incomplete results
 - Other languages: [Python](python.md), [Node.js](nodejs.md), [Android](android.md), [Flutter](flutter.md)
+
+fatoority is MIT or Apache-2.0 licensed and is not affiliated with ZATCA.
