@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Rust (`fatoora-core`)
+
+#### Changed
+
+- Schema validation is much faster. A thread's repeat validations of a sample
+  simplified invoice take about 0.25 ms instead of 4.8 ms, because the prepared
+  UBL content models are kept instead of rebuilt for every document. A new
+  thread reuses the compiled schemas of a thread that has exited. Every binding
+  benefits.
+
 ### Python (`fatoority` on PyPI)
 
 #### Added

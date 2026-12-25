@@ -1011,6 +1011,7 @@ dependencies = [
  "roxmltree 0.21.1",
  "rust_decimal",
  "rustls",
+ "self_cell",
  "serde",
  "serde_json",
  "sha2 0.10.9",
