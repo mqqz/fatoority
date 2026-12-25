@@ -1,7 +1,39 @@
 {
   "name": "fatoority",
   "version": "0.8.0",
-  "description": "ZATCA invoice SDK with Diplomat WebAssembly bindings",
+  "description": "ZATCA Phase 2 e-invoicing SDK for JavaScript and TypeScript: generate, sign, validate and submit Saudi Arabian (Fatoora) invoices in Node.js or the browser.",
+  "keywords": [
+    "zatca",
+    "zatca-sdk",
+    "zatca-phase-2",
+    "zatca-integration",
+    "zatca-api",
+    "fatoora",
+    "saudi-arabia",
+    "ksa",
+    "e-invoicing",
+    "einvoicing",
+    "e-invoice",
+    "invoice",
+    "invoice-signing",
+    "ubl",
+    "xades",
+    "qr-code",
+    "csr",
+    "vat",
+    "typescript",
+    "wasm"
+  ],
+  "homepage": "https://docs.fatoority.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mqqz/fatoority.git",
+    "directory": "bindings/js"
+  },
+  "bugs": {
+    "url": "https://github.com/mqqz/fatoority/issues"
+  },
+  "author": "mqqz",
   "type": "module",
   "license": "SEE LICENSE IN THIRD_PARTY_NOTICES.md",
   "engines": {

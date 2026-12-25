@@ -1,59 +1,169 @@
-# Fatoority JavaScript / TypeScript
+# Fatoority: ZATCA Phase 2 SDK for JavaScript and TypeScript
 
-ES modules backed by Diplomat 0.17.0 and WebAssembly. Supports Node 22+ and modern browsers with WebAssembly, Web Crypto, FinalizationRegistry and top-level await.
+Open-source library for Saudi Arabian e-invoicing (Fatoora) in Node.js and the
+browser. Generate, sign, validate and submit ZATCA invoices without installing
+Java or the official SDK.
 
-Install from npm:
+- Standard and simplified tax invoices, credit notes, debit notes and prepayments
+- UBL 2.1 XML generation with exact decimal VAT and totals
+- Offline XSD and business-rule validation (all 257 rules of ZATCA SDK 238-R3.4.8)
+- ECDSA signing, invoice hashes and QR code generation, with the key in memory or in an HSM or KMS
+- CSR generation and device onboarding (compliance and production CSIDs)
+- Clearance and reporting APIs over `fetch`, or your own HTTP transport
+
+One WebAssembly module (about 1.5 MB gzipped), ES modules, bundled TypeScript
+types and no runtime dependencies. [Documentation](https://docs.fatoority.com) ·
+[Source](https://github.com/mqqz/fatoority) ·
+[Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)
+
+> Fatoority is not affiliated with or endorsed by ZATCA (Zakat, Tax and Customs Authority).
+
+## Installation
 
 ```sh
 npm install fatoority
 ```
 
-To build from source, run from the repository root:
+Requires Node.js 22 or later, or a modern browser with WebAssembly, Web Crypto,
+`FinalizationRegistry` and top-level await. The package is ESM only.
 
-```sh
-rustup target add wasm32-unknown-unknown
-cargo install diplomat-tool --version 0.17.0 --locked
-npm ci --prefix bindings/js
-python3 scripts/generate_bindings.py
-python3 scripts/build_js.py
-npm run check --prefix bindings/js
-node bindings/js/tests/runtime.test.mjs
-python3 scripts/check_js_package.py
-```
+## Quick start
 
-Build a local tarball with `npm pack` in `bindings/js`. Version tags publish the tested package to npm through GitHub Actions.
-
-See the [JS/TS reference](https://docs.fatoority.com/reference/bindings/javascript/) for complete installation, browser deployment and API examples.
+Build a simplified invoice, sign it and check it against ZATCA's rules, all
+offline. To try it without onboarding, use the demonstration
+[`certificate.pem` and `private-key.pem`](https://github.com/mqqz/fatoority/tree/main/docs/assets/examples).
 
 ```js
-import { Config, Environment, SigningKey, ComplianceCsid, ZatcaClient } from 'fatoority';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import {
+  Address, InvoiceBuilder, InvoiceSigner, InvoiceSubType, InvoiceTypeKind,
+  PaymentMeans, VatCategory, Xml,
+} from 'fatoority';
 
-const key = SigningKey.generate();
-const config = Config.create(Environment.NonProduction); // or Simulation, Production
-const client = new ZatcaClient(config);
-const compliance = ComplianceCsid.create(Environment.NonProduction, 'request-id', 'token', 'secret');
-const production = await client.requestProductionCsid(compliance, {
-  signal: AbortSignal.timeout(30_000),
-});
+// Hash of the previous invoice; this is the fixed value for a device's first one.
+const previousHash = 'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==';
+
+const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+builder.setId('INV-1001');
+builder.setUuid(randomUUID());
+builder.setIssueDatetime(new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
+builder.setCurrency('SAR');
+builder.setInvoiceCounter(1n);
+builder.setPreviousInvoiceHash(previousHash);
+builder.setVatCategory(VatCategory.Standard);
+builder.setSeller(
+  'Example Store',
+  Address.create('SA', 'Riyadh', 'King Fahd Road', '1234', '12222', null, '5678', 'Olaya'),
+  '399999999900003', '7003339333', 'CRN',
+);
+builder.addPaymentMeans(PaymentMeans.create('10', null));
+builder.addLineItem('Notebook', '2', 'PCE', '50', '15', VatCategory.Standard);
+const invoice = builder.build();
+const totals = invoice.totals();
+console.log(totals.taxAmount, totals.payableAmount); // 15 115
+
+// Sign with the certificate and key issued during onboarding.
+const signer = InvoiceSigner.fromPem(
+  readFileSync('certificate.pem', 'utf8'), readFileSync('private-key.pem', 'utf8'),
+);
+const signed = signer.sign(invoice);
+writeFileSync('signed.xml', signed.xml);
+console.log(signed.invoiceHash, signed.qrCode);
+
+// Run ZATCA's XSD and business rules locally before submitting.
+const report = Xml.validateZatca(signed.xml, { previousInvoiceHash: previousHash });
+for (const stage of report.stages) {
+  for (const finding of stage.findings) console.log(finding.severity, finding.code, finding.message);
+}
+console.log('valid:', report.isValid);
 ```
 
-API methods prepare requests and decode responses in Rust; the facade calls `fetch`. Inject a fetch implementation with `new ZatcaClient(config, {fetch})`. Requests refuse redirects. HTTP errors go to Rust decoding, and a successful invoice HTTP response still requires `response.ensureAccepted()` or inspection of `response.outcome`.
+## Submit to ZATCA
 
-For your own transport, import `ZatcaClient` from `fatoority/raw`, call a `prepare*` method, and read `method`, `url`, `headersJson` (an array of header pairs), and `body().toUint8Array()`. Complete with `request.decode(status, bytes)`, or use `sendPrepared(request, {fetch, signal})`. The request owns its data and the operation/environment needed for decoding. It contains authorization headers and must not be logged.
+Report a simplified invoice (or clear a standard one with `clearStandardInvoice`)
+using the credentials from onboarding:
 
-The package root exposes the generated classes with Rust names in camelCase; a Rust `new` constructor is `create`. Value getters are read-only properties (`invoice.xml`, `address.city`, `totals.taxAmount`, `response.reportingStatus`); members that take arguments, return another native object (`invoice.data()`), convert or consume stay methods. Optional text is `string | null`. Decimal arguments and outputs are exact decimal strings (never `number`), and invoice counters are `bigint`. Enumerated codes are enum classes such as `Environment.NonProduction`, `VatCategory.Standard`, `AdjustmentKind.Charge` and `ClearanceMode.Disabled` (`.value` is the variant name); each enum has a string-literal union type such as `VatCategoryValue`. Response statuses such as `reportingStatus` are an enum (with `Unknown` for unrecognized values) or `null`; `reportingStatusRaw` and the other `*Raw` properties hold the exact text. The async `ZatcaClient` reporting and clearance methods, like the `fatoority/raw` `prepare*` methods, require a `ClearanceMode`. Optional strings use `null`, distinct from `''`. Consuming operations such as `build()`, signing and `intoXml()` reject reuse. Generated owners are released by FinalizationRegistry; do not manually free pointers or share handles between workers. Binary data is a `Uint8Array`: `Bytes.toUint8Array()` returns an independent copy, and byte arguments such as `SigningKey.fromDer(der)` take a `Uint8Array` (or `Buffer`). The facade snapshots outgoing bytes before awaiting the network.
+```js
+import { ClearanceMode, Config, Environment, ProductionCsid, SignedInvoice, ZatcaClient } from 'fatoority';
 
-Library failures throw one `FatooraError` subclass per `ErrorKind` (`InvalidInputError`, `ValidationError`, `ParseError`, `XmlError`, `CryptoError`, `IoError`, `NetworkError`, `UnauthorizedError`, `InternalError`, `ApiError`) with `code`, `kind`, `message`, parsed `details`, and the `BindingError` as `cause`. `fatoority/raw` throws the same classes. Network, cancellation and response-body read failures throw `NetworkError` with the host error as `cause` and `details` in the library schema (`network`, or `api_response_read` with `http_status`).
+const environment = Environment.NonProduction; // or Simulation, Production
+const client = new ZatcaClient(Config.create(environment));
+const credentials = ProductionCsid.create(
+  environment, null, process.env.ZATCA_TOKEN, process.env.ZATCA_SECRET,
+);
+const invoice = SignedInvoice.fromXml(signedXml);
+const response = await client.reportSimplifiedInvoice(
+  invoice, credentials, ClearanceMode.Disabled, 'en',
+);
+response.ensureAccepted(); // A successful HTTP status alone is not acceptance.
+```
 
-`Xml.validateZatca(xml, {previousInvoiceHash, evaluatedAt})` returns the `ZatcaValidationReport` as a plain, typed object (`isValid`, `stages[].findings[]` with `severity`, `layer`, `code`, `message`, `location`) and supplies the host clock when `evaluatedAt` is absent. An explicit timestamp makes validation reproducible. The raw API returns the native report and requires `evaluated_at` on WASM. Filesystem helpers are excluded from JS; read files in the host and pass their contents.
+Requests are prepared and responses decoded in WebAssembly; the client sends them
+with `fetch`. Pass `new ZatcaClient(config, { fetch })` to inject your own, and an
+`AbortSignal` as `{ signal }` to cancel. Requests refuse redirects.
 
-The browser loader resolves `fatoora_ffi.wasm` relative to the package modules. Deploy the generated modules and WASM together, or configure the bundler to copy the WASM at that URL. Direct gateway requests depend on the gateway's CORS policy. Keep signing keys and credentials in the host environment appropriate to your application.
+## Onboard a device
 
-If you set `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS`, retain `--cfg getrandom_backend="custom"`: these override `.cargo/config.toml` and otherwise break the WASM random backend.
+Generate the signing key and the certificate signing request that ZATCA exchanges
+for a compliance CSID:
 
-The WASM build uses getrandom's custom backend with Web Crypto. `xsd-schema` transitively enables Chrono's wasm-bindgen features; the pinned Binaryen step removes unused descriptor exports and maps its retained UTF-8 throw helper to Diplomat's equivalent host import. The build fails if any unsupported import remains, including a JS clock or wasm-bindgen object runtime. Native transport and clock behavior use the normal Rust dependencies.
+```js
+import { CsrProperties, Environment, SigningKey } from 'fatoority';
 
-## Licensing
+const key = SigningKey.generate();
+const csr = CsrProperties.fromStr(propertiesText).build(key, Environment.NonProduction);
+const csrPem = csr.toPem();
+const keyPem = key.toPem();
+```
+
+## Guides
+
+| Task | Guide |
+| --- | --- |
+| End-to-end sandbox run in TypeScript: create, sign, validate, report | [Sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/) |
+| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/), [recipes](https://docs.fatoority.com/guides/invoice-recipes/) |
+| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/guides/invoice-signing/), [external signing](https://docs.fatoority.com/guides/external-signing/) |
+| Read validation reports | [Validation](https://docs.fatoority.com/guides/validation/) |
+| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/guides/csr/), [API requests](https://docs.fatoority.com/guides/api/) |
+| Full API, browser deployment | [JS/TS reference](https://docs.fatoority.com/reference/bindings/javascript/) |
+
+## Good to know
+
+- **Types.** Value getters are read-only properties (`invoice.xml`,
+  `address.city`, `totals.taxAmount`); members that take arguments or return
+  another native object (`invoice.totals()`) are methods. Decimal arguments and
+  outputs are exact decimal strings, never `number`; invoice counters are
+  `bigint`; binary data is a `Uint8Array`. Optional text is `string | null`,
+  distinct from `''`. Enumerated codes are enum classes such as
+  `VatCategory.Standard`, each with a string-literal union type such as
+  `VatCategoryValue`. Response statuses are an enum or `null`, with the exact
+  text in the matching `*Raw` property.
+- **Errors.** Failures throw one `FatooraError` subclass per kind
+  (`InvalidInputError`, `ValidationError`, `XmlError`, `CryptoError`,
+  `NetworkError`, `UnauthorizedError`, `ApiError`, ...) with `code`, `kind`,
+  `message` and parsed `details`. Network and cancellation failures throw
+  `NetworkError` with the host error as `cause`.
+- **Validation.** `Xml.validateZatca(xml, { previousInvoiceHash, evaluatedAt })`
+  returns a plain typed object (`isValid`, `stages[].findings[]` with `severity`,
+  `layer`, `code`, `message`, `location`). Pass `evaluatedAt` for reproducible
+  results. Passing locally does not establish certificate issuer trust or
+  acceptance by the ZATCA gateway.
+- **Your own transport.** Import `ZatcaClient` from `fatoority/raw`, call a
+  `prepare*` method, send `method`, `url`, `headersJson` and
+  `body().toUint8Array()` yourself, then finish with
+  `request.decode(status, bytes)`. A prepared request contains authorization
+  headers and must not be logged.
+- **Memory.** Native objects are released by `FinalizationRegistry`; do not share
+  handles between workers. Consuming operations such as `build()`, signing and
+  `intoXml()` reject reuse.
+- **Browsers.** The loader resolves `fatoora_ffi.wasm` relative to the package
+  modules, so deploy them together or configure your bundler to copy the file.
+  Direct gateway requests depend on the gateway's CORS policy. There are no
+  filesystem helpers; read files in the host and pass their contents. Keep signing
+  keys and credentials where your application can protect them.
+
+## License
 
 This package follows the native CLI/FFI archives and Python wheels: the compiled
 validator includes SDK-derived rule predicates and messages, and the upstream
@@ -75,8 +185,5 @@ applicable source and relinking requirements. The source and build instructions
 are in the [Fatoority repository](https://github.com/mqqz/fatoority), with versioned
 source under the corresponding release tag. No ZATCA SDK JAR is bundled.
 
-## WASM size
-
-The measured package is 3.525 MB raw and 1.512 MB gzipped, down from an 8.974 MB Rust release artifact. `scripts/build_js.py` selects `wasm-release` (`opt-level = "z"`, LTO, one codegen unit and symbol stripping), runs pinned Binaryen `wasm-opt -Oz`, and rejects artifacts above 4 MB raw or 1.8 MB gzip.
-
-The 15 UBL schemas originally totalled 2,996,782 bytes. WASM embeds them with lossless compression; each build verifies that decompression reproduces every source byte. Unicode regex behavior remains enabled. Run `python3 scripts/check_wasm_size.py --json` to inspect code/data sections and transfer size. Schema compilation still requires decompressed data in memory.
+Building from source is covered in
+[DEVELOPMENT.md](https://github.com/mqqz/fatoority/blob/main/bindings/js/DEVELOPMENT.md).
