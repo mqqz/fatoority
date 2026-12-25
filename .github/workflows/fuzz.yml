@@ -2,23 +2,17 @@ name: fuzz
 
 on:
   pull_request:
-    # Include shared build inputs and the cross-package release metadata check.
     paths:
       - '.github/workflows/fuzz.yml'
-      - '**/Cargo.toml'
-      - '**/Cargo.lock'
-      - 'bindings/python/pyproject.toml'
-      - 'bindings/python/uv.lock'
-      - 'bindings/js/package.json'
-      - 'bindings/js/package-lock.json'
-      - 'bindings/dotnet/Fatoora.csproj'
-      - 'bindings/kotlin/build.gradle.kts'
-      - 'bindings/dart/pubspec.yaml'
-      - 'scripts/check_release.py'
       - '.cargo/**'
       - 'rust-toolchain*'
-      - 'fatoora-core/**'
+      - 'Cargo.toml'
+      - 'fatoora-core/Cargo.toml'
+      - 'fatoora-core/build.rs'
+      - 'fatoora-core/src/**'
+      - 'fatoora-core/assets/**'
       - 'fuzz/**'
+      - 'scripts/check_release.py'
       - 'rustfmt.toml'
       - '.rustfmt.toml'
       - 'clippy.toml'
@@ -27,6 +21,11 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  # Only pull requests cancel: a run on main, a schedule or a tag must finish.
+  group: fuzz-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   smoke:

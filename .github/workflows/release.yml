@@ -2,32 +2,16 @@ name: release
 
 on:
   pull_request:
-    # Include shared build inputs and the cross-package release metadata check.
+    # The jobs only run on release/* branches, which always bump Cargo.toml.
     paths:
       - '.github/workflows/release.yml'
-      - '**/Cargo.toml'
-      - '**/Cargo.lock'
-      - 'bindings/python/pyproject.toml'
-      - 'bindings/python/uv.lock'
-      - 'bindings/js/package.json'
-      - 'bindings/js/package-lock.json'
-      - 'bindings/dotnet/Fatoora.csproj'
-      - 'bindings/kotlin/build.gradle.kts'
-      - 'bindings/dart/pubspec.yaml'
-      - 'scripts/check_release.py'
-      - '.cargo/**'
-      - 'rust-toolchain*'
-      - 'fatoora-core/**'
-      - 'fatoora-ffi/**'
-      - 'LICENSE-*'
-      - 'THIRD_PARTY_NOTICES.md'
-      - 'fatoora-cli/**'
-      - 'bindings/c/**'
-      - 'bindings/cpp/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'fatoora-cli/Cargo.toml'
       - 'scripts/package_c_api.py'
       - 'scripts/check_native_packages.py'
       - 'scripts/check_xml_free_artifacts.py'
-      - 'README.md'
+      - 'scripts/check_release.py'
   workflow_dispatch:
     inputs:
       tag:
@@ -43,7 +27,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'remove-libxml-v2')
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
     strategy:
       fail-fast: false
       matrix:
@@ -83,6 +67,7 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             .
 
@@ -130,7 +115,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'remove-libxml-v2')
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
     strategy:
       fail-fast: false
       matrix:
@@ -170,6 +155,7 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             .
 

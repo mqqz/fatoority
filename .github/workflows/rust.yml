@@ -29,6 +29,8 @@ on:
       - 'THIRD_PARTY_NOTICES.md'
       - 'fatoora-cli/**'
       - 'interop/**'
+      - 'docs/assets/examples/rust/**'
+      - 'docs/assets/examples/*'
       - 'bindings/c/**'
       - 'bindings/cpp/**'
       - 'bindings/python/native/generated/**'
@@ -38,7 +40,6 @@ on:
       - 'scripts/**'
       - 'bench/dotnet/**'
       - 'bench/java/**'
-      - 'README.md'
       - 'rustfmt.toml'
       - '.rustfmt.toml'
       - 'clippy.toml'
@@ -48,12 +49,18 @@ on:
     branches: ["main"]
     tags:
       - "v*"
+  schedule:
+    - cron: '47 4 * * 1'
   workflow_dispatch:
     inputs:
       publish:
         description: "Publish crates to crates.io"
         required: false
         default: "false"
+concurrency:
+  # Only pull requests cancel: a run on main, a schedule or a tag must finish.
+  group: rust-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -65,6 +72,9 @@ jobs:
       # skipped filter leaves its output empty, which reads as 'true' so the
       # required Rust jobs run instead of passing as skipped.
       rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust != 'false' }}
+      # The same, for inputs of the crates themselves. Scripts, generated
+      # bindings and package manifests alone skip the slow Rust steps.
+      crates: ${{ github.event_name != 'pull_request' || steps.filter.outputs.crates != 'false' }}
     steps:
       - uses: actions/checkout@v5
         if: github.event_name == 'pull_request'
@@ -93,6 +103,8 @@ jobs:
               - 'THIRD_PARTY_NOTICES.md'
               - 'fatoora-cli/**'
               - 'interop/**'
+              - 'docs/assets/examples/rust/**'
+              - 'docs/assets/examples/*'
               - 'bindings/c/**'
               - 'bindings/cpp/**'
               - 'bindings/python/native/generated/**'
@@ -102,7 +114,27 @@ jobs:
               - 'scripts/**'
               - 'bench/dotnet/**'
               - 'bench/java/**'
-              - 'README.md'
+              - 'rustfmt.toml'
+              - '.rustfmt.toml'
+              - 'clippy.toml'
+              - '.clippy.toml'
+              - 'codecov.yml'
+              - '.codecov.yml'
+            crates:
+              - '.github/workflows/rust.yml'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.cargo/**'
+              - 'rust-toolchain*'
+              - 'fatoora-core/**'
+              - 'fatoora-ffi/**'
+              - 'fatoora-cli/**'
+              - 'interop/**'
+              - 'docs/assets/examples/rust/**'
+              - 'docs/assets/examples/*'
+              - 'scripts/xsd-compat/**'
+              - 'LICENSE-*'
+              - 'THIRD_PARTY_NOTICES.md'
               - 'rustfmt.toml'
               - '.rustfmt.toml'
               - 'clippy.toml'
@@ -111,7 +143,7 @@ jobs:
               - '.codecov.yml'
   fresh-consumer:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.crates != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -145,7 +177,7 @@ jobs:
     # Two-phase signing end to end with a secp256k1 key that stays in SoftHSM2:
     # an external CSR and an externally signed invoice.
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.crates != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -156,6 +188,7 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: interop/pkcs11
       - name: Onboard and sign with a token-held key
         shell: bash
@@ -172,7 +205,7 @@ jobs:
     # PRs into next (0.9.0 breaking work) still run the check and report the
     # result, but a breaking change does not fail the job.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.rust != 'false' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.crates != 'false' }}
     runs-on: ubuntu-latest
     env:
       CARGO_TERM_COLOR: always
@@ -235,13 +268,17 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             .
       - name: Check formatting
+        if: needs.changes.outputs.crates != 'false'
         run: cargo fmt --all -- --check
       - name: Clippy
+        if: needs.changes.outputs.crates != 'false'
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Test XSD compatibility probe
+        if: needs.changes.outputs.crates != 'false'
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
         run: cargo test --locked --manifest-path scripts/xsd-compat/Cargo.toml
@@ -265,6 +302,7 @@ jobs:
           python3 scripts/generate_bindings.py --check
           python3 scripts/check_native_bindings.py
       - name: Install cargo-llvm-cov
+        if: needs.changes.outputs.crates != 'false'
         uses: taiki-e/install-action@cargo-llvm-cov
       - name: Test release checks and SDK capture harness
         run: python3 -m unittest discover -s scripts/tests -v
@@ -273,6 +311,7 @@ jobs:
           python3 scripts/business_rules.py check
           python3 scripts/integrity_validation.py check
       - name: Generate code coverage without the SDK
+        if: needs.changes.outputs.crates != 'false'
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/no-sdk"
@@ -297,10 +336,11 @@ jobs:
             fatoora-core/tests/*.proptest-regressions
           if-no-files-found: ignore
       - name: Verify packages without publishing
+        if: needs.changes.outputs.crates != 'false'
         run: cargo publish --workspace --locked --dry-run
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
-        if: github.repository == 'mqqz/fatoority'
+        if: github.repository == 'mqqz/fatoority' && needs.changes.outputs.crates != 'false'
         with:
           token: ${{ secrets.CODECOV_TOKEN }} # required for private repos or protected branches
           files: lcov.info
@@ -319,6 +359,7 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: |
             .
       - name: Publish crates

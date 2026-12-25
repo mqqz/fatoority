@@ -1,79 +1,39 @@
 name: javascript
 on:
   pull_request:
-    # Include shared build inputs and the cross-package release metadata check.
-    paths:
+    # Include everything the package is built from, and nothing else: rust.yml
+    # checks release metadata across packages.
+    paths: &paths
       - '.github/workflows/javascript.yml'
-      - '**/Cargo.toml'
-      - '**/Cargo.lock'
-      - 'bindings/python/pyproject.toml'
-      - 'bindings/python/uv.lock'
-      - 'bindings/js/package.json'
-      - 'bindings/js/package-lock.json'
-      - 'bindings/dotnet/Fatoora.csproj'
-      - 'bindings/kotlin/build.gradle.kts'
-      - 'bindings/dart/pubspec.yaml'
-      - 'scripts/check_release.py'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - '.cargo/**'
       - 'rust-toolchain*'
-      - 'fatoora-core/**'
-      - 'fatoora-ffi/**'
+      - 'fatoora-core/Cargo.toml'
+      - 'fatoora-core/build.rs'
+      - 'fatoora-core/src/**'
+      - 'fatoora-core/assets/**'
+      - 'fatoora-core/tests/fixtures/**'
+      - 'fatoora-ffi/Cargo.toml'
+      - 'fatoora-ffi/src/**'
       - 'LICENSE-*'
       - 'THIRD_PARTY_NOTICES.md'
-      - 'scripts/generate_*.py'
-      - 'scripts/install_*_generator.py'
-      - 'scripts/patches/**'
-      - 'scripts/c_facade_runtime.c'
-      - 'scripts/js-wasm.mjs'
-      - 'bindings/c/fatoora.*'
-      - 'bindings/c/generated/**'
-      - 'bindings/cpp/**'
-      - 'bindings/python/native/generated/**'
-      - 'bindings/js/generated/**'
-      - 'bindings/dotnet/generated/**'
-      - 'bindings/kotlin/generated/**'
+      - 'scripts/check_release.py'
       - 'bindings/js/**'
+      - 'scripts/generate_bindings.py'
+      - 'scripts/generate_js_facade.py'
+      - 'scripts/install_dotnet_generator.py'
+      - 'scripts/install_kotlin_generator.py'
+      - 'scripts/patches/**'
+      - 'scripts/js-wasm.mjs'
       - 'scripts/build_js.py'
       - 'scripts/check_js_package.py'
       - 'scripts/check_wasm_size.py'
+      - '!bindings/**/*.md'
   push:
-    # Include shared build inputs and the cross-package release metadata check.
-    paths:
-      - '.github/workflows/javascript.yml'
-      - '**/Cargo.toml'
-      - '**/Cargo.lock'
-      - 'bindings/python/pyproject.toml'
-      - 'bindings/python/uv.lock'
-      - 'bindings/js/package.json'
-      - 'bindings/js/package-lock.json'
-      - 'bindings/dotnet/Fatoora.csproj'
-      - 'bindings/kotlin/build.gradle.kts'
-      - 'bindings/dart/pubspec.yaml'
-      - 'scripts/check_release.py'
-      - '.cargo/**'
-      - 'rust-toolchain*'
-      - 'fatoora-core/**'
-      - 'fatoora-ffi/**'
-      - 'LICENSE-*'
-      - 'THIRD_PARTY_NOTICES.md'
-      - 'scripts/generate_*.py'
-      - 'scripts/install_*_generator.py'
-      - 'scripts/patches/**'
-      - 'scripts/c_facade_runtime.c'
-      - 'scripts/js-wasm.mjs'
-      - 'bindings/c/fatoora.*'
-      - 'bindings/c/generated/**'
-      - 'bindings/cpp/**'
-      - 'bindings/python/native/generated/**'
-      - 'bindings/js/generated/**'
-      - 'bindings/dotnet/generated/**'
-      - 'bindings/kotlin/generated/**'
-      - 'bindings/js/**'
-      - 'scripts/build_js.py'
-      - 'scripts/check_js_package.py'
-      - 'scripts/check_wasm_size.py'
     branches: [main]
     tags: ["v*"]
+    paths: *paths
   workflow_dispatch:
     inputs:
       publish:
@@ -82,6 +42,10 @@ on:
         default: false
 permissions:
   contents: read
+concurrency:
+  # Only pull requests cancel: a run on main, a schedule or a tag must finish.
+  group: javascript-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   wasm:
     runs-on: ubuntu-latest
@@ -109,6 +73,8 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci --prefix bindings/js
       - run: cargo install diplomat-tool --version 0.17.0 --locked
       - uses: actions/cache@v4
