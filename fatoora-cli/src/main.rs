@@ -26,7 +26,9 @@ use std::process::ExitCode;
 
 #[derive(Parser)]
 #[command(name = "fatoora", version)]
-#[command(about = "Rust-based ZATCA E-Invoice CLI")]
+#[command(
+    about = "ZATCA Phase 2 e-invoicing (Fatoora) from the command line: validate, sign, hash and QR-encode invoices"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -34,6 +36,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Generate a CSR and private key for device onboarding.
     Csr {
         #[arg(long, help = "Path to CSR properties file")]
         csr_config: String,
@@ -93,6 +96,7 @@ enum Commands {
         #[arg(long, value_enum, default_value_t = ValidationFormat::Text, help = "Output format")]
         format: ValidationFormat,
     },
+    /// Sign invoice XML with a certificate and key, or an external signature.
     Sign {
         #[arg(long, help = "Path to input invoice XML")]
         invoice: String,
@@ -114,6 +118,7 @@ enum Commands {
         #[arg(long, help = "Write signed invoice XML to this path")]
         signed_invoice: Option<String>,
     },
+    /// Validate invoice XML against the UBL schema or the full ZATCA profile.
     Validate {
         #[arg(long, help = "Path to invoice XML")]
         invoice: String,
@@ -129,6 +134,7 @@ enum Commands {
         )]
         evaluated_at: Option<String>,
     },
+    /// Generate the base64 QR payload for an invoice.
     Qr {
         #[arg(long, help = "Path to invoice XML (finalized or signed)")]
         invoice: String,
@@ -138,14 +144,17 @@ enum Commands {
         )]
         fail_on_signed: bool,
     },
+    /// Read the QR payload embedded in signed invoice XML.
     QrRead {
         #[arg(long, help = "Path to signed invoice XML")]
         invoice: String,
     },
+    /// Compute the base64 invoice hash.
     GenerateHash {
         #[arg(long, help = "Path to invoice XML")]
         invoice: String,
     },
+    /// Build the JSON payload for a reporting or clearance request.
     InvoiceRequest {
         #[arg(long, help = "Path to signed invoice XML")]
         invoice: String,
@@ -154,7 +163,8 @@ enum Commands {
     },
 }
 
-/// A signature produced outside the CLI over the output of `fatoora prehash`.
+// A signature produced outside the CLI over the output of `fatoora prehash`.
+// Not a doc comment: clap would use it as the description of every command that flattens this.
 #[derive(clap::Args, Debug)]
 struct ExternalSignature {
     #[arg(
