@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Python
+
+#### Added
+
+- Wheels for CPython 3.14.
+
 ## [0.8.0] - 2026-12-24
 
 Keys can now stay in an HSM, cloud KMS or other external signer: invoices, invoice
