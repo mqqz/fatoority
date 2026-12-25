@@ -59,6 +59,10 @@ on:
 jobs:
   test-bindings:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.14"]
     env:
       SKIP_ZATCA_LIVE_API: "1"
 
@@ -69,7 +73,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Check release metadata
         run: python scripts/check_release.py
@@ -86,7 +90,7 @@ jobs:
       - uses: astral-sh/setup-uv@v3
 
       - name: Create venv
-        run: uv venv .venv
+        run: uv venv --python ${{ matrix.python-version }} .venv
 
       - name: Cache uv
         uses: actions/cache@v4
