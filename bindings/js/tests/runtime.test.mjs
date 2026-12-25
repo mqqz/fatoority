@@ -381,8 +381,8 @@ test('create replaces new_ and the package root exports a deliberate API', () =>
   assert.deepEqual(Object.keys(raw).sort(), Object.keys(generated).sort());
 });
 
-test('enum value unions in index.d.mts match the runtime enum classes', () => {
-  const declarations = readFileSync(new URL('../index.d.mts', import.meta.url), 'utf8');
+test('enum value unions in raw.d.mts match the runtime enum classes', () => {
+  const declarations = readFileSync(new URL('../raw.d.mts', import.meta.url), 'utf8');
   const unions = new Map([...declarations.matchAll(/^export type (\w+)Value = (.+);$/gm)]
     .map(([, name, body]) => [name, [...body.matchAll(/'(\w+)'/g)].map(m => m[1])]));
   const enums = Object.entries(generated).filter(([, value]) => typeof value?.getAllEntries === 'function');

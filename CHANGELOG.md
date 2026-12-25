@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### JavaScript / TypeScript (`fatoority` on npm)
+
+#### Changed
+
+- Declarations no longer let one class stand in for another with the same shape.
+  Passing a `ComplianceCsid` as a `ProductionCsid`, one enum as another, or an
+  arbitrary value as a `PublicKey` is now a compile error. Code that passes
+  look-alike objects, such as test doubles, needs a cast. Runtime behavior is
+  unchanged.
+- An enum's `.value` has its string-literal union type, such as
+  `VatCategoryValue`, instead of `string`. The unions are also exported from
+  `fatoority/raw`.
+
 ## [0.8.0] - 2026-12-24
 
 Keys can now stay in an HSM, cloud KMS or other external signer: invoices, invoice
