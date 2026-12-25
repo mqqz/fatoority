@@ -590,12 +590,18 @@ void main() {
       }
     }
 
+    // The resident size covers the whole process, and other test files run in it
+    // at the same time. Their work moves a batch or two; a leak grows them all.
     work(500);
-    final before = ProcessInfo.currentRss;
-    work(5000);
-    final grown = (ProcessInfo.currentRss - before) / (1024 * 1024);
-    printOnFailure('grew $grown MiB');
-    // One leaked invoice per round would add well over 40 MiB.
-    expect(grown, lessThan(40));
+    final growth = <double>[];
+    for (var batch = 0; batch < 5; batch++) {
+      final before = ProcessInfo.currentRss;
+      work(2000);
+      growth.add((ProcessInfo.currentRss - before) / (1024 * 1024));
+    }
+    printOnFailure('grew $growth MiB');
+    growth.sort();
+    // One leaked invoice per round would add about 15 MiB to every batch.
+    expect(growth[2], lessThan(5));
   });
 }
