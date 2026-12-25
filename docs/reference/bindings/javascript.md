@@ -5,6 +5,9 @@ description: JavaScript package reference for fatoority. Learn supported runtime
 
 # JavaScript package reference
 
+New to the SDK? Start with the [Node.js and TypeScript integration guide](../../zatca-sdk/nodejs.md):
+install, a complete example, expected output and common errors.
+
 Use `fatoority` in Node.js or a browser to build, sign, and validate invoices and
 send ZATCA API requests. The package includes WebAssembly and TypeScript declarations.
 For a complete task walkthrough, start with the [guides](../../guides/validation.md).

@@ -9,6 +9,9 @@ The published wheels support CPython 3.10–3.13. Use CPython 3.13 for the
 [complete sandbox walkthrough](../../guides/sandbox-walkthrough.md). Install
 `fatoority` and import `fatoora`; this page describes Python-specific values and behavior.
 
+New to the SDK? Start with the [Python integration guide](../../zatca-sdk/python.md):
+install, a complete example, expected output and common errors.
+
 ## Install and import
 
 ```sh

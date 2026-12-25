@@ -2,12 +2,13 @@
 name = "fatoora-ffi"
 version = "0.8.0"
 edition = "2024"
-description = "C ABI bindings for the fatoora ZATCA SDK"
+description = "C ABI for the Fatoority ZATCA Phase 2 e-invoicing SDK (Fatoora, Saudi Arabia)"
 license = "MIT OR Apache-2.0"
 authors = ["mqqz"]
 repository = "https://github.com/mqqz/fatoority"
-readme = "../README.md"
-keywords = ["zatca", "ffi", "c-abi"]
+homepage = "https://docs.fatoority.com"
+readme = "README.md"
+keywords = ["zatca", "fatoora", "e-invoicing", "saudi-arabia", "ffi"]
 categories = ["api-bindings", "external-ffi-bindings"]
 
 [lints]

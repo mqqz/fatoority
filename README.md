@@ -19,7 +19,7 @@
 
 #
 
-`fatoority` is an open-source SDK and CLI for Saudi e-invoicing. Build standard and
+`fatoority` is an open-source ZATCA Phase 2 SDK and CLI for Saudi e-invoicing (Fatoora). Build standard and
 simplified invoices from application data, including credit notes, debit notes,
 and prepayment invoices. Calculate totals and VAT, generate UBL XML, then sign
 and validate invoices locally before submitting them through the ZATCA APIs.

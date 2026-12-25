@@ -5,6 +5,9 @@ description: Install fatoority from Maven Central for Kotlin, Java, or Android. 
 
 # Kotlin and Java package reference
 
+New to the SDK? Start with the [Android, Kotlin and Java integration guide](../../zatca-sdk/android.md):
+install, a complete example, expected output and common errors.
+
 Use `com.fatoora` classes to build, sign, and validate invoices and send ZATCA API
 requests on the JVM or Android. Value getters are Kotlin properties (Java
 `getX()`), amounts are exact `BigDecimal` values, and failures throw a

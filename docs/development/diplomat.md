@@ -129,7 +129,7 @@ The combined check covers all generators, including C#, Kotlin and Dart. It skip
     python3 scripts/check_kotlin.py
     ```
 
-    The package check uses a fresh Java consumer. Android changes also need the Android build and emulator checks described in the package README. Preserve both language interfaces when changing factories, optional values or exceptions.
+    The package check uses a fresh Java consumer. Android changes also need the Android build and emulator checks described in `bindings/kotlin/DEVELOPMENT.md`. Preserve both language interfaces when changing factories, optional values or exceptions.
 
 === "Dart"
 

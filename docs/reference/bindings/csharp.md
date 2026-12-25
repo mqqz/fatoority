@@ -5,6 +5,9 @@ description: C# package reference for Fatoority on .NET 8. Learn supported platf
 
 # C# package reference
 
+New to the SDK? Start with the [C# and .NET integration guide](../../zatca-sdk/csharp.md):
+install, a complete example, expected output and common errors.
+
 Use the `Fatoority` NuGet package to build, sign, and validate invoices and send
 ZATCA API requests from .NET 8 or later. Public classes use the `Fatoora` namespace.
 The package includes the native library for its supported platforms.

@@ -93,6 +93,12 @@ Install the package for your application, then follow its examples. The project
 and most packages are named `fatoority`; existing API names such as Python's
 `fatoora` import and Rust's `fatoora_core` remain unchanged.
 
+Step-by-step integration guides, each with a complete example, expected output
+and common errors: [Python](zatca-sdk/python.md),
+[Node.js and TypeScript](zatca-sdk/nodejs.md), [C# and .NET](zatca-sdk/csharp.md),
+[Android (Kotlin and Java)](zatca-sdk/android.md) and
+[Flutter and Dart](zatca-sdk/flutter.md).
+
 === "Rust"
     ```sh
     cargo add fatoora-core

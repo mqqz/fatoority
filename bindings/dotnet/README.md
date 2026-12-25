@@ -1,131 +1,162 @@
-# Fatoority C# bindings
+# Fatoority: ZATCA Phase 2 SDK for C# and .NET
 
-See the [C# / .NET reference](https://docs.fatoority.com/reference/bindings/csharp/)
-for guide examples, API requests, errors, and runtime contracts.
+Open-source .NET library for Saudi Arabian e-invoicing (Fatoora). Generate, sign,
+validate and submit ZATCA invoices without installing Java or the official SDK.
 
-The `Fatoority` NuGet package exposes the SDK under namespace `Fatoora` and targets
-.NET 8 or later. Native libraries live under `runtimes/<rid>/native`; NuGet selects
-the library for the application's platform.
+- Standard and simplified tax invoices, credit notes, debit notes and prepayments
+- UBL 2.1 XML generation with exact `decimal` VAT and totals
+- Offline XSD and business-rule validation (all 257 rules of ZATCA SDK 238-R3.4.8)
+- ECDSA signing, invoice hashes and QR code generation, with the key in memory or in an HSM or KMS
+- CSR generation and device onboarding (compliance and production CSIDs)
+- Clearance and reporting APIs, or prepared requests for your own `HttpClient`
+
+The native core is written in Rust and ships inside the package. In the project's
+[recorded benchmarks](https://docs.fatoority.com/benchmarks/) it ran validation at
+about 44× and signing at 11–15× the speed of the official .NET SDK on the tested fixtures.
+[Documentation](https://docs.fatoority.com) ·
+[Source](https://github.com/mqqz/fatoority) ·
+[Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)
+
+> Fatoority is not affiliated with or endorsed by ZATCA (Zakat, Tax and Customs Authority).
+
+## Installation
+
+```sh
+dotnet add package Fatoority
+```
+
+The namespace is `Fatoora`. Targets .NET 8 or later on `linux-x64` (glibc 2.28+),
+`win-x64` and `osx-arm64`; NuGet selects the native library for your platform.
+Alpine/musl is not included.
+
+## Quick start
+
+Build a simplified invoice, sign it and check it against ZATCA's rules, all
+offline. To try it without onboarding, use the demonstration
+[`certificate.pem` and `private-key.pem`](https://github.com/mqqz/fatoority/tree/main/docs/assets/examples).
+
+```csharp
+using System.Globalization;
+using System.Text.Json;
+using Fatoora;
+
+// Hash of the previous invoice; this is the fixed value for a device's first one.
+const string previousHash = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==";
+
+using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+builder.SetId("INV-1001");
+builder.SetUuid(Guid.NewGuid().ToString());
+builder.SetIssueDatetime(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+builder.SetCurrency("SAR");
+builder.SetInvoiceCounter(1);
+builder.SetPreviousInvoiceHash(previousHash);
+builder.SetVatCategory(VatCategory.Standard);
+using var address = Address.Create("SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
+builder.SetSeller("Example Store", address, "399999999900003", "7003339333", "CRN");
+using (var cash = PaymentMeans.Create("10", null))
+    builder.AddPaymentMeans(cash);
+builder.AddLineItem("Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);
+using var invoice = builder.Build();
+using (var totals = invoice.Totals())
+    Console.WriteLine($"{totals.TaxAmount} {totals.PayableAmount}"); // 15 115
+
+// Sign with the certificate and key issued during onboarding.
+using var signer = InvoiceSigner.FromPem(File.ReadAllText("certificate.pem"), File.ReadAllText("private-key.pem"));
+using var signed = signer.Sign(invoice);
+File.WriteAllText("signed.xml", signed.Xml);
+Console.WriteLine($"{signed.InvoiceHash} {signed.QrCode}");
+
+// Run ZATCA's XSD and business rules locally before submitting.
+using var report = Xml.ValidateZatca(signed.Xml,
+    JsonSerializer.Serialize(new { previous_invoice_hash = previousHash }));
+Console.WriteLine(report.ToJson());
+Console.WriteLine($"valid: {report.IsValid}");
+```
+
+## Submit to ZATCA
+
+Report a simplified invoice (or clear a standard one with `ClearStandardInvoice`)
+using the credentials from onboarding:
 
 ```csharp
 using Fatoora;
 
-using var key = SigningKey.Generate();
-var pem = key.ToPem();
-using var restored = SigningKey.FromPem(pem);
-
-using var address = Address.Create(
-    "SA", "الرياض", "King Fahd Rd", "1234", "12345", null, "", "حي العليا");
-Console.WriteLine(address.City); // Scalar getters are properties.
+const ZatcaEnvironment environment = ZatcaEnvironment.NonProduction; // or Simulation, Production
+using var config = Config.Create(environment);
+using var client = ZatcaClient.Create(config);
+using var credentials = ProductionCsid.Create(environment, null, token, secret);
+using var invoice = SignedInvoice.FromXml(File.ReadAllText("signed.xml"));
+using var response = client.ReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, "en");
+response.EnsureAccepted(); // A successful HTTP status alone is not acceptance.
 ```
 
-All opaque owners implement `IDisposable`. Dispose owned return values as well as
-objects you construct. `Dispose()` is idempotent; calls after disposal throw
-`ObjectDisposedException`. Rust operations that consume an invoice or builder
-leave its outer owner disposable, but subsequent operations fail with
-`InvalidInputException`.
+These calls block the calling thread. For `async`, cancellation or your own
+`HttpClient`, call the matching `Prepare*` method, send the request yourself, and
+pass the response status and bytes to `Decode`.
 
-String inputs reject invalid UTF-16 and embedded NUL. Optional strings preserve
-null versus empty. Quantities, prices, rates and amounts are `decimal` in both
-directions, converted exactly with the invariant culture. Scalar getters are
-read-only properties (`address.City`, `totals.PayableAmount`) and optional text is
-`string?`; getters returning owned native snapshots (`invoice.Data()`) stay methods.
-Enumerated codes are C# enums such as `ZatcaEnvironment.NonProduction` (renamed so
-it does not clash with `System.Environment`), `VatCategory.Standard` and
-`ClearanceMode.Disabled`. Response statuses return a nullable enum (`Unknown` for
-unrecognized values), and `*Raw` properties return the exact text. Build the
-invoice flag mask by casting, such as `(byte)InvoiceFlag.Export`.
-Library errors throw one `FatooraException` subclass per `ErrorKind`
-(`InvalidInputException`, `NetworkException`, ...) with `Code`, `Kind`, and
-`DetailsJson`; exceptions hold no native resources.
-Releasing native memory does not guarantee erasure of secrets or managed copies.
+## Onboard a device
 
-`Bytes.ToArray()` copies the bytes into a new `byte[]`, which stays valid after
-its owner is disposed.
+Generate the signing key and the certificate signing request that ZATCA exchanges
+for a compliance CSID:
 
 ```csharp
-using var bytes = restored.ToDer();
-byte[] der = bytes.ToArray();
+using Fatoora;
+
+using var properties = CsrProperties.FromStr(File.ReadAllText("csr.properties"));
+using var key = SigningKey.Generate();
+using var csr = properties.Build(key, ZatcaEnvironment.NonProduction);
+File.WriteAllText("csr.pem", csr.ToPem());
+File.WriteAllText("key.pem", key.ToPem());
 ```
 
-Methods using `&mut self` reject conflicting concurrent calls. Native network
-methods block the calling thread. For asynchronous HTTP and cancellation, use
-`Prepare*`, send the owned request with your HTTP client, and call `Decode` with
-the response status and bytes. Requests own their credentials and decoding state.
+## Guides
 
-## Build and test
+| Task | Guide |
+| --- | --- |
+| Step-by-step integration with ASP.NET Core, common errors | [Integration guide](https://docs.fatoority.com/zatca-sdk/csharp/) |
+| End-to-end sandbox run in C#: create, sign, validate, report | [Sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/) |
+| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/), [recipes](https://docs.fatoority.com/guides/invoice-recipes/) |
+| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/guides/invoice-signing/), [external signing](https://docs.fatoority.com/guides/external-signing/) |
+| Read validation reports | [Validation](https://docs.fatoority.com/guides/validation/) |
+| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/guides/csr/), [API requests](https://docs.fatoority.com/guides/api/) |
+| Full API and runtime contracts | [C# / .NET reference](https://docs.fatoority.com/reference/bindings/csharp/) |
 
-From the repository root, with Rust, Python 3.11+, and the .NET 8 SDK installed:
+## Good to know
 
-```sh
-python3 scripts/check_dotnet.py
-python3 scripts/package_dotnet.py --output-dir dist/dotnet
-python3 scripts/check_dotnet.py --package-dir dist/dotnet
-```
-
-The checker copies the native library beside the test executable. The package
-check creates a fresh consumer using a local NuGet source, without a project
-reference or native library search-path overrides. `DOTNET` and `CARGO_TARGET_DIR`
-can select alternate tool and build locations.
-
-Local packaging includes the host RID. CI tests Linux, Windows, and macOS, then
-combines their native artifacts into one package. Only platforms represented in
-the package are supported. CI uploads a `nuget` artifact. Version tags publish that tested artifact to
-NuGet.org through trusted publishing after all platform consumers pass. For a locally built package:
-
-```sh
-dotnet add package Fatoority --version 0.8.0 --source /absolute/path/to/dist/dotnet
-```
-
-Release `linux-x64` assets are built and tested on glibc 2.28 (AlmaLinux 8).
-They require glibc 2.28 or newer; musl/Alpine is not included. Locally built
-packages inherit the build host's libc requirements.
-
-## Regenerate
-
-The generator uses `mqqz/diplomat` commit
-`2687a45709a8dbce5ac018a0c4704d45da680c72`: upstream Diplomat after 0.17.0 plus
-the opt-in `dotnet.diplomat_str_as_string` configuration (upstream PR #1294), which
-maps `&DiplomatStr` parameters to `string`, and optional string returns
-(`DiplomatWrite` methods returning `Option<()>`) as `string?`. `generate_dotnet.py` keeps string
-inputs on a strict UTF-8 encoder, so unpaired surrogates throw.
-
-```sh
-python3 scripts/install_dotnet_generator.py
-python3 scripts/generate_dotnet.py
-python3 scripts/generate_dotnet.py --check
-```
-
-Installation tests the backend and installs into `.tools/diplomat-fork`.
-It leaves the upstream generator on PATH for other languages.
-`DIPLOMAT_TOOL_DOTNET` overrides the C# generator path. The combined
-`scripts/generate_bindings.py --check` checks C# as well as the other bindings.
-Edit generator inputs or the fork, then regenerate; do not edit generated C#.
-
-`generate_dotnet.py` post-processes the fork's output into the public API rather
-than wrapping it, so each class keeps the generated handle, disposal and lifetime
-code. The pass turns scalar getters into properties, merges each
-`x_present`/`x` pair into one `string?` property, copies native byte buffers
-into `byte[]`, maps every decimal the Rust FFI parses or returns to
-`decimal` (derived from `fatoora-ffi` and `fatoora-core` sources), and throws
-`FatooraException` subclasses from `src/Errors.cs`. Hand-written support code lives in
-`src/`; it contains no per-type wrappers.
-
-The .NET contracts cover encoding, optional strings, structured errors, disposal,
-binary copies, keys, invoice signing, hashes against frozen SDK
-fixtures, prepared requests, response decoding, and owned snapshots. These tests
-run locally without contacting ZATCA.
+- **Disposal.** Native objects implement `IDisposable`. Dispose returned values as
+  well as objects you construct. `Dispose()` is idempotent; later calls throw
+  `ObjectDisposedException`. An operation that consumes an invoice or builder
+  leaves it disposable, but further operations on it throw `InvalidInputException`.
+  Releasing native memory does not guarantee erasure of secrets or managed copies.
+- **Types.** Quantities, prices, rates and amounts are `decimal` in both
+  directions, converted exactly. Scalar getters are properties (`address.City`,
+  `totals.PayableAmount`) and optional text is `string?`, keeping `null` distinct
+  from empty; getters that return native objects (`invoice.Data()`) are methods.
+  Codes are enums such as `VatCategory.Standard` and
+  `ZatcaEnvironment.NonProduction` (named so it does not clash with
+  `System.Environment`). Response statuses are a nullable enum, with the exact
+  text in the matching `*Raw` property. `Bytes.ToArray()` copies into a new
+  `byte[]`. String inputs reject invalid UTF-16 and embedded NUL.
+- **Errors.** Failures throw one `FatooraException` subclass per kind
+  (`InvalidInputException`, `NetworkException`, ...) with `Code`, `Kind` and
+  `DetailsJson`.
+- **Validation.** Passing locally does not establish certificate issuer trust or
+  acceptance by the ZATCA gateway.
+- **Threads.** Mutating methods reject conflicting concurrent calls.
 
 ## License
 
 Original project code is `MIT OR Apache-2.0`. The bundled native validator also
 contains ZATCA-derived rule predicates and messages under the terms recorded in
-[THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md), which the NuGet license
-metadata references. The package includes the upstream notice and LGPL v3/GPL v3
-texts under `licenses/zatca/`. The GPL text is incorporated by LGPL v3; it does
-not separately relicense all project code.
+[THIRD_PARTY_NOTICES.md](https://github.com/mqqz/fatoority/blob/main/THIRD_PARTY_NOTICES.md),
+which the NuGet license metadata references. The package includes the upstream
+notice and LGPL v3/GPL v3 texts under `licenses/zatca/`. The GPL text is
+incorporated by LGPL v3; it does not separately relicense all project code.
 
 Downstream distribution must account for applicable source and relinking
 requirements. Source and build instructions are in the
 [Fatoority repository](https://github.com/mqqz/fatoority), with versioned source
 under the corresponding release tag. No ZATCA SDK JAR is bundled.
+
+Building from source is covered in
+[DEVELOPMENT.md](https://github.com/mqqz/fatoority/blob/main/bindings/dotnet/DEVELOPMENT.md).

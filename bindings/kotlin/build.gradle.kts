@@ -70,8 +70,8 @@ publishing.repositories { maven { name = "staging"; url = uri(layout.buildDirect
 // The native code includes separately licensed ZATCA-derived rule data.
 publishing.publications.withType<MavenPublication>().configureEach {
     pom {
-        name.set("Fatoority")
-        description.set("Kotlin and Java bindings for the Fatoority ZATCA SDK")
+        name.set("Fatoority: ZATCA Phase 2 SDK for Kotlin and Java")
+        description.set("ZATCA Phase 2 e-invoicing SDK for Kotlin and Java: generate, sign, validate and submit Saudi Arabian (Fatoora) invoices without the official SDK")
         url.set("https://github.com/mqqz/fatoority")
         developers { developer {
             id.set("mqqz")

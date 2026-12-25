@@ -1,16 +1,32 @@
-# Fatoority Kotlin / Java bindings
+# Fatoority: ZATCA Phase 2 SDK for Kotlin, Java and Android
 
-The public API is `com.fatoora`. It uses JNA and runs on Java 8+.
-The Android AAR supports API 26+ on `arm64-v8a` and `x86_64`.
-See the [Kotlin / Java reference](https://docs.fatoority.com/reference/bindings/kotlin/)
-for installation, requests, ownership and coroutine behavior.
+Open-source JVM library for Saudi Arabian e-invoicing (Fatoora). Generate, sign,
+validate and submit ZATCA invoices from Kotlin or Java, on a server or an Android
+device, without the official SDK.
 
-## Install from Maven Central
+- Standard and simplified tax invoices, credit notes, debit notes and prepayments
+- UBL 2.1 XML generation with exact `BigDecimal` VAT and totals
+- Offline XSD and business-rule validation (all 257 rules of ZATCA SDK 238-R3.4.8)
+- ECDSA signing, invoice hashes and QR code generation, with the key in memory or in an HSM or KMS
+- CSR generation and device onboarding (compliance and production CSIDs)
+- Clearance and reporting APIs, or prepared requests for your own HTTP client
 
-Use a published release from Maven Central. Java/Kotlin imports remain
-`com.fatoora`; the Maven group is `com.fatoority`.
+Runs on Java 8+ and Android API 26+. The native core is written in Rust and ships
+inside the artifact. In the project's
+[recorded benchmarks](https://docs.fatoority.com/benchmarks/) it ran validation at
+about 18× and signing at 3.4–4.4× the speed of the official Java SDK on the tested fixtures.
+[Documentation](https://docs.fatoority.com) ·
+[Source](https://github.com/mqqz/fatoority) ·
+[Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)
 
-For desktop Gradle projects, add this to `build.gradle.kts`:
+> Fatoority is not affiliated with or endorsed by ZATCA (Zakat, Tax and Customs Authority).
+
+## Installation
+
+The artifacts are on Maven Central under the group `com.fatoority`. Imports are
+`com.fatoora`.
+
+**Gradle** (`build.gradle.kts`):
 
 ```kotlin
 repositories { mavenCentral() }
@@ -19,7 +35,7 @@ dependencies {
 }
 ```
 
-For Maven, add this dependency to `pom.xml` (Maven Central is used by default):
+**Maven** (`pom.xml`):
 
 ```xml
 <dependency>
@@ -29,9 +45,8 @@ For Maven, add this dependency to `pom.xml` (Maven Central is used by default):
 </dependency>
 ```
 
-For Android, include `mavenCentral()` in the repositories under
-`dependencyResolutionManagement` in `settings.gradle.kts`, then add the Android
-artifact to your app's `build.gradle.kts`:
+**Android** (app `build.gradle.kts`, with `mavenCentral()` in the repositories
+under `dependencyResolutionManagement` in `settings.gradle.kts`):
 
 ```kotlin
 dependencies {
@@ -39,124 +54,180 @@ dependencies {
 }
 ```
 
-Choose the desktop JAR or Android AAR, not both. They bundle the native libraries
-for their supported platforms and resolve JNA and coroutines transitively.
-Consumers do not need Rust or a separate native-library build.
+Choose the desktop JAR or the Android AAR, not both. Each bundles the native
+libraries for its platforms and brings in JNA and coroutines transitively; you do
+not need Rust or a separate native build.
 
-For an unpublished version, use the [local build](#build-and-test) below.
-Publisher setup is documented in the
-[release guide](https://docs.fatoority.com/development/releases/#maven-central-publishing).
+| Artifact | Platforms |
+| --- | --- |
+| `fatoority` | Linux x86-64 (glibc 2.28+), Windows x86-64, macOS arm64 |
+| `fatoority-android` | Android API 26+ on `arm64-v8a` and `x86_64` |
 
-## Usage
+Windows also needs the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+
+## Quick start
+
+Build a simplified invoice, sign it and check it against ZATCA's rules, all
+offline. To try it without onboarding, use the demonstration
+[`certificate.pem` and `private-key.pem`](https://github.com/mqqz/fatoority/tree/main/docs/assets/examples).
 
 ```kotlin
 import com.fatoora.*
+import java.io.File
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.UUID
 
-SigningKey.generate().use { key ->
-    SigningKey.fromPem(key.toPem()).use { restored ->
-        check(restored.toPem() == key.toPem())
+fun main() {
+    // Hash of the previous invoice; this is the fixed value for a device's first one.
+    val previousHash = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ=="
+
+    val invoice = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
+        builder.setId("INV-1001")
+        builder.setUuid(UUID.randomUUID().toString())
+        builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
+        builder.setCurrency("SAR")
+        builder.setInvoiceCounter(BigInteger.ONE)
+        builder.setPreviousInvoiceHash(previousHash)
+        builder.setVatCategory(VatCategory.Standard)
+        Address.create("SA", "Riyadh", "King Fahd Road", "1234", "12222",
+            additionalNumber = "5678", district = "Olaya").use { address ->
+            builder.setSeller("Example Store", address, "399999999900003", "7003339333", "CRN")
+        }
+        PaymentMeans.create("10").use { builder.addPaymentMeans(it) }
+        builder.addLineItem("Notebook", BigDecimal("2"), "PCE", BigDecimal("50"), BigDecimal("15"),
+            VatCategory.Standard)
+        builder.build()
     }
-}
-Address.create("SA", "الرياض", "King Fahd Rd", "1234", "12345").use { address ->
-    println(address.city) // value getters are properties; Java calls getCity()
+
+    invoice.use {
+        invoice.totals().use { println("${it.taxAmount} ${it.payableAmount}") } // 15 115
+
+        // Sign with the certificate and key issued during onboarding.
+        InvoiceSigner.fromPem(File("certificate.pem").readText(), File("private-key.pem").readText()).use { signer ->
+            signer.sign(invoice).use { signed ->
+                File("signed.xml").writeText(signed.xml)
+                println(signed.qrCode)
+
+                // Run ZATCA's XSD and business rules locally before submitting.
+                Xml.validateZatca(signed.xml, """{"previous_invoice_hash":"$previousHash"}""").use { report ->
+                    println("valid: ${report.isValid}")
+                }
+            }
+        }
+    }
 }
 ```
 
-Java uses the same classes, static factories, overloads and ordinary exceptions:
+Java uses the same classes, static factories and overloads, with
+try-with-resources and `getX()` getters:
 
 ```java
 import com.fatoora.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 
-try (SigningKey key = SigningKey.generate()) {
-    String pem = key.toPem();
+public class Sign {
+    static String read(String path) throws java.io.IOException {
+        return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+    }
+
+    public static void main(String[] args) throws Exception {
+        try (InvoiceSigner signer = InvoiceSigner.fromPem(read("certificate.pem"), read("private-key.pem"));
+             FinalizedInvoice invoice = FinalizedInvoice.fromXml(read("invoice.xml"));
+             SignedInvoice signed = signer.sign(invoice)) {
+            Files.write(Paths.get("signed.xml"), signed.getXml().getBytes(StandardCharsets.UTF_8));
+            System.out.println(signed.getQrCode());
+        }
+    }
 }
 ```
 
-Every owned native object is `AutoCloseable`. Close returned owners as well as
-objects you construct. Close is idempotent, waits for active calls, and later
-calls throw `IllegalStateException`. A phantom-reference queue is a fallback,
-not a substitute for closing secrets and large objects promptly. Native release
-does not erase managed strings or byte arrays.
+## Submit to ZATCA
 
-Native failures throw a `FatooraException` subclass per error kind, such as
-`InvalidInputException`, `ValidationException`, `XmlException` or
-`NetworkException`, each with `code`, `kind`, `message`, and `detailsJson` (Java
-getters). Error data is copied and its native owner freed before throwing.
-`null` and empty strings stay distinct; invalid UTF-16 and embedded NUL are
-rejected. Amounts, rates and quantities are exact `java.math.BigDecimal` values.
-Getters that return copied values (text, amounts, numbers, enums, booleans) are
-Kotlin properties, seen from Java as `getX()`, `isX()` or `hasX()`; getters that
-return native owners stay methods so ownership is explicit. Unsigned counters use
-`BigInteger`; byte data uses `byte[]` / `ByteArray`. Enumerated codes are
-`com.fatoora` enums such as `Environment.NonProduction`, `VatCategory.Standard`
-and `ClearanceMode.Disabled`; response statuses return a nullable enum (with
-`Unknown` for unrecognized values), and `*Raw` properties return the exact text.
-`Bytes.toByteArray()` copies the native data while holding its owner's lock.
-
-The `com.fatoora.raw` package is an implementation detail. Its direct use bypasses
-ownership, text validation and concurrency guards. Import `com.fatoora` in apps.
-
-## Build and test
-
-Requires Rust, Python 3.11+, JDK 17 and a C toolchain. Generated sources and the
-Gradle wrapper are checked in; consumers run on Java 8+. From the repo root:
-
-```sh
-python3 scripts/build_kotlin.py
-bindings/kotlin/gradlew -p bindings/kotlin test -PnativeDir="$PWD/target/jvm-release"
-python3 scripts/check_kotlin.py
-```
-
-The Maven repository is `bindings/kotlin/build/repository`. A local build embeds
-the host native library. CI combines Linux x86-64 (glibc 2.28+), Windows x86-64
-and macOS arm64 in its `kotlin-maven` artifact. Add the local repository in your
-app's Gradle configuration to test an unpublished build:
+Report a simplified invoice (or clear a standard one with `clearStandardInvoice`)
+using the credentials from onboarding:
 
 ```kotlin
-repositories {
-    maven { url = uri("/absolute/path/to/fatoority/bindings/kotlin/build/repository") }
-    mavenCentral()
+val environment = Environment.NonProduction // or Simulation, Production
+Config.create(environment).use { config ->
+    ZatcaClient.create(config).use { client ->
+        ProductionCsid.create(environment, null, token, secret).use { credentials ->
+            SignedInvoice.fromXml(File("signed.xml").readText()).use { invoice ->
+                client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, "en").use { response ->
+                    response.ensureAccepted() // A successful HTTP status alone is not acceptance.
+                }
+            }
+        }
+    }
 }
-dependencies { implementation("com.fatoority:fatoority:0.8.0") }
 ```
 
-For Android, install SDK 35, build-tools 35.0.0 and NDK 28.2.13676358:
+These calls block; on Android, run them off the main thread. See the
+[reference](https://docs.fatoority.com/reference/bindings/kotlin/) for coroutines
+and prepared requests.
 
-```sh
-rustup target add aarch64-linux-android x86_64-linux-android
-python3 scripts/build_kotlin.py --android --ndk "$ANDROID_HOME/ndk/28.2.13676358"
-bindings/kotlin/gradlew -p bindings/kotlin -Pandroid=true :android:connectedDebugAndroidTest
+## Onboard a device
+
+Generate the signing key and the certificate signing request that ZATCA exchanges
+for a compliance CSID:
+
+```kotlin
+CsrProperties.fromStr(File("csr.properties").readText()).use { properties ->
+    SigningKey.generate().use { key ->
+        properties.build(key, Environment.NonProduction).use { csr ->
+            File("csr.pem").writeText(csr.toPem())
+            File("key.pem").writeText(key.toPem())
+        }
+    }
+}
 ```
 
-Use `com.fatoority:fatoority-android:0.8.0` from that repository in Android apps.
-Do not add the desktop artifact alongside it. The AAR bundles both Android native
-libraries and consumer shrinker rules; its Maven metadata supplies JNA's AAR and
-coroutines. Native ELF segments support 16 KiB pages. Android TLS uses bundled
-Mozilla/WebPKI roots, not Android user-installed CAs or app network-security
-configuration. Use prepared requests with your app's HTTP client when you need
-that trust policy. Blocking API calls must run off the main thread.
+## Guides
 
-Windows x86-64 also requires the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
-The native DLL imports `VCRUNTIME140.dll`; it is not bundled in the JAR.
+| Task | Guide |
+| --- | --- |
+| Step-by-step Android integration, common errors | [Integration guide](https://docs.fatoority.com/zatca-sdk/android/) |
+| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/), [recipes](https://docs.fatoority.com/guides/invoice-recipes/) |
+| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/guides/invoice-signing/), [external signing](https://docs.fatoority.com/guides/external-signing/) |
+| Read validation reports | [Validation](https://docs.fatoority.com/guides/validation/) |
+| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/guides/csr/), [API requests](https://docs.fatoority.com/guides/api/) |
+| Full API, ownership and coroutines | [Kotlin / Java reference](https://docs.fatoority.com/reference/bindings/kotlin/) |
 
-## Regeneration
+## Good to know
 
-```sh
-python3 scripts/install_kotlin_generator.py
-python3 scripts/generate_kotlin.py
-python3 scripts/generate_kotlin.py --check
-```
-
-The installer pins upstream Diplomat including #1295 and applies the tracked
-Kotlin patch, running backend tests first. The patch fixes optional results and
-frees the native write buffer on every path, including optional string
-(`String?`) returns. `DIPLOMAT_TOOL_KOTLIN` overrides its
-isolated tool path. Both raw bindings and the Java-friendly facade are generated;
-do not edit `generated/` by hand.
+- **Closing.** Every native object is `AutoCloseable`. Close returned objects as
+  well as the ones you construct. Close is idempotent and waits for active calls;
+  later calls throw `IllegalStateException`. A phantom-reference queue is only a
+  fallback, so close keys and large objects promptly. Native release does not
+  erase managed strings or byte arrays.
+- **Types.** Amounts, rates and quantities are exact `java.math.BigDecimal`
+  values; unsigned counters are `BigInteger`; byte data is `ByteArray` / `byte[]`.
+  Getters that return copied values are Kotlin properties (`getX()`, `isX()` or
+  `hasX()` from Java); getters that return native objects stay methods so
+  ownership is explicit. Codes are enums such as `Environment.NonProduction` and
+  `VatCategory.Standard`. Response statuses are a nullable enum, with the exact
+  text in the matching `*Raw` property. `null` and empty strings stay distinct.
+- **Errors.** Failures throw a `FatooraException` subclass per kind, such as
+  `InvalidInputException`, `ValidationException`, `XmlException` or
+  `NetworkException`, each with `code`, `kind`, `message` and `detailsJson`.
+- **Validation.** Passing locally does not establish certificate issuer trust or
+  acceptance by the ZATCA gateway.
+- **Android.** TLS uses bundled Mozilla/WebPKI roots, not user-installed CAs or
+  the app's network-security configuration; use prepared requests with your own
+  HTTP client when you need that trust policy. Native libraries support 16 KiB
+  pages, and the AAR ships consumer shrinker rules.
+- **Internals.** `com.fatoora.raw` is an implementation detail that bypasses
+  ownership, text validation and concurrency guards. Import `com.fatoora`.
 
 ## License
 
 Original SDK code is `MIT OR Apache-2.0`. The native libraries also contain
 ZATCA-derived rule predicates and messages under their own terms. Packages ship
-`THIRD_PARTY_NOTICES.md`, `LICENSE-MIT`, `LICENSE-APACHE`, and `licenses/zatca/`.
-See [third-party notices](../../THIRD_PARTY_NOTICES.md).
+`THIRD_PARTY_NOTICES.md`, `LICENSE-MIT`, `LICENSE-APACHE` and `licenses/zatca/`.
+See [third-party notices](https://github.com/mqqz/fatoority/blob/main/THIRD_PARTY_NOTICES.md).
+
+Building from source is covered in
+[DEVELOPMENT.md](https://github.com/mqqz/fatoority/blob/main/bindings/kotlin/DEVELOPMENT.md).
