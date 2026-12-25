@@ -15,7 +15,8 @@ FastAPI and Django integration and what changes for production.
 
 ## What you need
 
-- CPython 3.10, 3.11, 3.12 or 3.13
+- CPython 3.10, 3.11, 3.12 or 3.13. Version 0.8.0 has no CPython 3.14 wheels; the
+  next release adds them.
 - Linux x86-64 (glibc 2.28 or later), macOS on Apple Silicon, or Windows x64
 - No ZATCA account for the first example: it runs offline with a demonstration certificate
 
@@ -178,7 +179,7 @@ program that does all of this against ZATCA's Integration Sandbox.
 | Error | Cause | Fix |
 | --- | --- | --- |
 | `ModuleNotFoundError: No module named 'fatoority'` | The import name differs from the package name | `import fatoora` |
-| `ERROR: No matching distribution found for fatoority` | No wheel for this Python or platform: Python 3.9 or 3.14, Alpine/musl, Linux on arm64 (including Docker on Apple Silicon), or an Intel Mac | Use CPython 3.10 to 3.13 on a supported platform, for example `docker run --platform linux/amd64 python:3.13-slim` |
+| `ERROR: No matching distribution found for fatoority` | No wheel for this Python or platform: Python 3.9 or older, Python 3.14 with version 0.8.0, Alpine/musl, Linux on arm64 (including Docker on Apple Silicon), or an Intel Mac | Use CPython 3.10 to 3.13 on a supported platform, for example `docker run --platform linux/amd64 python:3.13-slim` |
 | `ValueError: issue_datetime must be timezone-aware` | A naive `datetime` | `datetime.now(timezone.utc)` |
 | `TypeError: decimal values must be Decimal, str, or int` | A `float` amount such as `2.5` | Pass `"2.5"` or `Decimal("2.5")` |
 | `ValidationError: invoice validation failed; Seller: Missing` | A required field was not set before `build()` | Read `error.details["issues"]` for each field and set it |

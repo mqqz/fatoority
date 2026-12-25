@@ -23,9 +23,9 @@ runtime dependencies. [Documentation](https://docs.fatoority.com) ·
 pip install fatoority
 ```
 
-The import name is `fatoora`. Wheels are published for CPython 3.10 to 3.13 on
+The import name is `fatoora`. Wheels are published for CPython 3.10 to 3.14 on
 Linux x86-64 (glibc 2.28+), macOS on Apple Silicon and Windows x64; nothing else
-needs to be installed.
+needs to be installed. CPython 3.14 needs a version newer than 0.8.0.
 
 ## Quick start
 
