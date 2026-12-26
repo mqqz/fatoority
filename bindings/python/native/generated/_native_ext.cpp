@@ -49,6 +49,7 @@ void add_TaxExemption_binding(nb::module_);
 void add_VatBreakdown_binding(nb::module_);
 void add_VatId_binding(nb::module_);
 void add_Xml_binding(nb::module_);
+void add_LocallyValidatedInvoice_binding(nb::module_);
 void add_ZatcaFinding_binding(nb::module_);
 void add_ZatcaRuleSource_binding(nb::module_);
 void add_ZatcaStageReport_binding(nb::module_);
@@ -171,6 +172,7 @@ NB_MODULE(_native, mod)
     add_VatBreakdown_binding(mod);
     add_VatId_binding(mod);
     add_Xml_binding(mod);
+    add_LocallyValidatedInvoice_binding(mod);
     add_ZatcaFinding_binding(mod);
     add_ZatcaRuleSource_binding(mod);
     add_ZatcaStageReport_binding(mod);

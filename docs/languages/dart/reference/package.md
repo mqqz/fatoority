@@ -66,7 +66,7 @@ never print their contents.
 
 | Objects | What to do |
 | --- | --- |
-| `SigningKey`, `InvoiceSigner`, `Certificate`, `InvoiceBuilder`, `LineItemBuilder`, `FinalizedInvoice`, `SignedInvoice`, `PreparedRequest`, `ZatcaClient` and pending signatures | Call `dispose()`, usually in `finally` |
+| `SigningKey`, `InvoiceSigner`, `Certificate`, `InvoiceBuilder`, `LineItemBuilder`, `FinalizedInvoice`, `SignedInvoice`, `LocallyValidatedInvoice`, `PreparedRequest`, `ZatcaClient` and pending signatures | Call `dispose()`, usually in `finally` |
 | `Csr`, `CsrProperties`, `PublicKey`, `ComplianceCsid`, `ProductionCsid` | Nothing. They are small. |
 | Values, reports, responses and exceptions | Nothing. They are plain Dart data. |
 
@@ -80,7 +80,8 @@ To try again, start with a new one.
 ## Isolates
 
 Validation can take long enough to make the screen stutter, most of all the first time.
-`Xml.validateAsync` and `Xml.validateZatcaAsync` run on another isolate. API requests never
+`Xml.validateAsync` and `Xml.validateZatcaAsync` run on another isolate. For
+`SignedInvoice.validateForIssuance`, [do that yourself](../guides/flutter.md#strict-check). API requests never
 block. Building and signing run where you call them.
 
 Plain Dart data can go to another isolate, but the objects in the first two rows above cannot.

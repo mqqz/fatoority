@@ -32,7 +32,7 @@ pub mod ffi {
         write_json, write_optional,
     };
     use crate::crypto::ffi::{Certificate, PendingInvoiceSignature, PendingXmlSignature};
-    use crate::validation::ffi::ZatcaValidationReport;
+    use crate::validation::ffi::{LocallyValidatedInvoice, ZatcaValidationReport};
     use diplomat_runtime::{DiplomatStr, DiplomatWrite};
 
     /// VAT category of a line, breakdown, or document-level adjustment.
@@ -1505,6 +1505,39 @@ pub mod ffi {
             boundary(|| {
                 self.get()?
                     .ensure_chain_position(&position.0)
+                    .map_err(core_error)
+            })
+        }
+        /// Check the invoice strictly, as the last step before you issue and send it.
+        ///
+        /// Runs every stage of the local ZATCA profile that applies, and checks that the invoice
+        /// has the counter and previous hash of `position`, and that the signing certificate
+        /// has the VAT number of the seller (the buyer, if self-billed), permits this type of
+        /// invoice and is within its validity period. A certificate that states no VAT number
+        /// or no invoice types gives a warning.
+        ///
+        /// Fails with a validation error if a check finds an error. The error has every
+        /// finding and the report.
+        ///
+        /// `evaluated_at` is the RFC 3339 time for the time-dependent rules and the
+        /// certificate, now if absent. Success does not mean that ZATCA accepts the invoice.
+        pub fn validate_for_issuance(
+            &self,
+            position: &ChainPosition,
+            evaluated_at: Option<&DiplomatStr>,
+        ) -> Result<Box<LocallyValidatedInvoice>, Box<BindingError>> {
+            boundary(|| {
+                let evaluated_at = match evaluated_at {
+                    Some(value) => chrono::DateTime::parse_from_rfc3339(text(value)?)
+                        .map_err(|_| local_error(1, "evaluated_at must be an RFC 3339 time"))?,
+                    #[cfg(not(target_arch = "wasm32"))]
+                    None => chrono::Utc::now().fixed_offset(),
+                    #[cfg(target_arch = "wasm32")]
+                    None => return Err(local_error(1, "evaluated_at is required on WASM")),
+                };
+                inv_core::validation::Validator::new()
+                    .validate_for_issuance(self.get()?, &position.0, evaluated_at)
+                    .map(|validated| Box::new(LocallyValidatedInvoice(validated)))
                     .map_err(core_error)
             })
         }

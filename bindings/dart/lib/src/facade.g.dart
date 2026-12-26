@@ -1098,6 +1098,31 @@ final class LineItemBuilder {
   void dispose() => _handle.dispose();
 }
 
+/// A signed invoice that passed the local checks before issuance, with its evidence.
+///
+/// Only that validation creates one; it cannot be built from a report. It does not mean
+/// that ZATCA accepted or cleared the invoice, that the certificate is trusted or not
+/// revoked, or that no other invoice took the same chain position.
+final class LocallyValidatedInvoice {
+  LocallyValidatedInvoice._(this._raw);
+
+  final raw.LocallyValidatedInvoice _raw;
+
+  /// The invoice that was checked, with exactly the same XML.
+  SignedInvoice invoice() => _native(() => SignedInvoice._(_raw.invoice()));
+
+  /// The report of the ZATCA profile, which is always valid here. It has the profile and
+  /// the evaluation time.
+  late final ZatcaValidationReport report = _native(() => ZatcaValidationReport._from(_raw.report()));
+
+  /// Every warning: those of the report, then those about the certificate.
+  late final List<ZatcaFinding> warnings = _native(() => _list(_raw.warningsLen(), (i) => ZatcaFinding._from(_raw.warning(i))));
+
+  /// Releases the native object. Calling this again does nothing; any other
+  /// use afterwards throws a [StateError].
+  void dispose() => _raw.dispose();
+}
+
 /// A reference to an earlier document.
 final class OriginalInvoiceRef with _Value {
   OriginalInvoiceRef._(raw.OriginalInvoiceRef native)
@@ -1443,6 +1468,38 @@ final class SignedInvoice {
   ///
   /// The error has an issue for each value that differs. Nothing else is checked.
   void ensureChainPosition(ChainPosition position) => _native(() => _raw.ensureChainPosition(position._raw));
+
+  /// Checks the invoice strictly, as the last step before you issue and send it.
+  ///
+  /// Runs every stage of the local ZATCA profile that applies, and checks that the
+  /// invoice has the counter and previous hash of [position], and that the signing
+  /// certificate has the VAT number of the seller (the buyer, if self-billed),
+  /// permits this type of invoice and is within its validity period. A certificate
+  /// that states no VAT number or no invoice types gives a warning.
+  ///
+  /// [evaluatedAt] is the time for the time-dependent rules and the certificate, now
+  /// by default.
+  ///
+  /// Throws an [IssuanceValidationException] with every finding if a check finds an
+  /// error. Success does not mean that ZATCA accepts the invoice.
+  ///
+  /// Like [Xml.validateZatca], this runs all the rules before it returns, and the
+  /// first call also loads them. In a user interface, run it on another isolate.
+  /// Native objects cannot go there, so write a function that only takes the signed
+  /// XML, and the counter and hash of the invoice before this one:
+  ///
+  /// ```dart
+  /// Future<void> checkBeforeIssuing(String xml, int previousCounter, String previousHash) =>
+  ///     Isolate.run(() {
+  ///       final invoice = SignedInvoice.fromXml(xml);
+  ///       final position = ChainPosition.after(previousCounter, previousHash);
+  ///       invoice.validateForIssuance(position).dispose();
+  ///       invoice.dispose();
+  ///     });
+  /// ```
+  ///
+  /// It throws the same exception if a check fails.
+  LocallyValidatedInvoice validateForIssuance(ChainPosition position, {DateTime? evaluatedAt}) => _native(() => LocallyValidatedInvoice._(_raw.validateForIssuance(position._raw, _optionalTimestamp(evaluatedAt))));
 
   /// The Base64 invoice hash, calculated from the signed XML on each call. It always
   /// equals the stored hash, which needs no calculation.
@@ -1994,7 +2051,11 @@ enum ValidationLayer {
   /// QR payload consistency.
   qr,
   /// Previous invoice hash comparison.
-  previousInvoiceHash
+  previousInvoiceHash,
+  /// Invoice counter comparison, only before issuance.
+  invoiceCounter,
+  /// The signing certificate against the invoice, only before issuance.
+  certificate
 }
 
 /// Which kind of location a finding carries.

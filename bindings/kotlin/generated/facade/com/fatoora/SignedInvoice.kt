@@ -112,6 +112,25 @@ class SignedInvoice internal constructor(internal val raw: com.fatoora.raw.Signe
     }
 
     /**
+     * Check the invoice strictly, as the last step before you issue and send it.
+     *
+     * Runs every stage of the local ZATCA profile that applies, and checks that the invoice
+     * has the counter and previous hash of [position], and that the signing certificate
+     * has the VAT number of the seller (the buyer, if self-billed), permits this type of
+     * invoice and is within its validity period. A certificate that states no VAT number
+     * or no invoice types gives a warning.
+     *
+     * Success does not mean that ZATCA accepts the invoice.
+     *
+     * @param evaluatedAt The time for the time-dependent rules and the certificate, now if null.
+     * @throws IssuanceValidationException if a check finds an error, with every finding.
+     */
+    @JvmOverloads
+    fun validateForIssuance(position: ChainPosition, evaluatedAt: java.time.OffsetDateTime? = null): LocallyValidatedInvoice = nativeCall(listOfNotNull(this, position)) {
+        LocallyValidatedInvoice(unwrap(raw.validateForIssuance(position.raw, evaluatedAt?.let(::timeText))))
+    }
+
+    /**
      * The Base64 invoice hash, calculated from the signed XML on each call. It always
      * equals the stored hash, which needs no calculation.
      */

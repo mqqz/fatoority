@@ -20,6 +20,8 @@ namespace capi { struct InvoiceData; }
 class InvoiceData;
 namespace capi { struct InvoiceTotals; }
 class InvoiceTotals;
+namespace capi { struct LocallyValidatedInvoice; }
+class LocallyValidatedInvoice;
 namespace capi { struct SignedInvoice; }
 class SignedInvoice;
 } // namespace fatoora
@@ -51,6 +53,23 @@ public:
    * The error has an issue for each value that differs. Nothing else is checked.
    */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> ensure_chain_position(const fatoora::ChainPosition& position) const;
+
+  /**
+   * Check the invoice strictly, as the last step before you issue and send it.
+   *
+   * Runs every stage of the local ZATCA profile that applies, and checks that the invoice
+   * has the counter and previous hash of `position`, and that the signing certificate
+   * has the VAT number of the seller (the buyer, if self-billed), permits this type of
+   * invoice and is within its validity period. A certificate that states no VAT number
+   * or no invoice types gives a warning.
+   *
+   * Fails with a validation error if a check finds an error. The error has every
+   * finding and the report.
+   *
+   * `evaluated_at` is the RFC 3339 time for the time-dependent rules and the
+   * certificate, now if absent. Success does not mean that ZATCA accepts the invoice.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::LocallyValidatedInvoice>, std::unique_ptr<fatoora::BindingError>> validate_for_issuance(const fatoora::ChainPosition& position, std::optional<std::string_view> evaluated_at) const;
 
   /**
    * The Base64 invoice hash, calculated from the signed XML on each call. It always

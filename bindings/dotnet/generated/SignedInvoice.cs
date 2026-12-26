@@ -181,6 +181,40 @@ public partial class SignedInvoice: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>LocallyValidatedInvoice</c> allocated on Rust side.
+    /// </returns>
+    private LocallyValidatedInvoice ValidateForIssuanceAt(ChainPosition position, string? evaluatedAt)
+    {
+        unsafe
+        {
+            if (position == null) throw new ArgumentNullException(nameof(position));
+            byte[]? evaluatedAtBytes = evaluatedAt == null ? null : Diplomat.Utf8.Clone(evaluatedAt);
+            BorrowLease<Raw.SignedInvoice>? selfLease = null;
+            BorrowLease<Raw.ChainPosition>? positionLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                positionLease = position._diplomatHandle.Lease(BorrowKind.Shared);
+                fixed (byte* evaluatedAtPtr = evaluatedAtBytes)
+                {
+                    var result = Raw.SignedInvoice.ValidateForIssuance(selfLease!.Ptr, positionLease!.Ptr, evaluatedAt == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = evaluatedAtPtr, Len = (nuint)evaluatedAtBytes!.Length }));
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return new LocallyValidatedInvoice(result.Ok);
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+                positionLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     public string ComputeInvoiceHash()
     {
         unsafe

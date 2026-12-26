@@ -1,7 +1,7 @@
 import {
   Certificate, PublicKey, Xml as SigningXml, type PendingXmlSignature,
   Address, Adjustment, ChainPosition, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
-  InvoiceSubType, InvoiceTypeKind, LineItemBuilder, VatCategory, CsrProperties, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
+  InvoiceSubType, InvoiceTypeKind, IssuanceValidationError, LineItemBuilder, LocallyValidatedInvoice, VatCategory, CsrProperties, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
   ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared, InvoiceOperation, ValidationResponse, decodeRenewalResponse,
   type Csr, type EnvironmentValue, type ProductionCsid, type RenewalOutcome, type SeverityValue, type SignedInvoice,
   type ZatcaFinding, type ZatcaStageReport, type ZatcaValidationReport,
@@ -56,6 +56,21 @@ const position: ChainPosition = ChainPosition.after(41n, 'hash');
 const nextCounter: bigint = position.invoiceCounter;
 builder.setChainPosition(ChainPosition.afterInvoice(invoice));
 invoice.ensureChainPosition(position);
+const validated: LocallyValidatedInvoice = invoice.validateForIssuance(position, { evaluatedAt: new Date() });
+client.reportSimplifiedInvoice(validated.invoice(), renewal.credentials as ProductionCsid, ClearanceMode.Disabled);
+const validatedReport: ZatcaValidationReport = validated.report();
+const warningCodes: string[] = validated.warnings().map(warning => warning.code);
+try { invoice.validateForIssuance(position); } catch (error) {
+  if (error instanceof IssuanceValidationError) {
+    const findings: readonly ZatcaFinding[] = error.findings;
+    const problems: string[] = findings.filter(finding => finding.severity === 'Error').map(finding => finding.code);
+    const failedReport: ZatcaValidationReport = error.report;
+  }
+}
+// @ts-expect-error the position is required
+invoice.validateForIssuance();
+// @ts-expect-error a validated invoice only comes from the check
+new LocallyValidatedInvoice(validatedReport);
 // @ts-expect-error counters are bigint, as in setInvoiceCounter
 ChainPosition.after(41, 'hash');
 const line = LineItemBuilder.create();

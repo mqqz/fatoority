@@ -64,6 +64,15 @@ The old names still work and are deprecated.
   The existing setters work as before.
 - `ensure_chain_position(&position)` on `FinalizedInvoice` and `SignedInvoice` fails
   unless the invoice has both values, and reports the counter and the hash separately.
+- `Validator::validate_for_issuance` is a strict check of a signed invoice, as the last
+  step before you issue and send it. It returns a `LocallyValidatedInvoice` with the exact
+  invoice, its report and its warnings, or an `IssuanceValidationError` with every finding.
+  It takes the `ChainPosition` and the time to check against, so neither can be forgotten.
+  Besides the ZATCA profile it checks the invoice counter, and that the signing certificate
+  has the right VAT number, permits the type of invoice and has not expired. These
+  findings have the new layers `ValidationLayer::InvoiceCounter` and `Certificate`. It is a
+  local check: ZATCA can still reject the invoice. `validate_zatca` works as before.
+- `Error::IssuanceValidation`, with the details type `issuance_validation`.
 - `ValidationResponse::decode_response` decodes a reporting, clearance or
   compliance response from its HTTP status and body, without the client, invoice or
   credentials. Store the three values, and a restarted program reads the same
@@ -160,6 +169,12 @@ The old names still work and are deprecated.
 - `ChainPosition`, a builder setter for it, and `ensure_chain_position` on finalized
   and signed invoices, as in Rust and in each language's spelling. In Python,
   `InvoiceBuilder` also takes `chain_position=`.
+- `validate_for_issuance` on `SignedInvoice`, in each language's spelling, with the
+  `LocallyValidatedInvoice` it returns. The time is optional and is now by default. A failure
+  is an `IssuanceValidationError` (`IssuanceValidationException` in C#, Kotlin, Java and Dart),
+  a validation error with the typed `findings` and `report`. In C it has the details type
+  `issuance_validation`. Findings have two new layers, for the invoice counter and the
+  certificate.
 - `InvoiceOperation`, and a decoder for a stored response on `ValidationResponse`,
   `ComplianceCsid` and `ProductionCsid`, such as `ValidationResponse.decodeResponse`.
   The one for a renewal is on `RenewalOutcome`, and is `decode_renewal_response` in
@@ -213,6 +228,8 @@ The old names still work and are deprecated.
 - `InvoiceData.invoiceCounter` is no longer negative for a counter of 2^63 or more.
 - Passing `null`, `undefined` or an object of the wrong class throws a `TypeError` that
   names the argument. It used to throw `ReferenceError: typeError is not defined`.
+- `Xml.validateZatca` throws a `TypeError` if you pass a `Date` in place of the options. It
+  used to ignore it and check against the current time.
 
 #### Changed
 

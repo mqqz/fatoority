@@ -150,6 +150,10 @@ pub enum Error {
     /// ZATCA validation could not run; see [`invoice::validation::ZatcaValidationError`].
     #[error("{0}")]
     ZatcaValidation(#[from] invoice::validation::ZatcaValidationError),
+    /// A signed invoice did not pass the checks before issuance; see
+    /// [`invoice::validation::IssuanceValidationError`].
+    #[error("{0}")]
+    IssuanceValidation(#[from] invoice::validation::IssuanceValidationError),
     /// A ZATCA API call failed; see [`api::ZatcaError`].
     #[error("{0}")]
     Api(#[from] api::ZatcaError),
@@ -170,6 +174,7 @@ impl Error {
             Self::Parse(err) => err.kind(),
             Self::XmlValidation(err) => err.kind(),
             Self::ZatcaValidation(err) => err.kind(),
+            Self::IssuanceValidation(err) => err.kind(),
             Self::Api(err) => err.kind(),
         }
     }

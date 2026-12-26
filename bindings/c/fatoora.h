@@ -85,7 +85,9 @@ typedef enum FatooraValidationLayer {
     FATOORA_VALIDATION_LAYER_BUSINESS_RULES = 3,
     FATOORA_VALIDATION_LAYER_SIGNATURE = 4,
     FATOORA_VALIDATION_LAYER_QR = 5,
-    FATOORA_VALIDATION_LAYER_PREVIOUS_INVOICE_HASH = 6
+    FATOORA_VALIDATION_LAYER_PREVIOUS_INVOICE_HASH = 6,
+    FATOORA_VALIDATION_LAYER_INVOICE_COUNTER = 7,
+    FATOORA_VALIDATION_LAYER_CERTIFICATE = 8
 } FatooraValidationLayer;
 typedef enum FatooraValidationLocationKind {
     FATOORA_LOCATION_UNKNOWN = 0,
@@ -160,6 +162,7 @@ typedef struct InvoiceRequest FatooraInvoiceRequest;
 typedef struct InvoiceSigner FatooraInvoiceSigner;
 typedef struct InvoiceTotals FatooraInvoiceTotals;
 typedef struct LineItemBuilder FatooraLineItemBuilder;
+typedef struct LocallyValidatedInvoice FatooraLocallyValidatedInvoice;
 typedef struct OriginalInvoiceRef FatooraOriginalInvoiceRef;
 typedef struct OtherId FatooraOtherId;
 typedef struct Party FatooraParty;
@@ -1088,6 +1091,20 @@ FatooraStatus fatoora_line_item_builder_set_item_standard_identifier(FatooraLine
     const char *scheme,
     FatooraError **error);
 void fatoora_line_item_builder_free(FatooraLineItemBuilder *self);
+FatooraStatus fatoora_locally_validated_invoice_invoice(const FatooraLocallyValidatedInvoice *self,
+    FatooraSignedInvoice **out,
+    FatooraError **error);
+FatooraStatus fatoora_locally_validated_invoice_report(const FatooraLocallyValidatedInvoice *self,
+    FatooraZatcaValidationReport **out,
+    FatooraError **error);
+FatooraStatus fatoora_locally_validated_invoice_warnings_len(const FatooraLocallyValidatedInvoice *self,
+    size_t *out,
+    FatooraError **error);
+FatooraStatus fatoora_locally_validated_invoice_warning(const FatooraLocallyValidatedInvoice *self,
+    size_t index,
+    FatooraZatcaFinding **out,
+    FatooraError **error);
+void fatoora_locally_validated_invoice_free(FatooraLocallyValidatedInvoice *self);
 FatooraStatus fatoora_original_invoice_ref_new(const char *id,
     const char *uuid,
     const char *date,
@@ -1336,6 +1353,11 @@ FatooraStatus fatoora_signed_invoice_totals(const FatooraSignedInvoice *self,
     FatooraError **error);
 FatooraStatus fatoora_signed_invoice_ensure_chain_position(const FatooraSignedInvoice *self,
     const FatooraChainPosition *position,
+    FatooraError **error);
+FatooraStatus fatoora_signed_invoice_validate_for_issuance(const FatooraSignedInvoice *self,
+    const FatooraChainPosition *position,
+    const char *evaluated_at,
+    FatooraLocallyValidatedInvoice **out,
     FatooraError **error);
 FatooraStatus fatoora_signed_invoice_compute_invoice_hash(const FatooraSignedInvoice *self,
     char **out,

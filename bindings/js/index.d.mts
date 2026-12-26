@@ -9,7 +9,7 @@ export {
   Certificate, ChainPosition, ClearanceMode, ClearanceStatus, ComplianceCsid, ComplianceRequest, Config, Csr,
   CsrProperties, Environment, FinalizedInvoice, InvoiceBuilder, InvoiceData, InvoiceFlag,
   InvoiceLineItem, InvoiceNote, InvoiceOperation, InvoiceOutcome, InvoiceRequest, InvoiceSigner,
-  InvoiceSubType, InvoiceTotals, InvoiceTypeKind, LineItemBuilder, MessageType, OriginalInvoiceRef, OtherId,
+  InvoiceSubType, InvoiceTotals, InvoiceTypeKind, LineItemBuilder, LocallyValidatedInvoice, MessageType, OriginalInvoiceRef, OtherId,
   Party, PaymentMeans, PendingCsrSignature, PendingInvoiceSignature, PendingXmlSignature,
   ProductionCsid, ProductionRequest, PublicKey, RenewalRequest, ReportingStatus, Severity,
   SignedInvoice, SigningKey, TaxExemption, ValidationLayer, ValidationLocationKind,
@@ -31,7 +31,8 @@ import type {
 } from './raw.mjs';
 
 // ---------------------------------------------------------------------------
-// Local validation report: plain data copied out of WASM by `Xml.validateZatca`.
+// Local validation report: plain data copied out of WASM by `Xml.validateZatca`
+// and `SignedInvoice.validateForIssuance`.
 
 /** Where a finding points, discriminated by `kind`. */
 export type ZatcaFindingLocation =
@@ -98,6 +99,11 @@ export interface ZatcaValidationOptions {
   /** Hash of the preceding invoice; without it the chain stage is incomplete. */
   previousInvoiceHash?: string | null;
   /** Instant for time-dependent rules; defaults to the host clock. */
+  evaluatedAt?: string | Date | null;
+}
+
+export interface IssuanceValidationOptions {
+  /** Time for the time-dependent rules and the certificate, with its zone; now by default. */
   evaluatedAt?: string | Date | null;
 }
 

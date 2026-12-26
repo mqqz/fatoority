@@ -7,12 +7,14 @@ pub(crate) mod integrity;
 mod integrity_xml;
 #[cfg(test)]
 mod integrity_xml_tests;
+mod issuance;
 mod report;
 mod schemas;
 mod zatca;
 mod zatca_report;
 #[cfg(test)]
 mod zatca_tests;
+pub use issuance::{IssuanceValidationError, LocallyValidatedInvoice};
 pub use zatca_report::{
     ZatcaFailureKind, ZatcaFinding, ZatcaRuleSource, ZatcaStage, ZatcaStageReport,
     ZatcaStageStatus, ZatcaValidationError, ZatcaValidationOptions, ZatcaValidationReport,
@@ -81,6 +83,7 @@ impl XmlValidationError {
 /// | [`validate_xml`](Self::validate_xml) | UBL XSD only, pass/fail |
 /// | [`validate_xml_report`](Self::validate_xml_report) | UBL XSD only, as a [`ValidationReport`] |
 /// | [`validate_zatca`](Self::validate_zatca) | full local ZATCA profile (XSD, CEN, KSA, signature, QR, PIH) |
+/// | [`validate_for_issuance`](Self::validate_for_issuance) | the full profile, the chain position and the signing certificate, pass/fail |
 ///
 /// # Examples
 /// ```rust
@@ -160,6 +163,69 @@ impl Validator {
         options: &ZatcaValidationOptions,
     ) -> Result<ZatcaValidationReport, ZatcaValidationError> {
         zatca::validate_zatca(self, xml, options)
+    }
+
+    /// Check a signed invoice strictly, as the last step before you issue and send it.
+    ///
+    /// Unlike [`validate_zatca`](Self::validate_zatca), an invoice that is not valid is an
+    /// error, and the chain position cannot be left out. `Ok` means that:
+    ///
+    /// - every stage of the ZATCA profile that applies to the invoice completed, without an
+    ///   error;
+    /// - the invoice has the counter and the previous hash of `position`;
+    /// - the certificate in the invoice has the seller's VAT number (the buyer's, for a
+    ///   self-billed invoice), permits this type of invoice, and is within its validity period
+    ///   at `evaluated_at`. A certificate that does not state one of the first two gives a
+    ///   warning, not an error.
+    ///
+    /// The counter and certificate checks are not part of the profile, so `validate_zatca` does
+    /// not have them. The invoice hash, the signature and the QR code need no further check
+    /// here: every [`SignedInvoice`](crate::invoice::SignedInvoice) was verified when it was
+    /// signed or parsed, also a standard one, for which the profile skips these stages.
+    ///
+    /// `evaluated_at` is the time for the time-dependent rules and the certificate; pass
+    /// `chrono::Utc::now().into()` when you issue the invoice now. The same arguments always
+    /// give the same result.
+    ///
+    /// Success is a statement about these local checks only. ZATCA can still reject the
+    /// invoice, and nothing here tells whether the certificate is trusted or revoked.
+    ///
+    /// The result keeps a copy of the invoice, so `invoice` stays usable after an error.
+    ///
+    /// # Errors
+    /// Returns [`IssuanceValidationError::Invalid`] with all findings if a check found an
+    /// error, and [`IssuanceValidationError::Execution`] if validation could not be completed.
+    ///
+    /// # Examples
+    /// ```rust,no_run
+    /// use fatoora_core::invoice::validation::{IssuanceValidationError, Validator};
+    /// use fatoora_core::invoice::{ChainPosition, SignedInvoice};
+    ///
+    /// # fn run(signed: SignedInvoice, position: ChainPosition) -> Result<(), IssuanceValidationError> {
+    /// let now = chrono::Utc::now().into();
+    /// match Validator::new().validate_for_issuance(&signed, &position, now) {
+    ///     Ok(validated) => {
+    ///         for warning in validated.warnings() {
+    ///             println!("{}: {}", warning.finding.code, warning.finding.message);
+    ///         }
+    ///         // Store validated.invoice().xml(), then send validated.invoice().
+    ///     }
+    ///     Err(error) => {
+    ///         for finding in error.findings() {
+    ///             println!("{}: {}", finding.finding.code, finding.finding.message);
+    ///         }
+    ///         return Err(error);
+    ///     }
+    /// }
+    /// # Ok(()) }
+    /// ```
+    pub fn validate_for_issuance(
+        &self,
+        invoice: &crate::invoice::SignedInvoice,
+        position: &crate::invoice::ChainPosition,
+        evaluated_at: chrono::DateTime<chrono::FixedOffset>,
+    ) -> Result<LocallyValidatedInvoice, IssuanceValidationError> {
+        issuance::validate(self, invoice, position, evaluated_at)
     }
 }
 

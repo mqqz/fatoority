@@ -49,6 +49,16 @@ def main():
                         fixed = content.replace(
                             "throw Error(`${varr} is not a ${ty}`)",
                             "throw new TypeError(`${varr} is not a ${ty}`)")
+                    if module.name == "LocallyValidatedInvoice.mjs":
+                        # The constructor of an opaque class only logs and leaves an empty object.
+                        # Nothing may pass for an invoice that was checked, so this one throws.
+                        message = "LocallyValidatedInvoice is an Opaque type. You cannot call its constructor."
+                        logged = f'console.error("{message}");\n            return;'
+                        if logged not in content:
+                            raise SystemExit(f"{module.name}: unexpected constructor")
+                        fixed = fixed.replace(logged, (
+                            'throw new TypeError("LocallyValidatedInvoice has no public constructor; '
+                            'use SignedInvoice.validateForIssuance");'))
                     if fixed != content:
                         module.write_text(fixed)
             if backend in ("cpp", "nanobind"):

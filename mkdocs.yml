@@ -45,6 +45,7 @@ nav:
       - Invoice hash evidence: development/invoice-hash-evidence.md
       - Binary security token evidence: development/binary-security-token-evidence.md
       - Invoice chain evidence: development/chain-evidence.md
+      - Issuance validation evidence: development/issuance-evidence.md
       - Releases: development/releases.md
 
 exclude_docs: |

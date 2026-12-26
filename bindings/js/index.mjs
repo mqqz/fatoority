@@ -4,6 +4,7 @@ import {
   ZatcaClientBuilder as NativeClientBuilder, Xml as NativeXml,
 } from './generated/index.mjs';
 import { NetworkError } from './errors.mjs';
+import { checkedOptions, report } from './report.mjs';
 
 // Generated classes re-exported unchanged (after patch.mjs). The native
 // validation report classes stay in `fatoority/raw`; `Xml`, `ZatcaClient`
@@ -14,7 +15,7 @@ export {
   Certificate, ChainPosition, ClearanceMode, ClearanceStatus, ComplianceCsid, ComplianceRequest, Config, Csr, CsrProperties,
   Environment, FinalizedInvoice, InvoiceBuilder, InvoiceData, InvoiceFlag, InvoiceLineItem,
   InvoiceNote, InvoiceOperation, InvoiceOutcome, InvoiceRequest, InvoiceSigner, InvoiceSubType, InvoiceTotals,
-  InvoiceTypeKind, LineItemBuilder, MessageType, OriginalInvoiceRef, OtherId, Party, PaymentMeans,
+  InvoiceTypeKind, LineItemBuilder, LocallyValidatedInvoice, MessageType, OriginalInvoiceRef, OtherId, Party, PaymentMeans,
   PendingCsrSignature, PendingInvoiceSignature, PendingXmlSignature, ProductionCsid,
   ProductionRequest, PublicKey, RenewalRequest, ReportingStatus, Severity, SignedInvoice, SigningKey,
   TaxExemption, ValidationLayer, ValidationLocationKind, ValidationMessage,
@@ -22,7 +23,7 @@ export {
   ZatcaStage, ZatcaStageStatus,
 } from './generated/index.mjs';
 export {
-  ErrorKind, FatooraError, InvalidInputError, ValidationError, ParseError, XmlError, CryptoError,
+  ErrorKind, FatooraError, InvalidInputError, ValidationError, IssuanceValidationError, ParseError, XmlError, CryptoError,
   IoError, NetworkError, UnauthorizedError, InternalError, ApiError,
 } from './errors.mjs';
 
@@ -238,54 +239,10 @@ export class ZatcaClient {
   }
 }
 
-function location(finding) {
-  const kind = finding.locationKind;
-  if (kind === null) return null;
-  switch (kind.value) {
-    case 'Field': case 'XPath': return { kind: kind.value, path: finding.locationPath };
-    case 'Xml': return { kind: 'Xml', line: finding.locationLine, column: finding.locationColumn };
-    default: return { kind: kind.value };
-  }
-}
-
-function finding(native) {
-  return {
-    code: native.code, severity: native.severity.value, layer: native.layer.value,
-    message: native.message, assertionSite: native.assertionSite, location: location(native),
-  };
-}
-
-function stage(native) {
-  const provenance = native.provenance();
-  return {
-    stage: native.stage.value,
-    status: native.status.value,
-    provenance: provenance === null ? null : { stylesheet: provenance.stylesheet, sha256: provenance.sha256 },
-    evaluatedAssertions: Array.from({ length: native.evaluatedAssertionsLen }, (_, i) => native.evaluatedAssertion(i)),
-    findings: Array.from({ length: native.findingsLen }, (_, i) => finding(native.finding(i))),
-  };
-}
-
-/** Copy a native report into plain data once, so no WASM handle outlives the call. */
-function report(native) {
-  return {
-    schemaVersion: native.schemaVersion,
-    profile: native.profile,
-    evaluatedAt: native.evaluatedAt,
-    isComplete: native.isComplete,
-    hasErrors: native.hasErrors,
-    isValid: native.isValid,
-    stages: Array.from({ length: native.stagesLen }, (_, i) => stage(native.stage(i))),
-  };
-}
-
 function optionsJson(options) {
   if (options === null || options === undefined) return null;
   if (typeof options === 'string') return options;
-  if (typeof options !== 'object' || Array.isArray(options)) {
-    throw new TypeError('options must be an object, a JSON string or null');
-  }
-  const { previousInvoiceHash = null, evaluatedAt = null } = options;
+  const { previousInvoiceHash = null, evaluatedAt = null } = checkedOptions(options, 'an object, a JSON string or null');
   return JSON.stringify({
     previous_invoice_hash: previousInvoiceHash,
     evaluated_at: evaluatedAt instanceof Date ? evaluatedAt.toISOString() : evaluatedAt,

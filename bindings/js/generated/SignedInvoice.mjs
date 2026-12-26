@@ -3,6 +3,7 @@ import { BindingError } from "./BindingError.mjs"
 import { ChainPosition } from "./ChainPosition.mjs"
 import { InvoiceData } from "./InvoiceData.mjs"
 import { InvoiceTotals } from "./InvoiceTotals.mjs"
+import { LocallyValidatedInvoice } from "./LocallyValidatedInvoice.mjs"
 import wasm from "./diplomat-wasm.mjs";
 import * as diplomatRuntime from "./diplomat-runtime.mjs";
 
@@ -124,6 +125,45 @@ export class SignedInvoice {
 
         finally {
             diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * Check the invoice strictly, as the last step before you issue and send it.
+     *
+     * Runs every stage of the local ZATCA profile that applies, and checks that the invoice
+     * has the counter and previous hash of `position`, and that the signing certificate
+     * has the VAT number of the seller (the buyer, if self-billed), permits this type of
+     * invoice and is within its validity period. A certificate that states no VAT number
+     * or no invoice types gives a warning.
+     *
+     * Fails with a validation error if a check finds an error. The error has every
+     * finding and the report.
+     *
+     * `evaluated_at` is the RFC 3339 time for the time-dependent rules and the
+     * certificate, now if absent. Success does not mean that ZATCA accepts the invoice.
+     */
+    validateForIssuance(position, evaluatedAt) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_SignedInvoice_validate_for_issuance(diplomatReceive.buffer, this.ffiValue, position instanceof ChainPosition ? position.ffiValue : diplomatRuntime.typeError('position', 'ChainPosition'), diplomatRuntime.optionToBufferForCalling(wasm, evaluatedAt, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new LocallyValidatedInvoice(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
             diplomatReceive.free();
         }
     }

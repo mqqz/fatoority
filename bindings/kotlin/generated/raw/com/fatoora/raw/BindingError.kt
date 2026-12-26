@@ -10,6 +10,9 @@ internal interface BindingErrorLib: Library {
     fun fatoora_BindingError_code(handle: Pointer): Int
     fun fatoora_BindingError_message(handle: Pointer, write: Pointer): Unit
     fun fatoora_BindingError_details_json(handle: Pointer, write: Pointer): Unit
+    fun fatoora_BindingError_issuance_report(handle: Pointer): Pointer?
+    fun fatoora_BindingError_issuance_findings_len(handle: Pointer): FFISizet
+    fun fatoora_BindingError_issuance_finding(handle: Pointer, index: FFISizet): Pointer?
 }
 
 class BindingError internal constructor (
@@ -62,6 +65,41 @@ class BindingError internal constructor (
 
         val returnString = DW.writeToString(write)
         return returnString
+    }
+
+    /**
+     * The report of a failed check before issuance, or null for every other error.
+     */
+    fun issuanceReport(): ZatcaValidationReport? {
+
+        val returnVal = lib.fatoora_BindingError_issuance_report(handle);
+        val selfEdges: List<Any> = listOf()
+        val handle = returnVal ?: return null
+        val returnOpaque = ZatcaValidationReport(handle, selfEdges, true)
+        return returnOpaque
+    }
+
+    /**
+     * How many findings a failed check before issuance has, warnings too; 0 for every
+     * other error.
+     */
+    fun issuanceFindingsLen(): ULong {
+
+        val returnVal = lib.fatoora_BindingError_issuance_findings_len(handle);
+        return (returnVal.toULong())
+    }
+
+    /**
+     * The finding at `index`: those of the report, then those of the checks that it does
+     * not cover. Null if there is none.
+     */
+    fun issuanceFinding(index: ULong): ZatcaFinding? {
+
+        val returnVal = lib.fatoora_BindingError_issuance_finding(handle, FFISizet(index));
+        val selfEdges: List<Any> = listOf()
+        val handle = returnVal ?: return null
+        val returnOpaque = ZatcaFinding(handle, selfEdges, true)
+        return returnOpaque
     }
 
 }

@@ -36,8 +36,8 @@ enum class ErrorKind(val code: Int) {
  * Failures with a known [kind] are thrown as the matching subclass, such as
  * [InvalidInputException] or [NetworkException]; catch `FatooraException` to
  * handle every library failure. An unknown code throws this class with a `null`
- * [kind]. The native error is copied into managed memory before it is freed,
- * so the exception needs no cleanup.
+ * [kind]. The native error is copied before it is freed, so there is nothing to
+ * close, also not for an [IssuanceValidationException].
  */
 open class FatooraException @JvmOverloads constructor(val code: Int, override val message: String, val detailsJson: String = "{}") :
     RuntimeException(message) {
@@ -70,8 +70,22 @@ class InvalidInputException @JvmOverloads constructor(message: String, detailsJs
     FatooraException(ErrorKind.InvalidInput.code, message, detailsJson)
 
 /** Input is well-formed but fails invoice, CSR, or schema validation rules (code 2). */
-class ValidationException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
+open class ValidationException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Validation.code, message, detailsJson)
+
+/**
+ * A signed invoice did not pass [SignedInvoice.validateForIssuance] (code 2).
+ *
+ * The findings and the report are released with the exception, so you do not have to close them.
+ */
+class IssuanceValidationException internal constructor(
+    message: String,
+    detailsJson: String,
+    /** Every finding, errors and warnings: those of the report, then those of the checks that it does not cover. */
+    val findings: List<ZatcaFinding>,
+    /** The report of the ZATCA profile. It can be valid, if only one of the other checks found an error. */
+    val report: ZatcaValidationReport,
+) : ValidationException(message, detailsJson)
 
 /** Structured input, such as a properties file or an API response body, could not be parsed (code 3). */
 class ParseException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :

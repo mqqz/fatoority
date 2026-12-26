@@ -20,7 +20,9 @@ enum class ValidationLayer {
     BusinessRules,
     Signature,
     Qr,
-    PreviousInvoiceHash;
+    PreviousInvoiceHash,
+    InvoiceCounter,
+    Certificate;
 
     fun toNative(): Int {
         return this.ordinal

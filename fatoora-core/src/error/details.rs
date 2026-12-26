@@ -4,7 +4,9 @@ use crate::api::{ClientConfigProblem, RenewalResponseProblem, ZatcaError};
 use crate::certificate::BinarySecurityTokenProblem;
 use crate::csr::CsrError;
 use crate::invoice::sign::SigningError;
-use crate::invoice::validation::{XmlValidationError, ZatcaValidationError};
+use crate::invoice::validation::{
+    IssuanceValidationError, XmlValidationError, ZatcaValidationError,
+};
 use crate::invoice::xml::{InvoiceXmlError, parse::ParseError};
 use crate::invoice::{InvoiceError, InvoiceField, QrCodeError, ValidationKind};
 use serde_json::{Value, json};
@@ -31,6 +33,7 @@ impl Error {
             Self::Parse(error) => error.details(),
             Self::XmlValidation(error) => error.details(),
             Self::ZatcaValidation(error) => error.details(),
+            Self::IssuanceValidation(error) => error.details(),
             Self::Api(error) => error.details(),
         };
         details.to_string()
@@ -88,6 +91,19 @@ impl ZatcaValidationError {
             "diagnostics": [{ "message": self.message }],
             "report": self.report,
         })
+    }
+}
+
+impl IssuanceValidationError {
+    fn details(&self) -> Value {
+        match self {
+            Self::Invalid { report, .. } => json!({
+                "type": "issuance_validation",
+                "findings": self.findings().collect::<Vec<_>>(),
+                "report": report,
+            }),
+            Self::Execution(error) => error.details(),
+        }
     }
 }
 

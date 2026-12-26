@@ -92,6 +92,8 @@ export { VatId } from "./VatId.mjs"
 
 export { Xml } from "./Xml.mjs"
 
+export { LocallyValidatedInvoice } from "./LocallyValidatedInvoice.mjs"
+
 export { ZatcaFinding } from "./ZatcaFinding.mjs"
 
 export { ZatcaRuleSource } from "./ZatcaRuleSource.mjs"

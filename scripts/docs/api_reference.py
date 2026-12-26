@@ -562,7 +562,7 @@ GROUPS = {
     "Invoice codes": "InvoiceTypeKind InvoiceSubType InvoiceFlag VatCategory AdjustmentKind",
     "Keys, certificates and CSRs": "SigningKey PublicKey Certificate CsrProperties CsrOptions Csr PendingCsrSignature",
     "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml",
-    "XML and validation": "Xml fatoora_xml validate_xml validate_zatca compute_invoice_hash hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
+    "XML and validation": "Xml fatoora_xml validate_xml validate_zatca LocallyValidatedInvoice IssuanceValidationOptions compute_invoice_hash hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
                           "ZatcaFinding ZatcaRuleSource ZatcaFindingLocation ValidationLocation ZatcaStage ZatcaStageStatus Severity ValidationLayer ValidationLocationKind",
     "ZATCA API": "ZatcaClient ZatcaClientBuilder ZatcaClientOptions AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed decode_renewal_response decodeRenewalResponse ValidationResponse "
                  "ValidationResults ValidationMessage InvoiceOperation InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "
@@ -598,6 +598,7 @@ SUMMARIES = {
     "VatCategory": "VAT category of a line or adjustment.",
     "SigningKey": "A secp256k1 private key.",
     "PublicKey": "A secp256k1 public key, from a certificate or for a key held in an HSM or KMS.",
+    "LocallyValidatedInvoice": "A signed invoice that passed the strict local check before issuance.",
     "ChainPosition": "The invoice counter and previous invoice hash that an invoice must have.",
     "Certificate": "An X.509 certificate, such as the one ZATCA issues to a device.",
     "CsrProperties": "The device and organization details that go into a certificate request.",
@@ -617,6 +618,7 @@ SUMMARIES = {
     "ValidationLayer": "Which kind of check produced a finding.",
     "ValidationLocationKind": "How a finding's location is expressed.",
     "ValidationLocation": "Where a finding points.",
+    "IssuanceValidationOptions": "Options of the strict check before issuance.",
     "ZatcaValidationOptions": "Context for the local ZATCA checks.",
     "ZatcaClient": "Sends onboarding, compliance, reporting and clearance requests to ZATCA.",
     "ZatcaClientBuilder": "Settings for a client: time limits, the endpoint, the proxy and the largest response.",

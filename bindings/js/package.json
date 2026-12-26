@@ -58,6 +58,7 @@
     "errors.mjs",
     "errors.d.mts",
     "patch.mjs",
+    "report.mjs",
     "raw.mjs",
     "raw.d.mts",
     "members.mjs",

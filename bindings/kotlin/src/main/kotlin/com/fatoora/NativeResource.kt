@@ -83,10 +83,17 @@ internal fun <T> nativeCall(owners: List<NativeResource>, action: () -> T): T {
 internal fun <T> unwrap(result: Result<T>): T = result.getOrElse { error ->
     if (error !is com.fatoora.raw.BindingError) throw error
     error.owned = false
-    try { throw FatooraException.fromCode(error.code(), error.message(), error.detailsJson()) }
+    try { throw exception(error) }
     finally { com.fatoora.raw.BindingError.lib.fatoora_BindingError_destroy(error.handle) }
 }
-
+private fun exception(error: com.fatoora.raw.BindingError): FatooraException {
+    val report = error.issuanceReport()
+        ?: return FatooraException.fromCode(error.code(), error.message(), error.detailsJson())
+    val findings = List(error.issuanceFindingsLen().toInt()) { ZatcaFinding(error.issuanceFinding(it.toULong())!!) }
+    return IssuanceValidationException(
+        error.message(), error.detailsJson(), java.util.Collections.unmodifiableList(findings), ZatcaValidationReport(report),
+    )
+}
 
 // Decimals cross the native boundary as plain decimal text. Both directions are exact:
 // BigDecimal keeps every digit and the scale, and toPlainString never uses an exponent.
@@ -107,6 +114,10 @@ internal fun checkedCounter(value: BigInteger): ULong {
     require(value.signum() >= 0 && value.bitLength() <= 64) { "Unsigned 64-bit value out of range" }
     return value.toString().toULong()
 }
+
+/** RFC 3339 text. Unlike `toString`, the format always has the seconds. */
+internal fun timeText(time: java.time.OffsetDateTime): String =
+    time.format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 
 private const val MAX_TIMEOUT_MILLIS = 4294967295L
 

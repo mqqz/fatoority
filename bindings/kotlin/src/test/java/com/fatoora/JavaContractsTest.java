@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.OffsetDateTime;
 import static org.junit.Assert.*;
 
 public class JavaContractsTest {
@@ -48,6 +49,36 @@ public class JavaContractsTest {
             assertEquals(java.math.BigInteger.ONE, first.getInvoiceCounter());
             assertEquals(java.math.BigInteger.valueOf(2), next.getInvoiceCounter());
             assertEquals("2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o=", next.getPreviousInvoiceHash());
+        }
+    }
+
+    @Test public void validationForIssuanceIsJavaCallable() throws Exception {
+        Path fixtures = Paths.get(System.getProperty("fatoora.fixtures"));
+        // The sample with counter 0, as a device's first invoice.
+        String unsigned = new String(Files.readAllBytes(fixtures.resolve("cases/simplified-invoice/input.xml")), StandardCharsets.UTF_8)
+            .replaceFirst("<cbc:UUID>0</cbc:UUID>", "<cbc:UUID>1</cbc:UUID>");
+        String xml;
+        try (InvoiceSigner signer = InvoiceSigner.fromDer(
+                Files.readAllBytes(fixtures.resolve("credentials/certificate.der")),
+                Files.readAllBytes(fixtures.resolve("credentials/private-key.der")))) {
+            xml = signer.signXml(unsigned);
+        }
+        try (SignedInvoice signed = SignedInvoice.fromXml(xml);
+             ChainPosition first = ChainPosition.first();
+             LocallyValidatedInvoice validated = signed.validateForIssuance(first);
+             LocallyValidatedInvoice again = signed.validateForIssuance(first, OffsetDateTime.parse("2026-09-23T12:00+03:00"));
+             SignedInvoice invoice = validated.invoice();
+             ZatcaValidationReport report = again.report()) {
+            assertEquals(xml, invoice.getXml());
+            assertTrue(report.isValid());
+            assertTrue(again.getWarningsLen().signum() > 0);
+            try (ChainPosition next = ChainPosition.afterInvoice(signed)) {
+                signed.validateForIssuance(next).close();
+                fail("The invoice has another chain position");
+            } catch (IssuanceValidationException error) {
+                assertFalse(error.getReport().isValid());
+                assertTrue(error.getFindings().stream().anyMatch(finding -> finding.getCode().equals("ICV_MISMATCH")));
+            }
         }
     }
 

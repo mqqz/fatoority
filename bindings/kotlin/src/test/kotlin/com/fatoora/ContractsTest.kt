@@ -74,6 +74,37 @@ class ContractsTest {
         }
     }
 
+    @Test fun validationForIssuanceGivesEvidenceOrEveryFinding() {
+        val xml = File(System.getProperty("fatoora.fixtures"), "../issuance/first-invoice.xml").readText()
+        // `toString` of this time leaves out the seconds.
+        val time = java.time.OffsetDateTime.parse("2026-09-23T12:00+03:00")
+        SignedInvoice.fromXml(xml).use { signed ->
+            ChainPosition.first().use { first ->
+                signed.validateForIssuance(first, evaluatedAt = time).use { validated ->
+                    validated.invoice().use { assertEquals(xml, it.xml) }
+                    validated.report().use {
+                        assertTrue(it.isValid)
+                        assertEquals("2026-09-23T12:00:00+03:00", it.evaluatedAt)
+                    }
+                    assertTrue(validated.warningsLen > java.math.BigInteger.ZERO)
+                    validated.warning(java.math.BigInteger.ZERO).use { assertEquals(Severity.Warning, it.severity) }
+                    assertFailsWith<InvalidInputException> { validated.warning(validated.warningsLen) }
+                }
+                signed.validateForIssuance(first).use { now -> now.report().use { assertTrue(it.isValid) } }
+            }
+            ChainPosition.afterInvoice(signed).use { next ->
+                val error = assertFailsWith<IssuanceValidationException> { signed.validateForIssuance(next, time) }
+                assertEquals(ErrorKind.Validation, error.kind)
+                assertEquals(
+                    listOf("PIH_MISMATCH", "ICV_MISMATCH"),
+                    error.findings.filter { it.severity == Severity.Error }.map { it.code },
+                )
+                assertFalse(error.report.isValid)
+                assertTrue(error.detailsJson.contains("issuance_validation"))
+            }
+        }
+    }
+
     @Test fun zatcaValidationReturnsTypedReport() {
         Xml.validateZatca("<wrong/>", """{"evaluated_at":"2026-09-23T12:00:00+03:00"}""").use { report ->
             assertFalse(report.isValid)

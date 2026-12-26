@@ -123,6 +123,42 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
     NativeError(() => conflicting.Build(), 2, "InvoiceCounter: Mismatch");
 }
 {
+    var issuedXml = File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/issuance/first-invoice.xml"));
+    var time = new DateTimeOffset(2026, 9, 23, 12, 0, 0, TimeSpan.FromHours(3));
+    using var issued = SignedInvoice.FromXml(issuedXml);
+    using var first = ChainPosition.First();
+    using var second = ChainPosition.AfterInvoice(issued);
+    using (var validated = issued.ValidateForIssuance(first, time))
+    using (var checkedInvoice = validated.Invoice())
+    using (var report = validated.Report())
+    {
+        Check(checkedInvoice.Xml == issuedXml, "Validated invoice keeps its exact XML");
+        Check(report.IsValid && DateTimeOffset.Parse(report.EvaluatedAt) == time, "Issuance report");
+        Check(validated.WarningsLen > 0, "Issuance warnings");
+        using var warning = validated.Warning(0);
+        Check(warning.Severity == Severity.Warning, "Issuance warning severity");
+        NativeError(() => validated.Warning(validated.WarningsLen), 1);
+    }
+    using (var now = issued.ValidateForIssuance(first))
+    using (var report = now.Report())
+        Check((DateTimeOffset.UtcNow - DateTimeOffset.Parse(report.EvaluatedAt)).Duration() < TimeSpan.FromMinutes(1), "Current time is the default");
+    (string[] Codes, bool ReportIsValid) Refused(ChainPosition position, DateTimeOffset at)
+    {
+        try { issued.ValidateForIssuance(position, at).Dispose(); }
+        catch (IssuanceValidationException error)
+        {
+            Check(error is ValidationException && error.Kind == ErrorKind.Validation, "Issuance exception kind");
+            Check(error.DetailsJson.Contains("issuance_validation"), "Issuance exception details");
+            return (error.Findings.Where(f => f.Severity == Severity.Error).Select(f => f.Code).ToArray(), error.Report.IsValid);
+        }
+        throw new Exception("Expected an IssuanceValidationException");
+    }
+    var chain = Refused(second, time);
+    Check(chain.Codes.SequenceEqual(new[] { "PIH_MISMATCH", "ICV_MISMATCH" }) && !chain.ReportIsValid, "Issuance chain findings");
+    var expired = Refused(first, time.AddYears(10));
+    Check(expired.Codes.SequenceEqual(new[] { "CERTIFICATE_EXPIRED" }) && expired.ReportIsValid, "Issuance certificate finding");
+}
+{
     // Two-phase signing: the deterministic software signature stands in for an HSM.
     var certDer = File.ReadAllBytes(Path.Combine(corpus, "credentials/certificate.der"));
     var keyDer = File.ReadAllBytes(Path.Combine(corpus, "credentials/private-key.der"));
