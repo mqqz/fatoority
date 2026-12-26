@@ -274,7 +274,7 @@ class ContractsTest {
     }
 
     @Suppress("DEPRECATION")
-    @Test fun embeddedAndComputedInvoiceHashesAgree() {
+    @Test fun storedAndComputedInvoiceHashesAgree() {
         val cases = File(System.getProperty("fatoora.fixtures"), "cases")
         for ((kind, id, hash) in listOf(
             Triple("standard", "INV-STD-1001", "XnojNFGYVaNWwqEh3NRN09p8Irx6n0H8ldi+A+XoRyg="),
@@ -283,9 +283,8 @@ class ContractsTest {
             val xml = File(cases, "$kind-invoice/sdk-signed.xml").readText()
             assertEquals(hash, Xml.computeInvoiceHash(xml))
             SignedInvoice.fromXml(xml).use { signed ->
-                assertEquals(hash, signed.embeddedInvoiceHash)
-                assertEquals(hash, signed.computeInvoiceHash())
                 assertEquals(hash, signed.invoiceHash)
+                assertEquals(hash, signed.computeInvoiceHash())
                 assertEquals(hash, signed.hash)
             }
             assertEquals(hash, Xml.hash(xml))
@@ -296,7 +295,7 @@ class ContractsTest {
                 assertEquals(Xml.computeInvoiceHash(invoice.xml), invoice.computeInvoiceHash())
                 assertEquals(invoice.computeInvoiceHash(), invoice.hash)
             }
-            // Computing does not verify the embedded hash; reading the signed invoice does.
+            // Computing does not verify the stored hash; reading the signed invoice does.
             val changed = xml.replace(id, "CHANGED")
             assertNotEquals(hash, Xml.computeInvoiceHash(changed))
             assertFailsWith<FatooraException> { SignedInvoice.fromXml(changed) }

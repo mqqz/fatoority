@@ -28,8 +28,8 @@ certificate is trusted, and it does not check the invoice against the business r
 | --- | --- |
 | XML | The signed XML. Store it and send it unchanged. |
 | QR code | The text to put in the QR image. See [QR codes](qr.md). |
-| Embedded invoice hash | The [invoice hash](#invoice-hash) stored in the signed XML. The next invoice needs it. |
-| Computed invoice hash | The same hash, calculated again from the XML |
+| Invoice hash | The [invoice hash](#invoice-hash) stored in the signed XML. The next invoice needs it. |
+| Calculated hash | The same hash, calculated again from the XML |
 | Signature, public key | In Base64 |
 | ZATCA key signature | ZATCA's signature of the public key. Not in every certificate. |
 | Issuer, serial number | Who issued the certificate, and its number |
@@ -40,7 +40,7 @@ A certificate gives you its subject, issuer, serial number, dates, VAT number, a
 types it allows, such as `1100`. The VAT number and invoice types can be missing. Then the
 checks for standard and simplified invoices are both false.
 
-{% set signed = {"python": "signed.embedded_invoice_hash", "javascript": "signed.embeddedInvoiceHash", "csharp": "signed.EmbeddedInvoiceHash", "kotlin": "signed.embeddedInvoiceHash", "java": "signed.getEmbeddedInvoiceHash()", "dart": "signed.embeddedInvoiceHash", "rust": "signed.embedded_invoice_hash()", "c": "fatoora_signed_invoice_embedded_invoice_hash"}[slug] %}
+{% set signed = {"python": "signed.invoice_hash", "javascript": "signed.invoiceHash", "csharp": "signed.InvoiceHash", "kotlin": "signed.invoiceHash", "java": "signed.getInvoiceHash()", "dart": "signed.invoiceHash", "rust": "signed.invoice_hash()", "c": "fatoora_signed_invoice_invoice_hash"}[slug] %}
 {% set recomputed = "fatoora_signed_invoice_compute_invoice_hash" if slug == "c" else "signed." ~ name("compute_invoice_hash") ~ "()" %}
 {% set unsigned = "fatoora_finalized_invoice_compute_invoice_hash" if slug == "c" else "invoice." ~ name("compute_invoice_hash") ~ "()" %}
 {% set from_text = {"python": "compute_invoice_hash(xml)", "rust": "compute_invoice_hash(xml)", "c": "fatoora_xml_compute_invoice_hash"}.get(slug, "Xml." ~ name("compute_invoice_hash") ~ "(xml)") %}
@@ -62,10 +62,8 @@ changes it.
 | To notice that a stored file changed | Your own SHA-256 of the file | Never use it as the previous invoice hash. |
 
 Pass the hash on exactly as you got it: do not decode it, encode it again or change it to
-hexadecimal. {% if slug == "rust" %}`InvoiceHash::parse_strict` reads the text you stored, and rejects text that cannot be an
-invoice hash. `InvoiceHash::parse` accepts any text that is not blank, so that old documents can be
-read.{% else %}The builder accepts any text that is not blank, and a wrong format only shows up as `PIH_FORMAT` when
-you [validate the invoice](invoice-validation.md).{% endif %} The first invoice of a device has a fixed previous hash of 88 characters instead of 44.
+hexadecimal. {% if slug == "rust" %}`InvoiceHash::parse`{% else %}The builder{% endif %} accepts any text that is not blank, and a wrong format only shows up as `PIH_FORMAT` when
+you [validate the invoice](invoice-validation.md). The first invoice of a device has a fixed previous hash of 88 characters instead of 44.
 
 ## Calls
 
@@ -85,7 +83,7 @@ you [validate the invoice](invoice-validation.md).{% endif %} The first invoice 
     invoice.sign(signer: &InvoiceSigner) -> Result<SignedInvoice, SigningError>
     compute_invoice_hash(xml: &str) -> Result<InvoiceHash, SigningError>
     invoice.compute_invoice_hash() -> Result<InvoiceHash, SigningError> // also on a signed invoice
-    signed.embedded_invoice_hash() -> &InvoiceHash
+    signed.invoice_hash() -> &InvoiceHash
     ```
 
     ### Sign with an external key
@@ -116,9 +114,9 @@ you [validate the invoice](invoice-validation.md).{% endif %} The first invoice 
     cert.permits_standard_invoices() / permits_simplified_invoices() -> bool
     ```
 
-    `invoice.sign` takes a `FinalizedInvoice` by value. `SignedInvoice::xml`, `qr_code`, `signature` and `public_key` return borrowed `&str`; `embedded_invoice_hash` returns `&InvoiceHash` and `uuid` returns `&InvoiceUuid` (call `.as_str()` for text); `zatca_key_signature` returns `Option<&str>`. `to_xml_base64` returns `String`.
+    `invoice.sign` takes a `FinalizedInvoice` by value. `SignedInvoice::xml`, `qr_code`, `signature` and `public_key` return borrowed `&str`; `invoice_hash` returns `&InvoiceHash` and `uuid` returns `&InvoiceUuid` (call `.as_str()` for text); `zatca_key_signature` returns `Option<&str>`. `to_xml_base64` returns `String`.
 
-    Use `signed.signed_properties()` for `issuer()`, `serial()`, `cert_hash()` and `signed_props_hash()`, all borrowed `&str`, plus `invoice_hash() -> &InvoiceHash` (the embedded invoice hash) and `signing_time() -> &InvoiceTimestamp`. The XAdES `SigningTime` element has no zone suffix; `signing_time().as_str()` returns the same clock value in canonical `YYYY-MM-DDTHH:MM:SSZ` form. Copy borrowed strings to retain them after dropping the invoice.
+    Use `signed.signed_properties()` for `issuer()`, `serial()`, `cert_hash()` and `signed_props_hash()`, all borrowed `&str`, plus `invoice_hash() -> &InvoiceHash` and `signing_time() -> &InvoiceTimestamp`. The XAdES `SigningTime` element has no zone suffix; `signing_time().as_str()` returns the same clock value in canonical `YYYY-MM-DDTHH:MM:SSZ` form. Copy borrowed strings to retain them after dropping the invoice.
 
 === "Python"
 
@@ -139,7 +137,7 @@ you [validate the invoice](invoice-validation.md).{% endif %} The first invoice 
 
     `Certificate` properties: `subject`, `issuer`, `serial_number` (`str`), `not_before` and `not_after` (aware UTC `datetime`), `vat_number` and `invoice_types` (`str | None`), `permits_standard_invoices` and `permits_simplified_invoices` (`bool`); `to_pem()` and `to_der()` are methods.
 
-    `SignedInvoice` string properties are `xml`, `qr_code`, `embedded_invoice_hash`, `signature`, `public_key`, `issuer`, `serial`, `cert_hash` and `signed_props_hash`; `zatca_key_signature` is `str | None` and `signing_time` is a timezone-aware (UTC) `datetime`. `to_xml_base64()` and `compute_invoice_hash()` are methods.
+    `SignedInvoice` string properties are `xml`, `qr_code`, `invoice_hash`, `signature`, `public_key`, `issuer`, `serial`, `cert_hash` and `signed_props_hash`; `zatca_key_signature` is `str | None` and `signing_time` is a timezone-aware (UTC) `datetime`. `to_xml_base64()` and `compute_invoice_hash()` are methods.
 
 === "JavaScript"
 
@@ -159,7 +157,7 @@ you [validate the invoice](invoice-validation.md).{% endif %} The first invoice 
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (RFC 3339 `string`), `vatNumber` and `invoiceTypes` (`string | null`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`boolean`); `toPem()` and `toDer()` are methods. Signing and `beginSigning` use the host clock for the certificate validity check.
 
-    `SignedInvoice` string properties: `xml`, `qrCode`, `embeddedInvoiceHash`, `signature`, `publicKey`, `issuer`, `serial`, `certHash`, `signedPropsHash`, `signingTime`; `zatcaKeySignature` is a `string` or `null`. `toXmlBase64()` is a method returning `string`.
+    `SignedInvoice` string properties: `xml`, `qrCode`, `invoiceHash`, `signature`, `publicKey`, `issuer`, `serial`, `certHash`, `signedPropsHash`, `signingTime`; `zatcaKeySignature` is a `string` or `null`. `toXmlBase64()` is a method returning `string`.
 
     `certificate.toDer()` returns `Bytes`; `toUint8Array()` copies it.
 
@@ -181,7 +179,7 @@ you [validate the invoice](invoice-validation.md).{% endif %} The first invoice 
 
     `Certificate` properties: `Subject`, `Issuer`, `SerialNumber`, `NotBefore`, `NotAfter` (RFC 3339 `string`), `VatNumber` and `InvoiceTypes` (`string?`), `PermitsStandardInvoices` and `PermitsSimplifiedInvoices` (`bool`); `ToPem()` and `ToDer()` are methods.
 
-    `SignedInvoice` string properties: `Xml`, `QrCode`, `EmbeddedInvoiceHash`, `Signature`, `PublicKey`, `Issuer`, `Serial`, `CertHash`, `SignedPropsHash`, `SigningTime`; `ZatcaKeySignature` is `string?`. `ToXmlBase64()` is a method that returns `string`.
+    `SignedInvoice` string properties: `Xml`, `QrCode`, `InvoiceHash`, `Signature`, `PublicKey`, `Issuer`, `Serial`, `CertHash`, `SignedPropsHash`, `SigningTime`; `ZatcaKeySignature` is `string?`. `ToXmlBase64()` is a method that returns `string`.
 
     Dispose signers, keys, certificates, invoices, pending signatures and `Bytes`.
     `Bytes.ToArray()` copies the bytes into a `byte[]`.
@@ -204,7 +202,7 @@ you [validate the invoice](invoice-validation.md).{% endif %} The first invoice 
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (RFC 3339 `String`), `vatNumber` and `invoiceTypes` (`String?`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`Boolean`); `toPem()` and `toDer()` are methods.
 
-    `SignedInvoice` text properties: `xml`, `qrCode`, `embeddedInvoiceHash`, `signature`, `publicKey`, `issuer`, `serial`, `certHash`, `signedPropsHash`, `signingTime`, each a `String`; `zatcaKeySignature` is `String?`. `toXmlBase64()` returns `String`.
+    `SignedInvoice` text properties: `xml`, `qrCode`, `invoiceHash`, `signature`, `publicKey`, `issuer`, `serial`, `certHash`, `signedPropsHash`, `signingTime`, each a `String`; `zatcaKeySignature` is `String?`. `toXmlBase64()` returns `String`.
 
     Close signers, keys, certificates, invoices, pending signatures and `Bytes` with `use`.
     `Bytes.toByteArray()` copies the bytes into a `ByteArray`.
@@ -225,7 +223,7 @@ you [validate the invoice](invoice-validation.md).{% endif %} The first invoice 
     | `pending.finishDer(byte[])` / `finishRaw(byte[])` | `SignedInvoice` / `String`; works once |
     | `Certificate.fromPem(String)` / `fromDer(byte[])` | `Certificate`; getters such as `getVatNumber()` and `getPermitsSimplifiedInvoices()` |
 
-    `SignedInvoice` text getters: `getXml()`, `toXmlBase64()`, `getQrCode()`, `getEmbeddedInvoiceHash()`, `getSignature()`, `getPublicKey()`, `getIssuer()`, `getSerial()`, `getCertHash()`, `getSignedPropsHash()`, `getSigningTime()`. Each returns `String`. `getZatcaKeySignature()` returns a nullable `String`.
+    `SignedInvoice` text getters: `getXml()`, `toXmlBase64()`, `getQrCode()`, `getInvoiceHash()`, `getSignature()`, `getPublicKey()`, `getIssuer()`, `getSerial()`, `getCertHash()`, `getSignedPropsHash()`, `getSigningTime()`. Each returns `String`. `getZatcaKeySignature()` returns a nullable `String`.
 
     Close signers, keys, certificates, invoices, pending signatures and `Bytes`.
     `Bytes.toByteArray()` copies the bytes into a `byte[]`.
@@ -248,7 +246,7 @@ you [validate the invoice](invoice-validation.md).{% endif %} The first invoice 
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (UTC `DateTime`), `vatNumber` and `invoiceTypes` (`String?`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`bool`); `toPem()` and `toDer()` are methods.
 
-    `SignedInvoice` text properties: `xml`, `qrCode`, `embeddedInvoiceHash`, `signature`, `publicKey`, `issuer`, `serialNumber`, `certificateHash`, `signedPropertiesHash` and `signingTime`, each a `String`; `zatcaKeySignature` is `String?`. `signingTime` has no time zone in the XML, so it stays text. `toXmlBase64()` returns `String`.
+    `SignedInvoice` text properties: `xml`, `qrCode`, `invoiceHash`, `signature`, `publicKey`, `issuer`, `serialNumber`, `certificateHash`, `signedPropertiesHash` and `signingTime`, each a `String`; `zatcaKeySignature` is `String?`. `signingTime` has no time zone in the XML, so it stays text. `toXmlBase64()` returns `String`.
 
     Call `dispose()` on signers, keys, certificates, invoices and pending signatures when you finish with them.
 
@@ -311,7 +309,7 @@ you [validate the invoice](invoice-validation.md).{% endif %} The first invoice 
     | `fatoora_signed_invoice_xml` | The signed XML |
     | `fatoora_signed_invoice_to_xml_base64` | The same XML in Base64 |
     | `fatoora_signed_invoice_qr_code` | The QR payload |
-    | `fatoora_signed_invoice_embedded_invoice_hash` | The invoice hash stored in the signed XML |
+    | `fatoora_signed_invoice_invoice_hash` | The invoice hash stored in the signed XML |
     | `fatoora_signed_invoice_compute_invoice_hash` | The invoice hash, calculated again |
     | `fatoora_signed_invoice_signature` | The signature |
     | `fatoora_signed_invoice_public_key` | The public key |

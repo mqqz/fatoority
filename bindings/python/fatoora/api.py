@@ -1547,7 +1547,7 @@ class _Invoice(_Owned):
         """Calculate the base64 invoice hash of this invoice's XML.
 
         Signing does not change it, and a signed invoice already stores it as
-        ``embedded_invoice_hash``. For an unsigned invoice read from XML, this is the hash of
+        ``invoice_hash``. For an unsigned invoice read from XML, this is the hash of
         ``xml``, which can differ from the hash of the source text.
         """
         return self._invoke("compute_invoice_hash")
@@ -1605,19 +1605,13 @@ class SignedInvoice(_Invoice):
         return self._invoke("qr_code")
 
     @property
-    def embedded_invoice_hash(self) -> str:
+    def invoice_hash(self) -> str:
         """The base64 invoice hash stored in the signed XML.
 
         The next invoice needs it as its ``previous_invoice_hash``. Signing and ``from_xml`` fail
         unless it matches the content. ZATCA's clearance does not change it.
         """
-        return self._invoke("embedded_invoice_hash")
-
-    @property
-    def invoice_hash(self) -> str:
-        """Deprecated: renamed to ``embedded_invoice_hash``."""
-        _renamed("invoice_hash", "embedded_invoice_hash")
-        return self.embedded_invoice_hash
+        return self._invoke("invoice_hash")
 
     @property
     def signature(self) -> str:
@@ -1853,7 +1847,7 @@ class InvoiceBuilder(_Owned):
     def set_previous_invoice_hash(self, previous_invoice_hash: str) -> "InvoiceBuilder":
         """Set the base64 hash of the invoice issued before this one.
 
-        Take it from that invoice's ``embedded_invoice_hash``. It is not a checksum of the XML
+        Take it from that invoice's ``invoice_hash``. It is not a checksum of the XML
         file, and the builder does not check it.
         """
         return self._set("set_previous_invoice_hash", previous_invoice_hash)

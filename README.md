@@ -428,7 +428,7 @@ use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
 let xml = std::fs::read_to_string("signed.xml")?;
 let signed = parse_signed_invoice_xml(&xml)?;
 let payload = serde_json::json!({
-    "invoiceHash": signed.embedded_invoice_hash(),
+    "invoiceHash": signed.invoice_hash(),
     "uuid": signed.uuid(),
     "invoice": signed.to_xml_base64(),
 });

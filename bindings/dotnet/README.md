@@ -64,7 +64,7 @@ using (var totals = invoice.Totals())
 using var signer = InvoiceSigner.FromPem(File.ReadAllText("certificate.pem"), File.ReadAllText("private-key.pem"));
 using var signed = signer.Sign(invoice);
 File.WriteAllText("signed.xml", signed.Xml);
-Console.WriteLine($"{signed.EmbeddedInvoiceHash} {signed.QrCode}");
+Console.WriteLine($"{signed.InvoiceHash} {signed.QrCode}");
 
 // Run ZATCA's XSD and business rules locally before submitting.
 using var report = Xml.ValidateZatca(signed.Xml,

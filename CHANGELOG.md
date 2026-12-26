@@ -6,23 +6,21 @@ Renewing production credentials now tells you when ZATCA wants compliance checks
 first. This is a breaking change in every language. Before-and-after code for each
 one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
-The methods for the invoice hash have clearer names in every language. The old
-names still work and are deprecated.
+The methods that calculate the invoice hash have clearer names in every language.
+The old names still work and are deprecated.
 
 ### Rust (`fatoora-core`)
 
 #### Added
 
-- `SignedInvoice::embedded_invoice_hash` reads the hash stored in the signed XML.
-  `SignedInvoice::compute_invoice_hash`, `FinalizedInvoice::compute_invoice_hash`
-  and `invoice::compute_invoice_hash(xml)` calculate it.
-- `InvoiceHash::parse_strict` accepts only the two forms that a previous invoice
-  hash can have. `InvoiceHash::parse` stays lenient, to read existing documents.
+- `SignedInvoice::compute_invoice_hash`, `FinalizedInvoice::compute_invoice_hash`
+  and `invoice::compute_invoice_hash(xml)` calculate the invoice hash.
+  `SignedInvoice::invoice_hash` still reads the hash stored in the signed XML.
 
 #### Deprecated
 
-- `SignedInvoice::invoice_hash`, `SignedInvoice::hash`, `FinalizedInvoice::hash`
-  and `invoice::hash_xml`, for the names above. The values are the same.
+- `SignedInvoice::hash`, `FinalizedInvoice::hash` and `invoice::hash_xml`, for the
+  names above. The values are the same.
 
 #### Changed (breaking)
 
@@ -66,15 +64,17 @@ names still work and are deprecated.
 
 #### Added
 
-- `embedded_invoice_hash` and `compute_invoice_hash`, in each language's spelling,
-  with the same meaning as in Rust. Computing is a method everywhere.
+- `compute_invoice_hash`, in each language's spelling, with the same meaning as in
+  Rust. It is a method everywhere.
+- Dart: `SignedInvoice.invoiceHash`, the name that the other languages already use
+  for the hash stored in the signed XML.
 
 #### Deprecated
 
-- `invoice_hash` (`signedHash` in Dart), `hash` and `hash_xml` (`Xml.hash`, or
-  `fatoora_xml_hash` in C), for the names above. Python gives a
-  `DeprecationWarning`, C#, Kotlin, Java and Dart warn at compile time, and
-  TypeScript editors mark them. C and C++ only have a comment.
+- `hash` and `hash_xml` (`Xml.hash`, or `fatoora_xml_hash` in C), and `signedHash`
+  in Dart, for the names above. Python gives a `DeprecationWarning`, C#, Kotlin,
+  Java and Dart warn at compile time, and TypeScript editors mark them. C and C++
+  only have a comment.
 
 #### Fixed
 

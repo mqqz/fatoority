@@ -76,7 +76,7 @@ fn blocking_http_contract() {
                 let mut when = when.method(POST).path(path)
                     .header("Authorization", format!("Basic {}", Base64::encode_string(format!("{token}:secret").as_bytes())))
                     .header("Accept-Version", "V2").header("Accept-Language", language)
-                    .json_body(json!({"uuid":invoice.uuid(), "invoiceHash":invoice.embedded_invoice_hash(), "invoice":Base64::encode_string(source)}));
+                    .json_body(json!({"uuid":invoice.uuid(), "invoiceHash":invoice.invoice_hash(), "invoice":Base64::encode_string(source)}));
                 if let Some(value) = clearance { when = when.header("Clearance-Status", value); }
                 let _ = when;
                 then.status(status).json_body(body);

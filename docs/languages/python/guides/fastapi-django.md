@@ -66,10 +66,10 @@ def issue_invoice(device_id, sale):
         if not report.is_valid:
             raise ValueError([f"{f.code}: {f.message}" for f in report.errors])
         device.invoice_counter += 1
-        device.previous_invoice_hash = signed.embedded_invoice_hash
+        device.previous_invoice_hash = signed.invoice_hash
         device.save()
         return IssuedInvoice.objects.create(
-            device=device, uuid=signed.uuid, invoice_hash=signed.embedded_invoice_hash,
+            device=device, uuid=signed.uuid, invoice_hash=signed.invoice_hash,
             qr_code=signed.qr_code, xml=signed.xml,
         )
 ```

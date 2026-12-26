@@ -1176,7 +1176,7 @@ export declare class SignedInvoice {
   totals(): InvoiceTotals;
   /**
    * The Base64 invoice hash, calculated from the signed XML on each call. It always
-   * equals the embedded hash, which needs no calculation.
+   * equals the stored hash, which needs no calculation.
    */
   computeInvoiceHash(): string;
   /** @deprecated Renamed to `computeInvoiceHash`. */
@@ -1190,8 +1190,6 @@ export declare class SignedInvoice {
    * previous invoice hash. Signing and reading signed XML fail unless it matches the
    * content. ZATCA's clearance does not change it.
    */
-  get embeddedInvoiceHash(): string;
-  /** @deprecated Renamed to `embeddedInvoiceHash`. */
   get invoiceHash(): string;
   toXmlBase64(): string;
   get issuer(): string;

@@ -460,7 +460,7 @@ fn invoice_request_emits_json_payload() {
         serde_json::from_slice::<serde_json::Value>(&output.stdout).expect("parse json output");
     assert_eq!(
         payload.get("invoiceHash").and_then(|v| v.as_str()),
-        Some(signed.embedded_invoice_hash().as_str())
+        Some(signed.invoice_hash().as_str())
     );
     assert_eq!(
         payload.get("uuid").and_then(|v| v.as_str()),
@@ -807,12 +807,12 @@ fn sign_pem_stdout_preserves_invoice_hash_and_rejects_mixed_formats() {
     )
     .unwrap();
     assert_eq!(
-        signed.embedded_invoice_hash().as_str(),
+        signed.invoice_hash().as_str(),
         expected["hash"].as_str().unwrap()
     );
     assert_eq!(
         &signed.compute_invoice_hash().unwrap(),
-        signed.embedded_invoice_hash()
+        signed.invoice_hash()
     );
     for (cert, key) in [("pem", "der"), ("der", "pem")] {
         let result = run(cert, key);

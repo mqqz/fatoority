@@ -73,7 +73,7 @@ signer = InvoiceSigner.from_pem(Path("certificate.pem").read_text(),
                                 Path("private-key.pem").read_text())
 signed = invoice.sign(signer)
 Path("signed.xml").write_text(signed.xml, encoding="utf-8")
-print(signed.embedded_invoice_hash, signed.qr_code)
+print(signed.invoice_hash, signed.qr_code)
 
 # Run ZATCA's XSD and business rules locally before submitting.
 report = validate_zatca(signed.xml, previous_invoice_hash=previous_hash)

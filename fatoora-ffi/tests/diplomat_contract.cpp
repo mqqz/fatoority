@@ -88,10 +88,10 @@ static void signed_contract(const char *path) {
     std::string xml((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
     auto invoice = fatoora::SignedInvoice::from_xml(xml).ok().value();
     auto hash = fatoora::Xml::compute_invoice_hash(xml).ok().value();
-    assert(invoice->embedded_invoice_hash().ok().value() == hash);
+    assert(invoice->invoice_hash().ok().value() == hash);
     assert(invoice->compute_invoice_hash().ok().value() == hash);
     // The former names keep working.
-    assert(invoice->invoice_hash().ok().value() == hash && invoice->hash().ok().value() == hash);
+    assert(invoice->hash().ok().value() == hash);
     assert(fatoora::Xml::hash(xml).ok().value() == hash);
     auto copied = invoice->xml().ok().value();
     auto data = invoice->data().ok().value();

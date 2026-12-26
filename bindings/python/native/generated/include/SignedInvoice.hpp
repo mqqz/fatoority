@@ -51,9 +51,6 @@ namespace capi {
     typedef struct fatoora_SignedInvoice_public_key_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_public_key_result;
     fatoora_SignedInvoice_public_key_result fatoora_SignedInvoice_public_key(const _native::capi::SignedInvoice* self, _native::diplomat::capi::DiplomatWrite* write);
 
-    typedef struct fatoora_SignedInvoice_embedded_invoice_hash_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_embedded_invoice_hash_result;
-    fatoora_SignedInvoice_embedded_invoice_hash_result fatoora_SignedInvoice_embedded_invoice_hash(const _native::capi::SignedInvoice* self, _native::diplomat::capi::DiplomatWrite* write);
-
     typedef struct fatoora_SignedInvoice_invoice_hash_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_invoice_hash_result;
     fatoora_SignedInvoice_invoice_hash_result fatoora_SignedInvoice_invoice_hash(const _native::capi::SignedInvoice* self, _native::diplomat::capi::DiplomatWrite* write);
 
@@ -196,21 +193,6 @@ template<typename W>
 inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::SignedInvoice::public_key_write(W& writeable) const {
     _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteTrait<W>::Construct(writeable);
     auto result = _native::capi::fatoora_SignedInvoice_public_key(this->AsFFI(),
-        &write);
-    return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
-}
-
-inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> _native::SignedInvoice::embedded_invoice_hash() const {
-    std::string output;
-    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteFromString(output);
-    auto result = _native::capi::fatoora_SignedInvoice_embedded_invoice_hash(this->AsFFI(),
-        &write);
-    return result.is_ok ? _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::string>(std::move(output))) : _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
-}
-template<typename W>
-inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::SignedInvoice::embedded_invoice_hash_write(W& writeable) const {
-    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteTrait<W>::Construct(writeable);
-    auto result = _native::capi::fatoora_SignedInvoice_embedded_invoice_hash(this->AsFFI(),
         &write);
     return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }

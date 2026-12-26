@@ -47,7 +47,7 @@ fn construction_import_signing_and_validation_use_direct_methods() {
         Decimal::parse("115").unwrap()
     );
     assert_eq!(
-        signed.embedded_invoice_hash(),
+        signed.invoice_hash(),
         &compute_invoice_hash(signed.xml()).unwrap()
     );
     let imported = parse_signed_invoice_xml(signed.xml()).unwrap();

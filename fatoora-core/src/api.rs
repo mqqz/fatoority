@@ -662,7 +662,7 @@ impl ZatcaClient {
         }
 
         let payload = serde_json::json!({
-            "invoiceHash": invoice.embedded_invoice_hash(),
+            "invoiceHash": invoice.invoice_hash(),
             "uuid": invoice.uuid(),
             "invoice": invoice.to_xml_base64()
         });
@@ -711,7 +711,7 @@ impl ZatcaClient {
         }
 
         let payload = serde_json::json!({
-            "invoiceHash": invoice.embedded_invoice_hash(),
+            "invoiceHash": invoice.invoice_hash(),
             "uuid": invoice.uuid(),
             "invoice": invoice.to_xml_base64()
         });
@@ -752,7 +752,7 @@ impl ZatcaClient {
     ) -> Result<InvoiceRequest, ZatcaError> {
         self.ensure_env(credentials)?;
         let payload = serde_json::json!({
-            "invoiceHash": invoice.embedded_invoice_hash(),
+            "invoiceHash": invoice.invoice_hash(),
             "uuid": invoice.uuid(),
             "invoice": invoice.to_xml_base64()
         });

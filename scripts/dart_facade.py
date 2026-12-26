@@ -60,13 +60,14 @@ RENAMED = {
     ("InvoiceData", "issueDatetime"): "issueDateTime",
     ("ProductionCsid", "env"): "environment",
     ("SignedInvoice", "certHash"): "certificateHash",
-    ("SignedInvoice", "invoiceHash"): "signedHash",
     ("SignedInvoice", "serial"): "serialNumber",
     ("SignedInvoice", "signedPropsHash"): "signedPropertiesHash",
     ("ValidationResults", "error"): "errors",
     ("ValidationResults", "info"): "infos",
     ("ValidationResults", "warning"): "warnings",
 }
+# Former public names that only Dart had, kept as deprecated aliases.
+FORMER = {("SignedInvoice", "invoiceHash"): "signedHash"}
 RENAMED_ARGUMENTS = {
     ("Adjustment", "withReason", "code"): "reasonCode",
     ("ComplianceCsid", "new_", "token"): "binarySecurityToken",
@@ -279,6 +280,10 @@ def parameters(text):
     return result
 
 
+def deprecated(replacement):
+    return f"/// The former name of [{replacement}].\n@Deprecated('Renamed to {replacement}')\n"
+
+
 class Facade:
     def __init__(self, sources):
         self.classes, self.enums = {}, {}
@@ -304,8 +309,7 @@ class Facade:
         text = self.look(DOCS, owner, name)
         if replacement := self.look(DEPRECATED, owner, method):
             replacement = RENAMED.get((owner, replacement), replacement)
-            return (f"/// The former name of [{replacement}].\n"
-                    f"@Deprecated('Renamed to {replacement}')\n")
+            return deprecated(replacement)
         text = raw_doc(source, position) if text is None else text
         if not text:
             self.undocumented.append(owner if name is None else f"{owner}.{name}")
@@ -466,6 +470,8 @@ class Facade:
                 members.append(doc + (
                     f"late final {kind} {name} = _native(() => {value});" if plain_copy
                     else f"{kind} get {name} => _native(() => {value});"))
+                if former := self.look(FORMER, owner, method):
+                    members.append(f"{deprecated(name)}{kind} get {former} => {name};")
                 continue
             doc = self.doc(owner, method, self.classes[owner], m.start())
             params, args = self.call(owner, method, m[4])
@@ -606,7 +612,7 @@ T _consume<T>(T Function(raw.{owner} native) action) {{
 
     def check_tables(self):
         expected = set()
-        for table in (OMITTED, RENAMED, RENAMED_ARGUMENTS, METHODS, INTEGERS, FLAGS, DATE_TIMES,
+        for table in (OMITTED, RENAMED, FORMER, RENAMED_ARGUMENTS, METHODS, INTEGERS, FLAGS, DATE_TIMES,
                       OPTIONAL_EXEMPTIONS, NAMED, CUSTOM, SNAPSHOT_CUSTOM, CONSUMING,
                       READABLE_AFTERWARDS, DEPRECATED, DOCS):
             expected |= set(table)

@@ -1273,10 +1273,6 @@ FatooraStatus fatoora_signed_invoice_signature(const FatooraSignedInvoice *self,
 FatooraStatus fatoora_signed_invoice_public_key(const FatooraSignedInvoice *self,
     char **out,
     FatooraError **error);
-FatooraStatus fatoora_signed_invoice_embedded_invoice_hash(const FatooraSignedInvoice *self,
-    char **out,
-    FatooraError **error);
-/* Deprecated: renamed to fatoora_signed_invoice_embedded_invoice_hash. */
 FatooraStatus fatoora_signed_invoice_invoice_hash(const FatooraSignedInvoice *self,
     char **out,
     FatooraError **error);

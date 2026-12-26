@@ -69,7 +69,7 @@ const signer = InvoiceSigner.fromPem(
 );
 const signed = signer.sign(invoice);
 writeFileSync('signed.xml', signed.xml);
-console.log(signed.embeddedInvoiceHash, signed.qrCode);
+console.log(signed.invoiceHash, signed.qrCode);
 
 // Run ZATCA's XSD and business rules locally before submitting.
 const report = Xml.validateZatca(signed.xml, { previousInvoiceHash: previousHash });

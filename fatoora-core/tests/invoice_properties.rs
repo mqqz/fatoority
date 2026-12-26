@@ -345,7 +345,7 @@ fn free_text_survives_xml_serialization_and_signing() {
         assert_eq!(parsed.data().line_items()[0].description(), text);
         assert_eq!(
             &parsed.compute_invoice_hash().unwrap(),
-            signed.embedded_invoice_hash()
+            signed.invoice_hash()
         );
     }
 }

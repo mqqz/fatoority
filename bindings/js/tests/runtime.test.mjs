@@ -304,13 +304,13 @@ test('validation options preserve Rust errors before host clock injection', () =
   }
 });
 
-test('embedded and computed invoice hashes agree, and former names still work', () => {
+test('stored and computed invoice hashes agree, and former names still work', () => {
   for (const [kind, id] of [['standard', 'INV-STD-1001'], ['simplified', 'INV-1']]) {
     const directory = `sdk-parity/cases/${kind}-invoice`;
     const xml = loadFixture(`${directory}/sdk-signed.xml`);
     const { hash } = JSON.parse(loadFixture(`${directory}/expected.json`));
     const signed = sdk.SignedInvoice.fromXml(xml);
-    assert.equal(signed.embeddedInvoiceHash, hash);
+    assert.equal(signed.invoiceHash, hash);
     assert.equal(signed.computeInvoiceHash(), hash);
     assert.equal(sdk.Xml.computeInvoiceHash(xml), hash);
     // Signing does not change the hash.
@@ -318,11 +318,10 @@ test('embedded and computed invoice hashes agree, and former names still work', 
     assert.equal(sdk.Xml.computeInvoiceHash(unsigned), hash);
     const finalized = sdk.FinalizedInvoice.fromXml(unsigned);
     assert.equal(finalized.computeInvoiceHash(), sdk.Xml.computeInvoiceHash(finalized.xml));
-    // Computing does not verify the embedded hash; reading the signed invoice does.
+    // Computing does not verify the stored hash; reading the signed invoice does.
     const changed = xml.replaceAll(id, 'CHANGED');
     assert.notEqual(sdk.Xml.computeInvoiceHash(changed), hash);
     assert.throws(() => sdk.SignedInvoice.fromXml(changed), sdk.FatooraError);
-    assert.equal(signed.invoiceHash, hash);
     assert.equal(signed.hash, hash);
     assert.equal(sdk.Xml.hash(xml), hash);
     assert.equal(finalized.hash, finalized.computeInvoiceHash());

@@ -68,7 +68,7 @@ pub struct SignedProperties {
 
 impl SignedProperties {
     /// The invoice hash stored in the signed XML; see
-    /// [`SignedInvoice::embedded_invoice_hash`](crate::invoice::SignedInvoice::embedded_invoice_hash).
+    /// [`SignedInvoice::invoice_hash`](crate::invoice::SignedInvoice::invoice_hash).
     ///
     /// Unlike [`cert_hash`](Self::cert_hash) and
     /// [`signed_props_hash`](Self::signed_props_hash), this is the hash of the invoice.

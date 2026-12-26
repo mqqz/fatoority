@@ -53,13 +53,6 @@ class SignedInvoice internal constructor(internal val raw: com.fatoora.raw.Signe
      * previous invoice hash. Signing and reading signed XML fail unless it matches the
      * content. ZATCA's clearance does not change it.
      */
-    val embeddedInvoiceHash: String
-        get() = nativeCall(listOfNotNull(this)) {
-            unwrap(raw.embeddedInvoiceHash())
-        }
-
-    /** The former name of [embeddedInvoiceHash]. */
-    @Deprecated("Renamed to embeddedInvoiceHash", ReplaceWith("embeddedInvoiceHash"))
     val invoiceHash: String
         get() = nativeCall(listOfNotNull(this)) {
             unwrap(raw.invoiceHash())
@@ -108,7 +101,7 @@ class SignedInvoice internal constructor(internal val raw: com.fatoora.raw.Signe
 
     /**
      * The Base64 invoice hash, calculated from the signed XML on each call. It always
-     * equals the embedded hash, which needs no calculation.
+     * equals the stored hash, which needs no calculation.
      */
     fun computeInvoiceHash(): String = nativeCall(listOfNotNull(this)) {
         unwrap(raw.computeInvoiceHash())

@@ -103,7 +103,7 @@ setId: Sets the invoice number.
 setPayableRoundingAmount: Sets the rounding added to the payable amount.
 setPaymentInstruction: Sets the note on the first means of payment, such as the reason for a credit note.
 setPrepaidAmount: Sets the amount already paid.
-setPreviousInvoiceHash: Sets the hash of the invoice issued before this one, in Base64.\\n\\nTake it from [SignedInvoice.embeddedInvoiceHash] of that invoice. It is not a checksum of the XML file, and the builder does not check it.
+setPreviousInvoiceHash: Sets the hash of the invoice issued before this one, in Base64.\\n\\nTake it from [SignedInvoice.invoiceHash] of that invoice. It is not a checksum of the XML file, and the builder does not check it.
 setPurchaseOrderId: Sets the purchase order number.
 setSeller: Sets the seller. [otherId] is a further identifier, such as a commercial registration number with the [scheme] `CRN`.
 setTaxCurrency: Sets the currency for tax reporting and the VAT total in it.

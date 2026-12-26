@@ -176,7 +176,7 @@ def test_parsing_classmethods_and_hashes():
     xml = SIGNED_XML.read_text()
     signed = SignedInvoice.from_xml(xml)
     assert SignedInvoice.from_file(SIGNED_XML).id == signed.id
-    assert signed.compute_invoice_hash() == signed.embedded_invoice_hash == compute_invoice_hash(xml)
+    assert signed.compute_invoice_hash() == signed.invoice_hash == compute_invoice_hash(xml)
     invoice = complete(header()).build()
     parsed = FinalizedInvoice.from_xml(invoice.xml)
     assert isinstance(parsed, FinalizedInvoice) and parsed.compute_invoice_hash() == invoice.compute_invoice_hash()
@@ -195,7 +195,7 @@ def test_invoice_signer_signs_finalized_invoices():
         invoice.id  # signing consumed the finalized invoice, cached data included
     assert signed.id == invoice_id
     assert isinstance(signed, SignedInvoice)
-    assert signed.compute_invoice_hash() == signed.embedded_invoice_hash
+    assert signed.compute_invoice_hash() == signed.invoice_hash
     assert SignedInvoice.from_xml(signed.xml).qr_code == signed.qr_code
 
 
@@ -273,19 +273,19 @@ def test_client_timeout_is_keyword_only():
 
 
 @pytest.mark.parametrize(("kind", "invoice_id"), [("standard", "INV-STD-1001"), ("simplified", "INV-1")])
-def test_embedded_and_computed_invoice_hashes_agree(kind, invoice_id):
+def test_stored_and_computed_invoice_hashes_agree(kind, invoice_id):
     case = SDK_CASES / f"{kind}-invoice"
     expected = json.loads((case / "expected.json").read_text())["hash"]
     xml = (case / "sdk-signed.xml").read_text()
     signed = SignedInvoice.from_xml(xml)
-    assert signed.embedded_invoice_hash == signed.compute_invoice_hash() == expected
+    assert signed.invoice_hash == signed.compute_invoice_hash() == expected
     assert compute_invoice_hash(xml) == expected
     # Signing does not change the hash.
     unsigned = (case / "input.xml").read_text()
     assert compute_invoice_hash(unsigned) == expected
     finalized = FinalizedInvoice.from_xml(unsigned)
     assert finalized.compute_invoice_hash() == compute_invoice_hash(finalized.xml)
-    # Computing does not verify the embedded hash; reading the signed invoice does.
+    # Computing does not verify the stored hash; reading the signed invoice does.
     changed = xml.replace(invoice_id, "CHANGED")
     assert compute_invoice_hash(changed) != expected
     with pytest.raises(FatooraError):
@@ -295,11 +295,9 @@ def test_embedded_and_computed_invoice_hashes_agree(kind, invoice_id):
 def test_former_hash_names_warn_and_keep_working():
     xml = SIGNED_XML.read_text()
     signed = SignedInvoice.from_xml(xml)
-    expected = signed.embedded_invoice_hash
-    with pytest.warns(DeprecationWarning, match="embedded_invoice_hash") as record:
-        assert signed.invoice_hash == expected
-    assert record[0].filename == __file__  # the warning points at the caller
-    with pytest.warns(DeprecationWarning, match="compute_invoice_hash"):
+    expected = signed.invoice_hash
+    with pytest.warns(DeprecationWarning, match="compute_invoice_hash") as record:
         assert signed.hash() == expected
+    assert record[0].filename == __file__  # the warning points at the caller
     with pytest.warns(DeprecationWarning, match="compute_invoice_hash"):
         assert hash_xml(xml) == expected

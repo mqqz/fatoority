@@ -385,11 +385,10 @@ static void invoice_hashes(const char *path) {
     FatooraError *error = NULL;
     FatooraSignedInvoice *invoice = NULL;
     assert(fatoora_signed_invoice_from_xml(xml, &invoice, NULL) == FATOORA_OK);
-    owned_equals(fatoora_signed_invoice_embedded_invoice_hash(invoice, &hash, NULL), &hash, expected);
+    owned_equals(fatoora_signed_invoice_invoice_hash(invoice, &hash, NULL), &hash, expected);
     owned_equals(fatoora_signed_invoice_compute_invoice_hash(invoice, &hash, NULL), &hash, expected);
     owned_equals(fatoora_xml_compute_invoice_hash(xml, &hash, NULL), &hash, expected);
     /* The former names keep working. */
-    owned_equals(fatoora_signed_invoice_invoice_hash(invoice, &hash, NULL), &hash, expected);
     owned_equals(fatoora_signed_invoice_hash(invoice, &hash, NULL), &hash, expected);
     owned_equals(fatoora_xml_hash(xml, &hash, NULL), &hash, expected);
     fatoora_signed_invoice_free(invoice);
@@ -405,7 +404,7 @@ static void invoice_hashes(const char *path) {
     fatoora_string_free(generated);
     fatoora_finalized_invoice_free(finalized);
 
-    /* Computing does not verify the embedded hash; reading the signed invoice does. */
+    /* Computing does not verify the stored hash; reading the signed invoice does. */
     char *id = strstr(xml, "INV-STD-1001");
     assert(id);
     id[0] = 'X';

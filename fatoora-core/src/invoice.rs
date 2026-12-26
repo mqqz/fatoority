@@ -753,18 +753,15 @@ impl From<uuid::Uuid> for InvoiceUuid {
 ///   the *hexadecimal* SHA-256 of `"0"`.
 ///
 /// [`InvoiceHash::parse`] accepts any text that is not blank, so that existing
-/// documents can be read. Use [`InvoiceHash::parse_strict`] for a value that your
-/// application supplies.
+/// documents can be read. A value that is not a hash is only reported later, by the
+/// `PIH_FORMAT` check of [`Validator::validate_zatca`](validation::Validator::validate_zatca).
 ///
 /// # Examples
 /// ```rust
 /// use fatoora_core::invoice::InvoiceHash;
 ///
 /// let first = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==";
-/// assert_eq!(InvoiceHash::parse_strict(first)?.as_str(), first);
-/// assert!(InvoiceHash::parse_strict("not a hash").is_err());
-///
-/// assert!(InvoiceHash::parse("not a hash").is_ok());
+/// assert_eq!(InvoiceHash::parse(first)?.as_str(), first);
 /// assert!(InvoiceHash::parse("").is_err());
 /// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
 /// ```
@@ -774,9 +771,7 @@ pub struct InvoiceHash(String);
 impl InvoiceHash {
     /// Trims the input and wraps it; the Base64 encoding is not checked.
     ///
-    /// The [`FromStr`] and [`TryFrom`] conversions do the same. A value that is not a
-    /// hash is only reported later, by the `PIH_FORMAT` check of
-    /// [`Validator::validate_zatca`](validation::Validator::validate_zatca).
+    /// The [`FromStr`] and [`TryFrom`] conversions do the same.
     ///
     /// # Errors
     /// Returns [`InvoiceError::Validation`] with an [`InvoiceField::PreviousInvoiceHash`] /
@@ -787,33 +782,6 @@ impl InvoiceHash {
             return Err(empty_field_error(InvoiceField::PreviousInvoiceHash));
         }
         Ok(Self(value))
-    }
-
-    /// Like [`parse`](Self::parse), but the value must have the form of an invoice hash.
-    ///
-    /// Accepts canonical Base64 of either a 32-byte digest, the form of every computed
-    /// hash, or 64 hexadecimal digits, the form of the fixed value for a device's first
-    /// invoice. This is the same rule as the `PIH_FORMAT` check of
-    /// [`Validator::validate_zatca`](validation::Validator::validate_zatca). It rejects
-    /// a hexadecimal digest, such as the output of `sha256sum`, but it cannot tell the
-    /// hash of an invoice from the Base64 digest of something else, such as a whole file.
-    ///
-    /// # Errors
-    /// Returns [`InvoiceError::Validation`] with an [`InvoiceField::PreviousInvoiceHash`]
-    /// issue: [`ValidationKind::Empty`] if the input is blank, or
-    /// [`ValidationKind::InvalidFormat`] if it is not in one of the two forms.
-    pub fn parse_strict<S: Into<String>>(s: S) -> Result<Self> {
-        let hash = Self::parse(s)?;
-        if !validation::integrity::valid_previous_hash(hash.as_str()) {
-            return Err(InvoiceError::Validation(ValidationError::new(vec![
-                ValidationIssue::new(
-                    InvoiceField::PreviousInvoiceHash,
-                    ValidationKind::InvalidFormat,
-                    None,
-                ),
-            ])));
-        }
-        Ok(hash)
     }
 
     /// Returns the trimmed hash string.

@@ -503,7 +503,7 @@ fn main() -> Result<ExitCode> {
             let signed = parse_signed_invoice_xml(&xml)
                 .with_context(|| format!("failed to parse signed invoice from {invoice}"))?;
             let payload = json!({
-                "invoiceHash": signed.embedded_invoice_hash(),
+                "invoiceHash": signed.invoice_hash(),
                 "uuid": signed.uuid(),
                 "invoice": signed.to_xml_base64(),
             });

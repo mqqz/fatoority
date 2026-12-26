@@ -508,7 +508,7 @@ final class InvoiceBuilder {
 
   /// Sets the hash of the invoice issued before this one, in Base64.
   ///
-  /// Take it from [SignedInvoice.embeddedInvoiceHash] of that invoice. It is not a checksum of the XML file, and the builder does not check it.
+  /// Take it from [SignedInvoice.invoiceHash] of that invoice. It is not a checksum of the XML file, and the builder does not check it.
   void setPreviousInvoiceHash(String value) => _native(() => _raw.setPreviousInvoiceHash(_text(value)));
 
   /// Sets the invoice counter value (ICV).
@@ -1355,7 +1355,7 @@ final class SignedInvoice {
   late final InvoiceTotals totals = _native(() => InvoiceTotals._from(_raw.totals()));
 
   /// The Base64 invoice hash, calculated from the signed XML on each call. It always
-  /// equals the embedded hash, which needs no calculation.
+  /// equals the stored hash, which needs no calculation.
   String computeInvoiceHash() => _native(() => _raw.computeInvoiceHash());
 
   /// The former name of [computeInvoiceHash].
@@ -1377,11 +1377,11 @@ final class SignedInvoice {
   /// The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
   /// previous invoice hash. Signing and reading signed XML fail unless it matches the
   /// content. ZATCA's clearance does not change it.
-  String get embeddedInvoiceHash => _native(() => _raw.embeddedInvoiceHash());
+  String get invoiceHash => _native(() => _raw.invoiceHash());
 
-  /// The former name of [embeddedInvoiceHash].
-  @Deprecated('Renamed to embeddedInvoiceHash')
-  String get signedHash => _native(() => _raw.invoiceHash());
+  /// The former name of [invoiceHash].
+  @Deprecated('Renamed to invoiceHash')
+  String get signedHash => invoiceHash;
 
   /// The signed XML as Base64.
   String toXmlBase64() => _native(() => _raw.toXmlBase64());

@@ -350,8 +350,8 @@ impl InvoiceBuilder {
     /// Set the previous invoice hash (PIH): the hash of the invoice this device issued
     /// before this one, whatever its type and whether or not ZATCA accepted it.
     ///
-    /// Take it from [`SignedInvoice::embedded_invoice_hash`] of that invoice, or parse the
-    /// text you stored with [`InvoiceHash::parse_strict`]. Do not pass a checksum of the
+    /// Take it from [`SignedInvoice::invoice_hash`] of that invoice, or parse the
+    /// text you stored with [`InvoiceHash::parse`]. Do not pass a checksum of the
     /// XML file. The builder does not check the value. Replaces any previously set value.
     pub fn previous_invoice_hash(mut self, hash: InvoiceHash) -> Self {
         self.previous_invoice_hash = Some(hash);
@@ -1028,13 +1028,13 @@ impl SignedInvoice {
     /// unless the stored hash, the signature and the QR code match the XML, and a
     /// `SignedInvoice` cannot be changed afterwards. It does not prove that the signing
     /// certificate is trusted or that ZATCA accepted the invoice.
-    pub fn embedded_invoice_hash(&self) -> &InvoiceHash {
+    pub fn invoice_hash(&self) -> &InvoiceHash {
         self.signed_properties.invoice_hash()
     }
 
     /// Compute the invoice hash again from the stored XML.
     ///
-    /// The result always equals [`embedded_invoice_hash`](Self::embedded_invoice_hash),
+    /// The result always equals [`invoice_hash`](Self::invoice_hash),
     /// which costs nothing to read. Use this for an independent check; each call parses
     /// and hashes the XML.
     ///
@@ -1044,19 +1044,13 @@ impl SignedInvoice {
         super::compute_invoice_hash(self.xml())
     }
 
-    /// The former name of [`embedded_invoice_hash`](Self::embedded_invoice_hash).
-    #[deprecated(since = "0.9.0", note = "renamed to `embedded_invoice_hash`")]
-    pub fn invoice_hash(&self) -> &InvoiceHash {
-        self.embedded_invoice_hash()
-    }
-
     /// The former name of [`compute_invoice_hash`](Self::compute_invoice_hash).
     ///
     /// # Errors
     /// The same as [`compute_invoice_hash`](Self::compute_invoice_hash).
     #[deprecated(
         since = "0.9.0",
-        note = "renamed to `compute_invoice_hash`; `embedded_invoice_hash` returns the same value without calculating it"
+        note = "renamed to `compute_invoice_hash`; `invoice_hash` returns the same value without calculating it"
     )]
     pub fn hash(&self) -> Result<InvoiceHash, SigningError> {
         self.compute_invoice_hash()

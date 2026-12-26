@@ -1,11 +1,9 @@
-//! The invoice hash: what the embedded, computed and previous hashes mean.
+//! The invoice hash: what the stored, computed and previous hashes mean.
 mod common;
 
 use base64ct::{Base64, Encoding};
+use fatoora_core::invoice::compute_invoice_hash;
 use fatoora_core::invoice::xml::parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml};
-use fatoora_core::invoice::{
-    InvoiceError, InvoiceField, InvoiceHash, ValidationKind, compute_invoice_hash,
-};
 use sha2::{Digest, Sha256};
 
 const FIRST: &str =
@@ -29,16 +27,16 @@ fn replace_once(xml: &str, from: &str, to: &str) -> String {
 }
 
 #[test]
-fn embedded_and_computed_hashes_of_an_imported_invoice_match_the_sdk() {
+fn stored_and_computed_hashes_of_an_imported_invoice_match_the_sdk() {
     for (xml, expected) in SDK_SIGNED {
         let signed = parse_signed_invoice_xml(xml).unwrap();
         assert_eq!(signed.xml(), xml);
-        assert_eq!(signed.embedded_invoice_hash().as_str(), expected);
+        assert_eq!(signed.invoice_hash().as_str(), expected);
         assert_eq!(signed.compute_invoice_hash().unwrap().as_str(), expected);
         assert_eq!(compute_invoice_hash(xml).unwrap().as_str(), expected);
         assert_eq!(
             signed.signed_properties().invoice_hash(),
-            signed.embedded_invoice_hash()
+            signed.invoice_hash()
         );
     }
 }
@@ -52,13 +50,13 @@ fn signing_and_adding_a_qr_code_keep_the_hash() {
 
         let signed = invoice.sign(&common::fixture_signer()).unwrap();
         assert_ne!(signed.xml(), unsigned, "{kind}");
-        assert_eq!(signed.embedded_invoice_hash(), &hash, "{kind}");
+        assert_eq!(signed.invoice_hash(), &hash, "{kind}");
         assert_eq!(signed.compute_invoice_hash().unwrap(), hash, "{kind}");
         assert_eq!(compute_invoice_hash(signed.xml()).unwrap(), hash, "{kind}");
 
         let again = parse_signed_invoice_xml(signed.xml()).unwrap();
         assert_eq!(again.xml(), signed.xml(), "{kind}");
-        assert_eq!(again.embedded_invoice_hash(), &hash, "{kind}");
+        assert_eq!(again.invoice_hash(), &hash, "{kind}");
     }
 }
 
@@ -111,11 +109,11 @@ fn changing_hashed_content_changes_the_computed_hash_and_fails_the_import() {
 }
 
 #[test]
-fn import_rejects_an_embedded_hash_that_does_not_match_the_content() {
+fn import_rejects_a_stored_hash_that_does_not_match_the_content() {
     let [(xml, hash), _] = SDK_SIGNED;
     let other = Base64::encode_string(&[0; 32]);
     let changed = replace_once(xml, hash, &other);
-    // Computing ignores the embedded value; importing compares the two.
+    // Computing ignores the stored value; importing compares the two.
     assert_eq!(compute_invoice_hash(&changed).unwrap().as_str(), hash);
     let error = parse_signed_invoice_xml(&changed).unwrap_err();
     assert!(error.to_string().contains("SIGNATURE_DIGEST"), "{error}");
@@ -148,14 +146,12 @@ fn the_first_previous_hash_and_a_computed_hash_have_different_forms() {
     let hexadecimal = format!("{:x}", Sha256::digest("0"));
     assert_eq!(Base64::encode_string(hexadecimal.as_bytes()), FIRST);
     assert_eq!(FIRST.len(), 88);
-    assert_eq!(InvoiceHash::parse_strict(FIRST).unwrap().as_str(), FIRST);
 
     for (xml, _) in SDK_SIGNED {
         let signed = parse_signed_invoice_xml(xml).unwrap();
-        let hash = signed.embedded_invoice_hash();
+        let hash = signed.invoice_hash();
         assert_eq!(hash.as_str().len(), 44);
         assert_eq!(Base64::decode_vec(hash.as_str()).unwrap().len(), 32);
-        assert_eq!(&InvoiceHash::parse_strict(hash.as_str()).unwrap(), hash);
     }
 }
 
@@ -173,37 +169,6 @@ fn an_ordinary_previous_hash_is_carried_unchanged() {
 }
 
 #[test]
-fn strict_parsing_accepts_only_the_two_hash_forms() {
-    let digest = Base64::encode_string(&[7; 32]);
-    let padded = format!(" {digest}\n");
-    assert_eq!(InvoiceHash::parse_strict(padded).unwrap().as_str(), digest);
-
-    let kind = |value: &str| match InvoiceHash::parse_strict(value).unwrap_err() {
-        InvoiceError::Validation(error) => {
-            let [issue] = error.issues() else {
-                panic!("one issue expected: {error}")
-            };
-            assert_eq!(issue.field(), InvoiceField::PreviousInvoiceHash);
-            issue.kind()
-        }
-        other => panic!("{other}"),
-    };
-    assert_eq!(kind(" \n"), ValidationKind::Empty);
-    for value in [
-        "hash",
-        // The output of `sha256sum`.
-        "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
-        digest.trim_end_matches('='),
-        &Base64::encode_string(&[7; 31]),
-        &Base64::encode_string(&[7; 64]),
-    ] {
-        assert_eq!(kind(value), ValidationKind::InvalidFormat, "{value}");
-        // The lenient parser keeps reading such documents.
-        assert_eq!(InvoiceHash::parse(value).unwrap().as_str(), value);
-    }
-}
-
-#[test]
 #[allow(deprecated)]
 fn former_names_return_the_same_values() {
     let invoice = common::dummy_finalized_invoice();
@@ -211,7 +176,6 @@ fn former_names_return_the_same_values() {
     assert_eq!(invoice.hash().unwrap(), hash);
     let signed = invoice.sign(&common::fixture_signer()).unwrap();
     assert_eq!(signed.hash().unwrap(), hash);
-    assert_eq!(signed.invoice_hash(), signed.embedded_invoice_hash());
     assert_eq!(
         fatoora_core::invoice::hash_xml(signed.xml()).unwrap(),
         compute_invoice_hash(signed.xml()).unwrap()

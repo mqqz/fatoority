@@ -1417,7 +1417,7 @@ pub mod ffi {
             boundary(|| Ok(Box::new(InvoiceTotals(self.get()?.totals().clone()))))
         }
         /// The Base64 invoice hash, calculated from the signed XML on each call. It always
-        /// equals the embedded hash, which needs no calculation.
+        /// equals the stored hash, which needs no calculation.
         pub fn compute_invoice_hash(
             &self,
             out: &mut DiplomatWrite,
@@ -1443,15 +1443,8 @@ pub mod ffi {
         /// The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
         /// previous invoice hash. Signing and reading signed XML fail unless it matches the
         /// content. ZATCA's clearance does not change it.
-        pub fn embedded_invoice_hash(
-            &self,
-            out: &mut DiplomatWrite,
-        ) -> Result<(), Box<BindingError>> {
-            boundary(|| write(self.get()?.embedded_invoice_hash(), out))
-        }
-        /// Deprecated: the former name of `embedded_invoice_hash`.
         pub fn invoice_hash(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            self.embedded_invoice_hash(out)
+            boundary(|| write(self.get()?.invoice_hash(), out))
         }
         pub fn to_xml_base64(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.get()?.to_xml_base64(), out))

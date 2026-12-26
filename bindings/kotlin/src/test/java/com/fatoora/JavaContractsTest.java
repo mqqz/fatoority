@@ -15,7 +15,7 @@ public class JavaContractsTest {
             String xml = new String(Files.readAllBytes(fixtures.resolve("cases/" + kind + "-invoice/sdk-signed.xml")), StandardCharsets.UTF_8);
             try (SignedInvoice invoice = SignedInvoice.fromXml(xml)) {
                 assertEquals(Xml.computeInvoiceHash(xml), invoice.computeInvoiceHash());
-                assertEquals(Xml.computeInvoiceHash(xml), invoice.getEmbeddedInvoiceHash());
+                assertEquals(Xml.computeInvoiceHash(xml), invoice.getInvoiceHash());
             }
         }
     }

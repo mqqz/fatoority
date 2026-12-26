@@ -13,39 +13,38 @@ implementation.
 
 | Name | Kind | Guarantee |
 | --- | --- | --- |
-| `SignedInvoice::embedded_invoice_hash` (was `invoice_hash`) | Reads | QR tag 6 of the stored XML. Equal to the computed hash, see below. |
+| `SignedInvoice::invoice_hash` | Reads | QR tag 6 of the stored XML. Equal to the computed hash, see below. |
 | `SignedInvoice::compute_invoice_hash` (was `hash`) | Computes | The hash of the stored XML |
 | `FinalizedInvoice::compute_invoice_hash` (was `hash`) | Computes | The hash of the XML that `to_xml` writes. An imported source can have a different hash. |
 | `compute_invoice_hash(xml)` (was `hash_xml`) | Computes | The hash of the given text. Compares and verifies nothing. |
-| `SignedProperties::invoice_hash` | Reads | The same value as `embedded_invoice_hash`. It keeps its name: this type only holds stored values and computes nothing, so there is no second hash to confuse it with. |
+| `SignedProperties::invoice_hash` | Reads | The same value as `SignedInvoice::invoice_hash` |
 | `SignedProperties::cert_hash`, `signed_props_hash` | Reads | Digests inside the XAdES signature: Base64 of hexadecimal text, not invoice hashes |
 | `InvoiceData::previous_invoice_hash` | Reads | What the document says about its predecessor. Not checked. |
 | `InvoiceBuilder::previous_invoice_hash` | Writes | Any text that is not blank |
 | `InvoiceHash::parse`, `FromStr`, `TryFrom`, deserialization | Parses | Any text that is not blank |
-| `InvoiceHash::parse_strict` | Parses | The form that the `PIH_FORMAT` check accepts |
-| `parse_signed_invoice_xml` | Compares | Fails unless the signature, the embedded hash and the QR code match the content |
+| `parse_signed_invoice_xml` | Compares | Fails unless the signature, the stored hash and the QR code match the content |
 | `Validator::validate_zatca` | Compares | Reports the same mismatches, and compares the previous hash with the one supplied |
 | `fatoora generate-hash` | Computes | `compute_invoice_hash` of a file |
-| `fatoora invoice-request`, `ZatcaClient` | Reads | Send the embedded hash as `invoiceHash`, next to the exact stored XML |
+| `fatoora invoice-request`, `ZatcaClient` | Reads | Send the stored hash as `invoiceHash`, next to the exact stored XML |
 
 The bindings have the same names in their own spelling, with these differences:
 
-- `InvoiceHash` is plain text outside Rust, so there is no `parse_strict`.
-- The embedded hash is a property where the language has them. Computing is always a method.
+- `InvoiceHash` is plain text outside Rust.
+- The stored hash is a property where the language has them. Computing is always a method.
 - `hash` was a property in JavaScript, C#, Kotlin and Dart, although it computed the hash on each read,
-  and a method in Rust, Python and C. Dart called the embedded hash `signedHash`.
+  and a method in Rust, Python and C. Dart called the stored hash `signedHash`.
 
 ### Why there is no `verify_invoice_hash`
 
 A `SignedInvoice` only comes from signing or from `parse_signed_invoice_xml`. Both compare the
-embedded hash with a new calculation, and the XML cannot change afterwards. A check on that type could
+stored hash with a new calculation, and the XML cannot change afterwards. A check on that type could
 never fail. To check text from elsewhere, read it as a signed invoice.
 
-### Why the lenient parser stays
+### Why the parser is lenient
 
 `InvoiceHash::parse` also reads the previous hash of imported documents and of stored JSON. Rejecting
 an unusual value there would make such documents unreadable, and the `PIH_FORMAT` finding already
-reports them. `parse_strict` is for values that an application supplies.
+reports them.
 
 ## Confirmed
 

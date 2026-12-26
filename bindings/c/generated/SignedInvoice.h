@@ -48,9 +48,6 @@ fatoora_SignedInvoice_signature_result fatoora_SignedInvoice_signature(const Sig
 typedef struct fatoora_SignedInvoice_public_key_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_public_key_result;
 fatoora_SignedInvoice_public_key_result fatoora_SignedInvoice_public_key(const SignedInvoice* self, DiplomatWrite* write);
 
-typedef struct fatoora_SignedInvoice_embedded_invoice_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_embedded_invoice_hash_result;
-fatoora_SignedInvoice_embedded_invoice_hash_result fatoora_SignedInvoice_embedded_invoice_hash(const SignedInvoice* self, DiplomatWrite* write);
-
 typedef struct fatoora_SignedInvoice_invoice_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_invoice_hash_result;
 fatoora_SignedInvoice_invoice_hash_result fatoora_SignedInvoice_invoice_hash(const SignedInvoice* self, DiplomatWrite* write);
 

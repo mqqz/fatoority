@@ -831,7 +831,7 @@ fn signed_hash_uses_retained_xml_and_does_not_trust_embedded_digest() {
     );
     assert_eq!(
         &signed.compute_invoice_hash().unwrap(),
-        signed.embedded_invoice_hash()
+        signed.invoice_hash()
     );
 
     // A leading zero changes retained XML text without changing the numeric model.
@@ -841,7 +841,7 @@ fn signed_hash_uses_retained_xml_and_does_not_trust_embedded_digest() {
     let model = parse_finalized_invoice_xml(&changed).unwrap();
     let raw_hash = compute_invoice_hash(&changed).unwrap();
     assert_ne!(model.compute_invoice_hash().unwrap(), raw_hash);
-    assert_ne!(&raw_hash, signed.embedded_invoice_hash());
+    assert_ne!(&raw_hash, signed.invoice_hash());
 }
 
 #[test]

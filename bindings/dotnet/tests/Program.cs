@@ -186,16 +186,16 @@ foreach (var kind in new[] { "simplified", "standard" })
     Check(Xml.ComputeInvoiceHash(xml) == expected.RootElement.GetProperty("hash").GetString(), "Frozen SDK hash parity");
     using var imported = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(fixture, "sdk-signed.xml")));
     var hash = expected.RootElement.GetProperty("hash").GetString();
-    Check(imported.EmbeddedInvoiceHash == hash && imported.ComputeInvoiceHash() == hash && Xml.ComputeInvoiceHash(imported.Xml) == hash,
-          "Embedded and computed invoice hashes agree, before and after signing");
-    // Computing does not verify the embedded hash; reading the signed invoice does.
+    Check(imported.InvoiceHash == hash && imported.ComputeInvoiceHash() == hash && Xml.ComputeInvoiceHash(imported.Xml) == hash,
+          "Stored and computed invoice hashes agree, before and after signing");
+    // Computing does not verify the stored hash; reading the signed invoice does.
     using var importedData = imported.Data();
     var changed = imported.Xml.Replace(importedData.Id, "CHANGED");
     Check(Xml.ComputeInvoiceHash(changed) != hash, "Changed content changes the computed hash");
     try { SignedInvoice.FromXml(changed).Dispose(); Check(false, "Changed signed XML must be rejected"); }
     catch (FatooraException) { }
 #pragma warning disable CS0618 // The former names keep working.
-    Check(imported.InvoiceHash == hash && imported.Hash == hash && Xml.Hash(imported.Xml) == hash, "Former hash names");
+    Check(imported.Hash == hash && Xml.Hash(imported.Xml) == hash, "Former hash names");
 #pragma warning restore CS0618
     using var invoice = FinalizedInvoice.FromXml(xml);
     Check(invoice.ComputeInvoiceHash() == Xml.ComputeInvoiceHash(invoice.Xml), "Finalized invoice hash");
@@ -211,7 +211,7 @@ foreach (var kind in new[] { "simplified", "standard" })
     Check(request.Method == "POST", "Prepared method");
     using var headers = JsonDocument.Parse(request.HeadersJson);
     using var body = JsonDocument.Parse(Copy(request.Body()));
-    Check(body.RootElement.GetProperty("invoiceHash").GetString() == signed.EmbeddedInvoiceHash, "Prepared hash");
+    Check(body.RootElement.GetProperty("invoiceHash").GetString() == signed.InvoiceHash, "Prepared hash");
     Check(Encoding.UTF8.GetString(Convert.FromBase64String(body.RootElement.GetProperty("invoice").GetString()!)) == signed.Xml, "Prepared invoice");
     Check(!string.IsNullOrEmpty(signed.ZatcaKeySignature), "ZATCA key signature");
     var signedXml = signed.IntoXml();

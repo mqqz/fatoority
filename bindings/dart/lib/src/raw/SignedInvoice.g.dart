@@ -92,7 +92,7 @@ final class SignedInvoice implements ffi.Finalizable {
   }
 
   /// The Base64 invoice hash, calculated from the signed XML on each call. It always
-  /// equals the embedded hash, which needs no calculation.
+  /// equals the stored hash, which needs no calculation.
   ///
   /// Throws [BindingError] on failure.
   String computeInvoiceHash() {
@@ -173,19 +173,6 @@ final class SignedInvoice implements ffi.Finalizable {
   /// The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
   /// previous invoice hash. Signing and reading signed XML fail unless it matches the
   /// content. ZATCA's clearance does not change it.
-  ///
-  /// Throws [BindingError] on failure.
-  String embeddedInvoiceHash() {
-    final write = _Write();
-    final result = _fatoora_SignedInvoice_embedded_invoice_hash(_ffi, write._ffi);
-    if (!result.isOk) {
-      write.discard();
-      throw BindingError._fromFfi(result.union.err, []);
-    }
-    return write.finalize();
-  }
-
-  /// Deprecated: the former name of `embedded_invoice_hash`.
   ///
   /// Throws [BindingError] on failure.
   String invoiceHash() {
@@ -380,12 +367,6 @@ external _ResultVoidOpaque _fatoora_SignedInvoice_signature(ffi.Pointer<ffi.Opaq
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_SignedInvoice_public_key')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_SignedInvoice_public_key(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
-
-// ignore: experimental_member_use
-@meta.RecordUse()
-@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_SignedInvoice_embedded_invoice_hash')
-// ignore: non_constant_identifier_names
-external _ResultVoidOpaque _fatoora_SignedInvoice_embedded_invoice_hash(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

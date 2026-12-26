@@ -8,7 +8,6 @@ Remove an entry together with its bridge method.
 DEPRECATED = {
     ("FinalizedInvoice", "hash"): "compute_invoice_hash",
     ("SignedInvoice", "hash"): "compute_invoice_hash",
-    ("SignedInvoice", "invoice_hash"): "embedded_invoice_hash",
     ("Xml", "hash"): "compute_invoice_hash",
 }
 

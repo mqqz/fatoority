@@ -17,7 +17,6 @@ internal interface SignedInvoiceLib: Library {
     fun fatoora_SignedInvoice_qr_code(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_signature(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_public_key(handle: Pointer, write: Pointer): ResultUnitPointer
-    fun fatoora_SignedInvoice_embedded_invoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_invoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_to_xml_base64(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_issuer(handle: Pointer, write: Pointer): ResultUnitPointer
@@ -142,7 +141,7 @@ class SignedInvoice internal constructor (
 
     /**
      * The Base64 invoice hash, calculated from the signed XML on each call. It always
-     * equals the embedded hash, which needs no calculation.
+     * equals the stored hash, which needs no calculation.
      */
     fun computeInvoiceHash(): Result<String> {
         val write = DW.lib.diplomat_buffer_write_create(0)
@@ -253,26 +252,6 @@ class SignedInvoice internal constructor (
      * The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
      * previous invoice hash. Signing and reading signed XML fail unless it matches the
      * content. ZATCA's clearance does not change it.
-     */
-    fun embeddedInvoiceHash(): Result<String> {
-        val write = DW.lib.diplomat_buffer_write_create(0)
-        val returnVal = lib.fatoora_SignedInvoice_embedded_invoice_hash(handle, write);
-        val nativeOkVal = returnVal.getNativeOk();
-        if (nativeOkVal != null) {
-
-            val returnString = DW.writeToString(write)
-            return returnString.ok()
-        } else {
-            DW.lib.diplomat_buffer_write_destroy(write)
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal.getNativeErr()!!
-            val returnOpaque = BindingError(handle, selfEdges, true)
-            return returnOpaque.err()
-        }
-    }
-
-    /**
-     * Deprecated: the former name of `embedded_invoice_hash`.
      */
     fun invoiceHash(): Result<String> {
         val write = DW.lib.diplomat_buffer_write_create(0)
