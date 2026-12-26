@@ -12,6 +12,7 @@ to compile and no `@types` package.
 | --- | --- |
 | Node.js | Version 22 or later |
 | Browsers | A modern browser, with WebAssembly, Web Crypto and top-level await |
+| Deno, Bun, serverless | Not tested. They need WebAssembly, Web Crypto, `FinalizationRegistry` and top-level await. |
 | TypeScript | `moduleResolution` set to `NodeNext` or `bundler` |
 
 ## Values

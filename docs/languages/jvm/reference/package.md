@@ -96,7 +96,7 @@ method:
 
 Closing twice is safe. Using an object after that throws `IllegalStateException`. What you got
 from an object stays valid when you close the object itself. Closing a key does not wipe the
-copies you made of it.
+copies you made of it, and does not promise to wipe the key itself from memory.
 
 `builder.build()`, `signer.sign(invoice)` and `signed.intoXml()` use up the object, even when
 they fail. To try again, start with a new one.

@@ -93,6 +93,13 @@ Search this page for the message you see.
 | `issue_datetime must be timezone-aware` | Use `datetime.now(timezone.utc)`. |
 | `decimal values must be Decimal, str, or int` | Pass `"2.5"`, not `2.5`. |
 {% endif %}
+{% if slug not in ("rust", "c") %}
+| `text must not contain NUL` | Some text, often from an old database, has a zero character in it. Remove it first. |
+{% endif %}
+{% set broken_text = {"csharp": "EncoderFallbackException", "kotlin": "MalformedInputException", "java": "MalformedInputException", "dart": "Text contains an unpaired UTF-16 surrogate"} %}
+{% if slug in broken_text %}
+| `{{ broken_text[slug] }}` | Some text has half of an emoji or other long character, often because it was cut to a length. Cut it between characters. |
+{% endif %}
 | `private key does not match signing certificate` | Use the key you created together with the CSR for this certificate. A newer key does not fit an older certificate. |
 | `expected a CERTIFICATE PEM block, got PRIVATE KEY` | You swapped the certificate and the key. |
 {% else %}

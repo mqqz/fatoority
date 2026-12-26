@@ -5,7 +5,8 @@ description: How the Fatoority NuGet package works. Supported platforms, .NET ty
 
 # C# package
 
-The package is `Fatoority`, and the namespace is `Fatoora`. It needs .NET 8 or later.
+The package is `Fatoority`, and the namespace is `Fatoora`. It needs .NET 8 or later. .NET
+Framework is not supported.
 
 ## Platforms
 
@@ -50,10 +51,17 @@ byte[] der = bytes.ToArray();
 
 Disposing twice is safe. Using an object after that throws `ObjectDisposedException`. What you
 got from an object stays valid when you dispose the object itself. Disposing a key does not
-wipe the copies you made of it.
+wipe the copies you made of it, and does not promise to wipe the key itself from memory.
 
 `builder.Build()`, `signer.Sign(invoice)` and `signed.IntoXml()` use up the object, even when
 they fail. Using it again throws `InvalidInputException`, so start with a new one.
+
+## Threads
+
+Several threads can read one object at the same time, and can sign with one `InvoiceSigner`, so
+one signer is enough for a whole application. Give each thread its own builder and invoice. A
+call that changes an object or uses it up cannot run together with another call on that object:
+one of the two throws `InvalidOperationException`.
 
 ## API requests
 

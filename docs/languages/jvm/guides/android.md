@@ -9,6 +9,7 @@ Issue signed invoices on the device. It works without a connection and without a
 server.
 
 You need Android 8.0 (API 26) or later on `arm64-v8a` or `x86_64`.
+Devices with 16 KB memory pages are supported.
 
 ## Add the package
 

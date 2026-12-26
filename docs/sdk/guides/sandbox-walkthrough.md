@@ -168,6 +168,9 @@ Follow [get credentials](api.md#get-credentials) with the sandbox. You end up wi
 | Token | `binarySecurityToken` in the final answer |
 | Secret | `secret` in the final answer |
 
+ZATCA's [Developer Portal manual](https://www.zatca.gov.sa/en/E-Invoicing/SystemsDevelopers/ComplianceEnablementToolbox/Documents/Developer%20Portal%20User%20Manual.pdf)
+(PDF) shows the portal's screens.
+
 The token is the certificate, encoded twice. To get `certificate.pem` from it:
 
 ```sh
