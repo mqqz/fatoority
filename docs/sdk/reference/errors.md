@@ -48,8 +48,19 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `error.details_json()` | The [details](#details) as JSON |
     | `error.to_string()` | A message for people |
 
-    `Error::Api` holds the `ZatcaError`, and `is_transient()` on it tells you whether to
-    [send the invoice again](api-client.md#resubmission).
+    `Error::Api` holds the `ZatcaError`. Its `http_status()`, `is_unsent()`, `is_transient()` and
+    `retry_after()` tell you [what happened to the request](api-client.md#resubmission).
+
+    | `ZatcaError` | Meaning |
+    | --- | --- |
+    | `Http`, `ClientConfig`, `ClientState` | The request or the client could not be made. `ClientState` has a `ClientStateProblem`, such as `EnvironmentMismatch`. |
+    | `ConnectFailed` | No connection, so nothing was sent |
+    | `NetworkError` | No answer. ZATCA may have the request. |
+    | `ResponseRead`, `ResponseTooLarge` | The answer broke off, or is over the limit |
+    | `ResponseEncoding` | A successful answer that is not UTF-8 text |
+    | `ResponseDecode`, `RenewalResponse` | A successful answer without a usable result |
+    | `Response`, `Unauthorized`, `ServerError` | An HTTP error. Look at `http_status()`: 401 and 403 for credentials, 429 for too many requests, 5xx for the server. |
+    | `NotAccepted` | From `ensure_accepted()`: ZATCA did not accept the invoice |
 
     The error enums are `#[non_exhaustive]`, so a `match` needs a `_` arm. A `Diagnostic` inside
     an error has a `message()` and, when known, `file()`, `line()`, `column()` and `severity()`.
@@ -74,6 +85,9 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `error.code` | The number in the table below |
     | `error.message`, `str(error)` | A message for people |
     | `error.details` | The [details](#details) as a `dict` |
+    | `error.http_status` | The HTTP status, or `None` if no answer came |
+    | `error.is_unsent`, `error.is_transient` | [What happened to the request](api-client.md#resubmission) |
+    | `error.retry_after` | How long the server asked to wait, as a `timedelta`, or `None` |
 
     `InvalidInputError` is also a `ValueError`, and `IoError` is also an `OSError`. A wrong
     argument can raise an ordinary `TypeError` or `ValueError` before the library runs. In tests,
@@ -103,6 +117,9 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `error.code` | The number in the table below |
     | `error.message` | A message for people |
     | `error.details` | The [details](#details) as an object |
+    | `error.httpStatus` | The HTTP status, or `null` if no answer came |
+    | `error.isUnsent`, `error.isTransient` | [What happened to the request](api-client.md#resubmission) |
+    | `error.retryAfterMs` | How long the server asked to wait, in milliseconds, or `null` |
     | `error.cause` | The error underneath, such as the one `fetch` threw |
 
     A wrong argument can throw an ordinary `TypeError`, or a `RangeError` for an invoice counter
@@ -111,7 +128,8 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     `FatooraError.fromCode(code, message, { details })` creates the matching error.
 
     When `fetch` fails or is cancelled, you get a `NetworkError`. `details.transient` is true,
-    unless your own `AbortSignal` cancelled the request. A timeout, from `timeoutMs` or
+    unless your own `AbortSignal` cancelled the request. If it did so before the request was sent,
+    `error.isUnsent` is true. A timeout, from `timeoutMs` or
     `AbortSignal.timeout`, counts as transient, and `error.cause.name` is `'TimeoutError'`.
 
 === "C#"
@@ -138,6 +156,9 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `Code` | The number in the table below |
     | `Message` | A message for people |
     | `DetailsJson` | The [details](#details) as JSON |
+    | `HttpStatus` | The HTTP status, or `null` if no answer came |
+    | `IsUnsent`, `IsTransient` | [What happened to the request](api-client.md#resubmission) |
+    | `RetryAfter` | How long the server asked to wait, as a `TimeSpan`, or `null` |
 
     There is nothing to dispose. If you also import `System.Xml` or
     `System.ComponentModel.DataAnnotations`, write `Fatoora.XmlException` and
@@ -158,6 +179,9 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `code` | The number in the table below |
     | `message` | A message for people |
     | `detailsJson` | The [details](#details) as JSON |
+    | `httpStatus` | The HTTP status, or `null` if no answer came |
+    | `isUnsent`, `isTransient` | [What happened to the request](api-client.md#resubmission) |
+    | `retryAfter` | How long the server asked to wait, as a `java.time.Duration`, or `null` |
 
     There is nothing to close. Using an object after `close()` throws `IllegalStateException`. In
     tests, `FatooraException.fromCode(code, message, detailsJson)` creates the matching exception.
@@ -174,6 +198,9 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `getCode()` | The number in the table below |
     | `getMessage()` | A message for people |
     | `getDetailsJson()` | The [details](#details) as JSON |
+    | `getHttpStatus()` | The HTTP status, or `null` if no answer came |
+    | `isUnsent()`, `isTransient()` | [What happened to the request](api-client.md#resubmission) |
+    | `getRetryAfter()` | How long the server asked to wait, as a `Duration`, or `null` |
 
     There is nothing to close. Using an object after `close()` throws `IllegalStateException`.
 
@@ -189,7 +216,9 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `code` | The number in the table below |
     | `message` | A message for people |
     | `details` | The [details](#details) as a `Map` that cannot be changed |
-    | `isTransient` | Whether to [send the same invoice again](api-client.md#resubmission) |
+    | `httpStatus` | The HTTP status, or `null` if no answer came |
+    | `isUnsent`, `isTransient` | [What happened to the request](api-client.md#resubmission) |
+    | `retryAfter` | How long the server asked to wait, as a `Duration`, or `null` |
 
     Exceptions are plain data, so they can cross isolates. Mistakes in the code throw Dart's own
     errors: `ArgumentError` or `RangeError` for a value that cannot be used, and `StateError` for an
@@ -212,6 +241,9 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `fatoora_error_code(error)` | The `FatooraStatus` in the table below |
     | `fatoora_error_message(error)` | A message for people |
     | `fatoora_error_details_json(error)` | The [details](#details) as JSON |
+    | `fatoora_error_http_status(error)` | The HTTP status, or 0 if no answer came |
+    | `fatoora_error_is_unsent(error)`, `fatoora_error_is_transient(error)` | [What happened to the request](api-client.md#resubmission) |
+    | `fatoora_error_retry_after_seconds(error, &seconds)` | Whether the server asked to wait, and for how long |
 
     The two strings belong to the error, so copy them before `fatoora_error_free`. Pass `NULL`
     instead of `&error` when the status is enough. Free an old error before you use its variable
@@ -285,13 +317,15 @@ A missing or wrong invoice field looks like this:
 | `xml_serialize`, `signing_xml`, `signing_input` | `diagnostics` |
 | `api_response` | `http_status`: actual HTTP status; `body`: response text; `response`: complete parsed JSON or null |
 | `api_response_decode` | `http_status`, `body`, `message` for a malformed 2xx response |
+| `api_response_encoding` | `http_status` for a 2xx response that is not UTF-8 text |
 | `api_response_read` | `http_status`, `message` for a failed response-body read |
 | `api_response_too_large` | `http_status`; `limit` in bytes. See [client settings](api-client.md#client-settings). |
 | `api_not_accepted` | `http_status` or null, `outcome`: rejected or unknown, `response`: typed validation body |
 | `api_cleared_invoice` | `http_status` or null, `message` for invalid cleared-invoice content |
-| `api_unauthorized` | `response`: timestamp, status, error, message |
-| `api_server` | `response`: category, code, message |
+| `api_unauthorized` | `http_status`; `response`: timestamp, status, error, message |
+| `api_server` | `http_status`; `response`: category, code, message |
 | `api_renewal_response` | `http_status`; `reason`: `malformed_body`, `invalid_field` or `unexpected_disposition`; `field` or null. See [renewing credentials](api-client.md#renewal). |
+| `client_state` | `reason`: `environment_mismatch`, `endpoint_mismatch`, `missing_request_id`, `invoice_not_simplified` or `invoice_not_standard`; `diagnostics` with the message |
 | `client_config` | `reason`: `invalid_timeout`, `invalid_connect_timeout`, `invalid_max_response_bytes`, `invalid_endpoint`, `insecure_endpoint`, `invalid_proxy` or `endpoint_variable`. See [client settings](api-client.md#client-settings). |
 | `binary_security_token` | `reason`: `invalid_base64` for the token, or `invalid_nested_base64` for the text inside it. See [certificates from a token](invoice-signing.md#binary-security-token). |
 | `missing_property` | `path`, `key` |
@@ -308,13 +342,18 @@ A missing or wrong invoice field looks like this:
 | `qr_encoded_too_long` | `length`, `limit` (700 encoded characters) |
 
 Errors from the API client (the `api_*` types, `network`, `invalid_response`, `http`,
-`client_state` and `client_config`) also have a boolean `transient`. When it is true,
-[send the same signed invoice again](api-client.md#resubmission).
+`client_state` and `client_config`) also have two booleans, `transient` and `unsent`, and
+`retry_after_seconds` if the server asked to wait. They tell you
+[what happened to the request](api-client.md#resubmission).
+
+The details can go into a log. They never have your credentials, or the token and secret of a response, and
+in place of an invoice they say `<redacted>`. The other text of ZATCA's answer is there, and can name your
+customer. For the answer itself, [keep the response](api-client.md#send).
 
 These types have only a message, in `diagnostics`:
 `xml_parse`, `xpath`, `qr_xml`, `signing`, `invalid_subject`, `invalid_san`,
 `csr_request`, `csr_build`, `certificate`, `unsupported_key`, `key_decode`, `key_encode`,
-`network`, `invalid_response`, `http`, and `client_state`.
+`network`, `invalid_response`, and `http`.
 
 These types have no other fields: `invalid_decimal`, `decimal_out_of_range`,
 `missing_seller_vat`, `missing_seller_name`, `missing_buyer_id`
