@@ -1753,10 +1753,11 @@ class SignedInvoice(_Invoice):
     @classmethod
     def from_submission_json(cls, json: str) -> 'SignedInvoice':
         """Read a signed invoice from the JSON that ``to_submission_json`` or the
-        ``fatoora invoice-request`` command wrote, in this version or an earlier one.
+        ``fatoora invoice-request`` command wrote, in version 0.5.0 or later.
 
         The invoice keeps the exact XML and passes the same checks as in ``from_xml``. The UUID
-        and the hash in the JSON must be those of the XML.
+        and the hash in the JSON must be those of the XML. Changes that the invoice hash leaves
+        out, such as other line endings or comments, are not noticed.
         """
         return cls._wrap(_call(_native.SignedInvoice.from_submission_json, json))
 

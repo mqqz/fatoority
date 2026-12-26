@@ -18,7 +18,7 @@ void add_SignedInvoice_binding(nb::module_ mod) {
         .def("data", std::move(maybe_op_unwrap(&_native::SignedInvoice::data)))
         .def("ensure_chain_position", std::move(maybe_op_unwrap(&_native::SignedInvoice::ensure_chain_position)), "position"_a, "Fail unless the invoice has the position's counter and previous hash.\n\nThe error has an issue for each value that differs. Nothing else is checked.")
         .def_static("from_file", std::move(maybe_op_unwrap(&_native::SignedInvoice::from_file)), "value"_a)
-        .def_static("from_submission_json", std::move(maybe_op_unwrap(&_native::SignedInvoice::from_submission_json)), "json"_a, "Read a signed invoice from its submission JSON, as this version or an earlier one\nwrote it, here or with `fatoora invoice-request`. The invoice keeps the exact XML and\npasses the same checks as signed XML. The UUID and the hash in the JSON must be those\nof the XML.")
+        .def_static("from_submission_json", std::move(maybe_op_unwrap(&_native::SignedInvoice::from_submission_json)), "json"_a, "Read a signed invoice from its submission JSON, as version 0.5.0 or later wrote it,\nhere or with `fatoora invoice-request`. The invoice keeps the exact XML and passes the\nsame checks as signed XML. The UUID and the hash in the JSON must be those of the XML.\nChanges that the invoice hash leaves out, such as other line endings or comments, are\nnot noticed.")
         .def_static("from_xml", std::move(maybe_op_unwrap(&_native::SignedInvoice::from_xml)), "value"_a)
         .def("hash", std::move(maybe_op_unwrap(&_native::SignedInvoice::hash)), "Deprecated: the former name of `compute_invoice_hash`.")
         .def("into_xml", std::move(maybe_op_unwrap(&_native::SignedInvoice::into_xml)))

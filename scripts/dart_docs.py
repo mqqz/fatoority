@@ -258,7 +258,7 @@ withInstructionNote: Returns a copy with another note.""",
 certificateHash: The hash of the signing certificate, as embedded in the signature.
 data: The invoice's contents.
 fromFile: Reads signed invoice XML from a local file, with the same checks as [SignedInvoice.fromXml].
-fromSubmissionJson: Reads a signed invoice from the JSON that [toSubmissionJson] or the `fatoora invoice-request` command wrote, in this version or an earlier one.\\n\\nThe invoice keeps the exact XML and passes the same checks as in [SignedInvoice.fromXml]. Throws an error unless the UUID and the hash in the JSON are those of the XML.
+fromSubmissionJson: Reads a signed invoice from the JSON that [toSubmissionJson] or the `fatoora invoice-request` command wrote, in version 0.5.0 or later.\\n\\nThe invoice keeps the exact XML and passes the same checks as in [SignedInvoice.fromXml]. Throws an error unless the UUID and the hash in the JSON are those of the XML. Changes that the invoice hash leaves out, such as other line endings or comments, are not noticed.
 fromXml: Reads signed invoice XML.\\n\\nThrows an error unless the signature, the invoice hash and the QR code match the content. It does not check that the signing certificate is trusted.
 issuer: The issuer of the signing certificate.
 publicKey: The public key of the signing certificate as Base64 DER text, not a [PublicKey].

@@ -198,12 +198,14 @@ JSON, and the [API client](api-client.md) writes it for you:
 it. The JSON has no credentials in it, but it does have the whole invoice, so do not log it.
 
 `{{ from_json }}` reads it back into a signed invoice. It takes the
-file of `fatoora invoice-request` too, and JSON from version 0.8.0. The XML is the one that you signed, byte
-for byte. You get an error if the XML was changed, or if the UUID or the hash belongs to another invoice:
+file of `fatoora invoice-request` too, and both can be from version 0.5.0 or later. The signed invoice keeps the
+XML in the JSON byte for byte. You get an error if the signature, the hash or the QR code does not match the
+content of the invoice, or if the UUID or the hash in the JSON belongs to another invoice. Changes that the hash leaves
+out, such as comments, are [not noticed](api-client.md#stored-file):
 
 | Problem with the JSON | `reason` in the [details](errors.md#details) of the type `submission_json` |
 | --- | --- |
-| It is not JSON, or it has a missing, repeated or extra field | `malformed` |
+| It is not a JSON object, or it has a missing, repeated or extra field | `malformed` |
 | `invoice` is not Base64 of UTF-8 text | `invalid_invoice_encoding` |
 | `uuid` is not the one in the XML | `uuid_mismatch` |
 | `invoiceHash` is not the hash of the XML | `invoice_hash_mismatch` |

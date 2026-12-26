@@ -1329,10 +1329,11 @@ export declare class SignedInvoice {
   private constructor();
   static fromXml(value: string): SignedInvoice;
   /**
-   * Read a signed invoice from its submission JSON, as this version or an earlier one
-   * wrote it, here or with `fatoora invoice-request`. The invoice keeps the exact XML and
-   * passes the same checks as signed XML. The UUID and the hash in the JSON must be those
-   * of the XML.
+   * Read a signed invoice from its submission JSON, as version 0.5.0 or later wrote it,
+   * here or with `fatoora invoice-request`. The invoice keeps the exact XML and passes the
+   * same checks as signed XML. The UUID and the hash in the JSON must be those of the XML.
+   * Changes that the invoice hash leaves out, such as other line endings or comments, are
+   * not noticed.
    */
   static fromSubmissionJson(json: string): SignedInvoice;
   data(): InvoiceData;

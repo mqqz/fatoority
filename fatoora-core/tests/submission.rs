@@ -11,9 +11,14 @@ use fatoora_core::invoice::xml::parse::{ParseError, parse_signed_invoice_xml};
 use fatoora_core::invoice::{SignedInvoice, SubmissionJsonProblem};
 use httpmock::{Method::POST, MockServer};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
 const ENV: Environment = Environment::NonProduction;
-/// Written by the released 0.8.0 command line tool; see the README next to them.
+/// Written by the released command line tools; see the README next to them.
+const FROM_0_5: [&str; 2] = [
+    include_str!("fixtures/submissions/simplified-invoice-0.5.0.json"),
+    include_str!("fixtures/submissions/standard-credit-0.5.0.json"),
+];
 const FROM_0_8: [&str; 2] = [
     include_str!("fixtures/submissions/simplified-invoice-0.8.0.json"),
     include_str!("fixtures/submissions/standard-credit-0.8.0.json"),
@@ -186,8 +191,8 @@ fn submission_worker() {
 }
 
 #[test]
-fn submissions_of_the_previous_release_still_read_the_same() {
-    for json in FROM_0_8 {
+fn submissions_of_earlier_releases_still_read_the_same() {
+    for json in FROM_0_5.into_iter().chain(FROM_0_8) {
         let stored = value(json);
         let xml = Base64::decode_vec(stored["invoice"].as_str().unwrap()).unwrap();
         let restored = SignedInvoice::from_submission_json(json).unwrap();
@@ -227,9 +232,14 @@ fn json_that_is_not_an_unchanged_submission_is_rejected_without_showing_it() {
         changed.to_string()
     };
     let text = stored.to_string();
+    let [invoice, hash, uuid] = ["invoice", "invoiceHash", "uuid"].map(|name| &stored[name]);
     let mut cases = vec![
         (String::new(), Malformed),
         ("[]".into(), Malformed),
+        // The right values without their names, in every order.
+        (json!([invoice, hash, uuid]).to_string(), Malformed),
+        (json!([hash, uuid, invoice]).to_string(), Malformed),
+        (json!([uuid, hash, invoice]).to_string(), Malformed),
         (text[..text.len() - 1].to_owned(), Malformed),
         (format!("{text}{text}"), Malformed),
         (text.replacen('{', "{\"uuid\":\"twice\",", 1), Malformed),
@@ -250,7 +260,9 @@ fn json_that_is_not_an_unchanged_submission_is_rejected_without_showing_it() {
         (with("invoice", other["invoice"].clone()), UuidMismatch),
     ];
     cases.extend(["invoice", "invoiceHash", "uuid"].map(|field| (without(field), Malformed)));
+    let mut reasons = HashSet::new();
     for (json, expected) in cases {
+        reasons.insert(expected);
         let error = SignedInvoice::from_submission_json(&json).unwrap_err();
         assert!(
             matches!(error, ParseError::SubmissionJson(problem) if problem == expected),
@@ -275,6 +287,7 @@ fn json_that_is_not_an_unchanged_submission_is_rejected_without_showing_it() {
             json!({"type": "submission_json", "reason": reason})
         );
     }
+    assert_eq!(reasons.len(), 4);
 }
 
 #[test]
@@ -303,6 +316,41 @@ fn a_changed_document_inside_the_json_is_rejected() {
             !matches!(error, ParseError::SubmissionJson(_)),
             "{from}: {error:?}"
         );
+    }
+}
+
+/// The documentation says that these changes are not noticed. Both ways of reading keep and
+/// submit the document as it was given.
+#[test]
+fn changes_that_the_hash_leaves_out_are_read_and_kept() {
+    let stored = value(FROM_0_8[0]);
+    let restored = SignedInvoice::from_submission_json(FROM_0_8[0]).unwrap();
+    let signed = restored.xml();
+    for (change, changed) in [
+        ("line endings", signed.replace('\n', "\r\n")),
+        ("final newline", format!("{signed}\n\n")),
+        ("comment", format!("{signed}<!-- stored -->")),
+        (
+            "signature reference",
+            signed.replace(
+                "urn:oasis:names:specification:ubl:signature:Invoice</cbc:ID>",
+                "urn:changed</cbc:ID>",
+            ),
+        ),
+    ] {
+        assert_ne!(changed, signed, "{change}");
+        let json = json!({
+            "invoiceHash": stored["invoiceHash"],
+            "uuid": stored["uuid"],
+            "invoice": Base64::encode_string(changed.as_bytes()),
+        });
+        for invoice in [
+            SignedInvoice::from_submission_json(&json.to_string()).unwrap(),
+            parse_signed_invoice_xml(&changed).unwrap(),
+        ] {
+            assert_eq!(invoice.xml(), changed, "{change}");
+            assert_eq!(value(&invoice.to_submission_json()), json, "{change}");
+        }
     }
 }
 

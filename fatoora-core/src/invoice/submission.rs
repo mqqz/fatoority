@@ -7,12 +7,12 @@ use std::borrow::Cow;
 use thiserror::Error;
 
 /// What is wrong with the JSON given to [`SignedInvoice::from_submission_json`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Error)]
 #[non_exhaustive]
 pub enum SubmissionJsonProblem {
-    /// The text is not JSON with exactly the text fields `invoiceHash`, `uuid` and
+    /// The text is not a JSON object with exactly the text fields `invoiceHash`, `uuid` and
     /// `invoice`.
-    #[error("it is not JSON with only `invoiceHash`, `uuid` and `invoice`")]
+    #[error("it is not a JSON object with only `invoiceHash`, `uuid` and `invoice`")]
     Malformed,
     /// The `invoice` field is not the Base64 of UTF-8 text.
     #[error("`invoice` is not Base64 of UTF-8 text")]
@@ -79,12 +79,13 @@ impl SignedInvoice {
 
     /// Read a signed invoice from the JSON that
     /// [`to_submission_json`](Self::to_submission_json) or the `fatoora invoice-request`
-    /// command wrote, in this version or an earlier one.
+    /// command wrote, in version 0.5.0 or later.
     ///
     /// The invoice keeps the exact XML in the JSON. It passes the same checks as in
     /// [`parse_signed_invoice_xml`], and the UUID and the hash in the JSON must be those
-    /// of the XML. It does not prove that the signing certificate is trusted or that
-    /// ZATCA accepted the invoice.
+    /// of the XML. Changes that the invoice hash leaves out, such as other line endings or
+    /// comments, are not noticed and are kept. It does not prove that the signing
+    /// certificate is trusted or that ZATCA accepted the invoice.
     ///
     /// # Errors
     /// - [`ParseError::SubmissionJson`] if the JSON is malformed or does not match its
@@ -94,6 +95,10 @@ impl SignedInvoice {
         use SubmissionJsonProblem::{
             InvalidInvoiceEncoding, InvoiceHashMismatch, Malformed, UuidMismatch,
         };
+        // Serde also reads a struct from an array of its values, without their names.
+        if !json.trim_start().starts_with('{') {
+            return Err(ParseError::SubmissionJson(Malformed));
+        }
         let fields: SubmissionJson<'_> =
             serde_json::from_str(json).map_err(|_| ParseError::SubmissionJson(Malformed))?;
         let xml = Base64::decode_vec(&fields.invoice)

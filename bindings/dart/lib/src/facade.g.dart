@@ -1433,9 +1433,9 @@ final class SignedInvoice {
   /// Reads signed invoice XML from a local file, with the same checks as [SignedInvoice.fromXml].
   factory SignedInvoice.fromFile(String path) => SignedInvoice._(_native(() => raw.SignedInvoice.fromFile(_text(path))));
 
-  /// Reads a signed invoice from the JSON that [toSubmissionJson] or the `fatoora invoice-request` command wrote, in this version or an earlier one.
+  /// Reads a signed invoice from the JSON that [toSubmissionJson] or the `fatoora invoice-request` command wrote, in version 0.5.0 or later.
   ///
-  /// The invoice keeps the exact XML and passes the same checks as in [SignedInvoice.fromXml]. Throws an error unless the UUID and the hash in the JSON are those of the XML.
+  /// The invoice keeps the exact XML and passes the same checks as in [SignedInvoice.fromXml]. Throws an error unless the UUID and the hash in the JSON are those of the XML. Changes that the invoice hash leaves out, such as other line endings or comments, are not noticed.
   factory SignedInvoice.fromSubmissionJson(String json) => SignedInvoice._(_native(() => raw.SignedInvoice.fromSubmissionJson(_text(json))));
 
   /// The invoice's contents.
