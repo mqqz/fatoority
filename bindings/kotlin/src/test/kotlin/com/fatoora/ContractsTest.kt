@@ -685,6 +685,24 @@ class ContractsTest {
         assertFailsWith<ApiException> { ProductionCsid.decodeResponse(environment, 428, answer("NOT_COMPLIANT")) }
     }
 
+    @Test fun aLanguageIsUnderstoodOrRefused() {
+        val properties = File(System.getProperty("fatoora.fixtures")).resolve("../csr-configs/csr-config-example-EN.properties").readText()
+        val environment = Environment.NonProduction
+        val saved = CsrProperties.fromStr(properties).use { it.build(SigningKey.generate(), environment) }.use { it.toPem() }
+        assertFailsWith<FatooraException> { Csr.fromPem("no PEM") }
+        Csr.fromPem(saved).use { csr ->
+            assertEquals(saved, csr.toPem())
+            ZatcaClient.create(Config.create(environment)).use { client ->
+                val credentials = ProductionCsid.create(environment, null, "token", "secret")
+                client.prepareRenewCsid(credentials, csr, "123456", "AR").use {
+                    assertTrue(it.headersJson.contains("[\"accept-language\",\"ar\"]"))
+                }
+                val error = assertFailsWith<InvalidInputException> { client.prepareRenewCsid(credentials, csr, "123456", "fr") }
+                assertTrue(error.isUnsent && error.detailsJson.contains("unsupported_language"))
+            }
+        }
+    }
+
     @Test fun sdkHashSigningAndPreparedRequests() {
         val root = File(System.getProperty("fatoora.fixtures"))
         val xml = File(root, "cases/simplified-invoice/input.xml").readText()

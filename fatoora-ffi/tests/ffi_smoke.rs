@@ -130,6 +130,9 @@ fn csr_build_preserves_subject_key_and_owned_extensions() {
     let csr = ok(props.build(&key, Environment::NonProduction));
     let der = ok(csr.to_der());
     let parsed = ok(Csr::from_der(der.as_slice()));
+    let pem = written(|out| ok(parsed.to_pem(out)));
+    let parsed = ok(Csr::from_pem(pem.as_bytes()));
+    assert!(Csr::from_pem(b"\xff").is_err() && Csr::from_pem(b"no PEM").is_err());
     assert_eq!(ok(parsed.to_der()).as_slice(), der.as_slice());
     let subject = written(|out| ok(parsed.subject_string(out)));
     assert!(subject.contains("C=SA"));

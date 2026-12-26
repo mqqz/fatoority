@@ -77,8 +77,9 @@ class FatooraError(RuntimeError):
         connection, a timeout, HTTP 429 or HTTP 5xx.
 
         It does not say what happened to this request. Unless :attr:`is_unsent` is true,
-        ZATCA may already have accepted the invoice, so send the same signed XML again,
-        never a newly signed copy.
+        ZATCA may already have accepted the invoice, so send the same signed XML again. A
+        copy that you sign again has the same hash, but it is not the document that ZATCA
+        may have.
         """
         return self.details.get("transient") is True
 

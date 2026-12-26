@@ -15,6 +15,11 @@ export class Csr {
 
     static fromDer(der: Array<number>): Csr;
 
+    /**
+     * Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).
+     */
+    static fromPem(pem: string): Csr;
+
     toDer(): Bytes;
 
     toPem(): string;

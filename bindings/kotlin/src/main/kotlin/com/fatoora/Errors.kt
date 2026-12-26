@@ -52,8 +52,8 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
      * connection, a timeout, HTTP 429 or HTTP 5xx.
      *
      * It does not say what happened to this request. Unless [isUnsent] is true, ZATCA may
-     * already have accepted the invoice, so send the same signed XML again, never a newly
-     * signed copy.
+     * already have accepted the invoice, so send the same signed XML again. A copy that you
+     * sign again has the same hash, but it is not the document that ZATCA may have.
      */
     val isTransient: Boolean get() = topLevelValue(detailsJson, "transient") == "true"
 

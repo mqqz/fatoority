@@ -732,7 +732,6 @@ test('send keeps the response as it arrived, and the request decodes it', async 
     return true;
   });
   assert.throws(() => request.decodeResponse({ status: 200, body }), TypeError);
-  assert.throws(() => new sdk.HttpResponse(200, {}, body), TypeError);
   // Printing it shows neither the body nor the headers.
   const { inspect } = await import('node:util');
   assert.doesNotMatch(inspect(response), /abc-1|255/);
@@ -770,6 +769,82 @@ test('send keeps the response as it arrived, and the request decodes it', async 
     assert.equal((await from.send(nested)).status, 500);
   }
   assert.equal(seen.length, 1);
+});
+
+test('a response from another HTTP client keeps its headers', () => {
+  const client = new sdk.ZatcaClient(config);
+  const request = client.prepareRequestProductionCsid(ccsid());
+  const body = new TextEncoder().encode('later');
+  for (const headers of [{ 'Retry-After': '120' }, [['retry-after', '120']], new Headers({ 'retry-after': '120' })]) {
+    const response = new sdk.HttpResponse(429, headers, body);
+    assert.deepEqual([response.status, response.isComplete, response.retryAfterMs], [429, true, 120_000]);
+    assert.deepEqual(response.body, body);
+    assert.throws(() => request.decodeResponse(response), (e) => e instanceof sdk.ApiError && e.retryAfterMs === 120_000);
+  }
+  // The status and body alone do not say how long to wait.
+  assert.throws(() => request.decode(429, body), (e) => e instanceof sdk.ApiError && e.retryAfterMs === null);
+  assert.equal(request.decodeResponse(new sdk.HttpResponse(200, {}, Buffer.from(JSON.stringify(credentialsBody)))).secret, 'new-secret');
+  assert.throws(() => new sdk.HttpResponse(70_000, {}, body), RangeError);
+  for (const wrong of [['200', {}, body], [200, {}, 'text'], [200, {}, body.buffer], [200, {}]]) {
+    assert.throws(() => new sdk.HttpResponse(...wrong), TypeError);
+  }
+});
+
+// `fetch` sends here, and not the Rust client that interop/consumer tests.
+test('a lost answer is resolved by sending the same document after a restart', async () => {
+  const received = [];
+  const duplicate = JSON.stringify({ validationResults: { status: 'PASS' }, reportingStatus: 'NOT_REPORTED' });
+  const server = createServer(async (request, response) => {
+    received.push(Buffer.concat(await request.toArray()).toString());
+    if (received.length === 1) request.socket.destroy(); // ZATCA keeps the invoice, but the answer is lost.
+    else response.writeHead(409, { Connection: 'close' }).end(duplicate);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const endpoint = `http://127.0.0.1:${server.address().port}`;
+
+  // Only text and bytes survive from one run of the program to the next.
+  const position = sdk.ChainPosition.first();
+  const issued = sdk.SignedInvoice.fromXml(loadFixture('issuance/first-invoice.xml')).validateForIssuance(position).invoice();
+  const submission = issued.toSubmissionJson();
+  const submit = async () => {
+    const client = new sdk.ZatcaClient(config, { endpoint });
+    const request = client.prepareReportSimplifiedInvoice(sdk.SignedInvoice.fromSubmissionJson(submission), pcsid(), sdk.ClearanceMode.Disabled);
+    const response = await client.send(request);
+    assert.equal(response.isComplete, true);
+    return { operation: request.operation.value, status: response.status, body: Buffer.from(response.body) };
+  };
+  try {
+    await assert.rejects(submit(), (e) => {
+      assert.ok(e instanceof sdk.NetworkError);
+      assert.deepEqual([e.httpStatus, e.isUnsent, e.isTransient], [null, false, true]);
+      return true;
+    });
+    assert.equal(received.length, 1); // It was not sent again by itself.
+    const { operation, status, body } = await submit();
+    assert.deepEqual(received, [submission, submission]);
+    const answer = sdk.ValidationResponse.decodeResponse(sdk.InvoiceOperation[operation], status, body);
+    assert.deepEqual([answer.outcome, answer.httpStatus], [sdk.InvoiceOutcome.Duplicate, 409]);
+    answer.ensureAccepted();
+  } finally {
+    server.close();
+  }
+});
+
+test('a language is understood or refused', () => {
+  const client = new sdk.ZatcaClient(config);
+  const prepare = (language) => client.prepareReportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled, language);
+  for (const [language, sent] of [[undefined, 'en'], [null, 'en'], ['en-US', 'en'], ['AR', 'ar'], ['ar-SA', 'ar']]) {
+    const headers = new Headers(JSON.parse(prepare(language).headersJson));
+    assert.equal(headers.get('accept-language'), sent);
+  }
+  assert.throws(() => prepare('fr'), (e) => e instanceof sdk.InvalidInputError && e.details.reason === 'unsupported_language' && e.isUnsent);
+});
+
+test('a saved CSR is read again', () => {
+  const pem = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'))
+    .build(sdk.SigningKey.generate(), sdk.Environment.NonProduction).toPem();
+  assert.equal(sdk.Csr.fromPem(pem).toPem(), pem);
+  assert.throws(() => sdk.Csr.fromPem('no PEM'), sdk.FatooraError);
 });
 
 test('an incomplete body is a response, and only its status can still be decoded', async () => {

@@ -317,11 +317,33 @@ pub mod ffi {
     ///
     /// The body can have an invoice, or the token and secret of new credentials, so protect
     /// it and keep it out of your logs.
-    #[diplomat::opaque]
+    #[diplomat::opaque_mut]
     #[diplomat::attr(dotnet, manually_disposable)]
     #[diplomat::attr(any(dotnet, kotlin), rename = "ZatcaHttpResponse")]
     pub struct HttpResponse(pub(crate) core_api::HttpResponse);
     impl HttpResponse {
+        /// A complete response that you received with your own HTTP client, for `decode_response`
+        /// of the request. Then add its headers: they say how long to wait.
+        #[diplomat::attr(any(nanobind, dart, js), disable)]
+        pub fn new(status: u16, body: &[u8]) -> Result<Box<HttpResponse>, Box<BindingError>> {
+            boundary(|| {
+                let response = core_api::HttpResponse::new(status, [], body);
+                Ok(Box::new(HttpResponse(response)))
+            })
+        }
+        /// Add a header to a response that you made yourself. Repeat it for each value.
+        #[diplomat::attr(any(nanobind, dart, js), disable)]
+        pub fn add_header(
+            &mut self,
+            name: &DiplomatStr,
+            value: &DiplomatStr,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                let (name, value) = (text(name)?.to_owned(), text(value)?.to_owned());
+                self.0.add_header(name, value);
+                Ok(())
+            })
+        }
         // For the languages that send the requests themselves.
         #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
         pub fn received(

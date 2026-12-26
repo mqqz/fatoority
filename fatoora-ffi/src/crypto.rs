@@ -200,6 +200,14 @@ pub mod ffi {
                 )))
             })
         }
+        /// Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).
+        pub fn from_pem(pem: &DiplomatStr) -> Result<Box<Csr>, Box<BindingError>> {
+            boundary(|| {
+                Ok(Box::new(Self(
+                    fatoora_core::csr::Csr::from_pem(text(pem)?).map_err(core_error)?,
+                )))
+            })
+        }
         pub fn to_der(&self) -> Result<Box<Bytes>, Box<BindingError>> {
             boundary(|| Ok(Box::new(Bytes(self.0.to_der().map_err(core_error)?))))
         }

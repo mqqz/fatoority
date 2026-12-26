@@ -383,6 +383,9 @@ final class Csr {
   /// Reads a DER request.
   factory Csr.fromDer(List<int> der) => Csr._(_native(() => raw.Csr.fromDer(_bytes(der))));
 
+  /// Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).
+  factory Csr.fromPem(String pem) => Csr._(_native(() => raw.Csr.fromPem(_text(pem))));
+
   /// The request as DER.
   Uint8List toDer() => _native(() => _takeBytes(_raw.toDer()));
 

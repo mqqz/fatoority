@@ -260,6 +260,9 @@
     "from_der": [
       "der"
     ],
+    "from_pem": [
+      "pem"
+    ],
     "subject_string": "property",
     "to_base64": [],
     "to_der": [],
@@ -370,6 +373,11 @@
     "xml": "property"
   },
   "HttpResponse": {
+    "__init__": [
+      "status",
+      "headers",
+      "body"
+    ],
     "body": "property",
     "close": [],
     "header": [

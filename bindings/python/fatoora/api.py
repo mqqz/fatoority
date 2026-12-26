@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from contextlib import ExitStack
 import dataclasses
 from dataclasses import dataclass, field
@@ -688,11 +689,16 @@ class CsrProperties(_Owned):
 
 class Csr(_Owned):
     _repr_fields = ('subject_string',)
-    _factories = "CsrProperties.build(key, env) or Csr.from_der(der)"
+    _factories = "CsrProperties.build(key, env), Csr.from_pem(pem) or Csr.from_der(der)"
 
     @classmethod
     def from_der(cls, der: bytes) -> 'Csr':
         return cls._wrap(_call(_native.Csr.from_der, der))
+
+    @classmethod
+    def from_pem(cls, pem: str) -> 'Csr':
+        """Read a certificate request from PEM text (``BEGIN CERTIFICATE REQUEST``)."""
+        return cls._wrap(_call(_native.Csr.from_pem, pem))
 
     def to_base64(self) -> str:
         return self._invoke("to_base64")
@@ -976,16 +982,27 @@ class ValidationResponse(_Owned):
         return ValidationResults._wrap(self._invoke("validation_results"))
 
 class HttpResponse(_Owned):
-    """An HTTP response as it arrived, from ``ZatcaClient.send``.
+    """An HTTP response before it is decoded: as it arrived from ``ZatcaClient.send``, or your own.
 
     Store its ``status`` and ``body``, with the ``operation`` or ``env`` of the request, to
     decode it again later. The body can have an invoice, or the token and secret of new
     credentials, so protect it and keep it out of your logs.
     """
     _repr_fields = ("status", "is_complete")
-    _factories = "ZatcaClient.send"
     # The error for a body that broke off, from a client that sends through httpx.
     _failure: Optional[FatooraError] = None
+
+    def __init__(self, status: int, headers: Union[Mapping[str, str], Iterable[tuple[str, str]]], body: bytes):
+        """A complete response that you received with your own HTTP client, or for a test.
+
+        Pass it to ``decode_response`` of the request. With its headers, an error has
+        ``retry_after``, which ``decode(status, body)`` cannot know. ``headers`` is a mapping,
+        such as the ``headers`` of most HTTP libraries, or pairs of a name and a value.
+        """
+        # Some libraries have a mapping that is not a ``Mapping``, such as ``http.client``.
+        pairs = headers.items() if hasattr(headers, "items") else headers
+        encoded = json.dumps([[name, value] for name, value in pairs])
+        self._attach(_call(_native.HttpResponse.received, status, encoded, body))
 
     @property
     def status(self) -> int:

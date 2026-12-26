@@ -1485,6 +1485,19 @@ FatooraStatus fatoora_csr_from_der(const uint8_t *der, size_t der_len, FatooraCs
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_csr_from_pem(const char *pem, FatooraCsr **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!pem || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_Csr_from_pem_result result = fatoora_Csr_from_pem(fatoora_private_string(pem));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_csr_to_der(const FatooraCsr *self, FatooraBytes **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -1785,6 +1798,30 @@ FatooraStatus fatoora_finalized_invoice_begin_signing(const FatooraFinalizedInvo
 
 void fatoora_finalized_invoice_free(FatooraFinalizedInvoice *self) {
     if (self) fatoora_FinalizedInvoice_destroy(self);
+}
+
+FatooraStatus fatoora_http_response_new(uint16_t status, const uint8_t *body, size_t body_len, FatooraHttpResponse **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (((!body && body_len) || body_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_HttpResponse_new_result result = fatoora_HttpResponse_new(status, (DiplomatU8View){body ? body : (const uint8_t *)"", body_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_http_response_add_header(FatooraHttpResponse *self, const char *name, const char *value, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self || !name || !value)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_HttpResponse_add_header_result result = fatoora_HttpResponse_add_header(self, fatoora_private_string(name), fatoora_private_string(value));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
 }
 
 FatooraStatus fatoora_http_response_status(const FatooraHttpResponse *self, uint16_t *out, FatooraError **error) {

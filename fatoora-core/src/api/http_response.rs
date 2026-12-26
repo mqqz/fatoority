@@ -56,7 +56,20 @@ impl std::fmt::Debug for HttpResponse {
 
 impl HttpResponse {
     /// A complete response that you received yourself, for example with your own HTTP
-    /// client or in a test.
+    /// client or in a test. With its headers, an error has the time to
+    /// [wait](Self::retry_after), which the shorter `decode(status, body)` of a request
+    /// cannot know.
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::api::{HttpResponse, InvoiceRequest, ZatcaError};
+    ///
+    /// fn read(request: &InvoiceRequest, status: u16, body: Vec<u8>) -> Result<(), ZatcaError> {
+    ///     let headers = [("Retry-After".to_owned(), "120".to_owned())];
+    ///     let response = HttpResponse::new(status, headers, body);
+    ///     request.decode_response(&response)?.ensure_accepted()
+    /// }
+    /// ```
     pub fn new(
         status: u16,
         headers: impl IntoIterator<Item = (String, String)>,
@@ -68,6 +81,12 @@ impl HttpResponse {
             body: body.into(),
             unread: None,
         }
+    }
+
+    /// For the bindings that cannot pass a list of headers.
+    #[doc(hidden)]
+    pub fn add_header(&mut self, name: String, value: String) {
+        self.headers.push((name, value));
     }
 
     /// For the bindings that send requests themselves: the body stopped early.

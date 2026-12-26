@@ -229,6 +229,35 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void aResponseFromAnotherHttpClientKeepsItsHeaders() {
+        // HttpURLConnection has the status line under the key null.
+        java.util.Map<String, java.util.List<String>> headers = new java.util.HashMap<>();
+        headers.put(null, java.util.Arrays.asList("HTTP/1.1 429 Too Many Requests"));
+        headers.put("Retry-After", java.util.Arrays.asList("120"));
+        headers.put("X-Request-Id", java.util.Arrays.asList("abc-1", "abc-2"));
+        try (Config config = Config.create(Environment.NonProduction);
+             ZatcaClient client = ZatcaClient.create(config);
+             ComplianceCsid compliance = ComplianceCsid.create(Environment.NonProduction, "1", "token", "secret");
+             ProductionRequest request = client.prepareRequestProductionCsid(compliance);
+             ZatcaHttpResponse response = ZatcaHttpResponse.create(429, headers, new byte[0])) {
+            assertEquals(429, response.getStatus());
+            assertTrue(response.isComplete());
+            assertEquals(java.time.Duration.ofSeconds(120), response.getRetryAfter());
+            assertTrue(response.getHeadersJson().contains("abc-1") && response.getHeadersJson().contains("abc-2"));
+            assertFalse(response.getHeadersJson().contains("HTTP/1.1"));
+            try { request.decodeResponse(response).close(); fail("Expected ApiException"); }
+            catch (ApiException e) { assertEquals(java.time.Duration.ofSeconds(120), e.getRetryAfter()); }
+            // The status and body alone do not say how long to wait.
+            try { request.decode(429, new byte[0]).close(); fail("Expected ApiException"); }
+            catch (ApiException e) { assertNull(e.getRetryAfter()); }
+            headers.put("Broken\0", java.util.Arrays.asList("1"));
+            try { ZatcaHttpResponse.create(200, headers, new byte[0]).close(); fail("Expected an error"); }
+            catch (FatooraException expected) { }
+            try { ZatcaHttpResponse.create(70000, headers, new byte[0]).close(); fail("Expected an error"); }
+            catch (IllegalArgumentException expected) { }
+        }
+    }
+
     @Test public void aWrongInputOfARequestIsUnsent() {
         String properties = "csr.common.name=TST-886431145-399999999900003\n"
             + "csr.serial.number=1-TST|2-TST|3-ed22f1d8-e6a2-1118-9b58-d9a8f11e445f\n"

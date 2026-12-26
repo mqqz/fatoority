@@ -56,6 +56,19 @@ final class Csr implements ffi.Finalizable {
     return Csr._fromFfi(result.union.ok, []);
   }
 
+  /// Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).
+  ///
+  /// Throws [BindingError] on failure.
+  static Csr fromPem(String pem) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_Csr_from_pem(pem._utf8AllocIn(temp.arena));
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return Csr._fromFfi(result.union.ok, []);
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -143,6 +156,12 @@ external void _internal_fatoora_Csr_destroy(ffi.Pointer<ffi.Void> self);
 @ffi.Native<_ResultOpaqueOpaque Function(_SliceUint8)>(isLeaf: false, symbol: 'fatoora_Csr_from_der')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_Csr_from_der(_SliceUint8 der);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(_SliceUtf8)>(isLeaf: false, symbol: 'fatoora_Csr_from_pem')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_Csr_from_pem(_SliceUtf8 pem);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

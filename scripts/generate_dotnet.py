@@ -29,7 +29,7 @@ them a second time this script rewrites the generated wrappers in place:
 * the Rust ``new`` constructors become ``Create`` factory methods, matching
   the Kotlin and JavaScript packages;
 * raw overloads in ``PRIVATE_METHODS``, which take milliseconds or a time as text, become
-  private helpers behind the ``TimeSpan``, ``DateTimeOffset`` and ``Send`` overloads in
+  private helpers behind the ``TimeSpan``, ``DateTimeOffset``, header and ``Send`` overloads in
   ``bindings/dotnet/src``;
 * owned native byte buffers (``RustVec``) are copied into ``byte[]`` and freed
   at once, so ``RustVec`` stays internal.
@@ -58,6 +58,8 @@ SIGNATURE = re.compile(
 PRIVATE_METHODS = {
     ("SignedInvoice", "ValidateForIssuance"): "ValidateForIssuanceAt",
     ("ZatcaClient", "WithTimeout"): "WithTimeoutMilliseconds",
+    ("ZatcaHttpResponse", "AddHeader"): "AddHeader",
+    ("ZatcaHttpResponse", "New"): "CreateWithoutHeaders",
     ("ZatcaHttpResponse", "RetryAfterSeconds"): "RetryAfterSeconds",
 } | {("ZatcaClient", f"Send{kind}Request"): f"Send{kind}Request"
      for kind in ("Compliance", "Invoice", "Production", "Renewal")}

@@ -24,6 +24,9 @@ namespace capi {
     typedef struct fatoora_Csr_from_der_result {union {_native::capi::Csr* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Csr_from_der_result;
     fatoora_Csr_from_der_result fatoora_Csr_from_der(_native::diplomat::capi::DiplomatU8View der);
 
+    typedef struct fatoora_Csr_from_pem_result {union {_native::capi::Csr* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Csr_from_pem_result;
+    fatoora_Csr_from_pem_result fatoora_Csr_from_pem(_native::diplomat::capi::DiplomatStringView pem);
+
     typedef struct fatoora_Csr_to_der_result {union {_native::capi::Bytes* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Csr_to_der_result;
     fatoora_Csr_to_der_result fatoora_Csr_to_der(const _native::capi::Csr* self);
 
@@ -50,6 +53,11 @@ namespace capi {
 
 inline _native::diplomat::result<std::unique_ptr<_native::Csr>, std::unique_ptr<_native::BindingError>> _native::Csr::from_der(_native::diplomat::span<const uint8_t> der) {
     auto result = _native::capi::fatoora_Csr_from_der({der.data(), der.size()});
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::Csr>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::Csr>>(std::unique_ptr<_native::Csr>(_native::Csr::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::Csr>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::Csr>, std::unique_ptr<_native::BindingError>> _native::Csr::from_pem(std::string_view pem) {
+    auto result = _native::capi::fatoora_Csr_from_pem({pem.data(), pem.size()});
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::Csr>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::Csr>>(std::unique_ptr<_native::Csr>(_native::Csr::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::Csr>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 

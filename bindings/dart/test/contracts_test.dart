@@ -654,6 +654,8 @@ void main() {
         Environment.nonProduction,
       );
       expect(Csr.fromDer(csr.toDer()).subject, csr.subject);
+      expect(Csr.fromPem(csr.toPem()).toDer(), csr.toDer());
+      expect(() => Csr.fromPem('no PEM'), throwsNative<CryptoException>());
       expect(csr.toPem(), contains('CERTIFICATE REQUEST'));
       expect(csr.extensionValuesDer, isNotEmpty);
       final pending = properties.beginSigning(

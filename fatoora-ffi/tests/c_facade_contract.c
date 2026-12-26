@@ -415,6 +415,17 @@ static void renewal(void) {
         "csr.location.address=RRRD2929\ncsr.industry.business.category=Supply activities\n",
         &properties, &error) == FATOORA_OK);
     assert(fatoora_csr_properties_build(properties, key, FATOORA_SIMULATION, &csr, &error) == FATOORA_OK);
+    /* Read again what was saved. */
+    char *pem = NULL;
+    assert(fatoora_csr_to_pem(csr, &pem, &error) == FATOORA_OK);
+    fatoora_csr_free(csr);
+    csr = NULL;
+    assert(fatoora_csr_from_pem(pem, &csr, &error) == FATOORA_OK);
+    fatoora_string_free(pem);
+    assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "123456", "fr", &request, &error) == FATOORA_INVALID_INPUT);
+    assert(strstr(fatoora_error_details_json(error), "unsupported_language") && fatoora_error_is_unsent(error));
+    fatoora_error_free(error);
+    error = NULL;
     /* Not UTF-8, so nothing was sent. */
     assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "12\xff", NULL, &request, &error) == FATOORA_INVALID_INPUT);
     assert(fatoora_error_is_unsent(error) && !fatoora_error_is_transient(error) && !fatoora_error_http_status(error));
@@ -908,6 +919,39 @@ static void issuance(const char *fixture) {
     free(xml);
 }
 
+static void own_response(void) {
+    FatooraError *error = NULL;
+    FatooraConfig *config = NULL;
+    FatooraZatcaClient *client = NULL;
+    FatooraComplianceCsid *credentials = NULL;
+    FatooraProductionRequest *request = NULL;
+    FatooraProductionCsid *production = NULL;
+    FatooraHttpResponse *response = NULL;
+    uint32_t seconds = 0;
+    const uint8_t body[] = "later";
+    assert(fatoora_config_new(FATOORA_NON_PRODUCTION, &config, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_new(config, &client, &error) == FATOORA_OK);
+    assert(fatoora_compliance_csid_new(FATOORA_NON_PRODUCTION, "1", "token", "secret", &credentials, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_prepare_request_production_csid(client, credentials, &request, &error) == FATOORA_OK);
+    assert(fatoora_http_response_new(429, body, 5, &response, &error) == FATOORA_OK);
+    assert(fatoora_http_response_add_header(response, "Retry-After", "120", &error) == FATOORA_OK);
+    assert(fatoora_production_request_decode_response(request, response, &production, &error) == FATOORA_API && !production);
+    assert(fatoora_error_http_status(error) == 429 && fatoora_error_retry_after_seconds(error, &seconds) && seconds == 120);
+    fatoora_error_free(error);
+    error = NULL;
+    failure(fatoora_http_response_add_header(response, NULL, "1", &error), &error);
+    failure(fatoora_http_response_add_header(response, "Retry-After", "\xff", &error), &error);
+    fatoora_http_response_free(response);
+    response = NULL;
+    /* An empty body needs no pointer. */
+    assert(fatoora_http_response_new(503, NULL, 0, &response, &error) == FATOORA_OK);
+    fatoora_http_response_free(response);
+    fatoora_production_request_free(request);
+    fatoora_compliance_csid_free(credentials);
+    fatoora_zatca_client_free(client);
+    fatoora_config_free(config);
+}
+
 /* Answers each connection once in a child process, then exits. */
 static pid_t serve(int listener, const char *const *answers, size_t count) {
     pid_t child = fork();
@@ -1011,6 +1055,7 @@ static void sent_responses(void) {
 
 int main(int argc, char **argv) {
     assert(argc == 2);
+    own_response();
     sent_responses();
     invoices(argv[1]);
     statuses(argv[1]);

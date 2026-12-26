@@ -629,6 +629,34 @@ compliance.Dispose(); client.Dispose();
     catch (InvalidInputException error) { Check(error.IsUnsent && !error.IsTransient && error.HttpStatus == null, "Wrong input is unsent"); }
     try { SignedInvoice.FromXml("<nope/>").Dispose(); throw new Exception("Expected an error"); }
     catch (FatooraException error) { Check(!error.IsUnsent, "Loading an invoice is not a request"); }
+    // An answer from another HTTP client, with the headers as HttpClient has them.
+    using (var message = new System.Net.Http.HttpResponseMessage((System.Net.HttpStatusCode)429))
+    {
+        message.Headers.Add("Retry-After", "120");
+        message.Headers.Add("X-Request-Id", new[] { "abc-1", "abc-2" });
+        using var own = ZatcaHttpResponse.Create((ushort)message.StatusCode, message.Headers, answered);
+        Check(own.Status == 429 && own.IsComplete && own.RetryAfter == TimeSpan.FromSeconds(120), "Own response");
+        Check(own.HeadersJson.Contains("abc-1") && own.HeadersJson.Contains("abc-2"), "Own response headers");
+        Check(Copy(own.Body()).SequenceEqual(answered), "Own response bytes");
+        try { prepared.DecodeResponse(own).Dispose(); throw new Exception("Expected an error"); }
+        catch (ApiException error) { Check(error.RetryAfter == TimeSpan.FromSeconds(120), "Own response error"); }
+        // The status and body alone do not say how long to wait.
+        try { prepared.Decode(429, answered).Dispose(); throw new Exception("Expected an error"); }
+        catch (ApiException error) { Check(error.RetryAfter == null, "Decode has no headers"); }
+        Throws<ArgumentNullException>(() => ZatcaHttpResponse.Create(200, null!, answered));
+        Throws<ArgumentNullException>(() => ZatcaHttpResponse.Create(200, message.Headers, null!));
+        NativeError(() => ZatcaHttpResponse.Create(200, new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IEnumerable<string>> { ["a\0"] = new[] { "1" } }, answered), 1);
+    }
+    using (var savedCsr = Csr.FromPem(otpCsr.ToPem()))
+        Check(savedCsr.ToPem() == otpCsr.ToPem(), "Saved CSR");
+    NativeError(() => Csr.FromPem("no PEM"), 5);
+    using (var renewing = ProductionCsid.Create(ZatcaEnvironment.NonProduction, null, "token", "secret"))
+    {
+        using (var arabic = sender.PrepareRenewCsid(renewing, otpCsr, "123456", "AR"))
+            Check(arabic.HeadersJson.Contains("[\"accept-language\",\"ar\"]"), "Language");
+        try { sender.PrepareRenewCsid(renewing, otpCsr, "123456", "fr").Dispose(); throw new Exception("Expected an error"); }
+        catch (InvalidInputException error) { Check(error.IsUnsent && error.DetailsJson.Contains("unsupported_language"), "Unknown language"); }
+    }
     using var elsewhere = ZatcaClient.Create(local);
     NativeError(() => elsewhere.Send(prepared), 1, "another endpoint");
     var manual = FatooraException.FromCode(10, "m", "not json");

@@ -536,6 +536,9 @@ FatooraStatus fatoora_csr_from_der(const uint8_t *der,
     size_t der_len,
     FatooraCsr **out,
     FatooraError **error);
+FatooraStatus fatoora_csr_from_pem(const char *pem,
+    FatooraCsr **out,
+    FatooraError **error);
 FatooraStatus fatoora_csr_to_der(const FatooraCsr *self,
     FatooraBytes **out,
     FatooraError **error);
@@ -605,6 +608,15 @@ FatooraStatus fatoora_finalized_invoice_begin_signing(const FatooraFinalizedInvo
     FatooraPendingInvoiceSignature **out,
     FatooraError **error);
 void fatoora_finalized_invoice_free(FatooraFinalizedInvoice *self);
+FatooraStatus fatoora_http_response_new(uint16_t status,
+    const uint8_t *body,
+    size_t body_len,
+    FatooraHttpResponse **out,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_add_header(FatooraHttpResponse *self,
+    const char *name,
+    const char *value,
+    FatooraError **error);
 FatooraStatus fatoora_http_response_status(const FatooraHttpResponse *self,
     uint16_t *out,
     FatooraError **error);

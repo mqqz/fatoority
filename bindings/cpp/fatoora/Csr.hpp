@@ -24,6 +24,9 @@ namespace capi {
     typedef struct fatoora_Csr_from_der_result {union {fatoora::capi::Csr* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Csr_from_der_result;
     fatoora_Csr_from_der_result fatoora_Csr_from_der(diplomat::capi::DiplomatU8View der);
 
+    typedef struct fatoora_Csr_from_pem_result {union {fatoora::capi::Csr* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Csr_from_pem_result;
+    fatoora_Csr_from_pem_result fatoora_Csr_from_pem(diplomat::capi::DiplomatStringView pem);
+
     typedef struct fatoora_Csr_to_der_result {union {fatoora::capi::Bytes* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Csr_to_der_result;
     fatoora_Csr_to_der_result fatoora_Csr_to_der(const fatoora::capi::Csr* self);
 
@@ -50,6 +53,11 @@ namespace capi {
 
 inline diplomat::result<std::unique_ptr<fatoora::Csr>, std::unique_ptr<fatoora::BindingError>> fatoora::Csr::from_der(diplomat::span<const uint8_t> der) {
     auto result = fatoora::capi::fatoora_Csr_from_der({der.data(), der.size()});
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::Csr>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::Csr>>(std::unique_ptr<fatoora::Csr>(fatoora::Csr::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::Csr>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::Csr>, std::unique_ptr<fatoora::BindingError>> fatoora::Csr::from_pem(std::string_view pem) {
+    auto result = fatoora::capi::fatoora_Csr_from_pem({pem.data(), pem.size()});
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::Csr>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::Csr>>(std::unique_ptr<fatoora::Csr>(fatoora::Csr::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::Csr>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 

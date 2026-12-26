@@ -17,6 +17,12 @@
 
 
 
+typedef struct fatoora_HttpResponse_new_result {union {HttpResponse* ok; BindingError* err;}; bool is_ok;} fatoora_HttpResponse_new_result;
+fatoora_HttpResponse_new_result fatoora_HttpResponse_new(uint16_t status, DiplomatU8View body);
+
+typedef struct fatoora_HttpResponse_add_header_result {union { BindingError* err;}; bool is_ok;} fatoora_HttpResponse_add_header_result;
+fatoora_HttpResponse_add_header_result fatoora_HttpResponse_add_header(HttpResponse* self, DiplomatStringView name, DiplomatStringView value);
+
 uint16_t fatoora_HttpResponse_status(const HttpResponse* self);
 
 typedef struct fatoora_HttpResponse_headers_json_result {union { BindingError* err;}; bool is_ok;} fatoora_HttpResponse_headers_json_result;
