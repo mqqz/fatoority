@@ -346,9 +346,14 @@ Errors from the API client (the `api_*` types, `network`, `invalid_response`, `h
 `retry_after_seconds` if the server asked to wait. They tell you
 [what happened to the request](api-client.md#resubmission).
 
-The details can go into a log. They never have your credentials, or the token and secret of a response, and
-in place of an invoice they say `<redacted>`. The other text of ZATCA's answer is there, and can name your
-customer. For the answer itself, [keep the response](api-client.md#send).
+The details are made for a log. They never have the credentials you sent. Of ZATCA's answer:
+
+- If a successful answer should have had new credentials, its body is only `<redacted>`.
+- In other answers, the fields `binarySecurityToken`, `secret`, `clearedInvoice` and `invoice` say `<redacted>`, also
+  in JSON inside a text. So does any text that has an invoice as XML or Base64.
+- The rest is there as ZATCA sent it, and can name your customer.
+
+For the answer itself, [keep the response](api-client.md#send).
 
 These types have only a message, in `diagnostics`:
 `xml_parse`, `xpath`, `qr_xml`, `signing`, `invalid_subject`, `invalid_san`,
@@ -359,7 +364,8 @@ These types have no other fields: `invalid_decimal`, `decimal_out_of_range`,
 `missing_seller_vat`, `missing_seller_name`, `missing_buyer_id`
 and `invalid_vat_format`.
 {% if slug != "rust" %}
-A failure outside these cases has the type `binding_error` and no other fields.
+A failure outside these cases has the type `binding_error`. If it is a mistake in the input of a request, it also has
+`unsent`, which is true.
 {% endif %}
 
 The location in a diagnostic can be missing or null.

@@ -111,7 +111,7 @@ The combined check covers all generators, including C#, Kotlin and Dart. It skip
 
     Use the build script so optimization and artifact-size checks run consistently. The checks cover declarations, runtime behavior, browser loading and an installed npm package.
 
-    `bindings/js/http.mjs` replaces the generated `HttpResponse` with a plain object.
+    `bindings/js/http.mjs` replaces the generated `HttpResponse` with a plain object, and makes both decoders of a `RenewalRequest` return the union of the package root.
 
     `scripts/generate_bindings.py` also runs `scripts/generate_js_facade.py`, which derives `bindings/js/members.mjs` (the property and optional-string tables `patch.mjs` applies) and `bindings/js/raw.d.mts` (the adapted declarations) from the generated JavaScript. Change that script, not its output, to adjust which getters are properties.
 

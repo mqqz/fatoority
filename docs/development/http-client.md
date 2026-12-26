@@ -65,8 +65,9 @@ allowed to choose an endpoint from choosing a bad one.
 | JavaScript | Yes | Only the timeout: `fetch` does not say when it is connected | Up to `fetch` |
 | A prepared request that you send | Only the endpoint | No | No |
 
-An error status of a credential request is decoded without its body when the body is over the limit or breaks off,
-in every client. A 401 to a renewal, for example, stays an authentication error. The rule is in `decode_response` in
+An error status of a request for credentials is decoded without its body when the body is over the limit or breaks off,
+in every client. A 401 to a renewal, for example, stays an authentication error. The same goes for an invoice, except for
+HTTP 400 and 409: their body has ZATCA's messages, and the same request gives it again. The rule is in `decode_response` in
 `fatoora-core/src/api/prepared.rs`, and the clients that send through another library use it too: they turn what they
 received into a native `HttpResponse` first.
 
@@ -112,6 +113,14 @@ An error says that a request is unsent only when something proves it:
 | JavaScript | No | `fetch` gives a `TypeError` for every failure, and can be a function of the caller |
 | Dart | No | `dart:io` uses `SocketException` for connecting and for sending |
 
+A mistake in the input of a request, such as a one-time password with a NUL, is unsent too. The bridge marks it in
+`request_text` and its neighbors in `fatoora-ffi/src/api.rs`. Other errors with local causes are not marked, although nothing was sent for them. A caller
+can load a cleared invoice or a certificate from an answer in the same `try` block, and an error there
+must not say that the request never left.
+
+`fetch` runs with `redirect: 'manual'`, so a redirect is a response in Node.js. A browser gives an opaque response with
+the status 0 instead, which becomes a network error that is not transient.
+
 A connection that breaks before the request was written, or a timeout of the whole request while it connects,
 counts as "not known". Nothing distinguishes it reliably, and the caller does the same next.
 
@@ -132,9 +141,13 @@ end so that it reads like a whole answer.
 - A successful body must be UTF-8. Until 0.8 a wrong byte became U+FFFD in invoice responses. The body of an HTTP error is
   still shown that way, because it is only for people.
 - `Debug`, messages and `details_json()` leave out the values of `binarySecurityToken`, `secret`, `clearedInvoice` and
-  `invoice`. If such a body is not valid JSON, all of it is left out. Messages of serde_json lose the text
+  `invoice`, also in JSON inside a string. A text that is not JSON is left out whole if it names one of these fields, or
+  has an invoice as XML or Base64, or the Base64 of a certificate, as in a token. Messages of serde_json lose the text
   they repeat. `HttpResponse::body`, and `HttpResponseError::body` for invoices, give the text on purpose.
-- The errors of requests for credentials never have the token and secret, not even through a getter.
+- The errors of requests for credentials are cleaned in the same way, also through a getter. A 2xx or 428 answer should
+  have credentials, so its error has nothing of the body: a secret without its field name looks like any other text.
+- A wait of more than `u32::MAX` seconds counts as that long. `Duration` in Rust can hold more, but `timedelta` in Python
+  and `Duration` in Dart cannot.
 
 A prepared request has the address of the client that made it. `send` refuses it on a client with another endpoint.
 Otherwise a request prepared by an ordinary client would leave a test for ZATCA.

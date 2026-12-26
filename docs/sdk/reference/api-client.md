@@ -78,23 +78,31 @@ still have received the invoice. A program that sends invoices from a queue need
 | Did the request leave at all? | `{{ asks[1] }}` | True only if it certainly did not |
 | Can the same request work later? | `{{ asks[2] }}` | True if the connection failed or broke, or for a timeout, HTTP 429 and HTTP 5xx |
 
-**None of them says "ZATCA has the invoice".** Only the outcome of a response does. If there is no status
-and the request is not unsent, nobody knows.
+**None of them says "ZATCA has the invoice".** Only the outcome of a response does. If a request has no
+answer and is not unsent, nobody knows.
+
+Only ask about errors of a request. Loading an invoice or credentials, or reading an answer, gives errors that
+{% if slug == "rust" %}are not a `ZatcaError`{% else %}say nothing about a request: they have no status and are not unsent{% endif %}. Keep that code out of the part that handles a failed request.
 
 | You have | What happened | What to do |
 | --- | --- | --- |
 | An accepted or duplicate response | ZATCA has the invoice | Store the response, and the cleared XML if there is any. Do not send it again. |
 | A rejected response, or HTTP 400 | ZATCA refused it | Correct it as a new invoice |
 | An unknown response | ZATCA answered, but not clearly | Send the same signed XML again, or look into it yourself |
-| An unsent request | Nothing reached ZATCA | If it is transient, send it later. If not, fix the cause: the settings, the credentials or the kind of invoice. |
-| No HTTP status | **Not known**: ZATCA may have it | Wait, then send the same signed XML again |
+| An unsent request | Nothing reached ZATCA | If it is transient, send it later. If not, fix the cause: the settings, the credentials, the input or the kind of invoice. |
+| A network error without an HTTP status | **Not known**: ZATCA may have it | Wait, then send the same signed XML again |
 | A network error with an HTTP status | **Not known**: an answer came, but broke off or was too large | The same. If it was too large, raise the [limit](#client-settings). |
 | HTTP 401 or 403 | The credentials were refused | Fix them, then send the same signed XML |
 | HTTP 429 or 5xx | ZATCA or its gateway has a problem now. Treat it as **not known**. | Wait for `{{ asks[3] }}` if it is there, then send the same signed XML again |
 | A successful status that cannot be read | **Not known** | [Keep the answer](#send) and send the same signed XML again |
+| HTTP 303 when you clear | Clearance is switched off at ZATCA | ZATCA wants it reported instead. Do not send the same request again. |
+| HTTP 413 | The invoice is too large, and ZATCA did not receive it | Make it smaller, as a new invoice |
+| Any other HTTP status | ZATCA or its gateway refused the request | Fix the cause first. [Troubleshooting](../guides/troubleshooting.md#send-to-zatca) has the common ones. |
 
 Limit how often you try.{% if slug in ("javascript", "dart") %} In {{ language }}, a failed connection counts as "not known", because the HTTP client does not
-say whether it was connected. That is the safe side: the next step is the same.{% elif slug == "python" %} `AsyncZatcaClient` with your own `http_client` counts a failed connection as "not known",
+say whether it was connected. That is the safe side: the next step is the same.{% if slug == "javascript" %} A browser hides the status
+of a redirect such as HTTP 303. There you get a network error without a status that is not transient, and the same request gives
+it again.{% endif %}{% elif slug == "python" %} `AsyncZatcaClient` with your own `http_client` counts a failed connection as "not known",
 because that client may have tried before.{% endif %}
 
 **Send the exact signed XML that you stored.** ZATCA knows an invoice by its UUID and its hash, so
@@ -142,7 +150,7 @@ prepare the request, send it, and decode the response.
     let request = client.prepare_report_simplified_invoice(
         &invoice, &credentials, ClearanceMode::Disabled, None,
     )?;
-    let response = client.send(request.request()).await?;
+    let response = client.send(&request).await?;
     if response.is_complete() {
         store(request.operation(), response.status(), response.body())?;
     }
@@ -198,7 +206,7 @@ prepare the request, send it, and decode the response.
 
     ```java
     try (InvoiceRequest request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
-         HttpResponse response = client.send(request)) {
+         ZatcaHttpResponse response = client.send(request)) {
         if (response.isComplete()) {
             try (Bytes body = response.body()) {
                 store(request.getOperation(), response.getStatus(), body.toByteArray());
@@ -701,8 +709,9 @@ answer and repeated requests are up to your code.
     requests returns their `Environment`.
     `prepared.decode(status: u16, body: &[u8])` returns the corresponding response,
     credentials or `RenewalOutcome` in `Result<_, ZatcaError>`.
-    `client.send(request: &HttpRequest)` returns `Result<HttpResponse, ZatcaError>` after `.await`, and
-    `prepared.decode_response(response: &HttpResponse)` decodes [what it returns](#send).
+    `client.send(&prepared)` returns `Result<HttpResponse, ZatcaError>` after `.await`. It takes any
+    `&impl AsRef<HttpRequest>`, so a prepared request or its `HttpRequest`.
+    `prepared.decode_response(&response)` decodes [what it returns](#send).
     `HttpResponse::new(status, headers, body)` makes one yourself, for a test. The request owns its data, so it can outlive the client, invoice and credentials.
 
 === "Python"
@@ -889,10 +898,8 @@ answer and repeated requests are up to your code.
     `InvoiceRequest`, and `request.env` the `Environment` of the others. `request.decode(status, body)` takes an HTTP
     status number and a `Uint8Array` and returns the corresponding credentials or validation response.
     `await sendPrepared(request, { fetch, signal, timeoutMs, maxResponseBytes })` sends and decodes in one
-    step, with a `fetch` for this request.
-
-    For a renewal, `request.decode` gives you the `RenewalOutcome` class of `fatoority/raw`, unlike `decodeResponse`: one of
-    `complianceCsid()` and `productionCsid()` returns the credentials and the other `null`.
+    step, with a `fetch` for this request. For a renewal, all of them give you the same
+    [`RenewalOutcome`](#renewal).
 
 === "C#"
 
@@ -1079,7 +1086,7 @@ answer and repeated requests are up to your code.
     `InvoiceRequest`, and `env` the `Environment` of the others.
     `request.decode(status, body)` accepts `Int` HTTP status and
     `ByteArray` response body, and returns what the HTTP counterpart returns.
-    `client.send(request)`, or `client.sendAsync(request)` in a coroutine, returns an `HttpResponse`,
+    `client.send(request)`, or `client.sendAsync(request)` in a coroutine, returns a `ZatcaHttpResponse`,
     [the answer as it came](#send), and `request.decodeResponse(response)` decodes it. Close both.
     A prepared request owns its data, so you can close the client and inputs first.
 
@@ -1170,7 +1177,7 @@ answer and repeated requests are up to your code.
     of an `InvoiceRequest`, and `getEnv()` the `Environment` of the others.
     `request.decode(status, body)` accepts `int` HTTP status and
     `byte[]` response body, and returns what the HTTP counterpart returns.
-    `client.send(request)` returns an `HttpResponse`, [the answer as it came](#send), and
+    `client.send(request)` returns a `ZatcaHttpResponse`, [the answer as it came](#send), and
     `request.decodeResponse(response)` decodes it. Close both.
     A prepared request owns its data, so you can close the client and inputs first.
 

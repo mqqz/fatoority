@@ -37,6 +37,9 @@ The old names still work and are deprecated.
   with the kind `Api`. They were `InvalidResponse` with the kind `Parse`. A 2xx response
   without usable credentials is `ZatcaError::ResponseDecode`, and a body that stalls is
   `ZatcaError::ResponseRead`, which has the status.
+- If the body of an error response breaks off, the error of an invoice request comes from
+  the status, as for credentials: HTTP 401 stays `Response` and is not transient. Only a
+  2xx, 400 or 409 response is `ResponseRead`.
 - A failed connection is the new `ZatcaError::ConnectFailed` instead of `NetworkError`.
   Nothing was sent then. `is_transient()` and the kind are the same as before.
 - `ZatcaError::ClientState` has a `ClientStateProblem`, such as `EnvironmentMismatch`,
@@ -52,7 +55,7 @@ The old names still work and are deprecated.
 - `ZatcaError::ClientConfig` with a `ClientConfigProblem`, for a setting that cannot
   be used. A production client only takes an `https` endpoint, or `http` to the same
   machine without a proxy.
-- `ZatcaClient::send` sends a prepared request and returns the `HttpResponse` as it
+- `ZatcaClient::send(&request)` sends a prepared request and returns the `HttpResponse` as it
   arrived: status, headers, exact bytes, whether the body is complete and
   `retry_after()`. Store it, then pass it to `decode_response` of the request. The other
   calls work as before.
@@ -165,6 +168,9 @@ The old names still work and are deprecated.
   `ZatcaClient.timeout` is no longer nullable.
 - The error details type `invalid_timeout` is now `client_config` with the reason
   `invalid_timeout`.
+- In JavaScript, a redirect such as HTTP 303 is an API error with its status, as in the
+  other languages. It was a network error without one. A browser hides the status, so there
+  it is still a network error, but no longer transient.
 - In Python, two `PublicKey` objects with the same key are equal and have the same hash.
   Before, each object was equal only to itself. A set or a dict now keeps one of them.
 
@@ -176,8 +182,8 @@ The old names still work and are deprecated.
   arguments `connect_timeout`, `max_response_bytes`, `endpoint` and `proxy`. Dart has
   `connectTimeout`, `maxResponseBytes` and `endpoint`, and JavaScript `timeoutMs`,
   `maxResponseBytes` and `endpoint`.
-- `send` on the client, `HttpResponse` (`ZatcaHttpResponse` in C# and Dart, whose
-  frameworks have an `HttpResponse`) and `decode_response` on the prepared requests, as in
+- `send` on the client, `HttpResponse` (`ZatcaHttpResponse` in C#, Kotlin, Java and
+  Dart, whose frameworks have an `HttpResponse`) and `decode_response` on the prepared requests, as in
   Rust. In C and C++ there is one `send` function for each kind of request, such as
   `fatoora_zatca_client_send_invoice_request`, and Kotlin has `sendAsync` too.
 - Python has prepared requests: `prepare_report_simplified_invoice` and the others, on both
