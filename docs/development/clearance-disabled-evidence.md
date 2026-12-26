@@ -62,7 +62,7 @@ The live test `report_invoice_while_clearance_is_disabled` sent the sample invoi
 sandbox on 2026-12-26. The answers are `sandbox-303.json` and `sandbox-reported-202.json`, beside the example above.
 
 - **A clearance with `Clearance-Status: 0` gets the 303**, with exactly the text of the specification and its spelling
-  mistake. `Accept-Language: AR` gives the same English text.
+  mistake. `Accept-Language: ar` gives the same English text.
 - **The same signed invoice is then accepted by the Reporting API**: HTTP 202 and `"reportingStatus": "REPORTED"`, with
   warnings that belong to standard invoices, and no cleared invoice or QR code.
 - **The same report a second time gets the same answer**, not a 208 or 409. The sandbox does not seem to look for duplicates,

@@ -419,7 +419,7 @@ async fn report_invoice_while_clearance_is_disabled() {
     let (client, credentials, invoice) = sandbox_standard_invoice().await;
 
     let recorded = include_str!("fixtures/clearance/sandbox-303.json");
-    for language in [None, Some("AR")] {
+    for (language, header) in [(None, "en"), (Some("ar"), "ar")] {
         let request = client
             .prepare_clear_standard_invoice(
                 &invoice,
@@ -428,6 +428,14 @@ async fn report_invoice_while_clearance_is_disabled() {
                 language,
             )
             .expect("prepare clearance");
+        assert!(
+            request
+                .request()
+                .headers()
+                .iter()
+                .any(|(name, value)| name == "accept-language" && value == header),
+            "{header} is not requested"
+        );
         let response = client.send(&request).await.expect("clearance response");
         assert_eq!(response.status(), 303);
         assert_eq!(String::from_utf8_lossy(response.body()), recorded);
