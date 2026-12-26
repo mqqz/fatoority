@@ -525,3 +525,22 @@ def test_stored_credential_responses_keep_their_environment_and_kind():
     assert "issued-secret" not in str(error.value)
     with pytest.raises(ValueError):
         fatoora.ValidationResponse.decode_response(9, 200, b"")
+
+
+def test_a_response_hook_can_keep_the_answer_before_it_is_decoded(monkeypatch):
+    kept = []
+
+    async def keep(response):
+        kept.append((response.status_code, await response.aread()))
+
+    async def main():
+        with SignedInvoice.from_file(SIMPLIFIED) as invoice, pcsid() as credentials:
+            async with httpx.AsyncClient(event_hooks={"response": [keep]}) as http:
+                async with AsyncZatcaClient(Config(ENV), http_client=http) as client:
+                    return await client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+
+    with gateway(monkeypatch, 200, INVOICE_BODY):
+        live = run(main())
+    assert kept == [(200, INVOICE_BODY.encode())]
+    stored = fatoora.ValidationResponse.decode_response(fatoora.InvoiceOperation.REPORTING, *kept[0])
+    assert stored.outcome == live.outcome == InvoiceOutcome.ACCEPTED

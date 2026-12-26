@@ -60,12 +60,10 @@ export async function sendPrepared(request, { fetch: fetchImpl = globalThis.fetc
   return result instanceof NativeRenewalOutcome ? renewalOutcome(result) : result;
 }
 
-/** Decodes the response to a renewal, for example one stored before a restart. */
-export const RenewalOutcome = Object.freeze({
-  decodeResponse(environment, status, body) {
-    return renewalOutcome(NativeRenewalOutcome.decodeResponse(environment, status, body));
-  },
-});
+/** Decode the response to a renewal, for example one stored before a restart. */
+export function decodeRenewalResponse(environment, status, body) {
+  return renewalOutcome(NativeRenewalOutcome.decodeResponse(environment, status, body));
+}
 
 /** The native renewal outcome as a union discriminated by `kind`. */
 function renewalOutcome(native) {

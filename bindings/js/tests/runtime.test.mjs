@@ -161,13 +161,13 @@ test('stored responses decode without the client, the invoice or the credentials
   for (const credentials of [
     sdk.ComplianceCsid.decodeResponse(env, 200, issued),
     sdk.ProductionCsid.decodeResponse(env, 200, issued),
-    sdk.RenewalOutcome.decodeResponse(env, 200, issued).credentials,
+    sdk.decodeRenewalResponse(env, 200, issued).credentials,
   ]) {
     assert.equal(credentials.env, env);
     assert.equal(credentials.secret, 'new-secret');
   }
   const provisional = bytes({ ...credentialsBody, dispositionMessage: 'NOT_COMPLIANT' });
-  assert.equal(sdk.RenewalOutcome.decodeResponse(env, 428, provisional).kind, 'ComplianceRequired');
+  assert.equal(sdk.decodeRenewalResponse(env, 428, provisional).kind, 'ComplianceRequired');
   assert.throws(() => sdk.ProductionCsid.decodeResponse(env, 428, provisional), sdk.ParseError);
 });
 
@@ -433,9 +433,11 @@ test('create replaces new_ and the package root exports a deliberate API', () =>
   }
   assert.ok(sdk.Config.create(sdk.Environment.Simulation) instanceof sdk.Config);
   assert.equal(sdk.Config.create('Production').env, sdk.Environment.Production);
-  const replaced = ['Xml', 'RenewalOutcome', 'ZatcaClient', 'ZatcaValidationReport', 'ZatcaStageReport', 'ZatcaFinding', 'ZatcaRuleSource'];
+  const replaced = ['Xml', 'ZatcaClient', 'ZatcaValidationReport', 'ZatcaStageReport', 'ZatcaFinding', 'ZatcaRuleSource'];
+  const typesOnly = ['RenewalOutcome']; // A union of plain objects in the root, so it has no runtime value.
   for (const [name, value] of Object.entries(generated)) {
-    if (replaced.includes(name)) assert.notEqual(sdk[name], value, name);
+    if (typesOnly.includes(name)) assert.equal(name in sdk, false, name);
+    else if (replaced.includes(name)) assert.notEqual(sdk[name], value, name);
     else assert.equal(sdk[name], value, name);
   }
   assert.deepEqual(Object.keys(raw).sort(), Object.keys(generated).sort());

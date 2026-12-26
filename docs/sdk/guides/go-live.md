@@ -59,7 +59,7 @@ Better still, [keep it in an HSM or KMS](external-signing.md).
 - Put signed invoices in a queue, and report simplified ones **within 24 hours**.
 - After a timeout or server error, send the same XML again. Never sign it again.
 - Give buyers of standard invoices the version ZATCA returned.
-- Store every answer. Send yourself an alert for rejections and for a queue that grows.
+- Store every answer{% if slug != "cli" %}, so that you can [read it again](../reference/api-client.md#stored-responses) after a restart{% endif %}. Send yourself an alert for rejections and for a queue that grows.
 
 See [what each result means](api.md#read-the-result).
 

@@ -11,7 +11,7 @@ import math
 import os
 import re
 from threading import RLock
-from typing import Any, Optional, TypeVar, Union
+from typing import Any, Optional, Union
 import uuid as _uuid
 
 from . import _native
@@ -651,8 +651,6 @@ class Csr(_Owned):
     def extension_values_der(self) -> list[bytes]:
         return self._invoke("extension_values_der")
 
-_CsidT = TypeVar("_CsidT", bound="_Csid")
-
 class _Csid(_Owned):
     _repr_fields = ('request_id', 'env')
     _repr_redacted = ('binary_security_token', 'secret')
@@ -662,17 +660,6 @@ class _Csid(_Owned):
         """Credentials from stored values: the ``binary_security_token`` and ``secret``
         ZATCA issued, and its optional request ID."""
         self._attach(_call(self._native_type.new, int(env), request_id, token, secret))
-
-    @classmethod
-    def decode_response(cls: type[_CsidT], env: Environment, status: int, body: bytes) -> _CsidT:
-        """Decode the response to a credential request from its HTTP status and body,
-        for example one stored before a restart.
-
-        ``env`` is the environment the request went to: the response does not say it.
-        The body has the token and secret, so protect it like the credentials. Decode
-        a renewal with ``decode_renewal_response`` instead.
-        """
-        return cls._wrap(_call(cls._native_type.decode_response, int(env), status, body))
 
     @property
     def request_id(self) -> Optional[str]:
@@ -696,9 +683,30 @@ class ComplianceCsid(_Csid):
     and, for most renewals, in ``ComplianceRequired``."""
     _native_type = _native.ComplianceCsid
 
+    @classmethod
+    def decode_response(cls, env: Environment, status: int, body: bytes) -> "ComplianceCsid":
+        """Decode the response to a compliance credential request from its HTTP status and
+        body, for example one stored before a restart.
+
+        ``env`` is the environment the request went to: the response does not say it.
+        The body has the token and secret, so protect it like the credentials.
+        """
+        return cls._wrap(_call(cls._native_type.decode_response, int(env), status, body))
+
 class ProductionCsid(_Csid):
     """Production CSID credentials, returned by ``ZatcaClient.request_production_csid``."""
     _native_type = _native.ProductionCsid
+
+    @classmethod
+    def decode_response(cls, env: Environment, status: int, body: bytes) -> "ProductionCsid":
+        """Decode the response to a first production credential request from its HTTP status and
+        body, for example one stored before a restart. Decode a renewal with
+        ``decode_renewal_response`` instead.
+
+        ``env`` is the environment the request went to: the response does not say it.
+        The body has the token and secret, so protect it like the credentials.
+        """
+        return cls._wrap(_call(cls._native_type.decode_response, int(env), status, body))
 
 @dataclass(frozen=True)
 class ComplianceRequired:

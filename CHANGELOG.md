@@ -8,6 +8,17 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
 ### Rust (`fatoora-core`)
 
+#### Added
+
+- `InvoiceOperation::decode_response` decodes a reporting, clearance or compliance
+  response from its HTTP status and body, without the client, invoice or
+  credentials. Store the three values, and a restarted program reads the same
+  outcome or error again. `InvoiceRequest::decode` and the client use the same
+  decoder.
+- `ComplianceCsid::decode_response`, `ProductionCsid::decode_response` and
+  `RenewalOutcome::decode_response` do the same for credentials. They take the
+  environment, which the response does not contain.
+
 #### Changed (breaking)
 
 - `ZatcaClient::renew_csid` returns a `RenewalOutcome` instead of production
@@ -47,6 +58,13 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
   packages are updated past their known advisories.
 
 ### Bindings (Python, JavaScript, C#, Kotlin/Java, Dart, C/C++)
+
+#### Added
+
+- `InvoiceOperation`, and a decoder for a stored response on `ValidationResponse`,
+  `ComplianceCsid` and `ProductionCsid`, such as `ValidationResponse.decodeResponse`.
+  The one for a renewal is on `RenewalOutcome`, and is `decode_renewal_response` in
+  Python and `decodeRenewalResponse` in JavaScript.
 
 #### Changed (breaking)
 

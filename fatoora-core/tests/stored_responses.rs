@@ -1,5 +1,14 @@
 //! Responses kept by an application and decoded later, through the public API only.
 mod common;
+mod recovery {
+    include!("../../docs/assets/examples/rust/recovery.rs");
+
+    pub fn run() -> Result<Option<ValidationResponse>, Box<dyn Error>> {
+        let stored = Path::new("response.json").exists();
+        main()?;
+        stored.then(load).transpose()
+    }
+}
 
 use fatoora_core::ErrorKind;
 use fatoora_core::api::{
@@ -56,6 +65,18 @@ fn a_stored_response_decodes_the_same_after_a_restart() {
         assert_eq!(format!("{after:?}"), before);
         assert_eq!(after.ok().map(|response| response.outcome()), outcome);
     }
+}
+
+#[test]
+fn the_documented_example_reads_its_response_in_a_second_run() {
+    let folder = std::env::temp_dir().join(format!("fatoora-recovery-{}", std::process::id()));
+    std::fs::create_dir(&folder).unwrap();
+    std::env::set_current_dir(&folder).unwrap();
+    assert!(recovery::run().unwrap().is_none());
+    let response = recovery::run().unwrap().unwrap();
+    assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
+    std::env::set_current_dir(std::env::temp_dir()).unwrap();
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]

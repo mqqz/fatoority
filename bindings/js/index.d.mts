@@ -115,15 +115,13 @@ export type RenewalOutcome =
   | { readonly kind: 'ComplianceRequired'; readonly credentials: ComplianceCsid }
   | { readonly kind: 'Renewed'; readonly credentials: ProductionCsid };
 
-export declare const RenewalOutcome: {
-  /**
-   * Decode the response to a renewal from its HTTP status and body, for example one
-   * stored before a restart. `environment` is the one the request went to: the
-   * response does not say it. The body has the token and secret, so protect it like
-   * the credentials.
-   */
-  decodeResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
-};
+/**
+ * Decode the response to a renewal from its HTTP status and body, for example one
+ * stored before a restart. `environment` is the one the request went to: the
+ * response does not say it. The body has the token and secret, so protect it like
+ * the credentials.
+ */
+export function decodeRenewalResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
 
 export interface RequestOptions { signal?: AbortSignal; }
 export interface TransportOptions extends RequestOptions { fetch?: typeof fetch; }
