@@ -35,6 +35,8 @@ trusted or that ZATCA cleared the invoice.
     SignedInvoice::xml(&self) -> &str
     SignedInvoice::into_xml(self) -> String
     SignedInvoice::to_xml_base64(&self) -> String
+    SignedInvoice::to_submission_json(&self) -> String
+    SignedInvoice::from_submission_json(json: &str) -> Result<SignedInvoice, ParseError>
     ```
 
     `to_xml` indents with two spaces. For anything else, pass `XmlFormat::Compact` or
@@ -51,6 +53,8 @@ trusted or that ZATCA cleared the invoice.
 
     invoice.xml                       # str, on both types
     signed.to_xml_base64() -> str
+    signed.to_submission_json() -> str
+    SignedInvoice.from_submission_json(json: str) -> SignedInvoice
     ```
 
 === "JavaScript"
@@ -62,6 +66,8 @@ trusted or that ZATCA cleared the invoice.
     finalized.xml                  // string
     signed.xml                     // string
     signed.toXmlBase64()           // string
+    signed.toSubmissionJson()      // string
+    SignedInvoice.fromSubmissionJson(json)  // SignedInvoice
     signed.intoXml()               // string
     ```
 
@@ -79,6 +85,8 @@ trusted or that ZATCA cleared the invoice.
     string FinalizedInvoice.Xml { get; }
     string SignedInvoice.Xml { get; }
     string SignedInvoice.ToXmlBase64()
+    string SignedInvoice.ToSubmissionJson()
+    SignedInvoice SignedInvoice.FromSubmissionJson(string json)
     string SignedInvoice.IntoXml()
     ```
 
@@ -95,6 +103,8 @@ trusted or that ZATCA cleared the invoice.
     FinalizedInvoice.xml: String
     SignedInvoice.xml: String
     SignedInvoice.toXmlBase64(): String
+    SignedInvoice.toSubmissionJson(): String
+    SignedInvoice.fromSubmissionJson(json: String): SignedInvoice
     SignedInvoice.intoXml(): String
     ```
 
@@ -111,6 +121,8 @@ trusted or that ZATCA cleared the invoice.
     String FinalizedInvoice.getXml()
     String SignedInvoice.getXml()
     String SignedInvoice.toXmlBase64()
+    String SignedInvoice.toSubmissionJson()
+    SignedInvoice SignedInvoice.fromSubmissionJson(String json)
     String SignedInvoice.intoXml()
     ```
 
@@ -127,6 +139,8 @@ trusted or that ZATCA cleared the invoice.
     String get FinalizedInvoice.xml
     String get SignedInvoice.xml
     String SignedInvoice.toXmlBase64()
+    String SignedInvoice.toSubmissionJson()
+    SignedInvoice.fromSubmissionJson(String json)
     ```
 
 === "C"
@@ -149,6 +163,10 @@ trusted or that ZATCA cleared the invoice.
         char **out, FatooraError **error);
     FatooraStatus fatoora_signed_invoice_to_xml_base64(const FatooraSignedInvoice *self,
         char **out, FatooraError **error);
+    FatooraStatus fatoora_signed_invoice_to_submission_json(const FatooraSignedInvoice *self,
+        char **out, FatooraError **error);
+    FatooraStatus fatoora_signed_invoice_from_submission_json(const char *json,
+        FatooraSignedInvoice **out, FatooraError **error);
     ```
 
     `_from_file` takes a path. Free the invoices with `fatoora_finalized_invoice_free` and
@@ -162,3 +180,35 @@ invoice, breaks the signature.
 
 Reading an unsigned invoice and writing it again can change it, because only the fields the
 library knows are kept. See [which fields it supports](/development/invoice-model/).
+
+## The JSON that ZATCA receives { #submission-json }
+
+ZATCA does not take the XML itself. Reporting, clearance and the compliance check all take the same
+JSON, and the [API client](api-client.md) writes it for you:
+
+| Field | Content |
+| --- | --- |
+| `invoiceHash` | The [invoice hash](xml-and-schemas.md#the-invoice-hash) stored in the signed XML |
+| `uuid` | The UUID of the invoice |
+| `invoice` | The exact signed XML, in Base64 |
+
+{% set to_json = "fatoora_signed_invoice_to_submission_json" if slug == "c" else name("to_submission_json") -%}
+{% set from_json = "fatoora_signed_invoice_from_submission_json" if slug == "c" else name("from_submission_json") -%}
+`{{ to_json }}` gives you that JSON, for a program of your own that adds the credentials and sends
+it. The JSON has no credentials in it, but it does have the whole invoice, so do not log it.
+
+`{{ from_json }}` reads it back into a signed invoice. It takes the
+file of `fatoora invoice-request` too, and JSON from version 0.8.0. The XML is the one that you signed, byte
+for byte. You get an error if the XML was changed, or if the UUID or the hash belongs to another invoice:
+
+| Problem with the JSON | `reason` in the [details](errors.md#details) of the type `submission_json` |
+| --- | --- |
+| It is not JSON, or it has a missing, repeated or extra field | `malformed` |
+| `invoice` is not Base64 of UTF-8 text | `invalid_invoice_encoding` |
+| `uuid` is not the one in the XML | `uuid_mismatch` |
+| `invoiceHash` is not the hash of the XML | `invoice_hash_mismatch` |
+
+If the XML itself cannot be used, the error is the same as when you read that XML.
+
+The order of the fields and the spacing can change between versions of the library, so do not compare the JSON
+as text. To store an invoice until you send it, [the signed XML is enough](api-client.md#store-and-send).

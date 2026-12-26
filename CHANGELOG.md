@@ -74,6 +74,11 @@ The old names still work and are deprecated.
   environment, which the response does not contain.
 - `InvoiceRequest::operation`, and `env` on the prepared requests for credentials,
   return the value to store with the response.
+- `SignedInvoice::to_submission_json` writes the JSON that ZATCA receives for reporting,
+  clearance and compliance checks, without credentials, for a queue or your own HTTP code.
+  The client and `fatoora invoice-request` use it too. `SignedInvoice::from_submission_json`
+  reads it back, also from 0.8.0, and fails with `ParseError::SubmissionJson` and a
+  `SubmissionJsonProblem` unless the UUID and hash belong to the exact XML in it.
 
 #### Deprecated
 
@@ -95,6 +100,8 @@ The old names still work and are deprecated.
 
 #### Changed
 
+- The `Debug` output of `SignedInvoice` has the UUID and the invoice hash. It had the
+  whole invoice.
 - The client no longer lets reqwest send a request again when an HTTP/2 server
   refuses it. One call is one request.
 - A plain `http` endpoint never uses the proxy of the system, which would see the
@@ -166,6 +173,8 @@ The old names still work and are deprecated.
   Python and `decodeRenewalResponse` in JavaScript.
 - A prepared request has the `operation` or `env` to store with its response
   (`environment` in Dart). Python has no prepared requests.
+- `to_submission_json` and `from_submission_json` on `SignedInvoice`, as in Rust and in each
+  language's spelling, with the error details type `submission_json`.
 
 #### Deprecated
 

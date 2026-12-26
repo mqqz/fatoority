@@ -39,6 +39,9 @@ The captures are in `fatoora-core/tests/fixtures/renewal`, without credentials. 
   disposition agree.
 - **How long the credentials of a 428 can be exchanged**, and whether a second renewal replaces
   them.
+- **Invoices signed before a renewal.** We found no ZATCA statement on whether an invoice that
+  was signed with the old certificate can be reported with the new credentials. The client does
+  not compare the two.
 
 A capture from simulation answers the first point. Remove the token and secret, and replace the
 `reported` fixture with it.
