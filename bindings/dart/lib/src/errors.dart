@@ -2,7 +2,7 @@ part of 'facade.dart';
 
 /// Category of a library failure.
 enum ErrorKind {
-  /// A caller-supplied value is malformed or out of range.
+  /// A caller-supplied value is malformed, out of range or does not fit the client.
   invalidInput(1),
 
   /// Input is well-formed but breaks invoice, CSR or schema rules.
@@ -26,7 +26,7 @@ enum ErrorKind {
   /// The ZATCA API rejected the supplied credentials.
   unauthorized(8),
 
-  /// An internal invariant or client state error.
+  /// An internal invariant error.
   internal(9),
 
   /// The ZATCA API returned an error or did not accept the invoice.
@@ -123,7 +123,7 @@ class FatooraException implements Exception {
   String toString() => '$_name: $message';
 }
 
-/// A caller-supplied value is malformed or out of range.
+/// A caller-supplied value is malformed, out of range or does not fit the client.
 class InvalidInputException extends FatooraException {
   /// Creates an exception of kind [ErrorKind.invalidInput].
   InvalidInputException(String message, {super.details})
@@ -203,7 +203,7 @@ class UnauthorizedException extends FatooraException {
   String get _name => 'UnauthorizedException';
 }
 
-/// An internal invariant or client state error.
+/// An internal invariant error.
 class InternalException extends FatooraException {
   /// Creates an exception of kind [ErrorKind.internal].
   InternalException(String message, {super.details})

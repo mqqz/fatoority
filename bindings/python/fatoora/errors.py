@@ -104,7 +104,7 @@ class FatooraError(RuntimeError):
 
 
 class InvalidInputError(FatooraError, ValueError):
-    """A caller-supplied value is malformed or out of range (code 1)."""
+    """A caller-supplied value is malformed, out of range or does not fit the client (code 1)."""
 
     _default_kind = ErrorKind.INVALID_INPUT
 
@@ -152,7 +152,7 @@ class UnauthorizedError(FatooraError):
 
 
 class InternalError(FatooraError):
-    """An internal invariant or client state error (code 9)."""
+    """An internal invariant error (code 9)."""
 
     _default_kind = ErrorKind.INTERNAL
 

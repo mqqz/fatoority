@@ -8,7 +8,7 @@ namespace Fatoora;
 /// <summary>Category of a library failure; each value is the stable numeric error code.</summary>
 public enum ErrorKind
 {
-    /// <summary>A caller-supplied value is malformed or out of range.</summary>
+    /// <summary>A caller-supplied value is malformed, out of range or does not fit the client.</summary>
     InvalidInput = 1,
     /// <summary>Input is well-formed but fails invoice, CSR, or schema validation rules.</summary>
     Validation = 2,
@@ -24,7 +24,7 @@ public enum ErrorKind
     Network = 7,
     /// <summary>The ZATCA API rejected the supplied credentials.</summary>
     Unauthorized = 8,
-    /// <summary>An internal invariant or client state error.</summary>
+    /// <summary>An internal invariant error.</summary>
     Internal = 9,
     /// <summary>The ZATCA API returned an error or non-accepted response.</summary>
     Api = 10,
@@ -125,7 +125,7 @@ public class FatooraException : Exception
     };
 }
 
-/// <summary>A caller-supplied value is malformed or out of range (code 1).</summary>
+/// <summary>A caller-supplied value is malformed, out of range or does not fit the client (code 1).</summary>
 public class InvalidInputException : FatooraException
 {
     public InvalidInputException(string message, string detailsJson = "{}") : base(message, (int)ErrorKind.InvalidInput, detailsJson) { }
@@ -173,7 +173,7 @@ public class UnauthorizedException : FatooraException
     public UnauthorizedException(string message, string detailsJson = "{}") : base(message, (int)ErrorKind.Unauthorized, detailsJson) { }
 }
 
-/// <summary>An internal invariant or client state error (code 9).</summary>
+/// <summary>An internal invariant error (code 9).</summary>
 public class InternalException : FatooraException
 {
     public InternalException(string message, string detailsJson = "{}") : base(message, (int)ErrorKind.Internal, detailsJson) { }

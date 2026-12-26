@@ -58,7 +58,7 @@ export declare class FatooraError extends Error {
   /** Create the subclass that matches `code`; `FatooraError` for an unrecognized code. */
   static fromCode(code: number | null, message: string, options?: Omit<FatooraErrorOptions, 'code'>): FatooraError;
 }
-/** Code 1: a caller-supplied value is malformed or out of range. */
+/** Code 1: a caller-supplied value is malformed, out of range or does not fit the client. */
 export declare class InvalidInputError extends FatooraError { readonly code: 1; readonly kind: 'InvalidInput'; }
 /** Code 2: input is well-formed but fails invoice, CSR or schema rules. */
 export declare class ValidationError extends FatooraError { readonly code: 2; readonly kind: 'Validation'; }
@@ -78,7 +78,7 @@ export declare class IoError extends FatooraError { readonly code: 6; readonly k
 export declare class NetworkError extends FatooraError { readonly code: 7; readonly kind: 'Network'; }
 /** Code 8: the ZATCA API rejected the supplied credentials. */
 export declare class UnauthorizedError extends FatooraError { readonly code: 8; readonly kind: 'Unauthorized'; }
-/** Code 9: an internal invariant or client state error. */
+/** Code 9: an internal invariant error. */
 export declare class InternalError extends FatooraError { readonly code: 9; readonly kind: 'Internal'; }
 /** Code 10: the ZATCA API returned an error or non-accepted response. */
 export declare class ApiError extends FatooraError { readonly code: 10; readonly kind: 'Api'; }

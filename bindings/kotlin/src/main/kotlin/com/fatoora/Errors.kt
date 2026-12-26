@@ -2,7 +2,7 @@ package com.fatoora
 
 /** Category of a library failure; [code] is the stable numeric error code carried by [FatooraException.code]. */
 enum class ErrorKind(val code: Int) {
-    /** A caller-supplied value is malformed or out of range. */
+    /** A caller-supplied value is malformed, out of range or does not fit the client. */
     InvalidInput(1),
     /** Input is well-formed but fails invoice, CSR, or schema validation rules. */
     Validation(2),
@@ -18,7 +18,7 @@ enum class ErrorKind(val code: Int) {
     Network(7),
     /** The ZATCA API rejected the supplied credentials. */
     Unauthorized(8),
-    /** An internal invariant or client state error. */
+    /** An internal invariant error. */
     Internal(9),
     /** The ZATCA API returned an error or non-accepted response. */
     Api(10);
@@ -90,7 +90,7 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
     }
 }
 
-/** A caller-supplied value is malformed or out of range (code 1). */
+/** A caller-supplied value is malformed, out of range or does not fit the client (code 1). */
 class InvalidInputException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.InvalidInput.code, message, detailsJson)
 
@@ -122,7 +122,7 @@ class NetworkException @JvmOverloads constructor(message: String, detailsJson: S
 class UnauthorizedException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Unauthorized.code, message, detailsJson)
 
-/** An internal invariant or client state error, such as a consumed builder (code 9). */
+/** An internal invariant error, such as a consumed builder (code 9). */
 class InternalException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Internal.code, message, detailsJson)
 
