@@ -8,6 +8,19 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
 ### Rust (`fatoora-core`)
 
+#### Added
+
+- `ValidationResponse::decode_response` decodes a reporting, clearance or
+  compliance response from its HTTP status and body, without the client, invoice or
+  credentials. Store the three values, and a restarted program reads the same
+  outcome or error again. `InvoiceRequest::decode` and the client use the same
+  decoder.
+- `ComplianceCsid::decode_response`, `ProductionCsid::decode_response` and
+  `RenewalOutcome::decode_response` do the same for credentials. They take the
+  environment, which the response does not contain.
+- `InvoiceRequest::operation`, and `env` on the prepared requests for credentials,
+  return the value to store with the response.
+
 #### Changed (breaking)
 
 - `ZatcaClient::renew_csid` returns a `RenewalOutcome` instead of production
@@ -48,6 +61,15 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
 ### Bindings (Python, JavaScript, C#, Kotlin/Java, Dart, C/C++)
 
+#### Added
+
+- `InvoiceOperation`, and a decoder for a stored response on `ValidationResponse`,
+  `ComplianceCsid` and `ProductionCsid`, such as `ValidationResponse.decodeResponse`.
+  The one for a renewal is on `RenewalOutcome`, and is `decode_renewal_response` in
+  Python and `decodeRenewalResponse` in JavaScript.
+- A prepared request has the `operation` or `env` to store with its response
+  (`environment` in Dart). Python has no prepared requests.
+
 #### Changed (breaking)
 
 - Renewing returns a renewal outcome, with the same fix as Rust. It has the shape
@@ -60,6 +82,15 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
   `api_renewal_response`, and credential errors never contain the token or secret.
 - In JavaScript, reading `secret` and the other 0.8 properties from the outcome
   throws an error that has the outcome, instead of giving `undefined`.
+
+#### Fixed
+
+- C#: a number that is not in the enum, such as `(ZatcaEnvironment)9`, throws an
+  `ArgumentOutOfRangeException` in every method. It reached the native library, which
+  treated it as another value, such as production.
+- JavaScript: decoding throws for a status that is not an integer from 0 to 65535. It
+  was cut to 16 bits, so 65736 was read as 200. Methods that take bytes throw a
+  `TypeError` for an `ArrayBuffer`, which was read as empty.
 
 ### CLI and C/C++ archives
 

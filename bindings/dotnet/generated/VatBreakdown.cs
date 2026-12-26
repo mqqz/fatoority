@@ -109,6 +109,7 @@ public partial class VatBreakdown: IDisposable
     /// </returns>
     public static VatBreakdown Create(VatCategory category, decimal rate, decimal taxableAmount, decimal taxAmount, TaxExemption exemption)
     {
+        if (!Enum.IsDefined(category)) throw new ArgumentOutOfRangeException(nameof(category));
         unsafe
         {
             if (exemption == null) throw new ArgumentNullException(nameof(exemption));

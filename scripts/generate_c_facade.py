@@ -28,6 +28,7 @@ ENUM_PREFIXES = {
     "AdjustmentKind": "FATOORA_ADJUSTMENT_",
     "ClearanceMode": "FATOORA_CLEARANCE_",
     "InvoiceOutcome": "FATOORA_OUTCOME_",
+    "InvoiceOperation": "FATOORA_OPERATION_",
     "ReportingStatus": "FATOORA_REPORTING_STATUS_",
     "ClearanceStatus": "FATOORA_CLEARANCE_STATUS_",
     "ValidationStatus": "FATOORA_VALIDATION_STATUS_",

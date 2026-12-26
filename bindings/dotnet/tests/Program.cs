@@ -197,6 +197,7 @@ foreach (var kind in new[] { "simplified", "standard" })
         ? client.PrepareReportSimplifiedInvoice(signed, credentials, ClearanceMode.Disabled, null)
         : client.PrepareClearStandardInvoice(signed, credentials, ClearanceMode.Enabled, "ar");
     Check(request.Method == "POST", "Prepared method");
+    Check(request.Operation == (kind == "simplified" ? InvoiceOperation.Reporting : InvoiceOperation.Clearance), "Prepared operation");
     using var headers = JsonDocument.Parse(request.HeadersJson);
     using var body = JsonDocument.Parse(Copy(request.Body()));
     Check(body.RootElement.GetProperty("invoiceHash").GetString() == signed.Hash, "Prepared hash");
@@ -259,7 +260,36 @@ using (var renewal = client.PrepareRenewCsid(credentials, renewalCsr, "123456", 
     Check(renewed.BinarySecurityToken == "new-token", "Renewed credentials");
 }
 compliance.Dispose(); client.Dispose();
+{
+    var reported = Encoding.UTF8.GetBytes("{\"operation\":\"Clearance\",\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}");
+    using var accepted = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, 200, reported);
+    Check(accepted.Outcome == InvoiceOutcome.Accepted && accepted.HttpStatus == 200, "Stored report");
+    using var mismatched = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 200, reported);
+    Check(mismatched.Outcome == InvoiceOutcome.Unknown, "Stored response of another operation");
+    using var repeated = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, 409, Array.Empty<byte>());
+    Check(repeated.Outcome == InvoiceOutcome.Duplicate, "Stored duplicate");
+    NativeError(() => ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 409, Array.Empty<byte>()), 10);
+    byte[] Stored(string disposition) => Encoding.UTF8.GetBytes(
+        $"{{\"requestID\":88,\"dispositionMessage\":\"{disposition}\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}}");
+    using var storedCompliance = ComplianceCsid.DecodeResponse(ZatcaEnvironment.Simulation, 200, Stored("ISSUED"));
+    using var storedProduction = ProductionCsid.DecodeResponse(ZatcaEnvironment.Simulation, 200, Stored("ISSUED"));
+    Check(storedCompliance.Env == ZatcaEnvironment.Simulation && storedProduction.Env == ZatcaEnvironment.Simulation, "Stored credentials");
+    var storedRenewal = RenewalOutcome.DecodeResponse(ZatcaEnvironment.Simulation, 428, Stored("NOT_COMPLIANT"));
+    using var storedRequired = ((RenewalOutcome.ComplianceRequired)storedRenewal).Credentials;
+    Check(storedRequired.Env == ZatcaEnvironment.Simulation, "Stored renewal");
+    NativeError(() => ProductionCsid.DecodeResponse(ZatcaEnvironment.Simulation, 428, Stored("NOT_COMPLIANT")), 3);
+    // C# casts any integer to an enum. Rust must never see one it does not know.
+    foreach (var undefined in new[] { -1, 3, 9, 256 })
+    {
+        Throws<ArgumentOutOfRangeException>(() => ValidationResponse.DecodeResponse((InvoiceOperation)undefined, 200, reported));
+        Throws<ArgumentOutOfRangeException>(() => ComplianceCsid.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
+        Throws<ArgumentOutOfRangeException>(() => ProductionCsid.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
+        Throws<ArgumentOutOfRangeException>(() => RenewalOutcome.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
+        Throws<ArgumentOutOfRangeException>(() => Config.Create((ZatcaEnvironment)undefined));
+    }
+}
 Check(productionRequest.Method == "POST", "Request owns dependencies");
+Check(productionRequest.Env == ZatcaEnvironment.NonProduction, "Prepared environment");
 using var production = productionRequest.Decode(200, Encoding.UTF8.GetBytes("{\"requestID\":123,\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}"));
 Check(production.Secret == "new-secret", "Credential decode");
 Check(production.RequestId == "123", "Decoded request id");

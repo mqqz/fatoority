@@ -11,6 +11,7 @@ internal interface InvoiceRequestLib: Library {
     fun fatoora_InvoiceRequest_url(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_InvoiceRequest_headers_json(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_InvoiceRequest_body(handle: Pointer): ResultPointerPointer
+    fun fatoora_InvoiceRequest_operation(handle: Pointer): ResultIntPointer
     fun fatoora_InvoiceRequest_decode(handle: Pointer, status: FFIUint16, body: Slice): ResultPointerPointer
 }
 /**
@@ -106,6 +107,24 @@ class InvoiceRequest internal constructor (
             val handle = nativeOkVal
             val returnOpaque = Bytes(handle, selfEdges, true)
             return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * The operation of this request. Store it with the response to decode that later
+     * with `ValidationResponse`.
+     */
+    fun operation(): Result<InvoiceOperation> {
+
+        val returnVal = lib.fatoora_InvoiceRequest_operation(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            return (InvoiceOperation.fromNative(nativeOkVal)).ok()
         } else {
             val selfEdges: List<Any> = listOf()
             val handle = returnVal.getNativeErr()!!

@@ -94,6 +94,18 @@ final class RenewalRequest implements ffi.Finalizable {
     return Bytes._fromFfi(result.union.ok, []);
   }
 
+  /// The environment of this request. Store it with the response to decode that later
+  /// with `RenewalOutcome`.
+  ///
+  /// Throws [BindingError] on failure.
+  Environment env() {
+    final result = _fatoora_RenewalRequest_env(_ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return Environment.values[result.union.ok];
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -138,6 +150,12 @@ external _ResultVoidOpaque _fatoora_RenewalRequest_headers_json(ffi.Pointer<ffi.
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_RenewalRequest_body')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_RenewalRequest_body(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultInt32Opaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_RenewalRequest_env')
+// ignore: non_constant_identifier_names
+external _ResultInt32Opaque _fatoora_RenewalRequest_env(ffi.Pointer<ffi.Opaque> self);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

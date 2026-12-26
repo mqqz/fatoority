@@ -7,6 +7,7 @@ import com.sun.jna.Structure
 
 internal interface RenewalOutcomeLib: Library {
     fun fatoora_RenewalOutcome_destroy(handle: Pointer)
+    fun fatoora_RenewalOutcome_decode_response(environment: Int, status: FFIUint16, body: Slice): ResultPointerPointer
     fun fatoora_RenewalOutcome_compliance_csid(handle: Pointer): ResultPointerPointer
     fun fatoora_RenewalOutcome_production_csid(handle: Pointer): ResultPointerPointer
 }
@@ -44,6 +45,35 @@ class RenewalOutcome internal constructor (
     companion object {
         internal val libClass: Class<RenewalOutcomeLib> = RenewalOutcomeLib::class.java
         internal val lib: RenewalOutcomeLib = Native.load("fatoora_ffi", libClass)
+        @JvmStatic
+
+        /**
+         * Decode the response to a renewal from its HTTP status and body, for example
+         * one stored before a restart. `environment` is the one the request went to:
+         * the response does not say it. The body has the token and secret, so protect
+         * it like the credentials.
+         */
+        fun decodeResponse(environment: Environment, status: UShort, body: UByteArray): Result<RenewalOutcome> {
+            val bodySliceMemory = PrimitiveArrayTools.borrow(body)
+
+            val returnVal = lib.fatoora_RenewalOutcome_decode_response(environment.toNative(), FFIUint16(status), bodySliceMemory.slice);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = RenewalOutcome(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                bodySliceMemory.close()
+            }
+        }
     }
 
     /**

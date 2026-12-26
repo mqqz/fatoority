@@ -75,6 +75,68 @@ no complete answer, HTTP 429 and HTTP 5xx.
 bytes give you a duplicate at worst. If you sign it again, it has a new hash and counts as a
 second invoice.
 
+## Reading a stored response { #stored-responses }
+
+If your program stops after ZATCA answered, it does not have to send the invoice again to know the
+result. Store the answer, and read it again whenever you need it:
+
+| Store | Why |
+| --- | --- |
+| The operation: reporting, clearance or compliance check | The body does not say which request it answers, and the same body can mean different things |
+| The HTTP status | A duplicate, for example, only shows in the status. Its body can be empty. |
+| The body, byte for byte | It has everything else |
+
+Reading needs no client, no credentials and no invoice, and sends nothing. You get the same
+response as the first time, or the same error. If the body claims to have another status or operation, that is
+ignored: only the values you stored count.
+
+{% if slug == "rust" %}
+The example keeps the operation and the status as JSON, so add `serde_json`:
+
+```sh
+cargo add serde_json
+```
+
+{% endif %}
+{{ example("recovery", output="Stored the answer. Run this again to read it.") }}
+
+Run it a second time to see the outcome.
+
+{% if slug == "python" %}
+`ZatcaClient` does not give you the body. To store real answers, use the
+[asynchronous client](package.md#asynchronous-client) with a hook, which runs before the answer is
+decoded. The hook sees every answer, so take the operation from the address:
+
+```python
+OPERATIONS = {
+    "/invoices/reporting/single": InvoiceOperation.REPORTING,
+    "/invoices/clearance/single": InvoiceOperation.CLEARANCE,
+    "/compliance/invoices": InvoiceOperation.COMPLIANCE,
+}
+
+async def keep(response):
+    for path, operation in OPERATIONS.items():
+        if response.request.url.path.endswith(path):
+            store(operation, response.status_code, await response.aread())
+
+http = httpx.AsyncClient(event_hooks={"response": [keep]})
+client = AsyncZatcaClient(config, http_client=http)
+```
+
+This hook leaves out the answers to requests for credentials.
+{% else %}
+The calls that send a request do not give you the body. To store real answers,
+[send the request yourself](#http-failures-and-custom-transport), and store each answer before you
+decode it. The prepared request has the operation to store with it:
+{% if slug == "rust" %}`request.operation()`{% elif slug == "csharp" %}`request.Operation`{% elif slug == "java" %}`request.getOperation()`{% elif slug == "c" %}`fatoora_invoice_request_operation`{% else %}`request.operation`{% endif %}.
+{% endif %}
+
+You can store the answer to a request for credentials too, with the
+[environment](configuration.md) instead of the operation. ZATCA's answer does not name it{% if slug == "python" %}.{% else %}, but the
+prepared request does.{% endif %} The body has the token and the secret, so **store it as carefully as a password**.
+
+Reading a stored answer does not prove that it came from ZATCA. Protect your storage from changes.
+
 ## Renewing credentials { #renewal }
 
 You renew with your current production credentials, a new CSR and an OTP. The answer has one of
@@ -116,12 +178,8 @@ wrong, but never shows the token or the secret.
 
 The new credentials are also lost when the connection breaks before the answer is complete. In both
 cases, keep using the old ones and renew again with a new OTP.
-{% if slug != "python" %}
 
-To keep ZATCA's answer whatever it says, prepare the renewal and
-[send it yourself](#http-failures-and-custom-transport). Store the status and the body, which has your
-credentials, as carefully as a password. You can decode them as often as you like: that sends nothing.
-{% endif %}
+To keep ZATCA's answer whatever it says, [store it](#stored-responses) before you decode it.
 
 ## HTTP failures and custom transport
 
@@ -208,10 +266,22 @@ follow redirects, and do not log the headers: they contain your credentials.
 
     A status this version does not know is `Other`, with ZATCA's text. `as_str()` gives the text of
     any status. A response you serialize and read back has no HTTP status, so its outcome is
-    `Unknown`. `ZatcaError::NotAccepted` retains the response. For HTTP failures,
+    `Unknown`: [store the answer](#stored-responses) instead. `ZatcaError::NotAccepted` retains the response. For HTTP failures,
     `ZatcaError::http_status()` provides the status when available;
     `HttpResponseError::body()` and `validation_response()` hold the body
     and the parsed response, if any.
+
+    ### Stored responses
+
+    | Function | Returns |
+    | --- | --- |
+    | `ValidationResponse::decode_response(operation: InvoiceOperation, status: u16, body: &[u8])` | `Result<ValidationResponse, ZatcaError>` |
+    | `ComplianceCsid::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<ComplianceCsid, ZatcaError>` |
+    | `ProductionCsid::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<ProductionCsid, ZatcaError>` |
+    | `RenewalOutcome::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<RenewalOutcome, ZatcaError>` |
+
+    `InvoiceOperation` is `Reporting`, `Clearance` or `Compliance`. It implements `Serialize` and
+    `Deserialize`, and more operations can be added. These functions also work on `wasm32` targets. See [Reading a stored response](#stored-responses).
 
     ### Prepared requests
 
@@ -223,6 +293,8 @@ follow redirects, and do not log the headers: they contain your credentials.
 
     `prepared.request()` borrows an `HttpRequest`. Its `method()` and `url()` return
     `&str`, `headers()` returns `&[(String, String)]`, and `body()` returns `&[u8]`.
+    `operation()` on an `InvoiceRequest` returns its `InvoiceOperation`, and `env()` on the other
+    requests returns their `Environment`.
     `prepared.decode(status: u16, body: &[u8])` returns the corresponding response,
     credentials or `RenewalOutcome` in `Result<_, ZatcaError>`. The request owns its data, so it can outlive the client, invoice and credentials.
 
@@ -280,6 +352,19 @@ follow redirects, and do not log the headers: they contain your credentials.
     The status enums are `str` subclasses whose values are the wire text, so
     `response.reporting_status == "REPORTED"` holds. A value this version does not
     recognize is a member whose `name` is `"OTHER"` and whose `value` is the text ZATCA sent.
+
+    ### Stored responses
+
+    | Function | Returns |
+    | --- | --- |
+    | `ValidationResponse.decode_response(operation: InvoiceOperation, status: int, body: bytes)` | `ValidationResponse` |
+    | `ComplianceCsid.decode_response(env: Environment, status: int, body: bytes)` | `ComplianceCsid` |
+    | `ProductionCsid.decode_response(env: Environment, status: int, body: bytes)` | `ProductionCsid` |
+    | `decode_renewal_response(env: Environment, status: int, body: bytes)` | `RenewalOutcome` |
+
+    `InvoiceOperation` is `REPORTING`, `CLEARANCE` or `COMPLIANCE`. The functions raise the same errors
+    as the client, a `ValueError` for a number that is not in the enum, and a `TypeError` for a member
+    of another enum. See [Reading a stored response](#stored-responses).
 
     ### Asynchronous client
 
@@ -347,6 +432,20 @@ follow redirects, and do not log the headers: they contain your credentials.
 
     Message indexes are zero-based and must be less than the corresponding length.
 
+    ### Stored responses
+
+    | Function | Returns |
+    | --- | --- |
+    | `ValidationResponse.decodeResponse(operation, status, body)` | `ValidationResponse` |
+    | `ComplianceCsid.decodeResponse(environment, status, body)` | `ComplianceCsid` |
+    | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
+    | `decodeRenewalResponse(environment, status, body)` | `RenewalOutcome` |
+
+    `operation` is `InvoiceOperation.Reporting`, `.Clearance` or `.Compliance`, `status` is a number
+    and `body` is a `Uint8Array`. The functions throw the same errors as the client, a `RangeError`
+    for a number that cannot be a status, and a `TypeError` for another type such as an `ArrayBuffer`. See
+    [Reading a stored response](#stored-responses).
+
     ### Prepared requests
 
     For custom transport, import `ZatcaClient as RequestClient` from `fatoority/raw` and
@@ -359,7 +458,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     according to the operation.
 
     `request.method`, `url`, and `headersJson` are strings; `body()` returns
-    `Bytes`; `toUint8Array()` copies it. `request.decode(status, body)` takes an HTTP
+    `Bytes`; `toUint8Array()` copies it. `request.operation` is the `InvoiceOperation` of an
+    `InvoiceRequest`, and `request.env` the `Environment` of the others. `request.decode(status, body)` takes an HTTP
     status number and a `Uint8Array` and returns the corresponding credentials or validation response.
     Alternatively, `await sendPrepared(request, { fetch, signal })` from `fatoority`
     sends and decodes the request.
@@ -428,6 +528,19 @@ follow redirects, and do not log the headers: they contain your credentials.
 
     Indexes start at zero.
 
+    ### Stored responses
+
+    | Method | Returns |
+    | --- | --- |
+    | `ValidationResponse.DecodeResponse(operation, status, body)` | `ValidationResponse` |
+    | `ComplianceCsid.DecodeResponse(environment, status, body)` | `ComplianceCsid` |
+    | `ProductionCsid.DecodeResponse(environment, status, body)` | `ProductionCsid` |
+    | `RenewalOutcome.DecodeResponse(environment, status, body)` | `RenewalOutcome` |
+
+    `operation` is `InvoiceOperation.Reporting`, `Clearance` or `Compliance`, `environment` is a
+    `ZatcaEnvironment`, `status` is a `ushort` and `body` is a `byte[]`. The methods throw the same
+    exceptions as the client, and an `ArgumentOutOfRangeException` for a number that is not in the enum. See [Reading a stored response](#stored-responses).
+
     ### Prepared requests
 
     Use the six methods `PrepareRequestComplianceCsid`,
@@ -439,7 +552,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     `InvoiceRequest` for invoice operations, without sending HTTP.
 
     The `request.Method`, `Url`, and `HeadersJson` properties
-    return `string`; `Body()` returns owned `Bytes`.
+    return `string`; `Body()` returns owned `Bytes`. `Operation` is the `InvoiceOperation` of an
+    `InvoiceRequest`, and `Env` the `ZatcaEnvironment` of the others.
     `request.Decode(status, body)` accepts `ushort` HTTP status and
     `byte[]` response body, and returns what the HTTP counterpart returns.
     A prepared request owns its data, so you can dispose the client and inputs first.
@@ -505,6 +619,19 @@ follow redirects, and do not log the headers: they contain your credentials.
 
     Indexes start at zero and are `BigInteger` too.
 
+    ### Stored responses
+
+    | Method | Returns |
+    | --- | --- |
+    | `ValidationResponse.decodeResponse(operation, status, body)` | `ValidationResponse` |
+    | `ComplianceCsid.decodeResponse(environment, status, body)` | `ComplianceCsid` |
+    | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
+    | `RenewalOutcome.decodeResponse(environment, status, body)` | `RenewalOutcome` |
+
+    `operation` is `InvoiceOperation.Reporting`, `Clearance` or `Compliance`, `environment` is an
+    `Environment`, `status` is an `Int` and `body` is a `ByteArray`. The methods throw the same exceptions as
+    the client. See [Reading a stored response](#stored-responses).
+
     ### Prepared requests
 
     Use the six methods `prepareRequestComplianceCsid`,
@@ -516,7 +643,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     `InvoiceRequest` for invoice operations, without sending HTTP.
 
     The `request.method`, `url`, and `headersJson` properties
-    are `String`; `body()` returns owned `Bytes`.
+    are `String`; `body()` returns owned `Bytes`. `operation` is the `InvoiceOperation` of an
+    `InvoiceRequest`, and `env` the `Environment` of the others.
     `request.decode(status, body)` accepts `Int` HTTP status and
     `ByteArray` response body, and returns what the HTTP counterpart returns.
     A prepared request owns its data, so you can close the client and inputs first.
@@ -578,6 +706,19 @@ follow redirects, and do not log the headers: they contain your credentials.
 
     Indexes start at zero and are `BigInteger` too.
 
+    ### Stored responses
+
+    | Method | Returns |
+    | --- | --- |
+    | `ValidationResponse.decodeResponse(operation, status, body)` | `ValidationResponse` |
+    | `ComplianceCsid.decodeResponse(environment, status, body)` | `ComplianceCsid` |
+    | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
+    | `RenewalOutcome.decodeResponse(environment, status, body)` | `RenewalOutcome` |
+
+    `operation` is `InvoiceOperation.Reporting`, `Clearance` or `Compliance`, `environment` is an
+    `Environment`, `status` is an `int` and `body` is a `byte[]`. The methods throw the same exceptions as
+    the client. See [Reading a stored response](#stored-responses).
+
     ### Prepared requests
 
     Use the six methods `prepareRequestComplianceCsid`,
@@ -589,7 +730,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     `InvoiceRequest` for invoice operations, without sending HTTP.
 
     `request.getMethod()`, `getUrl()`, and `getHeadersJson()`
-    return `String`; `body()` returns owned `Bytes`.
+    return `String`; `body()` returns owned `Bytes`. `getOperation()` returns the `InvoiceOperation`
+    of an `InvoiceRequest`, and `getEnv()` the `Environment` of the others.
     `request.decode(status, body)` accepts `int` HTTP status and
     `byte[]` response body, and returns what the HTTP counterpart returns.
     A prepared request owns its data, so you can close the client and inputs first.
@@ -650,13 +792,27 @@ follow redirects, and do not log the headers: they contain your credentials.
     Status enums are `null` when the field is absent and `unknown` when this version does
     not recognize the value; the matching `*Raw` property holds the exact text.
 
+    ### Stored responses
+
+    | Constructor | Creates |
+    | --- | --- |
+    | `ValidationResponse.decodeResponse(operation, status, body)` | `ValidationResponse` |
+    | `ComplianceCsid.decodeResponse(environment, status, body)` | `ComplianceCsid` |
+    | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
+    | `RenewalOutcome.decodeResponse(environment, status, body)` | `RenewalOutcome` |
+
+    `operation` is `InvoiceOperation.reporting`, `clearance` or `compliance`, `environment` is an
+    `Environment`, `status` is an `int` and `body` is a `List<int>`. They throw the same exceptions as
+    the client. See [Reading a stored response](#stored-responses).
+
     ### Prepared requests
 
     Each HTTP method has a `prepare` counterpart with the same inputs, such as
     `prepareReportSimplifiedInvoice`. It returns a `PreparedRequest<T>` without sending
     anything. Send its `method`, `url` (`Uri`), `headers` (`Map<String, String>`) and `body`
     (`Uint8List`) unchanged, then call `decode(status, body)`, which
-    returns what the HTTP method returns.
+    returns what the HTTP method returns. `environment` is the environment of the request, and
+    `operation` the `InvoiceOperation`, or `null` for a request for credentials.
     Pass non-2xx responses through decoding too, and disable redirects. Do not log the
     headers: they contain credentials. Call `dispose()` afterwards.
 
@@ -759,6 +915,27 @@ follow redirects, and do not log the headers: they contain your credentials.
     `FatooraMessageType *out` and `status` writes `FatooraValidationStatus *out`, each
     with `bool *has_value`.
 
+    ### Stored responses
+
+    ```c
+    FatooraStatus fatoora_validation_response_decode_response(
+        FatooraInvoiceOperation operation, uint16_t status, const uint8_t *body, size_t body_len,
+        FatooraValidationResponse **out, FatooraError **error);
+    FatooraStatus fatoora_compliance_csid_decode_response(
+        FatooraEnvironment environment, uint16_t status, const uint8_t *body, size_t body_len,
+        FatooraComplianceCsid **out, FatooraError **error);
+    FatooraStatus fatoora_production_csid_decode_response(
+        FatooraEnvironment environment, uint16_t status, const uint8_t *body, size_t body_len,
+        FatooraProductionCsid **out, FatooraError **error);
+    FatooraStatus fatoora_renewal_outcome_decode_response(
+        FatooraEnvironment environment, uint16_t status, const uint8_t *body, size_t body_len,
+        FatooraRenewalOutcome **out, FatooraError **error);
+    ```
+
+    `operation` is `FATOORA_OPERATION_REPORTING`, `FATOORA_OPERATION_CLEARANCE` or
+    `FATOORA_OPERATION_COMPLIANCE`. For an empty body, `body` can be `NULL`. The functions return the
+    same status codes as the client. See [Reading a stored response](#stored-responses).
+
     ### Prepared requests
 
     Add `prepare_` after `fatoora_zatca_client_` in the six HTTP function names above.
@@ -769,6 +946,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     Request accessors use `fatoora_compliance_request_`, `fatoora_production_request_`,
     `fatoora_renewal_request_`, or `fatoora_invoice_request_`. `method`, `url`, and `headers_json` take `self`,
     `char **out`, and `error`; `body` uses `FatooraBytes **out`.
+    `fatoora_invoice_request_operation` writes a `FatooraInvoiceOperation`, and `env` of the other
+    three a `FatooraEnvironment`.
     `decode` takes `self`, `uint16_t status`, `const uint8_t *body`, `size_t body_len`,
     the output pointer of the HTTP function, and `error`.
     The request owns its data, so you can free the client and inputs first.

@@ -13,9 +13,12 @@
 namespace _native {
 namespace capi { struct BindingError; }
 class BindingError;
+namespace capi { struct ValidationResponse; }
+class ValidationResponse;
 namespace capi { struct ValidationResults; }
 class ValidationResults;
 class ClearanceStatus;
+class InvoiceOperation;
 class InvoiceOutcome;
 class ReportingStatus;
 } // namespace _native
@@ -31,6 +34,13 @@ namespace capi {
 namespace _native {
 class ValidationResponse {
 public:
+
+  /**
+   * Decode the response to `operation` from its HTTP status and body, for example
+   * one stored before a restart. The result is the same as from the client or the
+   * prepared request. A status or operation inside the body is ignored.
+   */
+  inline static _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> decode_response(_native::InvoiceOperation operation, uint16_t status, _native::diplomat::span<const uint8_t> body);
 
   inline std::optional<uint16_t> http_status() const;
 

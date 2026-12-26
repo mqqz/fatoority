@@ -133,6 +133,7 @@ final class ZatcaClient {
     Csr csr,
     String otp,
   ) => PreparedRequest._compliance(
+    environment,
     _native(() => _raw.prepareRequestComplianceCsid(csr._raw, _text(otp))),
   );
 
@@ -140,6 +141,7 @@ final class ZatcaClient {
   PreparedRequest<ProductionCsid> prepareRequestProductionCsid(
     ComplianceCsid credentials,
   ) => PreparedRequest._production(
+    environment,
     _native(() => _raw.prepareRequestProductionCsid(credentials._raw)),
   );
 
@@ -150,6 +152,7 @@ final class ZatcaClient {
     String otp, {
     String? acceptLanguage,
   }) => PreparedRequest._renewal(
+    environment,
     _native(
       () => _raw.prepareRenewCsid(
         credentials._raw,
@@ -165,6 +168,7 @@ final class ZatcaClient {
     SignedInvoice invoice,
     ComplianceCsid credentials,
   ) => PreparedRequest._invoice(
+    environment,
     _native(
       () => _raw.prepareCheckInvoiceCompliance(invoice._raw, credentials._raw),
     ),
@@ -177,6 +181,7 @@ final class ZatcaClient {
     ClearanceMode clearanceMode = ClearanceMode.disabled,
     String? acceptLanguage,
   }) => PreparedRequest._invoice(
+    environment,
     _native(
       () => _raw.prepareReportSimplifiedInvoice(
         invoice._raw,
@@ -194,6 +199,7 @@ final class ZatcaClient {
     ClearanceMode clearanceMode = ClearanceMode.enabled,
     String? acceptLanguage,
   }) => PreparedRequest._invoice(
+    environment,
     _native(
       () => _raw.prepareClearStandardInvoice(
         invoice._raw,
@@ -252,25 +258,29 @@ final class ZatcaClient {
 /// [headers] and [body] contain credentials, so do not log them.
 final class PreparedRequest<T> {
   PreparedRequest._(
+    this.environment,
     String method,
     String url,
     String headersJson,
     raw.Bytes body,
     this._decode,
-    this._dispose,
-  ) : method = method,
-      url = Uri.parse(url),
-      headers = Map.unmodifiable({
-        for (final [name as String, value as String]
-            in (jsonDecode(headersJson) as List).cast<List<Object?>>())
-          name: value,
-      }),
-      body = _takeBytes(body);
+    this._dispose, {
+    this.operation,
+  }) : method = method,
+       url = Uri.parse(url),
+       headers = Map.unmodifiable({
+         for (final [name as String, value as String]
+             in (jsonDecode(headersJson) as List).cast<List<Object?>>())
+           name: value,
+       }),
+       body = _takeBytes(body);
 
   static PreparedRequest<ComplianceCsid> _compliance(
+    Environment environment,
     raw.ComplianceRequest native,
   ) => _native(
     () => PreparedRequest._(
+      environment,
       native.method(),
       native.url(),
       native.headersJson(),
@@ -281,9 +291,11 @@ final class PreparedRequest<T> {
   );
 
   static PreparedRequest<ProductionCsid> _production(
+    Environment environment,
     raw.ProductionRequest native,
   ) => _native(
     () => PreparedRequest._(
+      environment,
       native.method(),
       native.url(),
       native.headersJson(),
@@ -293,33 +305,47 @@ final class PreparedRequest<T> {
     ),
   );
 
-  static PreparedRequest<RenewalOutcome> _renewal(raw.RenewalRequest native) =>
-      _native(
-        () => PreparedRequest._(
-          native.method(),
-          native.url(),
-          native.headersJson(),
-          native.body(),
-          (status, body) => RenewalOutcome._from(native.decode(status, body)),
-          native.dispose,
-        ),
-      );
+  static PreparedRequest<RenewalOutcome> _renewal(
+    Environment environment,
+    raw.RenewalRequest native,
+  ) => _native(
+    () => PreparedRequest._(
+      environment,
+      native.method(),
+      native.url(),
+      native.headersJson(),
+      native.body(),
+      (status, body) => RenewalOutcome._from(native.decode(status, body)),
+      native.dispose,
+    ),
+  );
 
   static PreparedRequest<ValidationResponse> _invoice(
+    Environment environment,
     raw.InvoiceRequest native,
   ) => _native(
     () => PreparedRequest._(
+      environment,
       native.method(),
       native.url(),
       native.headersJson(),
       native.body(),
       (status, body) => ValidationResponse._from(native.decode(status, body)),
       native.dispose,
+      operation: InvoiceOperation.values[native.operation().index],
     ),
   );
 
   final T Function(int status, List<int> body) _decode;
   final void Function() _dispose;
+
+  /// The ZATCA environment this request goes to. To decode a response for
+  /// credentials later, store this with it.
+  final Environment environment;
+
+  /// The operation of an invoice request, or null for a request for credentials.
+  /// To decode the response later, store this with it.
+  final InvoiceOperation? operation;
 
   /// The HTTP method.
   final String method;
