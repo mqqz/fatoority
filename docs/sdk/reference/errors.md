@@ -346,12 +346,13 @@ Errors from the API client (the `api_*` types, `network`, `invalid_response`, `h
 `retry_after_seconds` if the server asked to wait. They tell you
 [what happened to the request](api-client.md#resubmission).
 
-The details are made for a log. They never have the credentials you sent. Of ZATCA's answer:
+The details are made for a log. The SDK does not add the credentials you sent. Of ZATCA's answer:
 
 - If a successful answer should have had new credentials, its body is only `<redacted>`.
 - In other answers, the fields `binarySecurityToken`, `secret`, `clearedInvoice` and `invoice` say `<redacted>`, also
-  in JSON inside a text. So does any text that has an invoice as XML or Base64.
-- The rest is there as ZATCA sent it, and can name your customer.
+  in JSON inside a text. So does any text that has an invoice as XML or Base64, or the token of a CSID, also in a
+  repeated `Authorization` header.
+- The rest is there as it came. It can name your customer, or repeat something else from your request.
 
 For the answer itself, [keep the response](api-client.md#send).
 

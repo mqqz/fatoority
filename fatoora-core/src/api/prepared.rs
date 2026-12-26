@@ -611,7 +611,8 @@ fn is_sensitive(text: &str) -> bool {
             .any(is_encoded_document)
 }
 
-/// Whether a word is the Base64 of XML, or of a certificate as in a token.
+/// Whether a word is the Base64 of XML, of a certificate as in a token, or of a token and its
+/// secret as in the `Authorization` header, which a gateway can repeat.
 fn is_encoded_document(word: &str) -> bool {
     const START: usize = 12;
     let Some(Ok(start)) = word.get(..START).map(Base64::decode_vec) else {
@@ -621,7 +622,9 @@ fn is_encoded_document(word: &str) -> bool {
     let is_text = start
         .iter()
         .all(|byte| byte.is_ascii_graphic() || byte.is_ascii_whitespace());
-    is_text && (start.trim_ascii_start().starts_with(b"<") || start.starts_with(b"MII"))
+    // `TUlJ` is the Base64 of `MII`, so the start of a token.
+    let is_credential = start.starts_with(b"MII") || start.starts_with(b"TUlJ");
+    is_text && (is_credential || start.trim_ascii_start().starts_with(b"<"))
 }
 
 #[cfg(test)]

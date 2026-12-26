@@ -398,6 +398,8 @@ fn a_wrapped_invoice_or_credential_stays_out_of_the_details() {
     let encoded = Base64::encode_string(xml.as_bytes());
     let with_bom = Base64::encode_string(format!("\u{feff}{xml}").as_bytes());
     let token = Base64::encode_string(b"MIICPTCCAeOgAwIBAgIG");
+    // What the client sends: a gateway can repeat it.
+    let basic = Base64::encode_string(format!("{token}:{SECRET}").as_bytes());
     let credentials = format!(r#"{{"binarySecurityToken":"{token}","secret":"{SECRET}"}}"#);
     let cleared = format!(r#"{{"clearedInvoice":"{encoded}"}}"#);
     let quoted = |text: &str| serde_json::json!(text).to_string();
@@ -410,6 +412,7 @@ fn a_wrapped_invoice_or_credential_stays_out_of_the_details() {
         encoded.clone(),
         with_bom,
         token.clone(),
+        format!("bad header Authorization: Basic {basic}"),
         format!("secret={SECRET}"),
         cleared.clone(),
         credentials.clone(),
@@ -418,7 +421,7 @@ fn a_wrapped_invoice_or_credential_stays_out_of_the_details() {
         bodies.extend([quoted(&text), nested(&text), nested(&nested(&text))]);
     }
     let is_leaked = |text: &str| {
-        ["secret-inv", &encoded[..20], &token, SECRET]
+        ["secret-inv", &encoded[..20], &token, &basic, SECRET]
             .iter()
             .any(|needle| text.contains(needle))
     };
