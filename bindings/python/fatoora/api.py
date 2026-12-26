@@ -673,12 +673,41 @@ class _Csid(_Owned):
         return self._invoke("secret")
 
 class ComplianceCsid(_Csid):
-    """Compliance CSID credentials, returned by ``ZatcaClient.request_compliance_csid``."""
+    """Compliance CSID credentials, returned by ``ZatcaClient.request_compliance_csid``
+    and, for most renewals, in ``ComplianceRequired``."""
     _native_type = _native.ComplianceCsid
 
 class ProductionCsid(_Csid):
     """Production CSID credentials, returned by ``ZatcaClient.request_production_csid``."""
     _native_type = _native.ProductionCsid
+
+@dataclass(frozen=True)
+class ComplianceRequired:
+    """A renewal whose new certificate must pass the compliance checks first.
+
+    Send sample invoices with ``credentials``, then exchange them through
+    ``ZatcaClient.request_production_csid``. They cannot report or clear invoices.
+    """
+    credentials: ComplianceCsid
+
+
+@dataclass(frozen=True)
+class Renewed:
+    """A complete renewal: ``credentials`` are the new production credentials."""
+    credentials: ProductionCsid
+
+
+#: What ZATCA returned for ``ZatcaClient.renew_csid``. Match on it, and keep the
+#: current production credentials until you have the new ones.
+RenewalOutcome = Union[ComplianceRequired, Renewed]
+
+
+def _renewal_outcome(native) -> RenewalOutcome:
+    compliance = _call(native.compliance_csid)
+    if compliance is not None:
+        return ComplianceRequired(ComplianceCsid._wrap(compliance))
+    return Renewed(ProductionCsid._wrap(_call(native.production_csid)))
+
 
 class ValidationMessage(_Owned):
     _repr_fields = ('message_type', 'code', 'status')
@@ -1195,8 +1224,10 @@ class ZatcaClient(_Owned):
         """Exchange compliance credentials for production CSID credentials."""
         return ProductionCsid._wrap(self._invoke("_blocking_request_production_csid", ccsid))
 
-    def renew_csid(self, pcsid: ProductionCsid, csr: Csr, otp: str, accept_language: Optional[str]=None) -> ProductionCsid:
-        return ProductionCsid._wrap(self._invoke("_blocking_renew_csid", pcsid, csr, otp, accept_language))
+    def renew_csid(self, pcsid: ProductionCsid, csr: Csr, otp: str, accept_language: Optional[str]=None) -> RenewalOutcome:
+        """Renew production credentials with a new CSR and OTP. ZATCA normally returns
+        ``ComplianceRequired``: the new certificate must pass the compliance checks first."""
+        return _renewal_outcome(self._invoke("_blocking_renew_csid", pcsid, csr, otp, accept_language))
 
     def check_invoice_compliance(self, invoice: 'SignedInvoice', ccsid: ComplianceCsid) -> 'ValidationResponse':
         return ValidationResponse._wrap(self._invoke("_blocking_check_invoice_compliance", invoice, ccsid))

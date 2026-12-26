@@ -48,6 +48,9 @@ SIGNATURE = re.compile(
     r"^    public (?P<static>static )?(?P<ret>[\w<>\[\]?]+) (?P<name>\w+)\((?P<params>.*)\)$")
 # Raw members wrapped by hand-written idiomatic overloads: (Class, Method) -> private name.
 PRIVATE_METHODS = {("ZatcaClient", "WithTimeout"): "WithTimeoutMilliseconds"}
+# Raw classes hidden behind a hand-written type of the same name in bindings/dotnet/src:
+# the wrapper becomes the internal Native<Name>, converted with <Name>.FromNative.
+HANDWRITTEN = ("RenewalOutcome",)
 THROW = "throw new BindingErrorException(new BindingError(result.Err));"
 
 
@@ -230,6 +233,15 @@ def transform(sources):
         if name == "BindingError":
             text = text.replace("public partial class BindingError", "internal partial class BindingError")
         sources[file] = text
+    for name in HANDWRITTEN:
+        native, returned = f"Native{name}", f"return new {name}(result.Ok);"
+        text = re.sub(rf"(?<![\w.]){name}\b", native, sources.pop(f"{name}.cs"))
+        public = f"public partial class {native}"
+        if public not in text or not any(returned in t for t in sources.values()):
+            raise SystemExit(f"Unexpected C# output for the handwritten {name}")
+        sources = {file: t.replace(returned, f"return {name}.FromNative(new {native}(result.Ok));")
+                   for file, t in sources.items()}
+        sources[f"{native}.cs"] = text.replace(public, f"internal partial class {native}")
     # Upstream Diplomat encodes `string` inputs with the lenient UTF-8 encoder, which turns
     # unpaired surrogates into U+FFFD. Keep rejecting them (EncoderFallbackException).
     # Byte buffers reach callers as byte[] copies; the native owner stays internal.

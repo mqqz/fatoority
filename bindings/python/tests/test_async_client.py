@@ -15,8 +15,8 @@ import httpx
 import pytest
 
 import fatoora
-from fatoora import (AsyncZatcaClient, ClearanceMode, ComplianceCsid, Config, CsrProperties, Environment,
-                     InvoiceOutcome, ProductionCsid, ReportingStatus, SignedInvoice, SigningKey,
+from fatoora import (AsyncZatcaClient, ClearanceMode, ComplianceCsid, ComplianceRequired, Config, CsrProperties, Environment,
+                     InvoiceOutcome, ProductionCsid, Renewed, ReportingStatus, SignedInvoice, SigningKey,
                      ZatcaClient)
 from fatoora.errors import ApiError, InvalidInputError, NetworkError, ParseError, UnauthorizedError
 from test_api_responses import gateway
@@ -104,6 +104,9 @@ def test_every_method_sends_what_the_blocking_client_sends(monkeypatch, name, ar
     with gateway(monkeypatch, 200, body, headers=async_headers):
         result = run(main())
     assert type(result) is type(expected)
+    if name == "renew_csid":
+        assert isinstance(result, Renewed)
+        result = result.credentials
     if body is CSID_BODY:
         assert (result.binary_security_token, result.secret, result.request_id) == \
             ("issued-token", "issued-secret", "1234567890")
@@ -118,6 +121,47 @@ def test_every_method_sends_what_the_blocking_client_sends(monkeypatch, name, ar
     assert async_headers == sync_headers
     if name != "request_compliance_csid":
         assert async_headers["authorization"] == "Basic " + base64.b64encode(b"test-token:test-secret").decode()
+
+
+def test_renewal_that_requires_compliance_checks(monkeypatch):
+    body = CSID_BODY.replace("ISSUED", "NOT_COMPLIANT")
+    current, request = pcsid(), csr()
+
+    async def main():
+        async with AsyncZatcaClient(Config(ENV)) as client:
+            return await client.renew_csid(current, request, "123345")
+
+    with gateway(monkeypatch, 428, body):
+        with ZatcaClient(Config(ENV)) as client:
+            outcomes = [client.renew_csid(current, request, "123345"), run(main())]
+    for outcome in outcomes:
+        match outcome:
+            case ComplianceRequired(credentials):
+                assert type(credentials) is ComplianceCsid
+                assert credentials.request_id == "1234567890"
+                assert credentials.binary_security_token == "issued-token"
+            case Renewed():
+                pytest.fail("HTTP 428 credentials need compliance checks")
+        assert "issued" not in repr(outcome)
+        # Code written for 0.8 fails instead of using them, and the outcome is not lost.
+        with pytest.raises(AttributeError) as caught:
+            outcome.secret
+        assert caught.value.obj is outcome
+
+
+@pytest.mark.parametrize("status, body, reason", [
+    (200, CSID_BODY.replace("ISSUED", "NOT_COMPLIANT"), "unexpected_disposition"),
+    (428, CSID_BODY, "unexpected_disposition"),
+    (428, CSID_BODY.replace("requestID", "id").replace("ISSUED", "NOT_COMPLIANT"), "invalid_field"),
+    (428, CSID_BODY[:-2], "malformed_body"),
+])
+def test_unclear_renewals_are_redacted_errors(monkeypatch, status, body, reason):
+    with gateway(monkeypatch, status, body), ZatcaClient(Config(ENV)) as client:
+        with pytest.raises(ParseError) as caught:
+            client.renew_csid(pcsid(), csr(), "123345")
+    details = caught.value.details
+    assert (details["type"], details["http_status"], details["reason"]) == ("api_renewal_response", status, reason)
+    assert "issued-secret" not in f"{caught.value} {details}"
 
 
 def test_method_signatures_match_the_blocking_client():

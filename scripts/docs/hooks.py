@@ -309,7 +309,8 @@ def on_page_context(context, page, config, nav):
     for slug, entry in LANGUAGES.items():
         same = source in sources(slug)
         if source.startswith("reference/api/") and slug in api_reference.READERS:
-            path = page.url if source.endswith("index.md") or Path(source).stem in api_reference.inventory(slug) else "reference/api/"
+            # A type can be part of another type's page there, so take its address from the inventory.
+            path = api_reference.inventory(slug).get(Path(source).stem, "reference/api/")
         else:
             path = url(source) if same else ""
         choices.append({"slug": slug, "name": entry["name"], "icon": entry["icon"], "url": f"/{slug}/{path}", "current": slug == SLUG})

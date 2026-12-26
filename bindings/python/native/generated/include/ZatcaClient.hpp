@@ -20,6 +20,8 @@
 #include "InvoiceRequest.hpp"
 #include "ProductionCsid.hpp"
 #include "ProductionRequest.hpp"
+#include "RenewalOutcome.hpp"
+#include "RenewalRequest.hpp"
 #include "SignedInvoice.hpp"
 #include "ValidationResponse.hpp"
 #include "diplomat_runtime.hpp"
@@ -41,7 +43,7 @@ namespace capi {
     typedef struct fatoora_ZatcaClient_request_production_csid_result {union {_native::capi::ProductionCsid* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_request_production_csid_result;
     fatoora_ZatcaClient_request_production_csid_result fatoora_ZatcaClient_request_production_csid(const _native::capi::ZatcaClient* self, const _native::capi::ComplianceCsid* credentials);
 
-    typedef struct fatoora_ZatcaClient_renew_csid_result {union {_native::capi::ProductionCsid* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_renew_csid_result;
+    typedef struct fatoora_ZatcaClient_renew_csid_result {union {_native::capi::RenewalOutcome* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_renew_csid_result;
     fatoora_ZatcaClient_renew_csid_result fatoora_ZatcaClient_renew_csid(const _native::capi::ZatcaClient* self, const _native::capi::ProductionCsid* credentials, const _native::capi::Csr* csr, _native::diplomat::capi::DiplomatStringView otp, _native::diplomat::capi::OptionStringView accept_language);
 
     typedef struct fatoora_ZatcaClient_check_invoice_compliance_result {union {_native::capi::ValidationResponse* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_check_invoice_compliance_result;
@@ -59,7 +61,7 @@ namespace capi {
     typedef struct fatoora_ZatcaClient_prepare_request_production_csid_result {union {_native::capi::ProductionRequest* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_request_production_csid_result;
     fatoora_ZatcaClient_prepare_request_production_csid_result fatoora_ZatcaClient_prepare_request_production_csid(const _native::capi::ZatcaClient* self, const _native::capi::ComplianceCsid* credentials);
 
-    typedef struct fatoora_ZatcaClient_prepare_renew_csid_result {union {_native::capi::ProductionRequest* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_renew_csid_result;
+    typedef struct fatoora_ZatcaClient_prepare_renew_csid_result {union {_native::capi::RenewalRequest* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_renew_csid_result;
     fatoora_ZatcaClient_prepare_renew_csid_result fatoora_ZatcaClient_prepare_renew_csid(const _native::capi::ZatcaClient* self, const _native::capi::ProductionCsid* credentials, const _native::capi::Csr* csr, _native::diplomat::capi::DiplomatStringView otp, _native::diplomat::capi::OptionStringView accept_language);
 
     typedef struct fatoora_ZatcaClient_prepare_check_invoice_compliance_result {union {_native::capi::InvoiceRequest* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_check_invoice_compliance_result;
@@ -101,13 +103,13 @@ inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ProductionCsid>>(std::unique_ptr<_native::ProductionCsid>(_native::ProductionCsid::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
-inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::renew_csid(const _native::ProductionCsid& credentials, const _native::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const {
+inline _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::renew_csid(const _native::ProductionCsid& credentials, const _native::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const {
     auto result = _native::capi::fatoora_ZatcaClient_renew_csid(this->AsFFI(),
         credentials.AsFFI(),
         csr.AsFFI(),
         {otp.data(), otp.size()},
         accept_language.has_value() ? (_native::diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (_native::diplomat::capi::OptionStringView{ {}, false }));
-    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ProductionCsid>>(std::unique_ptr<_native::ProductionCsid>(_native::ProductionCsid::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::RenewalOutcome>>(std::unique_ptr<_native::RenewalOutcome>(_native::RenewalOutcome::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
 inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::check_invoice_compliance(const _native::SignedInvoice& invoice, const _native::ComplianceCsid& credentials) const {
@@ -148,13 +150,13 @@ inline _native::diplomat::result<std::unique_ptr<_native::ProductionRequest>, st
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ProductionRequest>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ProductionRequest>>(std::unique_ptr<_native::ProductionRequest>(_native::ProductionRequest::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ProductionRequest>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
-inline _native::diplomat::result<std::unique_ptr<_native::ProductionRequest>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::prepare_renew_csid(const _native::ProductionCsid& credentials, const _native::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const {
+inline _native::diplomat::result<std::unique_ptr<_native::RenewalRequest>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::prepare_renew_csid(const _native::ProductionCsid& credentials, const _native::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const {
     auto result = _native::capi::fatoora_ZatcaClient_prepare_renew_csid(this->AsFFI(),
         credentials.AsFFI(),
         csr.AsFFI(),
         {otp.data(), otp.size()},
         accept_language.has_value() ? (_native::diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (_native::diplomat::capi::OptionStringView{ {}, false }));
-    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ProductionRequest>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ProductionRequest>>(std::unique_ptr<_native::ProductionRequest>(_native::ProductionRequest::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ProductionRequest>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::RenewalRequest>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::RenewalRequest>>(std::unique_ptr<_native::RenewalRequest>(_native::RenewalRequest::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::RenewalRequest>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
 inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::prepare_check_invoice_compliance(const _native::SignedInvoice& invoice, const _native::ComplianceCsid& credentials) const {

@@ -22,7 +22,7 @@ internal partial struct ZatcaClient
     internal static unsafe extern DiplomatResultProductionCsidBindingError RequestProductionCsid(ZatcaClient* handle, ComplianceCsid* credentials);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_renew_csid", CallingConvention = CallingConvention.Cdecl)]
-    internal static unsafe extern DiplomatResultProductionCsidBindingError RenewCsid(ZatcaClient* handle, ProductionCsid* credentials, Csr* csr, DiplomatSliceU8 otp, DiplomatOptionSliceU8 acceptLanguage);
+    internal static unsafe extern DiplomatResultRenewalOutcomeBindingError RenewCsid(ZatcaClient* handle, ProductionCsid* credentials, Csr* csr, DiplomatSliceU8 otp, DiplomatOptionSliceU8 acceptLanguage);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_check_invoice_compliance", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultValidationResponseBindingError CheckInvoiceCompliance(ZatcaClient* handle, SignedInvoice* invoice, ComplianceCsid* credentials);
@@ -40,7 +40,7 @@ internal partial struct ZatcaClient
     internal static unsafe extern DiplomatResultProductionRequestBindingError PrepareRequestProductionCsid(ZatcaClient* handle, ComplianceCsid* credentials);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_prepare_renew_csid", CallingConvention = CallingConvention.Cdecl)]
-    internal static unsafe extern DiplomatResultProductionRequestBindingError PrepareRenewCsid(ZatcaClient* handle, ProductionCsid* credentials, Csr* csr, DiplomatSliceU8 otp, DiplomatOptionSliceU8 acceptLanguage);
+    internal static unsafe extern DiplomatResultRenewalRequestBindingError PrepareRenewCsid(ZatcaClient* handle, ProductionCsid* credentials, Csr* csr, DiplomatSliceU8 otp, DiplomatOptionSliceU8 acceptLanguage);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_prepare_check_invoice_compliance", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultInvoiceRequestBindingError PrepareCheckInvoiceCompliance(ZatcaClient* handle, SignedInvoice* invoice, ComplianceCsid* credentials);

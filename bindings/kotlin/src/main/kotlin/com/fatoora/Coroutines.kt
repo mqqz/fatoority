@@ -6,13 +6,16 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
 
 /** Offloads a blocking call. Cancellation cannot interrupt an in-flight native call. */
-internal suspend fun <T : NativeResource> nativeIO(block: () -> T): T {
+internal suspend fun <T : NativeResource> nativeIO(block: () -> T): T = nativeIO({ it.close() }, block)
+
+/** [nativeIO] for a result that is not itself a resource; [close] releases what it holds. */
+internal suspend fun <T : Any> nativeIO(close: (T) -> Unit, block: () -> T): T {
     val returned = AtomicReference<T>()
     try {
         return withContext(Dispatchers.IO) { block().also { returned.set(it) } }
     } catch (cancelled: CancellationException) {
         // withContext can discard a completed result during dispatch back to the caller.
-        returned.get()?.close()
+        returned.get()?.let(close)
         throw cancelled
     }
 }
@@ -22,8 +25,13 @@ suspend fun ZatcaClient.requestComplianceCsidAsync(csr: Csr, otp: String): Compl
 suspend fun ZatcaClient.requestProductionCsidAsync(credentials: ComplianceCsid): ProductionCsid =
     nativeIO { requestProductionCsid(credentials) }
 suspend fun ZatcaClient.renewCsidAsync(credentials: ProductionCsid, csr: Csr, otp: String,
-                                     acceptLanguage: String? = null): ProductionCsid =
-    nativeIO { renewCsid(credentials, csr, otp, acceptLanguage) }
+                                     acceptLanguage: String? = null): RenewalOutcome =
+    nativeIO({ outcome ->
+        when (outcome) {
+            is RenewalOutcome.ComplianceRequired -> outcome.credentials.close()
+            is RenewalOutcome.Renewed -> outcome.credentials.close()
+        }
+    }) { renewCsid(credentials, csr, otp, acceptLanguage) }
 suspend fun ZatcaClient.checkInvoiceComplianceAsync(invoice: SignedInvoice, credentials: ComplianceCsid): ValidationResponse =
     nativeIO { checkInvoiceCompliance(invoice, credentials) }
 suspend fun ZatcaClient.reportSimplifiedInvoiceAsync(invoice: SignedInvoice, credentials: ProductionCsid,

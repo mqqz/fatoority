@@ -1124,6 +1124,39 @@ export declare class PublicKey {
   static fromSec1(point: Uint8Array | readonly number[]): PublicKey;
 }
 
+/**
+ * What ZATCA returned for a renewal. Exactly one of the two credentials is
+ * present: compliance credentials that must pass the compliance checks first, or
+ * the new production credentials. Keep the current production credentials until
+ * you have the new ones.
+ */
+export declare class RenewalOutcome {
+  #private;
+  private constructor();
+  /**
+   * The credentials for the compliance checks, to exchange for production
+   * credentials afterwards. Absent when the renewal is complete.
+   */
+  complianceCsid(): ComplianceCsid | null;
+  /**
+   * The new production credentials. Absent while compliance checks are required.
+   */
+  productionCsid(): ProductionCsid | null;
+}
+
+/**
+ * Owned request and decoding context; contains credentials.
+ */
+export declare class RenewalRequest {
+  #private;
+  private constructor();
+  get method(): string;
+  get url(): string;
+  get headersJson(): string;
+  body(): Bytes;
+  decode(status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
+}
+
 export declare class SignedInvoice {
   #private;
   private constructor();
@@ -1289,7 +1322,7 @@ export declare class ZatcaClient {
   static create(config: Config): ZatcaClient;
   prepareRequestComplianceCsid(csr: Csr, otp: string): ComplianceRequest;
   prepareRequestProductionCsid(credentials: ComplianceCsid): ProductionRequest;
-  prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage: string | null): ProductionRequest;
+  prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage: string | null): RenewalRequest;
   prepareCheckInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid): InvoiceRequest;
   prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: string | null): InvoiceRequest;
   prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: string | null): InvoiceRequest;

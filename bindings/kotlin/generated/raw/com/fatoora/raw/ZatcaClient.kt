@@ -132,7 +132,7 @@ class ZatcaClient internal constructor (
         }
     }
 
-    fun renewCsid(credentials: ProductionCsid, csr: Csr, otp: String, acceptLanguage: String?): Result<ProductionCsid> {
+    fun renewCsid(credentials: ProductionCsid, csr: Csr, otp: String, acceptLanguage: String?): Result<RenewalOutcome> {
         val otpSliceMemory = PrimitiveArrayTools.borrowUtf8(otp)
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
@@ -142,7 +142,7 @@ class ZatcaClient internal constructor (
             if (nativeOkVal != null) {
                 val selfEdges: List<Any> = listOf()
                 val handle = nativeOkVal
-                val returnOpaque = ProductionCsid(handle, selfEdges, true)
+                val returnOpaque = RenewalOutcome(handle, selfEdges, true)
                 return returnOpaque.ok()
             } else {
                 val selfEdges: List<Any> = listOf()
@@ -256,7 +256,7 @@ class ZatcaClient internal constructor (
         }
     }
 
-    fun prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: String, acceptLanguage: String?): Result<ProductionRequest> {
+    fun prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: String, acceptLanguage: String?): Result<RenewalRequest> {
         val otpSliceMemory = PrimitiveArrayTools.borrowUtf8(otp)
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
@@ -266,7 +266,7 @@ class ZatcaClient internal constructor (
             if (nativeOkVal != null) {
                 val selfEdges: List<Any> = listOf()
                 val handle = nativeOkVal
-                val returnOpaque = ProductionRequest(handle, selfEdges, true)
+                val returnOpaque = RenewalRequest(handle, selfEdges, true)
                 return returnOpaque.ok()
             } else {
                 val selfEdges: List<Any> = listOf()

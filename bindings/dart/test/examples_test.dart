@@ -9,6 +9,7 @@ import '../example/api.dart' as api;
 import '../example/csr.dart' as csr;
 import '../example/example.dart' as example;
 import '../example/qr.dart' as qr;
+import '../example/renewal.dart' as renewal;
 import '../example/signing.dart' as signing;
 import '../example/validation.dart' as validation;
 import 'fixtures.dart';
@@ -111,5 +112,63 @@ void main() {
       ),
       isFalse,
     );
+  });
+
+  test('renewal', () async {
+    Map<String, Object> issued(String token, String disposition) => {
+      'requestID': 1,
+      'dispositionMessage': disposition,
+      'binarySecurityToken': token,
+      'secret': 'secret',
+    };
+    final current = ProductionCsid(
+      environment: Environment.nonProduction,
+      binarySecurityToken: 'current',
+      secret: 'secret',
+    );
+    final request = CsrProperties.parse(
+      csrProperties,
+    ).build(SigningKey.generate(), Environment.nonProduction);
+
+    // PATCH renews and POST issues at the same address.
+    ZatcaClient answering(int status, List<String> calls) => ZatcaClient(
+      Environment.nonProduction,
+      httpClient: MockClient((request) async {
+        final call = '${request.method} ${request.url.pathSegments.last}';
+        calls.add(call);
+        final (code, body) = switch (call) {
+          'PATCH csids' => (
+            status,
+            issued('renewed', status == 428 ? 'NOT_COMPLIANT' : 'ISSUED'),
+          ),
+          'POST invoices' => (
+            200,
+            {
+              'validationResults': {'status': 'PASS'},
+            },
+          ),
+          _ => (200, issued('final', 'ISSUED')),
+        };
+        return http.Response(jsonEncode(body), code);
+      }),
+    );
+    Future<String> renew(int status, List<String> calls) async {
+      final credentials = await renewal.renew(
+        answering(status, calls),
+        current,
+        request,
+        '123456',
+        (compliance) {
+          expect(compliance.binarySecurityToken, 'renewed');
+          return [signedInvoice()];
+        },
+      );
+      return credentials.binarySecurityToken;
+    }
+
+    final calls = <String>[];
+    expect(await renew(428, calls), 'final');
+    expect(calls, ['PATCH csids', 'POST invoices', 'POST csids']);
+    expect(await renew(200, []), 'renewed');
   });
 }

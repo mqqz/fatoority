@@ -48,6 +48,7 @@ nav:
       - Errors: reference/errors.md
       - Schemas and licenses: reference/xml-and-schemas.md
   - Upgrading:
+      - 0.8 to 0.9: upgrading/0.9.md
       - 0.7 to 0.8: upgrading/0.8.md
       - 0.6 to 0.7: upgrading/0.7.md
       - 0.5 to 0.6: upgrading/0.6.md

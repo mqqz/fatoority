@@ -237,6 +237,27 @@ foreach (var kind in new[] { "simplified", "standard" })
 }
 using var compliance = ComplianceCsid.Create(ZatcaEnvironment.NonProduction, "request-id", "token", "secret");
 using var productionRequest = client.PrepareRequestProductionCsid(compliance);
+using (var renewalKey = SigningKey.Generate())
+using (var renewalProperties = CsrProperties.FromStr(File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/csr-configs/csr-config-example-EN.properties"))))
+using (var renewalCsr = renewalProperties.Build(renewalKey, ZatcaEnvironment.NonProduction))
+using (var renewal = client.PrepareRenewCsid(credentials, renewalCsr, "123456", null))
+{
+    byte[] Answer(string disposition) => Encoding.UTF8.GetBytes(
+        $"{{\"requestID\":88,\"dispositionMessage\":\"{disposition}\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}}");
+    NativeError(() => renewal.Decode(200, Answer("NOT_COMPLIANT")), 3);
+    using var required = renewal.Decode(428, Answer("NOT_COMPLIANT")) switch
+    {
+        RenewalOutcome.ComplianceRequired(var next) => next,
+        _ => throw new Exception("HTTP 428 credentials need compliance checks"),
+    };
+    Check(required.RequestId == "88" && required.Env == ZatcaEnvironment.NonProduction, "Renewal compliance credentials");
+    using var exchange = client.PrepareRequestProductionCsid(required);
+    Check(exchange.Method == "POST", "Renewal exchange");
+    var complete = renewal.Decode(200, Answer("ISSUED"));
+    Check(!complete.ToString().Contains("new-secret"), "Renewal outcome hides credentials");
+    using var renewed = ((RenewalOutcome.Renewed)complete).Credentials;
+    Check(renewed.BinarySecurityToken == "new-token", "Renewed credentials");
+}
 compliance.Dispose(); client.Dispose();
 Check(productionRequest.Method == "POST", "Request owns dependencies");
 using var production = productionRequest.Decode(200, Encoding.UTF8.GetBytes("{\"requestID\":123,\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}"));

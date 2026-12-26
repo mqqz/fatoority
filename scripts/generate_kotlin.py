@@ -84,6 +84,9 @@ RENAMED_METHODS = {
  */
 """),
 }
+# Raw classes whose facade is written by hand in src/main/kotlin. `Name(raw)`
+# converts them, as it does for the generated classes.
+HANDWRITTEN = {"RenewalOutcome"}
 # Zero-argument accessors with these prefixes are conversions or operations,
 # not properties.
 VERB_PREFIXES = ("to", "as", "into", "with", "build", "ensure")
@@ -128,6 +131,8 @@ def kdoc(content, position, indent):
 def facade(sources):
     owners = {p.stem for p in sources if "internal val handle: Pointer" in sources[p]}
     public = owners - {"BindingError"}
+    if missing := HANDWRITTEN - public:
+        raise SystemExit(f"Unknown handwritten classes: {sorted(missing)}")
     # Raw enums are mirrored in com.fatoora by name, so facade signatures never
     # expose com.fatoora.raw types.
     enums = {}
@@ -225,7 +230,7 @@ def facade(sources):
     output = {}
     for path, content in sources.items():
         name = path.stem
-        if name not in public:
+        if name not in public - HANDWRITTEN:
             continue
         properties = []
         methods = []

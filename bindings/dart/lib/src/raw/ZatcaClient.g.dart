@@ -81,14 +81,14 @@ final class ZatcaClient implements ffi.Finalizable {
   ///
   ///
   /// Throws [BindingError] on failure.
-  ProductionRequest prepareRenewCsid(ProductionCsid credentials, Csr csr, String otp, [String? acceptLanguage]) {
+  RenewalRequest prepareRenewCsid(ProductionCsid credentials, Csr csr, String otp, [String? acceptLanguage]) {
     final temp = _FinalizedArena();
     final result = _fatoora_ZatcaClient_prepare_renew_csid(_ffi, credentials._ffi, csr._ffi, otp._utf8AllocIn(temp.arena), acceptLanguage != null ? _ResultSliceUtf8Void.ok(acceptLanguage._utf8AllocIn(temp.arena)) : _ResultSliceUtf8Void.err());
     temp.release();
     if (!result.isOk) {
       throw BindingError._fromFfi(result.union.err, []);
     }
-    return ProductionRequest._fromFfi(result.union.ok, []);
+    return RenewalRequest._fromFfi(result.union.ok, []);
   }
 
   ///

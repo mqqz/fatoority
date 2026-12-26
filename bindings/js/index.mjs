@@ -1,10 +1,12 @@
 import './patch.mjs';
-import { ClearanceMode, ZatcaClient as NativeClient, Xml as NativeXml } from './generated/index.mjs';
+import {
+  ClearanceMode, RenewalOutcome as NativeRenewalOutcome, ZatcaClient as NativeClient, Xml as NativeXml,
+} from './generated/index.mjs';
 import { NetworkError } from './errors.mjs';
 
 // Generated classes re-exported unchanged (after patch.mjs). The native
-// validation report classes stay in `fatoority/raw`; `Xml` and `ZatcaClient`
-// are replaced below. tests/runtime.test.mjs checks this list stays complete.
+// validation report classes stay in `fatoority/raw`; `Xml`, `ZatcaClient`
+// and `RenewalOutcome` are replaced below. tests/runtime.test.mjs checks this list stays complete.
 export {
   Address, Adjustment, AdjustmentKind, AllowanceCharge, BindingError, Bytes, BytesList,
   Certificate, ClearanceMode, ClearanceStatus, ComplianceCsid, ComplianceRequest, Config, Csr, CsrProperties,
@@ -12,7 +14,7 @@ export {
   InvoiceNote, InvoiceOutcome, InvoiceRequest, InvoiceSigner, InvoiceSubType, InvoiceTotals,
   InvoiceTypeKind, LineItemBuilder, MessageType, OriginalInvoiceRef, OtherId, Party, PaymentMeans,
   PendingCsrSignature, PendingInvoiceSignature, PendingXmlSignature, ProductionCsid,
-  ProductionRequest, PublicKey, ReportingStatus, Severity, SignedInvoice, SigningKey,
+  ProductionRequest, PublicKey, RenewalRequest, ReportingStatus, Severity, SignedInvoice, SigningKey,
   TaxExemption, ValidationLayer, ValidationLocationKind, ValidationMessage,
   ValidationResponse, ValidationResults, ValidationStatus, VatBreakdown, VatCategory, VatId,
   ZatcaStage, ZatcaStageStatus,
@@ -54,7 +56,25 @@ export async function sendPrepared(request, { fetch: fetchImpl = globalThis.fetc
     throw new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: response.status, transient: transientFailure(signal), message: String(cause?.message ?? cause) } });
   }
   // Non-2xx statuses must reach Rust; HTTP success is not invoice acceptance.
-  return request.decode(response.status, body);
+  const result = request.decode(response.status, body);
+  return result instanceof NativeRenewalOutcome ? renewalOutcome(result) : result;
+}
+
+/** The native renewal outcome as a union discriminated by `kind`. */
+function renewalOutcome(native) {
+  const compliance = native.complianceCsid();
+  const outcome = compliance === null
+    ? { kind: 'Renewed', credentials: native.productionCsid() }
+    : { kind: 'ComplianceRequired', credentials: compliance };
+  // Until 0.8 a renewal returned credentials. Code that still reads them must not
+  // store `undefined`: the renewal cannot be repeated with the same OTP.
+  for (const name of ['env', 'requestId', 'binarySecurityToken', 'secret']) {
+    Object.defineProperty(outcome, name, { get() {
+      const error = new TypeError(`a renewal returns an outcome: check \`kind\`, then read \`credentials.${name}\``);
+      throw Object.assign(error, { outcome });
+    } });
+  }
+  return outcome;
 }
 
 /** Async convenience API. Preparation and decoding remain in Rust. */

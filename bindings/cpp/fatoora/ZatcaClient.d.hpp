@@ -28,6 +28,10 @@ namespace capi { struct ProductionCsid; }
 class ProductionCsid;
 namespace capi { struct ProductionRequest; }
 class ProductionRequest;
+namespace capi { struct RenewalOutcome; }
+class RenewalOutcome;
+namespace capi { struct RenewalRequest; }
+class RenewalRequest;
 namespace capi { struct SignedInvoice; }
 class SignedInvoice;
 namespace capi { struct ValidationResponse; }
@@ -62,7 +66,7 @@ public:
 
   inline diplomat::result<std::unique_ptr<fatoora::ProductionCsid>, std::unique_ptr<fatoora::BindingError>> request_production_csid(const fatoora::ComplianceCsid& credentials) const;
 
-  inline diplomat::result<std::unique_ptr<fatoora::ProductionCsid>, std::unique_ptr<fatoora::BindingError>> renew_csid(const fatoora::ProductionCsid& credentials, const fatoora::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const;
+  inline diplomat::result<std::unique_ptr<fatoora::RenewalOutcome>, std::unique_ptr<fatoora::BindingError>> renew_csid(const fatoora::ProductionCsid& credentials, const fatoora::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const;
 
   inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> check_invoice_compliance(const fatoora::SignedInvoice& invoice, const fatoora::ComplianceCsid& credentials) const;
 
@@ -74,7 +78,7 @@ public:
 
   inline diplomat::result<std::unique_ptr<fatoora::ProductionRequest>, std::unique_ptr<fatoora::BindingError>> prepare_request_production_csid(const fatoora::ComplianceCsid& credentials) const;
 
-  inline diplomat::result<std::unique_ptr<fatoora::ProductionRequest>, std::unique_ptr<fatoora::BindingError>> prepare_renew_csid(const fatoora::ProductionCsid& credentials, const fatoora::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const;
+  inline diplomat::result<std::unique_ptr<fatoora::RenewalRequest>, std::unique_ptr<fatoora::BindingError>> prepare_renew_csid(const fatoora::ProductionCsid& credentials, const fatoora::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const;
 
   inline diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>> prepare_check_invoice_compliance(const fatoora::SignedInvoice& invoice, const fatoora::ComplianceCsid& credentials) const;
 

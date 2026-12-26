@@ -1,6 +1,6 @@
 //! Explicit binding schema: independent of Rust enum names and backend formats.
 use super::{Diagnostic, DiagnosticSeverity, Error};
-use crate::api::ZatcaError;
+use crate::api::{RenewalResponseProblem, ZatcaError};
 use crate::csr::CsrError;
 use crate::invoice::sign::SigningError;
 use crate::invoice::validation::{XmlValidationError, ZatcaValidationError};
@@ -232,6 +232,19 @@ impl ZatcaError {
             }}),
             Self::NetworkError(message) => message_details("network", message),
             Self::InvalidResponse(message) => message_details("invalid_response", message),
+            Self::RenewalResponse {
+                http_status,
+                problem,
+            } => {
+                let (reason, field) = match problem {
+                    RenewalResponseProblem::MalformedBody => ("malformed_body", None),
+                    RenewalResponseProblem::InvalidField(field) => ("invalid_field", Some(field)),
+                    RenewalResponseProblem::UnexpectedDisposition => {
+                        ("unexpected_disposition", None)
+                    }
+                };
+                json!({"type": "api_renewal_response", "http_status": http_status, "reason": reason, "field": field})
+            }
             Self::Http(message) => message_details("http", message),
             Self::ClientState(message) => message_details("client_state", message),
             Self::InvalidTimeout => json!({"type": "invalid_timeout"}),

@@ -24,6 +24,7 @@ export const properties = {
   PaymentMeans: ['instructionNotesLen', 'code', 'instructionNote', 'hasAccount', 'accountIdentifier', 'paymentTerms'],
   ProductionCsid: ['env', 'requestId', 'binarySecurityToken', 'secret'],
   ProductionRequest: ['method', 'url', 'headersJson'],
+  RenewalRequest: ['method', 'url', 'headersJson'],
   SignedInvoice: ['hash', 'xml', 'qrCode', 'signature', 'publicKey', 'invoiceHash', 'issuer', 'serial', 'certHash', 'signedPropsHash', 'signingTime', 'zatcaKeySignature'],
   TaxExemption: ['reasonCode', 'reason'],
   ValidationMessage: ['messageType', 'messageTypeRaw', 'code', 'category', 'message', 'status', 'statusRaw'],

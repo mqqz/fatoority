@@ -21,6 +21,8 @@
 #include "InvoiceRequest.hpp"
 #include "ProductionCsid.hpp"
 #include "ProductionRequest.hpp"
+#include "RenewalOutcome.hpp"
+#include "RenewalRequest.hpp"
 #include "SignedInvoice.hpp"
 #include "ValidationResponse.hpp"
 
@@ -41,7 +43,7 @@ namespace capi {
     typedef struct fatoora_ZatcaClient_request_production_csid_result {union {fatoora::capi::ProductionCsid* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_request_production_csid_result;
     fatoora_ZatcaClient_request_production_csid_result fatoora_ZatcaClient_request_production_csid(const fatoora::capi::ZatcaClient* self, const fatoora::capi::ComplianceCsid* credentials);
 
-    typedef struct fatoora_ZatcaClient_renew_csid_result {union {fatoora::capi::ProductionCsid* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_renew_csid_result;
+    typedef struct fatoora_ZatcaClient_renew_csid_result {union {fatoora::capi::RenewalOutcome* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_renew_csid_result;
     fatoora_ZatcaClient_renew_csid_result fatoora_ZatcaClient_renew_csid(const fatoora::capi::ZatcaClient* self, const fatoora::capi::ProductionCsid* credentials, const fatoora::capi::Csr* csr, diplomat::capi::DiplomatStringView otp, diplomat::capi::OptionStringView accept_language);
 
     typedef struct fatoora_ZatcaClient_check_invoice_compliance_result {union {fatoora::capi::ValidationResponse* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_check_invoice_compliance_result;
@@ -59,7 +61,7 @@ namespace capi {
     typedef struct fatoora_ZatcaClient_prepare_request_production_csid_result {union {fatoora::capi::ProductionRequest* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_request_production_csid_result;
     fatoora_ZatcaClient_prepare_request_production_csid_result fatoora_ZatcaClient_prepare_request_production_csid(const fatoora::capi::ZatcaClient* self, const fatoora::capi::ComplianceCsid* credentials);
 
-    typedef struct fatoora_ZatcaClient_prepare_renew_csid_result {union {fatoora::capi::ProductionRequest* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_renew_csid_result;
+    typedef struct fatoora_ZatcaClient_prepare_renew_csid_result {union {fatoora::capi::RenewalRequest* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_renew_csid_result;
     fatoora_ZatcaClient_prepare_renew_csid_result fatoora_ZatcaClient_prepare_renew_csid(const fatoora::capi::ZatcaClient* self, const fatoora::capi::ProductionCsid* credentials, const fatoora::capi::Csr* csr, diplomat::capi::DiplomatStringView otp, diplomat::capi::OptionStringView accept_language);
 
     typedef struct fatoora_ZatcaClient_prepare_check_invoice_compliance_result {union {fatoora::capi::InvoiceRequest* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_check_invoice_compliance_result;
@@ -101,13 +103,13 @@ inline diplomat::result<std::unique_ptr<fatoora::ProductionCsid>, std::unique_pt
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ProductionCsid>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ProductionCsid>>(std::unique_ptr<fatoora::ProductionCsid>(fatoora::ProductionCsid::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ProductionCsid>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
-inline diplomat::result<std::unique_ptr<fatoora::ProductionCsid>, std::unique_ptr<fatoora::BindingError>> fatoora::ZatcaClient::renew_csid(const fatoora::ProductionCsid& credentials, const fatoora::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const {
+inline diplomat::result<std::unique_ptr<fatoora::RenewalOutcome>, std::unique_ptr<fatoora::BindingError>> fatoora::ZatcaClient::renew_csid(const fatoora::ProductionCsid& credentials, const fatoora::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const {
     auto result = fatoora::capi::fatoora_ZatcaClient_renew_csid(this->AsFFI(),
         credentials.AsFFI(),
         csr.AsFFI(),
         {otp.data(), otp.size()},
         accept_language.has_value() ? (diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (diplomat::capi::OptionStringView{ {}, false }));
-    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ProductionCsid>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ProductionCsid>>(std::unique_ptr<fatoora::ProductionCsid>(fatoora::ProductionCsid::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ProductionCsid>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::RenewalOutcome>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::RenewalOutcome>>(std::unique_ptr<fatoora::RenewalOutcome>(fatoora::RenewalOutcome::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::RenewalOutcome>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> fatoora::ZatcaClient::check_invoice_compliance(const fatoora::SignedInvoice& invoice, const fatoora::ComplianceCsid& credentials) const {
@@ -148,13 +150,13 @@ inline diplomat::result<std::unique_ptr<fatoora::ProductionRequest>, std::unique
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ProductionRequest>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ProductionRequest>>(std::unique_ptr<fatoora::ProductionRequest>(fatoora::ProductionRequest::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ProductionRequest>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
-inline diplomat::result<std::unique_ptr<fatoora::ProductionRequest>, std::unique_ptr<fatoora::BindingError>> fatoora::ZatcaClient::prepare_renew_csid(const fatoora::ProductionCsid& credentials, const fatoora::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const {
+inline diplomat::result<std::unique_ptr<fatoora::RenewalRequest>, std::unique_ptr<fatoora::BindingError>> fatoora::ZatcaClient::prepare_renew_csid(const fatoora::ProductionCsid& credentials, const fatoora::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const {
     auto result = fatoora::capi::fatoora_ZatcaClient_prepare_renew_csid(this->AsFFI(),
         credentials.AsFFI(),
         csr.AsFFI(),
         {otp.data(), otp.size()},
         accept_language.has_value() ? (diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (diplomat::capi::OptionStringView{ {}, false }));
-    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ProductionRequest>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ProductionRequest>>(std::unique_ptr<fatoora::ProductionRequest>(fatoora::ProductionRequest::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ProductionRequest>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::RenewalRequest>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::RenewalRequest>>(std::unique_ptr<fatoora::RenewalRequest>(fatoora::RenewalRequest::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::RenewalRequest>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>> fatoora::ZatcaClient::prepare_check_invoice_compliance(const fatoora::SignedInvoice& invoice, const fatoora::ComplianceCsid& credentials) const {

@@ -74,8 +74,41 @@ renew before it.
 
 === "Other languages"
 
-    {{ api("Certificate.not_after", java="Certificate.getNotAfter") }} gives you the date. See
-    [renewal in the API client reference](../reference/api-client.md).
+    {{ api("Certificate.not_after", java="Certificate.getNotAfter") }} gives you the date.
+
+A renewal is much like the first time:
+
+1. Create a new key and CSR, and get an OTP from the Fatoora portal.
+2. Renew with your current credentials. ZATCA answers with new *compliance* credentials.
+3. Sign your sample invoices with the new certificate and check them, as when you
+   [got your first credentials](api.md#get-credentials).
+4. Get the new production credentials. Only now replace the old ones.
+
+Rehearse this in simulation. The sandbox gives you the production credentials in step 2, without
+the checks.
+
+=== "CLI"
+
+    `$API` is the address of your [environment](../reference/configuration.md), and
+    `credentials.json` has the credentials you use now:
+
+    ```sh
+    curl -s -X PATCH $API/production/csids -H 'Accept-Version: V2' -H "OTP: $ZATCA_OTP" \
+      -u "$(jq -r '.binarySecurityToken + ":" + .secret' credentials.json)" \
+      --json "{\"csr\": \"$(base64 < new-csr.pem | tr -d '\n')\"}" -w '%{stderr}HTTP %{http_code}\n' > renewal.json
+    ```
+
+    `renewal.json` has a `dispositionMessage` that has to match the status:
+
+    | Answer | What to do |
+    | --- | --- |
+    | `HTTP 428`, `NOT_COMPLIANT` | Use `renewal.json` as `compliance.json` in [parts 2 and 3](api.md#get-credentials) |
+    | `HTTP 200`, `ISSUED` | These are the new production credentials |
+    | Anything else | Do not use the answer. Keep the old credentials. |
+
+=== "Other languages"
+
+    See the [code for a renewal](../reference/api-client.md#renewal).
 
 ## Requirements from ZATCA
 
