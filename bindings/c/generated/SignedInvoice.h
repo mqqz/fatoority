@@ -8,6 +8,7 @@
 #include "diplomat_runtime.h"
 
 #include "BindingError.d.h"
+#include "ChainPosition.d.h"
 #include "InvoiceData.d.h"
 #include "InvoiceTotals.d.h"
 
@@ -29,6 +30,9 @@ fatoora_SignedInvoice_data_result fatoora_SignedInvoice_data(const SignedInvoice
 
 typedef struct fatoora_SignedInvoice_totals_result {union {InvoiceTotals* ok; BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_totals_result;
 fatoora_SignedInvoice_totals_result fatoora_SignedInvoice_totals(const SignedInvoice* self);
+
+typedef struct fatoora_SignedInvoice_ensure_chain_position_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_ensure_chain_position_result;
+fatoora_SignedInvoice_ensure_chain_position_result fatoora_SignedInvoice_ensure_chain_position(const SignedInvoice* self, const ChainPosition* position);
 
 typedef struct fatoora_SignedInvoice_compute_invoice_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_compute_invoice_hash_result;
 fatoora_SignedInvoice_compute_invoice_hash_result fatoora_SignedInvoice_compute_invoice_hash(const SignedInvoice* self, DiplomatWrite* write);

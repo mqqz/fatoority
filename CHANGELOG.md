@@ -16,6 +16,16 @@ The old names still work and are deprecated.
 - `SignedInvoice::compute_invoice_hash`, `FinalizedInvoice::compute_invoice_hash`
   and `invoice::compute_invoice_hash(xml)` calculate the invoice hash.
   `SignedInvoice::invoice_hash` still reads the hash stored in the signed XML.
+- `ChainPosition` holds the invoice counter and previous invoice hash of the next
+  invoice. `first()` gives a device's first position, and `after(counter, hash)` or
+  `after_invoice(&signed)` the one that follows. It refuses a counter of zero, a
+  counter with no successor and a hash that is not the Base64 of a SHA-256 digest.
+  You still store and lock the last invoice's values yourself.
+- `InvoiceBuilder::chain_position` sets both values. `build` fails if
+  `invoice_counter` or `previous_invoice_hash` was also set to another value.
+  The existing setters work as before.
+- `ensure_chain_position(&position)` on `FinalizedInvoice` and `SignedInvoice` fails
+  unless the invoice has both values, and reports the counter and the hash separately.
 - `ValidationResponse::decode_response` decodes a reporting, clearance or
   compliance response from its HTTP status and body, without the client, invoice or
   credentials. Store the three values, and a restarted program reads the same
@@ -78,6 +88,9 @@ The old names still work and are deprecated.
   Rust. It is a method everywhere.
 - Dart: `SignedInvoice.invoiceHash`, the name that the other languages already use
   for the hash stored in the signed XML.
+- `ChainPosition`, a builder setter for it, and `ensure_chain_position` on finalized
+  and signed invoices, as in Rust and in each language's spelling. In Python,
+  `InvoiceBuilder` also takes `chain_position=`.
 - `InvoiceOperation`, and a decoder for a stored response on `ValidationResponse`,
   `ComplianceCsid` and `ProductionCsid`, such as `ValidationResponse.decodeResponse`.
   The one for a renewal is on `RenewalOutcome`, and is `decode_renewal_response` in
@@ -136,6 +149,14 @@ The old names still work and are deprecated.
 - `package.json` has a top-level `types` field, for tools that do not read the
   types from `exports`.
 - Signed build provenance, shown on the package's npm page.
+
+#### Fixed
+
+- `setInvoiceCounter` throws a `RangeError` for a counter below 0 or above 2^64 - 1.
+  It used to wrap around, so `-1n` became 18446744073709551615 in the invoice.
+- `InvoiceData.invoiceCounter` is no longer negative for a counter of 2^63 or more.
+- Passing `null`, `undefined` or an object of the wrong class throws a `TypeError` that
+  names the argument. It used to throw `ReferenceError: typeError is not defined`.
 
 #### Changed
 

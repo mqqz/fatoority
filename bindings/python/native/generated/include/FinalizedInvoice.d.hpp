@@ -15,6 +15,8 @@ namespace capi { struct BindingError; }
 class BindingError;
 namespace capi { struct Certificate; }
 class Certificate;
+namespace capi { struct ChainPosition; }
+class ChainPosition;
 namespace capi { struct FinalizedInvoice; }
 class FinalizedInvoice;
 namespace capi { struct InvoiceData; }
@@ -44,6 +46,13 @@ public:
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceData>, std::unique_ptr<_native::BindingError>> data() const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceTotals>, std::unique_ptr<_native::BindingError>> totals() const;
+
+  /**
+   * Fail unless the invoice has the position's counter and previous hash.
+   *
+   * The error has an issue for each value that differs. Nothing else is checked.
+   */
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> ensure_chain_position(const _native::ChainPosition& position) const;
 
   /**
    * The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does

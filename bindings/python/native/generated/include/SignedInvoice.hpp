@@ -12,6 +12,7 @@
 #include <optional>
 #include <cstdlib>
 #include "BindingError.hpp"
+#include "ChainPosition.hpp"
 #include "InvoiceData.hpp"
 #include "InvoiceTotals.hpp"
 #include "diplomat_runtime.hpp"
@@ -32,6 +33,9 @@ namespace capi {
 
     typedef struct fatoora_SignedInvoice_totals_result {union {_native::capi::InvoiceTotals* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_totals_result;
     fatoora_SignedInvoice_totals_result fatoora_SignedInvoice_totals(const _native::capi::SignedInvoice* self);
+
+    typedef struct fatoora_SignedInvoice_ensure_chain_position_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_ensure_chain_position_result;
+    fatoora_SignedInvoice_ensure_chain_position_result fatoora_SignedInvoice_ensure_chain_position(const _native::capi::SignedInvoice* self, const _native::capi::ChainPosition* position);
 
     typedef struct fatoora_SignedInvoice_compute_invoice_hash_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_compute_invoice_hash_result;
     fatoora_SignedInvoice_compute_invoice_hash_result fatoora_SignedInvoice_compute_invoice_hash(const _native::capi::SignedInvoice* self, _native::diplomat::capi::DiplomatWrite* write);
@@ -105,6 +109,12 @@ inline _native::diplomat::result<std::unique_ptr<_native::InvoiceData>, std::uni
 inline _native::diplomat::result<std::unique_ptr<_native::InvoiceTotals>, std::unique_ptr<_native::BindingError>> _native::SignedInvoice::totals() const {
     auto result = _native::capi::fatoora_SignedInvoice_totals(this->AsFFI());
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::InvoiceTotals>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::InvoiceTotals>>(std::unique_ptr<_native::InvoiceTotals>(_native::InvoiceTotals::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::InvoiceTotals>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::SignedInvoice::ensure_chain_position(const _native::ChainPosition& position) const {
+    auto result = _native::capi::fatoora_SignedInvoice_ensure_chain_position(this->AsFFI(),
+        position.AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
 inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> _native::SignedInvoice::compute_invoice_hash() const {

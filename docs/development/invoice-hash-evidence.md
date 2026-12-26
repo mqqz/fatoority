@@ -21,6 +21,7 @@ implementation.
 | `SignedProperties::cert_hash`, `signed_props_hash` | Reads | Digests inside the XAdES signature: Base64 of hexadecimal text, not invoice hashes |
 | `InvoiceData::previous_invoice_hash` | Reads | What the document says about its predecessor. Not checked. |
 | `InvoiceBuilder::previous_invoice_hash` | Writes | Any text that is not blank |
+| `ChainPosition::after`, `after_invoice` | Parses, reads | Refuse a hash that is not the Base64 of 32 bytes. See [chain evidence](chain-evidence.md). |
 | `InvoiceHash::parse`, `FromStr`, `TryFrom`, deserialization | Parses | Any text that is not blank |
 | `parse_signed_invoice_xml` | Compares | Fails unless the signature, the stored hash and the QR code match the content |
 | `Validator::validate_zatca` | Compares | Reports the same mismatches, and compares the previous hash with the one supplied |
@@ -44,7 +45,7 @@ never fail. To check text from elsewhere, read it as a signed invoice.
 
 `InvoiceHash::parse` also reads the previous hash of imported documents and of stored JSON. Rejecting
 an unusual value there would make such documents unreadable, and the `PIH_FORMAT` finding already
-reports them.
+reports them. `ChainPosition::after` is strict, because it only takes the hash of an invoice that you issued.
 
 ## Confirmed
 

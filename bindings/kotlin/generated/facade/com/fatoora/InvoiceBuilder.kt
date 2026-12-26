@@ -139,6 +139,15 @@ class InvoiceBuilder internal constructor(internal val raw: com.fatoora.raw.Invo
         unwrap(raw.setInvoiceCounter(checkedCounter(value)))
     }
 
+    /**
+     * Set the invoice counter and the previous invoice hash together.
+     *
+     * Building fails if either was also set on its own to another value.
+     */
+    fun setChainPosition(value: ChainPosition): Unit = nativeCall(listOfNotNull(this, value)) {
+        unwrap(raw.setChainPosition(value.raw))
+    }
+
     fun setVatCategory(value: VatCategory): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.setVatCategory(com.fatoora.raw.VatCategory.valueOf(value.name)))
     }

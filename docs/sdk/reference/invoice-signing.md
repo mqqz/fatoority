@@ -63,7 +63,7 @@ changes it.
 
 Pass the hash on exactly as you got it: do not decode it, encode it again or change it to
 hexadecimal. {% if slug == "rust" %}`InvoiceHash::parse`{% else %}The builder{% endif %} accepts any text that is not blank, and a wrong format only shows up as `PIH_FORMAT` when
-you [validate the invoice](invoice-validation.md). The first invoice of a device has a fixed previous hash of 88 characters instead of 44.
+you [validate the invoice](invoice-validation.md). A [chain position](invoice-model.md#chain-position) refuses it at once. The first invoice of a device has a fixed previous hash of 88 characters instead of 44.
 
 ## Calls
 

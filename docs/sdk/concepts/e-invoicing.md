@@ -47,11 +47,21 @@ Credit and debit notes follow the same split.
 ## Invoices form a chain
 
 Every invoice from a device carries a counter that goes up by one, and the hash of
-the invoice before it. A missing or edited invoice breaks the chain. Your
-application stores both values; the library cannot know them.
+the invoice before it. A missing or edited invoice breaks the chain. All documents of
+the device share it: standard and simplified invoices, credit notes and debit notes.
 
-The first invoice of a device has no predecessor, so it uses a fixed value that
-the [quickstart](../index.md) shows.
+The first invoice has the counter 1. It has no predecessor, so it uses a fixed value as the
+previous hash.
+
+An invoice that ZATCA rejects keeps its place. Do not use its counter again: fix the
+problem in a new invoice, which follows the last one you issued.
+
+{% if slug != "cli" %}
+A [chain position](../reference/invoice-model.md#chain-position) works out both values. Your
+application stores the counter and hash of the last invoice; the library cannot know them.
+{% else %}
+Your application stores both values; the library cannot know them.
+{% endif %}
 
 ## Three environments
 

@@ -17,7 +17,7 @@ RESOURCES = {
     "SigningKey",
 }
 # Small immutable inputs that keep a native object, which needs no explicit release.
-HANDLES = {"ComplianceCsid", "Csr", "CsrProperties", "ProductionCsid", "PublicKey"}
+HANDLES = {"ChainPosition", "ComplianceCsid", "Csr", "CsrProperties", "ProductionCsid", "PublicKey"}
 # Plain Dart values that are also inputs. They keep their exact native state as JSON
 # and lend a temporary native object to each call.
 VALUES = {
@@ -98,6 +98,7 @@ METHODS = {
 # Every integer argument, with its largest accepted value (None: 2^63 - 1).
 INTEGERS = {
     ("AllowanceCharge", "withTaxCategoryCount", "count"): None,
+    ("ChainPosition", "after", "previousCounter"): None,
     ("ComplianceCsid", "decodeResponse", "status"): 0xFFFF,
     ("InvoiceBuilder", "setInvoiceCounter", "value"): None,
     ("ProductionCsid", "decodeResponse", "status"): 0xFFFF,
@@ -132,6 +133,14 @@ NAMED = {("InvoiceBuilder", "setBuyer")}
 
 # Replacement members: (class, raw method) -> Dart source.
 CUSTOM = {
+    ("ChainPosition", "invoiceCounter"): """\
+/// The invoice counter value (ICV) of the invoice at this position.
+///
+/// Throws a [StateError] if it is above 2^63 - 1, the largest Dart integer.
+int get invoiceCounter {
+  final counter = _native(() => _raw.invoiceCounter());
+  return counter >= 0 ? counter : throw StateError('The invoice counter does not fit a Dart int');
+}""",
     ("InvoiceBuilder", "new_"): """\
 /// Starts an invoice.
 ///

@@ -105,7 +105,9 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `error.details` | The [details](#details) as an object |
     | `error.cause` | The error underneath, such as the one `fetch` threw |
 
-    A wrong argument can throw an ordinary `TypeError`. In tests,
+    A wrong argument can throw an ordinary `TypeError`, or a `RangeError` for an invoice counter
+    below 0 or above 2^64 - 1, or a number that cannot be an HTTP status. Neither is a
+    `FatooraError`. In tests,
     `FatooraError.fromCode(code, message, { details })` creates the matching error.
 
     When `fetch` fails or is cancelled, you get a `NetworkError`. `details.transient` is true,
@@ -277,7 +279,7 @@ A missing or wrong invoice field looks like this:
 
 | Details type | Structured fields |
 | --- | --- |
-| `invoice_validation` | `issues`: field, kind, item index, supplied and expected amounts |
+| `invoice_validation` | `issues`: field, kind, item index, and the supplied and expected amount or invoice counter |
 | `schema_parse`, `schema_validation` | `diagnostics`: message, optional file, line, column, severity |
 | `zatca_validation_execution` | `kind`, optional `stage`, `assertion_site`, `location`, `diagnostics`, and partial `report` |
 | `xml_serialize`, `signing_xml`, `signing_input` | `diagnostics` |

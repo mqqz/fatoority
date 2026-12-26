@@ -154,6 +154,33 @@ public partial class SignedInvoice: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public void EnsureChainPosition(ChainPosition position)
+    {
+        unsafe
+        {
+            if (position == null) throw new ArgumentNullException(nameof(position));
+            BorrowLease<Raw.SignedInvoice>? selfLease = null;
+            BorrowLease<Raw.ChainPosition>? positionLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                positionLease = position._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.SignedInvoice.EnsureChainPosition(selfLease!.Ptr, positionLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return;
+            }
+            finally
+            {
+                selfLease?.Release();
+                positionLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     public string ComputeInvoiceHash()
     {
         unsafe

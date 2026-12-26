@@ -100,6 +100,15 @@ class SignedInvoice internal constructor(internal val raw: com.fatoora.raw.Signe
     }
 
     /**
+     * Fail unless the invoice has the position's counter and previous hash.
+     *
+     * The error has an issue for each value that differs. Nothing else is checked.
+     */
+    fun ensureChainPosition(position: ChainPosition): Unit = nativeCall(listOfNotNull(this, position)) {
+        unwrap(raw.ensureChainPosition(position.raw))
+    }
+
+    /**
      * The Base64 invoice hash, calculated from the signed XML on each call. It always
      * equals the stored hash, which needs no calculation.
      */

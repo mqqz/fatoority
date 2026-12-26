@@ -523,6 +523,12 @@ static void external_signing(const char *fixture) {
     fatoora_pending_invoice_signature_free(invoice_pending);
     /* begin_signing borrows: the invoice can still be signed by software. */
     assert(fatoora_invoice_signer_sign(signer, invoice, &signed_invoice, NULL) == FATOORA_OK);
+    FatooraChainPosition *position = NULL;
+    assert(fatoora_chain_position_first(&position, NULL) == FATOORA_OK);
+    FatooraStatus status = fatoora_signed_invoice_ensure_chain_position(signed_invoice, position, &error);
+    assert(status == FATOORA_VALIDATION);
+    failure(status, &error);
+    fatoora_chain_position_free(position);
     fatoora_signed_invoice_free(signed_invoice);
     fatoora_finalized_invoice_free(invoice);
 
@@ -555,12 +561,64 @@ static void external_signing(const char *fixture) {
     free(cert_der);
 }
 
+/* The invoice counter and previous hash as one value. */
+static void chain_position(void) {
+    static const char *const hash = "2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o=";
+    FatooraError *error = NULL;
+    FatooraChainPosition *position = NULL;
+    uint64_t counter = 0;
+    char *previous = NULL;
+    assert(fatoora_chain_position_first(&position, NULL) == FATOORA_OK);
+    assert(fatoora_chain_position_invoice_counter(position, &counter, NULL) == FATOORA_OK && counter == 1);
+    assert(fatoora_chain_position_previous_invoice_hash(position, &previous, NULL) == FATOORA_OK);
+    assert(strncmp(previous, "NWZlY2Vi", 8) == 0 && strlen(previous) == 88);
+
+    /* The initial hash is not the hash of an invoice, and no invoice has counter 0. */
+    FatooraChainPosition *next = NULL;
+    FatooraStatus status = fatoora_chain_position_after(0, previous, &next, &error);
+    assert(status == FATOORA_VALIDATION && !next);
+    assert(strstr(fatoora_error_details_json(error), "out_of_range"));
+    assert(strstr(fatoora_error_details_json(error), "invalid_format"));
+    failure(status, &error);
+    fatoora_string_free(previous);
+    assert(fatoora_chain_position_after(1, hash, &next, NULL) == FATOORA_OK);
+
+    FatooraLineItemOptions item = {
+        .description = "Item", .quantity = "1", .unit_code = "PCE",
+        .unit_price = "100", .vat_rate = "15", .category = FATOORA_VAT_STANDARD
+    };
+    FatooraFinalizedInvoice *invoice = NULL;
+    FatooraInvoiceBuilder *b = builder(); /* Counter 1 and the previous hash "hash". */
+    assert(fatoora_invoice_builder_add_line_item(b, &item, NULL) == FATOORA_OK);
+    assert(fatoora_invoice_builder_set_chain_position(b, next, NULL) == FATOORA_OK);
+    failure(fatoora_invoice_builder_build(b, &invoice, &error), &error);
+    fatoora_invoice_builder_free(b);
+
+    b = builder();
+    assert(fatoora_invoice_builder_add_line_item(b, &item, NULL) == FATOORA_OK);
+    assert(fatoora_invoice_builder_set_invoice_counter(b, 2, NULL) == FATOORA_OK);
+    assert(fatoora_invoice_builder_set_previous_invoice_hash(b, hash, NULL) == FATOORA_OK);
+    assert(fatoora_invoice_builder_set_chain_position(b, next, NULL) == FATOORA_OK);
+    assert(fatoora_invoice_builder_build(b, &invoice, NULL) == FATOORA_OK);
+    fatoora_invoice_builder_free(b);
+    assert(fatoora_finalized_invoice_ensure_chain_position(invoice, next, NULL) == FATOORA_OK);
+    status = fatoora_finalized_invoice_ensure_chain_position(invoice, position, &error);
+    assert(status == FATOORA_VALIDATION);
+    assert(strstr(fatoora_error_details_json(error), "invoice_counter"));
+    assert(strstr(fatoora_error_details_json(error), "previous_invoice_hash"));
+    failure(status, &error);
+    fatoora_finalized_invoice_free(invoice);
+    fatoora_chain_position_free(next);
+    fatoora_chain_position_free(position);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     invoices(argv[1]);
     statuses(argv[1]);
     stored_responses();
     renewal();
+    chain_position();
     crypto();
     optionals_and_arguments();
     line_builder();

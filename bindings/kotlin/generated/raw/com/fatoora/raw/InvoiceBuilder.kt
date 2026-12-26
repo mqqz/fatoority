@@ -34,6 +34,7 @@ internal interface InvoiceBuilderLib: Library {
     fun fatoora_InvoiceBuilder_set_currency(handle: Pointer, value: Slice): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_previous_invoice_hash(handle: Pointer, value: Slice): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_invoice_counter(handle: Pointer, value: FFIUint64): ResultUnitPointer
+    fun fatoora_InvoiceBuilder_set_chain_position(handle: Pointer, value: Pointer): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_vat_category(handle: Pointer, value: Int): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_flags(handle: Pointer, value: FFIUint8): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_seller(handle: Pointer, name: Slice, address: Pointer, vatId: Slice, otherId: OptionSlice, scheme: OptionSlice): ResultUnitPointer
@@ -587,6 +588,25 @@ class InvoiceBuilder internal constructor (
     fun setInvoiceCounter(value: ULong): Result<Unit> {
 
         val returnVal = lib.fatoora_InvoiceBuilder_set_invoice_counter(handle, FFIUint64(value));
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            return Unit.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Set the invoice counter and the previous invoice hash together.
+     *
+     * Building fails if either was also set on its own to another value.
+     */
+    fun setChainPosition(value: ChainPosition): Result<Unit> {
+
+        val returnVal = lib.fatoora_InvoiceBuilder_set_chain_position(handle, value.handle);
         val nativeOkVal = returnVal.getNativeOk();
         if (nativeOkVal != null) {
             return Unit.ok()

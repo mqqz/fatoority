@@ -120,6 +120,19 @@
     "to_pem": [],
     "vat_number": "property"
   },
+  "ChainPosition": {
+    "after": [
+      "previous_counter",
+      "previous_hash"
+    ],
+    "after_invoice": [
+      "previous"
+    ],
+    "close": [],
+    "first": [],
+    "invoice_counter": "property",
+    "previous_invoice_hash": "property"
+  },
   "ClearanceMode": {
     "DISABLED": "member",
     "ENABLED": "member"
@@ -222,6 +235,9 @@
     "compute_invoice_hash": [],
     "contract_id": "property",
     "currency": "property",
+    "ensure_chain_position": [
+      "position"
+    ],
     "flags": "property",
     "flags_raw": "property",
     "from_file": [
@@ -299,7 +315,8 @@
       "original_invoice",
       "original_invoice_reason",
       "seller",
-      "buyer"
+      "buyer",
+      "chain_position"
     ],
     "add_adjustment": [
       "adjustment"
@@ -383,6 +400,9 @@
       "vat_id",
       "other_id",
       "scheme"
+    ],
+    "set_chain_position": [
+      "chain_position"
     ],
     "set_contract_id": [
       "value"
@@ -803,7 +823,9 @@
     "compute_invoice_hash": [],
     "contract_id": "property",
     "currency": "property",
-    "invoice_hash": "property",
+    "ensure_chain_position": [
+      "position"
+    ],
     "flags": "property",
     "flags_raw": "property",
     "from_file": [

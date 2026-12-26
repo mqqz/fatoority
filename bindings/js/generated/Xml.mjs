@@ -51,7 +51,7 @@ export class Xml {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_Xml_begin_signing_at(diplomatReceive.buffer, xmlSlice.ptr, certificate instanceof Certificate ? certificate.ffiValue : typeError('certificate', 'Certificate'), hostTimeSlice.ptr);
+        const result = wasm.fatoora_Xml_begin_signing_at(diplomatReceive.buffer, xmlSlice.ptr, certificate instanceof Certificate ? certificate.ffiValue : diplomatRuntime.typeError('certificate', 'Certificate'), hostTimeSlice.ptr);
 
         try {
             if (!diplomatReceive.resultFlag) {
