@@ -44,4 +44,10 @@ export class ZatcaClient {
     prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: string | null): InvoiceRequest;
 
     prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: string | null): InvoiceRequest;
+
+    /**
+     * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
+     * it later or yourself. Use it only after the error `api_clearance_disabled`.
+     */
+    prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: string | null): InvoiceRequest;
 }

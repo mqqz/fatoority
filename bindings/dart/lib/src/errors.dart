@@ -73,6 +73,8 @@ class FatooraException implements Exception {
     ErrorKind.network => NetworkException(message, details: details),
     ErrorKind.unauthorized => UnauthorizedException(message, details: details),
     ErrorKind.internal => InternalException(message, details: details),
+    ErrorKind.api when details['type'] == 'api_clearance_disabled' =>
+      ClearanceDisabledException(message, details: details),
     ErrorKind.api => ApiException(message, details: details),
     null => FatooraException(code, message, details: details),
   };
@@ -272,4 +274,18 @@ class ApiException extends FatooraException {
 
   @override
   String get _name => 'ApiException';
+}
+
+/// ZATCA answered a clearance request with HTTP 303 and its message that clearance
+/// is disabled.
+///
+/// The invoice is neither cleared nor reported. Pass the same signed invoice to
+/// [ZatcaClient.reportStandardInvoice]; the client never does that on its own. Any
+/// other HTTP 303 is an [ApiException].
+class ClearanceDisabledException extends ApiException {
+  /// Creates an exception of kind [ErrorKind.api].
+  ClearanceDisabledException(super.message, {super.details});
+
+  @override
+  String get _name => 'ClearanceDisabledException';
 }

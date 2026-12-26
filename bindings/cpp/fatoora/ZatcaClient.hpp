@@ -56,6 +56,9 @@ namespace capi {
     typedef struct fatoora_ZatcaClient_clear_standard_invoice_result {union {fatoora::capi::ValidationResponse* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_clear_standard_invoice_result;
     fatoora_ZatcaClient_clear_standard_invoice_result fatoora_ZatcaClient_clear_standard_invoice(const fatoora::capi::ZatcaClient* self, const fatoora::capi::SignedInvoice* invoice, const fatoora::capi::ProductionCsid* credentials, fatoora::capi::ClearanceMode clearance_mode, diplomat::capi::OptionStringView accept_language);
 
+    typedef struct fatoora_ZatcaClient_report_standard_invoice_result {union {fatoora::capi::ValidationResponse* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_report_standard_invoice_result;
+    fatoora_ZatcaClient_report_standard_invoice_result fatoora_ZatcaClient_report_standard_invoice(const fatoora::capi::ZatcaClient* self, const fatoora::capi::SignedInvoice* invoice, const fatoora::capi::ProductionCsid* credentials, diplomat::capi::OptionStringView accept_language);
+
     typedef struct fatoora_ZatcaClient_send_invoice_request_result {union {fatoora::capi::HttpResponse* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_send_invoice_request_result;
     fatoora_ZatcaClient_send_invoice_request_result fatoora_ZatcaClient_send_invoice_request(const fatoora::capi::ZatcaClient* self, const fatoora::capi::InvoiceRequest* request);
 
@@ -85,6 +88,9 @@ namespace capi {
 
     typedef struct fatoora_ZatcaClient_prepare_clear_standard_invoice_result {union {fatoora::capi::InvoiceRequest* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_clear_standard_invoice_result;
     fatoora_ZatcaClient_prepare_clear_standard_invoice_result fatoora_ZatcaClient_prepare_clear_standard_invoice(const fatoora::capi::ZatcaClient* self, const fatoora::capi::SignedInvoice* invoice, const fatoora::capi::ProductionCsid* credentials, fatoora::capi::ClearanceMode clearance_mode, diplomat::capi::OptionStringView accept_language);
+
+    typedef struct fatoora_ZatcaClient_prepare_report_standard_invoice_result {union {fatoora::capi::InvoiceRequest* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_report_standard_invoice_result;
+    fatoora_ZatcaClient_prepare_report_standard_invoice_result fatoora_ZatcaClient_prepare_report_standard_invoice(const fatoora::capi::ZatcaClient* self, const fatoora::capi::SignedInvoice* invoice, const fatoora::capi::ProductionCsid* credentials, diplomat::capi::OptionStringView accept_language);
 
     void fatoora_ZatcaClient_destroy(ZatcaClient* self);
 
@@ -146,6 +152,14 @@ inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::uniqu
         invoice.AsFFI(),
         credentials.AsFFI(),
         clearance_mode.AsFFI(),
+        accept_language.has_value() ? (diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (diplomat::capi::OptionStringView{ {}, false }));
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ValidationResponse>>(std::unique_ptr<fatoora::ValidationResponse>(fatoora::ValidationResponse::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> fatoora::ZatcaClient::report_standard_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const {
+    auto result = fatoora::capi::fatoora_ZatcaClient_report_standard_invoice(this->AsFFI(),
+        invoice.AsFFI(),
+        credentials.AsFFI(),
         accept_language.has_value() ? (diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (diplomat::capi::OptionStringView{ {}, false }));
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ValidationResponse>>(std::unique_ptr<fatoora::ValidationResponse>(fatoora::ValidationResponse::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
@@ -217,6 +231,14 @@ inline diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_pt
         invoice.AsFFI(),
         credentials.AsFFI(),
         clearance_mode.AsFFI(),
+        accept_language.has_value() ? (diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (diplomat::capi::OptionStringView{ {}, false }));
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::InvoiceRequest>>(std::unique_ptr<fatoora::InvoiceRequest>(fatoora::InvoiceRequest::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>> fatoora::ZatcaClient::prepare_report_standard_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const {
+    auto result = fatoora::capi::fatoora_ZatcaClient_prepare_report_standard_invoice(this->AsFFI(),
+        invoice.AsFFI(),
+        credentials.AsFFI(),
         accept_language.has_value() ? (diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (diplomat::capi::OptionStringView{ {}, false }));
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::InvoiceRequest>>(std::unique_ptr<fatoora::InvoiceRequest>(fatoora::InvoiceRequest::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }

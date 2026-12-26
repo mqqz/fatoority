@@ -77,6 +77,13 @@ public:
   inline bool is_unsent() const;
 
   /**
+   * Whether ZATCA answered a clearance with its message that clearance is disabled. The
+   * invoice is neither cleared nor reported: pass the same signed invoice to
+   * `report_standard_invoice`. False for any other HTTP 303.
+   */
+  inline bool is_clearance_disabled() const;
+
+  /**
    * How many seconds the server asked to wait, if it did.
    */
   inline std::optional<uint32_t> retry_after_seconds() const;

@@ -101,6 +101,7 @@ impl From<ffi::InvoiceOperation> for core_api::InvoiceOperation {
             ffi::InvoiceOperation::Reporting => Self::Reporting,
             ffi::InvoiceOperation::Clearance => Self::Clearance,
             ffi::InvoiceOperation::Compliance => Self::Compliance,
+            ffi::InvoiceOperation::StandardReporting => Self::StandardReporting,
         }
     }
 }
@@ -114,6 +115,9 @@ fn operation_to_ffi(
         core_api::InvoiceOperation::Reporting => Ok(ffi::InvoiceOperation::Reporting),
         core_api::InvoiceOperation::Clearance => Ok(ffi::InvoiceOperation::Clearance),
         core_api::InvoiceOperation::Compliance => Ok(ffi::InvoiceOperation::Compliance),
+        core_api::InvoiceOperation::StandardReporting => {
+            Ok(ffi::InvoiceOperation::StandardReporting)
+        }
         _ => Err(local_error(9, "unsupported invoice operation")),
     }
 }
@@ -219,7 +223,7 @@ pub mod ffi {
 
     /// Classification of a submission response. `Duplicate` means ZATCA had
     /// already accepted an invoice with the same hash (HTTP 208 from clearance,
-    /// HTTP 409 from reporting); treat it as accepted and stop resending.
+    /// HTTP 409 from reporting a simplified invoice); treat it as accepted and stop resending.
     pub enum InvoiceOutcome {
         Unknown = 0,
         Accepted = 1,
@@ -236,15 +240,19 @@ pub mod ffi {
         Clearance = 1,
         /// A compliance check.
         Compliance = 2,
+        /// Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a
+        /// simplified invoice, HTTP 409 is an error.
+        StandardReporting = 3,
     }
 
-    /// Value of the `Clearance-Status` header sent with reporting and clearance requests.
+    /// Value of the `Clearance-Status` header sent with reporting and clearance requests. It
+    /// does not switch clearance on or off: only ZATCA does that.
     #[diplomat::enum_convert(fatoora_core::api::ClearanceMode)]
     #[derive(Debug, PartialEq, Eq)]
     pub enum ClearanceMode {
-        /// Header value `0` (clearance is switched off for the taxpayer).
+        /// Header value `0` (clearance is disabled).
         Disabled = 0,
-        /// Header value `1` (clearance is switched on for the taxpayer).
+        /// Header value `1` (clearance is enabled).
         Enabled = 1,
     }
 
@@ -905,6 +913,30 @@ pub mod ffi {
                 .map(|value| Box::new(ValidationResponse(value)))
             })
         }
+        /// Report a standard invoice, credit note or debit note while ZATCA has disabled
+        /// clearance. The response has no cleared invoice.
+        ///
+        /// Use it only after ZATCA answered the clearance of this invoice with HTTP 303 and
+        /// said that clearance is disabled: the error then has the details type
+        /// `api_clearance_disabled`. Pass the same signed invoice.
+        #[cfg(not(target_arch = "wasm32"))]
+        #[diplomat::attr(any(js, dart), disable)]
+        pub fn report_standard_invoice(
+            &self,
+            invoice: &SignedInvoice,
+            credentials: &ProductionCsid,
+            accept_language: Option<&DiplomatStr>,
+        ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
+            boundary(|| {
+                let invoice = request_invoice(invoice)?;
+                run(self.0.report_standard_invoice(
+                    invoice,
+                    &credentials.0,
+                    optional_request_text(accept_language)?,
+                ))
+                .map(|value| Box::new(ValidationResponse(value)))
+            })
+        }
     }
     impl ZatcaClient {
         /// Send the request once and return the response before it is decoded, whatever its
@@ -1046,6 +1078,26 @@ pub mod ffi {
                         invoice,
                         &credentials.0,
                         clearance_mode.into(),
+                        optional_request_text(accept_language)?,
+                    )
+                    .map(|value| Box::new(InvoiceRequest(value)))
+                    .map_err(core_error)
+            })
+        }
+        /// Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
+        /// it later or yourself. Use it only after the error `api_clearance_disabled`.
+        pub fn prepare_report_standard_invoice(
+            &self,
+            invoice: &SignedInvoice,
+            credentials: &ProductionCsid,
+            accept_language: Option<&DiplomatStr>,
+        ) -> Result<Box<InvoiceRequest>, Box<BindingError>> {
+            boundary(|| {
+                let invoice = request_invoice(invoice)?;
+                self.0
+                    .prepare_report_standard_invoice(
+                        invoice,
+                        &credentials.0,
                         optional_request_text(accept_language)?,
                     )
                     .map(|value| Box::new(InvoiceRequest(value)))

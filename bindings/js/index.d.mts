@@ -195,6 +195,15 @@ export class ZatcaClient {
   checkInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid, options?: RequestOptions): Promise<ValidationResponse>;
   reportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
   clearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
+  /**
+   * Report a standard invoice, credit note or debit note while ZATCA has disabled clearance.
+   * The response has no cleared invoice.
+   *
+   * Use it only after the clearance of this invoice threw a `ClearanceDisabledError`, and pass
+   * the same signed invoice. HTTP 409 is an `ApiError` here: ZATCA describes it as a duplicate
+   * only for simplified invoices.
+   */
+  reportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
   /** Prepare `requestComplianceCsid` for `send` or your own HTTP code. */
   prepareRequestComplianceCsid(csr: Csr, otp: string): ComplianceRequest;
   /** Prepare `requestProductionCsid` for `send` or your own HTTP code. */
@@ -207,4 +216,6 @@ export class ZatcaClient {
   prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null): InvoiceRequest;
   /** Prepare `clearStandardInvoice` for `send` or your own HTTP code. */
   prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null): InvoiceRequest;
+  /** Prepare `reportStandardInvoice` for `send` or your own HTTP code. */
+  prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null): InvoiceRequest;
 }

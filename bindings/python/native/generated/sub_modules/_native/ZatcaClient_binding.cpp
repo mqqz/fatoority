@@ -32,10 +32,12 @@ void add_ZatcaClient_binding(nb::module_ mod) {
         .def("prepare_clear_standard_invoice", std::move(maybe_op_unwrap(&_native::ZatcaClient::prepare_clear_standard_invoice)), "invoice"_a, "credentials"_a, "clearance_mode"_a, "accept_language"_a= nb::none())
         .def("prepare_renew_csid", std::move(maybe_op_unwrap(&_native::ZatcaClient::prepare_renew_csid)), "credentials"_a, "csr"_a, "otp"_a, "accept_language"_a= nb::none())
         .def("prepare_report_simplified_invoice", std::move(maybe_op_unwrap(&_native::ZatcaClient::prepare_report_simplified_invoice)), "invoice"_a, "credentials"_a, "clearance_mode"_a, "accept_language"_a= nb::none())
+        .def("prepare_report_standard_invoice", std::move(maybe_op_unwrap(&_native::ZatcaClient::prepare_report_standard_invoice)), "invoice"_a, "credentials"_a, "accept_language"_a= nb::none(), "Prepare the report of a standard invoice while ZATCA has disabled clearance, to send\nit later or yourself. Use it only after the error `api_clearance_disabled`.")
         .def("prepare_request_compliance_csid", std::move(maybe_op_unwrap(&_native::ZatcaClient::prepare_request_compliance_csid)), "csr"_a, "otp"_a)
         .def("prepare_request_production_csid", std::move(maybe_op_unwrap(&_native::ZatcaClient::prepare_request_production_csid)), "credentials"_a)
         .def("renew_csid", std::move(maybe_op_unwrap(&_native::ZatcaClient::renew_csid)), "credentials"_a, "csr"_a, "otp"_a, "accept_language"_a= nb::none())
         .def("report_simplified_invoice", std::move(maybe_op_unwrap(&_native::ZatcaClient::report_simplified_invoice)), "invoice"_a, "credentials"_a, "clearance_mode"_a, "accept_language"_a= nb::none())
+        .def("report_standard_invoice", std::move(maybe_op_unwrap(&_native::ZatcaClient::report_standard_invoice)), "invoice"_a, "credentials"_a, "accept_language"_a= nb::none(), "Report a standard invoice, credit note or debit note while ZATCA has disabled\nclearance. The response has no cleared invoice.\n\nUse it only after ZATCA answered the clearance of this invoice with HTTP 303 and\nsaid that clearance is disabled: the error then has the details type\n`api_clearance_disabled`. Pass the same signed invoice.")
         .def("request_compliance_csid", std::move(maybe_op_unwrap(&_native::ZatcaClient::request_compliance_csid)), "csr"_a, "otp"_a)
         .def("request_production_csid", std::move(maybe_op_unwrap(&_native::ZatcaClient::request_production_csid)), "credentials"_a)
         .def("send_compliance_request", std::move(maybe_op_unwrap(&_native::ZatcaClient::send_compliance_request)), "request"_a, "Send the request once and return the response before it is decoded, whatever its\nstatus is. Store it, then pass it to `decode_response` of the request.")
@@ -52,6 +54,7 @@ void add_ZatcaClient_binding(nb::module_ mod) {
     opaque.def("_blocking_check_invoice_compliance", maybe_op_unwrap(&_native::ZatcaClient::check_invoice_compliance), nb::call_guard<nb::gil_scoped_release>());
     opaque.def("_blocking_report_simplified_invoice", maybe_op_unwrap(&_native::ZatcaClient::report_simplified_invoice), nb::call_guard<nb::gil_scoped_release>());
     opaque.def("_blocking_clear_standard_invoice", maybe_op_unwrap(&_native::ZatcaClient::clear_standard_invoice), nb::call_guard<nb::gil_scoped_release>());
+    opaque.def("_blocking_report_standard_invoice", maybe_op_unwrap(&_native::ZatcaClient::report_standard_invoice), nb::call_guard<nb::gil_scoped_release>());
     opaque.def("_blocking_send_invoice_request", maybe_op_unwrap(&_native::ZatcaClient::send_invoice_request), nb::call_guard<nb::gil_scoped_release>());
     opaque.def("_blocking_send_compliance_request", maybe_op_unwrap(&_native::ZatcaClient::send_compliance_request), nb::call_guard<nb::gil_scoped_release>());
     opaque.def("_blocking_send_production_request", maybe_op_unwrap(&_native::ZatcaClient::send_production_request), nb::call_guard<nb::gil_scoped_release>());

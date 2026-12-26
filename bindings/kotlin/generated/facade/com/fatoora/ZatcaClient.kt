@@ -99,6 +99,19 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
     }
 
     /**
+     * Report a standard invoice, credit note or debit note while ZATCA has disabled
+     * clearance. The response has no cleared invoice.
+     *
+     * Use it only after ZATCA answered the clearance of this invoice with HTTP 303 and
+     * said that clearance is disabled: the error then has the details type
+     * `api_clearance_disabled`. Pass the same signed invoice.
+     */
+    @JvmOverloads
+    fun reportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String? = null): ValidationResponse = nativeCall(listOfNotNull(this, invoice, credentials)) {
+        ValidationResponse(unwrap(raw.reportStandardInvoice(invoice.raw, credentials.raw, acceptLanguage?.let(::checkedText))))
+    }
+
+    /**
      * Send a prepared request once and return the response as it arrived, whatever its status
      * is. Store it, then pass it to [InvoiceRequest.decodeResponse].
      *
@@ -167,5 +180,14 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
     @JvmOverloads
     fun prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String? = null): InvoiceRequest = nativeCall(listOfNotNull(this, invoice, credentials)) {
         InvoiceRequest(unwrap(raw.prepareClearStandardInvoice(invoice.raw, credentials.raw, com.fatoora.raw.ClearanceMode.valueOf(clearanceMode.name), acceptLanguage?.let(::checkedText))))
+    }
+
+    /**
+     * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
+     * it later or yourself. Use it only after the error `api_clearance_disabled`.
+     */
+    @JvmOverloads
+    fun prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String? = null): InvoiceRequest = nativeCall(listOfNotNull(this, invoice, credentials)) {
+        InvoiceRequest(unwrap(raw.prepareReportStandardInvoice(invoice.raw, credentials.raw, acceptLanguage?.let(::checkedText))))
     }
 }

@@ -106,6 +106,8 @@ class FatooraError(RuntimeError):
         cls = _CLASSES[kind] if kind is not None else FatooraError
         if cls is ParseError and (details or {}).get("type") == "api_cleared_invoice":
             cls = ClearedInvoiceError
+        elif cls is ApiError and (details or {}).get("type") == "api_clearance_disabled":
+            cls = ClearanceDisabledError
         return cls(message, code=code, details=details)
 
 
@@ -210,6 +212,16 @@ class ApiError(FatooraError):
     _default_kind = ErrorKind.API
 
 
+class ClearanceDisabledError(ApiError):
+    """ZATCA answered a clearance request with HTTP 303 and its message that clearance is
+    disabled (code 10).
+
+    The invoice is neither cleared nor reported. Pass the same signed invoice to
+    ``ZatcaClient.report_standard_invoice``; the client never does that on its own. Any other
+    HTTP 303 is a plain ``ApiError``.
+    """
+
+
 _CLASSES: dict[ErrorKind, type[FatooraError]] = {
     cls._default_kind: cls  # type: ignore[misc]
     for cls in (
@@ -228,6 +240,7 @@ _CLASSES: dict[ErrorKind, type[FatooraError]] = {
 
 __all__ = [
     "ApiError",
+    "ClearanceDisabledError",
     "ClearedInvoiceError",
     "CryptoError",
     "ErrorKind",

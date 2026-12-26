@@ -568,6 +568,75 @@ class ContractsTest {
         assertEquals("seller", (differs as ClearedInvoiceException).field)
     }
 
+    @Test fun standardInvoicesAreReportedOnlyAfterClearanceIsDisabled() {
+        val root = File(System.getProperty("fatoora.fixtures"))
+        val disabled = File(root, "../clearance/specification-303.json").readBytes()
+        val reported = """{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}""".toByteArray()
+        val sent = mutableListOf<Triple<String, String, String>>()
+        var clearance = 303 to disabled
+        var reporting = 200 to reported
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            val path = exchange.requestURI.path
+            val body = String(exchange.requestBody.readBytes())
+            sent += Triple(path, exchange.requestHeaders.getFirst("Clearance-Status"), body)
+            val (status, answer) = if ("clearance" in path) clearance else reporting
+            exchange.responseHeaders.add("Connection", "close")
+            exchange.sendResponseHeaders(status, if (answer.isEmpty()) -1 else answer.size.toLong())
+            if (answer.isNotEmpty()) exchange.responseBody.write(answer)
+            exchange.close()
+        }
+        server.start()
+        val invoice = SignedInvoice.fromXml(File(root, "cases/standard-invoice/sdk-signed.xml").readText())
+        val simplified = SignedInvoice.fromXml(File(root, "cases/simplified-invoice/sdk-signed.xml").readText())
+        val credentials = ProductionCsid.create(Environment.NonProduction, null, "token", "secret")
+        val config = Config.create(Environment.NonProduction)
+        val client = ZatcaClient.create(config, endpoint = "http://127.0.0.1:${server.address.port}")
+        try {
+            fun submit(): ValidationResponse {
+                sent.clear()
+                return try {
+                    client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled)
+                } catch (error: ClearanceDisabledException) {
+                    assertEquals(listOf(303, false, false), listOf(error.httpStatus, error.isTransient, error.isUnsent))
+                    client.reportStandardInvoice(invoice, credentials)
+                }
+            }
+            submit().use { response ->
+                assertEquals(InvoiceOutcome.Accepted, response.outcome)
+                assertNull(response.clearedInvoiceXml)
+                val error = assertFailsWith<ClearedInvoiceException> { response.matchClearedInvoice(invoice) }
+                assertEquals("not_clearance", error.reason)
+            }
+            assertEquals(listOf("/invoices/clearance/single" to "1", "/invoices/reporting/single" to "0"), sent.map { it.first to it.second })
+            assertEquals(invoice.toSubmissionJson(), sent[0].third)
+            assertEquals(sent[0].third, sent[1].third)
+            runBlocking { client.reportStandardInvoiceAsync(invoice, credentials, "ar").use { assertEquals(200, it.httpStatus) } }
+
+            // Reporting never leads to a third request.
+            reporting = 303 to disabled
+            assertEquals(ApiException::class, assertFailsWith<ApiException> { submit() }::class)
+            assertEquals(2, sent.size)
+            for (answer in listOf(303 to ByteArray(0), 303 to """{"message":"See other"}""".toByteArray(), 400 to disabled)) {
+                clearance = answer
+                val error = assertFailsWith<ApiException> { submit() }
+                assertEquals(ApiException::class, error::class)
+                assertEquals(answer.first, error.httpStatus)
+                assertEquals(1, sent.size)
+            }
+
+            client.prepareReportStandardInvoice(invoice, credentials).use {
+                assertEquals(InvoiceOperation.StandardReporting, it.operation)
+                assertFailsWith<ApiException> { it.decode(409, ByteArray(0)) }
+            }
+            val error = assertFailsWith<InvalidInputException> { client.prepareReportStandardInvoice(simplified, credentials) }
+            assertTrue(error.isUnsent && "invoice_not_standard" in error.detailsJson)
+        } finally {
+            server.stop(0)
+            listOf(client, config, credentials, simplified, invoice).forEach { it.close() }
+        }
+    }
+
     @Test fun submissionJsonRestoresTheExactInvoice() {
         val fixtures = File(System.getProperty("fatoora.fixtures"), "../submissions")
         val stored = File(fixtures, "simplified-invoice-0.8.0.json").readText()

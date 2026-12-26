@@ -33,6 +33,9 @@ internal partial struct ZatcaClient
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_clear_standard_invoice", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultValidationResponseBindingError ClearStandardInvoice(ZatcaClient* handle, SignedInvoice* invoice, ProductionCsid* credentials, ClearanceMode clearanceMode, DiplomatOptionSliceU8 acceptLanguage);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_report_standard_invoice", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultValidationResponseBindingError ReportStandardInvoice(ZatcaClient* handle, SignedInvoice* invoice, ProductionCsid* credentials, DiplomatOptionSliceU8 acceptLanguage);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_send_invoice_request", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultZatcaHttpResponseBindingError SendInvoiceRequest(ZatcaClient* handle, InvoiceRequest* request);
 
@@ -62,6 +65,9 @@ internal partial struct ZatcaClient
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_prepare_clear_standard_invoice", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultInvoiceRequestBindingError PrepareClearStandardInvoice(ZatcaClient* handle, SignedInvoice* invoice, ProductionCsid* credentials, ClearanceMode clearanceMode, DiplomatOptionSliceU8 acceptLanguage);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_prepare_report_standard_invoice", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultInvoiceRequestBindingError PrepareReportStandardInvoice(ZatcaClient* handle, SignedInvoice* invoice, ProductionCsid* credentials, DiplomatOptionSliceU8 acceptLanguage);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(ZatcaClient* handle);

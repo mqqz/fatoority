@@ -17,6 +17,7 @@ struct RequestError {
     is_transient: bool,
     is_unsent: bool,
     retry_after_seconds: Option<u32>,
+    is_clearance_disabled: bool,
 }
 
 impl From<&fatoora_core::Error> for RequestError {
@@ -30,6 +31,10 @@ impl From<&fatoora_core::Error> for RequestError {
             is_transient: error.is_transient(),
             is_unsent: error.is_unsent(),
             retry_after_seconds: error.retry_after().map(seconds),
+            is_clearance_disabled: matches!(
+                error,
+                fatoora_core::api::ZatcaError::ClearanceDisabled(_)
+            ),
         }
     }
 }
@@ -373,6 +378,13 @@ pub mod ffi {
         #[diplomat::attr(not(any(c, cpp)), disable)]
         pub fn is_unsent(&self) -> bool {
             self.0.request.is_unsent
+        }
+        /// Whether ZATCA answered a clearance with its message that clearance is disabled. The
+        /// invoice is neither cleared nor reported: pass the same signed invoice to
+        /// `report_standard_invoice`. False for any other HTTP 303.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn is_clearance_disabled(&self) -> bool {
+            self.0.request.is_clearance_disabled
         }
         /// How many seconds the server asked to wait, if it did.
         #[diplomat::attr(not(any(c, cpp)), disable)]

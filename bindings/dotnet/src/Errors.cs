@@ -137,6 +137,8 @@ public class FatooraException : Exception
         (int)ErrorKind.Network => new NetworkException(message, detailsJson),
         (int)ErrorKind.Unauthorized => new UnauthorizedException(message, detailsJson),
         (int)ErrorKind.Internal => new InternalException(message, detailsJson),
+        (int)ErrorKind.Api when Text(detailsJson, "type") == "api_clearance_disabled" =>
+            new ClearanceDisabledException(message, detailsJson),
         (int)ErrorKind.Api => new ApiException(message, detailsJson),
         _ => new FatooraException(message, code, detailsJson),
     };
@@ -247,4 +249,17 @@ public class InternalException : FatooraException
 public class ApiException : FatooraException
 {
     public ApiException(string message, string detailsJson = "{}") : base(message, (int)ErrorKind.Api, detailsJson) { }
+}
+
+/// <summary>
+/// ZATCA answered a clearance request with HTTP 303 and its message that clearance is disabled (code 10).
+/// </summary>
+/// <remarks>
+/// The invoice is neither cleared nor reported. Pass the same signed invoice to
+/// <see cref="ZatcaClient.ReportStandardInvoice"/>; the client never does that on its own.
+/// Any other HTTP 303 is an <see cref="ApiException"/>.
+/// </remarks>
+public class ClearanceDisabledException : ApiException
+{
+    public ClearanceDisabledException(string message, string detailsJson = "{}") : base(message, detailsJson) { }
 }

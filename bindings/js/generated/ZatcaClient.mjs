@@ -258,6 +258,34 @@ export class ZatcaClient {
         }
     }
 
+    /**
+     * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
+     * it later or yourself. Use it only after the error `api_clearance_disabled`.
+     */
+    prepareReportStandardInvoice(invoice, credentials, acceptLanguage) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_ZatcaClient_prepare_report_standard_invoice(diplomatReceive.buffer, this.ffiValue, invoice instanceof SignedInvoice ? invoice.ffiValue : diplomatRuntime.typeError('invoice', 'SignedInvoice'), credentials instanceof ProductionCsid ? credentials.ffiValue : diplomatRuntime.typeError('credentials', 'ProductionCsid'), diplomatRuntime.optionToBufferForCalling(wasm, acceptLanguage, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new InvoiceRequest(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
+            diplomatReceive.free();
+        }
+    }
+
     constructor(symbol, ptr, selfEdge) {
         return this.#internalConstructor(...arguments)
     }

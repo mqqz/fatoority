@@ -4,7 +4,8 @@ import type { pointer, codepoint } from "./diplomat-runtime.mjs";
 
 
 /**
- * Value of the `Clearance-Status` header sent with reporting and clearance requests.
+ * Value of the `Clearance-Status` header sent with reporting and clearance requests. It
+ * does not switch clearance on or off: only ZATCA does that.
  */
 export class ClearanceMode {
 
@@ -17,11 +18,11 @@ export class ClearanceMode {
     get ffiValue(): number;
 
     /**
-     * Header value `0` (clearance is switched off for the taxpayer).
+     * Header value `0` (clearance is disabled).
      */
     static Disabled : ClearanceMode;
     /**
-     * Header value `1` (clearance is switched on for the taxpayer).
+     * Header value `1` (clearance is enabled).
      */
     static Enabled : ClearanceMode;
 

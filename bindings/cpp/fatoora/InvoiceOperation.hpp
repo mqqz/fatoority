@@ -29,6 +29,7 @@ inline fatoora::InvoiceOperation fatoora::InvoiceOperation::FromFFI(fatoora::cap
         case fatoora::capi::InvoiceOperation_Reporting:
         case fatoora::capi::InvoiceOperation_Clearance:
         case fatoora::capi::InvoiceOperation_Compliance:
+        case fatoora::capi::InvoiceOperation_StandardReporting:
             return static_cast<fatoora::InvoiceOperation::Value>(c_enum);
         default:
             std::abort();

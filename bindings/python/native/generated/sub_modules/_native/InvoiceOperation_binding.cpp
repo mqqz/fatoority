@@ -12,6 +12,7 @@ void add_InvoiceOperation_binding(nb::module_ mod) {
             .value("Reporting", _native::InvoiceOperation::Reporting, "Reporting of a simplified invoice.")
             .value("Clearance", _native::InvoiceOperation::Clearance, "Clearance of a standard invoice.")
             .value("Compliance", _native::InvoiceOperation::Compliance, "A compliance check.")
+            .value("StandardReporting", _native::InvoiceOperation::StandardReporting, "Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a\nsimplified invoice, HTTP 409 is an error.")
             .export_values();
     
         e_class

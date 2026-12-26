@@ -156,6 +156,20 @@ final class ZatcaClient implements ffi.Finalizable {
     return InvoiceRequest._fromFfi(result.union.ok, []);
   }
 
+  /// Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
+  /// it later or yourself. Use it only after the error `api_clearance_disabled`.
+  ///
+  /// Throws [BindingError] on failure.
+  InvoiceRequest prepareReportStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, [String? acceptLanguage]) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_ZatcaClient_prepare_report_standard_invoice(_ffi, invoice._ffi, credentials._ffi, acceptLanguage != null ? _ResultSliceUtf8Void.ok(acceptLanguage._utf8AllocIn(temp.arena)) : _ResultSliceUtf8Void.err());
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return InvoiceRequest._fromFfi(result.union.ok, []);
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -229,5 +243,11 @@ external _ResultOpaqueOpaque _fatoora_ZatcaClient_prepare_report_simplified_invo
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, ffi.Int32, _ResultSliceUtf8Void)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_prepare_clear_standard_invoice')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_ZatcaClient_prepare_clear_standard_invoice(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> invoice, ffi.Pointer<ffi.Opaque> credentials, int clearanceMode, _ResultSliceUtf8Void acceptLanguage);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, _ResultSliceUtf8Void)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_prepare_report_standard_invoice')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_ZatcaClient_prepare_report_standard_invoice(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> invoice, ffi.Pointer<ffi.Opaque> credentials, _ResultSliceUtf8Void acceptLanguage);
 
 // dart format on

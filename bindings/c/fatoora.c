@@ -154,6 +154,7 @@ struct FatooraError {
     uint16_t http_status;
     bool is_transient;
     bool is_unsent;
+    bool is_clearance_disabled;
     bool has_retry_after;
     uint32_t retry_after_seconds;
 };
@@ -182,6 +183,9 @@ bool fatoora_error_is_transient(const FatooraError *error) {
 }
 bool fatoora_error_is_unsent(const FatooraError *error) {
     return error && error->is_unsent;
+}
+bool fatoora_error_is_clearance_disabled(const FatooraError *error) {
+    return error && error->is_clearance_disabled;
 }
 bool fatoora_error_retry_after_seconds(const FatooraError *error, uint32_t *out) {
     if (out) *out = error ? error->retry_after_seconds : 0;
@@ -254,6 +258,7 @@ static FatooraStatus fatoora_private_error(BindingError *native, FatooraError **
             (*error)->http_status = status.is_ok ? status.ok : 0;
             (*error)->is_transient = fatoora_BindingError_is_transient(native);
             (*error)->is_unsent = fatoora_BindingError_is_unsent(native);
+            (*error)->is_clearance_disabled = fatoora_BindingError_is_clearance_disabled(native);
             (*error)->has_retry_after = wait.is_ok;
             (*error)->retry_after_seconds = wait.is_ok ? wait.ok : 0;
             (*error)->code = code;
@@ -5478,7 +5483,7 @@ void fatoora_validation_message_free(FatooraValidationMessage *self) {
 FatooraStatus fatoora_validation_response_decode_response(FatooraInvoiceOperation operation, uint16_t status, const uint8_t *body, size_t body_len, FatooraValidationResponse **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
-    if ((operation != FATOORA_OPERATION_REPORTING && operation != FATOORA_OPERATION_CLEARANCE && operation != FATOORA_OPERATION_COMPLIANCE) || ((!body && body_len) || body_len > PTRDIFF_MAX) || !out)
+    if ((operation != FATOORA_OPERATION_REPORTING && operation != FATOORA_OPERATION_CLEARANCE && operation != FATOORA_OPERATION_COMPLIANCE && operation != FATOORA_OPERATION_STANDARD_REPORTING) || ((!body && body_len) || body_len > PTRDIFF_MAX) || !out)
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
     fatoora_ValidationResponse_decode_response_result result = fatoora_ValidationResponse_decode_response((InvoiceOperation)operation, status, (DiplomatU8View){body ? body : (const uint8_t *)"", body_len});
     if (!result.is_ok) {
@@ -6080,6 +6085,19 @@ FatooraStatus fatoora_zatca_client_clear_standard_invoice(const FatooraZatcaClie
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_zatca_client_report_standard_invoice(const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice, const FatooraProductionCsid *credentials, const char *accept_language, FatooraValidationResponse **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !invoice || !credentials || !out)
+        return fatoora_private_fail_unsent(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ZatcaClient_report_standard_invoice_result result = fatoora_ZatcaClient_report_standard_invoice(self, invoice, credentials, fatoora_private_optional(accept_language));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_zatca_client_send_invoice_request(const FatooraZatcaClient *self, const FatooraInvoiceRequest *request, FatooraHttpResponse **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -6203,6 +6221,19 @@ FatooraStatus fatoora_zatca_client_prepare_clear_standard_invoice(const FatooraZ
     if (!self || !invoice || !credentials || (clearance_mode != FATOORA_CLEARANCE_DISABLED && clearance_mode != FATOORA_CLEARANCE_ENABLED) || !out)
         return fatoora_private_fail_unsent(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
     fatoora_ZatcaClient_prepare_clear_standard_invoice_result result = fatoora_ZatcaClient_prepare_clear_standard_invoice(self, invoice, credentials, (ClearanceMode)clearance_mode, fatoora_private_optional(accept_language));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_zatca_client_prepare_report_standard_invoice(const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice, const FatooraProductionCsid *credentials, const char *accept_language, FatooraInvoiceRequest **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !invoice || !credentials || !out)
+        return fatoora_private_fail_unsent(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ZatcaClient_prepare_report_standard_invoice_result result = fatoora_ZatcaClient_prepare_report_standard_invoice(self, invoice, credentials, fatoora_private_optional(accept_language));
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }

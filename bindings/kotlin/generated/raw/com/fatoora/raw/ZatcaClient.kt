@@ -15,6 +15,7 @@ internal interface ZatcaClientLib: Library {
     fun fatoora_ZatcaClient_check_invoice_compliance(handle: Pointer, invoice: Pointer, credentials: Pointer): ResultPointerPointer
     fun fatoora_ZatcaClient_report_simplified_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, clearanceMode: Int, acceptLanguage: OptionSlice): ResultPointerPointer
     fun fatoora_ZatcaClient_clear_standard_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, clearanceMode: Int, acceptLanguage: OptionSlice): ResultPointerPointer
+    fun fatoora_ZatcaClient_report_standard_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, acceptLanguage: OptionSlice): ResultPointerPointer
     fun fatoora_ZatcaClient_send_invoice_request(handle: Pointer, request: Pointer): ResultPointerPointer
     fun fatoora_ZatcaClient_send_compliance_request(handle: Pointer, request: Pointer): ResultPointerPointer
     fun fatoora_ZatcaClient_send_production_request(handle: Pointer, request: Pointer): ResultPointerPointer
@@ -25,6 +26,7 @@ internal interface ZatcaClientLib: Library {
     fun fatoora_ZatcaClient_prepare_check_invoice_compliance(handle: Pointer, invoice: Pointer, credentials: Pointer): ResultPointerPointer
     fun fatoora_ZatcaClient_prepare_report_simplified_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, clearanceMode: Int, acceptLanguage: OptionSlice): ResultPointerPointer
     fun fatoora_ZatcaClient_prepare_clear_standard_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, clearanceMode: Int, acceptLanguage: OptionSlice): ResultPointerPointer
+    fun fatoora_ZatcaClient_prepare_report_standard_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, acceptLanguage: OptionSlice): ResultPointerPointer
 }
 
 class ZatcaClient internal constructor (
@@ -203,6 +205,36 @@ class ZatcaClient internal constructor (
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
         val returnVal = lib.fatoora_ZatcaClient_clear_standard_invoice(handle, invoice.handle, credentials.handle, clearanceMode.toNative(), acceptLanguageSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
+        try {
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                val selfEdges: List<Any> = listOf()
+                val handle = nativeOkVal
+                val returnOpaque = ValidationResponse(handle, selfEdges, true)
+                return returnOpaque.ok()
+            } else {
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal.getNativeErr()!!
+                val returnOpaque = BindingError(handle, selfEdges, true)
+                return returnOpaque.err()
+            }
+        } finally {
+            acceptLanguageSliceMemory?.close()
+        }
+    }
+
+    /**
+     * Report a standard invoice, credit note or debit note while ZATCA has disabled
+     * clearance. The response has no cleared invoice.
+     *
+     * Use it only after ZATCA answered the clearance of this invoice with HTTP 303 and
+     * said that clearance is disabled: the error then has the details type
+     * `api_clearance_disabled`. Pass the same signed invoice.
+     */
+    fun reportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String?): Result<ValidationResponse> {
+        val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
+
+        val returnVal = lib.fatoora_ZatcaClient_report_standard_invoice(handle, invoice.handle, credentials.handle, acceptLanguageSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
         try {
             val nativeOkVal = returnVal.getNativeOk();
             if (nativeOkVal != null) {
@@ -411,6 +443,32 @@ class ZatcaClient internal constructor (
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
         val returnVal = lib.fatoora_ZatcaClient_prepare_clear_standard_invoice(handle, invoice.handle, credentials.handle, clearanceMode.toNative(), acceptLanguageSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
+        try {
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                val selfEdges: List<Any> = listOf()
+                val handle = nativeOkVal
+                val returnOpaque = InvoiceRequest(handle, selfEdges, true)
+                return returnOpaque.ok()
+            } else {
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal.getNativeErr()!!
+                val returnOpaque = BindingError(handle, selfEdges, true)
+                return returnOpaque.err()
+            }
+        } finally {
+            acceptLanguageSliceMemory?.close()
+        }
+    }
+
+    /**
+     * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
+     * it later or yourself. Use it only after the error `api_clearance_disabled`.
+     */
+    fun prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String?): Result<InvoiceRequest> {
+        val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
+
+        val returnVal = lib.fatoora_ZatcaClient_prepare_report_standard_invoice(handle, invoice.handle, credentials.handle, acceptLanguageSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
         try {
             val nativeOkVal = returnVal.getNativeOk();
             if (nativeOkVal != null) {

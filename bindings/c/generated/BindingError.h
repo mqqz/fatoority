@@ -36,6 +36,8 @@ bool fatoora_BindingError_is_transient(const BindingError* self);
 
 bool fatoora_BindingError_is_unsent(const BindingError* self);
 
+bool fatoora_BindingError_is_clearance_disabled(const BindingError* self);
+
 typedef struct fatoora_BindingError_retry_after_seconds_result {union {uint32_t ok; }; bool is_ok;} fatoora_BindingError_retry_after_seconds_result;
 fatoora_BindingError_retry_after_seconds_result fatoora_BindingError_retry_after_seconds(const BindingError* self);
 

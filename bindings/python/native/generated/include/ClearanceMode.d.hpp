@@ -25,17 +25,18 @@ namespace capi {
 
 namespace _native {
 /**
- * Value of the `Clearance-Status` header sent with reporting and clearance requests.
+ * Value of the `Clearance-Status` header sent with reporting and clearance requests. It
+ * does not switch clearance on or off: only ZATCA does that.
  */
 class ClearanceMode {
 public:
     enum Value {
         /**
-         * Header value `0` (clearance is switched off for the taxpayer).
+         * Header value `0` (clearance is disabled).
          */
         Disabled = 0,
         /**
-         * Header value `1` (clearance is switched on for the taxpayer).
+         * Header value `1` (clearance is enabled).
          */
         Enabled = 1,
     };

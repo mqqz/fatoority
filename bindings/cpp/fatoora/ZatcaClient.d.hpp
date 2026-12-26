@@ -77,6 +77,16 @@ public:
   inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> clear_standard_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, fatoora::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
 
   /**
+   * Report a standard invoice, credit note or debit note while ZATCA has disabled
+   * clearance. The response has no cleared invoice.
+   *
+   * Use it only after ZATCA answered the clearance of this invoice with HTTP 303 and
+   * said that clearance is disabled: the error then has the details type
+   * `api_clearance_disabled`. Pass the same signed invoice.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> report_standard_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
+
+  /**
    * Send the request once and return the response before it is decoded, whatever its
    * status is. Store it, then pass it to `decode_response` of the request.
    */
@@ -111,6 +121,12 @@ public:
   inline diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>> prepare_report_simplified_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, fatoora::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
 
   inline diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>> prepare_clear_standard_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, fatoora::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
+
+  /**
+   * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
+   * it later or yourself. Use it only after the error `api_clearance_disabled`.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>> prepare_report_standard_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 
     inline const fatoora::capi::ZatcaClient* AsFFI() const;
     inline fatoora::capi::ZatcaClient* AsFFI();

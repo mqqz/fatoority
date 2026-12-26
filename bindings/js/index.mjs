@@ -25,7 +25,7 @@ export {
 } from './generated/index.mjs';
 export { HttpResponse } from './http.mjs';
 export {
-  ErrorKind, FatooraError, InvalidInputError, ValidationError, IssuanceValidationError, ParseError, ClearedInvoiceError,
+  ErrorKind, FatooraError, InvalidInputError, ValidationError, IssuanceValidationError, ParseError, ClearedInvoiceError, ClearanceDisabledError,
   XmlError, CryptoError,
   IoError, NetworkError, UnauthorizedError, InternalError, ApiError,
 } from './errors.mjs';
@@ -229,6 +229,9 @@ export class ZatcaClient {
   async clearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {}) {
     return this.#send(this.prepareClearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage), options);
   }
+  async reportStandardInvoice(invoice, credentials, acceptLanguage = null, options = {}) {
+    return this.#send(this.prepareReportStandardInvoice(invoice, credentials, acceptLanguage), options);
+  }
   prepareRequestComplianceCsid(csr, otp) {
     return this.#native.prepareRequestComplianceCsid(csr, otp);
   }
@@ -246,6 +249,9 @@ export class ZatcaClient {
   }
   prepareClearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage = null) {
     return this.#native.prepareClearStandardInvoice(invoice, credentials, requireClearanceMode(clearanceMode), acceptLanguage);
+  }
+  prepareReportStandardInvoice(invoice, credentials, acceptLanguage = null) {
+    return this.#native.prepareReportStandardInvoice(invoice, credentials, acceptLanguage);
   }
   async send(request, options = {}) {
     this.#native.ensureEndpoint(request.endpoint());

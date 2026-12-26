@@ -107,6 +107,12 @@
       "clearance",
       "accept_language"
     ],
+    "prepare_report_standard_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
+      "accept_language"
+    ],
     "prepare_request_compliance_csid": [
       "csr",
       "otp"
@@ -125,6 +131,12 @@
       "pcsid",
       "*",
       "clearance",
+      "accept_language"
+    ],
+    "report_standard_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
       "accept_language"
     ],
     "request_compliance_csid": [
@@ -175,6 +187,7 @@
     "invoice_counter": "property",
     "previous_invoice_hash": "property"
   },
+  "ClearanceDisabledError": {},
   "ClearanceMode": {
     "DISABLED": "member",
     "ENABLED": "member"
@@ -616,7 +629,8 @@
   "InvoiceOperation": {
     "REPORTING": "member",
     "CLEARANCE": "member",
-    "COMPLIANCE": "member"
+    "COMPLIANCE": "member",
+    "STANDARD_REPORTING": "member"
   },
   "InvoiceOutcome": {
     "UNKNOWN": "member",
@@ -1194,6 +1208,12 @@
       "clearance",
       "accept_language"
     ],
+    "prepare_report_standard_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
+      "accept_language"
+    ],
     "prepare_request_compliance_csid": [
       "csr",
       "otp"
@@ -1212,6 +1232,12 @@
       "pcsid",
       "*",
       "clearance",
+      "accept_language"
+    ],
+    "report_standard_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
       "accept_language"
     ],
     "request_compliance_csid": [

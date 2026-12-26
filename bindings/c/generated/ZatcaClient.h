@@ -53,6 +53,9 @@ fatoora_ZatcaClient_report_simplified_invoice_result fatoora_ZatcaClient_report_
 typedef struct fatoora_ZatcaClient_clear_standard_invoice_result {union {ValidationResponse* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_clear_standard_invoice_result;
 fatoora_ZatcaClient_clear_standard_invoice_result fatoora_ZatcaClient_clear_standard_invoice(const ZatcaClient* self, const SignedInvoice* invoice, const ProductionCsid* credentials, ClearanceMode clearance_mode, OptionStringView accept_language);
 
+typedef struct fatoora_ZatcaClient_report_standard_invoice_result {union {ValidationResponse* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_report_standard_invoice_result;
+fatoora_ZatcaClient_report_standard_invoice_result fatoora_ZatcaClient_report_standard_invoice(const ZatcaClient* self, const SignedInvoice* invoice, const ProductionCsid* credentials, OptionStringView accept_language);
+
 typedef struct fatoora_ZatcaClient_send_invoice_request_result {union {HttpResponse* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_send_invoice_request_result;
 fatoora_ZatcaClient_send_invoice_request_result fatoora_ZatcaClient_send_invoice_request(const ZatcaClient* self, const InvoiceRequest* request);
 
@@ -82,6 +85,9 @@ fatoora_ZatcaClient_prepare_report_simplified_invoice_result fatoora_ZatcaClient
 
 typedef struct fatoora_ZatcaClient_prepare_clear_standard_invoice_result {union {InvoiceRequest* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_clear_standard_invoice_result;
 fatoora_ZatcaClient_prepare_clear_standard_invoice_result fatoora_ZatcaClient_prepare_clear_standard_invoice(const ZatcaClient* self, const SignedInvoice* invoice, const ProductionCsid* credentials, ClearanceMode clearance_mode, OptionStringView accept_language);
+
+typedef struct fatoora_ZatcaClient_prepare_report_standard_invoice_result {union {InvoiceRequest* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_report_standard_invoice_result;
+fatoora_ZatcaClient_prepare_report_standard_invoice_result fatoora_ZatcaClient_prepare_report_standard_invoice(const ZatcaClient* self, const SignedInvoice* invoice, const ProductionCsid* credentials, OptionStringView accept_language);
 
 void fatoora_ZatcaClient_destroy(ZatcaClient* self);
 

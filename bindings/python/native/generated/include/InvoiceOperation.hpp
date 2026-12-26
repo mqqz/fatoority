@@ -29,6 +29,7 @@ inline _native::InvoiceOperation _native::InvoiceOperation::FromFFI(_native::cap
         case _native::capi::InvoiceOperation_Reporting:
         case _native::capi::InvoiceOperation_Clearance:
         case _native::capi::InvoiceOperation_Compliance:
+        case _native::capi::InvoiceOperation_StandardReporting:
             return static_cast<_native::InvoiceOperation::Value>(c_enum);
         default:
             std::abort();

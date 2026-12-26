@@ -107,6 +107,23 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void standardReportingIsJavaCallable() throws Exception {
+        Path fixtures = Paths.get(System.getProperty("fatoora.fixtures"));
+        byte[] disabled = Files.readAllBytes(fixtures.resolve("../clearance/specification-303.json"));
+        String xml = new String(Files.readAllBytes(fixtures.resolve("cases/standard-invoice/sdk-signed.xml")), StandardCharsets.UTF_8);
+        try (Config config = Config.create(Environment.NonProduction);
+             ZatcaClient client = ZatcaClient.create(config);
+             ProductionCsid credentials = ProductionCsid.create(Environment.NonProduction, null, "token", "secret");
+             SignedInvoice invoice = SignedInvoice.fromXml(xml);
+             InvoiceRequest report = client.prepareReportStandardInvoice(invoice, credentials)) {
+            assertEquals(InvoiceOperation.StandardReporting, report.getOperation());
+            assertThrows(ApiException.class, () -> report.decode(303, disabled));
+        }
+        ApiException error = assertThrows(ClearanceDisabledException.class,
+            () -> ValidationResponse.decodeResponse(InvoiceOperation.Clearance, 303, disabled));
+        assertEquals(Integer.valueOf(303), error.getHttpStatus());
+    }
+
     @Test public void clearedInvoicesAreJavaCallable() throws Exception {
         Path clearance = Paths.get(System.getProperty("fatoora.fixtures")).resolve("../clearance");
         String xml = new String(Files.readAllBytes(clearance.resolve("submitted.xml")), StandardCharsets.UTF_8);

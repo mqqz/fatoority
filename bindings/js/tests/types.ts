@@ -1,6 +1,6 @@
 import {
   Certificate, PublicKey, Xml as SigningXml, type PendingXmlSignature,
-  Address, Adjustment, ChainPosition, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
+  Address, Adjustment, ApiError, ClearanceDisabledError, ChainPosition, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
   InvoiceSubType, InvoiceTypeKind, IssuanceValidationError, LineItemBuilder, LocallyValidatedInvoice, VatCategory, CsrProperties, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
   ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared, InvoiceOperation, ValidationResponse, decodeRenewalResponse,
   HttpResponse, type Csr, type EnvironmentValue, type ProductionCsid, type RenewalOutcome, type SeverityValue, type SignedInvoice,
@@ -23,6 +23,10 @@ const sent: Promise<ProductionCsid> = sendPrepared(prepared);
 declare const invoice: SignedInvoice, production: ProductionCsid;
 const reported: Promise<ValidationResponse> = client.reportSimplifiedInvoice(invoice, production, ClearanceMode.Disabled);
 const cleared: Promise<ValidationResponse> = client.clearStandardInvoice(invoice, production, ClearanceMode.Enabled);
+const reportedStandard: Promise<ValidationResponse> = client.reportStandardInvoice(invoice, production, 'ar');
+// @ts-expect-error clearance is disabled then, so there is no mode to choose
+client.reportStandardInvoice(invoice, production, ClearanceMode.Enabled);
+const disabledError: ApiError = new ClearanceDisabledError('disabled');
 // @ts-expect-error the Clearance-Status header takes a ClearanceMode, not a boolean
 client.clearStandardInvoice(invoice, production, true);
 // @ts-expect-error nor the variant name

@@ -14,7 +14,8 @@ internal interface InvoiceOperationLib: Library {
 enum class InvoiceOperation {
     Reporting,
     Clearance,
-    Compliance;
+    Compliance,
+    StandardReporting;
 
     fun toNative(): Int {
         return this.ordinal

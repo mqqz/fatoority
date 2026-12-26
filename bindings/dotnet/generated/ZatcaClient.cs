@@ -331,6 +331,44 @@ public partial class ZatcaClient: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
+    /// A <c>ValidationResponse</c> allocated on Rust side.
+    /// </returns>
+    public ValidationResponse ReportStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, string? acceptLanguage)
+    {
+        unsafe
+        {
+            if (invoice == null) throw new ArgumentNullException(nameof(invoice));
+            if (credentials == null) throw new ArgumentNullException(nameof(credentials));
+            byte[]? acceptLanguageBytes = acceptLanguage == null ? null : Diplomat.Utf8.Clone(acceptLanguage);
+            BorrowLease<Raw.ZatcaClient>? selfLease = null;
+            BorrowLease<Raw.SignedInvoice>? invoiceLease = null;
+            BorrowLease<Raw.ProductionCsid>? credentialsLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                invoiceLease = invoice._diplomatHandle.Lease(BorrowKind.Shared);
+                credentialsLease = credentials._diplomatHandle.Lease(BorrowKind.Shared);
+                fixed (byte* acceptLanguagePtr = acceptLanguageBytes)
+                {
+                    var result = Raw.ZatcaClient.ReportStandardInvoice(selfLease!.Ptr, invoiceLease!.Ptr, credentialsLease!.Ptr, acceptLanguage == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = acceptLanguagePtr, Len = (nuint)acceptLanguageBytes!.Length }));
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return new ValidationResponse(result.Ok);
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+                invoiceLease?.Release();
+                credentialsLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
     /// A <c>ZatcaHttpResponse</c> allocated on Rust side.
     /// </returns>
     private ZatcaHttpResponse SendInvoiceRequest(InvoiceRequest request)
@@ -651,6 +689,44 @@ public partial class ZatcaClient: IDisposable
                 fixed (byte* acceptLanguagePtr = acceptLanguageBytes)
                 {
                     var result = Raw.ZatcaClient.PrepareClearStandardInvoice(selfLease!.Ptr, invoiceLease!.Ptr, credentialsLease!.Ptr, clearanceMode, acceptLanguage == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = acceptLanguagePtr, Len = (nuint)acceptLanguageBytes!.Length }));
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return new InvoiceRequest(result.Ok);
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+                invoiceLease?.Release();
+                credentialsLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>InvoiceRequest</c> allocated on Rust side.
+    /// </returns>
+    public InvoiceRequest PrepareReportStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, string? acceptLanguage)
+    {
+        unsafe
+        {
+            if (invoice == null) throw new ArgumentNullException(nameof(invoice));
+            if (credentials == null) throw new ArgumentNullException(nameof(credentials));
+            byte[]? acceptLanguageBytes = acceptLanguage == null ? null : Diplomat.Utf8.Clone(acceptLanguage);
+            BorrowLease<Raw.ZatcaClient>? selfLease = null;
+            BorrowLease<Raw.SignedInvoice>? invoiceLease = null;
+            BorrowLease<Raw.ProductionCsid>? credentialsLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                invoiceLease = invoice._diplomatHandle.Lease(BorrowKind.Shared);
+                credentialsLease = credentials._diplomatHandle.Lease(BorrowKind.Shared);
+                fixed (byte* acceptLanguagePtr = acceptLanguageBytes)
+                {
+                    var result = Raw.ZatcaClient.PrepareReportStandardInvoice(selfLease!.Ptr, invoiceLease!.Ptr, credentialsLease!.Ptr, acceptLanguage == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = acceptLanguagePtr, Len = (nuint)acceptLanguageBytes!.Length }));
                     if (!result.IsOk)
                     {
                         throw FatooraException.FromNative(new BindingError(result.Err));
