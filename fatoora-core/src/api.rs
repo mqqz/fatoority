@@ -73,6 +73,7 @@ pub enum ZatcaError {
         /// HTTP status code of the response.
         http_status: u16,
         /// What is wrong with the response.
+        #[source]
         problem: RenewalResponseProblem,
     },
     /// A CSID endpoint returned HTTP 401; carries the parsed (or synthesized) body.

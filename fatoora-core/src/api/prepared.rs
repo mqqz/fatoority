@@ -839,14 +839,16 @@ mod tests {
         }
         for body in ["null", "[]", "1"] {
             let error = renewal.decode(428, body.as_bytes()).unwrap_err();
-            let ZatcaError::RenewalResponse { problem, .. } = error else {
-                panic!("{error:?}");
-            };
-            // The problem is an error by itself, so `?` accepts it.
-            let problem: Box<dyn std::error::Error> = problem.into();
+            let problem = std::error::Error::source(&error)
+                .and_then(|source| source.downcast_ref::<RenewalResponseProblem>());
             assert_eq!(
-                problem.to_string(),
-                "`dispositionMessage` is missing or invalid"
+                problem,
+                Some(&RenewalResponseProblem::InvalidField(DISPOSITION))
+            );
+            assert!(
+                error
+                    .to_string()
+                    .ends_with("`dispositionMessage` is missing or invalid")
             );
         }
     }
