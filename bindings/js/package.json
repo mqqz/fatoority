@@ -35,7 +35,7 @@
   },
   "author": "mqqz",
   "type": "module",
-  "license": "SEE LICENSE IN THIRD_PARTY_NOTICES.md",
+  "license": "MIT OR Apache-2.0",
   "engines": {
     "node": ">=22"
   },
