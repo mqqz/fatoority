@@ -651,6 +651,14 @@ class Csr(_Owned):
     def extension_values_der(self) -> list[bytes]:
         return self._invoke("extension_values_der")
 
+def _member(kind, value) -> int:
+    """The number of a ``kind`` member. An ``IntEnum`` equals any other with the same number,
+    so reject a member of another one instead of reading it as this one."""
+    if isinstance(value, Enum) and not isinstance(value, kind):
+        raise TypeError(f"expected {kind.__name__}, got {value!s}")
+    return int(kind(value))
+
+
 class _Csid(_Owned):
     _repr_fields = ('request_id', 'env')
     _repr_redacted = ('binary_security_token', 'secret')
@@ -691,7 +699,7 @@ class ComplianceCsid(_Csid):
         ``env`` is the environment the request went to: the response does not say it.
         The body has the token and secret, so protect it like the credentials.
         """
-        return cls._wrap(_call(cls._native_type.decode_response, int(env), status, body))
+        return cls._wrap(_call(cls._native_type.decode_response, _member(Environment, env), status, body))
 
 class ProductionCsid(_Csid):
     """Production CSID credentials, returned by ``ZatcaClient.request_production_csid``."""
@@ -706,7 +714,7 @@ class ProductionCsid(_Csid):
         ``env`` is the environment the request went to: the response does not say it.
         The body has the token and secret, so protect it like the credentials.
         """
-        return cls._wrap(_call(cls._native_type.decode_response, int(env), status, body))
+        return cls._wrap(_call(cls._native_type.decode_response, _member(Environment, env), status, body))
 
 @dataclass(frozen=True)
 class ComplianceRequired:
@@ -743,7 +751,7 @@ def decode_renewal_response(env: Environment, status: int, body: bytes) -> Renew
     ``env`` is the environment the request went to: the response does not say it.
     The body has the token and secret, so protect it like the credentials.
     """
-    return _renewal_outcome(_call(_native.RenewalOutcome.decode_response, int(env), status, body))
+    return _renewal_outcome(_call(_native.RenewalOutcome.decode_response, _member(Environment, env), status, body))
 
 
 class ValidationMessage(_Owned):
@@ -802,7 +810,7 @@ class ValidationResponse(_Owned):
         The result is the same as from the client. A status or operation inside the
         body is ignored.
         """
-        return cls._wrap(_call(_native.ValidationResponse.decode_response, int(InvoiceOperation(operation)), status, body))
+        return cls._wrap(_call(_native.ValidationResponse.decode_response, _member(InvoiceOperation, operation), status, body))
 
     @property
     def http_status(self) -> Optional[int]:
