@@ -45,7 +45,7 @@ public class JavaContractsTest {
         try (ChainPosition first = ChainPosition.first();
              ChainPosition next = ChainPosition.after(java.math.BigInteger.ONE, "2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o=")) {
             assertEquals(java.math.BigInteger.ONE, first.getInvoiceCounter());
-            assertEquals(java.math.BigInteger.TWO, next.getInvoiceCounter());
+            assertEquals(java.math.BigInteger.valueOf(2), next.getInvoiceCounter());
             assertEquals("2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o=", next.getPreviousInvoiceHash());
         }
     }
