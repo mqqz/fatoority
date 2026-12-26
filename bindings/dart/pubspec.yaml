@@ -8,9 +8,6 @@ repository: https://github.com/mqqz/fatoority
 issue_tracker: https://github.com/mqqz/fatoority/issues
 documentation: https://docs.fatoority.com/dart/
 topics: [zatca, fatoora, e-invoicing, saudi-arabia, invoice]
-# This directory lacks the native libraries. scripts/package_dart.py assembles
-# the package that is published.
-publish_to: none
 
 platforms:
   android:

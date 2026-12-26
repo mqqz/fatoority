@@ -73,11 +73,21 @@ class DartPackage(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not empty"):
                 package.assemble(Path(directory), [])
 
-    def test_license_lists_every_notice(self):
-        text = package.license_text()
-        self.assertEqual(text.count("-" * 80 + "\n"), 5)
-        for needed in ("MIT License", "Apache License", "GNU LESSER", "OASIS"):
-            self.assertIn(needed, text)
+    def test_notices_list_every_license(self):
+        license_, notices = package.license_texts()
+        self.assertEqual(license_.count("-" * 80 + "\n"), 1)
+        self.assertEqual(notices.count("-" * 80 + "\n"), 5)
+        self.assertTrue(notices.startswith(license_.rstrip()))
+        for needed in ("MIT License", "Apache License"):
+            self.assertIn(needed, license_)
+        for needed in ("GNU LESSER", "OASIS"):
+            self.assertNotIn(needed, license_)
+            self.assertIn(needed, notices)
+
+    def test_source_directory_is_verifiable_but_not_publishable(self):
+        # pub.dev rejects any publish_to key; pub refuses a package with no LICENSE.
+        self.assertNotIn("publish_to", (package.PROJECT / "pubspec.yaml").read_text())
+        self.assertFalse((package.PROJECT / "LICENSE").exists())
 
 
 if __name__ == "__main__":

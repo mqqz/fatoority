@@ -181,5 +181,5 @@ establish certificate issuer trust or acceptance by the ZATCA gateway.
 
 fatoority is available under `MIT OR Apache-2.0`. The native libraries contain
 rules derived from ZATCA's SDK under their own terms; see
-`THIRD_PARTY_NOTICES.md` and `licenses/zatca`. `LICENSE` holds all of them, so
-Flutter's license page shows them in your app.
+`THIRD_PARTY_NOTICES.md` and `licenses/zatca`. `NOTICES` holds all of them, and
+Flutter's license page shows it in your app.
