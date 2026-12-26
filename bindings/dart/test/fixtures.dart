@@ -14,6 +14,20 @@ final standardXml = File(
 
 /// A synthetic signed invoice at a device's first chain position.
 final issuedXml = File('$_root/issuance/first-invoice.xml').readAsStringSync();
+
+/// A submitted standard invoice, and the bodies of two answers to it.
+final submittedXml = File('$_root/clearance/submitted.xml').readAsStringSync();
+final sandboxClearance = File(
+  '$_root/clearance/sandbox-202.json',
+).readAsBytesSync();
+final syntheticClearance = File(
+  '$_root/clearance/synthetic-200.json',
+).readAsBytesSync();
+
+/// The JSON that the released 0.8.0 command line tool wrote.
+final storedSubmission = File(
+  '$_root/submissions/simplified-invoice-0.8.0.json',
+).readAsStringSync();
 final certificateDer = File(
   '$_root/sdk-parity/credentials/certificate.der',
 ).readAsBytesSync();

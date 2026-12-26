@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 
 namespace Fatoora;
 
@@ -8,7 +9,7 @@ namespace Fatoora;
 /// <summary>Category of a library failure; each value is the stable numeric error code.</summary>
 public enum ErrorKind
 {
-    /// <summary>A caller-supplied value is malformed or out of range.</summary>
+    /// <summary>A caller-supplied value is malformed, out of range or does not fit the client.</summary>
     InvalidInput = 1,
     /// <summary>Input is well-formed but fails invoice, CSR, or schema validation rules.</summary>
     Validation = 2,
@@ -24,7 +25,7 @@ public enum ErrorKind
     Network = 7,
     /// <summary>The ZATCA API rejected the supplied credentials.</summary>
     Unauthorized = 8,
-    /// <summary>An internal invariant or client state error.</summary>
+    /// <summary>An internal invariant error.</summary>
     Internal = 9,
     /// <summary>The ZATCA API returned an error or non-accepted response.</summary>
     Api = 10,
@@ -57,6 +58,54 @@ public class FatooraException : Exception
     /// <summary>Structured error details as a JSON object.</summary>
     public string DetailsJson { get; }
 
+    /// <summary>The HTTP status of the response, or <c>null</c> when none arrived.</summary>
+    public int? HttpStatus => Detail("http_status") is { ValueKind: JsonValueKind.Number } status ? status.GetInt32() : null;
+
+    /// <summary>
+    /// Whether the same request may succeed later without a change: a failed or broken
+    /// connection, a timeout, HTTP 429 or HTTP 5xx.
+    /// </summary>
+    /// <remarks>
+    /// It does not say what happened to this request. Unless <see cref="IsUnsent"/> is true,
+    /// ZATCA may already have accepted the invoice, so send the same signed XML again, never
+    /// a newly signed copy.
+    /// </remarks>
+    public bool IsTransient => Detail("transient") is { ValueKind: JsonValueKind.True };
+
+    /// <summary>
+    /// Whether the request certainly never left: it could not be prepared, or no connection
+    /// was made. An error that is not from a request, such as one from loading an invoice, is
+    /// <c>false</c>. That does not mean that ZATCA received it. If
+    /// <see cref="HttpStatus"/> is <c>null</c> too, nobody knows.
+    /// </summary>
+    public bool IsUnsent => Detail("unsent") is { ValueKind: JsonValueKind.True };
+
+    /// <summary>
+    /// How long the server asked to wait, from the <c>Retry-After</c> header, or <c>null</c>.
+    /// </summary>
+    public TimeSpan? RetryAfter =>
+        Detail("retry_after_seconds") is { ValueKind: JsonValueKind.Number } seconds
+            ? TimeSpan.FromSeconds(Math.Min(seconds.GetDouble(), uint.MaxValue)) : null;
+
+    private JsonElement? Detail(string name) => Detail(DetailsJson, name);
+
+    private protected static string? Text(string detailsJson, string name) =>
+        Detail(detailsJson, name) is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;
+
+    private static JsonElement? Detail(string detailsJson, string name)
+    {
+        try
+        {
+            using var details = JsonDocument.Parse(detailsJson);
+            return details.RootElement.ValueKind == JsonValueKind.Object
+                && details.RootElement.TryGetProperty(name, out var value) ? value.Clone() : null;
+        }
+        catch (JsonException)
+        {
+            return null; // An exception made by hand can have any text here.
+        }
+    }
+
     internal static FatooraException FromNative(BindingError error)
     {
         using (error)
@@ -79,6 +128,8 @@ public class FatooraException : Exception
     {
         (int)ErrorKind.InvalidInput => new InvalidInputException(message, detailsJson),
         (int)ErrorKind.Validation => new ValidationException(message, detailsJson),
+        (int)ErrorKind.Parse when Text(detailsJson, "type") == "api_cleared_invoice" =>
+            new ClearedInvoiceException(message, detailsJson),
         (int)ErrorKind.Parse => new ParseException(message, detailsJson),
         (int)ErrorKind.Xml => new XmlException(message, detailsJson),
         (int)ErrorKind.Crypto => new CryptoException(message, detailsJson),
@@ -91,7 +142,7 @@ public class FatooraException : Exception
     };
 }
 
-/// <summary>A caller-supplied value is malformed or out of range (code 1).</summary>
+/// <summary>A caller-supplied value is malformed, out of range or does not fit the client (code 1).</summary>
 public class InvalidInputException : FatooraException
 {
     public InvalidInputException(string message, string detailsJson = "{}") : base(message, (int)ErrorKind.InvalidInput, detailsJson) { }
@@ -132,6 +183,30 @@ public class ParseException : FatooraException
     public ParseException(string message, string detailsJson = "{}") : base(message, (int)ErrorKind.Parse, detailsJson) { }
 }
 
+/// <summary>
+/// The cleared invoice in a response is missing, unreadable or not the submitted one, or its
+/// signature could not be verified (code 3).
+/// </summary>
+/// <remarks>
+/// It does not mean that ZATCA rejected the invoice, so do not issue the invoice again.
+/// <see cref="ClearedInvoice.VerifySignature"/> sends nothing, so its exception has no
+/// <see cref="FatooraException.HttpStatus"/>.
+/// </remarks>
+public class ClearedInvoiceException : ParseException
+{
+    public ClearedInvoiceException(string message, string detailsJson = "{}") : base(message, detailsJson) { }
+
+    /// <summary>
+    /// What is wrong, such as <c>missing</c> or <c>invoice_hash_mismatch</c>. New reasons can appear in any version.
+    /// </summary>
+    public string Reason => Text(DetailsJson, "reason") ?? "";
+
+    /// <summary>
+    /// The field that differs, such as <c>seller</c>, if <see cref="Reason"/> is <c>field_mismatch</c>, otherwise <c>null</c>.
+    /// </summary>
+    public string? Field => Text(DetailsJson, "field");
+}
+
 /// <summary>XML could not be serialized, parsed, or processed (code 4).</summary>
 public class XmlException : FatooraException
 {
@@ -162,7 +237,7 @@ public class UnauthorizedException : FatooraException
     public UnauthorizedException(string message, string detailsJson = "{}") : base(message, (int)ErrorKind.Unauthorized, detailsJson) { }
 }
 
-/// <summary>An internal invariant or client state error (code 9).</summary>
+/// <summary>An internal invariant error (code 9).</summary>
 public class InternalException : FatooraException
 {
     public InternalException(string message, string detailsJson = "{}") : base(message, (int)ErrorKind.Internal, detailsJson) { }

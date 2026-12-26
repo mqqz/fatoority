@@ -12,10 +12,19 @@ use crate::invoice::sign::{InvoiceSigner, SignedProperties, SigningError};
 /// XML imports also check the supported supplied amounts against computed values.
 /// This type does not establish XSD conformance, full business-rule compliance,
 /// or signature authenticity.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct FinalizedInvoice {
     data: InvoiceData,
     pub(crate) totals: InvoiceTotals,
+}
+
+// Manual impl: the derived one would print the whole invoice into a log.
+impl std::fmt::Debug for FinalizedInvoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FinalizedInvoice")
+            .field("uuid", self.data.uuid())
+            .finish_non_exhaustive()
+    }
 }
 
 /// An invoice carrying signature material, QR payload, and signed XML.
@@ -30,13 +39,23 @@ pub struct FinalizedInvoice {
 ///     invoice.to_xml_with_format(XmlFormat::Compact);
 /// }
 /// ```
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct SignedInvoice {
     finalized: FinalizedInvoice,
     signed_properties: SignedProperties,
     certificate: crate::certificate::Certificate,
     qr_code: String,
     signed_xml: String,
+}
+
+// Manual impl: the derived one would print the whole invoice into a log.
+impl std::fmt::Debug for SignedInvoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SignedInvoice")
+            .field("uuid", self.uuid())
+            .field("invoice_hash", self.invoice_hash())
+            .finish_non_exhaustive()
+    }
 }
 
 /// Builder that checks selected fields and computes invoice totals.

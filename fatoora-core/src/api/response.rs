@@ -1,5 +1,4 @@
 use super::{ValidationResponse, ZatcaError};
-use base64ct::{Base64, Encoding};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::{convert::Infallible, fmt, str::FromStr};
 
@@ -177,17 +176,32 @@ impl InvoiceOperation {
 }
 
 /// An HTTP response retained on failure, including unrecognized gateway fields.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// `Debug` leaves out the text of the body.
+#[derive(Clone, PartialEq, Eq)]
 pub struct HttpResponseError {
+    pub(super) retry_after: Option<std::time::Duration>,
     http_status: u16,
     body: String,
     validation_response: Option<ValidationResponse>,
+}
+
+// Manual impl: the body can have an invoice.
+impl fmt::Debug for HttpResponseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HttpResponseError")
+            .field("http_status", &self.http_status)
+            .field("body_bytes", &self.body.len())
+            .field("validation_response", &self.validation_response)
+            .finish_non_exhaustive()
+    }
 }
 
 impl HttpResponseError {
     pub(super) fn new(http_status: u16, body: String) -> Self {
         let validation_response = serde_json::from_str(&body).ok();
         Self {
+            retry_after: None,
             http_status,
             body,
             validation_response,
@@ -198,6 +212,10 @@ impl HttpResponseError {
         self.http_status
     }
     /// Response text, including fields not represented by the typed validation response.
+    ///
+    /// Bytes that are not UTF-8 are replaced. For a request for credentials, it is without a
+    /// token or secret, and all of it is `<redacted>` if the response should have had them.
+    /// For the exact body, use [`ZatcaClient::send`](super::ZatcaClient::send).
     pub fn body(&self) -> &str {
         &self.body
     }
@@ -232,7 +250,11 @@ impl ValidationResponse {
     /// - [`ZatcaError::InvalidResponse`] if `status` is not a valid HTTP status code.
     /// - [`ZatcaError::Response`] for a non-2xx status, except the duplicate status
     ///   of `operation` (see [`InvoiceOutcome::Duplicate`]).
+    /// - [`ZatcaError::ResponseEncoding`] if a 2xx body is not UTF-8 text.
     /// - [`ZatcaError::ResponseDecode`] if a 2xx body is not a valid validation response.
+    ///
+    /// The duplicate status never gives an error, whatever the body is: a clearance 208
+    /// that is not UTF-8 text or not JSON is still a duplicate.
     ///
     /// # Examples
     /// ```rust
@@ -252,6 +274,7 @@ impl ValidationResponse {
         body: &[u8],
     ) -> Result<Self, ZatcaError> {
         super::prepared::check_status(status)?;
+        let is_text = std::str::from_utf8(body).is_ok();
         let body = String::from_utf8_lossy(body).into_owned();
         let parsed = serde_json::from_str::<Self>(&body).map(|mut parsed| {
             parsed.http_status = Some(status);
@@ -263,20 +286,23 @@ impl ValidationResponse {
             // `validationResults`); the status alone establishes the outcome.
             return Ok(parsed.unwrap_or_else(|_| lenient_duplicate(&body, status, operation)));
         }
+        let failed = |validation_response| {
+            Box::new(HttpResponseError {
+                retry_after: None,
+                http_status: status,
+                body,
+                validation_response,
+            })
+        };
         if !(200..300).contains(&status) {
-            return Err(ZatcaError::Response(Box::new(HttpResponseError {
-                http_status: status,
-                body,
-                validation_response: parsed.ok(),
-            })));
+            return Err(ZatcaError::Response(failed(parsed.ok())));
         }
-        parsed.map_err(|e| ZatcaError::ResponseDecode {
-            response: Box::new(HttpResponseError {
-                http_status: status,
-                body,
-                validation_response: None,
-            }),
-            message: e.to_string(),
+        if !is_text {
+            return Err(ZatcaError::ResponseEncoding(failed(None)));
+        }
+        parsed.map_err(|error| ZatcaError::ResponseDecode {
+            response: failed(None),
+            message: json_problem(&error),
         })
     }
 
@@ -358,37 +384,35 @@ impl ValidationResponse {
     }
 
     /// Exact base64 field returned by the gateway; presence does not establish authenticity.
+    /// Prefer [`match_cleared_invoice`](Self::match_cleared_invoice), which also compares it
+    /// with the submitted invoice.
     pub fn cleared_invoice_base64(&self) -> Option<&str> {
         self.cleared_invoice.as_deref()
     }
 
     /// Decode the returned invoice without XML parsing, normalization, or signature verification.
+    /// [`match_cleared_invoice`](Self::match_cleared_invoice) compares it with the submitted one.
     /// Missing content returns `None`; empty, invalid base64, NUL, or invalid UTF-8 content is an error.
     ///
     /// # Errors
     /// Returns [`ZatcaError::ClearedInvoice`] if the field is not valid base64 or
     /// decodes to empty content, content containing NUL, or invalid UTF-8.
     pub fn cleared_invoice_xml(&self) -> Result<Option<String>, ZatcaError> {
-        let Some(encoded) = self.cleared_invoice_base64() else {
-            return Ok(None);
-        };
-        let fail = |message: String| ZatcaError::ClearedInvoice {
-            http_status: self.http_status(),
-            message,
-        };
-        let bytes = Base64::decode_vec(encoded).map_err(|e| fail(e.to_string()))?;
-        if bytes.is_empty() {
-            return Err(fail("empty cleared invoice".into()));
-        }
-        if bytes.contains(&0) {
-            return Err(fail(
-                "cleared invoice contains NUL, which is not valid XML text".into(),
-            ));
-        }
-        String::from_utf8(bytes)
-            .map(Some)
-            .map_err(|e| fail(e.to_string()))
+        self.cleared_invoice_base64()
+            .map(super::cleared::decode_xml)
+            .transpose()
+            .map_err(|problem| self.cleared_invoice_error(problem))
     }
+}
+
+/// What serde found, without the text of the body, which it can repeat.
+fn json_problem(error: &serde_json::Error) -> String {
+    let text = error.to_string();
+    if text.contains(": string ") {
+        let (line, column) = (error.line(), error.column());
+        return format!("unexpected text at line {line} column {column}");
+    }
+    text
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

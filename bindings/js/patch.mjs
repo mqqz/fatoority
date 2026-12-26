@@ -8,6 +8,7 @@
 import * as generated from './generated/index.mjs';
 import { FatooraError, fromBindingError } from './errors.mjs';
 import { checkedOptions, evaluatedAtText, finding, report } from './report.mjs';
+import { installDecodeResponse, installRenewalOutcome } from './http.mjs';
 import { byteResults, checkedArguments, hostTimeMethods, optionalResults, properties } from './members.mjs';
 
 const { BindingError } = generated;
@@ -77,6 +78,7 @@ export const integerBooleanMethods = {
   AllowanceCharge: ['hasVatRate'],
   BytesList: ['isEmpty'],
   Certificate: ['permitsStandardInvoices', 'permitsSimplifiedInvoices'],
+  HttpResponse: ['isComplete'],
   InvoiceLineItem: ['hasVatRate', 'hasTaxTotal', 'hasGrossAmount'],
   PaymentMeans: ['hasAccount'],
   VatBreakdown: ['hasVatRate'],
@@ -194,3 +196,9 @@ replaceMethods(LocallyValidatedInvoice.prototype, {
     return Array.from({ length: warningsLen.call(this) }, (_, index) => finding(warning.call(this, index)));
   },
 });
+
+installDecodeResponse(generated.InvoiceRequest);
+installDecodeResponse(generated.ComplianceRequest);
+installDecodeResponse(generated.ProductionRequest);
+installDecodeResponse(generated.RenewalRequest);
+installRenewalOutcome(generated.RenewalRequest);

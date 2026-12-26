@@ -241,6 +241,36 @@ public partial class ProductionRequest: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ProductionCsid</c> allocated on Rust side.
+    /// </returns>
+    public ProductionCsid DecodeResponse(ZatcaHttpResponse response)
+    {
+        unsafe
+        {
+            if (response == null) throw new ArgumentNullException(nameof(response));
+            BorrowLease<Raw.ProductionRequest>? selfLease = null;
+            BorrowLease<Raw.ZatcaHttpResponse>? responseLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                responseLease = response._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ProductionRequest.DecodeResponse(selfLease!.Ptr, responseLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ProductionCsid(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+                responseLease?.Release();
+            }
+        }
+    }
+
     private void Cleanup()
     {
         unsafe

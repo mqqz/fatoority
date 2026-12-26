@@ -12,8 +12,8 @@ import generate_kotlin
 
 # Objects the caller releases with dispose().
 RESOURCES = {
-    "Certificate", "FinalizedInvoice", "InvoiceBuilder", "InvoiceSigner", "LineItemBuilder",
-    "LocallyValidatedInvoice", "PendingCsrSignature", "PendingInvoiceSignature",
+    "Certificate", "ClearedInvoice", "FinalizedInvoice", "InvoiceBuilder", "InvoiceSigner",
+    "LineItemBuilder", "LocallyValidatedInvoice", "PendingCsrSignature", "PendingInvoiceSignature",
     "PendingXmlSignature", "SignedInvoice", "SigningKey",
 }
 # Small immutable inputs that keep a native object, which needs no explicit release.
@@ -32,7 +32,7 @@ SNAPSHOTS = {
 }
 # Written by hand in lib/src, or converted to a Dart type.
 HANDWRITTEN = {
-    "BindingError", "Bytes", "BytesList", "ComplianceRequest", "Config", "InvoiceRequest",
+    "BindingError", "Bytes", "BytesList", "ComplianceRequest", "Config", "HttpResponse", "InvoiceRequest",
     "ProductionRequest", "RenewalOutcome", "RenewalRequest", "ValidationResponse",
     "VatId", "Xml", "ZatcaClient", "ZatcaClientBuilder",
 }
@@ -89,7 +89,7 @@ RENAMED_ARGUMENTS = {
 # Zero-argument members that stay methods: conversions, actions and new native objects.
 METHODS = {
     ("Certificate", "publicKey"), ("Certificate", "toDer"), ("Certificate", "toPem"),
-    ("ComplianceCsid", "certificate"),
+    ("ClearedInvoice", "verifySignature"), ("ComplianceCsid", "certificate"),
     ("ProductionCsid", "certificate"), ("Csr", "toBase64"), ("Csr", "toDer"),
     ("Csr", "toPem"), ("Csr", "toPemBase64"),
     ("InvoiceBuilder", "build"), ("InvoiceSigner", "certificate"), ("LineItemBuilder", "build"),
@@ -97,7 +97,8 @@ METHODS = {
     ("FinalizedInvoice", "computeInvoiceHash"), ("SignedInvoice", "computeInvoiceHash"),
     ("LocallyValidatedInvoice", "invoice"),
     ("PublicKey", "toSec1"), ("PublicKey", "toSpkiDer"), ("PublicKey", "toSpkiPem"),
-    ("SignedInvoice", "toXmlBase64"), ("SigningKey", "toDer"), ("SigningKey", "toPem"),
+    ("SignedInvoice", "toSubmissionJson"), ("SignedInvoice", "toXmlBase64"),
+    ("SigningKey", "toDer"), ("SigningKey", "toPem"),
 }
 # Every integer argument, with its largest accepted value (None: 2^63 - 1).
 INTEGERS = {

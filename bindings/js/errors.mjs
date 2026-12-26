@@ -37,9 +37,22 @@ export class FatooraError extends Error {
     this.details = details;
   }
 
+  /** The HTTP status of the response, or `null` when none arrived. */
+  get httpStatus() { return this.details.http_status ?? null; }
+  /** Whether the same request may succeed later without a change. */
+  get isTransient() { return this.details.transient === true; }
+  /** Whether the request certainly never left. */
+  get isUnsent() { return this.details.unsent === true; }
+  /** How long the server asked to wait, in milliseconds, or `null`. */
+  get retryAfterMs() {
+    const seconds = this.details.retry_after_seconds ?? null;
+    return seconds === null ? null : seconds * 1000;
+  }
+
   /** Create the subclass that matches `code`; `FatooraError` for an unrecognized code. */
   static fromCode(code, message, { details = {}, cause } = {}) {
-    const ErrorClass = classes.get(code) ?? FatooraError;
+    const isClearedInvoice = code === 3 && details?.type === 'api_cleared_invoice';
+    const ErrorClass = isClearedInvoice ? ClearedInvoiceError : classes.get(code) ?? FatooraError;
     return new ErrorClass(message, { code, details, cause });
   }
 }
@@ -57,6 +70,12 @@ export class IssuanceValidationError extends ValidationError {
   }
 }
 export class ParseError extends FatooraError {}
+export class ClearedInvoiceError extends ParseError {
+  /** What is wrong, such as `missing`. */
+  get reason() { return this.details.reason ?? ''; }
+  /** The field that differs, or `null`. */
+  get field() { return this.details.field ?? null; }
+}
 export class XmlError extends FatooraError {}
 export class CryptoError extends FatooraError {}
 export class IoError extends FatooraError {}
@@ -78,6 +97,8 @@ for (const [kind, ErrorClass] of [
 }
 defaultCodes.set(IssuanceValidationError, codes.get(ErrorKind.Validation));
 Object.defineProperty(IssuanceValidationError.prototype, 'name', { value: 'IssuanceValidationError', writable: true, configurable: true });
+defaultCodes.set(ClearedInvoiceError, codes.get(ErrorKind.Parse));
+Object.defineProperty(ClearedInvoiceError.prototype, 'name', { value: 'ClearedInvoiceError', writable: true, configurable: true });
 Object.defineProperty(FatooraError.prototype, 'name', { value: 'FatooraError', writable: true, configurable: true });
 
 /** Internal: convert a generated `BindingError` into its typed error, reading it eagerly. */

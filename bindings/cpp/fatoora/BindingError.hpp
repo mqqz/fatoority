@@ -32,6 +32,16 @@ namespace capi {
 
     fatoora::capi::ZatcaFinding* fatoora_BindingError_issuance_finding(const fatoora::capi::BindingError* self, size_t index);
 
+    typedef struct fatoora_BindingError_http_status_result {union {uint16_t ok; }; bool is_ok;} fatoora_BindingError_http_status_result;
+    fatoora_BindingError_http_status_result fatoora_BindingError_http_status(const fatoora::capi::BindingError* self);
+
+    bool fatoora_BindingError_is_transient(const fatoora::capi::BindingError* self);
+
+    bool fatoora_BindingError_is_unsent(const fatoora::capi::BindingError* self);
+
+    typedef struct fatoora_BindingError_retry_after_seconds_result {union {uint32_t ok; }; bool is_ok;} fatoora_BindingError_retry_after_seconds_result;
+    fatoora_BindingError_retry_after_seconds_result fatoora_BindingError_retry_after_seconds(const fatoora::capi::BindingError* self);
+
     void fatoora_BindingError_destroy(BindingError* self);
 
     } // extern "C"
@@ -85,6 +95,26 @@ inline diplomat::maybe_null<std::unique_ptr<fatoora::ZatcaFinding>> fatoora::Bin
     auto result = fatoora::capi::fatoora_BindingError_issuance_finding(this->AsFFI(),
         index);
     return std::unique_ptr<fatoora::ZatcaFinding>(fatoora::ZatcaFinding::FromFFI(result));
+}
+
+inline std::optional<uint16_t> fatoora::BindingError::http_status() const {
+    auto result = fatoora::capi::fatoora_BindingError_http_status(this->AsFFI());
+    return result.is_ok ? std::optional<uint16_t>(result.ok) : std::nullopt;
+}
+
+inline bool fatoora::BindingError::is_transient() const {
+    auto result = fatoora::capi::fatoora_BindingError_is_transient(this->AsFFI());
+    return result;
+}
+
+inline bool fatoora::BindingError::is_unsent() const {
+    auto result = fatoora::capi::fatoora_BindingError_is_unsent(this->AsFFI());
+    return result;
+}
+
+inline std::optional<uint32_t> fatoora::BindingError::retry_after_seconds() const {
+    auto result = fatoora::capi::fatoora_BindingError_retry_after_seconds(this->AsFFI());
+    return result.is_ok ? std::optional<uint32_t>(result.ok) : std::nullopt;
 }
 
 inline const fatoora::capi::BindingError* fatoora::BindingError::AsFFI() const {

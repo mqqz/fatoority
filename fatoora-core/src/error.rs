@@ -89,7 +89,7 @@ pub enum DiagnosticSeverity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ErrorKind {
-    /// A caller-supplied value is malformed or out of range.
+    /// A caller-supplied value is malformed, out of range or does not fit the client.
     InvalidInput = 1,
     /// Input is well-formed but fails invoice, CSR, or schema validation rules.
     Validation = 2,
@@ -106,7 +106,7 @@ pub enum ErrorKind {
     Network = 7,
     /// The ZATCA API rejected the supplied credentials.
     Unauthorized = 8,
-    /// An internal invariant or client state error.
+    /// An internal invariant error.
     Internal = 9,
     /// The ZATCA API returned an error or non-accepted response.
     Api = 10,

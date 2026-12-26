@@ -26,7 +26,8 @@ implementation.
 | `parse_signed_invoice_xml` | Compares | Fails unless the signature, the stored hash and the QR code match the content |
 | `Validator::validate_zatca` | Compares | Reports the same mismatches, and compares the previous hash with the one supplied |
 | `fatoora generate-hash` | Computes | `compute_invoice_hash` of a file |
-| `fatoora invoice-request`, `ZatcaClient` | Reads | Send the stored hash as `invoiceHash`, next to the exact stored XML |
+| `SignedInvoice::to_submission_json` | Reads | Writes the stored hash as `invoiceHash`, next to the exact stored XML. `fatoora invoice-request` and `ZatcaClient` use it. |
+| `SignedInvoice::from_submission_json` | Compares | Fails unless `invoiceHash` is the hash of the XML in the JSON, after the checks of `parse_signed_invoice_xml` |
 
 The bindings have the same names in their own spelling, with these differences:
 
@@ -64,9 +65,8 @@ BR-KSA-26 calls the first value the Base64 of the SHA-256 of `0`. It is the Base
 
 ## Not confirmed
 
-- **A cleared invoice of our own.** The guideline says that clearance keeps the hash, but we have no
-  cleared XML from ZATCA to compare. The test `replacing_the_signature_and_qr_code_keeps_the_hash`
-  changes those parts itself.
+- **A cleared invoice from production.** Clearance kept the hash of our invoice in the sandbox:
+  see [cleared invoice evidence](cleared-invoice-evidence.md). We have not seen one from production.
 - **How ZATCA treats the same hash with a different signature.** The documentation advises sending the
   stored XML, which avoids the question.
 - **The second hash of a rejected document.** The guideline also says that for invalid documents ZATCA

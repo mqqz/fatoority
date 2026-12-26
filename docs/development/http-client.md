@@ -5,7 +5,7 @@ description: Why the native ZATCA client has its timeouts, response limit, proxy
 
 # HTTP client defaults
 
-The settings are in `fatoora-core/src/api/client.rs`, and one request is sent by `send` in
+The settings are in `fatoora-core/src/api/client.rs`, and one request is sent by `ZatcaClient::send` in
 `fatoora-core/src/api.rs`. The [reference](/rust/reference/api-client/#client-settings) explains
 them to users. This page explains the choices.
 
@@ -14,6 +14,7 @@ them to users. This page explains the choices.
 | Statement | Source |
 | --- | --- |
 | An invoice can be "around 10mb". A larger one gets HTTP 413. | [Detailed Guidelines for E-Invoicing](https://zatca.gov.sa/en/E-Invoicing/Introduction/Guidelines/Documents/e-invoicing_detailed__guideline.pdf), version 2, question 60 |
+| HTTP 429, 500, 503 and 504 mean "invoice not received". The action is "Please resend". | The same guidelines, "Overview of responses and required actions" |
 | The 10 MB are counted in Base64 | [ZATCA staff in the developer community](https://zatca1.discourse.group/t/what-to-do-if-xml-file-is-over-10-mb/520) |
 
 ## The defaults
@@ -64,8 +65,11 @@ allowed to choose an endpoint from choosing a bad one.
 | JavaScript | Yes | Only the timeout: `fetch` does not say when it is connected | Up to `fetch` |
 | A prepared request that you send | Only the endpoint | No | No |
 
-An error status of a credential request is decoded without its body when the body is over the limit, in
-every client. A 401 to a renewal, for example, stays an authentication error.
+An error status of a request for credentials is decoded without its body when the body is over the limit or breaks off,
+in every client. A 401 to a renewal, for example, stays an authentication error. The same goes for an invoice, except for
+HTTP 400 and 409: their body has ZATCA's messages, and the same request gives it again. The rule is in `decode_response` in
+`fatoora-core/src/api/prepared.rs`, and the clients that send through another library use it too: they turn what they
+received into a native `HttpResponse` first.
 
 With `proxy=False`, `AsyncZatcaClient` turns off `trust_env` in httpx. That also turns off
 `SSL_CERT_FILE`, so the client loads the certificates itself. The `proxy` argument exists in every version
@@ -98,7 +102,61 @@ answer arrives. The error is the same.
 Kotlin and Java use the same package. So that Kotlin does not offer two ways, `ZatcaClientBuilder.create`
 has `@SinceKotlin("999.9")`: the Kotlin compiler does not resolve it, and Java ignores the annotation.
 
+## What an error says about the request { #outcome }
+
+An error says that a request is unsent only when something proves it:
+
+| Client | A failed connection is unsent | Why |
+| --- | --- | --- |
+| Rust, Python, C#, Kotlin, Java, C, C++ | Yes | `reqwest::Error::is_connect()` is true only if a `hyper_util` client error has the kind `Connect`. In hyper-util 0.1.19 that comes from opening a connection, before the request is written. |
+| `AsyncZatcaClient` | Yes, for `ConnectError` and `ConnectTimeout` of the httpx client it creates | A client that the caller passes in can have a transport that tries again. Its last error says nothing about the first attempt. |
+| JavaScript | No | `fetch` gives a `TypeError` for every failure, and can be a function of the caller |
+| Dart | No | `dart:io` uses `SocketException` for connecting and for sending |
+
+A mistake in the input of a request, such as a one-time password with a NUL, is unsent too. The bridge marks it in
+`request_text` and its neighbors in `fatoora-ffi/src/api.rs`, and the C facade marks a wrong argument of a client
+function itself. Other errors with local causes are not marked, although nothing was sent for them. A caller
+can load a cleared invoice or a certificate from an answer in the same `try` block, and an error there
+must not say that the request never left.
+
+`fetch` runs with `redirect: 'manual'`, so a redirect is a response in Node.js. A browser gives an opaque response with
+the status 0 instead, which becomes a network error that is not transient.
+
+A connection that breaks before the request was written, or a timeout of the whole request while it connects,
+counts as "not known". Nothing distinguishes it reliably, and the caller does the same next.
+
+HTTP 429 and 5xx are answers, and not proof that ZATCA did not process the invoice, although its guidelines say so.
+[A developer reports](https://zatca1.discourse.group/t/reporting-api-timeout/8506) accepted calls without an answer, and
+[another](https://zatca1.discourse.group/t/502-and-429-error/11083) got the 429 and 502 as HTML pages of Cloudflare,
+which stands before ZATCA. Sending the same XML again is right in both cases, because a repeated invoice is a duplicate.
+
+## What is kept of a response
+
+`HttpResponse` has the status, all headers and the exact bytes. The library picks no headers, because we do not know
+which ones ZATCA sends. If the body breaks off, the part that arrived is kept, but `decode_response` refuses it: it can
+end so that it reads like a whole answer.
+
+- `Retry-After` is a number of seconds or a date, as in
+  [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#field.retry-after). A date is compared with the `Date` of
+  the same response, so the clock of this machine does not matter.
+- A successful body must be UTF-8. Until 0.8 a wrong byte became U+FFFD in invoice responses. The body of an HTTP error is
+  still shown that way, because it is only for people.
+- `Debug`, messages and `details_json()` leave out the values of `binarySecurityToken`, `secret`, `clearedInvoice` and
+  `invoice`, also in JSON inside a string. A text that is not JSON is left out whole if it names one of these fields, or
+  has an invoice as XML or Base64, or the Base64 of a certificate, as in a token. Messages of serde_json lose the text
+  they repeat. `HttpResponse::body`, and `HttpResponseError::body` for invoices, give the text on purpose.
+- The errors of requests for credentials are cleaned in the same way, also through a getter. A 2xx or 428 answer should
+  have credentials, so its error has nothing of the body: a secret without its field name looks like any other text.
+- A wait of more than `u32::MAX` seconds counts as that long. `Duration` in Rust can hold more, but `timedelta` in Python
+  and `Duration` in Dart cannot.
+
+A prepared request has the address of the client that made it. `send` refuses it on a client with another endpoint.
+Otherwise a request prepared by an ordinary client would leave a test for ZATCA.
+
 ## Not confirmed
+
+- **Whether ZATCA sends `Retry-After`**, or a header with a request ID, and what it is called. We found no
+  documentation and no recorded headers.
 
 - **How long ZATCA can take to answer.** We found no published number.
 - **The exact size limit**, and whether it counts the XML, the Base64 or the whole request.

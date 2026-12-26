@@ -7,6 +7,9 @@ import type {
   IssuanceValidationOptions, ZatcaFinding as ZatcaFindingData, ZatcaValidationReport as ZatcaReportData,
 } from './index.mjs';
 
+import type { HttpResponse } from './http.mjs';
+export { HttpResponse } from './http.mjs';
+
 /** Variant names of `AdjustmentKind`, as returned by its `value`. */
 export type AdjustmentKindValue = 'Allowance' | 'Charge';
 
@@ -788,6 +791,41 @@ export declare class ChainPosition {
   get previousInvoiceHash(): string;
 }
 
+/**
+ * The invoice that ZATCA returned for a clearance request, matched with the submitted
+ * one: the same content, with a new signature and QR code. Give the buyer this one.
+ *
+ * It is not proven to come from ZATCA, and matching does not check the new signature.
+ */
+export declare class ClearedInvoice {
+  #private;
+  private constructor();
+  /**
+   * The exact XML that ZATCA returned. Store it without changes.
+   */
+  get xml(): string;
+  /**
+   * The UUID, the same as in the submitted invoice.
+   */
+  get uuid(): string;
+  /**
+   * The invoice hash of the returned XML, the same as of the submitted invoice.
+   */
+  get invoiceHash(): string;
+  /**
+   * The QR code to print on the invoice, in Base64.
+   */
+  get qrCode(): string;
+  /**
+   * Verify the new signature with the certificate inside the XML.
+   *
+   * Success does not mean that the certificate is from ZATCA: its issuer, expiry and
+   * revocation are not checked. This always fails for an invoice from the developer
+   * sandbox, whose sample certificate does not belong to the signature.
+   */
+  verifySignature(): void;
+}
+
 export declare class ComplianceCsid {
   #private;
   private constructor();
@@ -825,6 +863,11 @@ export declare class ComplianceRequest {
    */
   get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): ComplianceCsid;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): ComplianceCsid;
 }
 
 export declare class Config {
@@ -1046,6 +1089,11 @@ export declare class InvoiceRequest {
    */
   get operation(): InvoiceOperation;
   decode(status: number, body: Uint8Array | readonly number[]): ValidationResponse;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): ValidationResponse;
 }
 
 export declare class InvoiceSigner {
@@ -1279,6 +1327,11 @@ export declare class ProductionRequest {
    */
   get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): ProductionCsid;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): ProductionCsid;
 }
 
 /**
@@ -1355,13 +1408,26 @@ export declare class RenewalRequest {
    * with `RenewalOutcome`.
    */
   get env(): Environment;
-  decode(status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
+  decode(status: number, body: Uint8Array | readonly number[]): import('./http.mjs').RenewalOutcome;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): import('./http.mjs').RenewalOutcome;
 }
 
 export declare class SignedInvoice {
   #private;
   private constructor();
   static fromXml(value: string): SignedInvoice;
+  /**
+   * Read a signed invoice from its submission JSON, as version 0.5.0 or later wrote it,
+   * here or with `fatoora invoice-request`. The invoice keeps the exact XML and passes the
+   * same checks as signed XML. The UUID and the hash in the JSON must be those of the XML.
+   * Changes that the invoice hash leaves out, such as other line endings or comments, are
+   * not noticed.
+   */
+  static fromSubmissionJson(json: string): SignedInvoice;
   data(): InvoiceData;
   totals(): InvoiceTotals;
   /**
@@ -1404,6 +1470,13 @@ export declare class SignedInvoice {
    */
   get invoiceHash(): string;
   toXmlBase64(): string;
+  /**
+   * The JSON body that ZATCA receives when the invoice is reported, cleared or checked for
+   * compliance: the invoice hash, the UUID and the exact signed XML in Base64. It has no
+   * credentials, but it does contain the whole invoice, so do not log it. The order of the
+   * fields and the spacing may change between versions of this library.
+   */
+  toSubmissionJson(): string;
   get issuer(): string;
   get serial(): string;
   get certHash(): string;
@@ -1470,6 +1543,16 @@ export declare class ValidationResponse {
   get httpStatus(): number | null;
   get outcome(): InvoiceOutcome;
   ensureAccepted(): void;
+  /**
+   * Get the cleared invoice, after checking that it is the submitted one.
+   *
+   * Fails unless ZATCA accepted the clearance request and returned an invoice with the
+   * same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
+   * duplicate works too, if ZATCA returned the invoice again. If it did not, the cleared
+   * invoice in Base64 is absent: check that first. An error of the details type
+   * `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
+   */
+  matchClearedInvoice(submitted: SignedInvoice): ClearedInvoice;
   /**
    * The decoded cleared invoice, or null when the response has none.
    * Fails when the content is not base64-encoded UTF-8 text without NUL.

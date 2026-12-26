@@ -244,6 +244,6 @@ fn exercise_client() {
             .err()
             .unwrap()
             .code(),
-        9
+        1
     );
 }

@@ -31,18 +31,20 @@ pub fn signer(credentials: &ProductionCsid, key: SigningKey) -> Result<InvoiceSi
 
 // --8<-- [start:clear]
 /// Returns the cleared XML, which is the invoice to give the buyer.
+/// `None` means that ZATCA accepted the invoice, but did not return it. Look for the cleared
+/// invoice in an earlier response. Do not give the buyer the XML you sent.
 pub async fn clear(
     client: &ZatcaClient,
     invoice: &SignedInvoice,
     credentials: &ProductionCsid,
-) -> Result<String, ZatcaError> {
+) -> Result<Option<String>, ZatcaError> {
     let response = client
         .clear_standard_invoice(invoice, credentials, ClearanceMode::Enabled, Some("en"))
         .await?;
     response.ensure_accepted()?;
-    response.cleared_invoice_xml()?.ok_or_else(|| ZatcaError::ClearedInvoice {
-        http_status: response.http_status(),
-        message: "ZATCA returned no cleared invoice: use the one stored the first time".into(),
-    })
+    if response.cleared_invoice_base64().is_none() {
+        return Ok(None);
+    }
+    Ok(Some(response.match_cleared_invoice(invoice)?.into_xml()))
 }
 // --8<-- [end:clear]

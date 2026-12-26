@@ -1,3 +1,8 @@
+#include "fatoora/ComplianceCsid.hpp"
+#include "fatoora/HttpResponse.hpp"
+#include "fatoora/ProductionRequest.hpp"
+#include "fatoora/ZatcaClient.hpp"
+#include "fatoora/ZatcaClientBuilder.hpp"
 #include "fatoora/Xml.hpp"
 #include "fatoora/Address.hpp"
 #include "fatoora/BindingError.hpp"
@@ -5,6 +10,7 @@
 #include "fatoora/BytesList.hpp"
 #include "fatoora/Certificate.hpp"
 #include "fatoora/ChainPosition.hpp"
+#include "fatoora/ClearedInvoice.hpp"
 #include "fatoora/Config.hpp"
 #include "fatoora/Csr.hpp"
 #include "fatoora/CsrProperties.hpp"
@@ -17,6 +23,7 @@
 #include "fatoora/PublicKey.hpp"
 #include "fatoora/SignedInvoice.hpp"
 #include "fatoora/SigningKey.hpp"
+#include "fatoora/ValidationResponse.hpp"
 #include <algorithm>
 #include <cassert>
 #include <fstream>
@@ -129,6 +136,10 @@ static void signed_contract(const char *path) {
     auto validated = issued->validate_for_issuance(*fatoora::ChainPosition::first(), time).ok().value();
     assert(validated->report()->is_valid() && validated->warnings_len() > 0);
     assert(validated->invoice()->xml().ok().value() == issued_xml);
+    auto json = invoice->to_submission_json().ok().value();
+    auto restored = fatoora::SignedInvoice::from_submission_json(json).ok().value();
+    assert(restored->xml().ok().value() == xml);
+    assert(fatoora::SignedInvoice::from_submission_json(xml).err().value()->code() == 1);
     auto copied = invoice->xml().ok().value();
     auto data = invoice->data().ok().value();
     auto owned = invoice->into_xml().ok().value();
@@ -163,6 +174,11 @@ static void crypto_contract() {
     parsed_key.reset();
     auto csr_der = csr->to_der().ok().value();
     auto parsed_csr = fatoora::Csr::from_der(csr_der->as_slice()).ok().value();
+    auto client_config = fatoora::Config::new_(fatoora::Environment::NonProduction).ok().value();
+    auto offline = fatoora::ZatcaClient::new_(*client_config).ok().value();
+    auto wrong_otp = offline->prepare_request_compliance_csid(*parsed_csr, std::string_view("12\0003", 4)).err().value();
+    assert(wrong_otp->code() == 1 && wrong_otp->is_unsent() && !wrong_otp->is_transient());
+    assert(!fatoora::SignedInvoice::from_xml("<nope/>").err().value()->is_unsent());
     auto again = parsed_csr->to_der().ok().value();
     expected = csr_der->as_slice();
     actual = again->as_slice();
@@ -198,11 +214,44 @@ static void certificate_contract(const std::string &path) {
     assert(p256->public_key().err().value()->code() == 1);
 }
 
+static void cleared_contract(const std::string &fixture) {
+    const auto folder = fixture.substr(0, fixture.rfind('/')) + "/../../../clearance/";
+    auto submitted = fatoora::SignedInvoice::from_xml(read_file(folder + "submitted.xml")).ok().value();
+    auto decode = [](uint16_t status, const std::string &body) {
+        return fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Clearance, status,
+            {reinterpret_cast<const uint8_t *>(body.data()), body.size()}).ok().value();
+    };
+    const auto body = read_file(folder + "synthetic-200.json");
+    auto response = decode(208, body);
+    auto cleared = response->match_cleared_invoice(*submitted).ok().value();
+    assert(cleared->xml().ok().value() == response->cleared_invoice_xml().ok().value());
+    assert(cleared->uuid().ok().value() == submitted->data().ok().value()->uuid().ok().value());
+    assert(cleared->invoice_hash().ok().value() == submitted->invoice_hash().ok().value());
+    assert(cleared->qr_code().ok().value() != submitted->qr_code().ok().value());
+    assert(cleared->verify_signature().is_ok());
+    assert(decode(208, "{}")->match_cleared_invoice(*submitted).err().value()->code() == 3);
+}
+
+static void request_contract() {
+    auto config = fatoora::Config::new_(fatoora::Environment::NonProduction).ok().value();
+    auto settings = fatoora::ZatcaClientBuilder::new_(*config);
+    // Port 1 of this machine: nothing listens there, so nothing is sent.
+    assert(settings->set_endpoint("http://127.0.0.1:1").ok().has_value());
+    auto client = settings->build().ok().value();
+    auto credentials = fatoora::ComplianceCsid::new_(fatoora::Environment::NonProduction, "1", "token", "secret").ok().value();
+    auto request = client->prepare_request_production_csid(*credentials).ok().value();
+    auto error = client->send_production_request(*request).err().value();
+    assert(error->code() == 7 && error->is_unsent() && error->is_transient());
+    assert(!error->http_status().has_value() && !error->retry_after_seconds().has_value());
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2 && "pass a signed XML fixture path");
+    request_contract();
     invoice_contract();
     chain_contract();
     signed_contract(argv[1]);
+    cleared_contract(argv[1]);
     crypto_contract();
     certificate_contract(argv[1]);
 }

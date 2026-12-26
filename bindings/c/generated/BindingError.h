@@ -29,6 +29,16 @@ size_t fatoora_BindingError_issuance_findings_len(const BindingError* self);
 
 ZatcaFinding* fatoora_BindingError_issuance_finding(const BindingError* self, size_t index);
 
+typedef struct fatoora_BindingError_http_status_result {union {uint16_t ok; }; bool is_ok;} fatoora_BindingError_http_status_result;
+fatoora_BindingError_http_status_result fatoora_BindingError_http_status(const BindingError* self);
+
+bool fatoora_BindingError_is_transient(const BindingError* self);
+
+bool fatoora_BindingError_is_unsent(const BindingError* self);
+
+typedef struct fatoora_BindingError_retry_after_seconds_result {union {uint32_t ok; }; bool is_ok;} fatoora_BindingError_retry_after_seconds_result;
+fatoora_BindingError_retry_after_seconds_result fatoora_BindingError_retry_after_seconds(const BindingError* self);
+
 void fatoora_BindingError_destroy(BindingError* self);
 
 

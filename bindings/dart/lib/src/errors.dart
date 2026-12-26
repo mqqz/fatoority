@@ -2,7 +2,7 @@ part of 'facade.dart';
 
 /// Category of a library failure.
 enum ErrorKind {
-  /// A caller-supplied value is malformed or out of range.
+  /// A caller-supplied value is malformed, out of range or does not fit the client.
   invalidInput(1),
 
   /// Input is well-formed but breaks invoice, CSR or schema rules.
@@ -26,7 +26,7 @@ enum ErrorKind {
   /// The ZATCA API rejected the supplied credentials.
   unauthorized(8),
 
-  /// An internal invariant or client state error.
+  /// An internal invariant error.
   internal(9),
 
   /// The ZATCA API returned an error or did not accept the invoice.
@@ -64,6 +64,8 @@ class FatooraException implements Exception {
   }) => switch (ErrorKind.fromCode(code)) {
     ErrorKind.invalidInput => InvalidInputException(message, details: details),
     ErrorKind.validation => ValidationException(message, details: details),
+    ErrorKind.parse when details['type'] == 'api_cleared_invoice' =>
+      ClearedInvoiceException(message, details: details),
     ErrorKind.parse => ParseException(message, details: details),
     ErrorKind.xml => XmlException(message, details: details),
     ErrorKind.crypto => CryptoException(message, details: details),
@@ -87,13 +89,35 @@ class FatooraException implements Exception {
   /// The category, or null when this version does not know [code].
   ErrorKind? get kind => ErrorKind.fromCode(code);
 
-  /// Whether the failure may clear on its own: a transport failure, an unread
-  /// response, HTTP 429 or HTTP 5xx.
+  /// The HTTP status of the response, or null when none arrived.
+  int? get httpStatus => switch (details['http_status']) {
+    final int status => status,
+    _ => null,
+  };
+
+  /// Whether the same request may succeed later without a change: a failed or
+  /// broken connection, a timeout, HTTP 429 or HTTP 5xx.
   ///
-  /// ZATCA may already have accepted a submission that failed this way. Resend
-  /// the same signed XML, never a newly signed copy: ZATCA recognizes the
-  /// repeated hash and answers with [InvoiceOutcome.duplicate].
+  /// It does not say what happened to this request. Unless [isUnsent] is true,
+  /// ZATCA may already have accepted the invoice. Resend the same signed XML,
+  /// never a newly signed copy: ZATCA recognizes the repeated hash and answers
+  /// with [InvoiceOutcome.duplicate].
   bool get isTransient => details['transient'] == true;
+
+  /// Whether the request certainly never left, because it could not be prepared.
+  /// An error that is not from a request, such as one from loading an invoice, is
+  /// false.
+  ///
+  /// False does not mean that ZATCA received it. If [httpStatus] is null too,
+  /// nobody knows. The Dart HTTP client does not say whether a failed request had
+  /// a connection, so such a failure is false here.
+  bool get isUnsent => details['unsent'] == true;
+
+  /// How long the server asked to wait, from the `Retry-After` header, or null.
+  Duration? get retryAfter => switch (details['retry_after_seconds']) {
+    final int seconds => Duration(seconds: seconds),
+    _ => null,
+  };
 
   String get _name => 'FatooraException';
 
@@ -101,7 +125,7 @@ class FatooraException implements Exception {
   String toString() => '$_name: $message';
 }
 
-/// A caller-supplied value is malformed or out of range.
+/// A caller-supplied value is malformed, out of range or does not fit the client.
 class InvalidInputException extends FatooraException {
   /// Creates an exception of kind [ErrorKind.invalidInput].
   InvalidInputException(String message, {super.details})
@@ -150,6 +174,34 @@ class ParseException extends FatooraException {
 
   @override
   String get _name => 'ParseException';
+}
+
+/// The cleared invoice in a response is missing, unreadable or not the submitted
+/// one, or its signature could not be verified.
+///
+/// It does not mean that ZATCA rejected the invoice, so do not issue the invoice
+/// again. [ClearedInvoice.verifySignature] sends nothing, so its exception has no
+/// [httpStatus].
+class ClearedInvoiceException extends ParseException {
+  /// Creates an exception of kind [ErrorKind.parse].
+  ClearedInvoiceException(super.message, {super.details});
+
+  /// What is wrong, such as `missing` or `invoice_hash_mismatch`. New reasons can
+  /// appear in any version.
+  String get reason => switch (details['reason']) {
+    final String reason => reason,
+    _ => '',
+  };
+
+  /// The field that differs, such as `seller`, if [reason] is `field_mismatch`,
+  /// otherwise null.
+  String? get field => switch (details['field']) {
+    final String field => field,
+    _ => null,
+  };
+
+  @override
+  String get _name => 'ClearedInvoiceException';
 }
 
 /// XML could not be serialized, parsed or processed.
@@ -202,7 +254,7 @@ class UnauthorizedException extends FatooraException {
   String get _name => 'UnauthorizedException';
 }
 
-/// An internal invariant or client state error.
+/// An internal invariant error.
 class InternalException extends FatooraException {
   /// Creates an exception of kind [ErrorKind.internal].
   InternalException(String message, {super.details})

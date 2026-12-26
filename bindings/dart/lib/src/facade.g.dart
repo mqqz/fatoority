@@ -310,6 +310,39 @@ final class ChainPosition {
   String get previousInvoiceHash => _native(() => _raw.previousInvoiceHash());
 }
 
+/// The invoice that ZATCA returned for a clearance request, matched with the submitted
+/// one: the same content, with a new signature and QR code. Give the buyer this one.
+///
+/// It is not proven to come from ZATCA, and matching does not check the new signature.
+final class ClearedInvoice {
+  ClearedInvoice._(this._raw);
+
+  final raw.ClearedInvoice _raw;
+
+  /// The exact XML that ZATCA returned. Store it without changes.
+  String get xml => _native(() => _raw.xml());
+
+  /// The UUID, the same as in the submitted invoice.
+  String get uuid => _native(() => _raw.uuid());
+
+  /// The invoice hash of the returned XML, the same as of the submitted invoice.
+  String get invoiceHash => _native(() => _raw.invoiceHash());
+
+  /// The QR code to print on the invoice, in Base64.
+  String get qrCode => _native(() => _raw.qrCode());
+
+  /// Verify the new signature with the certificate inside the XML.
+  ///
+  /// Success does not mean that the certificate is from ZATCA: its issuer, expiry and
+  /// revocation are not checked. This always fails for an invoice from the developer
+  /// sandbox, whose sample certificate does not belong to the signature.
+  void verifySignature() => _native(() => _raw.verifySignature());
+
+  /// Releases the native object. Calling this again does nothing; any other
+  /// use afterwards throws a [StateError].
+  void dispose() => _raw.dispose();
+}
+
 /// Credentials for ZATCA's compliance checks, exchanged for a [ProductionCsid].
 final class ComplianceCsid {
   ComplianceCsid._(this._raw);
@@ -1458,6 +1491,11 @@ final class SignedInvoice {
   /// Reads signed invoice XML from a local file, with the same checks as [SignedInvoice.fromXml].
   factory SignedInvoice.fromFile(String path) => SignedInvoice._(_native(() => raw.SignedInvoice.fromFile(_text(path))));
 
+  /// Reads a signed invoice from the JSON that [toSubmissionJson] or the `fatoora invoice-request` command wrote, in version 0.5.0 or later.
+  ///
+  /// The invoice keeps the exact XML and passes the same checks as in [SignedInvoice.fromXml]. Throws an error unless the UUID and the hash in the JSON are those of the XML. Changes that the invoice hash leaves out, such as other line endings or comments, are not noticed.
+  factory SignedInvoice.fromSubmissionJson(String json) => SignedInvoice._(_native(() => raw.SignedInvoice.fromSubmissionJson(_text(json))));
+
   /// The invoice's contents.
   late final InvoiceData data = _native(() => InvoiceData._from(_raw.data()));
 
@@ -1532,6 +1570,11 @@ final class SignedInvoice {
 
   /// The signed XML as Base64.
   String toXmlBase64() => _native(() => _raw.toXmlBase64());
+
+  /// The JSON body that ZATCA receives when the invoice is reported, cleared or checked for compliance: the invoice hash, the UUID and the exact signed XML in Base64.
+  ///
+  /// It has no credentials, but it does contain the whole invoice, so do not log it. The order of the fields and the spacing may change between versions of this package.
+  String toSubmissionJson() => _native(() => _raw.toSubmissionJson());
 
   /// The issuer of the signing certificate.
   String get issuer => _native(() => _raw.issuer());

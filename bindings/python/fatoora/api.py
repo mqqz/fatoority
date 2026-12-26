@@ -16,7 +16,7 @@ import uuid as _uuid
 import warnings
 
 from . import _native
-from .errors import FatooraError, InvalidInputError, IssuanceValidationError
+from .errors import FatooraError, InvalidInputError, IssuanceValidationError, NetworkError
 
 class Environment(IntEnum):
     NON_PRODUCTION = 0
@@ -225,9 +225,9 @@ class _Owned:
     def __exit__(self, *args):
         self.close()
 
-    def _require_open(self):
+    def _require_open(self, **details):
         if self._handle is None:
-            raise InvalidInputError("object is closed", details={"type": "binding_error"})
+            raise InvalidInputError("object is closed", details={"type": "binding_error", **details})
         return self._handle
 
     def _invoke(self, name, *args):
@@ -259,7 +259,9 @@ def _call(function, *args):
     with ExitStack() as locks:
         for owner in owners:
             locks.enter_context(owner._lock)
-        values = [v._require_open() if isinstance(v, _Owned) else v for v in args]
+        # A client only prepares and sends requests, so with one nothing has been sent yet.
+        details = {"unsent": True} if any(isinstance(v, ZatcaClient) for v in args) else {}
+        values = [v._require_open(**details) if isinstance(v, _Owned) else v for v in args]
         try:
             value = function(*values)
         except Exception as exc:
@@ -863,6 +865,48 @@ class ValidationResults(_Owned):
     def error_messages(self) -> list[ValidationMessage]:
         return [ValidationMessage._wrap(self._invoke("error_message", i)) for i in range(self._invoke("error_len"))]
 
+class ClearedInvoice(_Owned):
+    """The invoice that ZATCA returned for a clearance request, matched with the submitted one.
+
+    It has the same content, with a new signature and QR code. Give the buyer ``xml``, not
+    the XML you submitted. Matching does not check the new signature, and nothing here
+    proves that the invoice comes from ZATCA.
+    """
+    _repr_fields = ('uuid', 'invoice_hash')
+    _factories = "ValidationResponse.match_cleared_invoice"
+
+    @property
+    def xml(self) -> str:
+        """The exact XML that ZATCA returned. Store it without changes."""
+        return self._invoke("xml")
+
+    @property
+    def uuid(self) -> str:
+        """The UUID, the same as in the submitted invoice."""
+        return self._invoke("uuid")
+
+    @property
+    def invoice_hash(self) -> str:
+        """The invoice hash of the returned XML, the same as of the submitted invoice."""
+        return self._invoke("invoice_hash")
+
+    @property
+    def qr_code(self) -> str:
+        """The QR code to print on the invoice, in Base64."""
+        return self._invoke("qr_code")
+
+    def verify_signature(self) -> None:
+        """Verify the new signature with the certificate inside the XML.
+
+        Success does not mean that the certificate is from ZATCA: its issuer, expiry and
+        revocation are not checked. Raises ``ClearedInvoiceError`` if the signature is wrong
+        (``invalid_signature``) or of a kind that cannot be checked
+        (``unsupported_signature``). This always fails for an invoice from the developer
+        sandbox, whose sample certificate does not belong to the signature.
+        """
+        self._invoke("verify_signature")
+
+
 class ValidationResponse(_Owned):
     _repr_fields = ('http_status', 'outcome')
     _factories = "decode_response or the ZatcaClient methods that return it"
@@ -887,6 +931,19 @@ class ValidationResponse(_Owned):
 
     def ensure_accepted(self) -> None:
         return self._invoke("ensure_accepted")
+
+    def match_cleared_invoice(self, submitted: "SignedInvoice") -> ClearedInvoice:
+        """Get the cleared invoice, after checking that it is the ``submitted`` one.
+
+        It must have the same UUID and invoice hash, a new signature, and a QR code that
+        belongs to both. A duplicate works too, if ZATCA returned the invoice again. If it
+        did not, ``cleared_invoice_base64`` is ``None``: check that first.
+
+        Raises ``ApiError`` unless ZATCA accepted the invoice. Any other error has the
+        details type ``api_cleared_invoice``, and does not mean that ZATCA rejected the
+        invoice.
+        """
+        return ClearedInvoice._wrap(self._invoke("match_cleared_invoice", submitted))
 
     @property
     def cleared_invoice_base64(self) -> Optional[str]:
@@ -915,6 +972,170 @@ class ValidationResponse(_Owned):
     @property
     def validation_results(self) -> ValidationResults:
         return ValidationResults._wrap(self._invoke("validation_results"))
+
+class HttpResponse(_Owned):
+    """An HTTP response as it arrived, from ``ZatcaClient.send``.
+
+    Store its ``status`` and ``body``, with the ``operation`` or ``env`` of the request, to
+    decode it again later. The body can have an invoice, or the token and secret of new
+    credentials, so protect it and keep it out of your logs.
+    """
+    _repr_fields = ("status", "is_complete")
+    _factories = "ZatcaClient.send"
+    # The error for a body that broke off, from a client that sends through httpx.
+    _failure: Optional[FatooraError] = None
+
+    @property
+    def status(self) -> int:
+        """The HTTP status."""
+        return self._invoke("status")
+
+    @property
+    def headers(self) -> list[tuple[str, str]]:
+        """Every header as a name and value, in the order received. Names are in lower case."""
+        return [(name, value) for name, value in json.loads(self._invoke("headers_json"))]
+
+    def header(self, name: str) -> Optional[str]:
+        """The first header with this name, in any case, or ``None``."""
+        return self._invoke("header", name)
+
+    @property
+    def body(self) -> bytes:
+        """The exact bytes of the body, or those that arrived if it is not complete."""
+        return self._invoke("body")
+
+    @property
+    def is_complete(self) -> bool:
+        """Whether the whole body was read.
+
+        It is not if the connection broke, the request timed out or the body is larger than
+        the limit. Do not store an incomplete response as ZATCA's answer.
+        """
+        return self._invoke("is_complete")
+
+    @property
+    def retry_after(self) -> Optional[timedelta]:
+        """How long the server asks you to wait, from the ``Retry-After`` header, or
+        ``None`` when it does not say."""
+        seconds = self._invoke("retry_after_seconds")
+        return None if seconds is None else timedelta(seconds=seconds)
+
+
+class _PreparedRequest(_Owned):
+    _repr_fields = ("method", "url")
+    _repr_redacted = ("headers", "body")
+
+    @staticmethod
+    def _result(native) -> Any:
+        raise NotImplementedError
+
+    @property
+    def method(self) -> str:
+        return self._invoke("method")
+
+    @property
+    def url(self) -> str:
+        return self._invoke("url")
+
+    @property
+    def headers(self) -> list[tuple[str, str]]:
+        """The headers to send, as names and values. They contain credentials, so do not log them."""
+        return [(name, value) for name, value in json.loads(self._invoke("headers_json"))]
+
+    @property
+    def body(self) -> bytes:
+        return self._invoke("body")
+
+    def _decode(self, status: int, body: bytes):
+        return self._result(self._invoke("decode", status, body))
+
+    def _decode_response(self, response: HttpResponse):
+        try:
+            return self._result(self._invoke("decode_response", response))
+        except NetworkError:
+            # The library's own error does not know what broke the connection.
+            if response._failure is not None:
+                raise response._failure from response._failure.__cause__
+            raise
+
+
+class _CredentialRequest(_PreparedRequest):
+    @property
+    def env(self) -> Environment:
+        """The environment of this request. Store it with the response to decode that later."""
+        return Environment(self._invoke("env"))
+
+
+class InvoiceRequest(_PreparedRequest):
+    """A prepared reporting, clearance or compliance request. It contains credentials."""
+    _factories = "ZatcaClient.prepare_report_simplified_invoice and the similar methods"
+    _result = staticmethod(ValidationResponse._wrap)
+
+    @property
+    def operation(self) -> InvoiceOperation:
+        """The operation of this request. Store it with the response to decode that later
+        with ``ValidationResponse.decode_response``."""
+        return InvoiceOperation(_native_enum_value(self._invoke("operation")))
+
+    def decode(self, status: int, body: bytes) -> ValidationResponse:
+        """Decode a response that you received with your own HTTP client."""
+        return self._decode(status, body)
+
+    def decode_response(self, response: HttpResponse) -> ValidationResponse:
+        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
+        ``NetworkError``."""
+        return self._decode_response(response)
+
+
+class ComplianceRequest(_CredentialRequest):
+    """A prepared request for compliance credentials. It contains the OTP."""
+    _factories = "ZatcaClient.prepare_request_compliance_csid"
+    _result = staticmethod(ComplianceCsid._wrap)
+
+    def decode(self, status: int, body: bytes) -> ComplianceCsid:
+        """Decode a response that you received with your own HTTP client."""
+        return self._decode(status, body)
+
+    def decode_response(self, response: HttpResponse) -> ComplianceCsid:
+        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
+        ``NetworkError``."""
+        return self._decode_response(response)
+
+
+class ProductionRequest(_CredentialRequest):
+    """A prepared request for production credentials. It contains credentials."""
+    _factories = "ZatcaClient.prepare_request_production_csid"
+    _result = staticmethod(ProductionCsid._wrap)
+
+    def decode(self, status: int, body: bytes) -> ProductionCsid:
+        """Decode a response that you received with your own HTTP client."""
+        return self._decode(status, body)
+
+    def decode_response(self, response: HttpResponse) -> ProductionCsid:
+        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
+        ``NetworkError``."""
+        return self._decode_response(response)
+
+
+class RenewalRequest(_CredentialRequest):
+    """A prepared renewal. It contains credentials and the OTP."""
+    _factories = "ZatcaClient.prepare_renew_csid"
+    _result = staticmethod(_renewal_outcome)
+
+    def decode(self, status: int, body: bytes) -> RenewalOutcome:
+        """Decode a response that you received with your own HTTP client."""
+        return self._decode(status, body)
+
+    def decode_response(self, response: HttpResponse) -> RenewalOutcome:
+        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
+        ``NetworkError``."""
+        return self._decode_response(response)
+
+
+#: A request from one of the ``prepare_`` methods, for ``ZatcaClient.send``.
+PreparedRequest = Union[InvoiceRequest, ComplianceRequest, ProductionRequest, RenewalRequest]
+_SEND = {InvoiceRequest: "invoice", ComplianceRequest: "compliance",
+         ProductionRequest: "production", RenewalRequest: "renewal"}
 
 # --- invoice value models -------------------------------------------------------------
 #
@@ -1328,7 +1549,45 @@ def _response_limit(value: int) -> int:
     return value
 
 
-class ZatcaClient(_Owned):
+class _RequestPreparation:
+    """The ``prepare_`` methods, which are the same in both clients and send nothing."""
+
+    def _prepare(self, method: str, *args):
+        raise NotImplementedError
+
+    def prepare_request_compliance_csid(self, csr: Csr, otp: str) -> ComplianceRequest:
+        """Prepare ``request_compliance_csid`` for ``send`` or your own HTTP client."""
+        return ComplianceRequest._wrap(self._prepare("prepare_request_compliance_csid", csr, otp))
+
+    def prepare_request_production_csid(self, ccsid: ComplianceCsid) -> ProductionRequest:
+        """Prepare ``request_production_csid`` for ``send`` or your own HTTP client."""
+        return ProductionRequest._wrap(self._prepare("prepare_request_production_csid", ccsid))
+
+    def prepare_renew_csid(self, pcsid: ProductionCsid, csr: Csr, otp: str,
+                           accept_language: Optional[str] = None) -> RenewalRequest:
+        """Prepare ``renew_csid`` for ``send`` or your own HTTP client."""
+        return RenewalRequest._wrap(self._prepare("prepare_renew_csid", pcsid, csr, otp, accept_language))
+
+    def prepare_check_invoice_compliance(self, invoice: 'SignedInvoice', ccsid: ComplianceCsid) -> InvoiceRequest:
+        """Prepare ``check_invoice_compliance`` for ``send`` or your own HTTP client."""
+        return InvoiceRequest._wrap(self._prepare("prepare_check_invoice_compliance", invoice, ccsid))
+
+    def prepare_report_simplified_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
+                                          clearance: ClearanceMode,
+                                          accept_language: Optional[str] = None) -> InvoiceRequest:
+        """Prepare ``report_simplified_invoice`` for ``send`` or your own HTTP client."""
+        return InvoiceRequest._wrap(self._prepare(
+            "prepare_report_simplified_invoice", invoice, pcsid, _clearance_mode(clearance), accept_language))
+
+    def prepare_clear_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
+                                       clearance: ClearanceMode,
+                                       accept_language: Optional[str] = None) -> InvoiceRequest:
+        """Prepare ``clear_standard_invoice`` for ``send`` or your own HTTP client."""
+        return InvoiceRequest._wrap(self._prepare(
+            "prepare_clear_standard_invoice", invoice, pcsid, _clearance_mode(clearance), accept_language))
+
+
+class ZatcaClient(_RequestPreparation, _Owned):
     """Blocking ZATCA gateway client. Reuse one client: it keeps its connections open.
 
     Every setting is optional:
@@ -1373,6 +1632,22 @@ class ZatcaClient(_Owned):
             _check_text(proxy, "proxy")
             _call(builder.set_proxy, proxy)
         self._attach(_call(builder.build))
+
+    def _prepare(self, method: str, *args):
+        return self._invoke(method, *args)
+
+    def send(self, request: PreparedRequest) -> HttpResponse:
+        """Send a prepared request once and return the response as it arrived, whatever its
+        status is.
+
+        Store it, then pass it to ``decode_response`` of the request. The methods below do
+        both in one step. Raises ``NetworkError`` if no response arrived. Unless its
+        ``is_unsent`` is true, ZATCA may have received the request.
+        """
+        kind = _SEND.get(type(request))
+        if kind is None:
+            raise TypeError("request must come from one of the prepare_ methods")
+        return HttpResponse._wrap(self._invoke(f"_blocking_send_{kind}_request", request))
 
     def request_compliance_csid(self, csr: Csr, otp: str) -> ComplianceCsid:
         """Exchange a CSR and OTP for compliance CSID credentials."""
@@ -1757,8 +2032,28 @@ class SignedInvoice(_Invoice):
         """Read and parse a signed invoice XML file."""
         return super().from_file(path)
 
+    @classmethod
+    def from_submission_json(cls, json: str) -> 'SignedInvoice':
+        """Read a signed invoice from the JSON that ``to_submission_json`` or the
+        ``fatoora invoice-request`` command wrote, in version 0.5.0 or later.
+
+        The invoice keeps the exact XML and passes the same checks as in ``from_xml``. The UUID
+        and the hash in the JSON must be those of the XML. Changes that the invoice hash leaves
+        out, such as other line endings or comments, are not noticed.
+        """
+        return cls._wrap(_call(_native.SignedInvoice.from_submission_json, json))
+
     def to_xml_base64(self) -> str:
         return self._invoke("to_xml_base64")
+
+    def to_submission_json(self) -> str:
+        """The JSON body that ZATCA receives when the invoice is reported, cleared or checked
+        for compliance: the invoice hash, the UUID and the exact signed XML in base64.
+
+        It has no credentials, but it does contain the whole invoice, so do not log it. The
+        order of the fields and the spacing may change between versions of this library.
+        """
+        return self._invoke("to_submission_json")
 
     @property
     def qr_code(self) -> str:

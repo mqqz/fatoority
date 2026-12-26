@@ -143,6 +143,36 @@ public partial class ValidationResponse: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ClearedInvoice</c> allocated on Rust side.
+    /// </returns>
+    public ClearedInvoice MatchClearedInvoice(SignedInvoice submitted)
+    {
+        unsafe
+        {
+            if (submitted == null) throw new ArgumentNullException(nameof(submitted));
+            BorrowLease<Raw.ValidationResponse>? selfLease = null;
+            BorrowLease<Raw.SignedInvoice>? submittedLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                submittedLease = submitted._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ValidationResponse.MatchClearedInvoice(selfLease!.Ptr, submittedLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ClearedInvoice(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+                submittedLease?.Release();
+            }
+        }
+    }
+
     private bool ClearedInvoiceXmlPresent
     {
         get

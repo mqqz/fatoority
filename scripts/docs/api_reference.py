@@ -264,6 +264,7 @@ def typescript_api():
     package = BINDINGS / "js"
     types = _typescript_file(package / "raw.d.mts")
     types.update(_typescript_file(package / "errors.d.mts"))
+    types.update(_typescript_file(package / "http.d.mts"))
     types.update(_typescript_file(package / "index.d.mts"))
     # `VatCategoryValue` is the type of `VatCategory.value`; show it on that page.
     for name in [n for n in types if n.endswith("Value") and n.removesuffix("Value") in types]:
@@ -564,9 +565,9 @@ GROUPS = {
     "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml",
     "XML and validation": "Xml fatoora_xml validate_xml validate_zatca LocallyValidatedInvoice IssuanceValidationOptions compute_invoice_hash hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
                           "ZatcaFinding ZatcaRuleSource ZatcaFindingLocation ValidationLocation ZatcaStage ZatcaStageStatus Severity ValidationLayer ValidationLocationKind",
-    "ZATCA API": "ZatcaClient ZatcaClientBuilder ZatcaClientOptions AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed decode_renewal_response decodeRenewalResponse ValidationResponse "
+    "ZATCA API": "ZatcaClient ZatcaClientBuilder ZatcaClientOptions AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed decode_renewal_response decodeRenewalResponse ValidationResponse ClearedInvoice "
                  "ValidationResults ValidationMessage InvoiceOperation InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "
-                 "ProductionRequest RenewalRequest InvoiceRequest RequestOptions ClientOptions TransportOptions sendPrepared",
+                 "ProductionRequest RenewalRequest InvoiceRequest PreparedRequest HttpResponse ZatcaHttpResponse RequestOptions ClientOptions TransportOptions sendPrepared",
     "Errors": "",
     "Memory": "Bytes BytesList BytesView fatoora_string_free",
 }
@@ -631,9 +632,12 @@ SUMMARIES = {
     "ProductionCsid": "Production-type credentials, used for reporting and clearance.",
     "RenewalOutcome": "What ZATCA returned for a renewal: compliance credentials to check first, or new production credentials.",
     "ValidationResponse": "ZATCA's answer to a compliance, reporting or clearance request.",
+    "ClearedInvoice": "The invoice that ZATCA returned for a clearance request, matched with the submitted one.",
     "ValidationResults": "The messages in a ZATCA response.",
     "ValidationMessage": "One message in a ZATCA response.",
     "InvoiceOperation": "Which invoice request a stored response answers.",
+    "HttpResponse": "ZATCA's answer as it arrived, before it is decoded.",
+    "ZatcaHttpResponse": "ZATCA's answer as it arrived, before it is decoded.",
     "InvoiceOutcome": "Whether ZATCA accepted the invoice.",
     "ReportingStatus": "Reporting status in a ZATCA response.",
     "ClearanceStatus": "Clearance status in a ZATCA response.",

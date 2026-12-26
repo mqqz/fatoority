@@ -122,8 +122,9 @@ fatoora generate-hash --invoice signed.xml
 
 ## invoice-request
 
-Writes the JSON body that ZATCA's API expects. It does not send anything. See
-[report and clear invoices](../guides/api.md).
+Writes the JSON body that ZATCA's API expects: the invoice hash, the UUID and the exact signed XML in
+Base64. It is the same for reporting, clearance and the compliance check. The JSON has no credentials, but it does have
+the whole invoice. Nothing is sent. See [report and clear invoices](../guides/api.md).
 
 ```sh
 fatoora invoice-request --invoice signed.xml --api-request request.json

@@ -2,7 +2,7 @@ package com.fatoora
 
 /** Category of a library failure; [code] is the stable numeric error code carried by [FatooraException.code]. */
 enum class ErrorKind(val code: Int) {
-    /** A caller-supplied value is malformed or out of range. */
+    /** A caller-supplied value is malformed, out of range or does not fit the client. */
     InvalidInput(1),
     /** Input is well-formed but fails invoice, CSR, or schema validation rules. */
     Validation(2),
@@ -18,7 +18,7 @@ enum class ErrorKind(val code: Int) {
     Network(7),
     /** The ZATCA API rejected the supplied credentials. */
     Unauthorized(8),
-    /** An internal invariant or client state error. */
+    /** An internal invariant error. */
     Internal(9),
     /** The ZATCA API returned an error or non-accepted response. */
     Api(10);
@@ -44,6 +44,31 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
     /** The error category, or `null` when [code] is not known to this version. */
     val kind: ErrorKind? get() = ErrorKind.fromCode(code)
 
+    /** The HTTP status of the response, or `null` when none arrived. */
+    val httpStatus: Int? get() = topLevelValue(detailsJson, "http_status")?.toIntOrNull()
+
+    /**
+     * Whether the same request may succeed later without a change: a failed or broken
+     * connection, a timeout, HTTP 429 or HTTP 5xx.
+     *
+     * It does not say what happened to this request. Unless [isUnsent] is true, ZATCA may
+     * already have accepted the invoice, so send the same signed XML again, never a newly
+     * signed copy.
+     */
+    val isTransient: Boolean get() = topLevelValue(detailsJson, "transient") == "true"
+
+    /**
+     * Whether the request certainly never left: it could not be prepared, or no connection
+     * was made. An error that is not from a request, such as one from loading an invoice, is
+     * `false`. That does not mean that ZATCA received it. If [httpStatus] is `null` too,
+     * nobody knows.
+     */
+    val isUnsent: Boolean get() = topLevelValue(detailsJson, "unsent") == "true"
+
+    /** How long the server asked to wait, from the `Retry-After` header, or `null`. */
+    val retryAfter: java.time.Duration?
+        get() = topLevelValue(detailsJson, "retry_after_seconds")?.toLongOrNull()?.let(java.time.Duration::ofSeconds)
+
     companion object {
         /** Create the subclass that matches [code]; `FatooraException` for an unknown code. */
         @JvmStatic
@@ -52,7 +77,9 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
             when (ErrorKind.fromCode(code)) {
                 ErrorKind.InvalidInput -> InvalidInputException(message, detailsJson)
                 ErrorKind.Validation -> ValidationException(message, detailsJson)
-                ErrorKind.Parse -> ParseException(message, detailsJson)
+                ErrorKind.Parse ->
+                    if (topLevelText(detailsJson, "type") == "api_cleared_invoice") ClearedInvoiceException(message, detailsJson)
+                    else ParseException(message, detailsJson)
                 ErrorKind.Xml -> XmlException(message, detailsJson)
                 ErrorKind.Crypto -> CryptoException(message, detailsJson)
                 ErrorKind.Io -> IoException(message, detailsJson)
@@ -65,7 +92,7 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
     }
 }
 
-/** A caller-supplied value is malformed or out of range (code 1). */
+/** A caller-supplied value is malformed, out of range or does not fit the client (code 1). */
 class InvalidInputException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.InvalidInput.code, message, detailsJson)
 
@@ -88,8 +115,24 @@ class IssuanceValidationException internal constructor(
 ) : ValidationException(message, detailsJson)
 
 /** Structured input, such as a properties file or an API response body, could not be parsed (code 3). */
-class ParseException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
+open class ParseException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Parse.code, message, detailsJson)
+
+/**
+ * The cleared invoice in a response is missing, unreadable or not the submitted one, or its
+ * signature could not be verified (code 3).
+ *
+ * It does not mean that ZATCA rejected the invoice, so do not issue the invoice again.
+ * [ClearedInvoice.verifySignature] sends nothing, so its exception has no [httpStatus].
+ */
+class ClearedInvoiceException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
+    ParseException(message, detailsJson) {
+    /** What is wrong, such as `missing` or `invoice_hash_mismatch`. New reasons can appear in any version. */
+    val reason: String get() = topLevelText(detailsJson, "reason").orEmpty()
+
+    /** The field that differs, such as `seller`, if [reason] is `field_mismatch`, otherwise `null`. */
+    val field: String? get() = topLevelText(detailsJson, "field")
+}
 
 /** XML could not be serialized, parsed, or processed (code 4). */
 class XmlException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
@@ -111,10 +154,41 @@ class NetworkException @JvmOverloads constructor(message: String, detailsJson: S
 class UnauthorizedException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Unauthorized.code, message, detailsJson)
 
-/** An internal invariant or client state error, such as a consumed builder (code 9). */
+/** An internal invariant error, such as a consumed builder (code 9). */
 class InternalException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Internal.code, message, detailsJson)
 
 /** The ZATCA API returned an error or non-accepted response (code 10). */
 class ApiException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Api.code, message, detailsJson)
+
+/** A short text without escapes, such as an error type, at the top level of a JSON object. */
+private fun topLevelText(json: String, name: String): String? =
+    topLevelValue(json, name)?.takeIf { it.startsWith('"') }?.trim('"')
+
+/**
+ * The JSON of a number, boolean, null or short text at the top level of a JSON object. Android and the
+ * JVM have no JSON parser in common, and the details can hold ZATCA's own JSON deeper down.
+ */
+internal fun topLevelValue(json: String, name: String): String? {
+    var depth = 0
+    var position = 0
+    while (position < json.length) {
+        when (json[position]) {
+            '{', '[' -> depth++
+            '}', ']' -> depth--
+            '"' -> {
+                val start = ++position
+                while (position < json.length && json[position] != '"') position += if (json[position] == '\\') 2 else 1
+                if (position >= json.length) return null
+                val text = json.substring(start, position)
+                val rest = json.substring(position + 1, minOf(json.length, position + 40)).trimStart()
+                if (depth == 1 && text == name && rest.startsWith(":")) {
+                    return rest.drop(1).trimStart().takeWhile { it.isLetterOrDigit() || it in "-_\"" }.ifEmpty { null }
+                }
+            }
+        }
+        position++
+    }
+    return null
+}

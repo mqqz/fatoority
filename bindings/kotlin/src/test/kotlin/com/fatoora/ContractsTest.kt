@@ -294,6 +294,91 @@ class ContractsTest {
         }
     }
 
+    @Test fun aSentResponseIsKeptAndDecoded() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        var status = 429
+        // Not UTF-8, and it repeats what the errors look for.
+        val answer = byteArrayOf(-1) + """{"transient":false,"unsent":true}""".toByteArray()
+        server.createContext("/") { exchange ->
+            exchange.responseHeaders.add("Retry-After", "30")
+            exchange.responseHeaders.add("X-Request-Id", "abc-1")
+            exchange.sendResponseHeaders(status, answer.size.toLong())
+            exchange.responseBody.use { it.write(answer) }
+        }
+        server.start()
+        val address = "http://127.0.0.1:${server.address.port}"
+        try {
+            Config.create(Environment.NonProduction).use { config ->
+                val compliance = ComplianceCsid.create(Environment.NonProduction, "1", "token", "secret")
+                ZatcaClient.create(config, endpoint = address).use { client ->
+                    client.prepareRequestProductionCsid(compliance).use { request ->
+                        client.send(request).use { response ->
+                            assertEquals(429, response.status)
+                            assertTrue(response.isComplete)
+                            response.body().use { assertContentEquals(answer, it.toByteArray()) }
+                            assertEquals("abc-1", response.header("X-REQUEST-ID"))
+                            assertNull(response.header("missing"))
+                            assertTrue(response.headersJson.contains("abc-1"))
+                            assertEquals(java.time.Duration.ofSeconds(30), response.retryAfter)
+                            val error = assertFailsWith<ApiException> { request.decodeResponse(response) }
+                            assertEquals(429, error.httpStatus)
+                            assertTrue(error.isTransient)
+                            assertFalse(error.isUnsent)
+                            assertEquals(java.time.Duration.ofSeconds(30), error.retryAfter)
+                        }
+                        ZatcaClient.create(config).use { other ->
+                            val error = assertFailsWith<InvalidInputException> { other.send(request) }
+                            assertTrue(error.isUnsent && error.detailsJson.contains("endpoint_mismatch"))
+                            assertNull(error.httpStatus)
+                            assertNull(error.retryAfter)
+                        }
+                    }
+                    status = 401
+                    runBlocking {
+                        client.prepareRequestProductionCsid(compliance).use { request ->
+                            client.sendAsync(request).use { response ->
+                                assertFailsWith<UnauthorizedException> { request.decodeResponse(response) }
+                            }
+                        }
+                    }
+                }
+                status = 200
+                ZatcaClient.create(config, endpoint = address, maxResponseBytes = 3).use { client ->
+                    client.prepareRequestProductionCsid(compliance).use { request ->
+                        client.send(request).use { response ->
+                            assertFalse(response.isComplete)
+                            val error = assertFailsWith<NetworkException> { request.decodeResponse(response) }
+                            assertEquals(200, error.httpStatus)
+                            assertFalse(error.isTransient || error.isUnsent)
+                        }
+                    }
+                }
+                server.stop(0)
+                ZatcaClient.create(config, endpoint = address).use { client ->
+                    val error = assertFailsWith<NetworkException> { client.requestProductionCsid(compliance) }
+                    assertTrue(error.isUnsent && error.isTransient)
+                }
+                compliance.close()
+            }
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun errorPropertiesReadOnlyTheTopLevelOfTheDetails() {
+        val nested = """{"body":"\\"transient\\":true,\\\\","response":{"transient":true,"http_status":1},"list":[{"unsent":true}], "http_status" : 503 ,"unsent":false,"transient":true}"""
+        val error = FatooraException.fromCode(10, "message", nested)
+        assertEquals(503, error.httpStatus)
+        assertTrue(error.isTransient)
+        assertFalse(error.isUnsent)
+        assertNull(error.retryAfter)
+        for (details in listOf("{}", "", "not json", """{"http_status":null}""", """{"http_status":"5""", """{"http_status":""", """["http_status",1]""")) {
+            val other = FatooraException.fromCode(10, "message", details)
+            assertNull(other.httpStatus, details)
+            assertFalse(other.isTransient || other.isUnsent, details)
+        }
+    }
+
     @Test fun unusableClientSettingsAreRejected() {
         Config.create(Environment.Production).use { config ->
             fun rejected(reason: String, create: () -> ZatcaClient) {
@@ -455,6 +540,55 @@ class ContractsTest {
         }
     }
 
+    @Test fun clearedInvoicesAreMatchedWithTheSubmittedOne() {
+        val root = File(System.getProperty("fatoora.fixtures"), "../clearance")
+        val synthetic = File(root, "synthetic-200.json").readBytes()
+        fun <T> cleared(status: Int, body: ByteArray, operation: InvoiceOperation = InvoiceOperation.Clearance, check: (ClearedInvoice) -> T) =
+            SignedInvoice.fromXml(File(root, "submitted.xml").readText()).use { submitted ->
+                ValidationResponse.decodeResponse(operation, status, body).use { response ->
+                    response.matchClearedInvoice(submitted).use { cleared ->
+                        assertEquals(response.clearedInvoiceXml, cleared.xml)
+                        submitted.data().use { assertEquals(it.uuid, cleared.uuid) }
+                        assertEquals(submitted.invoiceHash, cleared.invoiceHash)
+                        assertNotEquals(submitted.qrCode, cleared.qrCode)
+                        check(cleared)
+                    }
+                }
+            }
+        cleared(208, synthetic) { it.verifySignature() }
+        cleared(202, File(root, "sandbox-202.json").readBytes()) {
+            val error = assertFailsWith<ClearedInvoiceException> { it.verifySignature() }
+            assertEquals(listOf("invalid_signature", null, null), listOf(error.reason, error.field, error.httpStatus))
+        }
+        val other = assertFailsWith<ClearedInvoiceException> { cleared(200, synthetic, InvoiceOperation.Compliance) {} }
+        assertEquals("not_clearance", other.reason)
+        val missing = assertFailsWith<ParseException> { cleared(208, ByteArray(0)) {} }
+        assertTrue(missing is ClearedInvoiceException && missing.reason == "missing" && missing.httpStatus == 208)
+        val differs = FatooraException.fromCode(3, "m", "{\"field\": \"seller\", \"type\":\"api_cleared_invoice\"}")
+        assertEquals("seller", (differs as ClearedInvoiceException).field)
+    }
+
+    @Test fun submissionJsonRestoresTheExactInvoice() {
+        val fixtures = File(System.getProperty("fatoora.fixtures"), "../submissions")
+        val stored = File(fixtures, "simplified-invoice-0.8.0.json").readText()
+        SignedInvoice.fromSubmissionJson(stored).use { invoice ->
+            val json = invoice.toSubmissionJson()
+            SignedInvoice.fromSubmissionJson(json).use { assertEquals(invoice.xml, it.xml) }
+            SignedInvoice.fromXml(invoice.xml).use { assertEquals(json, it.toSubmissionJson()) }
+            assertTrue(invoice.toXmlBase64() in stored && invoice.invoiceHash in stored)
+            Config.create(Environment.NonProduction).use { config -> ZatcaClient.create(config).use { client ->
+                ProductionCsid.create(Environment.NonProduction, null, "token", "secret").use { credentials ->
+                    client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled).use { request ->
+                        request.body().use { assertEquals(json, String(it.toByteArray())) }
+                    }
+                }
+            } }
+            val changed = stored.replace(invoice.invoiceHash, "other")
+            val error = assertFailsWith<InvalidInputException> { SignedInvoice.fromSubmissionJson(changed) }
+            assertTrue("\"invoice_hash_mismatch\"" in error.detailsJson)
+        }
+    }
+
     @Test fun storedResponsesDecodeWithoutTheRequest() {
         val reported = """{"operation":"Clearance","validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}""".toByteArray()
         for ((operation, status, body, outcome) in listOf(
@@ -479,7 +613,7 @@ class ContractsTest {
         renewed.use { assertEquals(environment, it.env) }
         val (required) = RenewalOutcome.decodeResponse(environment, 428, answer("NOT_COMPLIANT")) as RenewalOutcome.ComplianceRequired
         required.use { assertEquals("new-secret", it.secret) }
-        assertFailsWith<ParseException> { ProductionCsid.decodeResponse(environment, 428, answer("NOT_COMPLIANT")) }
+        assertFailsWith<ApiException> { ProductionCsid.decodeResponse(environment, 428, answer("NOT_COMPLIANT")) }
     }
 
     @Test fun sdkHashSigningAndPreparedRequests() {

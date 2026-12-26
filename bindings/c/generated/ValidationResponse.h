@@ -9,9 +9,11 @@
 
 #include "BindingError.d.h"
 #include "ClearanceStatus.d.h"
+#include "ClearedInvoice.d.h"
 #include "InvoiceOperation.d.h"
 #include "InvoiceOutcome.d.h"
 #include "ReportingStatus.d.h"
+#include "SignedInvoice.d.h"
 #include "ValidationResults.d.h"
 
 #include "ValidationResponse.d.h"
@@ -31,6 +33,9 @@ InvoiceOutcome fatoora_ValidationResponse_outcome(const ValidationResponse* self
 
 typedef struct fatoora_ValidationResponse_ensure_accepted_result {union { BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_ensure_accepted_result;
 fatoora_ValidationResponse_ensure_accepted_result fatoora_ValidationResponse_ensure_accepted(const ValidationResponse* self);
+
+typedef struct fatoora_ValidationResponse_match_cleared_invoice_result {union {ClearedInvoice* ok; BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_match_cleared_invoice_result;
+fatoora_ValidationResponse_match_cleared_invoice_result fatoora_ValidationResponse_match_cleared_invoice(const ValidationResponse* self, const SignedInvoice* submitted);
 
 bool fatoora_ValidationResponse_cleared_invoice_xml_present(const ValidationResponse* self);
 

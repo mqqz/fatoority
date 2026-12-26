@@ -7,6 +7,31 @@ struct ErrorData {
     details: String,
     /// Set if the checks before issuance ran and found an error.
     issuance: Option<IssuanceValidationError>,
+    /// What the details say about a request, for the languages without a JSON parser.
+    request: RequestError,
+}
+
+#[derive(Default)]
+struct RequestError {
+    http_status: Option<u16>,
+    is_transient: bool,
+    is_unsent: bool,
+    retry_after_seconds: Option<u32>,
+}
+
+impl From<&fatoora_core::Error> for RequestError {
+    fn from(error: &fatoora_core::Error) -> Self {
+        let fatoora_core::Error::Api(error) = error else {
+            return Self::default();
+        };
+        let seconds = |wait: std::time::Duration| u32::try_from(wait.as_secs()).unwrap_or(u32::MAX);
+        Self {
+            http_status: error.http_status(),
+            is_transient: error.is_transient(),
+            is_unsent: error.is_unsent(),
+            retry_after_seconds: error.retry_after().map(seconds),
+        }
+    }
 }
 
 pub(crate) fn core_error(error: impl Into<fatoora_core::Error>) -> Box<ffi::BindingError> {
@@ -15,6 +40,7 @@ pub(crate) fn core_error(error: impl Into<fatoora_core::Error>) -> Box<ffi::Bind
         code: error.kind() as i32,
         message: error.to_string(),
         details: error.details_json(),
+        request: RequestError::from(&error),
         issuance: match error {
             fatoora_core::Error::IssuanceValidation(
                 error @ IssuanceValidationError::Invalid { .. },
@@ -38,7 +64,18 @@ pub(crate) fn local_error(code: i32, message: &str) -> Box<ffi::BindingError> {
         message: message.into(),
         details: "{\"type\":\"binding_error\"}".into(),
         issuance: None,
+        request: RequestError::default(),
     }))
+}
+
+/// Marks an error in the input of a request, found before anything is sent.
+///
+/// Other errors stay unmarked, also those that can only come from local data: a caller can
+/// meet them after a request, for example when it reads the answer.
+pub(crate) fn unsent(mut error: Box<ffi::BindingError>) -> Box<ffi::BindingError> {
+    error.0.request.is_unsent = true;
+    error.0.details = "{\"type\":\"binding_error\",\"unsent\":true}".into();
+    error
 }
 
 /// Write a core value as JSON for `read_json` in the same library version.
@@ -318,6 +355,29 @@ pub mod ffi {
         pub fn issuance_finding(&self, index: usize) -> Option<Box<ZatcaFinding>> {
             let finding = self.0.issuance.as_ref()?.findings().nth(index)?;
             Some(Box::new(ZatcaFinding(finding.clone())))
+        }
+        /// The HTTP status, or absent when no response arrived.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn http_status(&self) -> Option<u16> {
+            self.0.request.http_status
+        }
+        /// Whether the same request may succeed later without a change. It does not say
+        /// whether ZATCA received this one.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn is_transient(&self) -> bool {
+            self.0.request.is_transient
+        }
+        /// Whether the request certainly never left. False does not mean that ZATCA
+        /// received it. An error that is not from a request, such as one from loading an
+        /// invoice, is false too.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn is_unsent(&self) -> bool {
+            self.0.request.is_unsent
+        }
+        /// How many seconds the server asked to wait, if it did.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn retry_after_seconds(&self) -> Option<u32> {
+            self.0.request.retry_after_seconds
         }
     }
     /// ZATCA environment selecting the API base URL and certificate profile.

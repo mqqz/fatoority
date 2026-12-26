@@ -13,6 +13,7 @@
 #include "ComplianceRequest.d.h"
 #include "Config.d.h"
 #include "Csr.d.h"
+#include "HttpResponse.d.h"
 #include "InvoiceRequest.d.h"
 #include "ProductionCsid.d.h"
 #include "ProductionRequest.d.h"
@@ -51,6 +52,18 @@ fatoora_ZatcaClient_report_simplified_invoice_result fatoora_ZatcaClient_report_
 
 typedef struct fatoora_ZatcaClient_clear_standard_invoice_result {union {ValidationResponse* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_clear_standard_invoice_result;
 fatoora_ZatcaClient_clear_standard_invoice_result fatoora_ZatcaClient_clear_standard_invoice(const ZatcaClient* self, const SignedInvoice* invoice, const ProductionCsid* credentials, ClearanceMode clearance_mode, OptionStringView accept_language);
+
+typedef struct fatoora_ZatcaClient_send_invoice_request_result {union {HttpResponse* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_send_invoice_request_result;
+fatoora_ZatcaClient_send_invoice_request_result fatoora_ZatcaClient_send_invoice_request(const ZatcaClient* self, const InvoiceRequest* request);
+
+typedef struct fatoora_ZatcaClient_send_compliance_request_result {union {HttpResponse* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_send_compliance_request_result;
+fatoora_ZatcaClient_send_compliance_request_result fatoora_ZatcaClient_send_compliance_request(const ZatcaClient* self, const ComplianceRequest* request);
+
+typedef struct fatoora_ZatcaClient_send_production_request_result {union {HttpResponse* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_send_production_request_result;
+fatoora_ZatcaClient_send_production_request_result fatoora_ZatcaClient_send_production_request(const ZatcaClient* self, const ProductionRequest* request);
+
+typedef struct fatoora_ZatcaClient_send_renewal_request_result {union {HttpResponse* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_send_renewal_request_result;
+fatoora_ZatcaClient_send_renewal_request_result fatoora_ZatcaClient_send_renewal_request(const ZatcaClient* self, const RenewalRequest* request);
 
 typedef struct fatoora_ZatcaClient_prepare_request_compliance_csid_result {union {ComplianceRequest* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_request_compliance_csid_result;
 fatoora_ZatcaClient_prepare_request_compliance_csid_result fatoora_ZatcaClient_prepare_request_compliance_csid(const ZatcaClient* self, const Csr* csr, DiplomatStringView otp);

@@ -1,4 +1,5 @@
 use base64ct::{Base64, Encoding};
+use fatoora_core::invoice::SignedInvoice;
 use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
 use std::path::PathBuf;
 use std::process::Command;
@@ -471,6 +472,13 @@ fn invoice_request_emits_json_payload() {
         payload.get("invoice").and_then(|v| v.as_str()),
         Some(expected_invoice.as_str())
     );
+
+    // The same body as the SDK sends, and the SDK reads it back.
+    let sent: serde_json::Value = serde_json::from_str(&signed.to_submission_json()).unwrap();
+    assert_eq!(payload, sent);
+    let output = String::from_utf8(output.stdout).unwrap();
+    let restored = SignedInvoice::from_submission_json(&output).unwrap();
+    assert_eq!(restored.xml(), xml);
 }
 
 const PREVIOUS_HASH: &str =

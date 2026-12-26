@@ -15,6 +15,7 @@
 #include "Bytes.hpp"
 #include "ComplianceCsid.hpp"
 #include "Environment.hpp"
+#include "HttpResponse.hpp"
 #include "diplomat_runtime.hpp"
 
 
@@ -28,6 +29,9 @@ namespace capi {
     typedef struct fatoora_ComplianceRequest_url_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceRequest_url_result;
     fatoora_ComplianceRequest_url_result fatoora_ComplianceRequest_url(const _native::capi::ComplianceRequest* self, _native::diplomat::capi::DiplomatWrite* write);
 
+    typedef struct fatoora_ComplianceRequest_endpoint_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceRequest_endpoint_result;
+    fatoora_ComplianceRequest_endpoint_result fatoora_ComplianceRequest_endpoint(const _native::capi::ComplianceRequest* self, _native::diplomat::capi::DiplomatWrite* write);
+
     typedef struct fatoora_ComplianceRequest_headers_json_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceRequest_headers_json_result;
     fatoora_ComplianceRequest_headers_json_result fatoora_ComplianceRequest_headers_json(const _native::capi::ComplianceRequest* self, _native::diplomat::capi::DiplomatWrite* write);
 
@@ -39,6 +43,9 @@ namespace capi {
 
     typedef struct fatoora_ComplianceRequest_decode_result {union {_native::capi::ComplianceCsid* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceRequest_decode_result;
     fatoora_ComplianceRequest_decode_result fatoora_ComplianceRequest_decode(const _native::capi::ComplianceRequest* self, uint16_t status, _native::diplomat::capi::DiplomatU8View body);
+
+    typedef struct fatoora_ComplianceRequest_decode_response_result {union {_native::capi::ComplianceCsid* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceRequest_decode_response_result;
+    fatoora_ComplianceRequest_decode_response_result fatoora_ComplianceRequest_decode_response(const _native::capi::ComplianceRequest* self, const _native::capi::HttpResponse* response);
 
     void fatoora_ComplianceRequest_destroy(ComplianceRequest* self);
 
@@ -76,6 +83,21 @@ inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::Bindin
     return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
+inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> _native::ComplianceRequest::endpoint() const {
+    std::string output;
+    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteFromString(output);
+    auto result = _native::capi::fatoora_ComplianceRequest_endpoint(this->AsFFI(),
+        &write);
+    return result.is_ok ? _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::string>(std::move(output))) : _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+template<typename W>
+inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::ComplianceRequest::endpoint_write(W& writeable) const {
+    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteTrait<W>::Construct(writeable);
+    auto result = _native::capi::fatoora_ComplianceRequest_endpoint(this->AsFFI(),
+        &write);
+    return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
 inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> _native::ComplianceRequest::headers_json() const {
     std::string output;
     _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteFromString(output);
@@ -105,6 +127,12 @@ inline _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::
     auto result = _native::capi::fatoora_ComplianceRequest_decode(this->AsFFI(),
         status,
         {body.data(), body.size()});
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ComplianceCsid>>(std::unique_ptr<_native::ComplianceCsid>(_native::ComplianceCsid::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>> _native::ComplianceRequest::decode_response(const _native::HttpResponse& response) const {
+    auto result = _native::capi::fatoora_ComplianceRequest_decode_response(this->AsFFI(),
+        response.AsFFI());
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ComplianceCsid>>(std::unique_ptr<_native::ComplianceCsid>(_native::ComplianceCsid::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
