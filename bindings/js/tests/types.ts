@@ -47,6 +47,12 @@ const renewalFromStatus: RenewalOutcome = client.prepareRenewCsid(production, re
 RawClient.create(rawConfig).ensureEndpoint('https://gateway.example');
 const own: HttpResponse = new HttpResponse(429, new Headers(), new Uint8Array());
 new HttpResponse(429, { 'Retry-After': '120' }, new Uint8Array());
+// The shape of `IncomingHttpHeaders` in `node:http`, and with the status in `node:http2`.
+interface IncomingHeaders { [name: string]: string | string[] | undefined; 'retry-after'?: string; 'set-cookie'?: string[] }
+declare const nodeHeaders: IncomingHeaders;
+declare const http2Headers: IncomingHeaders & { ':status'?: number };
+new HttpResponse(429, nodeHeaders, new Uint8Array());
+new HttpResponse(429, http2Headers, new Uint8Array());
 // @ts-expect-error a response needs its headers and body
 new HttpResponse(429);
 // @ts-expect-error a status and body alone go to `decode`

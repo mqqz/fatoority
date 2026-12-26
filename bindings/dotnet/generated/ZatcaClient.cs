@@ -176,6 +176,11 @@ public partial class ZatcaClient: IDisposable
         }
     }
 
+    /// <summary>
+    /// Renew production credentials with a new CSR and one-time password.
+    /// <paramref name="acceptLanguage"/> is the language of ZATCA's messages: <c>en</c>, the default, or
+    /// <c>ar</c>, with or without a region. Another value throws an <see cref="InvalidInputException"/>.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>RenewalOutcome</c> allocated on Rust side.
@@ -251,6 +256,11 @@ public partial class ZatcaClient: IDisposable
         }
     }
 
+    /// <summary>
+    /// Report a simplified invoice.
+    /// <paramref name="acceptLanguage"/> is the language of ZATCA's messages: <c>en</c>, the default, or
+    /// <c>ar</c>, with or without a region. Another value throws an <see cref="InvalidInputException"/>.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ValidationResponse</c> allocated on Rust side.
@@ -341,6 +351,8 @@ public partial class ZatcaClient: IDisposable
     /// <see cref="ClearanceDisabledException"/> for this invoice, and pass the same signed invoice.
     /// The response has no cleared invoice. HTTP 409 is an <see cref="ApiException"/> here,
     /// although the invoice may already be reported: read the message.
+    /// <paramref name="acceptLanguage"/> is the language of ZATCA's messages: <c>en</c>, the default, or
+    /// <c>ar</c>, with or without a region. Another value throws an <see cref="InvalidInputException"/>.
     /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>
@@ -565,6 +577,11 @@ public partial class ZatcaClient: IDisposable
         }
     }
 
+    /// <summary>
+    /// Prepare <see cref="RenewCsid"/> for <c>Send</c> or your own HTTP code.
+    /// <paramref name="acceptLanguage"/> is the language of ZATCA's messages: <c>en</c>, the default, or
+    /// <c>ar</c>, with or without a region. Another value throws an <see cref="InvalidInputException"/>.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>RenewalRequest</c> allocated on Rust side.
@@ -640,6 +657,11 @@ public partial class ZatcaClient: IDisposable
         }
     }
 
+    /// <summary>
+    /// Prepare <see cref="ReportSimplifiedInvoice"/> for <c>Send</c> or your own HTTP code.
+    /// <paramref name="acceptLanguage"/> is the language of ZATCA's messages: <c>en</c>, the default, or
+    /// <c>ar</c>, with or without a region. Another value throws an <see cref="InvalidInputException"/>.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>InvoiceRequest</c> allocated on Rust side.
@@ -726,6 +748,8 @@ public partial class ZatcaClient: IDisposable
     /// <summary>
     /// Prepare <see cref="ReportStandardInvoice"/> for <c>Send</c> or your own HTTP code. Use it only
     /// after the clearance of this invoice threw a <see cref="ClearanceDisabledException"/>.
+    /// <paramref name="acceptLanguage"/> is the language of ZATCA's messages: <c>en</c>, the default, or
+    /// <c>ar</c>, with or without a region. Another value throws an <see cref="InvalidInputException"/>.
     /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>

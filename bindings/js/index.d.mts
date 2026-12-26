@@ -190,9 +190,20 @@ export class ZatcaClient {
   send(request: InvoiceRequest | ComplianceRequest | ProductionRequest | RenewalRequest, options?: RequestOptions): Promise<HttpResponse>;
   requestComplianceCsid(csr: Csr, otp: string, options?: RequestOptions): Promise<ComplianceCsid>;
   requestProductionCsid(credentials: ComplianceCsid, options?: RequestOptions): Promise<ProductionCsid>;
-  /** ZATCA normally returns compliance credentials, so check the outcome's `kind`. */
+  /**
+   * ZATCA normally returns compliance credentials, so check the outcome's `kind`.
+   *
+   * `acceptLanguage` is the language of ZATCA's messages: `en`, the default, or `ar`, with or
+   * without a region. Another value is an `InvalidInputError`.
+   */
   renewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage?: string | null, options?: RequestOptions): Promise<RenewalOutcome>;
   checkInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid, options?: RequestOptions): Promise<ValidationResponse>;
+  /**
+   * Report a simplified invoice.
+   *
+   * `acceptLanguage` is the language of ZATCA's messages: `en`, the default, or `ar`, with or
+   * without a region. Another value is an `InvalidInputError`.
+   */
   reportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
   /**
    * Clear a standard invoice, credit note or debit note.
@@ -209,6 +220,9 @@ export class ZatcaClient {
    * Use it only after the clearance of this invoice threw a `ClearanceDisabledError`, and pass
    * the same signed invoice. HTTP 409 is an `ApiError` here: ZATCA describes it as a duplicate
    * only for simplified invoices. The invoice may already be reported, so read the message.
+   *
+   * `acceptLanguage` is the language of ZATCA's messages: `en`, the default, or `ar`, with or
+   * without a region. Another value is an `InvalidInputError`.
    */
   reportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
   /** Prepare `requestComplianceCsid` for `send` or your own HTTP code. */

@@ -775,7 +775,10 @@ test('a response from another HTTP client keeps its headers', () => {
   const client = new sdk.ZatcaClient(config);
   const request = client.prepareRequestProductionCsid(ccsid());
   const body = new TextEncoder().encode('later');
-  for (const headers of [{ 'Retry-After': '120' }, [['retry-after', '120']], new Headers({ 'retry-after': '120' })]) {
+  const http2 = { ':status': 429, 'retry-after': '120', 'set-cookie': ['a=1', 'b=2'], date: undefined, [Symbol('sensitive')]: [] };
+  assert.deepEqual([...new sdk.HttpResponse(429, http2, body).headers],
+    [['retry-after', '120'], ['set-cookie', 'a=1'], ['set-cookie', 'b=2']]);
+  for (const headers of [{ 'Retry-After': '120' }, [['retry-after', '120']], new Headers({ 'retry-after': '120' }), http2]) {
     const response = new sdk.HttpResponse(429, headers, body);
     assert.deepEqual([response.status, response.isComplete, response.retryAfterMs], [429, true, 120_000]);
     assert.deepEqual(response.body, body);
@@ -785,7 +788,7 @@ test('a response from another HTTP client keeps its headers', () => {
   assert.throws(() => request.decode(429, body), (e) => e instanceof sdk.ApiError && e.retryAfterMs === null);
   assert.equal(request.decodeResponse(new sdk.HttpResponse(200, {}, Buffer.from(JSON.stringify(credentialsBody)))).secret, 'new-secret');
   assert.throws(() => new sdk.HttpResponse(70_000, {}, body), RangeError);
-  for (const wrong of [['200', {}, body], [200, {}, 'text'], [200, {}, body.buffer], [200, {}]]) {
+  for (const wrong of [['200', {}, body], [200, {}, 'text'], [200, {}, body.buffer], [200, {}], [200, null, body]]) {
     assert.throws(() => new sdk.HttpResponse(...wrong), TypeError);
   }
 });

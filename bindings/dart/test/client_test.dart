@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:isolate';
 
 import 'package:fatoority/fatoority.dart';
@@ -1175,6 +1176,18 @@ void main() {
     expect(
       () => ZatcaHttpResponse(status: 70000, headers: {}, body: body),
       throwsRangeError,
+    );
+    // Bytes from `dart:io` are often a plain list, as `decode` takes them.
+    final collected = ZatcaHttpResponse(
+      status: 200,
+      headers: {},
+      body: <int>[...body],
+    );
+    expect(collected.body, isA<Uint8List>());
+    expect(collected.body, body);
+    expect(
+      () => ZatcaHttpResponse(status: 200, headers: {}, body: [256]),
+      throwsArgumentError,
     );
   });
 

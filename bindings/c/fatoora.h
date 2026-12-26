@@ -155,6 +155,8 @@ bool fatoora_error_is_clearance_disabled(const FatooraError *error);
  * outputs are owned; NULL optional output means absence, not an empty string.
  * Byte views borrow their immutable owner. Free functions accept NULL.
  * build/sign/into_xml consume inner state; the outer handle still needs free.
+ * accept_language is the language of ZATCA's messages: "en", also for NULL, or "ar",
+ * with or without a region. Another value is FATOORA_INVALID_INPUT.
  * See https://docs.fatoority.com/c/reference/package/ for consumption and synchronization rules. */
 
 typedef struct Address FatooraAddress;

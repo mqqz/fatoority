@@ -32,6 +32,7 @@ suspend fun ZatcaClient.requestComplianceCsidAsync(csr: Csr, otp: String): Compl
     nativeIO { requestComplianceCsid(csr, otp) }
 suspend fun ZatcaClient.requestProductionCsidAsync(credentials: ComplianceCsid): ProductionCsid =
     nativeIO { requestProductionCsid(credentials) }
+/** [ZatcaClient.renewCsid] without blocking the thread. */
 suspend fun ZatcaClient.renewCsidAsync(credentials: ProductionCsid, csr: Csr, otp: String,
                                      acceptLanguage: String? = null): RenewalOutcome =
     nativeIO({ outcome ->
@@ -42,6 +43,7 @@ suspend fun ZatcaClient.renewCsidAsync(credentials: ProductionCsid, csr: Csr, ot
     }) { renewCsid(credentials, csr, otp, acceptLanguage) }
 suspend fun ZatcaClient.checkInvoiceComplianceAsync(invoice: SignedInvoice, credentials: ComplianceCsid): ValidationResponse =
     nativeIO { checkInvoiceCompliance(invoice, credentials) }
+/** [ZatcaClient.reportSimplifiedInvoice] without blocking the thread. */
 suspend fun ZatcaClient.reportSimplifiedInvoiceAsync(invoice: SignedInvoice, credentials: ProductionCsid,
                                                     clearanceMode: ClearanceMode, acceptLanguage: String? = null): ValidationResponse =
     nativeIO { reportSimplifiedInvoice(invoice, credentials, clearanceMode, acceptLanguage) }

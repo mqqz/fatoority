@@ -6,6 +6,18 @@ import { HttpResponse as NativeResponse } from './generated/index.mjs';
 let construct;
 let decode;
 
+/** `Headers` also from an object of `node:http` or `node:http2`, which can have a list for a name. */
+function toHeaders(headers) {
+  if (typeof headers !== 'object' || headers === null || Symbol.iterator in headers) return new Headers(headers);
+  const result = new Headers();
+  for (const [name, value] of Object.entries(headers)) {
+    // HTTP/2 has `:status` among the headers, which `Headers` does not take.
+    if (value === undefined || name.startsWith(':')) continue;
+    for (const item of Array.isArray(value) ? value : [value]) result.append(name, item);
+  }
+  return result;
+}
+
 /** An HTTP response before it is decoded: from `ZatcaClient.send`, or your own. */
 export class HttpResponse {
   #status;
@@ -16,7 +28,7 @@ export class HttpResponse {
     // By tag: a `Uint8Array` of another realm is not an instance of this one's.
     if (Object.prototype.toString.call(body) !== '[object Uint8Array]') throw new TypeError('body must be a Uint8Array');
     this.#status = status;
-    this.#headers = new Headers(headers);
+    this.#headers = toHeaders(headers);
     this.#body = body;
     this.#native([]); // Checks the status.
   }

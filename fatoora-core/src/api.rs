@@ -907,9 +907,13 @@ impl ZatcaClient {
     ///
     /// Prepare an owned request without sending it; decode through the returned request.
     ///
+    /// `accept_language` is the language of ZATCA's messages: `en`, which is the default, or
+    /// `ar`. A region, such as `ar-SA`, makes no difference.
+    ///
     /// # Errors
     /// Returns [`ZatcaError`] for invalid credentials, invoice scope, or request data. A
-    /// simplified invoice is [`ClientStateProblem::InvoiceNotStandard`].
+    /// simplified invoice is [`ClientStateProblem::InvoiceNotStandard`], and another language
+    /// is [`ClientStateProblem::UnsupportedLanguage`].
     pub fn prepare_report_standard_invoice(
         &self,
         invoice: &SignedInvoice,
@@ -1022,8 +1026,12 @@ impl ZatcaClient {
     ///
     /// Prepare an owned request without sending it; decode through the returned request.
     ///
+    /// `accept_language` is the language of ZATCA's messages: `en`, which is the default, or
+    /// `ar`. A region, such as `ar-SA`, makes no difference.
+    ///
     /// # Errors
-    /// Returns [`ZatcaError`] if request data cannot be prepared.
+    /// Returns [`ZatcaError`] if request data cannot be prepared. Another language is
+    /// [`ClientStateProblem::UnsupportedLanguage`].
     pub fn prepare_renew_csid(
         &self,
         pcsid: &CsidCredentials<Production>,
@@ -1187,10 +1195,13 @@ impl ZatcaClient {
     /// invoice; check [`ValidationResponse::outcome`] or call
     /// [`ValidationResponse::ensure_accepted`].
     ///
+    /// `accept_language` is the language of ZATCA's messages: `en`, which is the default, or
+    /// `ar`. A region, such as `ar-SA`, makes no difference.
+    ///
     /// # Errors
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
-    ///   the client's, or (reporting/clearance only) the invoice type does not
-    ///   match the endpoint.
+    ///   the client's, the invoice type does not match the endpoint, or
+    ///   `accept_language` is neither `en` nor `ar`.
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.
@@ -1225,8 +1236,8 @@ impl ZatcaClient {
     ///
     /// # Errors
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
-    ///   the client's, or (reporting/clearance only) the invoice type does not
-    ///   match the endpoint.
+    ///   the client's, the invoice type does not match the endpoint, or
+    ///   `accept_language` is neither `en` nor `ar`.
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.
@@ -1266,9 +1277,13 @@ impl ZatcaClient {
     /// invoice; check [`ValidationResponse::outcome`] or call
     /// [`ValidationResponse::ensure_accepted`].
     ///
+    /// `accept_language` is the language of ZATCA's messages: `en`, which is the default, or
+    /// `ar`. A region, such as `ar-SA`, makes no difference.
+    ///
     /// # Errors
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
-    ///   the client's, or the invoice is not a standard one.
+    ///   the client's, the invoice is not a standard one, or `accept_language` is
+    ///   neither `en` nor `ar`.
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.
@@ -1400,9 +1415,12 @@ impl ZatcaClient {
     /// finished yet: see [`RenewalOutcome`]. Until 0.8 this returned them as
     /// production credentials.
     ///
+    /// `accept_language` is the language of ZATCA's messages: `en`, which is the default, or
+    /// `ar`. A region, such as `ar-SA`, makes no difference.
+    ///
     /// # Errors
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
-    ///   the client's.
+    ///   the client's, or `accept_language` is neither `en` nor `ar`.
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.

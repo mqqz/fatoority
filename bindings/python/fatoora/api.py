@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from contextlib import ExitStack
 import dataclasses
 from dataclasses import dataclass, field
@@ -12,7 +12,7 @@ import math
 import os
 import re
 from threading import RLock
-from typing import Any, Literal, Optional, Union
+from typing import Any, Literal, Optional, Protocol, Union
 import uuid as _uuid
 import warnings
 
@@ -981,6 +981,12 @@ class ValidationResponse(_Owned):
     def validation_results(self) -> ValidationResults:
         return ValidationResults._wrap(self._invoke("validation_results"))
 
+class _HasItems(Protocol):
+    """The headers of an HTTP library. Not all of them are a ``Mapping``: ``http.client`` has a message."""
+
+    def items(self) -> Iterable[tuple[str, str]]: ...
+
+
 class HttpResponse(_Owned):
     """An HTTP response before it is decoded: as it arrived from ``ZatcaClient.send``, or your own.
 
@@ -992,14 +998,13 @@ class HttpResponse(_Owned):
     # The error for a body that broke off, from a client that sends through httpx.
     _failure: Optional[FatooraError] = None
 
-    def __init__(self, status: int, headers: Union[Mapping[str, str], Iterable[tuple[str, str]]], body: bytes):
+    def __init__(self, status: int, headers: Union[_HasItems, Iterable[tuple[str, str]]], body: bytes):
         """A complete response that you received with your own HTTP client, or for a test.
 
         Pass it to ``decode_response`` of the request. With its headers, an error has
-        ``retry_after``, which ``decode(status, body)`` cannot know. ``headers`` is a mapping,
-        such as the ``headers`` of most HTTP libraries, or pairs of a name and a value.
+        ``retry_after``, which ``decode(status, body)`` cannot know. ``headers`` has ``items()``,
+        like the ``headers`` of most HTTP libraries, or is pairs of a name and a value.
         """
-        # Some libraries have a mapping that is not a ``Mapping``, such as ``http.client``.
         pairs = headers.items() if hasattr(headers, "items") else headers
         encoded = json.dumps([[name, value] for name, value in pairs])
         self._attach(_call(_native.HttpResponse.received, status, encoded, body))
@@ -1691,7 +1696,11 @@ class ZatcaClient(_RequestPreparation, _Owned):
 
     def renew_csid(self, pcsid: ProductionCsid, csr: Csr, otp: str, accept_language: Optional[str]=None) -> RenewalOutcome:
         """Renew production credentials with a new CSR and OTP. ZATCA normally returns
-        ``ComplianceRequired``: the new certificate must pass the compliance checks first."""
+        ``ComplianceRequired``: the new certificate must pass the compliance checks first.
+
+        ``accept_language`` is the language of ZATCA's messages: ``en``, the default, or ``ar``,
+        with or without a region. Another value raises ``InvalidInputError``.
+        """
         return _renewal_outcome(self._invoke("_blocking_renew_csid", pcsid, csr, otp, accept_language))
 
     def check_invoice_compliance(self, invoice: 'SignedInvoice', ccsid: ComplianceCsid) -> 'ValidationResponse':
@@ -1699,7 +1708,11 @@ class ZatcaClient(_RequestPreparation, _Owned):
 
     def report_simplified_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
                                   clearance: ClearanceMode, accept_language: Optional[str] = None) -> 'ValidationResponse':
-        """Report a simplified invoice. ``clearance`` sets the ``Clearance-Status`` header."""
+        """Report a simplified invoice. ``clearance`` sets the ``Clearance-Status`` header.
+
+        ``accept_language`` is the language of ZATCA's messages: ``en``, the default, or ``ar``,
+        with or without a region. Another value raises ``InvalidInputError``.
+        """
         mode = _clearance_mode(clearance)
         return ValidationResponse._wrap(self._invoke("_blocking_report_simplified_invoice", invoice, pcsid, mode, accept_language))
 
@@ -1723,6 +1736,9 @@ class ZatcaClient(_RequestPreparation, _Owned):
         pass the same signed invoice. HTTP 409 raises ``ApiError`` here: ZATCA describes it as a
         duplicate only for simplified invoices. The invoice may already be reported, so read
         the message.
+
+        ``accept_language`` is the language of ZATCA's messages: ``en``, the default, or ``ar``,
+        with or without a region. Another value raises ``InvalidInputError``.
         """
         return ValidationResponse._wrap(self._invoke("_blocking_report_standard_invoice", invoice, pcsid, accept_language))
 

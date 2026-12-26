@@ -12,11 +12,13 @@ export declare class HttpResponse {
   /**
    * A complete response that you received with your own HTTP client, or for a test. Pass it to
    * `decodeResponse` of the request. With its headers, an error has
-   * `retryAfterMs`, which `decode(status, body)` cannot know.
+   * `retryAfterMs`, which `decode(status, body)` cannot know. `headers` can be those of
+   * `fetch`, or `response.headers` of `node:http`, `node:https` and `node:http2`.
    *
-   * Throws a `RangeError` if `status` is no HTTP status.
+   * Throws a `RangeError` if `status` is not a whole number from 0 to 65535. `decodeResponse`
+   * refuses a number that is no HTTP status.
    */
-  constructor(status: number, headers: Headers | Record<string, string> | Iterable<readonly [string, string]>, body: Uint8Array);
+  constructor(status: number, headers: Headers | Iterable<readonly [string, string]> | Readonly<Record<string, string | readonly string[] | undefined>>, body: Uint8Array);
   /** The HTTP status. */
   get status(): number;
   /** Every response header. If the gateway sends a request ID, it is here: `headers.get(name)`, in any case. */

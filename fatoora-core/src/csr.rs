@@ -310,17 +310,14 @@ impl Csr {
     /// # Errors
     /// Returns [`CsrError::DerEncode`] if the text is not a PEM certificate request.
     pub fn from_pem(pem: &str) -> Result<Self, CsrError> {
-        let invalid = |message| CsrError::DerEncode {
-            context: "certificate request (PEM)",
-            source: crate::Diagnostic::new(message),
-        };
-        match x509_cert::der::pem::decode_vec(pem.trim().as_bytes()) {
-            Ok(("CERTIFICATE REQUEST", der)) => Self::from_der(&der),
-            Ok((label, _)) => Err(invalid(format!(
-                "expected a CERTIFICATE REQUEST PEM block, got {label}"
-            ))),
-            Err(error) => Err(invalid(error.to_string())),
-        }
+        let der =
+            crate::certificate::decode_pem(pem, "CERTIFICATE REQUEST").map_err(|message| {
+                CsrError::DerEncode {
+                    context: "certificate request (PEM)",
+                    source: crate::Diagnostic::new(message),
+                }
+            })?;
+        Self::from_der(&der)
     }
 
     /// Encode the certificate request as DER bytes.

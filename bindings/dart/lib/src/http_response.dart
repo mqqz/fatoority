@@ -14,14 +14,14 @@ final class ZatcaHttpResponse {
   factory ZatcaHttpResponse({
     required int status,
     required Map<String, String> headers,
-    required Uint8List body,
+    required List<int> body,
   }) => ZatcaHttpResponse._(
     _unsigned(status, 0xFFFF, 'status'),
     Map.unmodifiable({
       for (final MapEntry(:key, :value) in headers.entries)
         key.toLowerCase(): value,
     }),
-    body,
+    body is Uint8List ? body : Uint8List.fromList(_bytes(body)),
   );
 
   ZatcaHttpResponse._(

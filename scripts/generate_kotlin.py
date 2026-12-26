@@ -108,6 +108,38 @@ TIME_DOCS = {
 }
 # KDoc that names the Kotlin exceptions, keyed by (class, raw method). It replaces the FFI's.
 METHOD_DOCS = {
+    ("ZatcaClient", "renewCsid"): """/**
+ * Renew production credentials with a new CSR and one-time password.
+ *
+ * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+ *   or without a region.
+ * @throws InvalidInputException if [acceptLanguage] is another language.
+ */
+""",
+    ("ZatcaClient", "prepareRenewCsid"): """/**
+ * Prepare [renewCsid] for [send] or your own HTTP code.
+ *
+ * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+ *   or without a region.
+ * @throws InvalidInputException if [acceptLanguage] is another language.
+ */
+""",
+    ("ZatcaClient", "reportSimplifiedInvoice"): """/**
+ * Report a simplified invoice.
+ *
+ * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+ *   or without a region.
+ * @throws InvalidInputException if [acceptLanguage] is another language.
+ */
+""",
+    ("ZatcaClient", "prepareReportSimplifiedInvoice"): """/**
+ * Prepare [reportSimplifiedInvoice] for [send] or your own HTTP code.
+ *
+ * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+ *   or without a region.
+ * @throws InvalidInputException if [acceptLanguage] is another language.
+ */
+""",
     ("ZatcaClient", "clearStandardInvoice"): """/**
  * Clear a standard invoice, credit note or debit note.
  *
@@ -127,6 +159,10 @@ METHOD_DOCS = {
  *
  * HTTP 409 is an [ApiException] here: ZATCA describes it as a duplicate only for simplified
  * invoices. The invoice may already be reported, so read the message.
+ *
+ * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+ *   or without a region.
+ * @throws InvalidInputException if [acceptLanguage] is another language.
  */
 """,
     ("ZatcaClient", "prepareClearStandardInvoice"): """/**
@@ -137,6 +173,10 @@ METHOD_DOCS = {
     ("ZatcaClient", "prepareReportStandardInvoice"): """/**
  * Prepare [reportStandardInvoice] for [send] or your own HTTP code. Use it only after the
  * clearance of this invoice threw a [ClearanceDisabledException].
+ *
+ * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+ *   or without a region.
+ * @throws InvalidInputException if [acceptLanguage] is another language.
  */
 """,
 }

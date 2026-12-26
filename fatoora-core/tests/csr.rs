@@ -448,7 +448,7 @@ fn a_saved_csr_is_read_again() {
             key.as_str(),
             "expected a CERTIFICATE REQUEST PEM block, got PRIVATE KEY",
         ),
-        ("no PEM", "certificate request (PEM)"),
+        ("no PEM", "no CERTIFICATE REQUEST PEM block found"),
         (&not_a_csr, "certificate request (DER)"),
     ] {
         let error = Csr::from_pem(text).unwrap_err();

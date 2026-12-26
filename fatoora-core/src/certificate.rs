@@ -61,6 +61,19 @@ fn invalid(message: impl Into<String>) -> CertificateError {
     CertificateError::Invalid(crate::Diagnostic::new(message))
 }
 
+/// The DER of the PEM block with this label, or what is wrong with the text.
+pub(crate) fn decode_pem(pem: &str, label: &str) -> Result<Vec<u8>, String> {
+    // Without this, the PEM decoder complains about a NUL byte in any other text.
+    if !pem.contains("-----BEGIN ") {
+        return Err(format!("no {label} PEM block found"));
+    }
+    match x509_cert::der::pem::decode_vec(pem.trim().as_bytes()) {
+        Ok((found, der)) if found == label => Ok(der),
+        Ok((found, _)) => Err(format!("expected a {label} PEM block, got {found}")),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 fn der_error(error: x509_cert::der::Error) -> CertificateError {
     invalid(format!("certificate DER: {error}"))
 }
@@ -131,13 +144,7 @@ impl Certificate {
         if pem.len() > MAX_CERTIFICATE_BYTES * 2 {
             return Err(invalid("certificate exceeds 64 KiB"));
         }
-        match x509_cert::der::pem::decode_vec(pem.trim().as_bytes()) {
-            Ok(("CERTIFICATE", der)) => Self::from_der(&der),
-            Ok((label, _)) => Err(invalid(format!(
-                "expected a CERTIFICATE PEM block, got {label}"
-            ))),
-            Err(error) => Err(invalid(format!("certificate PEM: {error}"))),
-        }
+        Self::from_der(&decode_pem(pem, "CERTIFICATE").map_err(invalid)?)
     }
 
     /// Read the certificate in a ZATCA `binarySecurityToken`.
@@ -686,6 +693,10 @@ pub(crate) mod tests {
             Certificate::from_pem("-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----")
                 .unwrap_err();
         assert!(error.to_string().contains("got PUBLIC KEY"), "{error}");
+        for text in ["", "no PEM"] {
+            let error = Certificate::from_pem(text).unwrap_err().to_string();
+            assert!(error.contains("no CERTIFICATE PEM block found"), "{error}");
+        }
     }
 
     #[test]

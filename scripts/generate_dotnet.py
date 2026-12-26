@@ -64,7 +64,17 @@ PRIVATE_METHODS = {
 } | {("ZatcaClient", f"Send{kind}Request"): f"Send{kind}Request"
      for kind in ("Compliance", "Invoice", "Production", "Renewal")}
 # Summaries of generated members, which have none otherwise: (Class, Method) -> lines.
+LANGUAGE = (
+    '<paramref name="acceptLanguage"/> is the language of ZATCA\'s messages: <c>en</c>, the default, or',
+    '<c>ar</c>, with or without a region. Another value throws an <see cref="InvalidInputException"/>.')
 SUMMARIES = {
+    ("ZatcaClient", "RenewCsid"): (
+        "Renew production credentials with a new CSR and one-time password.", *LANGUAGE),
+    ("ZatcaClient", "PrepareRenewCsid"): (
+        'Prepare <see cref="RenewCsid"/> for <c>Send</c> or your own HTTP code.', *LANGUAGE),
+    ("ZatcaClient", "ReportSimplifiedInvoice"): ("Report a simplified invoice.", *LANGUAGE),
+    ("ZatcaClient", "PrepareReportSimplifiedInvoice"): (
+        'Prepare <see cref="ReportSimplifiedInvoice"/> for <c>Send</c> or your own HTTP code.', *LANGUAGE),
     ("ZatcaClient", "ClearStandardInvoice"): (
         "Clear a standard invoice, credit note or debit note. If it throws a",
         '<see cref="ClearanceDisabledException"/>, pass the same invoice to',
@@ -79,10 +89,10 @@ SUMMARIES = {
         'Use it only after <see cref="ClearStandardInvoice"/> threw a',
         '<see cref="ClearanceDisabledException"/> for this invoice, and pass the same signed invoice.',
         'The response has no cleared invoice. HTTP 409 is an <see cref="ApiException"/> here,',
-        "although the invoice may already be reported: read the message."),
+        "although the invoice may already be reported: read the message.", *LANGUAGE),
     ("ZatcaClient", "PrepareReportStandardInvoice"): (
         'Prepare <see cref="ReportStandardInvoice"/> for <c>Send</c> or your own HTTP code. Use it only',
-        'after the clearance of this invoice threw a <see cref="ClearanceDisabledException"/>.'),
+        'after the clearance of this invoice threw a <see cref="ClearanceDisabledException"/>.', *LANGUAGE),
     ("InvoiceOperation", "StandardReporting"): (
         "Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a simplified",
         "invoice, HTTP 409 is an error."),
