@@ -1,12 +1,13 @@
 // Internal: adapts the generated classes in place: typed errors, `create`,
 // value getters as properties, fallible optional strings merged from their
-// `*Present` pairs and byte results as `Uint8Array` copies (see members.mjs).
+// `*Present` pairs, byte results as `Uint8Array` copies and unsigned 64-bit
+// integers that never wrap (see members.mjs).
 // Both `fatoority` and `fatoority/raw` import this module, so the classes
 // behave the same through either entry point and instances returned anywhere
 // share one prototype.
 import * as generated from './generated/index.mjs';
 import { FatooraError, fromBindingError } from './errors.mjs';
-import { byteResults, hostTimeMethods, optionalResults, properties } from './members.mjs';
+import { byteResults, hostTimeMethods, optionalResults, properties, u64Parameters } from './members.mjs';
 
 const { BindingError } = generated;
 const wrapped = Symbol('fatoority.wrapped');
@@ -39,7 +40,17 @@ function adapt(name, fn, convert) {
   return adapter;
 }
 
-const same = (value) => value;
+// WASM returns an unsigned 64-bit integer as a signed bigint.
+const unsigned = (value) => (typeof value === 'bigint' ? BigInt.asUintN(64, value) : value);
+
+/** Throw unless WASM passes `value` on unchanged: it wraps integers modulo 2^64. */
+function requireU64(value) {
+  // Like WASM, `asUintN` throws a TypeError for a number and reads a decimal string,
+  // so the comparison is loose.
+  if (BigInt.asUintN(64, value) != value) {
+    throw new RangeError(`${value} is not between 0 and ${2n ** 64n - 1n}`);
+  }
+}
 
 function adaptMembers(target, skip, shape = {}) {
   const { properties = [], optionals = {}, booleans = [] } = shape;
@@ -53,7 +64,7 @@ function adaptMembers(target, skip, shape = {}) {
     if (skip.has(name)) continue;
     const descriptor = Object.getOwnPropertyDescriptor(target, name);
     if (typeof descriptor.value !== 'function' || descriptor.value[wrapped]) continue; // getters, enum singletons
-    const convert = booleans.includes(name) ? Boolean : same;
+    const convert = booleans.includes(name) ? Boolean : unsigned;
     const has = present[name];
     const value = descriptor.value;
     const fn = has ? function (...args) { return has.call(this) ? value.apply(this, args) : null; } : value;
@@ -106,6 +117,17 @@ for (const [className, value] of Object.entries(generated)) {
     const copy = { [name]() { return Uint8Array.from(slice.call(this)); } }[name];
     if (name !== generatedName) delete value.prototype[generatedName];
     Object.defineProperty(value.prototype, name, { value: copy, writable: true, configurable: true });
+  }
+  for (const [key, positions] of Object.entries(u64Parameters[className] ?? {})) {
+    const target = key.startsWith('static ') ? value : value.prototype;
+    const name = key.replace('static ', '');
+    const unchecked = target[name];
+    if (typeof unchecked !== 'function') throw new Error(`${className}.${name} is missing`);
+    const checked = { [name](...args) {
+      for (const position of positions) requireU64(args[position]);
+      return unchecked.apply(this, args);
+    } }[name];
+    Object.defineProperty(target, name, { value: checked, writable: true, configurable: true });
   }
   // WASM has no clock: `xAt(..., hostTime)` becomes `x(...)`, supplying the
   // host's current time for the pre-sign certificate validity check.

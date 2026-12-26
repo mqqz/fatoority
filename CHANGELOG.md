@@ -100,6 +100,12 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
   types from `exports`.
 - Signed build provenance, shown on the package's npm page.
 
+#### Fixed
+
+- `setInvoiceCounter` throws a `RangeError` for a counter below 0 or above 2^64 - 1.
+  It used to wrap around, so `-1n` became 18446744073709551615 in the invoice.
+- `InvoiceData.invoiceCounter` is no longer negative for a counter of 2^63 or more.
+
 #### Changed
 
 - The `license` field is `MIT OR Apache-2.0`, which covers the project's own

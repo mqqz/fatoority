@@ -62,3 +62,9 @@ export const hostTimeMethods = {
   InvoiceSigner: { signAt: 'sign', signXmlAt: 'signXml' },
   Xml: { 'static beginSigningAt': 'beginSigning' },
 };
+
+/** Positions of the unsigned 64-bit parameters, by generated name: patch.mjs checks their range. */
+export const u64Parameters = {
+  ChainPosition: { 'static after': [0] },
+  InvoiceBuilder: { setInvoiceCounter: [0] },
+};
