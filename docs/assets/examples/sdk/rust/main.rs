@@ -1,19 +1,18 @@
 // Build, sign and validate a ZATCA Phase 2 simplified invoice, offline.
 use chrono::Utc;
 use fatoora_core::invoice::sign::InvoiceSigner;
-use fatoora_core::invoice::validation::{Validator, ZatcaValidationOptions};
+use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{
-    Address, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, OtherId, Party,
-    PaymentMeans, SellerRole, VatCategory, VatId,
+    Address, ChainPosition, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem,
+    OtherId, Party, PaymentMeans, SellerRole, VatCategory, VatId,
 };
 use uuid::Uuid;
 
-// Hash of the previous invoice from this device. A device's first invoice uses
-// this fixed value; afterwards, store each invoice hash and pass it to the next.
-const PREVIOUS_HASH: &str =
-    "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==";
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // The place of this invoice in the chain of the device. After the first one, store the
+    // counter and hash of each invoice, and use ChainPosition::after(counter, hash).
+    let position = ChainPosition::first();
+
     // 1. Build the invoice. Totals and VAT are calculated for you.
     let address = Address::new(
         CountryCode::parse("SA")?,
@@ -43,8 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .uuid(Uuid::new_v4().into())
         .issue_datetime(Utc::now().into())
         .currency("SAR".parse()?)
-        .previous_invoice_hash(PREVIOUS_HASH.parse()?)
-        .invoice_counter(1)
+        .chain_position(position.clone())
         .seller(seller)
         .payment_means(PaymentMeans::new("10")) // 10 = cash
         .vat_category(VatCategory::Standard)
@@ -67,25 +65,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Invoice hash: {}", signed.invoice_hash());
     println!("QR payload: {}...", &signed.qr_code()[..32]);
 
-    // 3. Validate locally: UBL schema, ZATCA business rules, signature, QR and hash chain.
-    let options = ZatcaValidationOptions {
-        previous_invoice_hash: Some(PREVIOUS_HASH.parse()?),
-        ..Default::default()
+    // 3. Validate locally: UBL schema, ZATCA business rules, signature, QR, hash chain and
+    // certificate.
+    let now = Utc::now().into();
+    let validated = match Validator::new().validate_for_issuance(&signed, &position, now) {
+        Ok(validated) => validated,
+        Err(error) => {
+            for finding in error.findings() {
+                eprintln!("{} {}", finding.finding.code, finding.finding.message);
+            }
+            return Err("Local ZATCA validation failed; nothing was saved".into());
+        }
     };
-    let report = Validator::new().validate_zatca(signed.xml(), &options)?;
-    for finding in report.stages.iter().flat_map(|stage| &stage.findings) {
-        let finding = &finding.finding;
-        println!(
-            "{:?}: {} {}",
-            finding.severity, finding.code, finding.message
-        );
-    }
-    if !report.is_valid() {
-        return Err("Local ZATCA validation failed; nothing was saved".into());
+    for warning in validated.warnings() {
+        println!("Warning: {} {}", warning.finding.code, warning.finding.message);
     }
     println!("Local ZATCA validation: passed");
 
-    std::fs::write("signed.xml", signed.xml())?;
+    std::fs::write("signed.xml", validated.invoice().xml())?;
     println!("Saved signed.xml");
     Ok(())
 }

@@ -4,9 +4,10 @@ import java.math.BigInteger
 
 // --8<-- [start:store]
 /** Keeps an answer. A database row with three columns works as well. */
-fun store(operation: InvoiceOperation, status: Int, body: ByteArray) {
-    File("response.body").writeBytes(body)
-    File("response.txt").writeText("$operation $status")
+fun store(operation: InvoiceOperation, response: ZatcaHttpResponse) {
+    if (!response.isComplete) return // It broke off, so it proves nothing. Send the same signed XML again.
+    File("response.body").writeBytes(response.body().use { it.toByteArray() })
+    File("response.txt").writeText("$operation ${response.status}")
 }
 
 /** Reads the answer again. This needs no client, invoice or credentials. */
@@ -28,10 +29,12 @@ fun main() {
             }
         }
     } else {
-        // This is where your HTTP client gets ZATCA's answer. We made this one up.
+        // `client.send(request)` gives you ZATCA's answer. We made this one up.
         val body = """{"validationResults": {"status": "WARNING", "warningMessages": [{"code": "BR-KSA-98"}]},
                        "reportingStatus": "REPORTED"}"""
-        store(InvoiceOperation.Reporting, 200, body.toByteArray())
+        ZatcaHttpResponse.create(200, emptyMap<String, List<String>>(), body.toByteArray()).use {
+            store(InvoiceOperation.Reporting, it)
+        }
         println("Stored the answer. Run this again to read it.")
     }
 }

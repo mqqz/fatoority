@@ -6,10 +6,10 @@ use fatoora_core::api::{
 };
 use fatoora_core::config::{Config, Environment};
 use fatoora_core::invoice::sign::InvoiceSigner;
-use fatoora_core::invoice::validation::{Validator, ZatcaValidationOptions};
+use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{
-    Address, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, OtherId, Party,
-    PaymentMeans, SellerRole, VatCategory, VatId,
+    Address, ChainPosition, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem,
+    OtherId, Party, PaymentMeans, SellerRole, VatCategory, VatId,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -37,6 +37,15 @@ fn field<'a>(data: &'a Value, name: &str) -> Result<&'a str> {
     data[name]
         .as_str()
         .ok_or_else(|| format!("Missing input field: {name}").into())
+}
+
+/// The place after the last invoice of this device.
+fn position_after(last: &Value) -> Result<ChainPosition> {
+    if last.is_null() {
+        return Ok(ChainPosition::first());
+    }
+    let counter = field(last, "counter")?.parse()?;
+    Ok(ChainPosition::after(counter, field(last, "hash")?.parse()?)?)
 }
 
 fn messages(items: &[ValidationMessage]) -> Vec<Value> {
@@ -94,14 +103,14 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
     )
     .with_additional_number(field(seller, "additional_number")?)
     .with_district(field(seller, "district")?);
-    let previous_hash = field(data, "previous_invoice_hash")?;
+    let position = position_after(&data["last_invoice"])?;
+    state["invoice_counter"] = position.invoice_counter().to_string().into();
     let invoice = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .id(field(data, "invoice_id")?)
         .uuid(field(state, "uuid")?.parse()?)
         .issue_datetime(Utc::now().into())
         .currency("SAR".parse()?)
-        .invoice_counter(field(data, "invoice_counter")?.parse()?)
-        .previous_invoice_hash(previous_hash.parse()?)
+        .chain_position(position.clone())
         .vat_category(VatCategory::Standard)
         .seller(Party::<SellerRole>::new(
             field(seller, "name")?,
@@ -128,19 +137,18 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
     state["invoice_hash"] = signed.invoice_hash().to_string().into();
 
     state["stage"] = "validate".into();
-    let options = ZatcaValidationOptions {
-        previous_invoice_hash: Some(previous_hash.parse()?),
-        ..Default::default()
+    let now = Utc::now().into();
+    let checked = Validator::new().validate_for_issuance(&signed, &position, now);
+    let report = match &checked {
+        Ok(validated) => validated.report(),
+        Err(error) => error.report(),
     };
-    let report = Validator::new().validate_zatca(signed.xml(), &options)?;
     save_json(
         output.join("validation.json"),
-        &serde_json::to_value(&report)?,
+        &serde_json::to_value(report)?,
     )?;
-    if !report.is_valid() {
-        return Err(
-            "Local validation failed; inspect validation.json. Nothing was submitted.".into(),
-        );
+    if let Err(error) = checked {
+        return Err(format!("{error}; inspect validation.json. Nothing was submitted.").into());
     }
     println!("Local validation passed; inspect validation.json for warnings");
     let Some(credentials) = credentials else {

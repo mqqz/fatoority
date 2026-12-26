@@ -38,11 +38,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from fatoora import (Address, InvoiceBuilder, InvoiceSigner, InvoiceSubType,
-                     InvoiceTypeKind, PaymentMeans, VatCategory, validate_zatca)
+from fatoora import (Address, ChainPosition, InvoiceBuilder, InvoiceSigner, InvoiceSubType,
+                     InvoiceTypeKind, PaymentMeans, VatCategory)
 
-# Hash of the previous invoice; this is the fixed value for a device's first one.
-previous_hash = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ=="
+# The device's first invoice. For the next one, use ChainPosition.after(counter, hash).
+position = ChainPosition.first()
 
 invoice = (
     InvoiceBuilder(
@@ -51,8 +51,7 @@ invoice = (
         uuid=uuid4(),
         issue_datetime=datetime.now(timezone.utc),
         currency="SAR",
-        previous_invoice_hash=previous_hash,
-        invoice_counter=1,
+        chain_position=position,
         vat_category=VatCategory.STANDARD,
     )
     .set_seller(
@@ -72,14 +71,13 @@ print(invoice.totals.tax_amount, invoice.totals.payable_amount)  # 15 115
 signer = InvoiceSigner.from_pem(Path("certificate.pem").read_text(),
                                 Path("private-key.pem").read_text())
 signed = invoice.sign(signer)
-Path("signed.xml").write_text(signed.xml, encoding="utf-8")
-print(signed.invoice_hash, signed.qr_code)
 
-# Run ZATCA's XSD and business rules locally before submitting.
-report = validate_zatca(signed.xml, previous_invoice_hash=previous_hash)
-for finding in report.findings:
-    print(finding.severity.value, finding.code, finding.message)
-print("valid:", report.is_valid)
+# Check ZATCA's rules, the chain and the certificate before you store and send it.
+validated = signed.validate_for_issuance(position)  # raises IssuanceValidationError
+for warning in validated.warnings:
+    print(warning.code, warning.message)
+Path("signed.xml").write_bytes(validated.invoice.xml.encode())
+print(signed.invoice_hash, signed.qr_code)
 ```
 
 ## Submit to ZATCA
@@ -100,7 +98,7 @@ with Config(environment) as config, ZatcaClient(config) as client:
                 invoice, credentials, clearance=ClearanceMode.DISABLED, accept_language="en"
             ) as response:
                 response.ensure_accepted()
-                print(response.reporting_status)
+                print(response.outcome.name)  # ACCEPTED or DUPLICATE
 ```
 
 `pip install "fatoority[async]"` adds `AsyncZatcaClient`, which sends through `httpx`.

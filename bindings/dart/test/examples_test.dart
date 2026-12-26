@@ -30,15 +30,10 @@ ZatcaClient client(Map<String, (int, Object)> answers) => ZatcaClient(
 
 void main() {
   test('build, sign and validate', () async {
-    final invoice = example.buildInvoice(
-      previousInvoiceHash: previousInvoiceHash,
-    );
+    final position = ChainPosition.first();
+    final invoice = example.buildInvoice(position);
     expect(invoice.totals.taxInclusive, Decimal.parse('24.15'));
-    final xml = await example.signAndValidate(
-      invoice,
-      newSigner(),
-      previousInvoiceHash: previousInvoiceHash,
-    );
+    final xml = example.signAndValidate(invoice, newSigner(), position);
     expect(await validation.validateInvoice(xml), isFalse);
     expect(qr.readQr(xml), isNotEmpty);
   });

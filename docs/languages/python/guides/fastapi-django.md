@@ -50,7 +50,7 @@ Keep the counter and the last hash on a model, and lock its row:
 
 ```python
 from django.db import transaction
-from fatoora import validate_zatca
+from fatoora import ChainPosition
 
 from .models import Device, IssuedInvoice
 from .zatca import build_invoice, signer   # Your InvoiceBuilder code and InvoiceSigner.
@@ -59,14 +59,14 @@ from .zatca import build_invoice, signer   # Your InvoiceBuilder code and Invoic
 def issue_invoice(device_id, sale):
     with transaction.atomic():
         device = Device.objects.select_for_update().get(pk=device_id)
-        invoice = build_invoice(sale, counter=device.invoice_counter + 1,
-                                previous_hash=device.previous_invoice_hash)
-        signed = invoice.sign(signer)
-        report = validate_zatca(signed.xml, previous_invoice_hash=device.previous_invoice_hash)
-        if not report.is_valid:
-            raise ValueError([f"{f.code}: {f.message}" for f in report.errors])
-        device.invoice_counter += 1
-        device.previous_invoice_hash = signed.invoice_hash
+        if device.last_counter:
+            position = ChainPosition.after(device.last_counter, device.last_hash)
+        else:
+            position = ChainPosition.first()
+        signed = build_invoice(sale, chain_position=position).sign(signer)
+        signed.validate_for_issuance(position)  # Raises IssuanceValidationError, and nothing is saved.
+        device.last_counter = position.invoice_counter
+        device.last_hash = signed.invoice_hash
         device.save()
         return IssuedInvoice.objects.create(
             device=device, uuid=signed.uuid, invoice_hash=signed.invoice_hash,

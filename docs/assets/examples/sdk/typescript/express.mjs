@@ -3,8 +3,8 @@ import express from 'express';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  Address, FatooraError, InvoiceBuilder, InvoiceSigner, InvoiceSubType, InvoiceTypeKind,
-  PaymentMeans, VatCategory, Xml,
+  Address, ChainPosition, FatooraError, InvoiceBuilder, InvoiceSigner, InvoiceSubType,
+  InvoiceTypeKind, PaymentMeans, VatCategory,
 } from 'fatoority';
 
 // Load the certificate and key once, not per request.
@@ -12,19 +12,18 @@ const signer = InvoiceSigner.fromPem(
   readFileSync('certificate.pem', 'utf8'), readFileSync('private-key.pem', 'utf8'),
 );
 
-// The counter and previous hash form a chain per device. Keep them in your
+// The counter and hash of the last invoice of this device. Keep them in your
 // database and update them in the same transaction that stores the invoice.
-let counter = 0n;
-let previousHash = 'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==';
+let last = null;
 
 function issue({ invoiceId, lines }) {
+  const position = last ? ChainPosition.after(last.counter, last.hash) : ChainPosition.first();
   const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
   builder.setId(invoiceId);
   builder.setUuid(randomUUID());
   builder.setIssueDatetime(new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
   builder.setCurrency('SAR');
-  builder.setInvoiceCounter(counter + 1n);
-  builder.setPreviousInvoiceHash(previousHash);
+  builder.setChainPosition(position);
   builder.setVatCategory(VatCategory.Standard);
   builder.setSeller(
     'Example Store',
@@ -36,13 +35,10 @@ function issue({ invoiceId, lines }) {
     builder.addLineItem(line.description, line.quantity, 'PCE', line.unitPrice, '15', VatCategory.Standard);
   }
   const signed = signer.sign(builder.build());
-  const xml = signed.xml;
-  if (!Xml.validateZatca(xml, { previousInvoiceHash: previousHash }).isValid) {
-    throw new Error('Local ZATCA validation failed');
-  }
-  counter += 1n;
-  previousHash = signed.invoiceHash;
-  return { invoiceHash: previousHash, qrCode: signed.qrCode, payable: signed.totals().payableAmount, xml };
+  // An invoice that fails here was not issued, so the next one can take its place.
+  signed.validateForIssuance(position);
+  last = { counter: position.invoiceCounter, hash: signed.invoiceHash };
+  return { invoiceHash: signed.invoiceHash, qrCode: signed.qrCode, payable: signed.totals().payableAmount, xml: signed.xml };
 }
 
 const app = express();

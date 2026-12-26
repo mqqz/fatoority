@@ -8,8 +8,8 @@ from uuid import uuid4
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from fatoora import (Address, FatooraError, InvoiceBuilder, InvoiceSigner, InvoiceSubType,
-                     InvoiceTypeKind, PaymentMeans, VatCategory, validate_zatca)
+from fatoora import (Address, ChainPosition, FatooraError, InvoiceBuilder, InvoiceSigner, InvoiceSubType,
+                     InvoiceTypeKind, IssuanceValidationError, PaymentMeans, VatCategory)
 
 app = FastAPI()
 
@@ -19,13 +19,10 @@ signer = InvoiceSigner.from_pem(Path("certificate.pem").read_text(),
 seller_address = Address("SA", "Riyadh", "King Fahd Road", "1234", "12222",
                          additional_number="5678", district="Olaya")
 
-# The counter and previous hash form a chain per device. Keep them in your
+# The counter and hash of the last invoice of this device. Keep them in your
 # database and update them in the same transaction that stores the invoice.
 chain_lock = Lock()
-chain = {
-    "counter": 0,
-    "previous_hash": "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==",
-}
+last: tuple[int, str] | None = None
 
 
 class Line(BaseModel):
@@ -41,15 +38,16 @@ class Sale(BaseModel):
 
 @app.post("/invoices")
 def issue_invoice(sale: Sale):  # A sync endpoint: FastAPI runs it in a worker thread.
+    global last
     with chain_lock:
+        position = ChainPosition.after(*last) if last else ChainPosition.first()
         builder = InvoiceBuilder(
             InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED,
             id=sale.invoice_id,
             uuid=uuid4(),
             issue_datetime=datetime.now(timezone.utc),
             currency="SAR",
-            previous_invoice_hash=chain["previous_hash"],
-            invoice_counter=chain["counter"] + 1,
+            chain_position=position,
             vat_category=VatCategory.STANDARD,
         )
         builder.set_seller("Example Store", address=seller_address, vat_id="399999999900003",
@@ -61,14 +59,14 @@ def issue_invoice(sale: Sale):  # A sync endpoint: FastAPI runs it in a worker t
                                       unit_code="PCE", unit_price=line.unit_price,
                                       vat_rate="15", vat_category=VatCategory.STANDARD)
             signed = builder.build().sign(signer)
-            report = validate_zatca(signed.xml, previous_invoice_hash=chain["previous_hash"])
+            # An invoice that fails here was not issued, so the next one can take its place.
+            signed.validate_for_issuance(position)
+        except IssuanceValidationError as error:
+            raise HTTPException(422, [f"{f.code}: {f.message}" for f in error.findings])
         except FatooraError as error:
             raise HTTPException(422, {"code": error.code, "message": error.message,
                                       "details": error.details})
-        if not report.is_valid:
-            raise HTTPException(422, [f"{f.code}: {f.message}" for f in report.errors])
-        chain["counter"] += 1
-        chain["previous_hash"] = signed.invoice_hash
+        last = (position.invoice_counter, signed.invoice_hash)
 
     return {
         "uuid": signed.uuid,

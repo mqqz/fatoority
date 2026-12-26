@@ -19,7 +19,7 @@ async def main():
                 invoice, credentials, clearance=ClearanceMode.DISABLED, accept_language="en"
             ) as response:
                 response.ensure_accepted()
-                print("Invoice reporting accepted:", response.reporting_status)
+                print("Invoice reporting accepted:", response.outcome.name)
 
 
 asyncio.run(main())

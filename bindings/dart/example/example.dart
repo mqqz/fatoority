@@ -6,13 +6,12 @@ import 'dart:io';
 
 import 'package:fatoority/fatoority.dart';
 
-FinalizedInvoice buildInvoice({required String previousInvoiceHash}) {
+FinalizedInvoice buildInvoice(ChainPosition position) {
   final builder = InvoiceBuilder(InvoiceTypeKind.tax, InvoiceSubType.simplified)
     ..setId('INV-1001')
     ..setUuid('8e6000cf-1a98-4174-b3e7-b5d5954bc10d')
     ..setIssueDateTime(DateTime.now())
-    ..setInvoiceCounter(1)
-    ..setPreviousInvoiceHash(previousInvoiceHash)
+    ..setChainPosition(position)
     ..setCurrency('SAR')
     ..setVatCategory(VatCategory.standard)
     ..setSeller(
@@ -41,43 +40,38 @@ FinalizedInvoice buildInvoice({required String previousInvoiceHash}) {
   return builder.build();
 }
 
-/// Returns the signed XML after checking it against ZATCA's rules.
-Future<String> signAndValidate(
+/// Returns the signed XML to store and send. Throws an [IssuanceValidationException]
+/// if the invoice breaks ZATCA's rules, or does not fit its place in the chain or
+/// the certificate.
+String signAndValidate(
   FinalizedInvoice invoice,
-  InvoiceSigner signer, {
-  required String previousInvoiceHash,
-}) async {
+  InvoiceSigner signer,
+  ChainPosition position,
+) {
   final signed = signer.sign(invoice);
   try {
-    final report = await Xml.validateZatcaAsync(
-      signed.xml,
-      previousInvoiceHash: previousInvoiceHash,
-    );
-    for (final finding in report.stages.expand((stage) => stage.findings)) {
-      print('${finding.severity.name} ${finding.code}: ${finding.message}');
+    final validated = signed.validateForIssuance(position);
+    for (final warning in validated.warnings) {
+      print('Warning ${warning.code}: ${warning.message}');
     }
-    if (!report.isValid) throw StateError('The invoice breaks ZATCA rules');
+    validated.dispose();
     return signed.xml;
   } finally {
     signed.dispose();
   }
 }
 
-Future<void> main(List<String> args) async {
-  // The hash of the previous invoice, or this value for a device's first one.
-  const firstHash =
-      'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==';
+void main(List<String> args) {
+  // The device's first invoice. For the next one, use ChainPosition.after with the
+  // counter and hash of this one.
+  final position = ChainPosition.first();
   final signer = InvoiceSigner.fromPem(
     certPem: File(args[0]).readAsStringSync(),
     keyPem: File(args[1]).readAsStringSync(),
   );
-  final invoice = buildInvoice(previousInvoiceHash: firstHash);
+  final invoice = buildInvoice(position);
   print('Total with VAT: ${invoice.totals.taxInclusive}');
-  final xml = await signAndValidate(
-    invoice,
-    signer,
-    previousInvoiceHash: firstHash,
-  );
+  final xml = signAndValidate(invoice, signer, position);
   File('signed.xml').writeAsStringSync(xml);
   invoice.dispose();
   signer.dispose();

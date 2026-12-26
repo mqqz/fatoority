@@ -22,6 +22,22 @@ public static class Program
         }
         return result.ToArray();
     }
+    // Check the invoice strictly and keep the report, whatever it says.
+    private static void Validate(SignedInvoice signed, ChainPosition position, string output)
+    {
+        string path = Path.Combine(output, "validation.json");
+        try
+        {
+            using var validated = signed.ValidateForIssuance(position);
+            using var report = validated.Report();
+            File.WriteAllText(path, report.ToJson());
+        }
+        catch (IssuanceValidationException error)
+        {
+            File.WriteAllText(path, error.Report.ToJson());
+            throw;
+        }
+    }
     public static void HandleResponse(ValidationResponse response, string output)
     {
         using var results = response.ValidationResults();
@@ -61,13 +77,17 @@ public static class Program
         Save(Path.Combine(output, "state.json"), state);
         try
         {
+            var last = data.GetProperty("last_invoice");
+            using var position = last.ValueKind == JsonValueKind.Null
+                ? ChainPosition.First()
+                : ChainPosition.After(ulong.Parse(Field(last, "counter")), Field(last, "hash"));
+            state["invoice_counter"] = position.InvoiceCounter.ToString();
             using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
             builder.SetId(Field(data, "invoice_id"));
             builder.SetUuid(uuid);
             builder.SetIssueDatetime(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
             builder.SetCurrency("SAR");
-            builder.SetInvoiceCounter(ulong.Parse(Field(data, "invoice_counter")));
-            builder.SetPreviousInvoiceHash(Field(data, "previous_invoice_hash"));
+            builder.SetChainPosition(position);
             using (var means = PaymentMeans.Create("10", null))
                 builder.AddPaymentMeans(means);
             builder.SetVatCategory(VatCategory.Standard);
@@ -82,16 +102,10 @@ public static class Program
             state["stage"] = "sign";
             using var signer = InvoiceSigner.FromPem(certificate, key);
             using var signed = signer.Sign(invoice);
-            string signedXml = signed.Xml;
-            File.WriteAllText(Path.Combine(output, "signed.xml"), signedXml);
+            File.WriteAllText(Path.Combine(output, "signed.xml"), signed.Xml);
             state["invoice_hash"] = signed.InvoiceHash;
             state["stage"] = "validate";
-            using var report = Xml.ValidateZatca(signedXml, JsonSerializer.Serialize(new {
-                previous_invoice_hash = Field(data, "previous_invoice_hash"),
-            }));
-            File.WriteAllText(Path.Combine(output, "validation.json"), report.ToJson());
-            if (!report.IsValid)
-                throw new InvalidOperationException("Local validation failed; inspect validation.json. Nothing was submitted.");
+            Validate(signed, position, output);
             Console.WriteLine("Local validation passed; inspect validation.json for warnings");
             if (!submit)
             {

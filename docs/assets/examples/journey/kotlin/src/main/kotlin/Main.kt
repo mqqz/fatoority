@@ -50,15 +50,32 @@ fun handleResponse(response: ValidationResponse, output: File) {
     println("Sandbox reporting accepted. Keep any warnings in response.json.")
 }
 
-fun buildInvoice(data: JsonObject, uuid: String): FinalizedInvoice {
+/** The place after the last invoice of this device. */
+fun positionAfter(last: JsonElement?): ChainPosition =
+    if (last is JsonObject) ChainPosition.after(BigInteger(last.text("counter")), last.text("hash"))
+    else ChainPosition.first()
+
+/** Check the invoice strictly and keep the report, whatever it says. */
+fun validate(signed: SignedInvoice, position: ChainPosition, output: File) {
+    val file = File(output, "validation.json")
+    try {
+        signed.validateForIssuance(position).use { validated ->
+            validated.report().use { file.writeText(it.toJson()) }
+        }
+    } catch (error: IssuanceValidationException) {
+        file.writeText(error.report.toJson())
+        throw error
+    }
+}
+
+fun buildInvoice(data: JsonObject, uuid: String, position: ChainPosition): FinalizedInvoice {
     val seller = data.getValue("seller").jsonObject
     return InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
         builder.setId(data.text("invoice_id"))
         builder.setUuid(uuid)
         builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
         builder.setCurrency("SAR")
-        builder.setInvoiceCounter(BigInteger(data.text("invoice_counter")))
-        builder.setPreviousInvoiceHash(data.text("previous_invoice_hash"))
+        builder.setChainPosition(position)
         builder.setVatCategory(VatCategory.Standard)
         Address.create("SA", seller.text("city"), seller.text("street"), seller.text("building_number"),
             seller.text("postal_code"), additionalNumber = seller.text("additional_number"),
@@ -101,7 +118,9 @@ fun run(inputPath: String, submit: Boolean) {
     fun stage(name: String) { state["stage"] = JsonPrimitive(name) }
     saveState()
     try {
-        buildInvoice(data, uuid).use { invoice ->
+        val position = positionAfter(data["last_invoice"])
+        state["invoice_counter"] = JsonPrimitive(position.invoiceCounter.toString())
+        buildInvoice(data, uuid, position).use { invoice ->
             File(output, "invoice.xml").writeText(invoice.xml)
             println("Created: SAR 100 net + SAR 15 VAT = SAR 115 payable")
             stage("sign")
@@ -109,13 +128,7 @@ fun run(inputPath: String, submit: Boolean) {
                 File(output, "signed.xml").writeText(signed.xml)
                 state["invoice_hash"] = JsonPrimitive(signed.invoiceHash)
                 stage("validate")
-                val options = buildJsonObject { put("previous_invoice_hash", data.text("previous_invoice_hash")) }
-                Xml.validateZatca(signed.xml, options.toString()).use { report ->
-                    File(output, "validation.json").writeText(report.toJson())
-                    check(report.isValid) {
-                        "Local validation failed; inspect validation.json. Nothing was submitted."
-                    }
-                }
+                validate(signed, position, output)
                 println("Local validation passed; inspect validation.json for warnings")
                 if (!submit) {
                     stage("local_only")

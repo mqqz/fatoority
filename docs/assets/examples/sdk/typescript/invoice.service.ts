@@ -21,24 +21,23 @@ export class InvoiceService implements OnModuleInit {
     );
   }
 
-  // The counter and previous hash form a chain per device. Keep them in your
+  // The counter and hash of the last invoice of this device. Keep them in your
   // database and update them in the same transaction that stores the invoice.
-  private counter = 0n;
-  private previousHash = 'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==';
+  private last?: { counter: bigint; hash: string };
 
   issue(invoiceId: string, lines: SaleLine[]) {
     const {
-      Address, FatooraError, InvoiceBuilder, InvoiceSubType, InvoiceTypeKind, PaymentMeans,
-      VatCategory, Xml,
+      Address, ChainPosition, FatooraError, InvoiceBuilder, InvoiceSubType, InvoiceTypeKind,
+      IssuanceValidationError, PaymentMeans, VatCategory,
     } = this.sdk;
     try {
+      const position = this.last ? ChainPosition.after(this.last.counter, this.last.hash) : ChainPosition.first();
       const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
       builder.setId(invoiceId);
       builder.setUuid(randomUUID());
       builder.setIssueDatetime(new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
       builder.setCurrency('SAR');
-      builder.setInvoiceCounter(this.counter + 1n);
-      builder.setPreviousInvoiceHash(this.previousHash);
+      builder.setChainPosition(position);
       builder.setVatCategory(VatCategory.Standard);
       builder.setSeller(
         'Example Store',
@@ -50,23 +49,19 @@ export class InvoiceService implements OnModuleInit {
         builder.addLineItem(line.description, line.quantity, 'PCE', line.unitPrice, '15', VatCategory.Standard);
       }
       const signed = this.signer.sign(builder.build());
-      const xml = signed.xml;
-      const report = Xml.validateZatca(xml, { previousInvoiceHash: this.previousHash });
-      if (!report.isValid) {
-        const errors = report.stages.flatMap(stage => stage.findings)
-          .filter(finding => finding.severity === 'Error')
-          .map(finding => `${finding.code}: ${finding.message}`);
-        throw new UnprocessableEntityException(errors);
-      }
-      this.counter += 1n;
-      this.previousHash = signed.invoiceHash;
+      // An invoice that fails here was not issued, so the next one can take its place.
+      signed.validateForIssuance(position);
+      this.last = { counter: position.invoiceCounter, hash: signed.invoiceHash };
       return {
         invoiceHash: signed.invoiceHash,
         qrCode: signed.qrCode, // Render this base64 text as the receipt's QR code.
         payable: signed.totals().payableAmount,
-        xml,                   // Report this to ZATCA within 24 hours.
+        xml: signed.xml,       // Report this to ZATCA within 24 hours.
       };
     } catch (error) {
+      if (error instanceof IssuanceValidationError) {
+        throw new UnprocessableEntityException(error.findings.map(finding => `${finding.code}: ${finding.message}`));
+      }
       if (error instanceof FatooraError) {
         throw new UnprocessableEntityException({ code: error.code, message: error.message, details: error.details });
       }

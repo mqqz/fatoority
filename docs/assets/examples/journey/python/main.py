@@ -7,10 +7,10 @@ from pathlib import Path
 import sys
 from uuid import uuid4
 
-from fatoora import (Address, ClearanceMode, Config, Environment, InvoiceBuilder, InvoiceSigner,
-                     InvoiceSubType, InvoiceTypeKind, PaymentMeans, ProductionCsid, VatCategory,
-                     ZatcaClient, validate_zatca)
-from fatoora.errors import FatooraError
+from fatoora import (Address, ChainPosition, ClearanceMode, Config, Environment, InvoiceBuilder,
+                     InvoiceSigner, InvoiceSubType, InvoiceTypeKind, PaymentMeans, ProductionCsid,
+                     VatCategory, ZatcaClient)
+from fatoora.errors import FatooraError, IssuanceValidationError
 
 ENVIRONMENT = Environment.NON_PRODUCTION  # Integration Sandbox only.
 
@@ -24,6 +24,11 @@ def required(name):
 
 def save_json(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def position_after(last):
+    """The place after the last invoice of this device."""
+    return ChainPosition.after(int(last["counter"]), last["hash"]) if last else ChainPosition.first()
 
 
 def messages(items):
@@ -65,6 +70,8 @@ def run(input_path, submit):
     state = {"uuid": str(invoice_uuid), "invoice_id": data["invoice_id"], "stage": "create", "submitted": False}
     save_json(output / "state.json", state)
     try:
+        position = position_after(data["last_invoice"])
+        state["invoice_counter"] = str(position.invoice_counter)
         address = Address(
             "SA", seller["city"], seller["street"], seller["building_number"], seller["postal_code"],
             district=seller["district"], additional_number=seller["additional_number"],
@@ -75,8 +82,7 @@ def run(input_path, submit):
             uuid=invoice_uuid,
             issue_datetime=datetime.now(timezone.utc),
             currency="SAR",
-            invoice_counter=int(data["invoice_counter"]),
-            previous_invoice_hash=data["previous_invoice_hash"],
+            chain_position=position,
             vat_category=VatCategory.STANDARD,
         ) as builder:
             (builder
@@ -93,12 +99,12 @@ def run(input_path, submit):
                     (output / "signed.xml").write_text(signed_xml, encoding="utf-8")
                     state["invoice_hash"] = signed.invoice_hash
                     state["stage"] = "validate"
-                    report = validate_zatca(
-                        signed_xml, previous_invoice_hash=data["previous_invoice_hash"],
-                    )
+                    try:
+                        report = signed.validate_for_issuance(position).report
+                    except IssuanceValidationError as error:
+                        save_json(output / "validation.json", error.report.to_dict())
+                        raise ValueError(f"{error.message}; inspect validation.json. Nothing was submitted.") from error
                     save_json(output / "validation.json", report.to_dict())
-                    if not report.is_valid:
-                        raise ValueError("Local validation failed; inspect validation.json. Nothing was submitted.")
                     print("Local validation passed; inspect validation.json for warnings")
                     if not submit:
                         state["stage"] = "local_only"

@@ -8,20 +8,14 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlin.system.exitProcess
 
-// Hash of the previous invoice from this device. A device's first invoice uses
-// this fixed value; afterwards, store each invoice hash and pass it to the next.
-const val PREVIOUS_HASH =
-    "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ=="
-
 // 1. Build the invoice. Totals and VAT are calculated for you.
-fun buildInvoice(): FinalizedInvoice =
+fun buildInvoice(position: ChainPosition): FinalizedInvoice =
     InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
         builder.setId("INV-1001")
         builder.setUuid(UUID.randomUUID().toString())
         builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
         builder.setCurrency("SAR")
-        builder.setInvoiceCounter(BigInteger.ONE)
-        builder.setPreviousInvoiceHash(PREVIOUS_HASH)
+        builder.setChainPosition(position)
         builder.setVatCategory(VatCategory.Standard)
         Address.create("SA", "Riyadh", "King Fahd Road", "1234", "12222",
             additionalNumber = "5678", district = "Olaya").use { address ->
@@ -33,26 +27,22 @@ fun buildInvoice(): FinalizedInvoice =
         builder.build()
     }
 
-// 3. Validate locally: UBL schema, ZATCA business rules, signature, QR and hash chain.
-fun isValid(signedXml: String): Boolean =
-    Xml.validateZatca(signedXml, """{"previous_invoice_hash":"$PREVIOUS_HASH"}""").use { report ->
-        var stageIndex = BigInteger.ZERO
-        while (stageIndex < report.stagesLen) {
-            report.stage(stageIndex).use { stage ->
-                var index = BigInteger.ZERO
-                while (index < stage.findingsLen) {
-                    stage.finding(index).use { println("${it.severity}: ${it.code} ${it.message}") }
-                    index++
-                }
-            }
-            stageIndex++
+// 3. Validate locally: UBL schema, ZATCA business rules, signature, QR, hash chain and
+// certificate. It throws if a check fails, and returns the XML to store and send.
+fun validate(signed: SignedInvoice, position: ChainPosition): String =
+    signed.validateForIssuance(position).use { validated ->
+        for (i in 0 until validated.warningsLen.toLong()) {
+            validated.warning(BigInteger.valueOf(i)).use { println("Warning: ${it.code} ${it.message}") }
         }
-        report.isValid
+        validated.invoice().use { it.xml }
     }
 
 fun main() {
+    // The place of this invoice in the chain of the device. After the first one, store the
+    // counter and hash of each invoice, and use ChainPosition.after(counter, hash).
+    val position = ChainPosition.first()
     try {
-        buildInvoice().use { invoice ->
+        buildInvoice(position).use { invoice ->
             invoice.totals().use {
                 println("Net: ${it.lineExtension} SAR, VAT: ${it.taxAmount} SAR, payable: ${it.payableAmount} SAR")
             }
@@ -61,16 +51,17 @@ fun main() {
                 signer.sign(invoice).use { signed ->
                     println("Invoice hash: ${signed.invoiceHash}")
                     println("QR payload: ${signed.qrCode.take(32)}...")
-                    if (!isValid(signed.xml)) {
-                        System.err.println("Local ZATCA validation failed; nothing was saved")
-                        exitProcess(1)
-                    }
+                    val signedXml = validate(signed, position)
                     println("Local ZATCA validation: passed")
-                    File("signed.xml").writeText(signed.xml)
+                    File("signed.xml").writeText(signedXml)
                     println("Saved signed.xml")
                 }
             }
         }
+    } catch (error: IssuanceValidationException) {
+        for (finding in error.findings) System.err.println("${finding.severity}: ${finding.code} ${finding.message}")
+        System.err.println("Local ZATCA validation failed; nothing was saved")
+        exitProcess(1)
     } catch (error: FatooraException) {
         System.err.println("${error.javaClass.simpleName} (code ${error.code}): ${error.message}")
         exitProcess(1)

@@ -56,32 +56,28 @@ class InvoiceController {
 class InvoiceIssuer {
     private final InvoiceSigner signer;
 
-    // The counter and previous hash form a chain per device. Keep them in your
+    // The counter and hash of the last invoice of this device. Keep them in your
     // database and update them in the same transaction that stores the invoice.
-    private BigInteger counter = BigInteger.ZERO;
-    private String previousHash =
-        "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==";
+    private BigInteger lastCounter;
+    private String lastHash;
 
     InvoiceIssuer(InvoiceSigner signer) { this.signer = signer; }
 
     synchronized IssuedInvoice issue(Sale sale) {
-        try (FinalizedInvoice invoice = build(sale);
+        try (ChainPosition position =
+                 lastHash == null ? ChainPosition.first() : ChainPosition.after(lastCounter, lastHash);
+             FinalizedInvoice invoice = build(sale, position);
              InvoiceTotals totals = invoice.totals();
              SignedInvoice signed = signer.sign(invoice)) {
-            String xml = signed.getXml();
-            String options = "{\"previous_invoice_hash\":\"" + previousHash + "\"}";
-            try (ZatcaValidationReport report = Xml.validateZatca(xml, options)) {
-                if (!report.isValid()) {
-                    throw new IllegalStateException("Local ZATCA validation failed: " + report.toJson());
-                }
-            }
-            counter = counter.add(BigInteger.ONE);
-            previousHash = signed.getInvoiceHash();
-            return new IssuedInvoice(previousHash, signed.getQrCode(), totals.getPayableAmount(), xml);
+            // An invoice that fails here was not issued, so the next one can take its place.
+            signed.validateForIssuance(position).close();
+            lastCounter = position.getInvoiceCounter();
+            lastHash = signed.getInvoiceHash();
+            return new IssuedInvoice(lastHash, signed.getQrCode(), totals.getPayableAmount(), signed.getXml());
         }
     }
 
-    private FinalizedInvoice build(Sale sale) {
+    private FinalizedInvoice build(Sale sale, ChainPosition position) {
         try (InvoiceBuilder builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
              Address address = Address.create(
                  "SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
@@ -90,8 +86,7 @@ class InvoiceIssuer {
             builder.setUuid(UUID.randomUUID().toString());
             builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
             builder.setCurrency("SAR");
-            builder.setInvoiceCounter(counter.add(BigInteger.ONE));
-            builder.setPreviousInvoiceHash(previousHash);
+            builder.setChainPosition(position);
             builder.setVatCategory(VatCategory.Standard);
             builder.setSeller("Example Store", address, "399999999900003", "7003339333", "CRN");
             builder.addPaymentMeans(cash);

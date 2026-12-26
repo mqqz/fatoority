@@ -52,14 +52,9 @@ put both in one module.
         fun checkout(lines: List<SaleLine>) = viewModelScope.launch {
             receipt.value = withContext(Dispatchers.Default) {
                 InvoiceChain.lock.withLock {
-                    val device = store.chainState()      // Counter and previous hash, from Room.
-                    val issued = issuer.issue(
-                        invoiceId = "INV-${device.counter + 1}",
-                        lines = lines,
-                        counter = device.counter + 1,
-                        previousHash = device.previousHash,
-                    )
-                    store.save(issued, counter = device.counter + 1)   // One transaction.
+                    val last = store.lastInvoice()      // From Room. Null for the first invoice.
+                    val issued = issuer.issue(invoiceId = "INV-${(last?.counter ?: 0) + 1}", lines = lines, last = last)
+                    store.save(issued)
                     issued
                 }
             }
