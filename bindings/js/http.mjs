@@ -11,15 +11,15 @@ export class HttpResponse {
   #status;
   #headers;
   #body;
-  #failure;
+  #unread;
   constructor(...args) {
     if (args[0] !== construct) throw new TypeError('HttpResponse has no public constructor; use ZatcaClient.send');
-    [, this.#status, this.#headers, this.#body, this.#failure] = args;
+    [, this.#status, this.#headers, this.#body, this.#unread] = args;
   }
   get status() { return this.#status; }
   get headers() { return this.#headers; }
   get body() { return this.#body; }
-  get isComplete() { return this.#failure === null; }
+  get isComplete() { return this.#unread === null; }
   get retryAfterMs() {
     const seconds = this.#native([]).retryAfterSeconds;
     return seconds === null ? null : seconds * 1000;
@@ -28,9 +28,11 @@ export class HttpResponse {
   /** The native copy: only the library knows which statuses need no body. */
   #native(body) {
     const headers = JSON.stringify([...this.#headers]);
-    return this.#failure === null
-      ? NativeResponse.received(this.#status, headers, body)
-      : NativeResponse.interrupted(this.#status, headers, body, '');
+    if (this.#unread === null) return NativeResponse.received(this.#status, headers, body);
+    const { limit } = this.#unread;
+    return limit === undefined
+      ? NativeResponse.interrupted(this.#status, headers, body, '')
+      : NativeResponse.tooLarge(this.#status, headers, body, limit);
   }
 
   static {
@@ -40,25 +42,39 @@ export class HttpResponse {
       try { return read(response.#native(response.#body)); }
       catch (error) {
         // The library's own error does not know what broke the connection.
-        if (response.#failure !== null && error.details?.type === 'api_response_read') throw response.#failure;
+        if (error.details?.type === 'api_response_read') throw response.#unread.failure;
         throw error;
       }
     };
   }
 }
 
-/** `failure` is the error for a body that did not arrive completely, or `null`. */
-export function httpResponse(status, headers, body, failure) {
-  return construct(status, headers, body, failure);
+/** `unread` is `null` for a complete body, `{ limit }` for one larger than that, or `{ failure }`. */
+export function httpResponse(status, headers, body, unread) {
+  return construct(status, headers, body, unread);
+}
+
+function replaceMethods(prototype, methods) {
+  for (const [name, value] of Object.entries(methods)) {
+    Object.defineProperty(prototype, name, { value, writable: true, configurable: true });
+  }
 }
 
 /** Make `decodeResponse` of a generated request class take an `HttpResponse`. */
-export function installDecodeResponse(requestClass, convert = (value) => value) {
-  const native = requestClass.prototype.decodeResponse;
-  const { decodeResponse } = { decodeResponse(response) {
-    return convert(decode(response, (value) => native.call(this, value)));
-  } };
-  Object.defineProperty(requestClass.prototype, 'decodeResponse', { value: decodeResponse, writable: true, configurable: true });
+export function installDecodeResponse({ prototype }) {
+  const native = prototype.decodeResponse;
+  replaceMethods(prototype, { decodeResponse(response) {
+    return decode(response, (value) => native.call(this, value));
+  } });
+}
+
+/** Make both decoders of a renewal request return the union of `renewalOutcome`. */
+export function installRenewalOutcome({ prototype }) {
+  const { decode: fromStatus, decodeResponse: fromResponse } = prototype;
+  replaceMethods(prototype, {
+    decode(status, body) { return renewalOutcome(fromStatus.call(this, status, body)); },
+    decodeResponse(response) { return renewalOutcome(fromResponse.call(this, response)); },
+  });
 }
 
 /** The native renewal outcome as a union discriminated by `kind`. */

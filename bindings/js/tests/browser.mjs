@@ -35,7 +35,7 @@ try {
     }});
     const client = new sdk.ZatcaClient(config, {fetch: (_url, init) => fetch('/redirect', init)});
     let redirectBlocked = false;
-    try { await client.requestProductionCsid(credentials); } catch (e) { redirectBlocked = e instanceof sdk.NetworkError && e.details.type === 'network'; }
+    try { await client.requestProductionCsid(credentials); } catch (e) { redirectBlocked = e instanceof sdk.NetworkError && /redirect/.test(e.message) && !e.isTransient; }
     const controller = new AbortController();
     const slow = new sdk.ZatcaClient(config, {fetch: (_url, init) => fetch('/slow', init)});
     const pending = slow.requestProductionCsid(credentials, {signal: controller.signal});

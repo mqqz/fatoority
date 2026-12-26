@@ -46,10 +46,10 @@ class ProductionRequest internal constructor(internal val raw: com.fatoora.raw.P
     }
 
     /**
-     * Decode a response that `ZatcaClient` sent back for this request. A body that is
-     * not complete is a network error.
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
      */
-    fun decodeResponse(response: HttpResponse): ProductionCsid = nativeCall(listOfNotNull(this, response)) {
+    fun decodeResponse(response: ZatcaHttpResponse): ProductionCsid = nativeCall(listOfNotNull(this, response)) {
         ProductionCsid(unwrap(raw.decodeResponse(response.raw)))
     }
 }

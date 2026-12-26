@@ -59,8 +59,11 @@ UNCHANGED = {"BindingError"}
 # Generated classes that bindings/js/http.mjs replaces with a plain object. It uses them,
 # so patch.mjs still adapts them.
 REPLACED = {"HttpResponse"}
-# Its `RenewalRequest.decodeResponse` returns the union of the package root.
-RETURN_TYPES = {("RenewalRequest", "decodeResponse"): "import('./http.mjs').RenewalOutcome"}
+# patch.mjs makes these return the union of the package root.
+RETURN_TYPES = {("RenewalRequest", method): "import('./http.mjs').RenewalOutcome"
+                for method in ("decode", "decodeResponse")}
+# Methods for index.mjs only. They exist at run time, but are not declared.
+INTERNAL = {("ZatcaClient", "ensureEndpoint")}
 VERB_PREFIXES = ("to", "as", "into", "with", "build", "ensure", "compute")
 VERBS = {"len", "isEmpty"}
 SCALARS = {"string", "number", "bigint", "boolean"}
@@ -167,7 +170,7 @@ def facade():
         for doc, static, method, params, ret in members:
             if method in ("new_",) and not static:
                 raise SystemExit(f"{name}.{method}: unexpected instance constructor")
-            if method in pairs.values():
+            if method in pairs.values() or (name, method) in INTERNAL:
                 continue
             shown = ret + " | null" if method in pairs else RETURN_TYPES.get((name, method), ret)
             prefix = "  " + doc.replace("\n    ", "\n  ").strip() + "\n" if doc else ""

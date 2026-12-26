@@ -9,12 +9,12 @@ package com.fatoora
  * The body can have an invoice, or the token and secret of new credentials, so protect
  * it and keep it out of your logs.
  */
-class HttpResponse internal constructor(internal val raw: com.fatoora.raw.HttpResponse) : NativeResource() {
+class ZatcaHttpResponse internal constructor(internal val raw: com.fatoora.raw.ZatcaHttpResponse) : NativeResource() {
     init {
         check(raw.owned && raw.selfEdges.isEmpty()) { "Facade requires an independent owned handle" }
         raw.owned = false
         val handle = raw.handle
-        attach { com.fatoora.raw.HttpResponse.lib.fatoora_HttpResponse_destroy(handle) }
+        attach { com.fatoora.raw.ZatcaHttpResponse.lib.fatoora_HttpResponse_destroy(handle) }
     }
 
     /**

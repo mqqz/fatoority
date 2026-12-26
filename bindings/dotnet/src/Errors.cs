@@ -73,7 +73,8 @@ public class FatooraException : Exception
 
     /// <summary>
     /// Whether the request certainly never left: it could not be prepared, or no connection
-    /// was made. <c>false</c> does not mean that ZATCA received it. If
+    /// was made. An error that is not from a request, such as one from loading an invoice, is
+    /// <c>false</c>. That does not mean that ZATCA received it. If
     /// <see cref="HttpStatus"/> is <c>null</c> too, nobody knows.
     /// </summary>
     public bool IsUnsent => Detail("unsent") is { ValueKind: JsonValueKind.True };

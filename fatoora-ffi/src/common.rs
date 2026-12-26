@@ -58,6 +58,16 @@ pub(crate) fn local_error(code: i32, message: &str) -> Box<ffi::BindingError> {
     }))
 }
 
+/// Marks an error in the input of a request, found before anything is sent.
+///
+/// Other errors stay unmarked, also those that can only come from local data: a caller can
+/// meet them after a request, for example when it reads the answer.
+pub(crate) fn unsent(mut error: Box<ffi::BindingError>) -> Box<ffi::BindingError> {
+    error.0.request.is_unsent = true;
+    error.0.details = "{\"type\":\"binding_error\",\"unsent\":true}".into();
+    error
+}
+
 /// Write a core value as JSON for `read_json` in the same library version.
 pub(crate) fn write_json(
     value: &impl serde::Serialize,
@@ -330,7 +340,8 @@ pub mod ffi {
             self.0.request.is_transient
         }
         /// Whether the request certainly never left. False does not mean that ZATCA
-        /// received it.
+        /// received it. An error that is not from a request, such as one from loading an
+        /// invoice, is false too.
         #[diplomat::attr(not(any(c, cpp)), disable)]
         pub fn is_unsent(&self) -> bool {
             self.0.request.is_unsent

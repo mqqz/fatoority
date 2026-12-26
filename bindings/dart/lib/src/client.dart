@@ -174,7 +174,7 @@ final class ZatcaClient {
     ),
   );
 
-  /// Prepares [requestComplianceCsid] for another transport.
+  /// Prepares [requestComplianceCsid] for [send] or your own HTTP code.
   PreparedRequest<ComplianceCsid> prepareRequestComplianceCsid(
     Csr csr,
     String otp,
@@ -183,7 +183,7 @@ final class ZatcaClient {
     _native(() => _raw.prepareRequestComplianceCsid(csr._raw, _text(otp))),
   );
 
-  /// Prepares [requestProductionCsid] for another transport.
+  /// Prepares [requestProductionCsid] for [send] or your own HTTP code.
   PreparedRequest<ProductionCsid> prepareRequestProductionCsid(
     ComplianceCsid credentials,
   ) => PreparedRequest._production(
@@ -191,7 +191,7 @@ final class ZatcaClient {
     _native(() => _raw.prepareRequestProductionCsid(credentials._raw)),
   );
 
-  /// Prepares [renewCsid] for another transport.
+  /// Prepares [renewCsid] for [send] or your own HTTP code.
   PreparedRequest<RenewalOutcome> prepareRenewCsid(
     ProductionCsid credentials,
     Csr csr,
@@ -209,7 +209,7 @@ final class ZatcaClient {
     ),
   );
 
-  /// Prepares [checkInvoiceCompliance] for another transport.
+  /// Prepares [checkInvoiceCompliance] for [send] or your own HTTP code.
   PreparedRequest<ValidationResponse> prepareCheckInvoiceCompliance(
     SignedInvoice invoice,
     ComplianceCsid credentials,
@@ -220,7 +220,7 @@ final class ZatcaClient {
     ),
   );
 
-  /// Prepares [reportSimplifiedInvoice] for another transport.
+  /// Prepares [reportSimplifiedInvoice] for [send] or your own HTTP code.
   PreparedRequest<ValidationResponse> prepareReportSimplifiedInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {
@@ -238,7 +238,7 @@ final class ZatcaClient {
     ),
   );
 
-  /// Prepares [clearStandardInvoice] for another transport.
+  /// Prepares [clearStandardInvoice] for [send] or your own HTTP code.
   PreparedRequest<ValidationResponse> prepareClearStandardInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {
@@ -519,30 +519,19 @@ final class _Exchange {
         cause: error,
       );
     }
-    final status = response.statusCode;
-    return _received(
-      response,
-      NetworkException(
-        'ZATCA response (HTTP $status) is larger than $maxResponseBytes bytes',
-        details: {
-          'type': 'api_response_too_large',
-          'http_status': status,
-          'limit': maxResponseBytes,
-          'transient': status == 429 || (status >= 500 && status < 600),
-          'unsent': false,
-        },
-      ),
-    );
+    return _received(response, exceededLimit: maxResponseBytes);
   }
 
   ZatcaHttpResponse _received(
-    http.StreamedResponse head, [
+    http.StreamedResponse head, {
     NetworkException? failure,
-  ]) => ZatcaHttpResponse._(
+    int? exceededLimit,
+  }) => ZatcaHttpResponse._(
     head.statusCode,
     Map.unmodifiable(head.headers),
     _body.takeBytes(),
-    failure,
+    failure: failure,
+    exceededLimit: exceededLimit,
   );
 
   ZatcaHttpResponse _interrupted(
@@ -552,7 +541,7 @@ final class _Exchange {
     Object? cause,
   }) => _received(
     head,
-    NetworkException(
+    failure: NetworkException(
       message,
       details: {
         'type': 'api_response_read',

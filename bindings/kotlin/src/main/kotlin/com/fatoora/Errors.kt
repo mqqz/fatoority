@@ -59,7 +59,8 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
 
     /**
      * Whether the request certainly never left: it could not be prepared, or no connection
-     * was made. `false` does not mean that ZATCA received it. If [httpStatus] is `null` too,
+     * was made. An error that is not from a request, such as one from loading an invoice, is
+     * `false`. That does not mean that ZATCA received it. If [httpStatus] is `null` too,
      * nobody knows.
      */
     val isUnsent: Boolean get() = topLevelValue(detailsJson, "unsent") == "true"

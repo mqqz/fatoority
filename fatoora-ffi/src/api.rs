@@ -1,6 +1,7 @@
 //! Owned ZATCA credentials and blocking HTTP operations for generated bindings.
 use crate::common::ffi::BindingError;
-use crate::common::{boundary, core_error, local_error, read_json, text, write};
+use crate::common::{boundary, core_error, local_error, read_json, text, unsent, write};
+use crate::invoice::ffi::SignedInvoice;
 use diplomat_runtime::DiplomatStr;
 use fatoora_core::api as core_api;
 #[cfg(not(target_arch = "wasm32"))]
@@ -48,8 +49,20 @@ fn run<T: Send>(
     })
 }
 
-fn optional_input(value: Option<&DiplomatStr>) -> Result<Option<&str>, Box<BindingError>> {
-    value.map(text).transpose()
+// The input of a request. An error in it says that nothing was sent.
+fn request_text(value: &DiplomatStr) -> Result<&str, Box<BindingError>> {
+    text(value).map_err(unsent)
+}
+
+fn optional_request_text(value: Option<&DiplomatStr>) -> Result<Option<&str>, Box<BindingError>> {
+    value.map(request_text).transpose()
+}
+
+fn request_invoice(
+    value: &SignedInvoice,
+) -> Result<&fatoora_core::invoice::SignedInvoice, Box<BindingError>> {
+    let consumed = || unsent(local_error(1, "signed invoice has been consumed"));
+    value.0.as_ref().ok_or_else(consumed)
 }
 
 fn milliseconds(value: u32) -> std::time::Duration {
@@ -155,11 +168,11 @@ pub mod ffi {
     use super::run;
     use super::{
         boundary, core_api, core_error, http_response, local_error, milliseconds, operation_to_ffi,
-        optional_input, saturating_u32, text, write,
+        optional_request_text, request_invoice, request_text, saturating_u32, text, write,
     };
-    use crate::common::environment_to_ffi;
     use crate::common::ffi::{BindingError, Environment};
     use crate::common::write_optional;
+    use crate::common::{environment_to_ffi, optional_text};
     use crate::crypto::ffi::{Bytes, Certificate, Config, Csr};
     use crate::invoice::ffi::SignedInvoice;
     use diplomat_runtime::{DiplomatStr, DiplomatWrite};
@@ -291,7 +304,7 @@ pub mod ffi {
     /// it and keep it out of your logs.
     #[diplomat::opaque]
     #[diplomat::attr(dotnet, manually_disposable)]
-    #[diplomat::attr(dotnet, rename = "ZatcaHttpResponse")]
+    #[diplomat::attr(any(dotnet, kotlin), rename = "ZatcaHttpResponse")]
     pub struct HttpResponse(pub(crate) core_api::HttpResponse);
     impl HttpResponse {
         // For the languages that send the requests themselves.
@@ -408,8 +421,8 @@ pub mod ffi {
                     .map_err(core_error)
             })
         }
-        /// Decode a response that `ZatcaClient` sent back for this request. A body that is
-        /// not complete is a network error.
+        /// Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+        /// error, unless the status says enough.
         pub fn decode_response(
             &self,
             response: &HttpResponse,
@@ -445,8 +458,8 @@ pub mod ffi {
                     .map_err(core_error)
             })
         }
-        /// Decode a response that `ZatcaClient` sent back for this request. A body that is
-        /// not complete is a network error.
+        /// Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+        /// error, unless the status says enough.
         pub fn decode_response(
             &self,
             response: &HttpResponse,
@@ -482,8 +495,8 @@ pub mod ffi {
                     .map_err(core_error)
             })
         }
-        /// Decode a response that `ZatcaClient` sent back for this request. A body that is
-        /// not complete is a network error.
+        /// Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+        /// error, unless the status says enough.
         pub fn decode_response(
             &self,
             response: &HttpResponse,
@@ -519,8 +532,8 @@ pub mod ffi {
                     .map_err(core_error)
             })
         }
-        /// Decode a response that `ZatcaClient` sent back for this request. A body that is
-        /// not complete is a network error.
+        /// Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+        /// error, unless the status says enough.
         pub fn decode_response(
             &self,
             response: &HttpResponse,
@@ -593,7 +606,7 @@ pub mod ffi {
                     fatoora_core::api::Compliance,
                 >::new(
                     environment.into(),
-                    optional_input(request_id)?.map(str::to_owned),
+                    optional_text(request_id)?,
                     text(token)?,
                     text(secret)?,
                 ))))
@@ -650,7 +663,7 @@ pub mod ffi {
                     fatoora_core::api::Production,
                 >::new(
                     environment.into(),
-                    optional_input(request_id)?.map(str::to_owned),
+                    optional_text(request_id)?,
                     text(token)?,
                     text(secret)?,
                 ))))
@@ -801,7 +814,7 @@ pub mod ffi {
             otp: &DiplomatStr,
         ) -> Result<Box<ComplianceCsid>, Box<BindingError>> {
             boundary(|| {
-                run(self.0.request_compliance_csid(&csr.0, text(otp)?))
+                run(self.0.request_compliance_csid(&csr.0, request_text(otp)?))
                     .map(|value| Box::new(ComplianceCsid(value)))
             })
         }
@@ -829,8 +842,8 @@ pub mod ffi {
                 run(self.0.renew_csid(
                     &credentials.0,
                     &csr.0,
-                    text(otp)?,
-                    optional_input(accept_language)?,
+                    request_text(otp)?,
+                    optional_request_text(accept_language)?,
                 ))
                 .map(|value| Box::new(RenewalOutcome(value)))
             })
@@ -843,10 +856,7 @@ pub mod ffi {
             credentials: &ComplianceCsid,
         ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
             boundary(|| {
-                let invoice = invoice
-                    .0
-                    .as_ref()
-                    .ok_or_else(|| local_error(1, "signed invoice has been consumed"))?;
+                let invoice = request_invoice(invoice)?;
                 run(self.0.check_invoice_compliance(invoice, &credentials.0))
                     .map(|value| Box::new(ValidationResponse(value)))
             })
@@ -861,15 +871,12 @@ pub mod ffi {
             accept_language: Option<&DiplomatStr>,
         ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
             boundary(|| {
-                let invoice = invoice
-                    .0
-                    .as_ref()
-                    .ok_or_else(|| local_error(1, "signed invoice has been consumed"))?;
+                let invoice = request_invoice(invoice)?;
                 run(self.0.report_simplified_invoice(
                     invoice,
                     &credentials.0,
                     clearance_mode.into(),
-                    optional_input(accept_language)?,
+                    optional_request_text(accept_language)?,
                 ))
                 .map(|value| Box::new(ValidationResponse(value)))
             })
@@ -884,15 +891,12 @@ pub mod ffi {
             accept_language: Option<&DiplomatStr>,
         ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
             boundary(|| {
-                let invoice = invoice
-                    .0
-                    .as_ref()
-                    .ok_or_else(|| local_error(1, "signed invoice has been consumed"))?;
+                let invoice = request_invoice(invoice)?;
                 run(self.0.clear_standard_invoice(
                     invoice,
                     &credentials.0,
                     clearance_mode.into(),
-                    optional_input(accept_language)?,
+                    optional_request_text(accept_language)?,
                 ))
                 .map(|value| Box::new(ValidationResponse(value)))
             })
@@ -907,9 +911,7 @@ pub mod ffi {
             &self,
             request: &InvoiceRequest,
         ) -> Result<Box<HttpResponse>, Box<BindingError>> {
-            boundary(|| {
-                run(self.0.send(request.0.request())).map(|value| Box::new(HttpResponse(value)))
-            })
+            boundary(|| run(self.0.send(&request.0)).map(|value| Box::new(HttpResponse(value))))
         }
         /// Send the request once and return the response before it is decoded, whatever its
         /// status is. Store it, then pass it to `decode_response` of the request.
@@ -919,9 +921,7 @@ pub mod ffi {
             &self,
             request: &ComplianceRequest,
         ) -> Result<Box<HttpResponse>, Box<BindingError>> {
-            boundary(|| {
-                run(self.0.send(request.0.request())).map(|value| Box::new(HttpResponse(value)))
-            })
+            boundary(|| run(self.0.send(&request.0)).map(|value| Box::new(HttpResponse(value))))
         }
         /// Send the request once and return the response before it is decoded, whatever its
         /// status is. Store it, then pass it to `decode_response` of the request.
@@ -931,9 +931,7 @@ pub mod ffi {
             &self,
             request: &ProductionRequest,
         ) -> Result<Box<HttpResponse>, Box<BindingError>> {
-            boundary(|| {
-                run(self.0.send(request.0.request())).map(|value| Box::new(HttpResponse(value)))
-            })
+            boundary(|| run(self.0.send(&request.0)).map(|value| Box::new(HttpResponse(value))))
         }
         /// Send the request once and return the response before it is decoded, whatever its
         /// status is. Store it, then pass it to `decode_response` of the request.
@@ -943,15 +941,17 @@ pub mod ffi {
             &self,
             request: &RenewalRequest,
         ) -> Result<Box<HttpResponse>, Box<BindingError>> {
-            boundary(|| {
-                run(self.0.send(request.0.request())).map(|value| Box::new(HttpResponse(value)))
-            })
+            boundary(|| run(self.0.send(&request.0)).map(|value| Box::new(HttpResponse(value))))
         }
         /// Refuse a request that a client with another endpoint prepared, for the languages
         /// that send the requests themselves.
         #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
         pub fn ensure_endpoint(&self, url: &DiplomatStr) -> Result<(), Box<BindingError>> {
-            boundary(|| self.0.ensure_endpoint(text(url)?).map_err(core_error))
+            boundary(|| {
+                self.0
+                    .ensure_endpoint(request_text(url)?)
+                    .map_err(core_error)
+            })
         }
         pub fn prepare_request_compliance_csid(
             &self,
@@ -960,7 +960,7 @@ pub mod ffi {
         ) -> Result<Box<ComplianceRequest>, Box<BindingError>> {
             boundary(|| {
                 self.0
-                    .prepare_request_compliance_csid(&csr.0, text(otp)?)
+                    .prepare_request_compliance_csid(&csr.0, request_text(otp)?)
                     .map(|value| Box::new(ComplianceRequest(value)))
                     .map_err(core_error)
             })
@@ -988,8 +988,8 @@ pub mod ffi {
                     .prepare_renew_csid(
                         &credentials.0,
                         &csr.0,
-                        text(otp)?,
-                        optional_input(accept_language)?,
+                        request_text(otp)?,
+                        optional_request_text(accept_language)?,
                     )
                     .map(|value| Box::new(RenewalRequest(value)))
                     .map_err(core_error)
@@ -1001,10 +1001,7 @@ pub mod ffi {
             credentials: &ComplianceCsid,
         ) -> Result<Box<InvoiceRequest>, Box<BindingError>> {
             boundary(|| {
-                let invoice = invoice
-                    .0
-                    .as_ref()
-                    .ok_or_else(|| local_error(1, "signed invoice has been consumed"))?;
+                let invoice = request_invoice(invoice)?;
                 self.0
                     .prepare_check_invoice_compliance(invoice, &credentials.0)
                     .map(|value| Box::new(InvoiceRequest(value)))
@@ -1019,16 +1016,13 @@ pub mod ffi {
             accept_language: Option<&DiplomatStr>,
         ) -> Result<Box<InvoiceRequest>, Box<BindingError>> {
             boundary(|| {
-                let invoice = invoice
-                    .0
-                    .as_ref()
-                    .ok_or_else(|| local_error(1, "signed invoice has been consumed"))?;
+                let invoice = request_invoice(invoice)?;
                 self.0
                     .prepare_report_simplified_invoice(
                         invoice,
                         &credentials.0,
                         clearance_mode.into(),
-                        optional_input(accept_language)?,
+                        optional_request_text(accept_language)?,
                     )
                     .map(|value| Box::new(InvoiceRequest(value)))
                     .map_err(core_error)
@@ -1042,16 +1036,13 @@ pub mod ffi {
             accept_language: Option<&DiplomatStr>,
         ) -> Result<Box<InvoiceRequest>, Box<BindingError>> {
             boundary(|| {
-                let invoice = invoice
-                    .0
-                    .as_ref()
-                    .ok_or_else(|| local_error(1, "signed invoice has been consumed"))?;
+                let invoice = request_invoice(invoice)?;
                 self.0
                     .prepare_clear_standard_invoice(
                         invoice,
                         &credentials.0,
                         clearance_mode.into(),
-                        optional_input(accept_language)?,
+                        optional_request_text(accept_language)?,
                     )
                     .map(|value| Box::new(InvoiceRequest(value)))
                     .map_err(core_error)

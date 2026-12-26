@@ -170,7 +170,7 @@ test('fetch sees Rust headers and body; concurrent requests decode independently
   assert.equal(headers.get('accept-version'), 'V2');
   assert.equal(headers.get('accept-language'), 'ar');
   assert.equal(headers.get('authorization'), `Basic ${Buffer.from('token:secret').toString('base64')}`);
-  assert.equal(pending[0].init.redirect, 'error');
+  assert.equal(pending[0].init.redirect, 'manual');
   assert.equal(JSON.parse(new TextDecoder().decode(pending[1].init.body)).compliance_request_id, '123');
   pending[1].resolve(json(credentialsBody));
   assert.equal((await b).binarySecurityToken, 'new-token');
@@ -213,7 +213,7 @@ test('all credential operations share Rust decoding; a renewal says what comes n
     assert.ok(renewed.credentials instanceof sdk.ProductionCsid);
     assert.equal(renewed.credentials.secret, 'new-secret');
   }
-  assert.equal(request.decode(428, new TextEncoder().encode(JSON.stringify(provisional))).productionCsid(), null);
+  assert.equal(request.decode(428, new TextEncoder().encode(JSON.stringify(provisional))).kind, 'ComplianceRequired');
   assert.equal(new Headers(calls[0].init.headers).get('otp'), '123456');
   assert.equal(calls[1].init.method, 'PATCH');
 });
@@ -512,13 +512,63 @@ test('an oversized credential error is decoded from its status', async () => {
   for (const [status, send] of [
     [200, (c) => c.requestProductionCsid(ccsid())],
     [428, (c) => c.renewCsid(pcsid(), csr, '123345')],
-    [401, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
-    [503, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
+    [400, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
   ]) {
     await assert.rejects(send(client(status)), (e) => {
-      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: status === 503, unsent: false });
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: false, unsent: false });
       return true;
     });
+  }
+  for (const [status, expected] of [[401, sdk.UnauthorizedError], [503, sdk.ApiError]]) {
+    await assert.rejects(client(status).reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled),
+      (e) => e instanceof expected && e.httpStatus === status && e.isTransient === (status === 503));
+  }
+});
+
+test('a redirect is a response and is not followed', async () => {
+  let requests = 0;
+  const server = createServer((_, response) => {
+    requests += 1;
+    response.writeHead(303, { Location: '/elsewhere', 'X-Request-Id': 'abc-1' }).end();
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const client = new sdk.ZatcaClient(config, { endpoint: `http://127.0.0.1:${server.address().port}` });
+    const standard = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml'));
+    const response = await client.send(client.prepareClearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled));
+    assert.deepEqual([response.status, response.headers.get('x-request-id'), response.isComplete], [303, 'abc-1', true]);
+    await assert.rejects(client.clearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled),
+      (e) => e instanceof sdk.ApiError && e.httpStatus === 303 && !e.isTransient && !e.isUnsent);
+    assert.equal(requests, 2);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+  // What a browser gives for it. tests/browser.mjs checks a real one.
+  const hidden = new sdk.ZatcaClient(config, { fetch: async () => ({ status: 0, type: 'opaqueredirect', headers: new Headers(), body: null }) });
+  await assert.rejects(hidden.requestProductionCsid(ccsid()), (e) => {
+    assert.match(e.message, /redirect/);
+    assert.ok(e instanceof sdk.NetworkError);
+    assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent], [null, false, false]);
+    return true;
+  });
+});
+
+test('both decoders of a renewal request return the same union', async () => {
+  const csr = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'))
+    .build(sdk.SigningKey.generate(), sdk.Environment.NonProduction);
+  for (const [status, dispositionMessage, kind, type] of [
+    [200, 'ISSUED', 'Renewed', sdk.ProductionCsid],
+    [428, 'NOT_COMPLIANT', 'ComplianceRequired', sdk.ComplianceCsid],
+  ]) {
+    const client = new sdk.ZatcaClient(config, { fetch: async () => json({ ...credentialsBody, dispositionMessage }, status) });
+    const request = client.prepareRenewCsid(pcsid(), csr, '123456');
+    const response = await client.send(request);
+    for (const outcome of [request.decode(response.status, response.body), request.decodeResponse(response)]) {
+      assert.equal(outcome.kind, kind);
+      assert.ok(outcome.credentials instanceof type);
+      assert.equal(outcome.credentials.secret, 'new-secret');
+    }
   }
 });
 
@@ -536,6 +586,8 @@ test('send keeps the response as it arrived, and the request decodes it', async 
   assert.equal(response.headers.get('x-request-id'), 'abc-1');
   assert.equal(response.retryAfterMs, 30_000);
   assert.equal(response.isComplete, true);
+  const patient = new sdk.ZatcaClient(config, { fetch: async () => new Response('', { status: 429, headers: { 'Retry-After': '99999999999999' } }) });
+  await assert.rejects(patient.requestProductionCsid(ccsid()), (e) => e.retryAfterMs === 0xffff_ffff * 1000);
   assert.throws(() => request.decodeResponse(response), (e) => {
     assert.ok(e instanceof sdk.ApiError);
     assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent, e.retryAfterMs], [429, true, false, 30_000]);
@@ -615,6 +667,11 @@ test('only a request that fetch never saw is unsent', async () => {
   const wrong = sdk.ProductionCsid.create(sdk.Environment.Simulation, null, 'token', 'secret');
   await assert.rejects(client.reportSimplifiedInvoice(invoice(), wrong, sdk.ClearanceMode.Disabled),
     (e) => e.details.reason === 'environment_mismatch' && e.isUnsent);
+  // So is a mistake in the input, but not an error that no request is part of.
+  await assert.rejects(client.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled, 'ar\0'),
+    (e) => e instanceof sdk.InvalidInputError && e.isUnsent && !e.isTransient && e.httpStatus === null);
+  assert.throws(() => sdk.SignedInvoice.fromXml('<nope/>'), (e) => e instanceof sdk.FatooraError && !e.isUnsent);
+  assert.equal(calls, 1);
   assert.deepEqual([new sdk.FatooraError('mine').isUnsent, new sdk.FatooraError('mine').httpStatus], [false, null]);
 });
 

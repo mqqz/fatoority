@@ -38,6 +38,9 @@ const evidence: HttpResponse = await client.send(client.prepareReportSimplifiedI
 const [kept, wait]: [Uint8Array, number | null] = [evidence.body, evidence.retryAfterMs];
 const decoded: ValidationResponse = client.prepareCheckInvoiceCompliance(invoice, credentials).decodeResponse(evidence);
 const decodedRenewal: RenewalOutcome = client.prepareRenewCsid(production, renewalCsr, '123456').decodeResponse(evidence);
+const renewalFromStatus: RenewalOutcome = client.prepareRenewCsid(production, renewalCsr, '123456').decode(evidence.status, evidence.body);
+// @ts-expect-error for the package itself: `send` checks this
+RawClient.create(rawConfig).ensureEndpoint('https://gateway.example');
 // @ts-expect-error a response comes from the client
 new HttpResponse();
 // @ts-expect-error a status and body alone go to `decode`

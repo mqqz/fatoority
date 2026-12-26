@@ -7,7 +7,7 @@
 // share one prototype.
 import * as generated from './generated/index.mjs';
 import { FatooraError, fromBindingError } from './errors.mjs';
-import { installDecodeResponse, renewalOutcome } from './http.mjs';
+import { installDecodeResponse, installRenewalOutcome } from './http.mjs';
 import { byteResults, checkedArguments, hostTimeMethods, optionalResults, properties } from './members.mjs';
 
 const { BindingError } = generated;
@@ -173,4 +173,5 @@ for (const [className, value] of Object.entries(generated)) {
 installDecodeResponse(generated.InvoiceRequest);
 installDecodeResponse(generated.ComplianceRequest);
 installDecodeResponse(generated.ProductionRequest);
-installDecodeResponse(generated.RenewalRequest, renewalOutcome);
+installDecodeResponse(generated.RenewalRequest);
+installRenewalOutcome(generated.RenewalRequest);

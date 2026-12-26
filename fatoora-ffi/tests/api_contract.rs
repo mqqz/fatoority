@@ -242,6 +242,8 @@ fn exercise_client() {
         1
     );
     assert!(client.request_production_csid(&compliance).is_err());
+    let consumed = client.check_invoice_compliance(&simple, &compliance).err();
+    assert!(consumed.unwrap().is_unsent());
 }
 
 #[test]
@@ -414,6 +416,49 @@ fn a_sent_response_is_kept_and_decoded() {
     assert!(error.is_unsent() && error.http_status().is_none());
     assert!(other.ensure_endpoint(server.base_url().as_bytes()).is_err());
     ok(client.ensure_endpoint(format!("{}/", server.base_url()).as_bytes()));
+}
+
+#[test]
+fn a_wrong_input_of_a_request_is_unsent() {
+    let env = Environment::NonProduction;
+    let config = ok(Config::new(env));
+    let mut builder = ZatcaClientBuilder::new(&config);
+    ok(builder.set_endpoint(b"http://127.0.0.1:9"));
+    let client = ok(builder.build());
+    let compliance = ok(ComplianceCsid::new(env, Some(b"1"), b"token", b"secret"));
+    let production = ok(ProductionCsid::new(env, None, b"token", b"secret"));
+    let invoice = ok(SignedInvoice::from_xml(SIMPLE));
+    let mode = ClearanceMode::Disabled;
+    let request = ok(client.prepare_request_production_csid(&compliance));
+    for error in [
+        client
+            .report_simplified_invoice(&invoice, &production, mode, Some(b"ar\0"))
+            .err(),
+        client
+            .prepare_report_simplified_invoice(&invoice, &production, mode, Some(b"\xff"))
+            .err(),
+    ] {
+        let error = error.unwrap();
+        assert_eq!(error.code(), fatoora_core::ErrorKind::InvalidInput as i32);
+        assert!(error.is_unsent() && !error.is_transient());
+        assert!(error.http_status().is_none());
+        assert_eq!(
+            details(&error),
+            json!({"type":"binding_error","unsent":true})
+        );
+    }
+
+    // These can come after a request, for example from its answer. They say nothing about it.
+    for error in [
+        SignedInvoice::from_xml(b"<nope/>").err(),
+        SignedInvoice::from_xml(b"\0").err(),
+        ProductionCsid::new(env, None, b"token\0", b"secret").err(),
+        request.decode(0, b"").err(),
+    ] {
+        let error = error.unwrap();
+        assert!(!error.is_unsent());
+        assert_ne!(details(&error)["unsent"], true);
+    }
 }
 
 #[test]

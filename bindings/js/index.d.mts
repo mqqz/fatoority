@@ -177,7 +177,9 @@ export class ZatcaClient {
    * one step. The request must be prepared by a client with the same endpoint.
    *
    * Rejects with a `NetworkError` if no response arrived. Unless its `isUnsent` is true, ZATCA
-   * may have received the request.
+   * may have received the request. A redirect, such as HTTP 303, is not followed. It is a
+   * response like any other, except in a browser, which hides its status: there it is a
+   * `NetworkError` that is not transient.
    */
   send(request: InvoiceRequest | ComplianceRequest | ProductionRequest | RenewalRequest, options?: RequestOptions): Promise<HttpResponse>;
   requestComplianceCsid(csr: Csr, otp: string, options?: RequestOptions): Promise<ComplianceCsid>;

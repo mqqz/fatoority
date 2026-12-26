@@ -105,8 +105,8 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
      * @throws NetworkException if no response arrived. If [FatooraException.isUnsent] is false,
      *   ZATCA may have received the request.
      */
-    fun send(request: InvoiceRequest): HttpResponse = nativeCall(listOfNotNull(this, request)) {
-        HttpResponse(unwrap(raw.sendInvoiceRequest(request.raw)))
+    fun send(request: InvoiceRequest): ZatcaHttpResponse = nativeCall(listOfNotNull(this, request)) {
+        ZatcaHttpResponse(unwrap(raw.sendInvoiceRequest(request.raw)))
     }
 
     /**
@@ -116,8 +116,8 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
      * @throws NetworkException if no response arrived. If [FatooraException.isUnsent] is false,
      *   ZATCA may have received the request.
      */
-    fun send(request: ComplianceRequest): HttpResponse = nativeCall(listOfNotNull(this, request)) {
-        HttpResponse(unwrap(raw.sendComplianceRequest(request.raw)))
+    fun send(request: ComplianceRequest): ZatcaHttpResponse = nativeCall(listOfNotNull(this, request)) {
+        ZatcaHttpResponse(unwrap(raw.sendComplianceRequest(request.raw)))
     }
 
     /**
@@ -127,8 +127,8 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
      * @throws NetworkException if no response arrived. If [FatooraException.isUnsent] is false,
      *   ZATCA may have received the request.
      */
-    fun send(request: ProductionRequest): HttpResponse = nativeCall(listOfNotNull(this, request)) {
-        HttpResponse(unwrap(raw.sendProductionRequest(request.raw)))
+    fun send(request: ProductionRequest): ZatcaHttpResponse = nativeCall(listOfNotNull(this, request)) {
+        ZatcaHttpResponse(unwrap(raw.sendProductionRequest(request.raw)))
     }
 
     /**
@@ -138,8 +138,8 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
      * @throws NetworkException if no response arrived. If [FatooraException.isUnsent] is false,
      *   ZATCA may have received the request.
      */
-    fun send(request: RenewalRequest): HttpResponse = nativeCall(listOfNotNull(this, request)) {
-        HttpResponse(unwrap(raw.sendRenewalRequest(request.raw)))
+    fun send(request: RenewalRequest): ZatcaHttpResponse = nativeCall(listOfNotNull(this, request)) {
+        ZatcaHttpResponse(unwrap(raw.sendRenewalRequest(request.raw)))
     }
 
     fun prepareRequestComplianceCsid(csr: Csr, otp: String): ComplianceRequest = nativeCall(listOfNotNull(this, csr)) {

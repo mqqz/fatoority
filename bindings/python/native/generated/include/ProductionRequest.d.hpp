@@ -60,8 +60,8 @@ public:
   inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>> decode(uint16_t status, _native::diplomat::span<const uint8_t> body) const;
 
   /**
-   * Decode a response that `ZatcaClient` sent back for this request. A body that is
-   * not complete is a network error.
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
    */
   inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>> decode_response(const _native::HttpResponse& response) const;
 

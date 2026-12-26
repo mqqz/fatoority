@@ -580,16 +580,15 @@ void main() {
 
     Future<ValidationResponse> limited(int limit) => limitedTo(limit, report);
 
-    Matcher tooLarge(int limit, {int status = 200, bool transient = false}) =>
-        throwsA(
-          isA<NetworkException>().having((e) => e.details, 'details', {
-            'type': 'api_response_too_large',
-            'http_status': status,
-            'limit': limit,
-            'transient': transient,
-            'unsent': false,
-          }),
-        );
+    Matcher tooLarge(int limit, {int status = 200}) => throwsA(
+      isA<NetworkException>().having((e) => e.details, 'details', {
+        'type': 'api_response_too_large',
+        'http_status': status,
+        'limit': limit,
+        'transient': false,
+        'unsent': false,
+      }),
+    );
 
     test('includes the limit itself', () async {
       final response = await limited(accepted.length);
@@ -603,15 +602,12 @@ void main() {
     test('covers an announced size', () async {
       respond = (response) async {
         response
-          ..statusCode = 503
+          ..statusCode = 200
           ..contentLength = 1000000;
         response.write('{');
         await response.flush();
       };
-      await expectLater(
-        limited(2000),
-        tooLarge(2000, status: 503, transient: true),
-      );
+      await expectLater(limited(2000), tooLarge(2000));
     });
 
     test('covers an endless chunked body', () async {
@@ -639,7 +635,9 @@ void main() {
         limitedTo(1000, exchange),
         throwsA(isA<UnauthorizedException>()),
       );
-      await expectLater(limited(1000), tooLarge(1000, status: 401));
+      await expectLater(limited(1000), throwsA(isA<UnauthorizedException>()));
+      answer(400, 'x' * 5000);
+      await expectLater(limited(1000), tooLarge(1000, status: 400));
       answer(200, 'x' * 5000);
       await expectLater(limitedTo(1000, exchange), tooLarge(1000));
       answer(428, 'x' * 5000);
@@ -716,7 +714,7 @@ void main() {
         await response.flush();
       }
 
-      for (final (status, cut) in [(200, true), (200, false), (428, false)]) {
+      for (final (status, cut) in [(200, true), (200, false), (400, false)]) {
         respond = (response) async {
           if (!cut) return partial(response, status);
           final socket = await response.detachSocket(writeHeaders: false);
@@ -750,6 +748,52 @@ void main() {
           throwsA(matcher.having((e) => e.httpStatus, 'httpStatus', status)),
         );
       }
+    });
+
+    test('caps a very long wait', () async {
+      respond = (response) async {
+        response
+          ..statusCode = 429
+          ..headers.set('Retry-After', '9999999999999');
+        await response.close();
+      };
+      await expectLater(
+        report(client),
+        throwsA(
+          failure(429, transient: true).having(
+            (e) => e.retryAfter,
+            'retryAfter',
+            const Duration(seconds: 0xFFFFFFFF),
+          ),
+        ),
+      );
+    });
+
+    test('says that a wrong input was not sent', () async {
+      final properties = CsrProperties.parse(csrProperties);
+      final csr = properties.build(
+        SigningKey.generate(),
+        Environment.nonProduction,
+      );
+      await expectLater(
+        client.requestComplianceCsid(csr, '12\u00003'),
+        throwsA(
+          isA<InvalidInputException>()
+              .having((e) => e.isUnsent, 'isUnsent', isTrue)
+              .having((e) => e.isTransient, 'isTransient', isFalse),
+        ),
+      );
+      expect(received, isEmpty);
+      expect(
+        () => SignedInvoice.fromXml('<nope/>'),
+        throwsA(
+          isA<FatooraException>().having(
+            (e) => e.isUnsent,
+            'isUnsent',
+            isFalse,
+          ),
+        ),
+      );
     });
 
     test('does not send a request that was prepared for another address', () {

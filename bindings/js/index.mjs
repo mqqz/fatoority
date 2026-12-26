@@ -55,12 +55,6 @@ function requireLimit(value) {
   throw new RangeError('maxResponseBytes must be an integer from 1 to 4294967295');
 }
 
-function tooLarge(status, limit) {
-  return new NetworkError(`ZATCA response (HTTP ${status}) is larger than ${limit} bytes`, {
-    details: { type: 'api_response_too_large', http_status: status, limit, transient: status === 429 || (status >= 500 && status < 600), unsent: false },
-  });
-}
-
 /** The parts of a body. Leaving a loop over them early, or an abort, closes the body. */
 async function* parts(body, signal) {
   // A custom fetch can return a Node stream, which has no `getReader`.
@@ -152,7 +146,7 @@ async function exchange(request, { fetch: fetchImpl = globalThis.fetch, signal: 
   const url = request.url;
   const init = {
     method: request.method, headers: JSON.parse(request.headersJson),
-    body: request.body().toUint8Array(), redirect: 'error',
+    body: request.body().toUint8Array(), redirect: 'manual',
   };
   const { signal, race, clear } = deadline(timeoutMs, callerSignal);
   let response;
@@ -168,17 +162,22 @@ async function exchange(request, { fetch: fetchImpl = globalThis.fetch, signal: 
       throw new NetworkError(message, { cause, details: { type: 'network', transient: transientFailure(signal), unsent, diagnostics: [{ message: String(cause?.message ?? cause) }] } });
     }
     const { status } = response;
+    if (status === 0) {
+      // Trying again gives the same answer.
+      const message = 'ZATCA answered with a redirect, and a browser does not show its status';
+      throw new NetworkError(message, { details: { type: 'network', transient: false, unsent: false, diagnostics: [{ message }] } });
+    }
     // A custom fetch can leave out the headers.
     const headers = new Headers(response.headers ?? undefined);
     const chunks = [];
-    let failure = null;
+    let unread = null;
     try {
-      if (!await race(readBody(response, limit, signal, chunks))) failure = tooLarge(status, limit);
+      if (!await race(readBody(response, limit, signal, chunks))) unread = { limit };
     } catch (cause) {
       const message = 'Could not read ZATCA response';
-      failure = new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: status, transient: transientFailure(signal), unsent: false, message: String(cause?.message ?? cause) } });
+      unread = { failure: new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: status, transient: transientFailure(signal), unsent: false, message: String(cause?.message ?? cause) } }) };
     }
-    return httpResponse(status, headers, join(chunks), failure);
+    return httpResponse(status, headers, join(chunks), unread);
   } finally {
     clear();
   }

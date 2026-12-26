@@ -47,13 +47,6 @@ def _read_error(status: int, cause: BaseException) -> NetworkError:
                                  "message": text})
 
 
-def _too_large_error(status: int, limit: int) -> NetworkError:
-    # The core's ``ZatcaError::ResponseTooLarge``.
-    return NetworkError(f"ZATCA response (HTTP {status}) is larger than {limit} bytes",
-                        details={"type": "api_response_too_large", "http_status": status, "limit": limit,
-                                 "transient": status == 429 or 500 <= status < 600, "unsent": False})
-
-
 class _TooLarge(Exception):
     pass
 
@@ -130,7 +123,7 @@ class AsyncZatcaClient(_RequestPreparation):
 
     def _client(self) -> ZatcaClient:
         if self._native is None:
-            raise InvalidInputError("object is closed", details={"type": "binding_error"})
+            raise InvalidInputError("object is closed", details={"type": "binding_error", "unsent": True})
         return self._native
 
     def _prepare(self, method: str, *args):
@@ -185,7 +178,7 @@ class AsyncZatcaClient(_RequestPreparation):
         """
         if not isinstance(request, _PreparedRequest):
             raise TypeError("request must come from one of the prepare_ methods")
-        self._client()._invoke("ensure_endpoint", request.url)
+        _call(lambda client, prepared: client.ensure_endpoint(prepared.url()), self._client(), request)
         httpx = self._httpx
         http = self._http
         # Read the native request completely before awaiting. Like the native client,
@@ -219,26 +212,22 @@ class AsyncZatcaClient(_RequestPreparation):
             finally:
                 await response.aclose()
 
-        def received(failure: Optional[NetworkError] = None, cause: Optional[BaseException] = None) -> HttpResponse:
-            make = _native.HttpResponse
-            if failure is None:
-                return HttpResponse._wrap(_call(make.received, status, headers, bytes(body)))
-            response = HttpResponse._wrap(_call(make.interrupted, status, headers, bytes(body), ""))
-            failure.__cause__ = cause
-            response._failure = failure
-            return response
+        def received(make=_native.HttpResponse.received, *args: Any) -> HttpResponse:
+            return HttpResponse._wrap(_call(make, status, headers, bytes(body), *args))
 
         try:
             await asyncio.wait_for(exchange(), self._timeout)
         except _TooLarge:
-            assert status is not None
-            return received(_too_large_error(status, self._limit))
+            return received(_native.HttpResponse.too_large, self._limit)
         except (httpx.InvalidURL, httpx.UnsupportedProtocol) as exc:
             # Never sent: resending the same request fails the same way.
             raise _network_error("ZATCA request failed", exc, transient=False, unsent=True) from exc
         except (httpx.HTTPError, OSError, asyncio.TimeoutError) as exc:
             if status is not None:
-                return received(_read_error(status, exc), exc)
+                response = received(_native.HttpResponse.interrupted, "")
+                response._failure = _read_error(status, exc)
+                response._failure.__cause__ = exc
+                return response
             # Another client can have tried before, so only this one's says that nothing was sent.
             unsent = self._owns_http and isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
             timed_out = isinstance(exc, (httpx.TimeoutException, asyncio.TimeoutError))

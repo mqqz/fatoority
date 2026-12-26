@@ -45,7 +45,8 @@ public:
 
   /**
    * Whether the request certainly never left. False does not mean that ZATCA
-   * received it.
+   * received it. An error that is not from a request, such as one from loading an
+   * invoice, is false too.
    */
   inline bool is_unsent() const;
 

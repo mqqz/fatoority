@@ -21,13 +21,13 @@ internal suspend fun <T : Any> nativeIO(close: (T) -> Unit, block: () -> T): T {
 }
 
 /** [ZatcaClient.send] without blocking the thread. */
-suspend fun ZatcaClient.sendAsync(request: InvoiceRequest): HttpResponse = nativeIO { send(request) }
+suspend fun ZatcaClient.sendAsync(request: InvoiceRequest): ZatcaHttpResponse = nativeIO { send(request) }
 /** [ZatcaClient.send] without blocking the thread. */
-suspend fun ZatcaClient.sendAsync(request: ComplianceRequest): HttpResponse = nativeIO { send(request) }
+suspend fun ZatcaClient.sendAsync(request: ComplianceRequest): ZatcaHttpResponse = nativeIO { send(request) }
 /** [ZatcaClient.send] without blocking the thread. */
-suspend fun ZatcaClient.sendAsync(request: ProductionRequest): HttpResponse = nativeIO { send(request) }
+suspend fun ZatcaClient.sendAsync(request: ProductionRequest): ZatcaHttpResponse = nativeIO { send(request) }
 /** [ZatcaClient.send] without blocking the thread. */
-suspend fun ZatcaClient.sendAsync(request: RenewalRequest): HttpResponse = nativeIO { send(request) }
+suspend fun ZatcaClient.sendAsync(request: RenewalRequest): ZatcaHttpResponse = nativeIO { send(request) }
 suspend fun ZatcaClient.requestComplianceCsidAsync(csr: Csr, otp: String): ComplianceCsid =
     nativeIO { requestComplianceCsid(csr, otp) }
 suspend fun ZatcaClient.requestProductionCsidAsync(credentials: ComplianceCsid): ProductionCsid =

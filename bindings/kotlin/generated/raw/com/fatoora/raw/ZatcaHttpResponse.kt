@@ -5,7 +5,7 @@ import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.Structure
 
-internal interface HttpResponseLib: Library {
+internal interface ZatcaHttpResponseLib: Library {
     fun fatoora_HttpResponse_destroy(handle: Pointer)
     fun fatoora_HttpResponse_status(handle: Pointer): FFIUint16
     fun fatoora_HttpResponse_headers_json(handle: Pointer, write: Pointer): ResultUnitPointer
@@ -21,7 +21,7 @@ internal interface HttpResponseLib: Library {
  * The body can have an invoice, or the token and secret of new credentials, so protect
  * it and keep it out of your logs.
  */
-class HttpResponse internal constructor (
+class ZatcaHttpResponse internal constructor (
     internal val handle: Pointer,
     // These ensure that anything that is borrowed is kept alive and not cleaned
     // up by the garbage collector.
@@ -47,8 +47,8 @@ class HttpResponse internal constructor (
     }
 
     companion object {
-        internal val libClass: Class<HttpResponseLib> = HttpResponseLib::class.java
-        internal val lib: HttpResponseLib = Native.load("fatoora_ffi", libClass)
+        internal val libClass: Class<ZatcaHttpResponseLib> = ZatcaHttpResponseLib::class.java
+        internal val lib: ZatcaHttpResponseLib = Native.load("fatoora_ffi", libClass)
     }
 
     /**

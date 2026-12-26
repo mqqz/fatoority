@@ -12,6 +12,7 @@ export declare class HttpResponse {
   private constructor();
   /** The HTTP status. */
   get status(): number;
+  /** Every response header. If the gateway sends a request ID, it is here: `headers.get(name)`, in any case. */
   get headers(): Headers;
   /** The exact bytes of the body, or those that arrived if it is not complete. */
   get body(): Uint8Array;

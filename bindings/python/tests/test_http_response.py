@@ -207,6 +207,64 @@ def test_wrong_environment_and_encoding_are_told_apart():
     assert "secret" not in str(caught.value)
 
 
+@both
+def test_a_wrong_input_of_a_request_is_unsent(client):
+    def attempt(use):
+        """Run ``use(client, prepared request, invoice)``, which must fail before anything is sent."""
+        async def main():
+            kind = ZatcaClient if client is Blocking else AsyncZatcaClient
+            target = kind(Config(ENV), endpoint="http://127.0.0.1:9")
+            with pytest.raises(FatooraError) as caught:
+                outcome = use(target, target.prepare_request_production_csid(ccsid()), SignedInvoice.from_file(SIMPLIFIED))
+                if client is Async:
+                    await outcome
+            return caught.value
+        return asyncio.run(main())
+
+    def closed(call, thing):
+        thing._native = thing._handle = None
+        return call()
+
+    for use in (
+        lambda c, request, invoice: c.request_compliance_csid(csr(), "12\x003"),
+        lambda c, request, invoice: c.request_compliance_csid(csr(), "12\n3"),
+        lambda c, request, invoice: closed(lambda: c.request_production_csid(ccsid()), c),
+        lambda c, request, invoice: closed(lambda: c.send(request), c),
+        lambda c, request, invoice: closed(lambda: c.send(request), request),
+        lambda c, request, invoice: closed(lambda: c.report_simplified_invoice(
+            invoice, pcsid(), clearance=ClearanceMode.DISABLED), invoice),
+    ):
+        error = attempt(use)
+        assert (error.http_status, error.is_unsent, error.is_transient) == (None, True, False), error
+
+
+def test_reading_an_answer_says_nothing_about_the_request():
+    response = ValidationResponse.decode_response(InvoiceOperation.REPORTING, 200, INVOICE_BODY.encode())
+    response.close()
+    for use in (lambda: response.outcome, lambda: SignedInvoice.from_xml("<nope/>")):
+        with pytest.raises(FatooraError) as caught:
+            use()
+        assert not caught.value.is_unsent
+
+
+@both
+def test_a_very_long_wait_is_capped(monkeypatch, client):
+    answer = b"HTTP/1.1 429 Test\r\nRetry-After: 99999999999999\r\nContent-Length: 0\r\n\r\n"
+    with raw_gateway(monkeypatch, answer):
+        request, response = client().call("report_simplified_invoice", prepare=True)
+    with pytest.raises(ApiError) as caught:
+        request.decode_response(response)
+    assert caught.value.retry_after == response.retry_after == timedelta(seconds=0xFFFF_FFFF)
+
+
+@both
+def test_an_invoice_error_needs_no_body(monkeypatch, client):
+    answer = b"HTTP/1.1 429 Test\r\nRetry-After: 9\r\nContent-Length: 500\r\n\r\n{"
+    with raw_gateway(monkeypatch, answer), pytest.raises(ApiError) as caught:
+        client().call("report_simplified_invoice")
+    assert (caught.value.http_status, caught.value.retry_after) == (429, timedelta(seconds=9))
+
+
 def test_errors_that_are_not_about_a_request():
     error = FatooraError("mine")
     assert (error.http_status, error.is_transient, error.is_unsent, error.retry_after) == (None, False, False, None)

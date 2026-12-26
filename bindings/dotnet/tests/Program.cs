@@ -509,6 +509,13 @@ compliance.Dispose(); client.Dispose();
     listener.Stop();
     try { sender.RequestProductionCsid(exchanged).Dispose(); throw new Exception("Expected an error"); }
     catch (NetworkException error) { Check(error.IsUnsent && error.IsTransient && error.HttpStatus == null && error.RetryAfter == null, "Refused connection"); }
+    using var otpProperties = CsrProperties.FromStr(File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/csr-configs/csr-config-example-EN.properties")));
+    using var otpKey = SigningKey.Generate();
+    using var otpCsr = otpProperties.Build(otpKey, ZatcaEnvironment.NonProduction);
+    try { sender.RequestComplianceCsid(otpCsr, "12\0" + "3").Dispose(); throw new Exception("Expected an error"); }
+    catch (InvalidInputException error) { Check(error.IsUnsent && !error.IsTransient && error.HttpStatus == null, "Wrong input is unsent"); }
+    try { SignedInvoice.FromXml("<nope/>").Dispose(); throw new Exception("Expected an error"); }
+    catch (FatooraException error) { Check(!error.IsUnsent, "Loading an invoice is not a request"); }
     using var elsewhere = ZatcaClient.Create(local);
     NativeError(() => elsewhere.Send(prepared), 9, "another endpoint");
     var manual = FatooraException.FromCode(10, "m", "not json");

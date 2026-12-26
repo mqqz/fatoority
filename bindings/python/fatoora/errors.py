@@ -81,7 +81,8 @@ class FatooraError(RuntimeError):
     @property
     def is_unsent(self) -> bool:
         """Whether the request certainly never left: it could not be prepared, or no
-        connection was made.
+        connection was made. An error that is not from a request, such as one from loading
+        an invoice, is ``False``.
 
         ``False`` does not mean that ZATCA received it. If :attr:`http_status` is ``None``
         too, nobody knows.

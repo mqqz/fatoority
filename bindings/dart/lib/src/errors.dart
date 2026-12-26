@@ -103,6 +103,8 @@ class FatooraException implements Exception {
   bool get isTransient => details['transient'] == true;
 
   /// Whether the request certainly never left, because it could not be prepared.
+  /// An error that is not from a request, such as one from loading an invoice, is
+  /// false.
   ///
   /// False does not mean that ZATCA received it. If [httpStatus] is null too,
   /// nobody knows. The Dart HTTP client does not say whether a failed request had

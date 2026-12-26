@@ -225,9 +225,9 @@ class _Owned:
     def __exit__(self, *args):
         self.close()
 
-    def _require_open(self):
+    def _require_open(self, **details):
         if self._handle is None:
-            raise InvalidInputError("object is closed", details={"type": "binding_error"})
+            raise InvalidInputError("object is closed", details={"type": "binding_error", **details})
         return self._handle
 
     def _invoke(self, name, *args):
@@ -259,7 +259,9 @@ def _call(function, *args):
     with ExitStack() as locks:
         for owner in owners:
             locks.enter_context(owner._lock)
-        values = [v._require_open() if isinstance(v, _Owned) else v for v in args]
+        # A client only prepares and sends requests, so with one nothing has been sent yet.
+        details = {"unsent": True} if any(isinstance(v, ZatcaClient) for v in args) else {}
+        values = [v._require_open(**details) if isinstance(v, _Owned) else v for v in args]
         try:
             value = function(*values)
         except Exception as exc:

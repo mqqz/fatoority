@@ -391,6 +391,11 @@ static void renewal(void) {
         "csr.location.address=RRRD2929\ncsr.industry.business.category=Supply activities\n",
         &properties, &error) == FATOORA_OK);
     assert(fatoora_csr_properties_build(properties, key, FATOORA_SIMULATION, &csr, &error) == FATOORA_OK);
+    /* Not UTF-8, so nothing was sent. */
+    assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "12\xff", NULL, &request, &error) == FATOORA_INVALID_INPUT);
+    assert(fatoora_error_is_unsent(error) && !fatoora_error_is_transient(error) && !fatoora_error_http_status(error));
+    fatoora_error_free(error);
+    error = NULL;
     assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "123456", NULL, &request, &error) == FATOORA_OK);
     FatooraEnvironment environment;
     assert(fatoora_renewal_request_env(request, &environment, &error) == FATOORA_OK && environment == FATOORA_SIMULATION);

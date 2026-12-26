@@ -45,7 +45,8 @@ export declare class FatooraError extends Error {
   get isTransient(): boolean;
   /**
    * Whether the request certainly never left, because it could not be prepared or was
-   * cancelled before it was sent.
+   * cancelled before it was sent. An error that is not from a request, such as one from
+   * loading an invoice, is `false`.
    *
    * `false` does not mean that ZATCA received it. If `httpStatus` is `null` too, nobody
    * knows. `fetch` does not say whether a failed request had a connection, so such a

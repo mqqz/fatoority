@@ -156,6 +156,11 @@ static void crypto_contract() {
     parsed_key.reset();
     auto csr_der = csr->to_der().ok().value();
     auto parsed_csr = fatoora::Csr::from_der(csr_der->as_slice()).ok().value();
+    auto client_config = fatoora::Config::new_(fatoora::Environment::NonProduction).ok().value();
+    auto offline = fatoora::ZatcaClient::new_(*client_config).ok().value();
+    auto wrong_otp = offline->prepare_request_compliance_csid(*parsed_csr, std::string_view("12\0003", 4)).err().value();
+    assert(wrong_otp->code() == 1 && wrong_otp->is_unsent() && !wrong_otp->is_transient());
+    assert(!fatoora::SignedInvoice::from_xml("<nope/>").err().value()->is_unsent());
     auto again = parsed_csr->to_der().ok().value();
     expected = csr_der->as_slice();
     actual = again->as_slice();

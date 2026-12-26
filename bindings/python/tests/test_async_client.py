@@ -310,18 +310,24 @@ def test_stalled_invoice_body_is_a_response_read_error(monkeypatch):
 def test_truncated_body(monkeypatch):
     def handler(self):
         self.rfile.read(int(self.headers["Content-Length"]))
-        self.send_response(401)
+        self.send_response(status)
         self.send_header("Content-Length", "100")
         self.end_headers()
         self.wfile.write(b'{"partial"')
 
-    # An invoice operation reports the failed read.
+    # The messages of this one are lost with the body, so the failed read is the error.
+    status = 400
     with server(monkeypatch, handler), pytest.raises(NetworkError) as caught:
         report()
     assert caught.value.details["type"] == "api_response_read"
-    assert caught.value.details["http_status"] == 401
+    assert caught.value.details["http_status"] == 400
 
-    # A CSID operation decodes an empty body, as the native client does.
+    # This status says enough alone, as in the native client.
+    status = 401
+    with server(monkeypatch, handler), pytest.raises(UnauthorizedError) as caught:
+        report()
+    assert caught.value.http_status == 401
+
     async def renew():
         async with AsyncZatcaClient(Config(ENV), endpoint=Gateway.endpoint) as client:
             return await client.renew_csid(pcsid(), csr(), "123345")

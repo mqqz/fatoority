@@ -15,7 +15,7 @@ void add_InvoiceRequest_binding(nb::module_ mod) {
     opaque
         .def("body", std::move(maybe_op_unwrap(&_native::InvoiceRequest::body)))
         .def("decode", std::move(maybe_op_unwrap(&_native::InvoiceRequest::decode)), "status"_a, "body"_a)
-        .def("decode_response", std::move(maybe_op_unwrap(&_native::InvoiceRequest::decode_response)), "response"_a, "Decode a response that `ZatcaClient` sent back for this request. A body that is\nnot complete is a network error.")
+        .def("decode_response", std::move(maybe_op_unwrap(&_native::InvoiceRequest::decode_response)), "response"_a, "Decode a response from `ZatcaClient.send`. A body that is not complete is a network\nerror, unless the status says enough.")
         .def("headers_json", std::move(maybe_op_unwrap(&_native::InvoiceRequest::headers_json)))
         .def("method", std::move(maybe_op_unwrap(&_native::InvoiceRequest::method)))
         .def("operation", std::move(maybe_op_unwrap(&_native::InvoiceRequest::operation)), "The operation of this request. Store it with the response to decode that later\nwith `ValidationResponse`.")
