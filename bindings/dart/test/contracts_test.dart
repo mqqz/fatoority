@@ -226,15 +226,15 @@ void main() {
       expect(first.previousInvoiceHash, signed.data.previousInvoiceHash);
       final next = ChainPosition.afterInvoice(signed);
       expect(next.invoiceCounter, counter + 1);
-      expect(next.previousInvoiceHash, signed.signedHash);
-      final stored = ChainPosition.after(counter, signed.signedHash);
+      expect(next.previousInvoiceHash, signed.invoiceHash);
+      final stored = ChainPosition.after(counter, signed.invoiceHash);
       expect(stored.invoiceCounter, next.invoiceCounter);
       expect(
         () => signed.ensureChainPosition(first),
         throwsNative<ValidationException>('InvoiceCounter'),
       );
       expect(
-        () => ChainPosition.after(0, signed.signedHash),
+        () => ChainPosition.after(0, signed.invoiceHash),
         throwsNative<ValidationException>(),
       );
       expect(
@@ -242,12 +242,12 @@ void main() {
         throwsNative<ValidationException>(),
       );
       expect(
-        () => ChainPosition.after(-1, signed.signedHash),
+        () => ChainPosition.after(-1, signed.invoiceHash),
         throwsRangeError,
       );
       final beyondDart = ChainPosition.after(
         0x7FFFFFFFFFFFFFFF,
-        signed.signedHash,
+        signed.invoiceHash,
       );
       expect(() => beyondDart.invoiceCounter, throwsStateError);
 
