@@ -1382,7 +1382,7 @@ export declare class SignedInvoice {
    *
    * Success does not mean that ZATCA accepts the invoice.
    */
-  validateForIssuance(position: ChainPosition, options?: IssuanceValidationOptions): LocallyValidatedInvoice;
+  validateForIssuance(position: ChainPosition, options?: IssuanceValidationOptions | null): LocallyValidatedInvoice;
   /**
    * The Base64 invoice hash, calculated from the signed XML on each call. It always
    * equals the stored hash, which needs no calculation.

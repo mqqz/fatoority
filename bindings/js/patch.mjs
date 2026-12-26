@@ -178,12 +178,15 @@ function replaceMethods(target, methods) {
 
 const { LocallyValidatedInvoice, SignedInvoice } = generated;
 const { validateForIssuance } = SignedInvoice.prototype;
-const { report: nativeReport, warning: nativeWarning } = LocallyValidatedInvoice.prototype;
-const warningsLen = Object.getOwnPropertyDescriptor(LocallyValidatedInvoice.prototype, 'warningsLen').get;
+const { report: nativeReport, warning, warningsLen } = LocallyValidatedInvoice.prototype;
 replaceMethods(SignedInvoice.prototype, {
   // WASM has no clock, so the host supplies the time.
-  validateForIssuance(position, { evaluatedAt } = {}) {
-    const time = evaluatedAt ?? new Date();
+  validateForIssuance(position, options) {
+    // A time passed directly must not be taken for "now".
+    if (options != null && (typeof options !== 'object' || options instanceof Date)) {
+      throw new TypeError('options must be an object, such as { evaluatedAt }');
+    }
+    const time = options?.evaluatedAt ?? new Date();
     return validateForIssuance.call(this, position, time instanceof Date ? time.toISOString() : time);
   },
 });
@@ -192,6 +195,6 @@ delete LocallyValidatedInvoice.prototype.warning;
 replaceMethods(LocallyValidatedInvoice.prototype, {
   report() { return report(nativeReport.call(this)); },
   warnings() {
-    return Array.from({ length: warningsLen.call(this) }, (_, index) => finding(nativeWarning.call(this, index)));
+    return Array.from({ length: warningsLen.call(this) }, (_, index) => finding(warning.call(this, index)));
   },
 });

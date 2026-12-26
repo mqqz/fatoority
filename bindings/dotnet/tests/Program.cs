@@ -123,6 +123,29 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
     NativeError(() => conflicting.Build(), 2, "InvoiceCounter: Mismatch");
 }
 {
+    var issuedXml = File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/issuance/first-invoice.xml"));
+    var time = new DateTimeOffset(2026, 9, 23, 12, 0, 0, TimeSpan.FromHours(3));
+    using var issued = SignedInvoice.FromXml(issuedXml);
+    using var first = ChainPosition.First();
+    using var second = ChainPosition.AfterInvoice(issued);
+    using (var validated = issued.ValidateForIssuance(first, time))
+    using (var checkedInvoice = validated.Invoice())
+    using (var report = validated.Report())
+    {
+        Check(checkedInvoice.Xml == issuedXml, "Validated invoice keeps its exact XML");
+        Check(report.IsValid && DateTimeOffset.Parse(report.EvaluatedAt) == time, "Issuance report");
+        Check(validated.WarningsLen > 0, "Issuance warnings");
+        using var warning = validated.Warning(0);
+        Check(warning.Severity == Severity.Warning, "Issuance warning severity");
+        NativeError(() => validated.Warning(validated.WarningsLen), 1);
+    }
+    using (var now = issued.ValidateForIssuance(first))
+    using (var report = now.Report())
+        Check((DateTimeOffset.UtcNow - DateTimeOffset.Parse(report.EvaluatedAt)).Duration() < TimeSpan.FromMinutes(1), "Current time is the default");
+    NativeError(() => issued.ValidateForIssuance(second, time), 2, "ICV_MISMATCH");
+    NativeError(() => issued.ValidateForIssuance(first, time.AddYears(10)), 2, "CERTIFICATE_EXPIRED");
+}
+{
     // Two-phase signing: the deterministic software signature stands in for an HSM.
     var certDer = File.ReadAllBytes(Path.Combine(corpus, "credentials/certificate.der"));
     var keyDer = File.ReadAllBytes(Path.Combine(corpus, "credentials/private-key.der"));

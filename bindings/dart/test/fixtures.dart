@@ -11,6 +11,11 @@ final invoiceXml = File(
 final standardXml = File(
   '$_root/sdk-parity/cases/standard-invoice/input.xml',
 ).readAsStringSync();
+
+/// A synthetic signed invoice at a device's first chain position.
+final issuedXml = File(
+  '$_root/issuance/first-invoice.xml',
+).readAsStringSync();
 final certificateDer = File(
   '$_root/sdk-parity/credentials/certificate.der',
 ).readAsBytesSync();

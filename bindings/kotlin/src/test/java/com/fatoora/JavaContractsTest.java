@@ -51,6 +51,29 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void validationForIssuanceIsJavaCallable() throws Exception {
+        Path fixtures = Paths.get(System.getProperty("fatoora.fixtures"));
+        // The sample with counter 0, as a device's first invoice.
+        String unsigned = new String(Files.readAllBytes(fixtures.resolve("cases/simplified-invoice/input.xml")), StandardCharsets.UTF_8)
+            .replaceFirst("<cbc:UUID>0</cbc:UUID>", "<cbc:UUID>1</cbc:UUID>");
+        String xml;
+        try (InvoiceSigner signer = InvoiceSigner.fromDer(
+                Files.readAllBytes(fixtures.resolve("credentials/certificate.der")),
+                Files.readAllBytes(fixtures.resolve("credentials/private-key.der")))) {
+            xml = signer.signXml(unsigned);
+        }
+        try (SignedInvoice signed = SignedInvoice.fromXml(xml);
+             ChainPosition first = ChainPosition.first();
+             LocallyValidatedInvoice validated = signed.validateForIssuance(first);
+             LocallyValidatedInvoice again = signed.validateForIssuance(first, "2026-09-23T12:00:00+03:00");
+             SignedInvoice invoice = validated.invoice();
+             ZatcaValidationReport report = again.report()) {
+            assertEquals(xml, invoice.getXml());
+            assertTrue(report.isValid());
+            assertTrue(again.getWarningsLen().signum() > 0);
+        }
+    }
+
     @Test public void renewalOutcomeIsJavaCallable() throws Exception {
         assertEquals(RenewalOutcome.class, RenewalRequest.class.getMethod("decode", int.class, byte[].class).getReturnType());
         try (ComplianceCsid compliance = ComplianceCsid.create(Environment.NonProduction, "88", "token", "secret")) {

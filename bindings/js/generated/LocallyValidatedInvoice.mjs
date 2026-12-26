@@ -27,8 +27,7 @@ export class LocallyValidatedInvoice {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("LocallyValidatedInvoice is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("LocallyValidatedInvoice has no public constructor; use SignedInvoice.validateForIssuance");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

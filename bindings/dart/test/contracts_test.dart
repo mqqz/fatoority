@@ -265,6 +265,51 @@ void main() {
       signer.dispose();
     });
 
+    test('validation for issuance gives evidence or every finding', () {
+      final signed = SignedInvoice.fromXml(issuedXml);
+      final first = ChainPosition.first();
+      final time = DateTime.utc(2026, 9, 23, 9);
+      final validated = signed.validateForIssuance(first, evaluatedAt: time);
+      final invoice = validated.invoice();
+      expect(invoice.xml, issuedXml);
+      final report = validated.report;
+      expect(report.isValid, isTrue);
+      expect(report.evaluatedAt, time);
+      expect(validated.warnings, isNotEmpty);
+      expect(
+        validated.warnings.map((warning) => warning.severity).toSet(),
+        {Severity.warning},
+      );
+      validated.dispose();
+      invoice.dispose();
+      final now = signed.validateForIssuance(first);
+      expect(
+        now.report.evaluatedAt.difference(DateTime.now()).abs(),
+        lessThan(const Duration(minutes: 1)),
+      );
+      now.dispose();
+
+      final next = ChainPosition.afterInvoice(signed);
+      expect(
+        () => signed.validateForIssuance(next, evaluatedAt: time),
+        throwsA(
+          isA<ValidationException>()
+              .having((e) => e.details['type'], 'type', 'issuance_validation')
+              .having(
+                (e) => [
+                  for (final finding in e.details['findings']! as List)
+                    if ((finding as Map)['severity'] == 'error')
+                      finding['code'],
+                ],
+                'errors',
+                ['PIH_MISMATCH', 'ICV_MISMATCH'],
+              ),
+        ),
+      );
+      signed.dispose();
+      expect(() => signed.validateForIssuance(first), throwsStateError);
+    });
+
     test('builds and reads back as plain data', () {
       final invoice = builder().build();
       final data = invoice.data;

@@ -81,6 +81,46 @@ test('decimal values remain exact and consumed builders fail safely', () => {
   assert.throws(() => b.build(), code(1));
 });
 
+test('validateForIssuance returns evidence or throws every finding', () => {
+  const xml = loadFixture('issuance/first-invoice.xml');
+  const signed = sdk.SignedInvoice.fromXml(xml);
+  const first = sdk.ChainPosition.first();
+  const evaluatedAt = '2026-09-23T12:00:00+03:00';
+  const validated = signed.validateForIssuance(first, { evaluatedAt });
+  assert.ok(validated instanceof sdk.LocallyValidatedInvoice);
+  assert.equal(validated.invoice().xml, xml);
+  const report = validated.report();
+  assert.deepEqual(report, sdk.Xml.validateZatca(xml, { previousInvoiceHash: first.previousInvoiceHash, evaluatedAt }));
+  assert.ok(report.isValid);
+  assert.equal(report.evaluatedAt, evaluatedAt);
+  assert.ok(validated.warnings().length > 0);
+  assert.deepEqual(validated.warnings(), report.stages.flatMap(stage => stage.findings));
+  assert.equal('warningsLen' in validated || 'warning' in validated, false);
+
+  // A `Date`, or the host clock: WASM has none.
+  const date = new Date('2026-09-23T09:00:00Z');
+  assert.equal(Date.parse(signed.validateForIssuance(first, { evaluatedAt: date }).report().evaluatedAt), date.getTime());
+  for (const options of [undefined, null, {}, { evaluatedAt: null }]) {
+    const now = Date.parse(signed.validateForIssuance(first, options).report().evaluatedAt);
+    assert.ok(Math.abs(Date.now() - now) < 60_000);
+  }
+
+  assert.throws(() => signed.validateForIssuance(sdk.ChainPosition.afterInvoice(signed), { evaluatedAt }), e => {
+    assert.ok(e instanceof sdk.ValidationError);
+    assert.equal(e.details.type, 'issuance_validation');
+    const errors = e.details.findings.filter(finding => finding.severity === 'error');
+    assert.deepEqual(errors.map(({ layer, code }) => `${layer} ${code}`),
+      ['previous_invoice_hash PIH_MISMATCH', 'invoice_counter ICV_MISMATCH']);
+    assert.equal(e.details.report.is_valid, false);
+    return true;
+  });
+  assert.throws(() => signed.validateForIssuance(first, { evaluatedAt: 'today' }), sdk.InvalidInputError);
+  assert.throws(() => signed.validateForIssuance(), TypeError);
+  for (const time of [evaluatedAt, date]) assert.throws(() => signed.validateForIssuance(first, time), TypeError);
+  assert.throws(() => new sdk.LocallyValidatedInvoice(), TypeError);
+  assert.throws(() => new sdk.LocallyValidatedInvoice(report), /validateForIssuance/);
+});
+
 test('a chain position holds the invoice counter and the previous hash', () => {
   const signed = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml')); // Counter 7.
   const first = sdk.ChainPosition.first();

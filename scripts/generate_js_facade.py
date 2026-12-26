@@ -79,7 +79,7 @@ DEPRECATED = deprecations.by_name(lambda name: re.sub(r"_(\w)", lambda m: m[1].u
 # The report is plain data, as from `Xml.validateZatca` of the package root.
 REPLACED = {
     ("SignedInvoice", "validateForIssuance"):
-        "validateForIssuance(position: ChainPosition, options?: IssuanceValidationOptions): LocallyValidatedInvoice;",
+        "validateForIssuance(position: ChainPosition, options?: IssuanceValidationOptions | null): LocallyValidatedInvoice;",
     ("LocallyValidatedInvoice", "report"): "report(): ZatcaReportData;",
     ("LocallyValidatedInvoice", "warningsLen"): None,
     ("LocallyValidatedInvoice", "warning"): "warnings(): readonly ZatcaFindingData[];",
