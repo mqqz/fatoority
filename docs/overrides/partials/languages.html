@@ -2,14 +2,15 @@
 <div class="md-header__option fy-language">
   <div class="md-select">
     <button class="md-header__button fy-language__button" aria-label="Documentation language">
-      {{ docs_language.name if docs_language else "Language" }}
+      {% if docs_language %}<span class="fy-language__icon" aria-hidden="true">{% include ".icons/" ~ docs_language.icon ~ ".svg" %}</span>{% endif %}
+      <span class="fy-language__name">{{ docs_language.name if docs_language else "Language" }}</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5z"/></svg>
     </button>
     <div class="md-select__inner">
       <ul class="md-select__list">
         {% for choice in docs_languages %}
           <li class="md-select__item">
-            <a href="{{ choice.url }}" class="md-select__link" data-docs-language="{{ choice.slug }}"{% if choice.current %} aria-current="true"{% endif %}>{{ choice.name }}</a>
+            <a href="{{ choice.url }}" class="md-select__link" data-docs-language="{{ choice.slug }}"{% if choice.current %} aria-current="true"{% endif %}><span class="fy-language__icon" aria-hidden="true">{% include ".icons/" ~ choice.icon ~ ".svg" %}</span>{{ choice.name }}</a>
           </li>
         {% endfor %}
       </ul>

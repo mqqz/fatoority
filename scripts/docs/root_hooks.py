@@ -10,7 +10,7 @@ from languages import LANGUAGES  # noqa: E402
 
 
 def on_page_context(context, page, config, nav):
-    context["docs_languages"] = [{"slug": slug, "name": entry["name"], "url": f"/{slug}/", "current": False}
+    context["docs_languages"] = [{"slug": slug, "name": entry["name"], "icon": entry["icon"], "url": f"/{slug}/", "current": False}
                                  for slug, entry in LANGUAGES.items()]
     return context
 

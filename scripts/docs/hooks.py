@@ -303,7 +303,7 @@ def on_page_context(context, page, config, nav):
             path = page.url if source.endswith("index.md") or Path(source).stem in api_reference.inventory(slug) else "reference/api/"
         else:
             path = url(source) if same else ""
-        choices.append({"slug": slug, "name": entry["name"], "url": f"/{slug}/{path}", "current": slug == SLUG})
+        choices.append({"slug": slug, "name": entry["name"], "icon": entry["icon"], "url": f"/{slug}/{path}", "current": slug == SLUG})
     # Type pages are not in the nav, so show the reader their list of types there.
     if source.startswith("reference/api/"):
         global API_INDEX

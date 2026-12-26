@@ -768,6 +768,27 @@ html .md-footer-meta.md-typeset a:is(:focus, :hover) {
   fill: currentColor;
 }
 
+.fy-language__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.fy-language .fy-language__icon svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.fy-language__button .fy-language__icon {
+  margin-right: 4px;
+}
+
+.fy-language .md-select__link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .fy-language .md-select__inner {
   color: var(--ink);
   font-size: 15px;
@@ -779,6 +800,14 @@ html .md-footer-meta.md-typeset a:is(:focus, :hover) {
 
 /* On a phone the menu lines up with the button's right edge, to stay on screen. */
 @media screen and (max-width: 44.9844em) {
+  /* A long name leaves room for the page title. */
+  .fy-language__name {
+    overflow: hidden;
+    max-width: 5.5em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .fy-language .md-select__inner,
   .fy-language .md-select:is(:focus-within, :hover) .md-select__inner {
     right: 8px;
