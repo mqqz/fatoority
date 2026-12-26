@@ -106,7 +106,8 @@ You can share an object between threads. Calls on the same object wait for each 
 
 ## API requests
 
-The calls block the thread. To limit the time of each request:
+The calls block the thread. A request can take 60 seconds. To change that, or see
+[client settings](api-client.md#client-settings) for a proxy, your own test server and more:
 
 === "Kotlin"
 

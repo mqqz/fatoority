@@ -546,9 +546,9 @@ GROUPS = {
     "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml",
     "XML and validation": "Xml fatoora_xml validate_xml validate_zatca hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
                           "ZatcaFinding ZatcaRuleSource ZatcaFindingLocation ValidationLocation ZatcaStage ZatcaStageStatus Severity ValidationLayer ValidationLocationKind",
-    "ZATCA API": "ZatcaClient AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed ValidationResponse "
+    "ZATCA API": "ZatcaClient ZatcaClientBuilder AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed ValidationResponse "
                  "ValidationResults ValidationMessage InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "
-                 "ProductionRequest RenewalRequest InvoiceRequest RequestOptions TransportOptions sendPrepared",
+                 "ProductionRequest RenewalRequest InvoiceRequest RequestOptions ClientOptions TransportOptions sendPrepared",
     "Errors": "",
     "Memory": "Bytes BytesList BytesView fatoora_string_free",
 }
@@ -600,6 +600,7 @@ SUMMARIES = {
     "ValidationLocation": "Where a finding points.",
     "ZatcaValidationOptions": "Context for the local ZATCA checks.",
     "ZatcaClient": "Sends onboarding, compliance, reporting and clearance requests to ZATCA.",
+    "ZatcaClientBuilder": "Settings for a client: time limits, the endpoint, the proxy and the largest response.",
     "Config": "Selects the ZATCA environment.",
     "Environment": "ZATCA environment: sandbox, simulation or production.",
     "ZatcaEnvironment": "ZATCA environment: sandbox, simulation or production.",
@@ -620,6 +621,7 @@ SUMMARIES = {
     "RenewalRequest": "A prepared request to renew production credentials, to send with your own HTTP client.",
     "InvoiceRequest": "A prepared invoice request, to send with your own HTTP client.",
     "RequestOptions": "Options accepted by every request.",
+    "ClientOptions": "Settings for a client.",
     "TransportOptions": "Options for sending a request.",
     "sendPrepared": "Send a prepared request and decode the response.",
     "AdjustmentKind": "Whether a document-level adjustment is a discount or a surcharge.",

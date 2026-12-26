@@ -3,8 +3,8 @@
 ## Unreleased
 
 Renewing production credentials now tells you when ZATCA wants compliance checks
-first. This is a breaking change in every language. Before-and-after code for each
-one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
+first, and the HTTP client has limits and settings. Renewals and the test endpoint
+are breaking changes. Before-and-after code for each language: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
 ### Rust (`fatoora-core`)
 
@@ -14,6 +14,24 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
   credentials: `ComplianceRequired(ComplianceCsid)` or `Renewed(ProductionCsid)`.
   `prepare_renew_csid` returns a `RenewalRequest`, which decodes to the same
   outcome.
+- The environment variable `FATOORA_ZATCA_BASE_URL` no longer changes where
+  requests go. While it is set, creating a client without an explicit endpoint is
+  an error, so that tests that rely on it do not reach ZATCA. Use
+  `ZatcaClient::builder(env).endpoint(url)`.
+- Every client has limits: 60 seconds for a request, 10 seconds to connect and
+  16 MiB for a response. `ZatcaClient::new` had none. `with_timeout` still sets the
+  first one.
+
+#### Added
+
+- `ZatcaClient::builder` with `timeout`, `connect_timeout`, `max_response_bytes`,
+  `endpoint`, `proxy` and `no_proxy`. The client has getters for the first four.
+  `Config` implements `From<Environment>`.
+- `ZatcaError::ClientConfig` with a `ClientConfigProblem`, for a setting that cannot
+  be used. A production client only takes an `https` endpoint, or `http` to the same
+  machine.
+- `ZatcaError::ResponseTooLarge`. The limit is enforced while the body is read, also
+  without a `Content-Length`.
 
 #### Fixed
 
@@ -30,6 +48,10 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
 #### Changed
 
+- The client no longer lets reqwest send a request again when an HTTP/2 server
+  refuses it. One call is one request.
+- A plain `http` endpoint never uses the proxy of the system, which would see the
+  credentials.
 - Schema validation is much faster. A thread's repeat validations of a sample
   simplified invoice take about 0.25 ms instead of 4.8 ms, because the prepared
   UBL content models are kept instead of rebuilt for every document. A new
@@ -60,6 +82,18 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
   `api_renewal_response`, and credential errors never contain the token or secret.
 - In JavaScript, reading `secret` and the other 0.8 properties from the outcome
   throws an error that has the outcome, instead of giving `undefined`.
+- `FATOORA_ZATCA_BASE_URL` no longer changes the endpoint, and clients have time and
+  size limits, as in Rust. JavaScript has only the size limit. In Dart,
+  `ZatcaClient.timeout` is no longer nullable.
+
+#### Added
+
+- The client settings of Rust. C#, Kotlin, Java, C and C++ have a
+  `ZatcaClientBuilder`. Python has the arguments `connect_timeout`,
+  `max_response_bytes`, `endpoint` and `proxy`, and `AsyncZatcaClient` all of them
+  except `proxy`. Dart has `connectTimeout`, `maxResponseBytes` and `endpoint`, and
+  JavaScript `maxResponseBytes` and `endpoint`.
+- The error details types `client_config` and `api_response_too_large`.
 
 ### CLI and C/C++ archives
 

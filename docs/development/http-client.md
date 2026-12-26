@@ -1,0 +1,73 @@
+---
+title: HTTP client defaults and their evidence
+description: Why the native ZATCA client has its timeouts, response limit, proxy, retry and endpoint rules, which sources they rest on, and what is not confirmed.
+---
+
+# HTTP client defaults
+
+The settings are in `fatoora-core/src/api/client.rs`, and one request is sent by `send` in
+`fatoora-core/src/api.rs`. The [reference](/rust/reference/api-client/#client-settings) explains
+them to users. This page explains the choices.
+
+## What ZATCA says
+
+| Statement | Source |
+| --- | --- |
+| An invoice can be "around 10mb". A larger one gets HTTP 413. | [Detailed Guidelines for E-Invoicing](https://zatca.gov.sa/en/E-Invoicing/Introduction/Guidelines/Documents/e-invoicing_detailed__guideline.pdf), version 2, question 60 |
+| The 10 MB are counted in Base64 | [ZATCA staff in the developer community](https://zatca1.discourse.group/t/what-to-do-if-xml-file-is-over-10-mb/520) |
+
+## The defaults
+
+| Setting | Default | Why, and what it costs |
+| --- | --- | --- |
+| Response limit | 16 MiB | If the 10 MB were XML, the Base64 in the answer would be 13.3 MB, so both readings fit with room for the messages. One request can use up to about twice the limit while its buffer grows. |
+| Timeout | 60 seconds | Our choice. [A developer reports](https://zatca1.discourse.group/t/reporting-api-timeout/8506) reporting calls over 30 seconds that ZATCA had accepted. A longer limit holds a thread for longer. A shorter one gives more unclear results. Without any limit, as until 0.8, a stalled connection holds the caller forever. |
+| Connect timeout | 10 seconds | Our choice. It finds an unreachable host long before the timeout. |
+| Redirects | Never | The request has credentials. A redirect is an answer with its own status. |
+| Repeated requests | Never | The caller decides when to send an invoice again |
+| Idle connections | Kept for 90 seconds | The default of reqwest. A client reuses them, so the TLS handshake is not repeated. |
+
+## What reqwest does by itself
+
+Read in the source of the locked versions, reqwest 0.13.5, hyper 1.8.1 and hyper-util 0.1.19:
+
+| Behavior | Default | Here |
+| --- | --- | --- |
+| Timeouts | None | Both are always set. The timeout runs until the body has been read. |
+| Repeats a request that an HTTP/2 server refused (`REFUSED_STREAM`, or `GOAWAY` without an error) | Yes, twice at most | Turned off with `reqwest::retry::never()` |
+| Moves a request that was never written to a new connection, when a reused one closes first | Yes | Stays, because reqwest has no setting for it. The server never saw the request. |
+| Reads a whole body into memory | Yes, in `bytes()` | The body is read in parts, and each part is checked against the limit before it is kept. `Content-Length` is checked first, but not trusted. |
+| Decompresses bodies | Only with features that are not enabled | A small body cannot grow |
+| Uses the proxy of the system | Yes | Only for `https`, where the proxy sees an encrypted tunnel. With plain `http` it would see the credentials. |
+
+The tests in `fatoora-core/src/api/client_tests.rs` count the requests that reach a local server. One
+of them shows that reqwest with its defaults repeats a refused request, and this client does not.
+
+## The endpoint
+
+Until 0.8 the variable `FATOORA_ZATCA_BASE_URL` replaced the address of every client. Whoever could
+set a variable of a production process could receive its credentials and invoices. Now only code can
+set an endpoint. The variable is an error instead of being ignored: a test setup that still relies on
+it would otherwise send its invoices to ZATCA.
+
+A production endpoint needs `https`, except on the same machine. The rule does not stop code that is
+allowed to choose an endpoint from choosing a bad one.
+
+## Where this applies
+
+| Client | Endpoint and response limit | Time limits | One request for each call, below the library too |
+| --- | --- | --- | --- |
+| Rust, Python, C#, Kotlin, Java, C, C++ | Yes | Yes | Yes |
+| `AsyncZatcaClient` in Python | Yes | Yes, through httpx | Up to httpx |
+| Dart | Yes | Yes, through `dart:io` | Up to `dart:io` or your client |
+| JavaScript | Yes | Only with an `AbortSignal` | Up to `fetch` |
+| A prepared request that you send | Only the endpoint | No | No |
+
+The clients that send through another library read their limits from the core, so there is one set of
+defaults. JavaScript has a constant for `sendPrepared`, and a test compares it with the core.
+
+## Not confirmed
+
+- **How long ZATCA can take to answer.** We found no published number.
+- **The exact size limit**, and whether it counts the XML, the Base64 or the whole request.
+- **Whether ZATCA's gateway ever refuses HTTP/2 streams.** The setting does not depend on it.

@@ -93,7 +93,8 @@ final data = await Isolate.run(() => SignedInvoice.fromXml(xml).data);
 ## API requests
 
 `ZatcaClient(environment, timeout: const Duration(seconds: 30))` limits each request to 30
-seconds. Without `timeout` there is no limit. `client.dispose()` stops the requests that are
+seconds. The default is 60. For your own test server and more, see
+[client settings](api-client.md#client-settings). `client.dispose()` stops the requests that are
 still running. ZATCA may already have received them.
 
 ### Your own HTTP client

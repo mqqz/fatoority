@@ -65,14 +65,14 @@ one of the two throws `InvalidOperationException`.
 
 ## API requests
 
-The calls block the thread. To limit the time of each request:
+The calls block the thread. A request can take 60 seconds. To change that:
 
 ```csharp
 using var client = ZatcaClient.WithTimeout(config, TimeSpan.FromSeconds(30));
 ```
 
 A request that takes longer throws `NetworkException`. `Timeout.InfiniteTimeSpan` is not
-allowed: use `ZatcaClient.Create(config)` for no limit.
+allowed. For a proxy, your own test server and more, see [client settings](api-client.md#client-settings).
 
 ### Prepared requests
 

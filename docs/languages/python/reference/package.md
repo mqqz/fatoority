@@ -110,7 +110,8 @@ arguments. The setters of a builder return the builder, so you can chain them.
 
 `ZatcaClient(config, timeout=30)` limits each request to 30 seconds. `timeout` can also be a
 `timedelta`. It has to be more than zero and at most about 49.7 days, and a request that takes
-longer raises `NetworkError`. Without it there is no limit.
+longer raises `NetworkError`. The default is 60 seconds. For a proxy, your own test server and more, see
+[client settings](api-client.md#client-settings).
 
 ## Asynchronous client
 
@@ -132,9 +133,9 @@ async def report(invoice, pcsid):
     return response
 ```
 
-- `timeout` works as above. You can also cancel a call, for example with `asyncio.wait_for`.
+- `timeout`, `connect_timeout`, `max_response_bytes` and `endpoint` work as for `ZatcaClient`. You can also cancel a call, for example with `asyncio.wait_for`.
 - To set a proxy, TLS options or your own connection pool, pass an `httpx.AsyncClient` as
-  `http_client`. Its own timeouts then count too, and you close it yourself.
+  `http_client`. Its own timeouts then count too, so set the connect timeout there. You close it yourself.
 - Without `async with`, call `await client.aclose()` at the end.
 - Redirects are never followed, even if your `httpx.AsyncClient` allows them.
 - When a request fails, `error.__cause__` is the exception from httpx.

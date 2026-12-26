@@ -284,11 +284,13 @@ A missing or wrong invoice field looks like this:
 | `api_response` | `http_status`: actual HTTP status; `body`: response text; `response`: complete parsed JSON or null |
 | `api_response_decode` | `http_status`, `body`, `message` for a malformed 2xx response |
 | `api_response_read` | `http_status`, `message` for a failed response-body read |
+| `api_response_too_large` | `http_status`; `limit` in bytes. See [client settings](api-client.md#client-settings). |
 | `api_not_accepted` | `http_status` or null, `outcome`: rejected or unknown, `response`: typed validation body |
 | `api_cleared_invoice` | `http_status` or null, `message` for invalid cleared-invoice content |
 | `api_unauthorized` | `response`: timestamp, status, error, message |
 | `api_server` | `response`: category, code, message |
 | `api_renewal_response` | `http_status`; `reason`: `malformed_body`, `invalid_field` or `unexpected_disposition`; `field` or null. See [renewing credentials](api-client.md#renewal). |
+| `client_config` | `reason`: `connect_timeout`, `max_response_bytes`, `invalid_endpoint`, `insecure_endpoint`, `invalid_proxy` or `endpoint_variable`. See [client settings](api-client.md#client-settings). |
 | `missing_property` | `path`, `key` |
 | `properties_parse` | `path`, `diagnostics` |
 | `io` | `path`, `diagnostics` |
@@ -303,7 +305,7 @@ A missing or wrong invoice field looks like this:
 | `qr_encoded_too_long` | `length`, `limit` (700 encoded characters) |
 
 Errors from the API client (the `api_*` types, `network`, `invalid_response`, `http`,
-`client_state` and `invalid_timeout`) also have a boolean `transient`. When it is true,
+`client_state`, `client_config` and `invalid_timeout`) also have a boolean `transient`. When it is true,
 [send the same signed invoice again](api-client.md#resubmission).
 
 These types have only a message, in `diagnostics`:
