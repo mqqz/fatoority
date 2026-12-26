@@ -23,8 +23,8 @@ The specification has a spelling mistake: "Clearance is deactiviated. Please use
 corrects it. Every other 303 is an ordinary `ZatcaError::Response`, because a proxy or a login page can redirect
 too. So is this message with another status, or in the answer to another request.
 
-The error only means something if the clearance was sent with `ClearanceMode::Enabled`. The sandbox is
-[reported](#reported-by-developers) to give the same answer to `Clearance-Status: 0`, although clearance works there. The
+The error only means something if the clearance was sent with `ClearanceMode::Enabled`. The sandbox
+[gives the same answer](#captured-from-the-sandbox) to `Clearance-Status: 0`, although clearance works there. The
 library does not check this, because `decode_response` does not know which header was sent. That header is also the only
 known way to try the workflow in the sandbox.
 
@@ -56,6 +56,20 @@ These are ZATCA's documents and answers of its staff, read on 2026-12-26:
 `fatoora-core/tests/fixtures/clearance/specification-303.json` is the example of the specification. It is not a
 captured answer.
 
+## Captured from the sandbox
+
+The live test `report_invoice_while_clearance_is_disabled` sent the sample invoice of the repository to the developer
+sandbox on 2026-12-26. The answers are `sandbox-303.json` and `sandbox-reported-202.json`, beside the example above.
+
+- **A clearance with `Clearance-Status: 0` gets the 303**, with exactly the text of the specification and its spelling
+  mistake. `Accept-Language: AR` gives the same English text.
+- **The same signed invoice is then accepted by the Reporting API**: HTTP 202 and `"reportingStatus": "REPORTED"`, with
+  warnings that belong to standard invoices, and no cleared invoice or QR code.
+- **The same report a second time gets the same answer**, not a 208 or 409. The sandbox does not seem to look for duplicates,
+  so this says nothing about production.
+
+The caller's header caused this 303. It shows what the answer looks like, not that ZATCA has disabled clearance.
+
 ## What follows for the library
 
 - **The same document goes in both requests.** The bodies are the same, and the message asks for "the document" to be
@@ -75,7 +89,10 @@ captured answer.
   in `validationResults`, in June 2024. ZATCA did not answer. We do not know whether clearance was disabled, so the
   library treats it as any other 400.
 - While clearance is enabled, the Reporting API
-  [refuses a standard invoice](https://zatca1.discourse.group/t/report-standard-invoice/2784) with a 400.
+  [refuses a standard invoice](https://zatca1.discourse.group/t/report-standard-invoice/2784) with a 400 and "XML Submitted
+  using reporting API is not a simplified document", and does not report it (September 2024). So after this answer to a
+  report, clearance is probably on again, and our guide says to ask for clearance.
+  The sandbox [accepted our report](#captured-from-the-sandbox) with `Clearance-Status: 0`, although it also clears invoices.
 
 ## Not confirmed
 
@@ -83,17 +100,16 @@ These prevent us from saying that the workflow is ready for production:
 
 - **The answer of simulation and production.** Nobody can provoke it there, and ZATCA had not disabled clearance by
   August 2025. If the message is different, callers get the ordinary error with ZATCA's text.
-- **The answer of the sandbox.** We have not captured it ourselves.
-- **The answer to a reported standard invoice.** The specification only has examples for simplified ones. The library
-  expects the same `reportingStatus`.
-- **What a repeated standard invoice gets.** In November 2022 the Guideline (page 78) said: "system will not reject a
-  document for the reason that it is already submitted earlier", and "ZATCA will consider the Invoice only once based on
+- **The answer to a reported standard invoice outside the sandbox.** The library expects the `reportingStatus` that the
+  sandbox gives.
+- **What a repeated standard invoice gets outside the sandbox.** In November 2022 the Guideline (page 78) said: "system will not
+  reject a document for the reason that it is already submitted earlier", and "ZATCA will consider the Invoice only once based on
   unique identifiers such as UUID and hash of the invoice". The Detailed Guideline of May 2023 (page 60) does not allow
   a second submission, but says that it is not rejected "at the time of submission". The check with HTTP 208 and 409,
   announced in August 2025, is newer and does reject a repeated report. The announcement only describes the 409 for
   simplified invoices.
-- **The message in Arabic.** The specification only has the English one, so a clearance with Arabic messages
-  gives the ordinary error.
+- **Whether simulation and production have the message in Arabic.** The specification and the sandbox only have the
+  English one. An Arabic one would give the ordinary error.
 - **What `Clearance-Status` does outside the sandbox.** ZATCA staff say to
   [ignore the header](https://zatca1.discourse.group/t/clearance-flag-enable-and-disable/7905). The library sends it
   because the specification requires it.

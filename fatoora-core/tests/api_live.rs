@@ -2,13 +2,14 @@ mod common;
 
 use base64ct::{Base64, Encoding};
 use fatoora_core::api::{
-    ClearanceMode, ClearanceStatus, ClearedInvoiceProblem, CsidCredentials, RenewalOutcome,
-    ReportingStatus, ZatcaClient, ZatcaError,
+    ClearanceMode, ClearanceStatus, ClearedInvoiceProblem, CsidCredentials, InvoiceOutcome,
+    ProductionCsid, RenewalOutcome, ReportingStatus, ZatcaClient, ZatcaError,
 };
 use fatoora_core::certificate::Certificate;
 use fatoora_core::config::{Config, Environment};
 use fatoora_core::csr::Csr;
 use fatoora_core::csr::{CsrProperties, SigningKey};
+use fatoora_core::invoice::SignedInvoice;
 use fatoora_core::invoice::sign::InvoiceSigner;
 use std::path::Path;
 
@@ -268,11 +269,8 @@ async fn renew_csid_sandbox_skips_compliance_checks() {
     );
 }
 
-#[tokio::test]
-async fn clear_invoice_with_live_pcsid() {
-    if should_skip_network_tests() {
-        return;
-    }
+/// A client of the sandbox, its production credentials, and a standard invoice signed with them.
+async fn sandbox_standard_invoice() -> (ZatcaClient, ProductionCsid, SignedInvoice) {
     let config_path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/csr-configs/csr-config-example-EN.properties");
     let csr_props = std::fs::read_to_string(&config_path).expect("read csr config");
@@ -348,6 +346,15 @@ async fn clear_invoice_with_live_pcsid() {
     };
 
     let signed_invoice = invoice.sign(&signer).expect("sign invoice with live pcsid");
+    (client, pcsid_response, signed_invoice)
+}
+
+#[tokio::test]
+async fn clear_invoice_with_live_pcsid() {
+    if should_skip_network_tests() {
+        return;
+    }
+    let (client, pcsid_response, signed_invoice) = sandbox_standard_invoice().await;
 
     // Send the prepared request, to compare the raw answer with the recorded one.
     let prepared = client
@@ -400,5 +407,62 @@ async fn clear_invoice_with_live_pcsid() {
         body.as_object().unwrap().keys().cloned().collect()
     };
     assert_eq!(status, 202);
+    assert_eq!(fields(&recorded), fields(&body));
+}
+
+/// `Clearance-Status: 0` makes the sandbox answer as if ZATCA had disabled clearance.
+#[tokio::test]
+async fn report_invoice_while_clearance_is_disabled() {
+    if should_skip_network_tests() {
+        return;
+    }
+    let (client, credentials, invoice) = sandbox_standard_invoice().await;
+
+    let recorded = include_str!("fixtures/clearance/sandbox-303.json");
+    for language in [None, Some("AR")] {
+        let request = client
+            .prepare_clear_standard_invoice(
+                &invoice,
+                &credentials,
+                ClearanceMode::Disabled,
+                language,
+            )
+            .expect("prepare clearance");
+        let response = client.send(&request).await.expect("clearance response");
+        assert_eq!(response.status(), 303);
+        assert_eq!(String::from_utf8_lossy(response.body()), recorded);
+        let error = request.decode_response(&response).unwrap_err();
+        assert!(
+            matches!(error, ZatcaError::ClearanceDisabled(_)),
+            "{error:?}"
+        );
+    }
+
+    let request = client
+        .prepare_report_standard_invoice(&invoice, &credentials, None)
+        .expect("prepare report");
+    let response = client.send(&request).await.expect("report response");
+    let reported = request.decode_response(&response).expect("reported");
+    assert_eq!(reported.outcome(), InvoiceOutcome::Accepted);
+    assert_eq!(
+        reported.reporting_status(),
+        Some(&ReportingStatus::Reported)
+    );
+    assert_eq!(reported.clearance_status(), None);
+    assert!(matches!(
+        reported.match_cleared_invoice(&invoice),
+        Err(ZatcaError::ClearedInvoice {
+            problem: ClearedInvoiceProblem::NotClearance,
+            ..
+        })
+    ));
+
+    let recorded: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/clearance/sandbox-reported-202.json")).unwrap();
+    let body: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+    let fields = |body: &serde_json::Value| -> Vec<String> {
+        body.as_object().unwrap().keys().cloned().collect()
+    };
+    assert_eq!(response.status(), 202);
     assert_eq!(fields(&recorded), fields(&body));
 }
