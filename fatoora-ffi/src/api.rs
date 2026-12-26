@@ -71,10 +71,7 @@ fn operation_to_ffi(
         core_api::InvoiceOperation::Reporting => Ok(ffi::InvoiceOperation::Reporting),
         core_api::InvoiceOperation::Clearance => Ok(ffi::InvoiceOperation::Clearance),
         core_api::InvoiceOperation::Compliance => Ok(ffi::InvoiceOperation::Compliance),
-        _ => Err(local_error(
-            9,
-            "operation is not supported by this binding version",
-        )),
+        _ => Err(local_error(9, "unsupported invoice operation")),
     }
 }
 
