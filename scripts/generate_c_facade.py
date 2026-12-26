@@ -252,7 +252,9 @@ bool fatoora_error_retry_after_seconds(const FatooraError *error, uint32_t *out)
                 if record:
                     body.extend(["    if (!options)", '        return fatoora_private_fail(FATOORA_INVALID_INPUT, "options is NULL", error);', *bindings])
                 if checks:
-                    body.extend([f"    if ({' || '.join(checks)})", '        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);'])
+                    # Every method of the client prepares or sends a request.
+                    fail = "fail_unsent" if params.startswith("const ZatcaClient* self") else "fail"
+                    body.extend([f"    if ({' || '.join(checks)})", f'        return fatoora_private_{fail}(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);'])
                 if presence:
                     if natives[presence] == "bool":
                         body.extend([f"    if (!{presence}(self))", "        return FATOORA_OK;"])

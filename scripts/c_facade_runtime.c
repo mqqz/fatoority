@@ -80,6 +80,17 @@ static FatooraStatus fatoora_private_fail(FatooraStatus code, const char *messag
     }
     return code;
 }
+/* For a wrong argument of a request: nothing was sent. */
+static FatooraStatus fatoora_private_fail_unsent(FatooraStatus code, const char *message,
+                                                FatooraError **error) {
+    fatoora_private_fail(code, message, error);
+    if (error && *error) {
+        free((*error)->details);
+        (*error)->details = fatoora_private_copy("{\"type\":\"binding_error\",\"unsent\":true}");
+        (*error)->is_unsent = true;
+    }
+    return code;
+}
 static FatooraStatus fatoora_private_error(BindingError *native, FatooraError **error) {
     FatooraStatus code = fatoora_BindingError_code(native);
     if (error) {

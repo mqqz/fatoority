@@ -114,7 +114,8 @@ An error says that a request is unsent only when something proves it:
 | Dart | No | `dart:io` uses `SocketException` for connecting and for sending |
 
 A mistake in the input of a request, such as a one-time password with a NUL, is unsent too. The bridge marks it in
-`request_text` and its neighbors in `fatoora-ffi/src/api.rs`. Other errors with local causes are not marked, although nothing was sent for them. A caller
+`request_text` and its neighbors in `fatoora-ffi/src/api.rs`, and the C facade marks a wrong argument of a client
+function itself. Other errors with local causes are not marked, although nothing was sent for them. A caller
 can load a cleared invoice or a certificate from an answer in the same `try` block, and an error there
 must not say that the request never left.
 

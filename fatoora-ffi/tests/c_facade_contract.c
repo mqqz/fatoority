@@ -396,6 +396,19 @@ static void renewal(void) {
     assert(fatoora_error_is_unsent(error) && !fatoora_error_is_transient(error) && !fatoora_error_http_status(error));
     fatoora_error_free(error);
     error = NULL;
+    assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, NULL, NULL, &request, &error) == FATOORA_INVALID_INPUT);
+    assert(fatoora_error_is_unsent(error) && strstr(fatoora_error_details_json(error), "\"unsent\":true"));
+    fatoora_error_free(error);
+    error = NULL;
+    FatooraHttpResponse *response = NULL;
+    assert(fatoora_zatca_client_send_renewal_request(client, NULL, &response, &error) == FATOORA_INVALID_INPUT && !response);
+    assert(fatoora_error_is_unsent(error));
+    fatoora_error_free(error);
+    error = NULL;
+    /* Not an argument of a request. */
+    assert(fatoora_http_response_body(NULL, NULL, &error) == FATOORA_INVALID_INPUT && !fatoora_error_is_unsent(error));
+    fatoora_error_free(error);
+    error = NULL;
     assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "123456", NULL, &request, &error) == FATOORA_OK);
     FatooraEnvironment environment;
     assert(fatoora_renewal_request_env(request, &environment, &error) == FATOORA_OK && environment == FATOORA_SIMULATION);
