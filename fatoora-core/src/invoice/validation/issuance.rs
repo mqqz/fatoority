@@ -34,6 +34,7 @@ pub struct LocallyValidatedInvoice {
 impl std::fmt::Debug for LocallyValidatedInvoice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LocallyValidatedInvoice")
+            .field("uuid", self.invoice.uuid())
             .field("invoice_hash", self.invoice.invoice_hash())
             .field("profile", &self.report.profile)
             .field("evaluated_at", &self.report.evaluated_at)

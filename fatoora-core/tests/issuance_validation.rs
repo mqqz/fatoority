@@ -388,9 +388,38 @@ fn a_simplified_qr_code_must_also_pass_the_stricter_profile() {
 }
 
 #[test]
+fn the_message_names_a_repeated_error_once() {
+    // One rule can fail in several places, for example on two lines.
+    let mut error = Validator::new()
+        .validate_for_issuance(&simplified(), &ChainPosition::first(), at(NOW))
+        .unwrap_err();
+    let IssuanceValidationError::Invalid {
+        additional_findings,
+        ..
+    } = &mut error
+    else {
+        unreachable!()
+    };
+    additional_findings.push(additional_findings[0].clone());
+    assert_eq!(
+        errors(error.findings()),
+        ["PIH_MISMATCH", "ICV_MISMATCH", "ICV_MISMATCH"]
+    );
+    assert_eq!(
+        error.to_string(),
+        "local validation found errors: PIH_MISMATCH, ICV_MISMATCH"
+    );
+}
+
+#[test]
 fn debug_output_leaves_the_invoice_out() {
-    let validated = validate(&simplified()).unwrap();
+    let invoice = simplified();
+    let validated = validate(&invoice).unwrap();
     let text = format!("{validated:?}");
+    assert!(
+        text.contains(invoice.uuid().as_str()) && text.contains(invoice.invoice_hash().as_str()),
+        "{text}"
+    );
     assert!(
         text.contains("evaluated_at") && text.contains("warnings"),
         "{text}"
