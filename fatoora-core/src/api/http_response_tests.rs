@@ -175,7 +175,9 @@ async fn a_credential_error_status_survives_a_lost_body() {
 #[tokio::test]
 async fn an_invoice_error_status_survives_a_lost_body() {
     for (status, kind, transient) in [
-        (303, ErrorKind::Api, false),
+        (302, ErrorKind::Api, false),
+        // Its message says whether clearance is disabled.
+        (303, ErrorKind::Network, true),
         (400, ErrorKind::Network, true),
         (401, ErrorKind::Unauthorized, false),
         (403, ErrorKind::Api, false),
@@ -194,7 +196,7 @@ async fn an_invoice_error_status_survives_a_lost_body() {
             let error = clear(&client).await.unwrap_err();
             assert_eq!(error.http_status(), Some(status));
             assert_eq!(error.kind(), kind, "{error:?}");
-            // The messages of a 400 or 409 are lost. A higher limit would show them.
+            // The messages of a 303, 400 or 409 are lost. A higher limit would show them.
             let lost = kind == ErrorKind::Network;
             assert_eq!(error.is_transient(), transient && !(lost && is_limited));
             let wait = (!lost).then_some(Duration::from_secs(9));

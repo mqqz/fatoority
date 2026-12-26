@@ -272,7 +272,7 @@ async fn response_contract_redirect_is_not_followed() {
             when.path("/redirect");
             then.status(303)
                 .header("Location", server.url("/target"))
-                .body("clearance disabled");
+                .body(r#"{"message":"See other"}"#);
         })
         .await;
     let client = ZatcaClient::new(Config::default()).unwrap();
@@ -285,7 +285,7 @@ async fn response_contract_redirect_is_not_followed() {
     let err = read_validation_response(response, InvoiceOperation::Clearance)
         .await
         .unwrap_err();
-    assert_eq!(err.http_status(), Some(303));
+    assert!(matches!(&err, ZatcaError::Response(e) if e.http_status() == 303));
     redirect.assert_async().await;
     target.assert_hits_async(0).await;
 }
@@ -601,9 +601,11 @@ fn agreed<T: std::fmt::Debug + PartialEq>(
     context: &str,
 ) -> Result<T, ZatcaError> {
     let details = |result: &Result<T, ZatcaError>| match result {
-        Err(ZatcaError::Response(response) | ZatcaError::ResponseEncoding(response)) => {
-            Some(response.body().to_owned())
-        }
+        Err(
+            ZatcaError::Response(response)
+            | ZatcaError::ClearanceDisabled(response)
+            | ZatcaError::ResponseEncoding(response),
+        ) => Some(response.body().to_owned()),
         Err(ZatcaError::ResponseDecode { response, .. }) => Some(response.body().to_owned()),
         _ => None,
     };
@@ -633,7 +635,7 @@ async fn client_answering(status: u16, body: &str) -> (ZatcaClient, MockServer) 
 #[tokio::test]
 async fn invoice_decoders_agree_on_every_kind_of_response() {
     use crate::invoice::{InvoiceSubType, InvoiceType};
-    use InvoiceOperation::{Clearance, Compliance, Reporting};
+    use InvoiceOperation::{Clearance, Compliance, Reporting, StandardReporting};
     use InvoiceOutcome::{Accepted, Duplicate, Rejected, Unknown};
 
     let accepted = r#"{"validationResults":{"infoMessages":{"code":"XSD_ZATCA_VALID"},"status":"PASS"},"reportingStatus":"REPORTED","clearanceStatus":"CLEARED","clearedInvoice":"PEludm9pY2UvPg=="}"#;
@@ -643,12 +645,15 @@ async fn invoice_decoders_agree_on_every_kind_of_response() {
     // Only the caller knows the status and the operation.
     let forged = r#"{"http_status":409,"httpStatus":208,"status":200,"operation":"Reporting","validationResults":{"http_status":208,"operation":"Clearance"}}"#;
 
+    const CLEARANCE_DISABLED: &str =
+        include_str!("../../tests/fixtures/clearance/specification-303.json");
+
     let simplified =
         super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
     let standard = super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
     let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
     let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
-    for operation in [Reporting, Clearance, Compliance] {
+    for operation in [Reporting, Clearance, Compliance, StandardReporting] {
         let duplicate = |status| {
             (operation, status) == (Reporting, 409) || (operation, status) == (Clearance, 208)
         };
@@ -665,6 +670,8 @@ async fn invoice_decoders_agree_on_every_kind_of_response() {
             (409, forged, None),
             (409, r#"{"reportingStatus":"REPORTED"}"#, None),
             (400, rejected, None),
+            (303, CLEARANCE_DISABLED, None),
+            (303, "", None),
             (400, forged, None),
             (401, "", None),
             (429, "slow down", None),
@@ -693,6 +700,12 @@ async fn invoice_decoders_agree_on_every_kind_of_response() {
                         .clear_standard_invoice(&standard, &pcsid, mode, None)
                         .await,
                     client.prepare_clear_standard_invoice(&standard, &pcsid, mode, None),
+                ),
+                StandardReporting => (
+                    client
+                        .report_standard_invoice(&standard, &pcsid, None)
+                        .await,
+                    client.prepare_report_standard_invoice(&standard, &pcsid, None),
                 ),
                 Compliance => (
                     client.check_invoice_compliance(&simplified, &ccsid).await,

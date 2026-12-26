@@ -38,6 +38,13 @@ pub enum ZatcaError {
     /// errors; they decode to [`InvoiceOutcome::Duplicate`].
     #[error("ZATCA returned HTTP {0}")]
     Response(Box<HttpResponseError>),
+    /// ZATCA answered a clearance request with HTTP 303 and its message that clearance is
+    /// disabled. The invoice is neither cleared nor reported. Send the same signed invoice with
+    /// [`ZatcaClient::report_standard_invoice`]; the client never does that on its own.
+    ///
+    /// Any other HTTP 303 is [`Self::Response`], because another server can redirect too.
+    #[error("ZATCA did not clear the invoice: clearance is disabled (HTTP {0})")]
+    ClearanceDisabled(Box<HttpResponseError>),
     /// A successful HTTP response whose body could not be decoded.
     #[error("Invalid ZATCA response (HTTP {response}): {message}")]
     ResponseDecode {
@@ -132,9 +139,10 @@ pub enum ClientStateProblem {
     EndpointMismatch,
     /// The compliance credentials have no request ID to exchange.
     MissingRequestId,
-    /// Only a simplified invoice can be reported.
+    /// [`ZatcaClient::report_simplified_invoice`] only takes simplified invoices.
     InvoiceNotSimplified,
-    /// Only a standard invoice can be cleared.
+    /// [`ZatcaClient::clear_standard_invoice`] and [`ZatcaClient::report_standard_invoice`]
+    /// only take standard invoices.
     InvoiceNotStandard,
 }
 
@@ -144,8 +152,12 @@ impl std::fmt::Display for ClientStateProblem {
             Self::EnvironmentMismatch => "CSID environment mismatch",
             Self::EndpointMismatch => "the request was prepared for another endpoint",
             Self::MissingRequestId => "Missing compliance request_id",
-            Self::InvoiceNotSimplified => "Reporting only supports simplified invoices",
-            Self::InvoiceNotStandard => "Clearance only supports standard invoices",
+            Self::InvoiceNotSimplified => {
+                "the invoice is a standard invoice, but this request only takes simplified ones"
+            }
+            Self::InvoiceNotStandard => {
+                "the invoice is a simplified invoice, but this request only takes standard ones"
+            }
         })
     }
 }
@@ -158,6 +170,7 @@ impl ZatcaError {
     pub fn http_status(&self) -> Option<u16> {
         match self {
             Self::Response(response)
+            | Self::ClearanceDisabled(response)
             | Self::ResponseEncoding(response)
             | Self::ResponseDecode { response, .. } => Some(response.http_status()),
             Self::ResponseRead { http_status, .. }
@@ -216,7 +229,7 @@ impl ZatcaError {
     /// see [`HttpResponse::retry_after`].
     pub fn retry_after(&self) -> Option<std::time::Duration> {
         match self {
-            Self::Response(response) => response.retry_after,
+            Self::Response(response) | Self::ClearanceDisabled(response) => response.retry_after,
             Self::ServerError(response) => response.retry_after,
             _ => None,
         }
@@ -224,7 +237,9 @@ impl ZatcaError {
 
     fn with_retry_after(mut self, wait: Option<std::time::Duration>) -> Self {
         match &mut self {
-            Self::Response(response) => response.retry_after = wait,
+            Self::Response(response) | Self::ClearanceDisabled(response) => {
+                response.retry_after = wait;
+            }
             Self::ServerError(response) => response.retry_after = wait,
             _ => {}
         }
@@ -237,7 +252,9 @@ impl ZatcaError {
             Self::Response(response) if response.http_status() == 401 => {
                 crate::ErrorKind::Unauthorized
             }
-            Self::Response(_) | Self::NotAccepted(_) => crate::ErrorKind::Api,
+            Self::Response(_) | Self::ClearanceDisabled(_) | Self::NotAccepted(_) => {
+                crate::ErrorKind::Api
+            }
             Self::ResponseDecode { .. }
             | Self::ResponseEncoding(_)
             | Self::ClearedInvoice { .. } => crate::ErrorKind::Parse,
@@ -263,8 +280,9 @@ pub struct Production;
 /// clearance submissions.
 ///
 /// [`Enabled`](Self::Enabled) sends `Clearance-Status: 1` and
-/// [`Disabled`](Self::Disabled) sends `Clearance-Status: 0`. ZATCA uses this
-/// header to tell whether the taxpayer's clearance flow is switched on.
+/// [`Disabled`](Self::Disabled) sends `Clearance-Status: 0`. ZATCA describes the header only
+/// for its sandbox. It does not switch clearance on or off elsewhere: only ZATCA does that, and
+/// its answer to a clearance says so ([`ZatcaError::ClearanceDisabled`]).
 ///
 /// # Examples
 /// ```rust
@@ -819,27 +837,13 @@ impl ZatcaClient {
             ));
         }
 
-        let mut request = self
-            .new_request("POST", "invoices/reporting/single")
-            .header("Accept", "application/json")
-            .header("Accept-Version", "V2")
-            .header("Content-Type", "application/json")
-            .header("Clearance-Status", clearance_mode.header_value())
-            .basic_auth(
-                credentials.binary_security_token().to_string(),
-                Some(credentials.secret().to_string()),
-            )
-            .json_text(invoice.to_submission_json());
-
-        match accept_language {
-            Some("ar") => request = request.header("accept-language", "ar"),
-            _ => request = request.header("accept-language", "en"),
-        }
-
-        Ok(InvoiceRequest::new(
-            request.finish()?,
+        self.prepare_submission(
             InvoiceOperation::Reporting,
-        ))
+            invoice,
+            credentials,
+            clearance_mode,
+            accept_language,
+        )
     }
 
     /// Clear a standard invoice through ZATCA's gateway.
@@ -863,27 +867,49 @@ impl ZatcaClient {
             ));
         }
 
-        let mut request = self
-            .new_request("POST", "invoices/clearance/single")
-            .header("Accept", "application/json")
-            .header("Accept-Version", "V2")
-            .header("Content-Type", "application/json")
-            .header("Clearance-Status", clearance_mode.header_value())
-            .basic_auth(
-                credentials.binary_security_token().to_string(),
-                Some(credentials.secret().to_string()),
-            )
-            .json_text(invoice.to_submission_json());
-
-        match accept_language {
-            Some("ar") => request = request.header("accept-language", "ar"),
-            _ => request = request.header("accept-language", "en"),
-        }
-
-        Ok(InvoiceRequest::new(
-            request.finish()?,
+        self.prepare_submission(
             InvoiceOperation::Clearance,
-        ))
+            invoice,
+            credentials,
+            clearance_mode,
+            accept_language,
+        )
+    }
+
+    /// Report a standard invoice, credit note or debit note while ZATCA has disabled
+    /// clearance.
+    ///
+    /// Use it only after ZATCA answered the clearance of this invoice with
+    /// [`ZatcaError::ClearanceDisabled`], and pass the same signed invoice. Do not use it after
+    /// a timeout, a server error or another redirect: submit the invoice for clearance again.
+    ///
+    /// The invoice is then reported, not cleared: the response has no cleared invoice, and
+    /// ZATCA adds no stamp or QR code. The request always has `Clearance-Status: 0`.
+    ///
+    /// Prepare an owned request without sending it; decode through the returned request.
+    ///
+    /// # Errors
+    /// Returns [`ZatcaError`] for invalid credentials, invoice scope, or request data. A
+    /// simplified invoice is [`ClientStateProblem::InvoiceNotStandard`].
+    pub fn prepare_report_standard_invoice(
+        &self,
+        invoice: &SignedInvoice,
+        credentials: &CsidCredentials<Production>,
+        accept_language: Option<&str>,
+    ) -> Result<InvoiceRequest, ZatcaError> {
+        self.ensure_env(credentials)?;
+        if invoice.data().invoice_type().is_simplified() {
+            return Err(ZatcaError::ClientState(
+                ClientStateProblem::InvoiceNotStandard,
+            ));
+        }
+        self.prepare_submission(
+            InvoiceOperation::StandardReporting,
+            invoice,
+            credentials,
+            ClearanceMode::Disabled,
+            accept_language,
+        )
     }
 
     /// Check invoice compliance through ZATCA's gateway.
@@ -900,7 +926,7 @@ impl ZatcaClient {
     ) -> Result<InvoiceRequest, ZatcaError> {
         self.ensure_env(credentials)?;
         let request = self
-            .new_request("POST", "compliance/invoices")
+            .new_request("POST", InvoiceOperation::Compliance.path())
             .header("Accept", "application/json")
             .header("Accept-Language", "en")
             .header("Accept-Version", "V2")
@@ -1168,9 +1194,11 @@ impl ZatcaClient {
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.
-    /// - [`ZatcaError::ResponseRead`] if the body of a 2xx, 400 or 409 response is lost.
+    /// - [`ZatcaError::ClearanceDisabled`] if ZATCA says that clearance is disabled. Send the
+    ///   same invoice with [`report_standard_invoice`](Self::report_standard_invoice).
+    /// - [`ZatcaError::ResponseRead`] if the body of a 2xx, 303, 400 or 409 response is lost.
     /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
-    /// - [`ZatcaError::Response`] for a non-2xx HTTP status.
+    /// - [`ZatcaError::Response`] for any other non-2xx HTTP status.
     /// - [`ZatcaError::ResponseEncoding`] or [`ZatcaError::ResponseDecode`] if a 2xx body
     ///   is not a valid validation response.
     pub async fn clear_standard_invoice(
@@ -1186,6 +1214,65 @@ impl ZatcaClient {
             clearance_mode,
             accept_language,
         )?;
+        let response = self.send(&prepared).await?;
+        prepared.decode_response(&response)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    /// Prepare, send through the native HTTP client, and decode the response.
+    ///
+    /// Report a standard invoice, credit note or debit note while ZATCA has disabled clearance.
+    /// See [`prepare_report_standard_invoice`](Self::prepare_report_standard_invoice) for when
+    /// to use it.
+    ///
+    /// A decoded 2xx response is returned even if ZATCA did not accept the
+    /// invoice; check [`ValidationResponse::outcome`] or call
+    /// [`ValidationResponse::ensure_accepted`].
+    ///
+    /// # Errors
+    /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
+    ///   the client's, or the invoice is not a standard one.
+    /// - [`ZatcaError::Http`] if the request cannot be built.
+    /// - [`ZatcaError::ConnectFailed`] if no connection is made.
+    /// - [`ZatcaError::NetworkError`] if no response arrives.
+    /// - [`ZatcaError::ResponseRead`] if the body of a 2xx, 400 or 409 response is lost.
+    /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
+    /// - [`ZatcaError::Response`] for a non-2xx HTTP status. That includes HTTP 409: ZATCA
+    ///   describes it as a duplicate only for simplified invoices.
+    /// - [`ZatcaError::ResponseEncoding`] or [`ZatcaError::ResponseDecode`] if a 2xx body
+    ///   is not a valid validation response.
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::api::{
+    ///     ClearanceMode, ProductionCsid, ValidationResponse, ZatcaClient, ZatcaError,
+    /// };
+    /// use fatoora_core::invoice::SignedInvoice;
+    ///
+    /// async fn submit(
+    ///     client: &ZatcaClient,
+    ///     invoice: &SignedInvoice,
+    ///     credentials: &ProductionCsid,
+    /// ) -> Result<ValidationResponse, ZatcaError> {
+    ///     match client
+    ///         .clear_standard_invoice(invoice, credentials, ClearanceMode::Enabled, None)
+    ///         .await
+    ///     {
+    ///         Err(ZatcaError::ClearanceDisabled(_)) => {
+    ///             client.report_standard_invoice(invoice, credentials, None).await
+    ///         }
+    ///         result => result,
+    ///     }
+    /// }
+    /// ```
+    pub async fn report_standard_invoice(
+        &self,
+        invoice: &SignedInvoice,
+        credentials: &CsidCredentials<Production>,
+        accept_language: Option<&str>,
+    ) -> Result<ValidationResponse, ZatcaError> {
+        let prepared =
+            self.prepare_report_standard_invoice(invoice, credentials, accept_language)?;
         let response = self.send(&prepared).await?;
         prepared.decode_response(&response)
     }
@@ -1306,6 +1393,36 @@ impl ZatcaClient {
 impl ZatcaClient {
     fn build_endpoint(&self, path: &str) -> String {
         format!("{}{}", self.base_url, path.trim_start_matches('/'))
+    }
+
+    /// Reporting and clearance differ in the endpoint and in how the response is read. The
+    /// caller has checked the credentials and the type of invoice.
+    fn prepare_submission(
+        &self,
+        operation: InvoiceOperation,
+        invoice: &SignedInvoice,
+        credentials: &CsidCredentials<Production>,
+        clearance_mode: ClearanceMode,
+        accept_language: Option<&str>,
+    ) -> Result<InvoiceRequest, ZatcaError> {
+        let language = match accept_language {
+            Some("ar") => "ar",
+            _ => "en",
+        };
+        let request = self
+            .new_request("POST", operation.path())
+            .header("Accept", "application/json")
+            .header("Accept-Version", "V2")
+            .header("Content-Type", "application/json")
+            .header("Clearance-Status", clearance_mode.header_value())
+            .basic_auth(
+                credentials.binary_security_token().to_string(),
+                Some(credentials.secret().to_string()),
+            )
+            .json_text(invoice.to_submission_json())
+            .header("accept-language", language)
+            .finish()?;
+        Ok(InvoiceRequest::new(request, operation))
     }
 
     fn new_request(&self, method: &'static str, path: &str) -> HttpRequest {

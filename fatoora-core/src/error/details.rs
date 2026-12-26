@@ -249,6 +249,9 @@ impl ZatcaError {
                 let body = crate::api::redacted_text(response.body());
                 json!({"type": "api_response", "http_status": response.http_status(), "body": body, "response": serde_json::from_str::<Value>(&body).ok()})
             }
+            Self::ClearanceDisabled(response) => {
+                json!({"type": "api_clearance_disabled", "http_status": response.http_status(), "body": crate::api::redacted_text(response.body())})
+            }
             Self::ResponseDecode { response, message } => {
                 json!({"type": "api_response_decode", "http_status": response.http_status(), "body": crate::api::redacted_text(response.body()), "message": message})
             }

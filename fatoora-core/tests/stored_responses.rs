@@ -120,6 +120,7 @@ fn stored_operation_names_are_stable() {
         (InvoiceOperation::Reporting, "\"Reporting\""),
         (InvoiceOperation::Clearance, "\"Clearance\""),
         (InvoiceOperation::Compliance, "\"Compliance\""),
+        (InvoiceOperation::StandardReporting, "\"StandardReporting\""),
     ] {
         assert_eq!(serde_json::to_string(&operation).unwrap(), name);
         assert_eq!(
