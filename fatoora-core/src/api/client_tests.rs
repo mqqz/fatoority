@@ -422,7 +422,7 @@ async fn a_response_may_be_exactly_as_large_as_the_limit() {
 async fn an_announced_size_is_refused_before_the_body_arrives() {
     let server = Server::start(|_, stream| {
         stream
-            .write_all(b"HTTP/1.1 503 Test\r\nContent-Length: 99999999999\r\n\r\n")
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 99999999999\r\n\r\n")
             .unwrap();
         stall()
     });
@@ -431,13 +431,13 @@ async fn an_announced_size_is_refused_before_the_body_arrives() {
         matches!(
             error,
             ZatcaError::ResponseTooLarge {
-                http_status: 503,
+                http_status: 200,
                 ..
             }
         ),
         "{error:?}"
     );
-    assert!(error.is_transient());
+    assert!(!error.is_transient());
 }
 
 /// Sends body parts until the client hangs up, and returns how many bytes went out.

@@ -76,6 +76,29 @@ impl HttpRequest {
     }
 }
 
+/// Lets [`ZatcaClient::send`] take a prepared request as it is.
+macro_rules! as_http_request {
+    ($($request:ty),*) => {$(
+        impl AsRef<HttpRequest> for $request {
+            fn as_ref(&self) -> &HttpRequest {
+                self.request()
+            }
+        }
+    )*};
+}
+as_http_request!(
+    InvoiceRequest,
+    ComplianceRequest,
+    ProductionRequest,
+    RenewalRequest
+);
+
+impl AsRef<HttpRequest> for HttpRequest {
+    fn as_ref(&self) -> &HttpRequest {
+        self
+    }
+}
+
 /// A reporting, clearance, or compliance request with its decoding context.
 #[derive(Debug, Clone)]
 pub struct InvoiceRequest {
@@ -105,6 +128,9 @@ impl InvoiceRequest {
     }
     /// Decodes a response from [`ZatcaClient::send`].
     ///
+    /// An error status is read from the status alone if its body is not complete, except
+    /// HTTP 400 and 409: their body says more, and the same request gives it again.
+    ///
     /// # Errors
     /// The same as [`ValidationResponse::decode_response`], and [`ZatcaError::ResponseRead`] or
     /// [`ZatcaError::ResponseTooLarge`] if the body is not
@@ -113,7 +139,10 @@ impl InvoiceRequest {
         &self,
         response: &HttpResponse,
     ) -> Result<ValidationResponse, ZatcaError> {
-        response.decode_with(|_| false, |status, body| self.decode(status, body))
+        response.decode_with(
+            |status| !is_success(status) && !matches!(status, 400 | 409),
+            |status, body| self.decode(status, body),
+        )
     }
 }
 
@@ -293,7 +322,7 @@ impl CsidCredentials<Production> {
         let (json, credentials) = decode_issuance(status, body)?;
         if text(&json, DISPOSITION) == Some("NOT_COMPLIANT") {
             let problem = RenewalResponseProblem::UnexpectedDisposition;
-            return Err(undecodable(status, body, problem.to_string()));
+            return Err(undecodable(status, problem.to_string()));
         }
         Ok(credentials.for_environment(env))
     }
@@ -450,7 +479,11 @@ fn is_success(status: u16) -> bool {
 
 /// The error for a status with which ZATCA returns no credentials.
 fn credential_error(status: u16, body: &[u8]) -> ZatcaError {
-    let body = redacted_text(body, CREDENTIAL_FIELDS);
+    let body = match status {
+        // This one has the credentials of a renewal.
+        428 => REDACTED.into(),
+        _ => redacted_text(&String::from_utf8_lossy(body)),
+    };
     match status {
         401 => ZatcaError::Unauthorized(serde_json::from_str(&body).unwrap_or_else(|_| {
             UnauthorizedResponse {
@@ -478,18 +511,17 @@ fn credential_error(status: u16, body: &[u8]) -> ZatcaError {
 }
 
 /// The body of a response that should have credentials. They are never repaired: a wrong
-/// byte is an error.
+/// byte is an error. An error about such a response never has its body, because a secret
+/// in an unexpected place looks like any other text.
 fn credential_text(status: u16, body: &[u8]) -> Result<&str, ZatcaError> {
     std::str::from_utf8(body).map_err(|_| {
-        let text = redacted_text(body, CREDENTIAL_FIELDS);
-        ZatcaError::ResponseEncoding(Box::new(HttpResponseError::new(status, text)))
+        ZatcaError::ResponseEncoding(Box::new(HttpResponseError::new(status, REDACTED.into())))
     })
 }
 
-fn undecodable(status: u16, body: &[u8], message: String) -> ZatcaError {
-    let text = redacted_text(body, CREDENTIAL_FIELDS);
+fn undecodable(status: u16, message: String) -> ZatcaError {
     ZatcaError::ResponseDecode {
-        response: Box::new(HttpResponseError::new(status, text)),
+        response: Box::new(HttpResponseError::new(status, REDACTED.into())),
         message,
     }
 }
@@ -501,10 +533,10 @@ fn decode_issuance(status: u16, body: &[u8]) -> Result<(Value, CsidPayload), Zat
         return Err(credential_error(status, body));
     }
     let json: Value = serde_json::from_str(credential_text(status, body)?)
-        .map_err(|e| undecodable(status, body, e.to_string()))?;
+        .map_err(|e| undecodable(status, e.to_string()))?;
     let payload = CsidPayload::read(&json).map_err(|field| {
         let problem = RenewalResponseProblem::InvalidField(field);
-        undecodable(status, body, problem.to_string())
+        undecodable(status, problem.to_string())
     })?;
     Ok((json, payload))
 }
@@ -513,49 +545,83 @@ const CREDENTIAL_FIELDS: &[&str] = &[TOKEN, SECRET];
 /// The invoice that ZATCA returns, and the one of the request if a gateway repeats it.
 const INVOICE_FIELDS: &[&str] = &["clearedInvoice", "invoice"];
 
-/// A response body for the details of an error, without the invoice it may have.
-pub(crate) fn text_without_invoice(body: &str) -> String {
-    redacted_text(body.as_bytes(), INVOICE_FIELDS)
+/// A response body for an error or a log, without the credentials or invoice it may have.
+pub(crate) fn redacted_text(body: &str) -> String {
+    let shown = match serde_json::from_str::<Value>(body) {
+        Ok(mut json) => redact(&mut json).then(|| json.to_string()),
+        Err(_) => is_sensitive(body).then(|| REDACTED.into()),
+    };
+    shown.unwrap_or_else(|| body.to_owned())
 }
 
-/// A response body as text, without the values of these fields.
-fn redacted_text(body: &[u8], names: &[&str]) -> String {
-    fn redact(value: &mut Value, names: &[&str], found: &mut bool) {
-        match value {
-            Value::Object(fields) => {
-                for (name, value) in fields {
-                    if names.contains(&name.as_str()) && !value.is_null() {
-                        *value = REDACTED.into();
-                        *found = true;
-                    } else {
-                        redact(value, names, found);
-                    }
+/// Replaces credentials and invoices, and returns whether there were any. Looks into JSON
+/// inside a string too, which is how some gateways wrap an answer.
+pub(crate) fn redact(value: &mut Value) -> bool {
+    let mut found = false;
+    match value {
+        Value::Object(fields) => {
+            for (name, value) in fields {
+                let name = name.as_str();
+                if !CREDENTIAL_FIELDS.contains(&name) && !INVOICE_FIELDS.contains(&name) {
+                    found |= redact(value);
+                } else if !value.is_null() {
+                    *value = REDACTED.into();
+                    found = true;
                 }
             }
-            Value::Array(items) => items.iter_mut().for_each(|item| redact(item, names, found)),
-            _ => {}
         }
+        Value::Array(items) => {
+            for item in items {
+                found |= redact(item);
+            }
+        }
+        Value::String(text) => {
+            let shown = redacted_text(text);
+            found = shown != *text;
+            *text = shown;
+        }
+        _ => {}
     }
-    let text = String::from_utf8_lossy(body);
-    let Ok(mut json) = serde_json::from_slice::<Value>(body) else {
-        // Cut-off JSON cannot be redacted field by field.
-        let has = |name: &&str| {
-            text.contains(&format!("\"{name}\""))
-                || (names == CREDENTIAL_FIELDS && text.contains(*name))
-        };
-        return if names.iter().any(has) {
-            REDACTED.into()
-        } else {
-            text.into_owned()
-        };
+    found
+}
+
+/// Whether text that is not JSON can have credentials or an invoice.
+fn is_sensitive(text: &str) -> bool {
+    // A credential has no form of its own, so anything like a value after its name counts.
+    // A message such as "wrong secret" stays.
+    let has_credential = |name: &&str| {
+        let mut after = text.split(*name).skip(1);
+        after.any(|rest| rest.contains([':', '=', '>', '&']))
     };
-    let mut found = false;
-    redact(&mut json, names, &mut found);
-    if found {
-        json.to_string()
-    } else {
-        text.into_owned()
-    }
+    let is_invoice_tag = |tag: &str| {
+        let name = tag.split(|c: char| !c.is_alphanumeric() && c != ':').next();
+        name.and_then(|name| name.rsplit(':').next()) == Some("Invoice")
+    };
+    CREDENTIAL_FIELDS.iter().any(has_credential)
+        || INVOICE_FIELDS
+            .iter()
+            .any(|name| text.contains(&format!("\"{name}\"")))
+        || text
+            .split('<')
+            .skip(1)
+            .chain(text.split("&lt;").skip(1))
+            .any(is_invoice_tag)
+        || text
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '+' && c != '/')
+            .any(is_encoded_document)
+}
+
+/// Whether a word is the Base64 of XML, or of a certificate as in a token.
+fn is_encoded_document(word: &str) -> bool {
+    const START: usize = 12;
+    let Some(Ok(start)) = word.get(..START).map(Base64::decode_vec) else {
+        return false;
+    };
+    let start = start.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&start);
+    let is_text = start
+        .iter()
+        .all(|byte| byte.is_ascii_graphic() || byte.is_ascii_whitespace());
+    is_text && (start.trim_ascii_start().starts_with(b"<") || start.starts_with(b"MII"))
 }
 
 #[cfg(test)]

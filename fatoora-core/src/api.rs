@@ -12,11 +12,11 @@ pub use client::{ClientConfigProblem, ZatcaClientBuilder};
 mod http_response;
 pub use http_response::HttpResponse;
 mod prepared;
-pub(crate) use prepared::text_without_invoice;
 pub use prepared::{
     ComplianceRequest, HttpRequest, InvoiceRequest, ProductionRequest, RenewalRequest,
     RenewalResponseProblem,
 };
+pub(crate) use prepared::{redact, redacted_text};
 mod response;
 #[cfg(test)]
 use response::read_validation_response;
@@ -48,8 +48,8 @@ pub enum ZatcaError {
     /// JSON.
     #[error("Invalid ZATCA response (HTTP {0}): the body is not UTF-8 text")]
     ResponseEncoding(Box<HttpResponseError>),
-    /// The response headers arrived but the body could not be read. ZATCA, or a gateway
-    /// before it, answered the request.
+    /// The response headers arrived but the body could not be read, and the status alone
+    /// does not say enough. ZATCA, or a gateway before it, answered the request.
     #[error("Failed to read ZATCA response (HTTP {http_status}): {message}")]
     ResponseRead {
         /// HTTP status code of the response.
@@ -198,8 +198,9 @@ impl ZatcaError {
             | Self::NetworkError(_)
             | Self::ResponseRead { .. }
             | Self::ServerError(_) => true,
-            Self::Response(response) => is_transient_status(response.http_status()),
-            Self::ResponseTooLarge { http_status, .. } => is_transient_status(*http_status),
+            Self::Response(response) => {
+                matches!(response.http_status(), 429 | 500..=599)
+            }
             _ => false,
         }
     }
@@ -243,10 +244,6 @@ impl ZatcaError {
             Self::ClientConfig(_) => crate::ErrorKind::InvalidInput,
         }
     }
-}
-
-fn is_transient_status(status: u16) -> bool {
-    status == 429 || (500..600).contains(&status)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -1072,7 +1069,8 @@ impl ZatcaClient {
     /// Sends a prepared request once and returns the response as it arrived, to
     /// [store](HttpResponse) before you decode it with `decode_response` of the request.
     ///
-    /// Any HTTP status is a response here, also 401 or 500, and also when the body broke
+    /// `request` is a prepared request, such as an [`InvoiceRequest`], or its
+    /// [`HttpRequest`]. Any HTTP status is a response here, also 401 or 500, and also when the body broke
     /// off. [`report_simplified_invoice`](Self::report_simplified_invoice) and the other
     /// calls do the same in one step, and only give you the decoded result.
     ///
@@ -1083,7 +1081,11 @@ impl ZatcaClient {
     /// - [`ZatcaError::ConnectFailed`] if no connection was made. Nothing was sent.
     /// - [`ZatcaError::NetworkError`] if no response arrived. ZATCA may have received the
     ///   request.
-    pub async fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ZatcaError> {
+    pub async fn send(
+        &self,
+        request: &impl AsRef<HttpRequest>,
+    ) -> Result<HttpResponse, ZatcaError> {
+        let request = request.as_ref();
         self.ensure_endpoint(request.url())?;
         let method = reqwest::Method::from_bytes(request.method().as_bytes())
             .map_err(|e| ZatcaError::Http(e.to_string()))?;
@@ -1142,7 +1144,7 @@ impl ZatcaClient {
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.
-    /// - [`ZatcaError::ResponseRead`] if the response body cannot be read.
+    /// - [`ZatcaError::ResponseRead`] if the body of a 2xx, 400 or 409 response is lost.
     /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
     /// - [`ZatcaError::Response`] for a non-2xx HTTP status.
     /// - [`ZatcaError::ResponseEncoding`] or [`ZatcaError::ResponseDecode`] if a 2xx body
@@ -1160,7 +1162,7 @@ impl ZatcaClient {
             clearance_mode,
             accept_language,
         )?;
-        let response = self.send(prepared.request()).await?;
+        let response = self.send(&prepared).await?;
         prepared.decode_response(&response)
     }
 
@@ -1178,7 +1180,7 @@ impl ZatcaClient {
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.
-    /// - [`ZatcaError::ResponseRead`] if the response body cannot be read.
+    /// - [`ZatcaError::ResponseRead`] if the body of a 2xx, 400 or 409 response is lost.
     /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
     /// - [`ZatcaError::Response`] for a non-2xx HTTP status.
     /// - [`ZatcaError::ResponseEncoding`] or [`ZatcaError::ResponseDecode`] if a 2xx body
@@ -1196,7 +1198,7 @@ impl ZatcaClient {
             clearance_mode,
             accept_language,
         )?;
-        let response = self.send(prepared.request()).await?;
+        let response = self.send(&prepared).await?;
         prepared.decode_response(&response)
     }
 
@@ -1214,7 +1216,7 @@ impl ZatcaClient {
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.
-    /// - [`ZatcaError::ResponseRead`] if the response body cannot be read.
+    /// - [`ZatcaError::ResponseRead`] if the body of a 2xx, 400 or 409 response is lost.
     /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
     /// - [`ZatcaError::Response`] for a non-2xx HTTP status.
     /// - [`ZatcaError::ResponseEncoding`] or [`ZatcaError::ResponseDecode`] if a 2xx body
@@ -1225,7 +1227,7 @@ impl ZatcaClient {
         credentials: &CsidCredentials<Compliance>,
     ) -> Result<ValidationResponse, ZatcaError> {
         let prepared = self.prepare_check_invoice_compliance(invoice, credentials)?;
-        let response = self.send(prepared.request()).await?;
+        let response = self.send(&prepared).await?;
         prepared.decode_response(&response)
     }
 
@@ -1249,7 +1251,7 @@ impl ZatcaClient {
         otp: &str,
     ) -> Result<CsidCredentials<Compliance>, ZatcaError> {
         let prepared = self.prepare_request_compliance_csid(csr, otp)?;
-        let response = self.send(prepared.request()).await?;
+        let response = self.send(&prepared).await?;
         prepared.decode_response(&response)
     }
 
@@ -1274,7 +1276,7 @@ impl ZatcaClient {
         ccsid: &CsidCredentials<Compliance>,
     ) -> Result<CsidCredentials<Production>, ZatcaError> {
         let prepared = self.prepare_request_production_csid(ccsid)?;
-        let response = self.send(prepared.request()).await?;
+        let response = self.send(&prepared).await?;
         prepared.decode_response(&response)
     }
 
@@ -1307,7 +1309,7 @@ impl ZatcaClient {
         accept_language: Option<&str>,
     ) -> Result<RenewalOutcome, ZatcaError> {
         let prepared = self.prepare_renew_csid(pcsid, csr, otp, accept_language)?;
-        let response = self.send(prepared.request()).await?;
+        let response = self.send(&prepared).await?;
         prepared.decode_response(&response)
     }
 }

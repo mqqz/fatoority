@@ -5,6 +5,8 @@ use crate::api::{
     InvoiceOutcome, RenewalOutcome,
 };
 
+use base64ct::{Base64, Encoding};
+
 const TOKEN: &str = "new-token-value";
 const SECRET: &str = "new-secret-value";
 const INVOICE: &str = "PEludm9pY2UvPg==";
@@ -54,7 +56,7 @@ async fn a_response_is_kept_exactly_as_it_arrived() {
     );
     let client = server.client().build().unwrap();
     let request = prepared(&client);
-    let response = client.send(request.request()).await.unwrap();
+    let response = client.send(&request).await.unwrap();
     assert_eq!(response.status(), 503);
     assert_eq!(response.body(), b"\xff\x00down");
     assert!(response.is_complete());
@@ -80,7 +82,7 @@ async fn sending_and_decoding_is_the_same_as_the_call() {
     let server = Server::start(move |_, stream| respond(stream, 200, body));
     let client = server.client().build().unwrap();
     let request = prepared(&client);
-    let response = client.send(request.request()).await.unwrap();
+    let response = client.send(&request).await.unwrap();
     let decoded = request.decode_response(&response).unwrap();
     assert_eq!(decoded, clear(&client).await.unwrap());
     // What the caller stores gives the same again. A field nobody knows yet stays there.
@@ -121,7 +123,7 @@ async fn an_incomplete_body_is_never_decoded() {
     ] {
         let client = client.build().unwrap();
         let request = prepared(&client);
-        let response = client.send(request.request()).await.unwrap();
+        let response = client.send(&request).await.unwrap();
         assert!(!response.is_complete());
         assert_eq!(response.status(), 200);
         assert_eq!(response.retry_after(), Some(Duration::from_secs(7)));
@@ -164,10 +166,37 @@ async fn a_credential_error_status_survives_a_lost_body() {
                 assert_eq!(error.retry_after(), Some(Duration::from_secs(9)));
             }
         }
-        // For an invoice the messages in the body matter, so the same XML can be sent again.
-        let error = clear(&client).await.unwrap_err();
-        assert!(matches!(error, ZatcaError::ResponseRead { .. }));
-        assert_eq!(error.http_status(), Some(status));
+    }
+}
+
+#[tokio::test]
+async fn an_invoice_error_status_survives_a_lost_body() {
+    for (status, kind, transient) in [
+        (303, ErrorKind::Api, false),
+        (400, ErrorKind::Network, true),
+        (401, ErrorKind::Unauthorized, false),
+        (403, ErrorKind::Api, false),
+        (409, ErrorKind::Network, true),
+        (413, ErrorKind::Api, false),
+        (429, ErrorKind::Api, true),
+        (503, ErrorKind::Api, true),
+    ] {
+        let answer = format!(
+            "HTTP/1.1 {status} Test\r\nRetry-After: 9\r\nContent-Length: 500\r\n\r\n{{\"a\":"
+        );
+        let server = answering(answer);
+        let broken = server.client().build().unwrap();
+        let limited = server.client().max_response_bytes(1).build().unwrap();
+        for (client, is_limited) in [(broken, false), (limited, true)] {
+            let error = clear(&client).await.unwrap_err();
+            assert_eq!(error.http_status(), Some(status));
+            assert_eq!(error.kind(), kind, "{error:?}");
+            // The messages of a 400 or 409 are lost. A higher limit would show them.
+            let lost = kind == ErrorKind::Network;
+            assert_eq!(error.is_transient(), transient && !(lost && is_limited));
+            let wait = (!lost).then_some(Duration::from_secs(9));
+            assert_eq!(error.retry_after(), wait);
+        }
     }
 }
 
@@ -274,7 +303,14 @@ fn retry_after_takes_seconds_or_a_date() {
         ("", None, None),
         ("-5", None, None),
         ("1.5", Some(date), None),
-        ("99999999999999999999999", None, None),
+        // Every binding can represent the longest wait.
+        ("99999999999999", None, Some(u32::MAX.into())),
+        ("99999999999999999999999", None, Some(u32::MAX.into())),
+        (
+            "Tue, 06 Oct 8426 08:49:00 GMT",
+            Some(date),
+            Some(u32::MAX.into()),
+        ),
         ("soon", Some(date), None),
     ] {
         let headers = [("RETRY-AFTER", value)].into_iter().chain(date);
@@ -334,21 +370,119 @@ fn nothing_that_reaches_a_log_has_the_invoice_or_credentials() {
             // Reading it is a choice.
             assert!(response.body().contains(INVOICE));
         }
-        if shown.contains("unexpected text") {
-            continue;
-        }
         let details = details(error).to_string();
         assert!(!details.contains(INVOICE), "{details}");
         assert!(details.contains("<redacted>"), "{details}");
     }
-    // The word alone is not the field.
-    let error = decode(400, "invoice not received").unwrap_err();
-    assert_eq!(details(error)["body"], "invoice not received");
+    // Neither the word alone nor a page of a gateway is an invoice.
+    for body in [
+        "invoice not received",
+        "Invoice &lt;1&gt; not received",
+        "<html><b>Invoice</b> PENDINGAPPROVAL</html>",
+        r#"{"message":"wrong secret"}"#,
+        r#""Invalid Request""#,
+    ] {
+        let error = decode(400, body).unwrap_err();
+        assert_eq!(details(error)["body"], body);
+    }
 
     let body = format!(r#"{{"binarySecurityToken":"{TOKEN}","secret":"{SECRET}"}}"#);
     let response = HttpResponse::new(200, [], body);
     let shown = format!("{response:?} {response:#?}");
     assert!(!shown.contains(TOKEN) && !shown.contains(SECRET), "{shown}");
+}
+
+#[test]
+fn a_wrapped_invoice_or_credential_stays_out_of_the_details() {
+    let xml = r#"<?xml version="1.0"?><Invoice xmlns="urn:x">secret-inv</Invoice>"#;
+    let encoded = Base64::encode_string(xml.as_bytes());
+    let with_bom = Base64::encode_string(format!("\u{feff}{xml}").as_bytes());
+    let token = Base64::encode_string(b"MIICPTCCAeOgAwIBAgIG");
+    let credentials = format!(r#"{{"binarySecurityToken":"{token}","secret":"{SECRET}"}}"#);
+    let cleared = format!(r#"{{"clearedInvoice":"{encoded}"}}"#);
+    let quoted = |text: &str| serde_json::json!(text).to_string();
+    let nested = |text: &str| serde_json::json!({"data": [text], "why": "kept"}).to_string();
+    let mut bodies = vec![
+        xml.to_owned(),
+        r#"<ubl:Invoice xmlns:ubl="urn:x">secret-inv</ubl:Invoice>"#.to_owned(),
+        "<soap>&lt;Invoice&gt;secret-inv".to_owned(),
+        format!("<soap>{encoded}</soap>"),
+        encoded.clone(),
+        with_bom,
+        token.clone(),
+        format!("secret={SECRET}"),
+        cleared.clone(),
+        credentials.clone(),
+    ];
+    for text in bodies.clone() {
+        bodies.extend([quoted(&text), nested(&text), nested(&nested(&text))]);
+    }
+    let is_leaked = |text: &str| {
+        ["secret-inv", &encoded[..20], &token, SECRET]
+            .iter()
+            .any(|needle| text.contains(needle))
+    };
+    for body in bodies {
+        for status in [200, 400, 401, 500] {
+            let decoded = ValidationResponse::decode_response(
+                InvoiceOperation::Clearance,
+                status,
+                body.as_bytes(),
+            );
+            let error = decoded.unwrap_err();
+            assert!(!is_leaked(&format!("{error} {error:?}")), "{error:?}");
+            let details = details(error);
+            assert!(!is_leaked(&details.to_string()), "{details}");
+            let shown = details["body"].as_str().unwrap();
+            assert!(shown.contains("<redacted>"), "{details}");
+            assert_eq!(shown.contains("kept"), body.contains("kept"), "{shown}");
+        }
+        let env = Environment::Simulation;
+        for status in [200, 400, 401, 428, 500] {
+            for error in [
+                ComplianceCsid::decode_response(env, status, body.as_bytes()).err(),
+                ProductionCsid::decode_response(env, status, body.as_bytes()).err(),
+                RenewalOutcome::decode_response(env, status, body.as_bytes()).err(),
+            ] {
+                let error = error.unwrap();
+                if let ZatcaError::Response(response)
+                | ZatcaError::ResponseDecode { response, .. } = &error
+                {
+                    assert!(!is_leaked(response.body()), "{}", response.body());
+                }
+                assert!(!is_leaked(&format!("{error} {error:?}")), "{error:?}");
+                let details = details(error);
+                assert!(!is_leaked(&details.to_string()), "{details}");
+            }
+        }
+    }
+
+    // A message can repeat the invoice in an answer that is otherwise fine.
+    let body = serde_json::json!({
+        "validationResults": {"status": "ERROR", "errorMessages": [{"message": encoded}]},
+        "clearanceStatus": "NOT_CLEARED",
+    });
+    let decoded = ValidationResponse::decode_response(
+        InvoiceOperation::Clearance,
+        200,
+        body.to_string().as_bytes(),
+    );
+    let error = decoded.unwrap().ensure_accepted().unwrap_err();
+    assert!(!is_leaked(&details(error).to_string()));
+}
+
+#[test]
+fn a_successful_answer_for_credentials_is_never_in_the_error() {
+    // Nothing marks the values here, so the whole body stays out.
+    let body = format!(r#"{{"token":"{TOKEN}","key":["{SECRET}"]}}"#);
+    let env = Environment::Simulation;
+    for error in [
+        ComplianceCsid::decode_response(env, 200, body.as_bytes()).unwrap_err(),
+        ProductionCsid::decode_response(env, 200, body.as_bytes()).unwrap_err(),
+        ProductionCsid::decode_response(env, 428, body.as_bytes()).unwrap_err(),
+    ] {
+        assert_eq!(details(error)["body"], "<redacted>");
+    }
 }
 
 #[tokio::test]
@@ -360,7 +494,7 @@ async fn a_request_only_goes_where_it_was_prepared_for() {
         .client()
         .build()
         .unwrap()
-        .send(request.request())
+        .send(&request)
         .await
         .unwrap_err();
     assert!(matches!(

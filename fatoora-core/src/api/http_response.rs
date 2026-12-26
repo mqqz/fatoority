@@ -21,7 +21,7 @@ use std::time::Duration;
 ///     client: &ZatcaClient,
 ///     request: &InvoiceRequest, // from client.prepare_report_simplified_invoice(...)
 /// ) -> Result<ValidationResponse, ZatcaError> {
-///     let response = client.send(request.request()).await?;
+///     let response = client.send(request).await?;
 ///     if response.is_complete() {
 ///         store(request.operation(), response.status(), response.body());
 ///     }
@@ -120,15 +120,22 @@ impl HttpResponse {
 
     /// How long the server asks you to wait, from the `Retry-After` header: a number of
     /// seconds, or a date, which is compared with the `Date` header of the response.
-    /// `None` if there is no such header or it cannot be read.
+    /// `None` if there is no such header or it cannot be read. Never more than [`u32::MAX`]
+    /// seconds, which every binding can represent.
     pub fn retry_after(&self) -> Option<Duration> {
         let value = self.header("retry-after")?.trim();
-        if value.bytes().all(|byte| byte.is_ascii_digit()) {
-            return value.parse().ok().map(Duration::from_secs);
+        let longest = Duration::from_secs(u32::MAX.into());
+        if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Some(
+                value
+                    .parse()
+                    .map_or(longest, Duration::from_secs)
+                    .min(longest),
+            );
         }
         let date = |text: &str| chrono::DateTime::parse_from_rfc2822(text.trim()).ok();
         let wait = date(value)? - date(self.header("date")?)?;
-        Some(wait.to_std().unwrap_or_default())
+        Some(wait.to_std().unwrap_or_default().min(longest))
     }
 
     /// Runs `decode` on the status and body. `status_suffices` says for which statuses an

@@ -214,8 +214,9 @@ impl HttpResponseError {
     }
     /// Response text, including fields not represented by the typed validation response.
     ///
-    /// Bytes that are not UTF-8 are replaced, and so are a token and secret. For the exact
-    /// body, use [`ZatcaClient::send`](super::ZatcaClient::send).
+    /// Bytes that are not UTF-8 are replaced. For a request for credentials, it is without a
+    /// token or secret, and all of it is `<redacted>` if the response should have had them.
+    /// For the exact body, use [`ZatcaClient::send`](super::ZatcaClient::send).
     pub fn body(&self) -> &str {
         &self.body
     }

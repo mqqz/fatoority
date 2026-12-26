@@ -216,11 +216,11 @@ impl ZatcaError {
     fn base_details(&self) -> Value {
         match self {
             Self::Response(response) => {
-                let body = crate::api::text_without_invoice(response.body());
+                let body = crate::api::redacted_text(response.body());
                 json!({"type": "api_response", "http_status": response.http_status(), "body": body, "response": serde_json::from_str::<Value>(&body).ok()})
             }
             Self::ResponseDecode { response, message } => {
-                json!({"type": "api_response_decode", "http_status": response.http_status(), "body": crate::api::text_without_invoice(response.body()), "message": message})
+                json!({"type": "api_response_decode", "http_status": response.http_status(), "body": crate::api::redacted_text(response.body()), "message": message})
             }
             Self::ResponseEncoding(response) => {
                 json!({"type": "api_response_encoding", "http_status": response.http_status()})
@@ -236,9 +236,7 @@ impl ZatcaError {
             }
             Self::NotAccepted(response) => {
                 let mut body = json!(response);
-                if !body["clearedInvoice"].is_null() {
-                    body["clearedInvoice"] = crate::api::REDACTED.into();
-                }
+                crate::api::redact(&mut body);
                 json!({"type": "api_not_accepted", "http_status": response.http_status(), "outcome": match response.outcome() { crate::api::InvoiceOutcome::Accepted => "accepted", crate::api::InvoiceOutcome::Rejected => "rejected", crate::api::InvoiceOutcome::Unknown => "unknown", crate::api::InvoiceOutcome::Duplicate => "duplicate" }, "response": body})
             }
             Self::ClearedInvoice {
