@@ -1,0 +1,321 @@
+//! Configuration and construction of the native HTTP client.
+use super::{ZatcaClient, ZatcaError};
+use crate::config::{Config, Environment};
+use std::time::Duration;
+
+/// Replaced the endpoint of every client until 0.8. It is never followed now.
+const RETIRED_ENDPOINT_VARIABLE: &str = "FATOORA_ZATCA_BASE_URL";
+
+/// What is wrong with the settings of a [`ZatcaClientBuilder`], in
+/// [`ZatcaError::ClientConfig`]. It never has the rejected value, which could be a
+/// URL with a password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ClientConfigProblem {
+    /// The connect timeout is zero.
+    ConnectTimeout,
+    /// The largest response size is zero.
+    MaxResponseBytes,
+    /// The endpoint is not an absolute `http` or `https` URL, or it has user
+    /// information, a query or a fragment.
+    InvalidEndpoint,
+    /// A production client was given a plain `http` endpoint on another machine.
+    InsecureEndpoint,
+    /// The proxy is not an absolute `http` or `https` URL.
+    InvalidProxy,
+    /// The environment variable `FATOORA_ZATCA_BASE_URL` is set. Until 0.8 it
+    /// replaced the endpoint. Pass the address to
+    /// [`ZatcaClientBuilder::endpoint`], or unset the variable.
+    EndpointVariable,
+}
+
+impl std::fmt::Display for ClientConfigProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::ConnectTimeout => "the connect timeout must be greater than zero",
+            Self::MaxResponseBytes => "the largest response size must be greater than zero",
+            Self::InvalidEndpoint => {
+                "the endpoint must be an http or https URL without user information, query or fragment"
+            }
+            Self::InsecureEndpoint => {
+                "a production endpoint must use https, except on this machine"
+            }
+            Self::InvalidProxy => "the proxy must be an http or https URL",
+            Self::EndpointVariable => {
+                "FATOORA_ZATCA_BASE_URL is set but no longer used: set the endpoint on the client, or unset the variable"
+            }
+        })
+    }
+}
+
+fn invalid(problem: ClientConfigProblem) -> ZatcaError {
+    ZatcaError::ClientConfig { problem }
+}
+
+#[derive(Clone)]
+enum ProxyChoice {
+    System,
+    Direct,
+    Url(String),
+}
+
+/// Settings for a [`ZatcaClient`], from [`ZatcaClient::builder`].
+///
+/// | Setting | Default |
+/// | --- | --- |
+/// | [`timeout`](Self::timeout) | 60 seconds |
+/// | [`connect_timeout`](Self::connect_timeout) | 10 seconds |
+/// | [`max_response_bytes`](Self::max_response_bytes) | 16 MiB |
+/// | [`endpoint`](Self::endpoint) | The address of the environment |
+/// | [`proxy`](Self::proxy) | The proxy of the system, for `https` endpoints |
+///
+/// The timeouts, the response limit and the proxy apply to the requests this
+/// client sends. If you send a [prepared request](super::HttpRequest) yourself,
+/// they are up to your HTTP client. On `wasm32` targets, where the client never
+/// sends requests, they are checked and otherwise ignored.
+///
+/// # Examples
+/// ```rust
+/// use std::time::Duration;
+/// use fatoora_core::api::{ZatcaClient, ZatcaError};
+/// use fatoora_core::config::Environment;
+///
+/// let client = ZatcaClient::builder(Environment::Production)
+///     .connect_timeout(Duration::from_secs(5))
+///     .timeout(Duration::from_secs(30))
+///     .build()?;
+/// # let _ = client;
+/// # Ok::<(), ZatcaError>(())
+/// ```
+#[derive(Clone)]
+#[must_use = "call build() to get the client"]
+pub struct ZatcaClientBuilder {
+    config: Config,
+    timeout: Duration,
+    connect_timeout: Duration,
+    max_response_bytes: usize,
+    endpoint: Option<String>,
+    proxy: ProxyChoice,
+}
+
+// Manual impl: a proxy URL can contain a password.
+impl std::fmt::Debug for ZatcaClientBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ZatcaClientBuilder")
+            .field("config", &self.config)
+            .field("timeout", &self.timeout)
+            .field("connect_timeout", &self.connect_timeout)
+            .field("max_response_bytes", &self.max_response_bytes)
+            .field("custom_endpoint", &self.endpoint.is_some())
+            .field(
+                "proxy",
+                &match self.proxy {
+                    ProxyChoice::System => "system",
+                    ProxyChoice::Direct => "none",
+                    ProxyChoice::Url(_) => "custom",
+                },
+            )
+            .finish()
+    }
+}
+
+impl ZatcaClientBuilder {
+    pub(super) fn new(config: Config) -> Self {
+        Self {
+            config,
+            timeout: Duration::from_secs(60),
+            connect_timeout: Duration::from_secs(10),
+            // ZATCA accepts invoices of about 10 MB. A clearance response returns
+            // one as Base64, which is at most 4/3 of that, with its messages.
+            max_response_bytes: 16 * 1024 * 1024,
+            endpoint: None,
+            proxy: ProxyChoice::System,
+        }
+    }
+
+    /// Limits each whole request, from connecting until the response is read.
+    ///
+    /// After a timeout ZATCA may still have processed the request: see
+    /// [`ZatcaError::is_transient`].
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    /// Limits making a connection, with the DNS lookup and the TLS handshake. It
+    /// counts towards [`timeout`](Self::timeout), so a longer value has no effect.
+    pub fn connect_timeout(mut self, timeout: Duration) -> Self {
+        self.connect_timeout = timeout;
+        self
+    }
+
+    /// Limits the size of a response body. Reading stops at the limit, whether or
+    /// not the server announced the size, and the request fails with
+    /// [`ZatcaError::ResponseTooLarge`].
+    pub fn max_response_bytes(mut self, bytes: usize) -> Self {
+        self.max_response_bytes = bytes;
+        self
+    }
+
+    /// Sends the requests to another address, such as a test server or a gateway
+    /// that you are allowed to use. **It receives the credentials and invoices.**
+    ///
+    /// The operation is added to the end of the path. The environment still decides
+    /// which credentials the client takes. A production client only takes an `https`
+    /// address, or `http` to this machine (`localhost`, `127.0.0.1`, `[::1]`).
+    pub fn endpoint(mut self, url: impl Into<String>) -> Self {
+        self.endpoint = Some(url.into());
+        self
+    }
+
+    /// Sends every request through this HTTP proxy, whatever the proxy settings of
+    /// the system are. The URL can have a user name and password.
+    ///
+    /// Without this, `https` requests use the proxy settings of the system:
+    /// `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`, then on Windows and macOS the
+    /// system configuration. The settings are read when the client is built. Such a
+    /// proxy only relays the encrypted connection. A request to a plain `http`
+    /// endpoint never uses them, because the proxy would see its credentials.
+    pub fn proxy(mut self, url: impl Into<String>) -> Self {
+        self.proxy = ProxyChoice::Url(url.into());
+        self
+    }
+
+    /// Connects directly, and ignores the proxy settings of the system.
+    pub fn no_proxy(mut self) -> Self {
+        self.proxy = ProxyChoice::Direct;
+        self
+    }
+
+    /// Creates the client.
+    ///
+    /// # Errors
+    /// - [`ZatcaError::InvalidTimeout`] if [`timeout`](Self::timeout) is zero.
+    /// - [`ZatcaError::ClientConfig`] for any other setting that cannot be used.
+    /// - [`ZatcaError::Http`] if the HTTP client cannot be created.
+    pub fn build(self) -> Result<ZatcaClient, ZatcaError> {
+        self.build_with(std::env::var_os(RETIRED_ENDPOINT_VARIABLE).as_deref())
+    }
+
+    /// `retired` is the value of [`RETIRED_ENDPOINT_VARIABLE`], so tests do not have
+    /// to change the environment of the process.
+    fn build_with(self, retired: Option<&std::ffi::OsStr>) -> Result<ZatcaClient, ZatcaError> {
+        if self.timeout.is_zero() {
+            return Err(ZatcaError::InvalidTimeout);
+        }
+        if self.connect_timeout.is_zero() {
+            return Err(invalid(ClientConfigProblem::ConnectTimeout));
+        }
+        if self.max_response_bytes == 0 {
+            return Err(invalid(ClientConfigProblem::MaxResponseBytes));
+        }
+        if let ProxyChoice::Url(url) = &self.proxy
+            && !is_proxy_url(url)
+        {
+            return Err(invalid(ClientConfigProblem::InvalidProxy));
+        }
+        let base_url = match &self.endpoint {
+            Some(url) => custom_endpoint(url, self.config.env())?,
+            // A program that still sets the variable expects its own server. Sending
+            // its invoices to ZATCA instead would be worse than not starting.
+            None if retired.is_some_and(|value| !value.is_empty()) => {
+                return Err(invalid(ClientConfigProblem::EndpointVariable));
+            }
+            None => self.config.env().endpoint_url().to_string(),
+        };
+        Ok(ZatcaClient {
+            #[cfg(not(target_arch = "wasm32"))]
+            _client: self
+                .http_client(&base_url)?
+                .build()
+                .map_err(|e| ZatcaError::Http(e.to_string()))?,
+            config: self.config,
+            base_url,
+            timeout: self.timeout,
+            connect_timeout: self.connect_timeout,
+            max_response_bytes: self.max_response_bytes,
+        })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn http_client(&self, base_url: &str) -> Result<reqwest::ClientBuilder, ZatcaError> {
+        let mut builder = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            // By default reqwest sends a request again when an HTTP/2 server refuses it.
+            .retry(reqwest::retry::never())
+            .timeout(self.timeout)
+            .connect_timeout(self.connect_timeout);
+        match &self.proxy {
+            ProxyChoice::Url(url) => {
+                let proxy = reqwest::Proxy::all(url)
+                    .map_err(|_| invalid(ClientConfigProblem::InvalidProxy))?;
+                builder = builder.proxy(proxy);
+            }
+            ProxyChoice::System if base_url.starts_with("https:") => {}
+            ProxyChoice::System | ProxyChoice::Direct => builder = builder.no_proxy(),
+        }
+        #[cfg(target_os = "android")]
+        let builder = {
+            let roots = rustls::RootCertStore {
+                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+            };
+            let tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+                rustls::crypto::ring::default_provider(),
+            ))
+            .with_safe_default_protocol_versions()
+            .map_err(|e| ZatcaError::Http(e.to_string()))?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+            builder.tls_backend_preconfigured(tls)
+        };
+        Ok(builder)
+    }
+}
+
+/// The scheme and authority of an absolute `http` or `https` URL.
+fn parse_http_url(url: &str) -> Option<http::Uri> {
+    let uri: http::Uri = url.parse().ok()?;
+    let authority = uri.authority()?;
+    // `port_u16` is also `None` when a port is there but out of range.
+    let host = authority.as_str().rsplit('@').next().unwrap_or_default();
+    let valid = matches!(uri.scheme_str(), Some("http" | "https"))
+        && !authority.host().is_empty()
+        && (host == authority.host() || authority.port_u16().is_some());
+    valid.then_some(uri)
+}
+
+fn is_proxy_url(url: &str) -> bool {
+    parse_http_url(url).is_some()
+}
+
+/// Checks a custom endpoint and returns it with a trailing slash.
+fn custom_endpoint(url: &str, env: Environment) -> Result<String, ZatcaError> {
+    let problem = ClientConfigProblem::InvalidEndpoint;
+    let uri = parse_http_url(url).ok_or_else(|| invalid(problem))?;
+    if uri.query().is_some() || url.contains(['#', '@']) {
+        return Err(invalid(problem));
+    }
+    let host = uri.host().unwrap_or_default();
+    if env == Environment::Production && uri.scheme_str() == Some("http") && !is_loopback(host) {
+        return Err(invalid(ClientConfigProblem::InsecureEndpoint));
+    }
+    // Rendered from the parsed URL: the scheme and host are in lower case.
+    let base = uri.to_string();
+    Ok(if base.ends_with('/') {
+        base
+    } else {
+        format!("{base}/")
+    })
+}
+
+fn is_loopback(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .trim_matches(['[', ']'])
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
+}
+
+#[cfg(test)]
+#[path = "client_tests.rs"]
+mod tests;
