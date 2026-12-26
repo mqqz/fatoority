@@ -257,7 +257,9 @@ impl Certificate {
     /// The certificate's public key.
     ///
     /// [`SignedProperties::public_key`](crate::invoice::sign::SignedProperties::public_key)
-    /// is the same key of a signed invoice, but as Base64 DER text.
+    /// is the same key of a signed invoice, but as Base64 DER text. It copies the encoding in
+    /// the certificate, which may differ from [`PublicKey::to_spki_der`]. To compare the two,
+    /// decode the text and load it with [`PublicKey::from_spki_der`] first.
     ///
     /// # Errors
     /// Returns [`CertificateError::UnsupportedKey`] if the key is not secp256k1, such as RSA
@@ -701,6 +703,33 @@ mod tests {
     }
 
     #[test]
+    fn a_malformed_key_in_a_certificate_is_invalid() {
+        let valid = Certificate::from_pem(FIXTURE).unwrap();
+        let key = valid.public_key().unwrap();
+        let (spki, point) = (key.to_spki_der(), key.to_sec1());
+        // A point that is not on the curve, and one with an unknown SEC1 tag.
+        let mut off_curve = point.clone();
+        off_curve[64] ^= 1;
+        let mut bad_tag = point.clone();
+        bad_tag[0] = 5;
+        for malformed in [off_curve, bad_tag] {
+            let mut der = valid.to_der();
+            let offset = der.windows(65).position(|bytes| bytes == point).unwrap();
+            der[offset..offset + 65].copy_from_slice(&malformed);
+            let certificate = Certificate::from_der(&der).unwrap();
+            assert_eq!(certificate.subject(), valid.subject());
+            let mut key_der = spki.clone();
+            key_der[spki.len() - 65..].copy_from_slice(&malformed);
+            for error in [
+                certificate.public_key().unwrap_err(),
+                PublicKey::from_spki_der(&key_der).unwrap_err(),
+            ] {
+                assert!(matches!(error, CertificateError::Invalid(_)), "{error}");
+            }
+        }
+    }
+
+    #[test]
     fn public_key_encodings_agree() {
         let key = k256::ecdsa::SigningKey::from_bytes((&[0x42; 32]).into()).unwrap();
         let verifying = *key.verifying_key();
@@ -733,6 +762,15 @@ mod tests {
                 .to_sec1(),
             point
         );
+        // A key stored compressed is the same key, but is written uncompressed.
+        let mut compressed_der = vec![
+            0x30, 0x36, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06,
+            0x05, 0x2b, 0x81, 0x04, 0x00, 0x0a, 0x03, 0x22, 0x00,
+        ];
+        compressed_der.extend_from_slice(compressed.as_bytes());
+        let loaded = PublicKey::from_spki_der(&compressed_der).unwrap();
+        assert_eq!(loaded, expected);
+        assert_eq!(loaded.to_spki_der(), der.as_bytes());
         assert!(PublicKey::from_sec1(&[4; 64]).is_err());
         assert!(PublicKey::from_sec1(&[4; 65]).is_err());
     }
