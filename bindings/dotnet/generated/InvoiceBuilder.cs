@@ -844,6 +844,33 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public void SetChainPosition(ChainPosition value)
+    {
+        unsafe
+        {
+            if (value == null) throw new ArgumentNullException(nameof(value));
+            BorrowLease<Raw.InvoiceBuilder>? selfLease = null;
+            BorrowLease<Raw.ChainPosition>? valueLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Exclusive);
+                valueLease = value._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.InvoiceBuilder.SetChainPosition(selfLease!.Ptr, valueLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return;
+            }
+            finally
+            {
+                selfLease?.Release();
+                valueLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     public void SetVatCategory(VatCategory value)
     {
         if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));

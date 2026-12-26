@@ -224,7 +224,7 @@ export class InvoiceLineItem {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceLineItem_with_document_reference(diplomatReceive.buffer, this.ffiValue, reference instanceof OriginalInvoiceRef ? reference.ffiValue : typeError('reference', 'OriginalInvoiceRef'));
+        const result = wasm.fatoora_InvoiceLineItem_with_document_reference(diplomatReceive.buffer, this.ffiValue, reference instanceof OriginalInvoiceRef ? reference.ffiValue : diplomatRuntime.typeError('reference', 'OriginalInvoiceRef'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -244,7 +244,7 @@ export class InvoiceLineItem {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceLineItem_with_tax_subtotal(diplomatReceive.buffer, this.ffiValue, subtotal instanceof VatBreakdown ? subtotal.ffiValue : typeError('subtotal', 'VatBreakdown'));
+        const result = wasm.fatoora_InvoiceLineItem_with_tax_subtotal(diplomatReceive.buffer, this.ffiValue, subtotal instanceof VatBreakdown ? subtotal.ffiValue : diplomatRuntime.typeError('subtotal', 'VatBreakdown'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -361,7 +361,7 @@ export class InvoiceLineItem {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceLineItem_with_metadata(diplomatReceive.buffer, this.ffiValue, diplomatRuntime.optionToBufferForCalling(wasm, id, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]), exemption instanceof TaxExemption ? exemption.ffiValue : typeError('exemption', 'TaxExemption'));
+        const result = wasm.fatoora_InvoiceLineItem_with_metadata(diplomatReceive.buffer, this.ffiValue, diplomatRuntime.optionToBufferForCalling(wasm, id, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]), exemption instanceof TaxExemption ? exemption.ffiValue : diplomatRuntime.typeError('exemption', 'TaxExemption'));
 
         try {
             if (!diplomatReceive.resultFlag) {

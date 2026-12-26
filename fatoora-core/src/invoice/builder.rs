@@ -1,8 +1,8 @@
 //! Invoice builder and view types.
 use super::{
-    Buyer, CurrencyCode, InvoiceData, InvoiceError, InvoiceField, InvoiceFlags, InvoiceHash,
-    InvoiceNote, InvoiceTimestamp, InvoiceTotals, InvoiceType, InvoiceUuid, LineItem, QrCodeError,
-    QrResult, Seller, ValidationError, ValidationIssue, ValidationKind, VatCategory,
+    Buyer, ChainPosition, CurrencyCode, InvoiceData, InvoiceError, InvoiceField, InvoiceFlags,
+    InvoiceHash, InvoiceNote, InvoiceTimestamp, InvoiceTotals, InvoiceType, InvoiceUuid, LineItem,
+    QrCodeError, QrResult, Seller, ValidationError, ValidationIssue, ValidationKind, VatCategory,
 };
 use crate::Decimal;
 use crate::invoice::sign::{InvoiceSigner, SignedProperties, SigningError};
@@ -47,7 +47,8 @@ pub struct SignedInvoice {
 /// # Examples
 /// ```rust,no_run
 /// use fatoora_core::invoice::{
-///     InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, PaymentMeans, VatCategory, Seller,
+///     ChainPosition, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, PaymentMeans,
+///     VatCategory, Seller,
 /// };
 ///
 /// let seller: Seller = unimplemented!();
@@ -56,8 +57,7 @@ pub struct SignedInvoice {
 ///     .uuid("uuid-1".parse()?)
 ///     .issue_datetime("2024-01-01T12:30:00Z".parse()?)
 ///     .currency("SAR".parse()?)
-///     .previous_invoice_hash("hash".parse()?)
-///     .invoice_counter(1)
+///     .chain_position(ChainPosition::first())
 ///     .seller(seller)
 ///     .payment_means(PaymentMeans::new("10"))
 ///     .vat_category(VatCategory::Standard)
@@ -87,6 +87,7 @@ pub struct InvoiceBuilder {
     tax_currency_amount: Option<Decimal>,
     previous_invoice_hash: Option<InvoiceHash>,
     invoice_counter: Option<u64>,
+    chain_position: Option<ChainPosition>,
     notes: Vec<InvoiceNote>,
     billing_references: Vec<super::OriginalInvoiceRef>,
     purchase_order_id: Option<String>,
@@ -291,6 +292,7 @@ impl InvoiceBuilder {
             tax_currency_amount: None,
             previous_invoice_hash: None,
             invoice_counter: None,
+            chain_position: None,
             billing_references: Vec::new(),
             notes: Vec::new(),
             purchase_order_id: None,
@@ -344,6 +346,18 @@ impl InvoiceBuilder {
     /// Parse an ISO 4217 code with [`CurrencyCode::parse`]. Replaces any previously set value.
     pub fn currency(mut self, currency: CurrencyCode) -> Self {
         self.currency = Some(currency);
+        self
+    }
+
+    /// Set the invoice counter and the previous invoice hash together.
+    ///
+    /// Use this instead of [`invoice_counter`](Self::invoice_counter) and
+    /// [`previous_invoice_hash`](Self::previous_invoice_hash). If one of them is
+    /// also set, before or after this call, to a value other than the position's,
+    /// [`build`](Self::build) fails with a [`ValidationKind::Mismatch`] issue for
+    /// that field. Replaces any previously set position.
+    pub fn chain_position(mut self, position: ChainPosition) -> Self {
+        self.chain_position = Some(position);
         self
     }
 
@@ -488,6 +502,11 @@ impl InvoiceBuilder {
         }
 
         let mut issues = Vec::new();
+        if let Some(position) = self.chain_position.take() {
+            issues = position.mismatches(self.invoice_counter, self.previous_invoice_hash.as_ref());
+            self.invoice_counter = Some(position.invoice_counter());
+            self.previous_invoice_hash = Some(position.previous_invoice_hash().clone());
+        }
         let mut push_issue = |field: InvoiceField, kind: ValidationKind, line_item_index| {
             issues.push(ValidationIssue::new(field, kind, line_item_index));
         };
@@ -905,6 +924,26 @@ impl FinalizedInvoice {
         &self.totals
     }
 
+    /// Return an error unless the invoice has the counter and previous hash of `position`.
+    ///
+    /// Compares the two values only. It does not validate the invoice, and it cannot tell
+    /// whether another invoice already took this position.
+    ///
+    /// # Errors
+    /// Returns [`InvoiceError::Validation`] with a [`ValidationKind::Mismatch`] issue for
+    /// [`InvoiceField::InvoiceCounter`], [`InvoiceField::PreviousInvoiceHash`], or both.
+    pub fn ensure_chain_position(&self, position: &ChainPosition) -> Result<(), InvoiceError> {
+        let issues = position.mismatches(
+            Some(self.data.invoice_counter()),
+            Some(self.data.previous_invoice_hash()),
+        );
+        if issues.is_empty() {
+            Ok(())
+        } else {
+            Err(ValidationError::new(issues).into())
+        }
+    }
+
     /// Hash the XML serialization of this finalized model.
     ///
     /// This is the value the next invoice in the chain passes to
@@ -970,6 +1009,18 @@ impl SignedInvoice {
     /// Totals of the underlying finalized invoice.
     pub fn totals(&self) -> &InvoiceTotals {
         self.finalized.totals()
+    }
+
+    /// Return an error unless the invoice has the counter and previous hash of `position`.
+    ///
+    /// Compares the two values only. It does not validate the invoice or its signature,
+    /// and it cannot tell whether another invoice already took this position.
+    ///
+    /// # Errors
+    /// Returns [`InvoiceError::Validation`] with a [`ValidationKind::Mismatch`] issue for
+    /// [`InvoiceField::InvoiceCounter`], [`InvoiceField::PreviousInvoiceHash`], or both.
+    pub fn ensure_chain_position(&self, position: &ChainPosition) -> Result<(), InvoiceError> {
+        self.finalized.ensure_chain_position(position)
     }
 
     /// Signature metadata (hashes, certificate details and signing time).

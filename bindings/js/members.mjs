@@ -7,6 +7,7 @@ export const properties = {
   Adjustment: ['value', 'baseAmount', 'percentage', 'reason', 'reasonCode'],
   AllowanceCharge: ['hasVatRate', 'baseAmount', 'percentage', 'kind', 'amount', 'rate', 'category', 'taxCategoryCount', 'reason', 'reasonCode'],
   Certificate: ['subject', 'issuer', 'serialNumber', 'notBefore', 'notAfter', 'vatNumber', 'invoiceTypes', 'permitsStandardInvoices', 'permitsSimplifiedInvoices'],
+  ChainPosition: ['invoiceCounter', 'previousInvoiceHash'],
   ComplianceCsid: ['env', 'requestId', 'binarySecurityToken', 'secret'],
   ComplianceRequest: ['method', 'url', 'headersJson', 'env'],
   Config: ['env'],
@@ -62,12 +63,14 @@ export const hostTimeMethods = {
   Xml: { 'static beginSigningAt': 'beginSigning' },
 };
 
-/** Arguments to check before the call, by their index: an HTTP status or bytes. */
+/** Arguments to check before the call, by their index: an unsigned 64-bit integer, an HTTP status or bytes. */
 export const checkedArguments = {
   Certificate: { 'static fromDer': { 0: 'bytes' } },
+  ChainPosition: { 'static after': { 0: 'u64' } },
   ComplianceCsid: { 'static decodeResponse': { 1: 'status', 2: 'bytes' } },
   ComplianceRequest: { decode: { 0: 'status', 1: 'bytes' } },
   Csr: { 'static fromDer': { 0: 'bytes' } },
+  InvoiceBuilder: { setInvoiceCounter: { 0: 'u64' } },
   InvoiceRequest: { decode: { 0: 'status', 1: 'bytes' } },
   InvoiceSigner: { 'static fromDer': { 0: 'bytes', 1: 'bytes' } },
   PendingCsrSignature: { finishDer: { 0: 'bytes' }, finishRaw: { 0: 'bytes' } },

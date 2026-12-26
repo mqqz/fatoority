@@ -41,6 +41,15 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void chainPositionIsJavaCallable() throws Exception {
+        try (ChainPosition first = ChainPosition.first();
+             ChainPosition next = ChainPosition.after(java.math.BigInteger.ONE, "2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o=")) {
+            assertEquals(java.math.BigInteger.ONE, first.getInvoiceCounter());
+            assertEquals(java.math.BigInteger.valueOf(2), next.getInvoiceCounter());
+            assertEquals("2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o=", next.getPreviousInvoiceHash());
+        }
+    }
+
     @Test public void renewalOutcomeIsJavaCallable() throws Exception {
         assertEquals(RenewalOutcome.class, RenewalRequest.class.getMethod("decode", int.class, byte[].class).getReturnType());
         try (ComplianceCsid compliance = ComplianceCsid.create(Environment.NonProduction, "88", "token", "secret")) {

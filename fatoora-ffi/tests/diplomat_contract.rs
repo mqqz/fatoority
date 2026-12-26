@@ -4,7 +4,9 @@ use fatoora_ffi::invoice::ffi::AdjustmentKind;
 use fatoora_ffi::invoice::ffi::InvoiceSubType;
 use fatoora_ffi::invoice::ffi::InvoiceTypeKind;
 use fatoora_ffi::invoice::ffi::VatCategory;
-use fatoora_ffi::invoice::ffi::{Address, FinalizedInvoice, InvoiceBuilder};
+use fatoora_ffi::invoice::ffi::{
+    Address, ChainPosition, FinalizedInvoice, InvoiceBuilder, SignedInvoice,
+};
 use support::{optional_written, written};
 
 fn ok<T>(result: Result<T, Box<BindingError>>) -> T {
@@ -42,6 +44,66 @@ fn exact_decimals_and_consumption() {
     assert_eq!(written(|out| ok(line.quantity(out))), "3");
     assert_eq!(b.build().err().unwrap().code(), 1);
     assert!(b.set_id(b"reuse").is_err());
+}
+
+#[test]
+fn chain_position_flows_into_and_checks_invoices() {
+    const SIGNED: &[u8] = include_bytes!(
+        "../../fatoora-core/tests/fixtures/sdk-parity/cases/standard-invoice/sdk-signed.xml"
+    );
+    let line = |b: &mut InvoiceBuilder| {
+        ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
+    };
+    let details = |result: Result<(), Box<BindingError>>| {
+        let error = result.err().unwrap();
+        assert_eq!(error.code(), 2);
+        written(|out| error.details_json(out))
+    };
+    let mut signed = ok(SignedInvoice::from_xml(SIGNED));
+    let first = ChainPosition::first();
+    assert_eq!(first.invoice_counter(), 1);
+    let initial = written(|out| ok(first.previous_invoice_hash(out)));
+    let hash = written(|out| ok(signed.invoice_hash(out)));
+
+    let next = ok(ChainPosition::after_invoice(&signed));
+    let stored = ok(ChainPosition::after(7, hash.as_bytes()));
+    for position in [&next, &stored] {
+        assert_eq!(position.invoice_counter(), 8);
+        assert_eq!(written(|out| ok(position.previous_invoice_hash(out))), hash);
+    }
+    // The sample carries counter 7 and the initial hash.
+    let mismatch = details(signed.ensure_chain_position(&first));
+    assert!(mismatch.contains("invoice_counter") && !mismatch.contains("previous_invoice_hash"));
+
+    let mut b = builder(); // Counter 1 and the previous hash "hash".
+    line(&mut b);
+    ok(b.set_chain_position(&next));
+    let conflict = details(b.build().map(drop));
+    assert!(conflict.contains("invoice_counter") && conflict.contains("previous_invoice_hash"));
+    let mut b = builder();
+    line(&mut b);
+    ok(b.set_invoice_counter(8));
+    ok(b.set_previous_invoice_hash(hash.as_bytes()));
+    ok(b.set_chain_position(&next));
+    let invoice = ok(b.build());
+    ok(invoice.ensure_chain_position(&next));
+    details(invoice.ensure_chain_position(&first));
+
+    for (counter, value) in [(0, &hash), (u64::MAX, &hash), (1, &initial)] {
+        details(ChainPosition::after(counter, value.as_bytes()).map(drop));
+    }
+    for value in [b"\xff".as_slice(), b"a\0b"] {
+        assert_eq!(ChainPosition::after(1, value).err().unwrap().code(), 1);
+    }
+    let blank = ChainPosition::after(1, b" ").err().unwrap();
+    assert!(written(|out| blank.details_json(out)).contains("empty"));
+
+    written(|out| ok(signed.into_xml(out)));
+    assert_eq!(
+        ChainPosition::after_invoice(&signed).err().unwrap().code(),
+        1
+    );
+    assert_eq!(signed.ensure_chain_position(&next).err().unwrap().code(), 1);
 }
 
 #[test]

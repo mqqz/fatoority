@@ -40,6 +40,15 @@ class FinalizedInvoice internal constructor(internal val raw: com.fatoora.raw.Fi
     }
 
     /**
+     * Fail unless the invoice has the position's counter and previous hash.
+     *
+     * The error has an issue for each value that differs. Nothing else is checked.
+     */
+    fun ensureChainPosition(position: ChainPosition): Unit = nativeCall(listOfNotNull(this, position)) {
+        unwrap(raw.ensureChainPosition(position.raw))
+    }
+
+    /**
      * Prepare the invoice for an external signer (HSM, KMS, ...). The invoice stays usable.
      */
     fun beginSigning(certificate: Certificate): PendingInvoiceSignature = nativeCall(listOfNotNull(this, certificate)) {

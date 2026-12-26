@@ -3,6 +3,7 @@
 #include "fatoora/BindingError.hpp"
 #include "fatoora/Bytes.hpp"
 #include "fatoora/BytesList.hpp"
+#include "fatoora/ChainPosition.hpp"
 #include "fatoora/Config.hpp"
 #include "fatoora/Csr.hpp"
 #include "fatoora/CsrProperties.hpp"
@@ -82,12 +83,29 @@ static void invoice_contract() {
     assert(b->build().err().value()->code() == 1);
 }
 
+static void chain_contract() {
+    const std::string hash = "2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o=";
+    auto first = fatoora::ChainPosition::first();
+    assert(first->invoice_counter() == 1);
+    assert(fatoora::ChainPosition::after(0, hash).err().value()->code() == 2);
+    auto next = fatoora::ChainPosition::after(1, hash).ok().value();
+    auto b = builder(); // Counter 1 contradicts the position.
+    assert(b->set_chain_position(*next).is_ok());
+    assert(b->add_line_item("Item", "1", "PCE", "100", "15", fatoora::VatCategory::Standard).is_ok());
+    assert(b->build().err().value()->details_json().find("mismatch") != std::string::npos);
+}
+
 static void signed_contract(const char *path) {
     std::ifstream input(path, std::ios::binary);
     assert(input);
     std::string xml((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
     auto invoice = fatoora::SignedInvoice::from_xml(xml).ok().value();
     assert(invoice->hash().ok().value() == fatoora::Xml::hash(xml).ok().value());
+    auto counter = invoice->data().ok().value()->invoice_counter();
+    auto next = fatoora::ChainPosition::after_invoice(*invoice).ok().value();
+    assert(next->invoice_counter() == counter + 1);
+    assert(next->previous_invoice_hash().ok().value() == invoice->invoice_hash().ok().value());
+    assert(invoice->ensure_chain_position(*next).err().value()->code() == 2);
     auto copied = invoice->xml().ok().value();
     auto data = invoice->data().ok().value();
     auto owned = invoice->into_xml().ok().value();
@@ -140,6 +158,7 @@ static void crypto_contract() {
 int main(int argc, char **argv) {
     assert(argc == 2 && "pass a signed XML fixture path");
     invoice_contract();
+    chain_contract();
     signed_contract(argv[1]);
     crypto_contract();
 }

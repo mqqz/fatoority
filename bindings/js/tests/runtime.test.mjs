@@ -38,6 +38,33 @@ test('optional strings preserve absent, empty and Arabic across repeated calls',
   assert.throws(() => sdk.Address.create('SAU', 'bad\0city', 'street', '1234', '12222', null, null, null), code(1));
 });
 
+test('invoice counters never wrap at 64 bits', () => {
+  const hash = invoice().invoiceHash;
+  const max = 2n ** 64n - 1n;
+  const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified, null, null, null, null);
+  for (const counter of [-5n, -1n, max + 1n, 2n ** 64n + 7n, '-5']) {
+    assert.throws(() => sdk.ChainPosition.after(counter, hash), RangeError);
+    assert.throws(() => b.setInvoiceCounter(counter), RangeError);
+  }
+  for (const counter of [1, undefined]) {
+    assert.throws(() => sdk.ChainPosition.after(counter, hash), TypeError);
+    assert.throws(() => b.setInvoiceCounter(counter), TypeError);
+  }
+  for (const counter of [2n ** 63n - 1n, 2n ** 63n, max - 1n]) {
+    assert.equal(sdk.ChainPosition.after(counter, hash).invoiceCounter, counter + 1n);
+  }
+  assert.throws(() => sdk.ChainPosition.after(max, hash), sdk.ValidationError); // No successor.
+
+  b.setId('JS-1'); b.setUuid('js-uuid'); b.setIssueDatetime('2024-01-01T12:30:00Z'); b.setCurrency('SAR');
+  b.setPreviousInvoiceHash(hash); b.setInvoiceCounter(max);
+  b.addPaymentMeans(sdk.PaymentMeans.create('10', null)); b.setVatCategory(sdk.VatCategory.Standard);
+  b.setSeller('Acme Inc', sdk.Address.create('SAU', 'Riyadh', 'King Fahd', '1234', '12222', null, null, null), '301121971500003', null, null);
+  b.addLineItem('Item', '1', 'PCE', '1.00', '15', sdk.VatCategory.Standard);
+  const built = b.build();
+  assert.equal(built.data().invoiceCounter, max);
+  assert.match(built.xml, /<cbc:UUID>18446744073709551615<\/cbc:UUID>/);
+});
+
 test('decimal values remain exact and consumed builders fail safely', () => {
   const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified, null, null, null, null);
   b.setId('JS-1'); b.setUuid('js-uuid'); b.setIssueDatetime('2024-01-01T12:30:00Z');
@@ -49,6 +76,56 @@ test('decimal values remain exact and consumed builders fail safely', () => {
   assert.equal(inv.totals().taxInclusive, '1.15');
   assert.match(inv.xml, />0.3333<\/cbc:PriceAmount>/);
   assert.throws(() => b.build(), code(1));
+});
+
+test('a chain position holds the invoice counter and the previous hash', () => {
+  const signed = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml')); // Counter 7.
+  const first = sdk.ChainPosition.first();
+  assert.equal(first.invoiceCounter, 1n);
+  assert.equal(first.previousInvoiceHash, signed.data().previousInvoiceHash);
+  const next = sdk.ChainPosition.afterInvoice(signed);
+  assert.equal(next.invoiceCounter, 8n);
+  assert.equal(next.previousInvoiceHash, signed.invoiceHash);
+  const stored = sdk.ChainPosition.after(7n, signed.invoiceHash);
+  assert.equal(stored.invoiceCounter, next.invoiceCounter);
+
+  const issues = (...expected) => e => {
+    assert.ok(e instanceof sdk.ValidationError);
+    assert.deepEqual(e.details.issues.map(issue => `${issue.field} ${issue.kind}`), expected);
+    return true;
+  };
+  assert.throws(() => sdk.ChainPosition.after(0n, first.previousInvoiceHash),
+    issues('invoice_counter out_of_range', 'previous_invoice_hash invalid_format'));
+  assert.throws(() => sdk.ChainPosition.afterInvoice(invoice()), issues('invoice_counter out_of_range')); // Counter 0.
+  assert.throws(() => signed.ensureChainPosition(first), issues('invoice_counter mismatch'));
+  assert.throws(() => signed.ensureChainPosition(next), issues('invoice_counter mismatch', 'previous_invoice_hash mismatch'));
+
+  const build = (counter) => {
+    const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified, null, null, null, null);
+    b.setId('JS-8'); b.setUuid('js-uuid'); b.setIssueDatetime('2024-01-01T12:30:00Z'); b.setCurrency('SAR');
+    b.setSeller('Acme Inc', sdk.Address.create('SA', 'Riyadh', 'King Fahd', '1234', '12222', null, null, null), '301121971500003', null, null);
+    b.setVatCategory(sdk.VatCategory.Standard);
+    b.addLineItem('Item', '1', 'PCE', '100', '15', sdk.VatCategory.Standard);
+    b.setChainPosition(next);
+    if (counter !== undefined) b.setInvoiceCounter(counter);
+    return b.build();
+  };
+  build().ensureChainPosition(next);
+  build(8n).ensureChainPosition(next);
+  assert.throws(() => build(7n), issues('invoice_counter mismatch'));
+});
+
+test('an argument of the wrong class throws a TypeError', () => {
+  const signed = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml'));
+  const finalized = invoice();
+  const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified, null, null, null, null);
+  for (const wrong of [undefined, null, {}, signed]) {
+    const position = { name: 'TypeError', message: 'position is not a ChainPosition' };
+    assert.throws(() => signed.ensureChainPosition(wrong), position);
+    assert.throws(() => finalized.ensureChainPosition(wrong), position);
+    assert.throws(() => b.setChainPosition(wrong), { name: 'TypeError', message: 'value is not a ChainPosition' });
+    assert.throws(() => b.addPaymentMeans(wrong), { name: 'TypeError', message: 'value is not a PaymentMeans' });
+  }
 });
 
 test('prepared request retains context after invoice consumption and WASM memory growth', () => {

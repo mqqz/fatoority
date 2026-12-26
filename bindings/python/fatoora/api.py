@@ -1596,6 +1596,14 @@ class _Invoice(_Owned):
         """Compute the base64 invoice hash (the next invoice's ``previous_invoice_hash``)."""
         return self._invoke("hash")
 
+    def ensure_chain_position(self, position: ChainPosition) -> None:
+        """Raise ``ValidationError`` unless the invoice has the position's counter and previous hash.
+
+        The error has an issue for each value that differs. Nothing else about the
+        invoice is checked.
+        """
+        self._invoke("ensure_chain_position", position)
+
 class FinalizedInvoice(_Invoice):
     _native_type = _native.FinalizedInvoice
     _factories = "InvoiceBuilder.build(), FinalizedInvoice.from_xml(xml) or FinalizedInvoice.from_file(path)"
@@ -1680,6 +1688,51 @@ class SignedInvoice(_Invoice):
     @property
     def serial(self) -> str:
         return self._invoke("serial")
+
+
+class ChainPosition(_Owned):
+    """The invoice counter (ICV) and previous invoice hash (PIH) that an invoice must have.
+
+    Each device numbers its invoices from 1 and puts the hash of the invoice before
+    into every new one. All its documents share this chain, credit and debit notes
+    too, and a rejected document keeps its place.
+
+    Nothing is stored here: save the counter and hash of each invoice you issue,
+    and lock them while you issue the next one.
+    """
+    _repr_fields = ('invoice_counter', 'previous_invoice_hash')
+    _factories = "ChainPosition.first(), ChainPosition.after(counter, hash) or ChainPosition.after_invoice(invoice)"
+
+    @classmethod
+    def first(cls) -> 'ChainPosition':
+        """The position of a device's first invoice: counter 1 and the fixed initial hash."""
+        return cls._wrap(_call(_native.ChainPosition.first))
+
+    @classmethod
+    def after(cls, previous_counter: int, previous_hash: str) -> 'ChainPosition':
+        """The position after the invoice with this counter and hash.
+
+        Pass the last invoice the device issued, even if it was rejected. Raises
+        ``ValidationError`` if the counter is zero or has no successor, or if the hash
+        is not the Base64 of a 32-byte SHA-256 digest.
+        """
+        return cls._wrap(_call(_native.ChainPosition.after, previous_counter, previous_hash))
+
+    @classmethod
+    def after_invoice(cls, previous: SignedInvoice) -> 'ChainPosition':
+        """The position after a signed invoice, whose counter must not be zero."""
+        return cls._wrap(_call(_native.ChainPosition.after_invoice, previous))
+
+    @property
+    def invoice_counter(self) -> int:
+        """The invoice counter value (ICV) of the invoice at this position."""
+        return self._invoke("invoice_counter")
+
+    @property
+    def previous_invoice_hash(self) -> str:
+        """The previous invoice hash (PIH) of the invoice at this position."""
+        return self._invoke("previous_invoice_hash")
+
 
 class LineItemBuilder(_Owned):
     """Builds one line item for ``InvoiceBuilder.add_item``-style use; setters chain."""
@@ -1822,8 +1875,8 @@ class InvoiceBuilder(_Owned):
 
         invoice = (InvoiceBuilder(InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED,
                                   id="INV-1", uuid=uuid4(), issue_datetime=now,
-                                  currency="SAR", previous_invoice_hash=seed,
-                                  invoice_counter=1, vat_category=VatCategory.STANDARD)
+                                  currency="SAR", chain_position=ChainPosition.first(),
+                                  vat_category=VatCategory.STANDARD)
                    .set_seller(Party("Acme", address, vat_id="399999999900003"))
                    .add_line_item("Item", 1, "PCE", 100, 15, VatCategory.STANDARD)
                    .build())
@@ -1843,7 +1896,8 @@ class InvoiceBuilder(_Owned):
                  original_invoice: Optional[OriginalInvoiceRef] = None,
                  original_invoice_reason: Optional[str] = None,
                  seller: Optional[Party] = None,
-                 buyer: Optional[Party] = None) -> None:
+                 buyer: Optional[Party] = None,
+                 chain_position: Optional[ChainPosition] = None) -> None:
         if original_invoice is not None:
             if original_invoice_reason is None:
                 raise TypeError("InvoiceBuilder(): original_invoice requires original_invoice_reason")
@@ -1856,7 +1910,8 @@ class InvoiceBuilder(_Owned):
         for name, value in (("set_id", id), ("set_uuid", uuid), ("set_issue_datetime", issue_datetime),
                             ("set_currency", currency), ("set_previous_invoice_hash", previous_invoice_hash),
                             ("set_invoice_counter", invoice_counter), ("set_vat_category", vat_category),
-                            ("set_flags", flags), ("set_seller", seller), ("set_buyer", buyer)):
+                            ("set_flags", flags), ("set_seller", seller), ("set_buyer", buyer),
+                            ("set_chain_position", chain_position)):
             if value is not None:
                 getattr(self, name)(value)
 
@@ -1884,6 +1939,13 @@ class InvoiceBuilder(_Owned):
 
     def set_invoice_counter(self, invoice_counter: int) -> "InvoiceBuilder":
         return self._set("set_invoice_counter", invoice_counter)
+
+    def set_chain_position(self, chain_position: ChainPosition) -> "InvoiceBuilder":
+        """Set the invoice counter and the previous invoice hash together.
+
+        Building fails if either was also set on its own to another value.
+        """
+        return self._set("set_chain_position", chain_position)
 
     def set_vat_category(self, vat_category: VatCategory) -> "InvoiceBuilder":
         return self._set("set_vat_category", int(vat_category))

@@ -727,6 +727,47 @@ export declare class Certificate {
   get permitsSimplifiedInvoices(): boolean;
 }
 
+/**
+ * The invoice counter and previous invoice hash that an invoice must have.
+ *
+ * Each device numbers its invoices from 1 and puts the hash of the invoice before
+ * into every new one. All its documents share this chain, credit and debit notes
+ * too, and a rejected document keeps its place.
+ *
+ * Nothing is stored here: save the counter and hash of each invoice you issue,
+ * and lock them while you issue the next one.
+ */
+export declare class ChainPosition {
+  #private;
+  private constructor();
+  /**
+   * The position of a device's first invoice: counter 1 and the fixed initial hash.
+   */
+  static first(): ChainPosition;
+  /**
+   * The position after the invoice with this counter and hash.
+   *
+   * Pass the last invoice the device issued, even if it was rejected. Fails if
+   * the counter is zero or has no successor, or if the hash is not the Base64 of
+   * a 32-byte SHA-256 digest.
+   */
+  static after(previousCounter: bigint, previousHash: string): ChainPosition;
+  /**
+   * The position after a signed invoice.
+   *
+   * Fails if its counter is zero or has no successor.
+   */
+  static afterInvoice(previous: SignedInvoice): ChainPosition;
+  /**
+   * The invoice counter value (ICV) of the invoice at this position.
+   */
+  get invoiceCounter(): bigint;
+  /**
+   * The previous invoice hash (PIH) of the invoice at this position.
+   */
+  get previousInvoiceHash(): string;
+}
+
 export declare class ComplianceCsid {
   #private;
   private constructor();
@@ -802,6 +843,12 @@ export declare class FinalizedInvoice {
   static fromXml(value: string): FinalizedInvoice;
   data(): InvoiceData;
   totals(): InvoiceTotals;
+  /**
+   * Fail unless the invoice has the position's counter and previous hash.
+   *
+   * The error has an issue for each value that differs. Nothing else is checked.
+   */
+  ensureChainPosition(position: ChainPosition): void;
   get hash(): string;
   get xml(): string;
   /** Uses the host's current time for the certificate validity check. */
@@ -847,6 +894,12 @@ export declare class InvoiceBuilder {
   setCurrency(value: string): void;
   setPreviousInvoiceHash(value: string): void;
   setInvoiceCounter(value: bigint): void;
+  /**
+   * Set the invoice counter and the previous invoice hash together.
+   *
+   * Building fails if either was also set on its own to another value.
+   */
+  setChainPosition(value: ChainPosition): void;
   setVatCategory(value: VatCategory): void;
   setFlags(value: number): void;
   setSeller(name: string, address: Address, vatId: string, otherId: string | null, scheme: string | null): void;
@@ -1237,6 +1290,12 @@ export declare class SignedInvoice {
   static fromXml(value: string): SignedInvoice;
   data(): InvoiceData;
   totals(): InvoiceTotals;
+  /**
+   * Fail unless the invoice has the position's counter and previous hash.
+   *
+   * The error has an issue for each value that differs. Nothing else is checked.
+   */
+  ensureChainPosition(position: ChainPosition): void;
   get hash(): string;
   get xml(): string;
   get qrCode(): string;

@@ -448,7 +448,7 @@ export class LineItemBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_LineItemBuilder_set_exemption(diplomatReceive.buffer, this.ffiValue, value instanceof TaxExemption ? value.ffiValue : typeError('value', 'TaxExemption'));
+        const result = wasm.fatoora_LineItemBuilder_set_exemption(diplomatReceive.buffer, this.ffiValue, value instanceof TaxExemption ? value.ffiValue : diplomatRuntime.typeError('value', 'TaxExemption'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -467,7 +467,7 @@ export class LineItemBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_LineItemBuilder_add_allowance(diplomatReceive.buffer, this.ffiValue, value instanceof Adjustment ? value.ffiValue : typeError('value', 'Adjustment'));
+        const result = wasm.fatoora_LineItemBuilder_add_allowance(diplomatReceive.buffer, this.ffiValue, value instanceof Adjustment ? value.ffiValue : diplomatRuntime.typeError('value', 'Adjustment'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -486,7 +486,7 @@ export class LineItemBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_LineItemBuilder_add_charge(diplomatReceive.buffer, this.ffiValue, value instanceof Adjustment ? value.ffiValue : typeError('value', 'Adjustment'));
+        const result = wasm.fatoora_LineItemBuilder_add_charge(diplomatReceive.buffer, this.ffiValue, value instanceof Adjustment ? value.ffiValue : diplomatRuntime.typeError('value', 'Adjustment'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -505,7 +505,7 @@ export class LineItemBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_LineItemBuilder_add_document_reference(diplomatReceive.buffer, this.ffiValue, value instanceof OriginalInvoiceRef ? value.ffiValue : typeError('value', 'OriginalInvoiceRef'));
+        const result = wasm.fatoora_LineItemBuilder_add_document_reference(diplomatReceive.buffer, this.ffiValue, value instanceof OriginalInvoiceRef ? value.ffiValue : diplomatRuntime.typeError('value', 'OriginalInvoiceRef'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -524,7 +524,7 @@ export class LineItemBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_LineItemBuilder_add_tax_subtotal(diplomatReceive.buffer, this.ffiValue, value instanceof VatBreakdown ? value.ffiValue : typeError('value', 'VatBreakdown'));
+        const result = wasm.fatoora_LineItemBuilder_add_tax_subtotal(diplomatReceive.buffer, this.ffiValue, value instanceof VatBreakdown ? value.ffiValue : diplomatRuntime.typeError('value', 'VatBreakdown'));
 
         try {
             if (!diplomatReceive.resultFlag) {

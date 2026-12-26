@@ -1,6 +1,7 @@
 // Internal: adapts the generated classes in place: typed errors, `create`,
 // value getters as properties, fallible optional strings merged from their
-// `*Present` pairs and byte results as `Uint8Array` copies (see members.mjs).
+// `*Present` pairs, byte results as `Uint8Array` copies and unsigned 64-bit
+// integers that never wrap (see members.mjs).
 // Both `fatoority` and `fatoority/raw` import this module, so the classes
 // behave the same through either entry point and instances returned anywhere
 // share one prototype.
@@ -39,7 +40,8 @@ function adapt(name, fn, convert) {
   return adapter;
 }
 
-const same = (value) => value;
+// WASM returns an unsigned 64-bit integer as a signed bigint.
+const unsigned = (value) => (typeof value === 'bigint' ? BigInt.asUintN(64, value) : value);
 
 function adaptMembers(target, skip, shape = {}) {
   const { properties = [], optionals = {}, booleans = [] } = shape;
@@ -53,7 +55,7 @@ function adaptMembers(target, skip, shape = {}) {
     if (skip.has(name)) continue;
     const descriptor = Object.getOwnPropertyDescriptor(target, name);
     if (typeof descriptor.value !== 'function' || descriptor.value[wrapped]) continue; // getters, enum singletons
-    const convert = booleans.includes(name) ? Boolean : same;
+    const convert = booleans.includes(name) ? Boolean : unsigned;
     const has = present[name];
     const value = descriptor.value;
     const fn = has ? function (...args) { return has.call(this) ? value.apply(this, args) : null; } : value;
@@ -81,6 +83,13 @@ export const integerBooleanMethods = {
 };
 
 const argumentChecks = {
+  // WASM wraps integers modulo 2^64. Like WASM, `asUintN` throws a TypeError for a number
+  // and reads a decimal string, so the comparison is loose.
+  u64(value) {
+    if (BigInt.asUintN(64, value) != value) {
+      throw new RangeError(`${value} is not between 0 and ${2n ** 64n - 1n}`);
+    }
+  },
   // WASM keeps the low 16 bits, which would read an impossible status as another one.
   status(value) {
     if (typeof value !== 'number') throw new TypeError('status must be a number');

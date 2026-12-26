@@ -99,7 +99,7 @@ export class InvoiceSigner {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceSigner_new(diplomatReceive.buffer, certificate instanceof Certificate ? certificate.ffiValue : typeError('certificate', 'Certificate'), key instanceof SigningKey ? key.ffiValue : typeError('key', 'SigningKey'));
+        const result = wasm.fatoora_InvoiceSigner_new(diplomatReceive.buffer, certificate instanceof Certificate ? certificate.ffiValue : diplomatRuntime.typeError('certificate', 'Certificate'), key instanceof SigningKey ? key.ffiValue : diplomatRuntime.typeError('key', 'SigningKey'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -142,7 +142,7 @@ export class InvoiceSigner {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceSigner_sign_at(diplomatReceive.buffer, this.ffiValue, invoice instanceof FinalizedInvoice ? invoice.ffiValue : typeError('invoice', 'FinalizedInvoice'), hostTimeSlice.ptr);
+        const result = wasm.fatoora_InvoiceSigner_sign_at(diplomatReceive.buffer, this.ffiValue, invoice instanceof FinalizedInvoice ? invoice.ffiValue : diplomatRuntime.typeError('invoice', 'FinalizedInvoice'), hostTimeSlice.ptr);
 
         try {
             if (!diplomatReceive.resultFlag) {

@@ -69,6 +69,10 @@ impl Decimal {
         }
         Self::coefficient(cents.to_i128().ok_or(DecimalError::OutOfRange)?, 2)
     }
+    /// An invoice counter, for reporting. `From<u64>` would make `Decimal::from(1)` ambiguous.
+    pub(crate) fn from_counter(value: u64) -> Self {
+        Self(value.into())
+    }
     /// The value zero.
     pub const ZERO: Self = Self(rust_decimal::Decimal::ZERO);
     /// Parse a decimal from plain notation such as `"115"`, `"-0.5"` or `"+1.25"`.
