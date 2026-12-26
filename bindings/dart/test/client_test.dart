@@ -99,9 +99,14 @@ void main() {
   Future<T> withClient<T>(
     Future<T> Function(ZatcaClient) body, {
     Duration? timeout,
+    int? maxResponseBytes,
     Future<Socket> Function()? connection,
   }) => HttpOverrides.runWithHttpOverrides(() async {
-    final client = ZatcaClient(Environment.nonProduction, timeout: timeout);
+    final client = ZatcaClient(
+      Environment.nonProduction,
+      timeout: timeout,
+      maxResponseBytes: maxResponseBytes,
+    );
     try {
       return await body(client);
     } finally {
@@ -264,6 +269,25 @@ void main() {
       await response.close();
     };
     expect((await withClient(report)).outcome, InvoiceOutcome.accepted);
+  });
+
+  test('the response limit counts a compressed body once opened', () async {
+    final text = utf8.encode(accepted);
+    // Without compression, gzip only adds its header, so more bytes arrive.
+    final compressed = GZipCodec(level: 0).encode(text);
+    expect(compressed.length, greaterThan(text.length));
+    respond = (response) async {
+      response.headers.set('content-encoding', 'gzip');
+      response.contentLength = compressed.length;
+      response.add(compressed);
+      await response.close();
+    };
+    final response = await withClient(report, maxResponseBytes: text.length);
+    expect(response.outcome, InvoiceOutcome.accepted);
+    await expectLater(
+      withClient(report, maxResponseBytes: text.length - 1),
+      throwsA(isA<NetworkException>()),
+    );
   });
 
   test('duplicates are answers, not errors', () async {

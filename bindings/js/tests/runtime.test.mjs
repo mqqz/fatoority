@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
+import { gzipSync } from 'node:zlib';
 import * as sdk from '../index.mjs';
 import * as raw from '../raw.mjs';
 import * as generated from '../generated/index.mjs';
@@ -205,13 +207,12 @@ test('responses are read up to the limit', async () => {
   const endless = () => new Response(new ReadableStream({
     pull(controller) { controller.enqueue(new Uint8Array(1024)); }, cancel() { cancelled += 1; },
   }));
-  const announced = () => new Response(new ReadableStream({ cancel() { cancelled += 1; } }), { headers: { 'content-length': '999999' } });
   const unstreamed = () => ({ status: 200, arrayBuffer: async () => new TextEncoder().encode(text).buffer });
   for (const response of [() => new Response(text), unstreamed]) {
     for (const credentials of await send(response, size)) assert.equal(credentials.secret, 'new-secret');
   }
   for (const [response, limit, status] of [
-    [() => new Response(text), size - 1, 200], [unstreamed, size - 1, 200], [announced, 5000, 200], [endless, 5000, 200],
+    [() => new Response(text), size - 1, 200], [unstreamed, size - 1, 200], [endless, 5000, 200],
   ]) {
     await assert.rejects(send(response, limit), (e) => {
       assert.ok(e instanceof sdk.NetworkError);
@@ -220,25 +221,55 @@ test('responses are read up to the limit', async () => {
     });
   }
   await new Promise(setImmediate);
-  assert.equal(cancelled, 4);
+  assert.equal(cancelled, 2);
   for (const maxResponseBytes of [0, -1, 1.5, 2 ** 32, '1']) {
     assert.throws(() => new sdk.ZatcaClient(config, { maxResponseBytes }), RangeError);
     await assert.rejects(sdk.sendPrepared(request(), { maxResponseBytes }), RangeError);
   }
 });
 
-test('an oversized body of a custom fetch is refused even if it cannot be cancelled', async () => {
-  const node = Readable.from([new Uint8Array(5000)]);
-  const failing = { cancel() { throw new Error('locked'); } };
-  for (const body of [node, failing, {}, null]) {
-    const response = { status: 200, headers: new Headers({ 'content-length': '5000' }), body, arrayBuffer: async () => new ArrayBuffer(5000) };
-    const client = new sdk.ZatcaClient(config, { fetch: async () => response, maxResponseBytes: 1000 });
-    await assert.rejects(client.requestProductionCsid(ccsid()), (e) => {
-      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: 200, limit: 1000, transient: false });
-      return true;
-    });
-  }
+test('a custom fetch without web streams has the same limit', async () => {
+  const send = (response) => new sdk.ZatcaClient(config, { fetch: async () => response, maxResponseBytes: 1000 }).requestProductionCsid(ccsid());
+  const tooLarge = (e) => {
+    assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: 200, limit: 1000, transient: false });
+    return true;
+  };
+  let produced = 0;
+  const node = Readable.from((function* () { for (;;) { produced += 100; yield Buffer.alloc(100); } })());
+  const arrayBuffer = () => assert.fail('the whole body was read');
+  await assert.rejects(send({ status: 200, headers: new Headers(), body: node, arrayBuffer }), tooLarge);
   assert.ok(node.destroyed);
+  assert.ok(produced < 10_000, `${produced} bytes were produced`);
+  for (const body of [{}, null]) {
+    await assert.rejects(send({ status: 200, headers: new Headers({ 'content-length': '5000' }), body, arrayBuffer }), tooLarge);
+  }
+  const text = Buffer.from(JSON.stringify(credentialsBody));
+  const body = Readable.from([text.subarray(0, 10), text.subarray(10)]);
+  assert.equal((await send({ status: 200, headers: new Headers(), body, arrayBuffer })).secret, 'new-secret');
+  const broken = Readable.from((function* () { yield text; throw new Error('cut off'); })());
+  await assert.rejects(send({ status: 200, headers: new Headers(), body: broken, arrayBuffer }), (e) => e.details.type === 'api_response_read');
+});
+
+test('the limit counts a compressed body after it is opened', async () => {
+  const text = JSON.stringify(credentialsBody);
+  // Without compression, gzip only adds its header, so more bytes arrive than are read.
+  const compressed = gzipSync(text, { level: 0 });
+  assert.ok(compressed.length > text.length);
+  const headers = { 'content-encoding': 'gzip', 'content-length': compressed.length };
+  const server = createServer((_, response) => response.writeHead(200, headers).end(compressed));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const endpoint = `http://127.0.0.1:${server.address().port}`;
+    const send = (maxResponseBytes) => new sdk.ZatcaClient(config, { endpoint, maxResponseBytes }).requestProductionCsid(ccsid());
+    assert.equal((await send(text.length)).secret, 'new-secret');
+    await assert.rejects(send(text.length - 1), (e) => e.details.type === 'api_response_too_large');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+  const unstreamed = { status: 200, headers: new Headers(headers), arrayBuffer: async () => new TextEncoder().encode(text).buffer };
+  const client = new sdk.ZatcaClient(config, { fetch: async () => unstreamed, maxResponseBytes: text.length });
+  assert.equal((await client.requestProductionCsid(ccsid())).secret, 'new-secret');
 });
 
 test('an oversized credential error is decoded from its status', async () => {

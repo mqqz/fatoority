@@ -485,7 +485,9 @@ final class _Exchange {
 
   /// Reads a body, or returns null as soon as it is larger than [limit].
   Future<Uint8List?> _read(http.StreamedResponse response, int limit) async {
-    if ((response.contentLength ?? 0) > limit) {
+    // The length of a compressed body says nothing about its size once opened.
+    if (!response.headers.containsKey('content-encoding') &&
+        (response.contentLength ?? 0) > limit) {
       response.stream.listen(null, onError: (_) {}).cancel().ignore();
       return null;
     }

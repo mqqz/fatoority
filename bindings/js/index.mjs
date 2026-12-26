@@ -52,35 +52,41 @@ function tooLarge(status, limit) {
   });
 }
 
-/** Close a body that is not needed. Nothing waits for it, and a failure does not matter. */
-async function discard(body) {
-  // A custom fetch can return a Node stream, which has `destroy` instead of `cancel`.
-  try { await (body?.cancel ? body.cancel() : body?.destroy?.()); } catch { /* Nothing to do. */ }
+/** The parts of a body. Leaving a loop over them early closes the body. */
+async function* parts(body) {
+  // A custom fetch can return a Node stream, which has no `getReader`.
+  if (!body.getReader) return yield* body;
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      yield value;
+    }
+  } finally {
+    // Nothing waits for this, and a failure does not matter.
+    reader.cancel().catch(() => {});
+  }
 }
 
 /** Read a body, or return `null` as soon as it is larger than `limit`. */
 async function readBody(response, limit) {
-  if (Number(response.headers?.get('content-length')) > limit) {
-    discard(response.body);
-    return null;
-  }
-  if (!response.body?.getReader) {
-    // Some fetch implementations cannot stream, so they can only be checked afterwards.
+  if (!response.body?.getReader && !response.body?.[Symbol.asyncIterator]) {
+    // Some fetch implementations cannot stream. Without the announced size, which is
+    // the compressed one if there is an encoding, the body can only be checked afterwards.
+    const { headers } = response;
+    if (!headers?.get('content-encoding') && Number(headers?.get('content-length')) > limit) return null;
     const body = new Uint8Array(await response.arrayBuffer());
     return body.length > limit ? null : body;
   }
-  const reader = response.body.getReader();
+  // `Content-Length` is not used here: fetch opens a compressed body, and a browser
+  // can hide the header that says so.
   const chunks = [];
   let length = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    length += value.length;
-    if (length > limit) {
-      reader.cancel().catch(() => {});
-      return null;
-    }
-    chunks.push(value);
+  for await (const chunk of parts(response.body)) {
+    length += chunk.length;
+    if (length > limit) return null;
+    chunks.push(chunk);
   }
   const body = new Uint8Array(length);
   let offset = 0;
