@@ -12,6 +12,20 @@
   thread reuses the compiled schemas of a thread that has exited. Every binding
   benefits.
 
+#### Security
+
+- `quick-xml` is updated to 0.41, which fixes excessive CPU and memory use on a
+  crafted XML tag with a huge number of attributes or namespace declarations
+  (RUSTSEC-2026-0194, RUSTSEC-2026-0195). The other dependencies built into the
+  packages are updated past their known advisories.
+
+### CLI and C/C++ archives
+
+#### Added
+
+- Signed build provenance for the archives on the GitHub release. Check a
+  download with `gh attestation verify FILE --repo mqqz/fatoority`.
+
 ### Python (`fatoority` on PyPI)
 
 #### Added
@@ -24,9 +38,13 @@
 
 - `package.json` has a top-level `types` field, for tools that do not read the
   types from `exports`.
+- Signed build provenance, shown on the package's npm page.
 
 #### Changed
 
+- The `license` field is `MIT OR Apache-2.0`, which covers the project's own
+  code. The rules derived from ZATCA's SDK keep their own terms, as before; see
+  `THIRD_PARTY_NOTICES.md` in the package.
 - Declarations no longer let one class stand in for another with the same shape.
   Passing a `ComplianceCsid` as a `ProductionCsid`, one enum as another, or an
   arbitrary value as a `PublicKey` is now a compile error. Code that passes
