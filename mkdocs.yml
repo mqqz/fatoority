@@ -48,6 +48,7 @@ nav:
       - Binary security token evidence: development/binary-security-token-evidence.md
       - Invoice chain evidence: development/chain-evidence.md
       - Issuance validation evidence: development/issuance-evidence.md
+      - Developer experience audit: development/developer-experience.md
       - Releases: development/releases.md
 
 exclude_docs: |
