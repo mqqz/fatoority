@@ -84,19 +84,14 @@ void main() {
       'binarySecurityToken': securityToken,
       'secret': 'secret',
     };
+    final clearance =
+        jsonDecode(utf8.decode(syntheticClearance)) as Map<String, Object?>;
     final onboarding = client({
       '/compliance': (200, issued),
       '/compliance/invoices': (200, accepted),
       '/production/csids': (200, issued),
       '/reporting/single': (200, accepted),
-      '/clearance/single': (
-        200,
-        {
-          'validationResults': {'status': 'PASS'},
-          'clearanceStatus': 'CLEARED',
-          'clearedInvoice': base64.encode(utf8.encode('<Invoice/>')),
-        },
-      ),
+      '/clearance/single': (200, clearance),
     });
     final key = SigningKey.fromDer(privateKeyDer);
     final request = CsrProperties.parse(
@@ -112,10 +107,13 @@ void main() {
       await api.reportInvoice(onboarding, signedInvoice(), credentials),
       isTrue,
     );
-    final standard = newSigner().sign(FinalizedInvoice.fromXml(standardXml));
     expect(
-      await api.clearInvoice(onboarding, standard, credentials),
-      '<Invoice/>',
+      await api.clearInvoice(
+        onboarding,
+        SignedInvoice.fromXml(submittedXml),
+        credentials,
+      ),
+      utf8.decode(base64.decode(clearance['clearedInvoice'] as String)),
     );
     expect(
       await api.reportInvoice(

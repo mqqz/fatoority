@@ -564,7 +564,7 @@ GROUPS = {
     "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml",
     "XML and validation": "Xml fatoora_xml validate_xml validate_zatca compute_invoice_hash hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
                           "ZatcaFinding ZatcaRuleSource ZatcaFindingLocation ValidationLocation ZatcaStage ZatcaStageStatus Severity ValidationLayer ValidationLocationKind",
-    "ZATCA API": "ZatcaClient ZatcaClientBuilder ZatcaClientOptions AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed decode_renewal_response decodeRenewalResponse ValidationResponse "
+    "ZATCA API": "ZatcaClient ZatcaClientBuilder ZatcaClientOptions AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed decode_renewal_response decodeRenewalResponse ValidationResponse ClearedInvoice "
                  "ValidationResults ValidationMessage InvoiceOperation InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "
                  "ProductionRequest RenewalRequest InvoiceRequest RequestOptions ClientOptions TransportOptions sendPrepared",
     "Errors": "",
@@ -629,6 +629,7 @@ SUMMARIES = {
     "ProductionCsid": "Production-type credentials, used for reporting and clearance.",
     "RenewalOutcome": "What ZATCA returned for a renewal: compliance credentials to check first, or new production credentials.",
     "ValidationResponse": "ZATCA's answer to a compliance, reporting or clearance request.",
+    "ClearedInvoice": "The invoice that ZATCA returned for a clearance request, matched with the submitted one.",
     "ValidationResults": "The messages in a ZATCA response.",
     "ValidationMessage": "One message in a ZATCA response.",
     "InvoiceOperation": "Which invoice request a stored response answers.",

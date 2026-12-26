@@ -64,9 +64,8 @@ BR-KSA-26 calls the first value the Base64 of the SHA-256 of `0`. It is the Base
 
 ## Not confirmed
 
-- **A cleared invoice of our own.** The guideline says that clearance keeps the hash, but we have no
-  cleared XML from ZATCA to compare. The test `replacing_the_signature_and_qr_code_keeps_the_hash`
-  changes those parts itself.
+- **A cleared invoice from production.** Clearance kept the hash of our invoice in the sandbox:
+  see [cleared invoice evidence](cleared-invoice-evidence.md). We have not seen one from production.
 - **How ZATCA treats the same hash with a different signature.** The documentation advises sending the
   stored XML, which avoids the question.
 - **The second hash of a rejected document.** The guideline also says that for invalid documents ZATCA

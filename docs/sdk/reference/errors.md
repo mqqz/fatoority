@@ -288,7 +288,7 @@ A missing or wrong invoice field looks like this:
 | `api_response_read` | `http_status`, `message` for a failed response-body read |
 | `api_response_too_large` | `http_status`; `limit` in bytes. See [client settings](api-client.md#client-settings). |
 | `api_not_accepted` | `http_status` or null, `outcome`: rejected or unknown, `response`: typed validation body |
-| `api_cleared_invoice` | `http_status` or null, `message` for invalid cleared-invoice content |
+| `api_cleared_invoice` | `http_status` or null; `reason`: `not_clearance`, `missing`, `invalid_base64`, `invalid_text`, `invalid_xml`, `field_mismatch`, `hash_mismatch`, `missing_signature`, `invalid_signature`, `unsupported_signature`, `missing_qr_code` or `invalid_qr_code`; `field`: `uuid`, `id`, `issue_date_time`, `invoice_counter`, `seller` or `buyer` for `field_mismatch`, otherwise null; `message`. See [the cleared invoice](api-client.md#cleared-invoice). |
 | `api_unauthorized` | `response`: timestamp, status, error, message |
 | `api_server` | `response`: category, code, message |
 | `api_renewal_response` | `http_status`; `reason`: `malformed_body`, `invalid_field` or `unexpected_disposition`; `field` or null. See [renewing credentials](api-client.md#renewal). |

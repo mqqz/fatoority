@@ -11,6 +11,7 @@ internal interface ValidationResponseLib: Library {
     fun fatoora_ValidationResponse_http_status(handle: Pointer): OptionFFIUint16
     fun fatoora_ValidationResponse_outcome(handle: Pointer): Int
     fun fatoora_ValidationResponse_ensure_accepted(handle: Pointer): ResultUnitPointer
+    fun fatoora_ValidationResponse_match_cleared_invoice(handle: Pointer, submitted: Pointer): ResultPointerPointer
     fun fatoora_ValidationResponse_cleared_invoice_xml_present(handle: Pointer): Byte
     fun fatoora_ValidationResponse_cleared_invoice_xml(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_ValidationResponse_validation_results(handle: Pointer): ResultPointerPointer
@@ -99,6 +100,32 @@ class ValidationResponse internal constructor (
         val nativeOkVal = returnVal.getNativeOk();
         if (nativeOkVal != null) {
             return Unit.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Get the cleared invoice, after checking that it is the submitted one.
+     *
+     * Fails unless ZATCA accepted the clearance request and returned an invoice with the
+     * same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
+     * duplicate works too, if ZATCA returned the invoice again. If it did not, the cleared
+     * invoice in Base64 is absent: check that first. An error of the details type
+     * `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
+     */
+    fun matchClearedInvoice(submitted: SignedInvoice): Result<ClearedInvoice> {
+
+        val returnVal = lib.fatoora_ValidationResponse_match_cleared_invoice(handle, submitted.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = ClearedInvoice(handle, selfEdges, true)
+            return returnOpaque.ok()
         } else {
             val selfEdges: List<Any> = listOf()
             val handle = returnVal.getNativeErr()!!

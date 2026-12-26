@@ -7,6 +7,8 @@ use crate::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use reqwest::Client;
+mod cleared;
+pub use cleared::{ClearedInvoice, ClearedInvoiceProblem};
 mod client;
 pub use client::{ClientConfigProblem, ZatcaClientBuilder};
 mod prepared;
@@ -62,13 +64,15 @@ pub enum ZatcaError {
     /// The endpoint response does not establish acceptance of this operation.
     #[error("ZATCA response does not confirm acceptance")]
     NotAccepted(Box<ValidationResponse>),
-    /// The returned cleared invoice could not be decoded as nonempty UTF-8 XML text.
-    #[error("Invalid cleared invoice: {message}")]
+    /// The cleared invoice in a response cannot be read, or is not the submitted one. It does
+    /// not mean that ZATCA rejected the invoice.
+    #[error("Cleared invoice check failed: {problem}")]
     ClearedInvoice {
         /// HTTP status code of the response, when known.
         http_status: Option<u16>,
-        /// Description of the decoding failure.
-        message: String,
+        /// What is wrong with the cleared invoice.
+        #[source]
+        problem: ClearedInvoiceProblem,
     },
     /// The request could not be sent or no response arrived (connection
     /// failure, timeout). ZATCA may or may not have received it.
@@ -151,7 +155,8 @@ impl ZatcaError {
                 crate::ErrorKind::Unauthorized
             }
             Self::Response(_) | Self::NotAccepted(_) => crate::ErrorKind::Api,
-            Self::ResponseDecode { .. } | Self::ClearedInvoice { .. } => crate::ErrorKind::Parse,
+            Self::ResponseDecode { .. } => crate::ErrorKind::Parse,
+            Self::ClearedInvoice { problem, .. } => problem.kind(),
             Self::ResponseRead { .. } | Self::ResponseTooLarge { .. } => crate::ErrorKind::Network,
             Self::NetworkError(_) => crate::ErrorKind::Network,
             Self::InvalidResponse(_) | Self::RenewalResponse { .. } => crate::ErrorKind::Parse,

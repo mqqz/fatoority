@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:fatoority/fatoority.dart';
 import 'package:http/http.dart' as http;
@@ -387,6 +388,67 @@ void main() {
       await expectLater(withClient(report), throwsA(isA<FatooraException>()));
       expect(received, hasLength(1));
     }
+  });
+
+  test('a cleared invoice is matched with the submitted one', () async {
+    final submitted = SignedInvoice.fromXml(submittedXml);
+    addTearDown(submitted.dispose);
+    ValidationResponse decode(int status, List<int> body) =>
+        ValidationResponse.decodeResponse(
+          InvoiceOperation.clearance,
+          status,
+          body,
+        );
+    Matcher problem<T>(String reason) => throwsA(
+      isA<T>().having(
+        (error) => (error as FatooraException).details['reason'],
+        'reason',
+        reason,
+      ),
+    );
+    for (final (status, body) in [
+      (202, sandboxClearance),
+      (208, syntheticClearance),
+    ]) {
+      final response = decode(status, body);
+      final cleared = response.matchClearedInvoice(submitted);
+      expect(cleared.xml, response.clearedInvoiceXml);
+      expect(cleared.uuid, submitted.data.uuid);
+      expect(cleared.invoiceHash, submitted.invoiceHash);
+      expect(cleared.qrCode, isNot(submitted.qrCode));
+      cleared.dispose();
+      cleared.dispose();
+      expect(() => cleared.xml, throwsStateError);
+    }
+    decode(
+      200,
+      syntheticClearance,
+    ).matchClearedInvoice(submitted).verifySignature();
+    expect(
+      decode(
+        202,
+        sandboxClearance,
+      ).matchClearedInvoice(submitted).verifySignature,
+      problem<CryptoException>('invalid_signature'),
+    );
+    expect(
+      () => decode(208, const []).matchClearedInvoice(submitted),
+      problem<ParseException>('missing'),
+    );
+    expect(
+      () =>
+          decode(200, syntheticClearance).matchClearedInvoice(signedInvoice()),
+      problem<ValidationException>('field_mismatch'),
+    );
+    // A response is plain data, which can go to another isolate and back.
+    final moved = await Isolate.run(
+      () => ValidationResponse.decodeResponse(
+        InvoiceOperation.clearance,
+        200,
+        syntheticClearance,
+      ),
+    );
+    moved.matchClearedInvoice(submitted).verifySignature();
   });
 
   test('rejected and cleared invoices', () async {

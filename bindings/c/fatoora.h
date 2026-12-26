@@ -146,6 +146,7 @@ typedef struct Bytes FatooraBytes;
 typedef struct BytesList FatooraBytesList;
 typedef struct Certificate FatooraCertificate;
 typedef struct ChainPosition FatooraChainPosition;
+typedef struct ClearedInvoice FatooraClearedInvoice;
 typedef struct ComplianceCsid FatooraComplianceCsid;
 typedef struct ComplianceRequest FatooraComplianceRequest;
 typedef struct Config FatooraConfig;
@@ -435,6 +436,21 @@ FatooraStatus fatoora_chain_position_previous_invoice_hash(const FatooraChainPos
     char **out,
     FatooraError **error);
 void fatoora_chain_position_free(FatooraChainPosition *self);
+FatooraStatus fatoora_cleared_invoice_xml(const FatooraClearedInvoice *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_cleared_invoice_uuid(const FatooraClearedInvoice *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_cleared_invoice_invoice_hash(const FatooraClearedInvoice *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_cleared_invoice_qr_code(const FatooraClearedInvoice *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_cleared_invoice_verify_signature(const FatooraClearedInvoice *self,
+    FatooraError **error);
+void fatoora_cleared_invoice_free(FatooraClearedInvoice *self);
 FatooraStatus fatoora_compliance_csid_new(FatooraEnvironment environment,
     const char *request_id,
     const char *token,
@@ -1449,6 +1465,10 @@ FatooraStatus fatoora_validation_response_outcome(const FatooraValidationRespons
     FatooraInvoiceOutcome *out,
     FatooraError **error);
 FatooraStatus fatoora_validation_response_ensure_accepted(const FatooraValidationResponse *self,
+    FatooraError **error);
+FatooraStatus fatoora_validation_response_match_cleared_invoice(const FatooraValidationResponse *self,
+    const FatooraSignedInvoice *submitted,
+    FatooraClearedInvoice **out,
     FatooraError **error);
 FatooraStatus fatoora_validation_response_cleared_invoice_xml(const FatooraValidationResponse *self,
     char **out,

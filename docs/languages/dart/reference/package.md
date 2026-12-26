@@ -66,7 +66,7 @@ never print their contents.
 
 | Objects | What to do |
 | --- | --- |
-| `SigningKey`, `InvoiceSigner`, `Certificate`, `InvoiceBuilder`, `LineItemBuilder`, `FinalizedInvoice`, `SignedInvoice`, `PreparedRequest`, `ZatcaClient` and pending signatures | Call `dispose()`, usually in `finally` |
+| `SigningKey`, `InvoiceSigner`, `Certificate`, `InvoiceBuilder`, `LineItemBuilder`, `FinalizedInvoice`, `SignedInvoice`, `ClearedInvoice`, `PreparedRequest`, `ZatcaClient` and pending signatures | Call `dispose()`, usually in `finally` |
 | `Csr`, `CsrProperties`, `PublicKey`, `ComplianceCsid`, `ProductionCsid` | Nothing. They are small. |
 | Values, reports, responses and exceptions | Nothing. They are plain Dart data. |
 

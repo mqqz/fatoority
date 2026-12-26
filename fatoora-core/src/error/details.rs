@@ -1,6 +1,6 @@
 //! Explicit binding schema: independent of Rust enum names and backend formats.
 use super::{Diagnostic, DiagnosticSeverity, Error};
-use crate::api::{ClientConfigProblem, RenewalResponseProblem, ZatcaError};
+use crate::api::{ClearedInvoiceProblem, ClientConfigProblem, RenewalResponseProblem, ZatcaError};
 use crate::certificate::BinarySecurityTokenProblem;
 use crate::csr::CsrError;
 use crate::invoice::sign::SigningError;
@@ -231,9 +231,25 @@ impl ZatcaError {
             }
             Self::ClearedInvoice {
                 http_status,
-                message,
+                problem,
             } => {
-                json!({"type": "api_cleared_invoice", "http_status": http_status, "message": message})
+                let (reason, field) = match problem {
+                    ClearedInvoiceProblem::NotClearance => ("not_clearance", None),
+                    ClearedInvoiceProblem::Missing => ("missing", None),
+                    ClearedInvoiceProblem::InvalidBase64 => ("invalid_base64", None),
+                    ClearedInvoiceProblem::InvalidText => ("invalid_text", None),
+                    ClearedInvoiceProblem::InvalidXml => ("invalid_xml", None),
+                    ClearedInvoiceProblem::FieldMismatch(field) => {
+                        ("field_mismatch", Some(field_name(*field)))
+                    }
+                    ClearedInvoiceProblem::HashMismatch => ("hash_mismatch", None),
+                    ClearedInvoiceProblem::MissingSignature => ("missing_signature", None),
+                    ClearedInvoiceProblem::InvalidSignature => ("invalid_signature", None),
+                    ClearedInvoiceProblem::UnsupportedSignature => ("unsupported_signature", None),
+                    ClearedInvoiceProblem::MissingQrCode => ("missing_qr_code", None),
+                    ClearedInvoiceProblem::InvalidQrCode => ("invalid_qr_code", None),
+                };
+                json!({"type": "api_cleared_invoice", "http_status": http_status, "reason": reason, "field": field, "message": problem.to_string()})
             }
             Self::Unauthorized(response) => json!({"type": "api_unauthorized", "response": {
                 "timestamp": response.timestamp(), "status": response.status(), "error": response.error(), "message": response.message()

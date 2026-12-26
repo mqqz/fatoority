@@ -224,8 +224,16 @@ back. **Give the buyer that version.**
 
     {{ snippet("onboarding", "clear") }}
 
-Store the cleared invoice as soon as you get it. If you send the same invoice again, ZATCA may
-answer that it is a duplicate and leave the cleared version out. Then use the one you stored.
+{% if slug != "cli" %}
+The example also checks that ZATCA returned the invoice you sent, and not another one. It returns no
+invoice if ZATCA accepted yours without sending it back.
+[The cleared invoice](../reference/api-client.md#cleared-invoice) explains what is checked, what is
+not, and what each error means.
+
+{% endif %}
+Store the cleared invoice as soon as you get it. If you send the same invoice again, ZATCA answers
+that it is a duplicate. That answer normally has the cleared invoice too, but do not count on it: use
+the one you stored.
 **Never give the buyer the XML you sent:** it does not have ZATCA's stamp.
 
 ## Next

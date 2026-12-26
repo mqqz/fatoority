@@ -32,6 +32,8 @@ k256 = { version = "0.14.0", features = [
     "pkcs8",
     "pem",
 ] }
+# Only verifies: ZATCA signs cleared invoices with a P-256 key.
+p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8"] }
 const-oid = { version = "0.10.1", features = ["db"] }
 ecdsa = { version = "0.17.1", features = [
     "algorithm",

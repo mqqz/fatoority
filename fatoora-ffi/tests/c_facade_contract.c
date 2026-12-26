@@ -458,6 +458,56 @@ static void owned_equals(FatooraStatus status, char **value, const char *expecte
     *value = NULL;
 }
 
+static void cleared_invoice(const char *fixture) {
+    FatooraError *error = NULL;
+    FatooraSignedInvoice *submitted = NULL;
+    FatooraValidationResponse *response = NULL;
+    FatooraClearedInvoice *cleared = NULL;
+    size_t length = 0;
+    unsigned char *body = read_fixture(fixture, "../clearance/submitted.xml", &length);
+    assert(fatoora_signed_invoice_from_xml((const char *)body, &submitted, &error) == FATOORA_OK);
+    free(body);
+    body = read_fixture(fixture, "../clearance/synthetic-200.json", &length);
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, 200, body, length,
+        &response, &error) == FATOORA_OK);
+    free(body);
+    assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_OK);
+    char *xml = NULL, *expected = NULL;
+    assert(fatoora_validation_response_cleared_invoice_xml(response, &expected, &error) == FATOORA_OK);
+    fatoora_validation_response_free(response); /* The cleared invoice has its own copy. */
+    assert(fatoora_cleared_invoice_xml(cleared, &xml, &error) == FATOORA_OK && strcmp(xml, expected) == 0);
+    fatoora_string_free(xml);
+    fatoora_string_free(expected);
+    char *hash = NULL;
+    assert(fatoora_signed_invoice_invoice_hash(submitted, &hash, &error) == FATOORA_OK);
+    owned_equals(fatoora_cleared_invoice_invoice_hash(cleared, &xml, NULL), &xml, hash);
+    fatoora_string_free(hash);
+    assert(fatoora_cleared_invoice_uuid(cleared, &xml, &error) == FATOORA_OK && *xml);
+    fatoora_string_free(xml);
+    assert(fatoora_cleared_invoice_qr_code(cleared, &xml, &error) == FATOORA_OK && *xml);
+    fatoora_string_free(xml);
+    assert(fatoora_cleared_invoice_verify_signature(cleared, &error) == FATOORA_OK);
+    fatoora_cleared_invoice_free(cleared);
+    cleared = NULL;
+
+    /* A duplicate without an invoice is accepted, and an answer to another request has none. */
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, 208, NULL, 0,
+        &response, &error) == FATOORA_OK);
+    assert(fatoora_validation_response_ensure_accepted(response, &error) == FATOORA_OK);
+    assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_PARSE);
+    assert(!cleared && error);
+    fatoora_error_free(error);
+    error = NULL;
+    fatoora_validation_response_free(response);
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 409, NULL, 0,
+        &response, &error) == FATOORA_OK);
+    assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_INVALID_INPUT);
+    assert(!cleared && error);
+    fatoora_error_free(error);
+    fatoora_validation_response_free(response);
+    fatoora_signed_invoice_free(submitted);
+}
+
 /* The standard fixture was signed by ZATCA's SDK, which printed this hash. */
 static void invoice_hashes(const char *path) {
     const char *expected = "XnojNFGYVaNWwqEh3NRN09p8Irx6n0H8ldi+A+XoRyg=";
@@ -740,6 +790,7 @@ int main(int argc, char **argv) {
     statuses(argv[1]);
     client_settings();
     stored_responses();
+    cleared_invoice(argv[1]);
     renewal();
     chain_position();
     crypto();

@@ -24,12 +24,16 @@ fun createSigner(credentials: ProductionCsid, key: SigningKey): InvoiceSigner =
 // --8<-- [end:signer]
 
 // --8<-- [start:clear]
-/** Returns the cleared XML, which is the invoice to give the buyer. */
-fun clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCsid): String =
+/**
+ * Returns the cleared XML, which is the invoice to give the buyer.
+ * Null means that ZATCA accepted the invoice, but did not return it. Look for the cleared
+ * invoice in an earlier response. Do not give the buyer the XML you sent.
+ * Any other problem throws.
+ */
+fun clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCsid): String? =
     client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en").use { response ->
         response.ensureAccepted()
-        checkNotNull(response.clearedInvoiceXml) {
-            "ZATCA returned no cleared invoice: use the one stored the first time"
-        }
+        if (response.clearedInvoiceBase64 == null) null
+        else response.matchClearedInvoice(invoice).use { it.xml }
     }
 // --8<-- [end:clear]

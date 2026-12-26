@@ -73,6 +73,19 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void clearedInvoicesAreJavaCallable() throws Exception {
+        Path clearance = Paths.get(System.getProperty("fatoora.fixtures")).resolve("../clearance");
+        String xml = new String(Files.readAllBytes(clearance.resolve("submitted.xml")), StandardCharsets.UTF_8);
+        byte[] body = Files.readAllBytes(clearance.resolve("synthetic-200.json"));
+        try (SignedInvoice submitted = SignedInvoice.fromXml(xml);
+             ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Clearance, 200, body);
+             ClearedInvoice cleared = response.matchClearedInvoice(submitted)) {
+            cleared.verifySignature();
+            assertEquals(submitted.getInvoiceHash(), cleared.getInvoiceHash());
+            assertEquals(response.getClearedInvoiceXml(), cleared.getXml());
+        }
+    }
+
     @Test public void javaSignsWithAnExternalKey() throws Exception {
         Path fixtures = Paths.get(System.getProperty("fatoora.fixtures"));
         String xml = new String(Files.readAllBytes(fixtures.resolve("cases/simplified-invoice/input.xml")), StandardCharsets.UTF_8);

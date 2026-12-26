@@ -1,0 +1,314 @@
+//! Matching the invoice in a clearance response with the submitted one.
+use super::{InvoiceOperation, ValidationResponse, ZatcaError};
+use crate::invoice::{
+    InvoiceField, InvoiceHash, InvoiceUuid, SignedInvoice, compute_invoice_hash,
+    validation::integrity::cleared,
+    xml::{
+        lexical,
+        nav::{self, Element},
+    },
+};
+use base64ct::{Base64, Encoding};
+use std::fmt;
+
+/// The invoice that ZATCA returned for a clearance request, matched with the submitted one.
+///
+/// Only [`ValidationResponse::match_cleared_invoice`] creates it, so it has the same content
+/// as the submitted invoice, and a new signature and QR code. Give the buyer
+/// [`xml`](Self::xml), not the XML you submitted.
+///
+/// Matching does not check that new signature: see [`verify_signature`](Self::verify_signature).
+/// Nothing here proves that the invoice comes from ZATCA. That rests on the TLS connection the
+/// response came through, or on how you stored it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ClearedInvoice {
+    xml: String,
+    uuid: InvoiceUuid,
+    invoice_hash: InvoiceHash,
+    qr_code: String,
+}
+
+impl ClearedInvoice {
+    /// The exact XML that ZATCA returned.
+    ///
+    /// Store it without changes. To read the invoice data, use
+    /// [`parse_finalized_invoice_xml`](crate::invoice::xml::parse::parse_finalized_invoice_xml):
+    /// a [`SignedInvoice`] is one that was signed with a taxpayer's certificate.
+    pub fn xml(&self) -> &str {
+        &self.xml
+    }
+
+    /// Returns the exact XML without copying it.
+    pub fn into_xml(self) -> String {
+        self.xml
+    }
+
+    /// The UUID, which is the one of the submitted invoice.
+    pub fn uuid(&self) -> &InvoiceUuid {
+        &self.uuid
+    }
+
+    /// The invoice hash, calculated from the returned XML. It equals
+    /// [`SignedInvoice::invoice_hash`] of the submitted invoice.
+    pub fn invoice_hash(&self) -> &InvoiceHash {
+        &self.invoice_hash
+    }
+
+    /// The QR code to print on the invoice, in Base64. It replaces the one you submitted.
+    pub fn qr_code(&self) -> &str {
+        &self.qr_code
+    }
+
+    /// Verify the new signature with the certificate inside the XML.
+    ///
+    /// Success means that the signature, the certificate and the QR code belong together. It
+    /// does **not** mean that the certificate is ZATCA's: the SDK checks no issuer, expiry or
+    /// revocation, so anyone can make an invoice that passes.
+    ///
+    /// In the developer sandbox this fails with [`ClearedInvoiceProblem::InvalidSignature`],
+    /// because the sandbox returns a sample certificate that does not belong to its signature.
+    ///
+    /// # Errors
+    /// [`ZatcaError::ClearedInvoice`] with one of these problems:
+    /// - [`InvalidSignature`](ClearedInvoiceProblem::InvalidSignature) if the signature does
+    ///   not belong to the invoice and the certificate, or the QR code has another key.
+    /// - [`UnsupportedSignature`](ClearedInvoiceProblem::UnsupportedSignature) if the SDK
+    ///   cannot check this kind of signature, for example when there are two. That says
+    ///   nothing about the signature.
+    pub fn verify_signature(&self) -> Result<(), ZatcaError> {
+        cleared::verify_signature(&self.xml).map_err(|problem| ZatcaError::ClearedInvoice {
+            http_status: None,
+            problem,
+        })
+    }
+}
+
+// Manual impl: the XML and the QR code are the content of an invoice.
+impl fmt::Debug for ClearedInvoice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ClearedInvoice")
+            .field("uuid", &self.uuid)
+            .field("invoice_hash", &self.invoice_hash)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What is wrong with the invoice in a clearance response.
+///
+/// None of these means that ZATCA rejected the invoice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ClearedInvoiceProblem {
+    /// The response does not answer a clearance request, or it was deserialized without its
+    /// HTTP status and operation. Use [`ValidationResponse::decode_response`].
+    NotClearance,
+    /// ZATCA accepted the invoice but did not return it.
+    Missing,
+    /// The content is not Base64.
+    InvalidBase64,
+    /// The decoded content is empty, not UTF-8, or has a NUL character.
+    InvalidText,
+    /// The content is not XML that the SDK can read.
+    InvalidXml,
+    /// This field differs from the submitted invoice, so it is another document.
+    FieldMismatch(InvoiceField),
+    /// The invoice hash differs, so something else in the content changed.
+    HashMismatch,
+    /// There is no new signature: every signature in it was made with the key that signed the
+    /// submitted invoice.
+    MissingSignature,
+    /// The signature does not match the invoice, the certificate or the key in the QR code.
+    InvalidSignature,
+    /// The SDK cannot check this kind of signature. It can still be good.
+    UnsupportedSignature,
+    /// There is no QR code.
+    MissingQrCode,
+    /// The QR code cannot be read, or does not belong to this invoice and signature.
+    InvalidQrCode,
+}
+
+impl ClearedInvoiceProblem {
+    pub(super) fn kind(self) -> crate::ErrorKind {
+        use crate::ErrorKind;
+        match self {
+            Self::NotClearance => ErrorKind::InvalidInput,
+            Self::Missing | Self::InvalidBase64 | Self::InvalidText => ErrorKind::Parse,
+            Self::InvalidXml => ErrorKind::Xml,
+            Self::FieldMismatch(_)
+            | Self::HashMismatch
+            | Self::MissingSignature
+            | Self::MissingQrCode
+            | Self::InvalidQrCode => ErrorKind::Validation,
+            Self::InvalidSignature | Self::UnsupportedSignature => ErrorKind::Crypto,
+        }
+    }
+}
+
+impl fmt::Display for ClearedInvoiceProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NotClearance => "the response does not answer a clearance request",
+            Self::Missing => "the response has no cleared invoice",
+            Self::InvalidBase64 => "it is not valid Base64",
+            Self::InvalidText => "it is empty, not UTF-8, or has a NUL character",
+            Self::InvalidXml => "it is not readable XML",
+            Self::FieldMismatch(field) => {
+                return write!(f, "{field:?} differs from the submitted invoice");
+            }
+            Self::HashMismatch => "the invoice hash differs from the submitted invoice",
+            Self::MissingSignature => "it has no signature other than your own",
+            Self::InvalidSignature => {
+                "the signature does not match the invoice, certificate or QR code"
+            }
+            Self::UnsupportedSignature => "this kind of signature cannot be checked",
+            Self::MissingQrCode => "it has no QR code",
+            Self::InvalidQrCode => "the QR code does not belong to this invoice and signature",
+        })
+    }
+}
+
+impl std::error::Error for ClearedInvoiceProblem {}
+
+/// Decodes the `clearedInvoice` field without reading the XML.
+pub(super) fn decode_xml(encoded: &str) -> Result<String, ClearedInvoiceProblem> {
+    let bytes = Base64::decode_vec(encoded).map_err(|_| ClearedInvoiceProblem::InvalidBase64)?;
+    if bytes.is_empty() || bytes.contains(&0) {
+        return Err(ClearedInvoiceProblem::InvalidText);
+    }
+    String::from_utf8(bytes).map_err(|_| ClearedInvoiceProblem::InvalidText)
+}
+
+impl ValidationResponse {
+    /// Get the cleared invoice, after checking that it is the one you `submitted`.
+    ///
+    /// ZATCA may replace the signature and the QR code when it clears an invoice. Everything else
+    /// has to stay the same, which the [invoice hash](SignedInvoice::invoice_hash) proves.
+    /// The new QR code must repeat the invoice's own values. The new signature must not be made
+    /// with your key, but is not checked further: see [`ClearedInvoice::verify_signature`].
+    ///
+    /// This works for a duplicate too. ZATCA normally returns the invoice again, but not
+    /// always: [`cleared_invoice_base64`](Self::cleared_invoice_base64) is `None` then. Nothing
+    /// is sent, and the response with its warnings stays yours to read.
+    ///
+    /// # Errors
+    /// - [`ZatcaError::NotAccepted`] if [`ensure_accepted`](Self::ensure_accepted) fails.
+    /// - [`ZatcaError::ClearedInvoice`] with a [`ClearedInvoiceProblem`] for everything else.
+    ///   ZATCA has accepted the invoice then, unless the problem is
+    ///   [`NotClearance`](ClearedInvoiceProblem::NotClearance). Do not issue it again.
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::api::{ValidationResponse, ZatcaError};
+    /// use fatoora_core::invoice::SignedInvoice;
+    ///
+    /// /// The XML to give to the buyer, or `None` if ZATCA accepted the invoice without
+    /// /// returning it.
+    /// fn for_buyer(
+    ///     response: &ValidationResponse,
+    ///     submitted: &SignedInvoice,
+    /// ) -> Result<Option<String>, ZatcaError> {
+    ///     response.ensure_accepted()?;
+    ///     if response.cleared_invoice_base64().is_none() {
+    ///         return Ok(None);
+    ///     }
+    ///     Ok(Some(response.match_cleared_invoice(submitted)?.into_xml()))
+    /// }
+    /// ```
+    pub fn match_cleared_invoice(
+        &self,
+        submitted: &SignedInvoice,
+    ) -> Result<ClearedInvoice, ZatcaError> {
+        let fail = |problem| self.cleared_invoice_error(problem);
+        if self.operation != Some(InvoiceOperation::Clearance) {
+            return Err(fail(ClearedInvoiceProblem::NotClearance));
+        }
+        self.ensure_accepted()?;
+        let xml = self
+            .cleared_invoice_xml()?
+            .ok_or_else(|| fail(ClearedInvoiceProblem::Missing))?;
+        match_xml(xml, submitted).map_err(fail)
+    }
+
+    pub(super) fn cleared_invoice_error(&self, problem: ClearedInvoiceProblem) -> ZatcaError {
+        ZatcaError::ClearedInvoice {
+            http_status: self.http_status(),
+            problem,
+        }
+    }
+}
+
+fn match_xml(
+    xml: String,
+    submitted: &SignedInvoice,
+) -> Result<ClearedInvoice, ClearedInvoiceProblem> {
+    // The hash covers all of these fields. Comparing them first says what is wrong.
+    if let Some(field) =
+        different_field(&xml, submitted.xml()).map_err(|_| ClearedInvoiceProblem::InvalidXml)?
+    {
+        return Err(ClearedInvoiceProblem::FieldMismatch(field));
+    }
+    let invoice_hash = compute_invoice_hash(&xml).map_err(|_| ClearedInvoiceProblem::InvalidXml)?;
+    if invoice_hash != *submitted.invoice_hash() {
+        return Err(ClearedInvoiceProblem::HashMismatch);
+    }
+    let qr_code = cleared::qr_code(
+        &xml,
+        invoice_hash.as_str(),
+        submitted.signature(),
+        submitted.public_key(),
+    )?;
+    Ok(ClearedInvoice {
+        xml,
+        uuid: submitted.uuid().clone(),
+        invoice_hash,
+        qr_code,
+    })
+}
+
+type Read = fn(Element<'_, '_>) -> Vec<Option<String>>;
+
+/// The first field that identifies an invoice and is not the same in both.
+fn different_field(
+    returned: &str,
+    submitted: &str,
+) -> Result<Option<InvoiceField>, lexical::XmlError> {
+    fn party(party: Element<'_, '_>) -> Vec<Option<String>> {
+        vec![
+            party
+                .aggregate("PartyTaxScheme")
+                .basic("CompanyID")
+                .content(),
+            party
+                .aggregate("PartyLegalEntity")
+                .basic("RegistrationName")
+                .content(),
+        ]
+    }
+    let fields: [(InvoiceField, Read); 6] = [
+        (InvoiceField::Uuid, |i| vec![i.basic("UUID").content()]),
+        (InvoiceField::Id, |i| vec![i.basic("ID").content()]),
+        (InvoiceField::IssueDateTime, |i| {
+            vec![
+                i.basic("IssueDate").content(),
+                i.basic("IssueTime").content(),
+            ]
+        }),
+        (InvoiceField::InvoiceCounter, |i| {
+            vec![nav::document_reference(i, "ICV").basic("UUID").content()]
+        }),
+        (InvoiceField::Seller, |i| party(nav::seller_party(i))),
+        (InvoiceField::Buyer, |i| {
+            party(i.aggregate("AccountingCustomerParty").aggregate("Party"))
+        }),
+    ];
+    let (returned, submitted) = (lexical::document(returned)?, lexical::document(submitted)?);
+    let (returned, submitted) = (Element::invoice(&returned), Element::invoice(&submitted));
+    Ok(fields
+        .into_iter()
+        .find(|(_, read)| read(returned) != read(submitted))
+        .map(|(field, _)| field))
+}
+
+#[cfg(test)]
+#[path = "cleared_tests.rs"]
+mod tests;

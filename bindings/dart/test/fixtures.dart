@@ -11,6 +11,15 @@ final invoiceXml = File(
 final standardXml = File(
   '$_root/sdk-parity/cases/standard-invoice/input.xml',
 ).readAsStringSync();
+
+/// A submitted standard invoice, and the bodies of two answers to it.
+final submittedXml = File('$_root/clearance/submitted.xml').readAsStringSync();
+final sandboxClearance = File(
+  '$_root/clearance/sandbox-202.json',
+).readAsBytesSync();
+final syntheticClearance = File(
+  '$_root/clearance/synthetic-200.json',
+).readAsBytesSync();
 final certificateDer = File(
   '$_root/sdk-parity/credentials/certificate.der',
 ).readAsBytesSync();

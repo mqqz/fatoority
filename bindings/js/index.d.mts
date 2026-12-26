@@ -6,7 +6,7 @@
 // these lists stay complete.
 export {
   Address, Adjustment, AdjustmentKind, AllowanceCharge, BindingError, Bytes, BytesList,
-  Certificate, ChainPosition, ClearanceMode, ClearanceStatus, ComplianceCsid, ComplianceRequest, Config, Csr,
+  Certificate, ChainPosition, ClearanceMode, ClearanceStatus, ClearedInvoice, ComplianceCsid, ComplianceRequest, Config, Csr,
   CsrProperties, Environment, FinalizedInvoice, InvoiceBuilder, InvoiceData, InvoiceFlag,
   InvoiceLineItem, InvoiceNote, InvoiceOperation, InvoiceOutcome, InvoiceRequest, InvoiceSigner,
   InvoiceSubType, InvoiceTotals, InvoiceTypeKind, LineItemBuilder, MessageType, OriginalInvoiceRef, OtherId,
