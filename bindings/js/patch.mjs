@@ -7,6 +7,7 @@
 // share one prototype.
 import * as generated from './generated/index.mjs';
 import { FatooraError, fromBindingError } from './errors.mjs';
+import { finding, report } from './report.mjs';
 import { byteResults, checkedArguments, hostTimeMethods, optionalResults, properties } from './members.mjs';
 
 const { BindingError } = generated;
@@ -167,3 +168,30 @@ for (const [className, value] of Object.entries(generated)) {
     booleans: integerBooleanMethods[className],
   });
 }
+
+/** Replace methods with handwritten ones (`REPLACED` in scripts/generate_js_facade.py). */
+function replaceMethods(target, methods) {
+  for (const [name, value] of Object.entries(methods)) {
+    Object.defineProperty(target, name, { value, writable: true, configurable: true });
+  }
+}
+
+const { LocallyValidatedInvoice, SignedInvoice } = generated;
+const { validateForIssuance } = SignedInvoice.prototype;
+const { report: nativeReport, warning: nativeWarning } = LocallyValidatedInvoice.prototype;
+const warningsLen = Object.getOwnPropertyDescriptor(LocallyValidatedInvoice.prototype, 'warningsLen').get;
+replaceMethods(SignedInvoice.prototype, {
+  // WASM has no clock, so the host supplies the time.
+  validateForIssuance(position, { evaluatedAt } = {}) {
+    const time = evaluatedAt ?? new Date();
+    return validateForIssuance.call(this, position, time instanceof Date ? time.toISOString() : time);
+  },
+});
+delete LocallyValidatedInvoice.prototype.warningsLen;
+delete LocallyValidatedInvoice.prototype.warning;
+replaceMethods(LocallyValidatedInvoice.prototype, {
+  report() { return report(nativeReport.call(this)); },
+  warnings() {
+    return Array.from({ length: warningsLen.call(this) }, (_, index) => finding(nativeWarning.call(this, index)));
+  },
+});

@@ -13,8 +13,8 @@ import generate_kotlin
 # Objects the caller releases with dispose().
 RESOURCES = {
     "Certificate", "FinalizedInvoice", "InvoiceBuilder", "InvoiceSigner", "LineItemBuilder",
-    "PendingCsrSignature", "PendingInvoiceSignature", "PendingXmlSignature", "SignedInvoice",
-    "SigningKey",
+    "LocallyValidatedInvoice", "PendingCsrSignature", "PendingInvoiceSignature",
+    "PendingXmlSignature", "SignedInvoice", "SigningKey",
 }
 # Small immutable inputs that keep a native object, which needs no explicit release.
 HANDLES = {"ChainPosition", "ComplianceCsid", "Csr", "CsrProperties", "ProductionCsid", "PublicKey"}
@@ -95,6 +95,7 @@ METHODS = {
     ("InvoiceBuilder", "build"), ("InvoiceSigner", "certificate"), ("LineItemBuilder", "build"),
     ("AllowanceCharge", "omitVatRate"), ("VatBreakdown", "omitVatRate"),
     ("FinalizedInvoice", "computeInvoiceHash"), ("SignedInvoice", "computeInvoiceHash"),
+    ("LocallyValidatedInvoice", "invoice"),
     ("PublicKey", "toSec1"), ("PublicKey", "toSpkiDer"), ("PublicKey", "toSpkiPem"),
     ("SignedInvoice", "toXmlBase64"), ("SigningKey", "toDer"), ("SigningKey", "toPem"),
 }
@@ -110,6 +111,7 @@ FLAGS = {("InvoiceBuilder", "setFlags", "value"), ("InvoiceData", "flags")}
 DATE_TIMES = {
     ("Certificate", "notAfter"), ("Certificate", "notBefore"),
     ("InvoiceBuilder", "setIssueDatetime", "value"), ("InvoiceData", "issueDatetime"),
+    ("SignedInvoice", "validateForIssuance", "evaluatedAt"),
     ("ZatcaValidationReport", "evaluatedAt"),
 }
 # Methods that use up a native object, even when they fail. The value is the
@@ -233,6 +235,22 @@ Builds a line item from explicit values, for amounts [InvoiceLineItem.new] would
     ("PendingInvoiceSignature", None): "An invoice prepared for an external signer. Sign [prehash] as it is, then finish.",
     ("PendingXmlSignature", None): "Invoice XML prepared for an external signer. Sign [prehash] as it is, then finish.",
     ("PendingCsrSignature", None): "A CSR prepared for an external signer. Sign [prehash] as it is, then finish.",
+    ("LocallyValidatedInvoice", "warnings"): "Every warning: those of the report, then those about the certificate.",
+    ("SignedInvoice", "validateForIssuance"): """\
+Checks the invoice strictly, as the last step before you issue and send it.
+
+Runs every stage of the local ZATCA profile that applies, and checks that the
+invoice has the counter and previous hash of [position], and that the signing
+certificate has the VAT number of the seller (the buyer, if self-billed),
+permits this type of invoice and is within its validity period. A certificate
+that states no VAT number or no invoice types gives a warning.
+
+[evaluatedAt] is the time for the time-dependent rules and the certificate, now
+by default.
+
+Throws a [ValidationException] if a check finds an error; its details have
+every finding and the report. Success does not mean that ZATCA accepts the
+invoice.""",
     ("SignedInvoice", "zatcaKeySignature"): "ZATCA's signature of the signing certificate in Base64, or null when absent.",
     ("ZatcaStageReport", "evaluatedAssertions"): "Rules whose selected contexts were all evaluated.",
     ("ZatcaValidationReport", "evaluatedAt"): "The time used for time-dependent rules.",
@@ -379,7 +397,8 @@ class Facade:
         if self.look(FLAGS, owner, method, raw_name):
             return "Set<InvoiceFlag>", name, f"_flagsToBits({name})"
         if self.look(DATE_TIMES, owner, method, raw_name):
-            return "DateTime", name, f"_timestamp({name})"
+            return ("DateTime?", name, f"_optionalTimestamp({name})") if nullable else (
+                "DateTime", name, f"_timestamp({name})")
         if base == "String":
             return kind, name, f"_optionalText({name})" if nullable else f"_text({name})"
         if kind == "core.List<int>":

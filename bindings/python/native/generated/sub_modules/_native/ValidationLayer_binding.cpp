@@ -16,6 +16,8 @@ void add_ValidationLayer_binding(nb::module_ mod) {
             .value("Signature", _native::ValidationLayer::Signature, "Cryptographic signature, digest and certificate checks.")
             .value("Qr", _native::ValidationLayer::Qr, "QR payload consistency.")
             .value("PreviousInvoiceHash", _native::ValidationLayer::PreviousInvoiceHash, "Previous invoice hash comparison.")
+            .value("InvoiceCounter", _native::ValidationLayer::InvoiceCounter, "Invoice counter comparison, only before issuance.")
+            .value("Certificate", _native::ValidationLayer::Certificate, "The signing certificate against the invoice, only before issuance.")
             .export_values();
     
         e_class

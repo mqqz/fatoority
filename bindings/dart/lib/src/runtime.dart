@@ -161,6 +161,9 @@ String _timestamp(DateTime value) {
   return '${utc.toIso8601String().substring(0, 19)}Z';
 }
 
+String? _optionalTimestamp(DateTime? value) =>
+    value == null ? null : _timestamp(value);
+
 const _flagBits = {
   InvoiceFlag.thirdParty: 1,
   InvoiceFlag.nominal: 2,

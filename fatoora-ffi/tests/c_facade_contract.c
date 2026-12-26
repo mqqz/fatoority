@@ -734,6 +734,54 @@ static void chain_position(void) {
     fatoora_chain_position_free(position);
 }
 
+/* The strict check before an invoice is issued. The fixture has counter 1. */
+static void issuance(const char *fixture) {
+    static const char *const time = "2026-09-23T12:00:00+03:00";
+    size_t len = 0;
+    char *xml = (char *)read_fixture(fixture, "../issuance/first-invoice.xml", &len);
+    FatooraError *error = NULL;
+    FatooraSignedInvoice *invoice = NULL, *checked = NULL;
+    FatooraChainPosition *first = NULL, *next = NULL;
+    FatooraLocallyValidatedInvoice *validated = NULL;
+    assert(fatoora_signed_invoice_from_xml(xml, &invoice, NULL) == FATOORA_OK);
+    assert(fatoora_chain_position_first(&first, NULL) == FATOORA_OK);
+    assert(fatoora_chain_position_after_invoice(invoice, &next, NULL) == FATOORA_OK);
+
+    FatooraStatus status = fatoora_signed_invoice_validate_for_issuance(invoice, next, time, &validated, &error);
+    assert(status == FATOORA_VALIDATION && !validated);
+    assert(strstr(fatoora_error_details_json(error), "issuance_validation"));
+    assert(strstr(fatoora_error_details_json(error), "ICV_MISMATCH"));
+    failure(status, &error);
+    failure(fatoora_signed_invoice_validate_for_issuance(invoice, first, "today", &validated, &error), &error);
+
+    assert(fatoora_signed_invoice_validate_for_issuance(invoice, first, NULL, &validated, NULL) == FATOORA_OK);
+    fatoora_locally_validated_invoice_free(validated);
+    assert(fatoora_signed_invoice_validate_for_issuance(invoice, first, time, &validated, NULL) == FATOORA_OK);
+    fatoora_signed_invoice_free(invoice);
+
+    FatooraZatcaValidationReport *report = NULL;
+    FatooraZatcaFinding *warning = NULL;
+    size_t warnings = 0;
+    bool valid = false;
+    char *text = NULL;
+    assert(fatoora_locally_validated_invoice_invoice(validated, &checked, NULL) == FATOORA_OK);
+    assert(fatoora_locally_validated_invoice_report(validated, &report, NULL) == FATOORA_OK);
+    assert(fatoora_locally_validated_invoice_warnings_len(validated, &warnings, NULL) == FATOORA_OK && warnings > 0);
+    assert(fatoora_locally_validated_invoice_warning(validated, 0, &warning, NULL) == FATOORA_OK);
+    failure(fatoora_locally_validated_invoice_warning(validated, warnings, &warning, &error), &error);
+    /* What was read outlives the validated invoice. */
+    fatoora_locally_validated_invoice_free(validated);
+    assert(fatoora_zatca_validation_report_is_valid(report, &valid, NULL) == FATOORA_OK && valid);
+    assert(fatoora_signed_invoice_xml(checked, &text, NULL) == FATOORA_OK && strcmp(text, xml) == 0);
+    fatoora_string_free(text);
+    fatoora_zatca_finding_free(warning);
+    fatoora_zatca_validation_report_free(report);
+    fatoora_signed_invoice_free(checked);
+    fatoora_chain_position_free(next);
+    fatoora_chain_position_free(first);
+    free(xml);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     invoices(argv[1]);
@@ -742,6 +790,7 @@ int main(int argc, char **argv) {
     stored_responses();
     renewal();
     chain_position();
+    issuance(argv[1]);
     crypto();
     optionals_and_arguments();
     line_builder();

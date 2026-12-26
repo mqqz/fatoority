@@ -12,6 +12,7 @@ internal interface SignedInvoiceLib: Library {
     fun fatoora_SignedInvoice_data(handle: Pointer): ResultPointerPointer
     fun fatoora_SignedInvoice_totals(handle: Pointer): ResultPointerPointer
     fun fatoora_SignedInvoice_ensure_chain_position(handle: Pointer, position: Pointer): ResultUnitPointer
+    fun fatoora_SignedInvoice_validate_for_issuance(handle: Pointer, position: Pointer, evaluatedAt: OptionSlice): ResultPointerPointer
     fun fatoora_SignedInvoice_compute_invoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_xml(handle: Pointer, write: Pointer): ResultUnitPointer
@@ -156,6 +157,43 @@ class SignedInvoice internal constructor (
             val handle = returnVal.getNativeErr()!!
             val returnOpaque = BindingError(handle, selfEdges, true)
             return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Check the invoice strictly, as the last step before you issue and send it.
+     *
+     * Runs every stage of the local ZATCA profile that applies, and checks that the invoice
+     * has the counter and previous hash of `position`, and that the signing certificate
+     * has the VAT number of the seller (the buyer, if self-billed), permits this type of
+     * invoice and is within its validity period. A certificate that states no VAT number
+     * or no invoice types gives a warning.
+     *
+     * Fails with a validation error if a check finds an error. The error details have
+     * every finding and the report.
+     *
+     * `evaluated_at` is the RFC 3339 time for the time-dependent rules and the
+     * certificate, now if absent. Success does not mean that ZATCA accepts the invoice.
+     */
+    fun validateForIssuance(position: ChainPosition, evaluatedAt: String?): Result<LocallyValidatedInvoice> {
+        val evaluatedAtSliceMemory = evaluatedAt?.let { PrimitiveArrayTools.borrowUtf8(it) }
+
+        val returnVal = lib.fatoora_SignedInvoice_validate_for_issuance(handle, position.handle, evaluatedAtSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
+        try {
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                val selfEdges: List<Any> = listOf()
+                val handle = nativeOkVal
+                val returnOpaque = LocallyValidatedInvoice(handle, selfEdges, true)
+                return returnOpaque.ok()
+            } else {
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal.getNativeErr()!!
+                val returnOpaque = BindingError(handle, selfEdges, true)
+                return returnOpaque.err()
+            }
+        } finally {
+            evaluatedAtSliceMemory?.close()
         }
     }
 

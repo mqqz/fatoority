@@ -37,6 +37,7 @@ The shape matches the Kotlin and .NET facades:
 * every class declares ``#private``, as the generated classes really have
   private fields. Without it TypeScript compares classes by shape, so any enum
   passes for any other and a ``ComplianceCsid`` for a ``ProductionCsid``;
+* the members in ``REPLACED`` are written by hand in patch.mjs;
 * an enum's ``value`` is the ``<Enum>Value`` union of its variant names.
 
 Decimal amounts stay decimal strings: JavaScript has no decimal type and
@@ -74,6 +75,34 @@ U64 = "bigint"
 HOST_TIME = ", hostTime: string"
 HOST_TIME_DOC = "  /** Uses the host's current time for the certificate validity check. */\n"
 DEPRECATED = deprecations.by_name(lambda name: re.sub(r"_(\w)", lambda m: m[1].upper(), name))
+# Members that patch.mjs replaces, with their declarations; None if it removes the member.
+# The report is plain data, as from `Xml.validateZatca` of the package root.
+REPLACED = {
+    ("SignedInvoice", "validateForIssuance"):
+        "validateForIssuance(position: ChainPosition, options?: IssuanceValidationOptions): LocallyValidatedInvoice;",
+    ("LocallyValidatedInvoice", "report"): "report(): ZatcaReportData;",
+    ("LocallyValidatedInvoice", "warningsLen"): None,
+    ("LocallyValidatedInvoice", "warning"): "warnings(): readonly ZatcaFindingData[];",
+}
+REPLACED_DOCS = {
+    ("SignedInvoice", "validateForIssuance"): """\
+  /**
+   * Check the invoice strictly, as the last step before you issue and send it.
+   *
+   * Runs every stage of the local ZATCA profile that applies, and checks that the invoice
+   * has the counter and previous hash of `position`, and that the signing certificate
+   * has the VAT number of the seller (the buyer, if self-billed), permits this type of
+   * invoice and is within its validity period. Throws for any error finding: a
+   * `ValidationError` has them all in `details.findings`. A certificate that states no VAT
+   * number or no invoice types gives a warning.
+   *
+   * Success does not mean that ZATCA accepts the invoice.
+   */
+""",
+    ("LocallyValidatedInvoice", "warning"): """\
+  /** Every warning: those of the report, then those about the certificate. */
+""",
+}
 MEMBER = re.compile(r"^    (?P<static>static )?(?P<name>\w+)\((?P<params>[^)]*)\): (?P<ret>[^;]+);$")
 
 
@@ -151,7 +180,7 @@ def facade():
         for rust_type in re.findall(r'DiplomatBuf\.slice\(wasm, \w+, "(\w+)"\)', path.read_text()):
             if rust_type != "u8":
                 raise SystemExit(f"{path.name}: unexpected {rust_type} slice parameter")
-    optionals, declarations, host_clock, checks, renamed_methods = {}, [], {}, {}, set()
+    optionals, declarations, host_clock, checks, renamed_methods, replaced = {}, [], {}, {}, set(), set()
     for name, (class_doc, members) in classes.items():
         body = ["  #private;", "  private constructor();"]
         getters = {m: r for _, static, m, params, r in members if not static and not params}
@@ -163,6 +192,12 @@ def facade():
             if method in ("new_",) and not static:
                 raise SystemExit(f"{name}.{method}: unexpected instance constructor")
             if method in pairs.values():
+                continue
+            if (name, method) in REPLACED:
+                replaced.add((name, method))
+                if declaration := REPLACED[name, method]:
+                    own = "  " + doc.replace("\n    ", "\n  ").strip() + "\n"
+                    body.append(REPLACED_DOCS.get((name, method), own) + "  " + declaration)
                 continue
             shown = ret + " | null" if method in pairs else ret
             prefix = "  " + doc.replace("\n    ", "\n  ").strip() + "\n" if doc else ""
@@ -197,6 +232,8 @@ def facade():
         declarations.append(f"{class_doc}export declare class {name} {{\n" + "\n".join(body) + "\n}")
 
     deprecations.require_all(renamed_methods, DEPRECATED)
+    if missing := REPLACED.keys() - replaced:
+        raise SystemExit(f"replaced members not found: {sorted(missing)}")
 
     def table(entries):
         return "{\n" + "".join(
@@ -237,7 +274,9 @@ def facade():
         + "// The generated classes as adapted by patch.mjs: value getters are properties,\n"
         + "// optional strings are `string | null` and failures throw the classes from errors.mjs.\n"
         + "export { codepoint } from './generated/index.mjs';\n"
-        + "export { " + ", ".join(sorted(UNCHANGED)) + " } from './generated/index.mjs';\n\n"
+        + "export { " + ", ".join(sorted(UNCHANGED)) + " } from './generated/index.mjs';\n"
+        + "import type {\n  IssuanceValidationOptions, ZatcaFinding as ZatcaFindingData,"
+        + " ZatcaValidationReport as ZatcaReportData,\n} from './index.mjs';\n\n"
         + "\n\n".join(enum_declarations + declarations) + "\n"
     )
     return {JS / "members.mjs": members_mjs, JS / "raw.d.mts": raw_dts}

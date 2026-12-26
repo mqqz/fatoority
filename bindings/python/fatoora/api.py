@@ -1800,6 +1800,54 @@ class SignedInvoice(_Invoice):
     def serial(self) -> str:
         return self._invoke("serial")
 
+    def validate_for_issuance(self, position: 'ChainPosition', *,
+                              evaluated_at: Optional[_DateTimeIn] = None) -> 'LocallyValidatedInvoice':
+        """Check the invoice strictly, as the last step before you issue and send it.
+
+        Runs every stage of the local ZATCA profile that applies, and checks that the invoice has
+        the counter and previous hash of ``position``, and that the signing certificate has the VAT
+        number of the seller (the buyer, if self-billed), permits this type of invoice and is within
+        its validity period. A certificate that states no VAT number or no invoice types gives a
+        warning.
+
+        ``evaluated_at`` is the time for the time-dependent rules and the certificate: an aware
+        ``datetime`` or RFC 3339 text, now by default.
+
+        Raises ``ValidationError`` if a check finds an error, with every finding in
+        ``error.details["findings"]`` and the report in ``error.details["report"]``. Success does
+        not mean that ZATCA accepts the invoice.
+        """
+        return LocallyValidatedInvoice._wrap(
+            self._invoke("validate_for_issuance", position, _evaluated_at_text(evaluated_at)))
+
+
+class LocallyValidatedInvoice(_Owned):
+    """A signed invoice that passed ``SignedInvoice.validate_for_issuance``, with its evidence.
+
+    Only that method creates one; it cannot be built from a report. It does not mean that ZATCA
+    accepted or cleared the invoice, that the certificate is trusted or not revoked, or that no
+    other invoice took the same chain position.
+    """
+    _factories = "SignedInvoice.validate_for_issuance(position)"
+
+    @property
+    def invoice(self) -> SignedInvoice:
+        """The invoice that was checked, with exactly the same XML."""
+        return SignedInvoice._wrap(self._invoke("invoice"))
+
+    @property
+    def report(self) -> 'ZatcaReport':
+        """The report of the ZATCA profile, which is always valid here.
+
+        It has the profile and the evaluation time.
+        """
+        return ZatcaReport._from_native(self._invoke("report"))
+
+    @property
+    def warnings(self) -> 'tuple[ZatcaFinding, ...]':
+        """Every warning: those of the report, then those about the certificate."""
+        return tuple(_finding_value(self._invoke("warning", i)) for i in range(self._invoke("warnings_len")))
+
 
 class ChainPosition(_Owned):
     """The invoice counter (ICV) and previous invoice hash (PIH) that an invoice must have.
@@ -2305,6 +2353,8 @@ class ValidationLayer(str, Enum):
     SIGNATURE = "signature"
     QR = "qr"
     PREVIOUS_INVOICE_HASH = "previous_invoice_hash"
+    INVOICE_COUNTER = "invoice_counter"
+    CERTIFICATE = "certificate"
 
 class ValidationLocationKind(str, Enum):
     UNKNOWN = "unknown"
@@ -2337,6 +2387,15 @@ class ZatcaFinding:
     message: str
     location: Optional[ValidationLocation] = None
     assertion_site: Optional[str] = None
+
+def _finding_value(native) -> ZatcaFinding:
+    kind = _call(native.location_kind)
+    location = None if kind is None else ValidationLocation(
+        _wire_enum(ValidationLocationKind, kind), _call(native.location_path),
+        _call(native.location_line), _call(native.location_column))
+    return ZatcaFinding(
+        _wire_enum(Severity, _call(native.severity)), _wire_enum(ValidationLayer, _call(native.layer)),
+        _call(native.code), _call(native.message), location, _call(native.assertion_site))
 
 @dataclass(frozen=True)
 class ZatcaRuleSource:
@@ -2398,16 +2457,7 @@ class ZatcaReport:
         stages = []
         for i in range(_call(report.stages_len)):
             stage = _call(report.stage, i)
-            findings = []
-            for j in range(_call(stage.findings_len)):
-                f = _call(stage.finding, j)
-                kind = _call(f.location_kind)
-                location = None if kind is None else ValidationLocation(
-                    _wire_enum(ValidationLocationKind, kind), _call(f.location_path),
-                    _call(f.location_line), _call(f.location_column))
-                findings.append(ZatcaFinding(
-                    _wire_enum(Severity, _call(f.severity)), _wire_enum(ValidationLayer, _call(f.layer)),
-                    _call(f.code), _call(f.message), location, _call(f.assertion_site)))
+            findings = [_finding_value(_call(stage.finding, j)) for j in range(_call(stage.findings_len))]
             source = _call(stage.provenance)
             stages.append(ZatcaStageReport(
                 _wire_enum(ZatcaStage, _call(stage.stage)), _wire_enum(ZatcaStageStatus, _call(stage.status)),
@@ -2427,16 +2477,20 @@ def _validated_text(name: str, value: Optional[str]) -> Optional[str]:
     return value
 
 
+def _evaluated_at_text(value: Optional[_DateTimeIn]) -> Optional[str]:
+    if isinstance(value, datetime):
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("evaluated_at must be timezone-aware")
+        return value.isoformat(timespec="seconds")
+    return _validated_text("evaluated_at", value)
+
+
 def _validate_zatca_native(xml: str, previous_invoice_hash: Optional[str], evaluated_at: Optional[_DateTimeIn]):
     if not isinstance(xml, str):
         raise TypeError("xml must be a string")
-    if isinstance(evaluated_at, datetime):
-        if evaluated_at.tzinfo is None or evaluated_at.utcoffset() is None:
-            raise ValueError("evaluated_at must be timezone-aware")
-        evaluated_at = evaluated_at.isoformat(timespec="seconds")
+    evaluated_at = _evaluated_at_text(evaluated_at)
     _validated_text("xml", xml)
     _validated_text("previous_invoice_hash", previous_invoice_hash)
-    _validated_text("evaluated_at", evaluated_at)
     options = json.dumps({"previous_invoice_hash": previous_invoice_hash,
                           "evaluated_at": evaluated_at})
     return _call(_native.Xml.validate_zatca, xml, options)

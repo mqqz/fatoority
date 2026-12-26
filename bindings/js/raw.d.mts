@@ -3,6 +3,9 @@
 // optional strings are `string | null` and failures throw the classes from errors.mjs.
 export { codepoint } from './generated/index.mjs';
 export { BindingError } from './generated/index.mjs';
+import type {
+  IssuanceValidationOptions, ZatcaFinding as ZatcaFindingData, ZatcaValidationReport as ZatcaReportData,
+} from './index.mjs';
 
 /** Variant names of `AdjustmentKind`, as returned by its `value`. */
 export type AdjustmentKindValue = 'Allowance' | 'Charge';
@@ -363,7 +366,7 @@ export declare class Severity {
 }
 
 /** Variant names of `ValidationLayer`, as returned by its `value`. */
-export type ValidationLayerValue = 'Unknown' | 'FieldChecks' | 'Xsd' | 'BusinessRules' | 'Signature' | 'Qr' | 'PreviousInvoiceHash';
+export type ValidationLayerValue = 'Unknown' | 'FieldChecks' | 'Xsd' | 'BusinessRules' | 'Signature' | 'Qr' | 'PreviousInvoiceHash' | 'InvoiceCounter' | 'Certificate';
 
 /**
  * The validation layer that produced a finding.
@@ -405,6 +408,14 @@ export declare class ValidationLayer {
    * Previous invoice hash comparison.
    */
   static PreviousInvoiceHash : ValidationLayer;
+  /**
+   * Invoice counter comparison, only before issuance.
+   */
+  static InvoiceCounter : ValidationLayer;
+  /**
+   * The signing certificate against the invoice, only before issuance.
+   */
+  static Certificate : ValidationLayer;
 
   constructor(value: ValidationLayer | string );
 }
@@ -1103,6 +1114,29 @@ export declare class LineItemBuilder {
   setItemStandardIdentifier(value: string, scheme: string | null): void;
 }
 
+/**
+ * A signed invoice that passed the local checks before issuance, with its evidence.
+ *
+ * Only that validation creates one; it cannot be built from a report. It does not mean
+ * that ZATCA accepted or cleared the invoice, that the certificate is trusted or not
+ * revoked, or that no other invoice took the same chain position.
+ */
+export declare class LocallyValidatedInvoice {
+  #private;
+  private constructor();
+  /**
+   * The invoice that was checked, with exactly the same XML.
+   */
+  invoice(): SignedInvoice;
+  /**
+   * The report of the ZATCA profile, which is always valid here. It has the profile and
+   * the evaluation time.
+   */
+  report(): ZatcaReportData;
+  /** Every warning: those of the report, then those about the certificate. */
+  warnings(): readonly ZatcaFindingData[];
+}
+
 export declare class OriginalInvoiceRef {
   #private;
   private constructor();
@@ -1336,6 +1370,19 @@ export declare class SignedInvoice {
    * The error has an issue for each value that differs. Nothing else is checked.
    */
   ensureChainPosition(position: ChainPosition): void;
+  /**
+   * Check the invoice strictly, as the last step before you issue and send it.
+   *
+   * Runs every stage of the local ZATCA profile that applies, and checks that the invoice
+   * has the counter and previous hash of `position`, and that the signing certificate
+   * has the VAT number of the seller (the buyer, if self-billed), permits this type of
+   * invoice and is within its validity period. Throws for any error finding: a
+   * `ValidationError` has them all in `details.findings`. A certificate that states no VAT
+   * number or no invoice types gives a warning.
+   *
+   * Success does not mean that ZATCA accepts the invoice.
+   */
+  validateForIssuance(position: ChainPosition, options?: IssuanceValidationOptions): LocallyValidatedInvoice;
   /**
    * The Base64 invoice hash, calculated from the signed XML on each call. It always
    * equals the stored hash, which needs no calculation.

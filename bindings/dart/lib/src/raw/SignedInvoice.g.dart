@@ -103,6 +103,31 @@ final class SignedInvoice implements ffi.Finalizable {
     }
   }
 
+  /// Check the invoice strictly, as the last step before you issue and send it.
+  ///
+  /// Runs every stage of the local ZATCA profile that applies, and checks that the invoice
+  /// has the counter and previous hash of `position`, and that the signing certificate
+  /// has the VAT number of the seller (the buyer, if self-billed), permits this type of
+  /// invoice and is within its validity period. A certificate that states no VAT number
+  /// or no invoice types gives a warning.
+  ///
+  /// Fails with a validation error if a check finds an error. The error details have
+  /// every finding and the report.
+  ///
+  /// `evaluated_at` is the RFC 3339 time for the time-dependent rules and the
+  /// certificate, now if absent. Success does not mean that ZATCA accepts the invoice.
+  ///
+  /// Throws [BindingError] on failure.
+  LocallyValidatedInvoice validateForIssuance(ChainPosition position, [String? evaluatedAt]) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_SignedInvoice_validate_for_issuance(_ffi, position._ffi, evaluatedAt != null ? _ResultSliceUtf8Void.ok(evaluatedAt._utf8AllocIn(temp.arena)) : _ResultSliceUtf8Void.err());
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return LocallyValidatedInvoice._fromFfi(result.union.ok, []);
+  }
+
   /// The Base64 invoice hash, calculated from the signed XML on each call. It always
   /// equals the stored hash, which needs no calculation.
   ///
@@ -349,6 +374,12 @@ external _ResultOpaqueOpaque _fatoora_SignedInvoice_totals(ffi.Pointer<ffi.Opaqu
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_SignedInvoice_ensure_chain_position')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_SignedInvoice_ensure_chain_position(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> position);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, _ResultSliceUtf8Void)>(isLeaf: false, symbol: 'fatoora_SignedInvoice_validate_for_issuance')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_SignedInvoice_validate_for_issuance(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> position, _ResultSliceUtf8Void evaluatedAt);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

@@ -68,6 +68,8 @@
 
 #include "generated/LineItemBuilder.h"
 
+#include "generated/LocallyValidatedInvoice.h"
+
 #include "generated/MessageType.h"
 
 #include "generated/OriginalInvoiceRef.h"
@@ -3695,6 +3697,53 @@ void fatoora_line_item_builder_free(FatooraLineItemBuilder *self) {
     if (self) fatoora_LineItemBuilder_destroy(self);
 }
 
+FatooraStatus fatoora_locally_validated_invoice_invoice(const FatooraLocallyValidatedInvoice *self, FatooraSignedInvoice **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    SignedInvoice* value = fatoora_LocallyValidatedInvoice_invoice(self);
+    *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_locally_validated_invoice_report(const FatooraLocallyValidatedInvoice *self, FatooraZatcaValidationReport **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    ZatcaValidationReport* value = fatoora_LocallyValidatedInvoice_report(self);
+    *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_locally_validated_invoice_warnings_len(const FatooraLocallyValidatedInvoice *self, size_t *out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    size_t value = fatoora_LocallyValidatedInvoice_warnings_len(self);
+    *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_locally_validated_invoice_warning(const FatooraLocallyValidatedInvoice *self, size_t index, FatooraZatcaFinding **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_LocallyValidatedInvoice_warning_result result = fatoora_LocallyValidatedInvoice_warning(self, index);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+void fatoora_locally_validated_invoice_free(FatooraLocallyValidatedInvoice *self) {
+    if (self) fatoora_LocallyValidatedInvoice_destroy(self);
+}
+
 FatooraStatus fatoora_original_invoice_ref_new(const char *id, const char *uuid, const char *date, const char *time, const char *type_code, FatooraOriginalInvoiceRef **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -4650,6 +4699,19 @@ FatooraStatus fatoora_signed_invoice_ensure_chain_position(const FatooraSignedIn
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_signed_invoice_validate_for_issuance(const FatooraSignedInvoice *self, const FatooraChainPosition *position, const char *evaluated_at, FatooraLocallyValidatedInvoice **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !position || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_SignedInvoice_validate_for_issuance_result result = fatoora_SignedInvoice_validate_for_issuance(self, position, fatoora_private_optional(evaluated_at));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
     return FATOORA_OK;
 }
 

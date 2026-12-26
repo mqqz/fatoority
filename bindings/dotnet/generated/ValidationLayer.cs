@@ -9,4 +9,6 @@ public enum ValidationLayer : int
     Signature = 4,
     Qr = 5,
     PreviousInvoiceHash = 6,
+    InvoiceCounter = 7,
+    Certificate = 8,
 }

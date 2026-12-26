@@ -27,8 +27,9 @@ them a second time this script rewrites the generated wrappers in place:
   ``bindings/dotnet/src/Errors.cs``) and the wrappers in ``INTERNAL`` become internal;
 * the Rust ``new`` constructors become ``Create`` factory methods, matching
   the Kotlin and JavaScript packages;
-* raw millisecond overloads in ``PRIVATE_METHODS`` become private helpers
-  behind the ``TimeSpan`` overloads in ``bindings/dotnet/src``;
+* raw overloads in ``PRIVATE_METHODS``, which take milliseconds or a time as text, become
+  private helpers behind the ``TimeSpan`` and ``DateTimeOffset`` overloads in
+  ``bindings/dotnet/src``;
 * owned native byte buffers (``RustVec``) are copied into ``byte[]`` and freed
   at once, so ``RustVec`` stays internal.
 
@@ -53,7 +54,10 @@ METHOD_PREFIXES = ("To", "Into", "As", "Compute")
 SIGNATURE = re.compile(
     r"^    public (?P<static>static )?(?P<ret>[\w<>\[\]?]+) (?P<name>\w+)\((?P<params>.*)\)$")
 # Raw members wrapped by hand-written idiomatic overloads: (Class, Method) -> private name.
-PRIVATE_METHODS = {("ZatcaClient", "WithTimeout"): "WithTimeoutMilliseconds"}
+PRIVATE_METHODS = {
+    ("SignedInvoice", "ValidateForIssuance"): "ValidateForIssuanceAt",
+    ("ZatcaClient", "WithTimeout"): "WithTimeoutMilliseconds",
+}
 # Wrappers only used by the hand-written code in bindings/dotnet/src: `FatooraException`
 # replaces the first, and `ZatcaClientOptions` the second.
 INTERNAL = {"BindingError", "ZatcaClientBuilder"}

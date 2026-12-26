@@ -117,6 +117,15 @@ static void signed_contract(const char *path) {
     assert(next->invoice_counter() == counter + 1);
     assert(next->previous_invoice_hash().ok().value() == invoice->invoice_hash().ok().value());
     assert(invoice->ensure_chain_position(*next).err().value()->code() == 2);
+    const std::string time = "2026-09-23T12:00:00+03:00";
+    auto refused = invoice->validate_for_issuance(*next, time).err().value();
+    assert(refused->code() == 2 && refused->details_json().find("ICV_MISMATCH") != std::string::npos);
+    std::string directory(path);
+    auto issued_xml = read_file(directory.substr(0, directory.find("sdk-parity/")) + "issuance/first-invoice.xml");
+    auto issued = fatoora::SignedInvoice::from_xml(issued_xml).ok().value();
+    auto validated = issued->validate_for_issuance(*fatoora::ChainPosition::first(), time).ok().value();
+    assert(validated->report()->is_valid() && validated->warnings_len() > 0);
+    assert(validated->invoice()->xml().ok().value() == issued_xml);
     auto copied = invoice->xml().ok().value();
     auto data = invoice->data().ok().value();
     auto owned = invoice->into_xml().ok().value();

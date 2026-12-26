@@ -1,0 +1,43 @@
+// Internal: copies native validation reports into plain data, for index.mjs and patch.mjs.
+
+function location(finding) {
+  const kind = finding.locationKind;
+  if (kind === null) return null;
+  switch (kind.value) {
+    case 'Field': case 'XPath': return { kind: kind.value, path: finding.locationPath };
+    case 'Xml': return { kind: 'Xml', line: finding.locationLine, column: finding.locationColumn };
+    default: return { kind: kind.value };
+  }
+}
+
+/** One native finding as plain data. */
+export function finding(native) {
+  return {
+    code: native.code, severity: native.severity.value, layer: native.layer.value,
+    message: native.message, assertionSite: native.assertionSite, location: location(native),
+  };
+}
+
+function stage(native) {
+  const provenance = native.provenance();
+  return {
+    stage: native.stage.value,
+    status: native.status.value,
+    provenance: provenance === null ? null : { stylesheet: provenance.stylesheet, sha256: provenance.sha256 },
+    evaluatedAssertions: Array.from({ length: native.evaluatedAssertionsLen }, (_, i) => native.evaluatedAssertion(i)),
+    findings: Array.from({ length: native.findingsLen }, (_, i) => finding(native.finding(i))),
+  };
+}
+
+/** Copy a native report into plain data once, so no WASM handle outlives the call. */
+export function report(native) {
+  return {
+    schemaVersion: native.schemaVersion,
+    profile: native.profile,
+    evaluatedAt: native.evaluatedAt,
+    isComplete: native.isComplete,
+    hasErrors: native.hasErrors,
+    isValid: native.isValid,
+    stages: Array.from({ length: native.stagesLen }, (_, i) => stage(native.stage(i))),
+  };
+}

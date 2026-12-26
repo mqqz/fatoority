@@ -19,6 +19,8 @@ typedef enum ValidationLayer {
   ValidationLayer_Signature = 4,
   ValidationLayer_Qr = 5,
   ValidationLayer_PreviousInvoiceHash = 6,
+  ValidationLayer_InvoiceCounter = 7,
+  ValidationLayer_Certificate = 8,
 } ValidationLayer;
 
 typedef struct ValidationLayer_option {union { ValidationLayer ok; }; bool is_ok; } ValidationLayer_option;
