@@ -56,10 +56,7 @@ void main() {
       }
     });
     expect(recovery.main, prints(startsWith('Stored the answer.')));
-    expect(
-      recovery.main,
-      prints('Outcome: accepted\nWarning: BR-KSA-98\n'),
-    );
+    expect(recovery.main, prints('Outcome: accepted\nWarning: BR-KSA-98\n'));
   });
 
   test('signing', () async {
