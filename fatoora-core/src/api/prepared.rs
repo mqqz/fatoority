@@ -141,7 +141,8 @@ impl InvoiceRequest {
     /// Decodes a response from [`ZatcaClient::send`].
     ///
     /// An error status is read from the status alone if its body is not complete, except
-    /// HTTP 400 and 409: their body says more, and the same request gives it again.
+    /// HTTP 400 and 409, and HTTP 303 for a clearance: their body says more, and the same
+    /// request gives it again.
     ///
     /// # Errors
     /// The same as [`ValidationResponse::decode_response`], and [`ZatcaError::ResponseRead`] or
@@ -152,7 +153,11 @@ impl InvoiceRequest {
         response: &HttpResponse,
     ) -> Result<ValidationResponse, ZatcaError> {
         response.decode_with(
-            |status| !is_success(status) && !matches!(status, 400 | 409),
+            |status| match status {
+                400 | 409 => false,
+                303 => self.operation != InvoiceOperation::Clearance,
+                _ => !is_success(status),
+            },
             |status, body| self.decode(status, body),
         )
     }

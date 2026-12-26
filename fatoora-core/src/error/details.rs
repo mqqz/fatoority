@@ -245,9 +245,13 @@ impl ZatcaError {
 
     fn base_details(&self) -> Value {
         match self {
-            Self::Response(response) => {
+            Self::Response(response) | Self::ClearanceDisabled(response) => {
+                let kind = match self {
+                    Self::ClearanceDisabled(_) => "api_clearance_disabled",
+                    _ => "api_response",
+                };
                 let body = crate::api::redacted_text(response.body());
-                json!({"type": "api_response", "http_status": response.http_status(), "body": body, "response": serde_json::from_str::<Value>(&body).ok()})
+                json!({"type": kind, "http_status": response.http_status(), "body": body, "response": serde_json::from_str::<Value>(&body).ok()})
             }
             Self::ResponseDecode { response, message } => {
                 json!({"type": "api_response_decode", "http_status": response.http_status(), "body": crate::api::redacted_text(response.body()), "message": message})

@@ -609,6 +609,60 @@ test('an oversized credential error is decoded from its status', async () => {
   }
 });
 
+test('a standard invoice is reported only after ZATCA says that clearance is disabled', async () => {
+  const disabled = loadFixture('clearance/specification-303.json');
+  const standard = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml'));
+  const { Clearance, Reporting, StandardReporting } = sdk.InvoiceOperation;
+  let sent, clearance, reporting;
+  const client = new sdk.ZatcaClient(config, { fetch: async (url, init) => {
+    sent.push({ path: new URL(url).pathname.replace(/.*(?=\/invoices)/, ''), init });
+    const [body, status] = url.includes('clearance') ? clearance : reporting;
+    return new Response(body, { status });
+  }});
+  const submit = async () => {
+    sent = [];
+    try {
+      return await client.clearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled);
+    } catch (error) {
+      if (!(error instanceof sdk.ClearanceDisabledError)) throw error;
+      assert.ok(error instanceof sdk.ApiError);
+      assert.deepEqual([error.name, error.kind, error.httpStatus, error.isTransient, error.isUnsent],
+        ['ClearanceDisabledError', 'Api', 303, false, false]);
+      return client.reportStandardInvoice(standard, pcsid(), 'ar');
+    }
+  };
+  clearance = [disabled, 303];
+  reporting = [JSON.stringify(validationBody), 200];
+  const response = await submit();
+  assert.deepEqual(sent.map(({ path }) => path), ['/invoices/clearance/single', '/invoices/reporting/single']);
+  assert.deepEqual(sent[1].init.body, sent[0].init.body);
+  const headers = new Headers(sent[1].init.headers);
+  assert.deepEqual([headers.get('clearance-status'), headers.get('accept-language')], ['0', 'ar']);
+  assert.equal(response.outcome, sdk.InvoiceOutcome.Accepted);
+  assert.equal(response.clearedInvoiceXml, null);
+  assert.throws(() => response.matchClearedInvoice(standard), e => e.reason === 'not_clearance');
+
+  const plain = (status) => (e) => e.constructor === sdk.ApiError && e.httpStatus === status;
+  // Reporting never leads to a third request.
+  reporting = [disabled, 303];
+  await assert.rejects(submit(), plain(303));
+  assert.equal(sent.length, 2);
+  for (const [body, status] of [['', 303], ['{"message":"See other"}', 303], [disabled, 400], [disabled, 503]]) {
+    clearance = [body, status];
+    await assert.rejects(submit(), plain(status));
+    assert.equal(sent.length, 1);
+  }
+
+  const bytes = new TextEncoder().encode(disabled);
+  assert.throws(() => sdk.ValidationResponse.decodeResponse(Clearance, 303, bytes), sdk.ClearanceDisabledError);
+  assert.throws(() => sdk.ValidationResponse.decodeResponse(Reporting, 303, bytes), plain(303));
+  assert.throws(() => sdk.ValidationResponse.decodeResponse(StandardReporting, 409, new Uint8Array()), plain(409));
+  assert.equal(client.prepareReportStandardInvoice(standard, pcsid()).operation, StandardReporting);
+  assert.throws(() => client.prepareReportStandardInvoice(invoice(), pcsid()),
+    e => e instanceof sdk.InvalidInputError && e.details.reason === 'invoice_not_standard');
+  assert.equal(new sdk.ClearanceDisabledError('disabled').code, 10);
+});
+
 test('a redirect is a response and is not followed', async () => {
   let requests = 0;
   const server = createServer((_, response) => {

@@ -160,6 +160,10 @@ final class ZatcaClient {
   /// Give the buyer the invoice ZATCA returns in
   /// [ValidationResponse.matchClearedInvoice]. See [reportSimplifiedInvoice] for the
   /// optional arguments.
+  ///
+  /// Throws a [ClearanceDisabledException] if ZATCA says that clearance is disabled.
+  /// Then pass the same invoice to [reportStandardInvoice]. Only the English message is
+  /// recognised, so leave [acceptLanguage] null, or `en`.
   Future<ValidationResponse> clearStandardInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {
@@ -170,6 +174,25 @@ final class ZatcaClient {
       invoice,
       credentials,
       clearanceMode: clearanceMode,
+      acceptLanguage: acceptLanguage,
+    ),
+  );
+
+  /// Reports a standard invoice, credit note or debit note while ZATCA has disabled
+  /// clearance. The response has no cleared invoice.
+  ///
+  /// Use it only after [clearStandardInvoice] threw a [ClearanceDisabledException] for
+  /// this invoice, and pass the same signed invoice. HTTP 409 is an [ApiException]
+  /// here: ZATCA describes it as a duplicate only for simplified invoices. The invoice
+  /// may already be reported, so read the message.
+  Future<ValidationResponse> reportStandardInvoice(
+    SignedInvoice invoice,
+    ProductionCsid credentials, {
+    String? acceptLanguage,
+  }) async => _send(
+    prepareReportStandardInvoice(
+      invoice,
+      credentials,
       acceptLanguage: acceptLanguage,
     ),
   );
@@ -238,7 +261,9 @@ final class ZatcaClient {
     ),
   );
 
-  /// Prepares [clearStandardInvoice] for [send] or your own HTTP code.
+  /// Prepares [clearStandardInvoice] for [send] or your own HTTP code. Leave
+  /// [acceptLanguage] null, or `en`: a [ClearanceDisabledException] is only recognised in
+  /// English.
   PreparedRequest<ValidationResponse> prepareClearStandardInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {
@@ -251,6 +276,23 @@ final class ZatcaClient {
         invoice._raw,
         credentials._raw,
         raw.ClearanceMode.values[clearanceMode.index],
+        _optionalText(acceptLanguage),
+      ),
+    ),
+  );
+
+  /// Prepares [reportStandardInvoice] for [send] or your own HTTP code. Use it only after
+  /// the clearance of this invoice threw a [ClearanceDisabledException].
+  PreparedRequest<ValidationResponse> prepareReportStandardInvoice(
+    SignedInvoice invoice,
+    ProductionCsid credentials, {
+    String? acceptLanguage,
+  }) => PreparedRequest._invoice(
+    environment,
+    _native(
+      () => _raw.prepareReportStandardInvoice(
+        invoice._raw,
+        credentials._raw,
         _optionalText(acceptLanguage),
       ),
     ),

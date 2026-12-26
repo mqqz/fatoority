@@ -74,6 +74,7 @@ from .api import (
 from ._async import AsyncZatcaClient
 from .errors import (
     ApiError,
+    ClearanceDisabledError,
     ClearedInvoiceError,
     CryptoError,
     ErrorKind,
@@ -163,6 +164,7 @@ __all__ = [
     "validate_xml",
     "validate_zatca",
     "ApiError",
+    "ClearanceDisabledError",
     "ClearedInvoiceError",
     "CryptoError",
     "ErrorKind",

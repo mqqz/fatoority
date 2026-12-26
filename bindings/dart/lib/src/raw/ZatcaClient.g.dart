@@ -143,12 +143,30 @@ final class ZatcaClient implements ffi.Finalizable {
     return InvoiceRequest._fromFfi(result.union.ok, []);
   }
 
-  ///
+  /// Prepare the clearance of a standard invoice, to send it yourself. Leave
+  /// `accept_language` unset, or `en`: that clearance is disabled is only recognised in
+  /// English.
   ///
   /// Throws [BindingError] on failure.
   InvoiceRequest prepareClearStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, [String? acceptLanguage]) {
     final temp = _FinalizedArena();
     final result = _fatoora_ZatcaClient_prepare_clear_standard_invoice(_ffi, invoice._ffi, credentials._ffi, clearanceMode.index, acceptLanguage != null ? _ResultSliceUtf8Void.ok(acceptLanguage._utf8AllocIn(temp.arena)) : _ResultSliceUtf8Void.err());
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return InvoiceRequest._fromFfi(result.union.ok, []);
+  }
+
+  /// Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
+  /// it yourself. Use it only after the clearance of this invoice failed with an error for
+  /// which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
+  /// HTTP 409 is an error here, although the invoice may already be reported.
+  ///
+  /// Throws [BindingError] on failure.
+  InvoiceRequest prepareReportStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, [String? acceptLanguage]) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_ZatcaClient_prepare_report_standard_invoice(_ffi, invoice._ffi, credentials._ffi, acceptLanguage != null ? _ResultSliceUtf8Void.ok(acceptLanguage._utf8AllocIn(temp.arena)) : _ResultSliceUtf8Void.err());
     temp.release();
     if (!result.isOk) {
       throw BindingError._fromFfi(result.union.err, []);
@@ -229,5 +247,11 @@ external _ResultOpaqueOpaque _fatoora_ZatcaClient_prepare_report_simplified_invo
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, ffi.Int32, _ResultSliceUtf8Void)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_prepare_clear_standard_invoice')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_ZatcaClient_prepare_clear_standard_invoice(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> invoice, ffi.Pointer<ffi.Opaque> credentials, int clearanceMode, _ResultSliceUtf8Void acceptLanguage);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, _ResultSliceUtf8Void)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_prepare_report_standard_invoice')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_ZatcaClient_prepare_report_standard_invoice(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> invoice, ffi.Pointer<ffi.Opaque> credentials, _ResultSliceUtf8Void acceptLanguage);
 
 // dart format on

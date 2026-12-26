@@ -234,6 +234,11 @@ export class ZatcaClient {
         }
     }
 
+    /**
+     * Prepare the clearance of a standard invoice, to send it yourself. Leave
+     * `accept_language` unset, or `en`: that clearance is disabled is only recognised in
+     * English.
+     */
     prepareClearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
@@ -241,6 +246,36 @@ export class ZatcaClient {
 
 
         const result = wasm.fatoora_ZatcaClient_prepare_clear_standard_invoice(diplomatReceive.buffer, this.ffiValue, invoice instanceof SignedInvoice ? invoice.ffiValue : diplomatRuntime.typeError('invoice', 'SignedInvoice'), credentials instanceof ProductionCsid ? credentials.ffiValue : diplomatRuntime.typeError('credentials', 'ProductionCsid'), new ClearanceMode(clearanceMode).ffiValue, diplomatRuntime.optionToBufferForCalling(wasm, acceptLanguage, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new InvoiceRequest(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
+     * it yourself. Use it only after the clearance of this invoice failed with an error for
+     * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
+     * HTTP 409 is an error here, although the invoice may already be reported.
+     */
+    prepareReportStandardInvoice(invoice, credentials, acceptLanguage) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_ZatcaClient_prepare_report_standard_invoice(diplomatReceive.buffer, this.ffiValue, invoice instanceof SignedInvoice ? invoice.ffiValue : diplomatRuntime.typeError('invoice', 'SignedInvoice'), credentials instanceof ProductionCsid ? credentials.ffiValue : diplomatRuntime.typeError('credentials', 'ProductionCsid'), diplomatRuntime.optionToBufferForCalling(wasm, acceptLanguage, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
 
         try {
             if (!diplomatReceive.resultFlag) {

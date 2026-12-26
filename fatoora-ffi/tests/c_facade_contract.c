@@ -231,6 +231,18 @@ static void statuses(const char *fixture) {
     assert(fatoora_zatca_client_new(config, &client, &error) == FATOORA_OK);
     assert(fatoora_production_csid_new(FATOORA_NON_PRODUCTION, NULL, "token", "secret", &credentials, &error) == FATOORA_OK);
     assert(fatoora_signed_invoice_from_file(fixture, &invoice, &error) == FATOORA_OK);
+    FatooraInvoiceOperation reported;
+    assert(fatoora_zatca_client_prepare_report_standard_invoice(client, invoice, credentials,
+        NULL, &request, &error) == FATOORA_OK);
+    assert(fatoora_invoice_request_operation(request, &reported, &error) == FATOORA_OK
+        && reported == FATOORA_OPERATION_STANDARD_REPORTING);
+    fatoora_invoice_request_free(request);
+    request = NULL;
+    FatooraValidationResponse *unsent = NULL;
+    assert(fatoora_zatca_client_report_standard_invoice(client, NULL, credentials, NULL, &unsent, &error)
+        == FATOORA_INVALID_INPUT && !unsent && fatoora_error_is_unsent(error));
+    fatoora_error_free(error);
+    error = NULL;
     failure(fatoora_zatca_client_prepare_clear_standard_invoice(client, invoice, credentials,
         (FatooraClearanceMode)7, NULL, &request, &error), &error);
     assert(fatoora_zatca_client_prepare_clear_standard_invoice(client, invoice, credentials,
@@ -344,9 +356,21 @@ static void stored_responses(void) {
     fatoora_validation_response_free(response);
     assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, 409, NULL, 0,
         &response, &error) == FATOORA_API);
-    assert(!response && error);
+    assert(!response && error && !fatoora_error_is_clearance_disabled(error));
     fatoora_error_free(error);
     error = NULL;
+    assert(!fatoora_error_is_clearance_disabled(NULL));
+    const char *disabled = "{\"message\": \"Clearance is deactiviated. "
+        "Please use the /invoices/reporting/single endpoint instead.\"}";
+    const FatooraInvoiceOperation operations[] = {FATOORA_OPERATION_CLEARANCE, FATOORA_OPERATION_STANDARD_REPORTING};
+    for (size_t i = 0; i < 2; i++) {
+        assert(fatoora_validation_response_decode_response(operations[i], 303, (const uint8_t *)disabled,
+            strlen(disabled), &response, &error) == FATOORA_API);
+        assert(!response && fatoora_error_http_status(error) == 303);
+        assert(fatoora_error_is_clearance_disabled(error) == (i == 0));
+        fatoora_error_free(error);
+        error = NULL;
+    }
     assert(fatoora_validation_response_decode_response((FatooraInvoiceOperation)9, 200, bytes, strlen(body),
         &response, &error) == FATOORA_INVALID_INPUT);
     fatoora_error_free(error);

@@ -2,6 +2,7 @@
 package com.fatoora
 
 /**
- * Value of the `Clearance-Status` header sent with reporting and clearance requests.
+ * Value of the `Clearance-Status` header sent with reporting and clearance requests. It
+ * does not switch clearance on or off: only ZATCA does that.
  */
 enum class ClearanceMode { Disabled, Enabled }

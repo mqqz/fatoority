@@ -18,6 +18,7 @@ namespace capi {
       InvoiceOperation_Reporting = 0,
       InvoiceOperation_Clearance = 1,
       InvoiceOperation_Compliance = 2,
+      InvoiceOperation_StandardReporting = 3,
     };
 
     typedef struct InvoiceOperation_option {union { InvoiceOperation ok; }; bool is_ok; } InvoiceOperation_option;
@@ -43,6 +44,11 @@ public:
          * A compliance check.
          */
         Compliance = 2,
+        /**
+         * Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a
+         * simplified invoice, HTTP 409 is an error.
+         */
+        StandardReporting = 3,
     };
 
     InvoiceOperation(): value(Value::Reporting) {}

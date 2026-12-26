@@ -1949,11 +1949,12 @@ enum AdjustmentKind {
   charge
 }
 
-/// Value of the `Clearance-Status` header sent with reporting and clearance requests.
+/// Value of the `Clearance-Status` header sent with reporting and clearance requests. It
+/// does not switch clearance on or off: only ZATCA does that.
 enum ClearanceMode {
-  /// Header value `0` (clearance is switched off for the taxpayer).
+  /// Header value `0` (clearance is disabled).
   disabled,
-  /// Header value `1` (clearance is switched on for the taxpayer).
+  /// Header value `1` (clearance is enabled).
   enabled
 }
 
@@ -2004,12 +2005,15 @@ enum InvoiceOperation {
   /// Clearance of a standard invoice.
   clearance,
   /// A compliance check.
-  compliance
+  compliance,
+  /// Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a
+  /// simplified invoice, HTTP 409 is an error.
+  standardReporting
 }
 
 /// Classification of a submission response. `Duplicate` means ZATCA had
 /// already accepted an invoice with the same hash (HTTP 208 from clearance,
-/// HTTP 409 from reporting); treat it as accepted and stop resending.
+/// HTTP 409 from reporting a simplified invoice); treat it as accepted and stop resending.
 enum InvoiceOutcome {
   /// The response does not say, or says something this version does not recognize.
   unknown,

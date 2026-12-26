@@ -1,5 +1,5 @@
-from fatoora import (ClearanceMode, Csr, FinalizedInvoice, InvoiceSigner, ProductionCsid, SignedInvoice,
-                     SigningKey, ZatcaClient)
+from fatoora import (ClearanceDisabledError, ClearanceMode, Csr, FinalizedInvoice, InvoiceSigner, ProductionCsid,
+                     SignedInvoice, SigningKey, ValidationResponse, ZatcaClient)
 
 
 # --8<-- [start:onboard]
@@ -36,3 +36,15 @@ def clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCs
         return None
     return response.match_cleared_invoice(invoice).xml
 # --8<-- [end:clear]
+
+
+# --8<-- [start:clear-or-report]
+def clear_or_report(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCsid) -> ValidationResponse:
+    """Clear a standard invoice, or report the same one if ZATCA says that clearance is disabled."""
+    try:
+        response = client.clear_standard_invoice(invoice, credentials, clearance=ClearanceMode.ENABLED)
+    except ClearanceDisabledError:
+        response = client.report_standard_invoice(invoice, credentials)
+    response.ensure_accepted()
+    return response
+# --8<-- [end:clear-or-report]

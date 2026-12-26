@@ -23,6 +23,7 @@ them a second time this script rewrites the generated wrappers in place:
   surrogates throw ``EncoderFallbackException`` instead of becoming U+FFFD;
 * an enum argument outside the enum throws ``ArgumentOutOfRangeException``: C# casts
   any integer to an enum, which is undefined behavior once it is a Rust enum;
+* the members in ``SUMMARIES`` get a summary, because the generator copies no comments;
 * native errors are thrown as ``FatooraException`` subclasses (see
   ``bindings/dotnet/src/Errors.cs``) and the wrappers in ``INTERNAL`` become internal;
 * the Rust ``new`` constructors become ``Create`` factory methods, matching
@@ -60,6 +61,30 @@ PRIVATE_METHODS = {
     ("ZatcaHttpResponse", "RetryAfterSeconds"): "RetryAfterSeconds",
 } | {("ZatcaClient", f"Send{kind}Request"): f"Send{kind}Request"
      for kind in ("Compliance", "Invoice", "Production", "Renewal")}
+# Summaries of generated members, which have none otherwise: (Class, Method) -> lines.
+SUMMARIES = {
+    ("ZatcaClient", "ClearStandardInvoice"): (
+        "Clear a standard invoice, credit note or debit note. If it throws a",
+        '<see cref="ClearanceDisabledException"/>, pass the same invoice to',
+        '<see cref="ReportStandardInvoice"/>. Only the English message is recognised, so leave',
+        '<paramref name="acceptLanguage"/> null, or <c>en</c>.'),
+    ("ZatcaClient", "PrepareClearStandardInvoice"): (
+        'Prepare <see cref="ClearStandardInvoice"/> for <c>Send</c> or your own HTTP code. Leave',
+        '<paramref name="acceptLanguage"/> null, or <c>en</c>: a',
+        '<see cref="ClearanceDisabledException"/> is only recognised in English.'),
+    ("ZatcaClient", "ReportStandardInvoice"): (
+        "Report a standard invoice, credit note or debit note while ZATCA has disabled clearance.",
+        'Use it only after <see cref="ClearStandardInvoice"/> threw a',
+        '<see cref="ClearanceDisabledException"/> for this invoice, and pass the same signed invoice.',
+        'The response has no cleared invoice. HTTP 409 is an <see cref="ApiException"/> here,',
+        "although the invoice may already be reported: read the message."),
+    ("ZatcaClient", "PrepareReportStandardInvoice"): (
+        'Prepare <see cref="ReportStandardInvoice"/> for <c>Send</c> or your own HTTP code. Use it only',
+        'after the clearance of this invoice threw a <see cref="ClearanceDisabledException"/>.'),
+    ("InvoiceOperation", "StandardReporting"): (
+        "Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a simplified",
+        "invoice, HTTP 409 is an error."),
+}
 # Wrappers only used by the hand-written code in bindings/dotnet/src: `FatooraException`
 # replaces the first, and `ZatcaClientOptions` the second.
 INTERNAL = {"BindingError", "ZatcaClientBuilder"}
@@ -146,6 +171,10 @@ def split_params(params):
     return [p.strip() for p in params.split(",")] if params.strip() else []
 
 
+def summary(lines):
+    return [f"    /// {line}" for line in ("<summary>", *lines, "</summary>")]
+
+
 def transform_class(name, text, inputs, outputs, enums):
     lines = text.split("\n")
     result = []
@@ -167,6 +196,11 @@ def transform_class(name, text, inputs, outputs, enums):
         method, ret, params = match["name"], match["ret"], split_params(match["params"])
         key = (name, method)
         seen.add(key)
+        if key in SUMMARIES:
+            start = len(result)
+            while result[start - 1].startswith("    ///"):
+                start -= 1
+            result[start:start] = summary(SUMMARIES[key])
 
         # Decimal inputs.
         for param in inputs.get(key, ()):
@@ -259,6 +293,13 @@ def transform(sources):
         if name in INTERNAL:
             text = text.replace(f"public partial class {name}", f"internal partial class {name}")
         sources[file] = text
+    for (name, member), lines in SUMMARIES.items():
+        if name in enums:
+            text, declaration = sources[f"{name}.cs"], f"    {member} = "
+            if text.count(declaration) != 1:
+                raise SystemExit(f"Unexpected C# output for {name}.{member}")
+            sources[f"{name}.cs"] = text.replace(declaration, "\n".join((*summary(lines), declaration)))
+            seen.add((name, member))
     for name in HANDWRITTEN:
         native, returned = f"Native{name}", f"return new {name}(result.Ok);"
         text = re.sub(rf"(?<![\w.]){name}\b", native, sources.pop(f"{name}.cs"))
@@ -283,9 +324,9 @@ def transform(sources):
         "private static readonly System.Text.UTF8Encoding Strict = new System.Text.UTF8Encoding(false, true);\n\n"
         "    public static byte[] Clone(string value) => Strict.GetBytes(value);"))
     deprecations.require_all(seen, DEPRECATED)
-    missing = (set(inputs) | outputs | set(PRIVATE_METHODS)) - seen
+    missing = (set(inputs) | outputs | set(PRIVATE_METHODS) | set(SUMMARIES)) - seen
     if missing:
-        raise SystemExit(f"Decimal members missing from C# output: {sorted(missing)}")
+        raise SystemExit(f"Members missing from C# output: {sorted(missing)}")
     if any("BindingErrorException" in t for t in sources.values()):
         raise SystemExit("Unrewritten BindingErrorException reference")
     return {name: text.encode() for name, text in sources.items()}

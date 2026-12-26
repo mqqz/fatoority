@@ -64,6 +64,8 @@ OPERATIONS = [
      {"clearance": ClearanceMode.DISABLED, "accept_language": "en"}, INVOICE_BODY),
     ("clear_standard_invoice", lambda: (SignedInvoice.from_file(STANDARD), pcsid()),
      {"clearance": ClearanceMode.ENABLED, "accept_language": "ar"}, INVOICE_BODY),
+    ("report_standard_invoice", lambda: (SignedInvoice.from_file(STANDARD), pcsid()),
+     {"accept_language": "ar"}, INVOICE_BODY),
 ]
 
 
@@ -631,6 +633,7 @@ def test_async_api_example_against_local_gateway(monkeypatch):
      {"clearance": ClearanceMode.DISABLED}),
     (fatoora.InvoiceOperation.CLEARANCE, "clear_standard_invoice", lambda: (SignedInvoice.from_file(STANDARD), pcsid()),
      {"clearance": ClearanceMode.ENABLED}),
+    (fatoora.InvoiceOperation.STANDARD_REPORTING, "report_standard_invoice", lambda: (SignedInvoice.from_file(STANDARD), pcsid()), {}),
     (fatoora.InvoiceOperation.COMPLIANCE, "check_invoice_compliance", lambda: (SignedInvoice.from_file(SIMPLIFIED), ccsid()), {}),
 ])
 def test_stored_responses_decode_like_the_client(monkeypatch, operation, name, arguments, options):

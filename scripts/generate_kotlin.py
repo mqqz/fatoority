@@ -106,6 +106,40 @@ TIME_DOCS = {
  */
 """,
 }
+# KDoc that names the Kotlin exceptions, keyed by (class, raw method). It replaces the FFI's.
+METHOD_DOCS = {
+    ("ZatcaClient", "clearStandardInvoice"): """/**
+ * Clear a standard invoice, credit note or debit note.
+ *
+ * Only the English message that clearance is disabled is recognised, so leave
+ * [acceptLanguage] null, or `en`.
+ *
+ * @throws ClearanceDisabledException if ZATCA says that clearance is disabled. Then pass the
+ *   same invoice to [reportStandardInvoice].
+ */
+""",
+    ("ZatcaClient", "reportStandardInvoice"): """/**
+ * Report a standard invoice, credit note or debit note while ZATCA has disabled
+ * clearance. The response has no cleared invoice.
+ *
+ * Use it only after [clearStandardInvoice] threw a [ClearanceDisabledException] for this
+ * invoice, and pass the same signed invoice.
+ *
+ * HTTP 409 is an [ApiException] here: ZATCA describes it as a duplicate only for simplified
+ * invoices. The invoice may already be reported, so read the message.
+ */
+""",
+    ("ZatcaClient", "prepareClearStandardInvoice"): """/**
+ * Prepare [clearStandardInvoice] for [send] or your own HTTP code. Leave [acceptLanguage]
+ * null, or `en`: a [ClearanceDisabledException] is only recognised in English.
+ */
+""",
+    ("ZatcaClient", "prepareReportStandardInvoice"): """/**
+ * Prepare [reportStandardInvoice] for [send] or your own HTTP code. Use it only after the
+ * clearance of this invoice threw a [ClearanceDisabledException].
+ */
+""",
+}
 # Raw methods the facade exposes under an idiomatic name, with their KDoc,
 # keyed by (class, raw method).
 RENAMED_METHODS = {
@@ -234,6 +268,7 @@ def facade(sources):
     seen_outputs = set()
     seen_durations = set()
     seen_times = set()
+    seen_docs = set()
     seen_renames = set()
     seen_deprecated = set()
 
@@ -373,6 +408,9 @@ def facade(sources):
             guards = ([] if is_static else ["this"]) + [
                 n for n, t in pairs if t.rstrip("?") in public
             ]
+            if (name, method) in METHOD_DOCS:
+                doc = METHOD_DOCS[(name, method)]
+                seen_docs.add((name, method))
             # Avoid Kotlin keyword escapes in Java source: new_ becomes create.
             exposed = "create" if method == "new_" else method
             if (name, method) in RENAMED_METHODS:
@@ -482,6 +520,8 @@ package com.fatoora
     deprecations.require_all(seen_deprecated, DEPRECATED)
     if missing_renames:
         raise SystemExit(f"renamed raw methods not found: {sorted(missing_renames)}")
+    if missing_docs := set(METHOD_DOCS) - seen_docs:
+        raise SystemExit(f"Unknown documented methods: {sorted(missing_docs)}")
     if missing_times := set(TIME_INPUTS) - seen_times:
         raise SystemExit(f"Unknown time methods: {sorted(missing_times)}")
     if missing_durations:

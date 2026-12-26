@@ -42,12 +42,16 @@ The old names still work and are deprecated.
   `ZatcaError::ResponseRead`, which has the status.
 - If the body of an error response breaks off, the error of an invoice request comes from
   the status, as for credentials: HTTP 401 stays `Response` and is not transient. Only a
-  2xx, 400 or 409 response is `ResponseRead`.
+  2xx, 400 or 409 response, or a 303 for a clearance, is `ResponseRead`.
 - A failed connection is the new `ZatcaError::ConnectFailed` instead of `NetworkError`.
   Nothing was sent then. `is_transient()` and the kind are the same as before.
 - `ZatcaError::ClientState` has a `ClientStateProblem`, such as `EnvironmentMismatch`,
-  instead of a text. Its message is the same. Its kind is `InvalidInput` instead of
+  instead of a text. The messages for the wrong type of invoice changed (`InvoiceNotSimplified`
+  and `InvoiceNotStandard`), also in the bindings, and the others are the same. Its kind is `InvalidInput` instead of
   `Internal`, which stands for a bug in the library.
+- An HTTP 303 with which ZATCA says that clearance is disabled is the new
+  `ZatcaError::ClearanceDisabled` instead of `Response`. Any other HTTP 303 is still
+  `Response`.
 - A successful response that is not UTF-8 text is the new `ZatcaError::ResponseEncoding`.
   In invoice responses the wrong bytes were replaced. A clearance with HTTP 208 is still a
   duplicate, whatever its body is.
@@ -59,6 +63,12 @@ The old names still work and are deprecated.
   XML, UUID, invoice hash and QR code. `ClearedInvoice::verify_signature` checks the new
   signature with the certificate in the invoice. It does not check whose certificate that
   is, and always fails in the sandbox, which returns a certificate that does not match.
+- `ZatcaClient::report_standard_invoice` and `prepare_report_standard_invoice` report a
+  standard invoice, credit note or debit note after `ZatcaError::ClearanceDisabled`. The
+  client never does that by itself: pass the same signed invoice. The new
+  `InvoiceOperation::StandardReporting` reads the response, for which HTTP 409 is an error.
+  This follows ZATCA's documents and the answers of the sandbox. Simulation and production
+  could not be checked, see [the evidence](https://docs.fatoority.com/development/clearance-disabled-evidence/).
 - `ZatcaClient::builder` with `timeout`, `connect_timeout`, `max_response_bytes`,
   `endpoint`, `proxy` and `no_proxy`. The client has getters for the first four.
   `Config` implements `From<Environment>`.
@@ -212,6 +222,12 @@ The old names still work and are deprecated.
   (`ClearedInvoiceException` in C#, Kotlin, Java and Dart) with a `reason`, and a `field` if
   one differs. It extends the parse error that 0.8 gave. In C and C++ the details type
   `api_cleared_invoice` has both.
+- `report_standard_invoice` and `prepare_report_standard_invoice`, as in Rust and in each
+  language's spelling, for when ZATCA has disabled clearance. The clearance then fails with a
+  `ClearanceDisabledError` (`ClearanceDisabledException` in C#, Kotlin, Java and Dart), which
+  extends the API error that 0.8 gave. In C and C++ `is_clearance_disabled` on the error says
+  so. The details type is `api_clearance_disabled`. A browser hides the HTTP 303 of ZATCA.
+- The C# package has its documentation file, so editors show the summaries.
 - The client settings of Rust. C# has `ZatcaClientOptions` for `ZatcaClient.Create`,
   Kotlin has named arguments of `ZatcaClient.create`, and Java, C and C++ have a
   `ZatcaClientBuilder`. In Python `ZatcaClient` and `AsyncZatcaClient` have the

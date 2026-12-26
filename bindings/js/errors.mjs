@@ -51,8 +51,9 @@ export class FatooraError extends Error {
 
   /** Create the subclass that matches `code`; `FatooraError` for an unrecognized code. */
   static fromCode(code, message, { details = {}, cause } = {}) {
-    const isClearedInvoice = code === 3 && details?.type === 'api_cleared_invoice';
-    const ErrorClass = isClearedInvoice ? ClearedInvoiceError : classes.get(code) ?? FatooraError;
+    let ErrorClass = classes.get(code) ?? FatooraError;
+    if (code === 3 && details?.type === 'api_cleared_invoice') ErrorClass = ClearedInvoiceError;
+    if (code === 10 && details?.type === 'api_clearance_disabled') ErrorClass = ClearanceDisabledError;
     return new ErrorClass(message, { code, details, cause });
   }
 }
@@ -83,6 +84,7 @@ export class NetworkError extends FatooraError {}
 export class UnauthorizedError extends FatooraError {}
 export class InternalError extends FatooraError {}
 export class ApiError extends FatooraError {}
+export class ClearanceDisabledError extends ApiError {}
 
 for (const [kind, ErrorClass] of [
   [ErrorKind.InvalidInput, InvalidInputError], [ErrorKind.Validation, ValidationError],
@@ -99,6 +101,8 @@ defaultCodes.set(IssuanceValidationError, codes.get(ErrorKind.Validation));
 Object.defineProperty(IssuanceValidationError.prototype, 'name', { value: 'IssuanceValidationError', writable: true, configurable: true });
 defaultCodes.set(ClearedInvoiceError, codes.get(ErrorKind.Parse));
 Object.defineProperty(ClearedInvoiceError.prototype, 'name', { value: 'ClearedInvoiceError', writable: true, configurable: true });
+defaultCodes.set(ClearanceDisabledError, codes.get(ErrorKind.Api));
+Object.defineProperty(ClearanceDisabledError.prototype, 'name', { value: 'ClearanceDisabledError', writable: true, configurable: true });
 Object.defineProperty(FatooraError.prototype, 'name', { value: 'FatooraError', writable: true, configurable: true });
 
 /** Internal: convert a generated `BindingError` into its typed error, reading it eagerly. */

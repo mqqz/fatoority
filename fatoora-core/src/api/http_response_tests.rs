@@ -175,7 +175,9 @@ async fn a_credential_error_status_survives_a_lost_body() {
 #[tokio::test]
 async fn an_invoice_error_status_survives_a_lost_body() {
     for (status, kind, transient) in [
-        (303, ErrorKind::Api, false),
+        (302, ErrorKind::Api, false),
+        // Its message says whether clearance is disabled.
+        (303, ErrorKind::Network, true),
         (400, ErrorKind::Network, true),
         (401, ErrorKind::Unauthorized, false),
         (403, ErrorKind::Api, false),
@@ -194,12 +196,37 @@ async fn an_invoice_error_status_survives_a_lost_body() {
             let error = clear(&client).await.unwrap_err();
             assert_eq!(error.http_status(), Some(status));
             assert_eq!(error.kind(), kind, "{error:?}");
-            // The messages of a 400 or 409 are lost. A higher limit would show them.
+            // The messages of a 303, 400 or 409 are lost. A higher limit would show them.
             let lost = kind == ErrorKind::Network;
             assert_eq!(error.is_transient(), transient && !(lost && is_limited));
             let wait = (!lost).then_some(Duration::from_secs(9));
             assert_eq!(error.retry_after(), wait);
         }
+    }
+}
+
+#[tokio::test]
+async fn a_lost_redirect_is_only_unclear_for_a_clearance() {
+    let answer = "HTTP/1.1 303 Test\r\nContent-Length: 500\r\n\r\n{\"message\":";
+    let server = answering(answer.to_owned());
+    let client = server.client().build().unwrap();
+    let request = prepared(&client);
+    let response = client.send(&request).await.unwrap();
+    assert!(!response.is_complete());
+    for operation in [
+        InvoiceOperation::Clearance,
+        InvoiceOperation::Reporting,
+        InvoiceOperation::StandardReporting,
+        InvoiceOperation::Compliance,
+    ] {
+        let request = crate::api::InvoiceRequest::new(request.request().clone(), operation);
+        let error = request.decode_response(&response).unwrap_err();
+        // For the others it is an answer, which sending again does not change.
+        let unclear = operation == InvoiceOperation::Clearance;
+        assert_eq!(matches!(error, ZatcaError::ResponseRead { .. }), unclear);
+        assert_eq!(matches!(error, ZatcaError::Response(_)), !unclear);
+        assert_eq!(error.is_transient(), unclear, "{operation:?}");
+        assert_eq!(error.http_status(), Some(303));
     }
 }
 

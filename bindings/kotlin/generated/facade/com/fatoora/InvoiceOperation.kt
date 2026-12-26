@@ -4,4 +4,4 @@ package com.fatoora
 /**
  * The kind of invoice request a response answers, which decides how to read it.
  */
-enum class InvoiceOperation { Reporting, Clearance, Compliance }
+enum class InvoiceOperation { Reporting, Clearance, Compliance, StandardReporting }

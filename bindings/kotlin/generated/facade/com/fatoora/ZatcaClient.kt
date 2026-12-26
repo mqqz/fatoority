@@ -93,9 +93,33 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
         ValidationResponse(unwrap(raw.reportSimplifiedInvoice(invoice.raw, credentials.raw, com.fatoora.raw.ClearanceMode.valueOf(clearanceMode.name), acceptLanguage?.let(::checkedText))))
     }
 
+    /**
+     * Clear a standard invoice, credit note or debit note.
+     *
+     * Only the English message that clearance is disabled is recognised, so leave
+     * [acceptLanguage] null, or `en`.
+     *
+     * @throws ClearanceDisabledException if ZATCA says that clearance is disabled. Then pass the
+     *   same invoice to [reportStandardInvoice].
+     */
     @JvmOverloads
     fun clearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String? = null): ValidationResponse = nativeCall(listOfNotNull(this, invoice, credentials)) {
         ValidationResponse(unwrap(raw.clearStandardInvoice(invoice.raw, credentials.raw, com.fatoora.raw.ClearanceMode.valueOf(clearanceMode.name), acceptLanguage?.let(::checkedText))))
+    }
+
+    /**
+     * Report a standard invoice, credit note or debit note while ZATCA has disabled
+     * clearance. The response has no cleared invoice.
+     *
+     * Use it only after [clearStandardInvoice] threw a [ClearanceDisabledException] for this
+     * invoice, and pass the same signed invoice.
+     *
+     * HTTP 409 is an [ApiException] here: ZATCA describes it as a duplicate only for simplified
+     * invoices. The invoice may already be reported, so read the message.
+     */
+    @JvmOverloads
+    fun reportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String? = null): ValidationResponse = nativeCall(listOfNotNull(this, invoice, credentials)) {
+        ValidationResponse(unwrap(raw.reportStandardInvoice(invoice.raw, credentials.raw, acceptLanguage?.let(::checkedText))))
     }
 
     /**
@@ -164,8 +188,21 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
         InvoiceRequest(unwrap(raw.prepareReportSimplifiedInvoice(invoice.raw, credentials.raw, com.fatoora.raw.ClearanceMode.valueOf(clearanceMode.name), acceptLanguage?.let(::checkedText))))
     }
 
+    /**
+     * Prepare [clearStandardInvoice] for [send] or your own HTTP code. Leave [acceptLanguage]
+     * null, or `en`: a [ClearanceDisabledException] is only recognised in English.
+     */
     @JvmOverloads
     fun prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String? = null): InvoiceRequest = nativeCall(listOfNotNull(this, invoice, credentials)) {
         InvoiceRequest(unwrap(raw.prepareClearStandardInvoice(invoice.raw, credentials.raw, com.fatoora.raw.ClearanceMode.valueOf(clearanceMode.name), acceptLanguage?.let(::checkedText))))
+    }
+
+    /**
+     * Prepare [reportStandardInvoice] for [send] or your own HTTP code. Use it only after the
+     * clearance of this invoice threw a [ClearanceDisabledException].
+     */
+    @JvmOverloads
+    fun prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String? = null): InvoiceRequest = nativeCall(listOfNotNull(this, invoice, credentials)) {
+        InvoiceRequest(unwrap(raw.prepareReportStandardInvoice(invoice.raw, credentials.raw, acceptLanguage?.let(::checkedText))))
     }
 }

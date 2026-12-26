@@ -42,6 +42,7 @@ nav:
       - QR evidence: development/qr-correctness-evidence.md
       - Renewal evidence: development/renewal-evidence.md
       - Cleared invoice evidence: development/cleared-invoice-evidence.md
+      - Disabled clearance evidence: development/clearance-disabled-evidence.md
       - HTTP client defaults: development/http-client.md
       - Invoice hash evidence: development/invoice-hash-evidence.md
       - Binary security token evidence: development/binary-security-token-evidence.md

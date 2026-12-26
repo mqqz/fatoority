@@ -24,6 +24,11 @@ final syntheticClearance = File(
   '$_root/clearance/synthetic-200.json',
 ).readAsBytesSync();
 
+/// ZATCA's example of its answer while clearance is disabled.
+final clearanceDisabled = File(
+  '$_root/clearance/specification-303.json',
+).readAsStringSync();
+
 /// The JSON that the released 0.8.0 command line tool wrote.
 final storedSubmission = File(
   '$_root/submissions/simplified-invoice-0.8.0.json',

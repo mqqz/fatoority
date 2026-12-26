@@ -67,7 +67,7 @@ allowed to choose an endpoint from choosing a bad one.
 
 An error status of a request for credentials is decoded without its body when the body is over the limit or breaks off,
 in every client. A 401 to a renewal, for example, stays an authentication error. The same goes for an invoice, except for
-HTTP 400 and 409: their body has ZATCA's messages, and the same request gives it again. The rule is in `decode_response` in
+HTTP 400 and 409, and HTTP 303 for a clearance: their body has ZATCA's messages, and the same request gives it again. The rule is in `decode_response` in
 `fatoora-core/src/api/prepared.rs`, and the clients that send through another library use it too: they turn what they
 received into a native `HttpResponse` first.
 
@@ -155,9 +155,9 @@ Otherwise a request prepared by an ordinary client would leave a test for ZATCA.
 
 ## Not confirmed
 
-- **Whether ZATCA sends `Retry-After`**, or a header with a request ID, and what it is called. We found no
-  documentation and no recorded headers.
-
+- **Whether ZATCA sends `Retry-After`.** We found no documentation and no recorded example.
+- **Whether every environment sends a request ID.** The sandbox did, on 2026-12-26, in the `x-request-id` header. We
+  found no documentation of it.
 - **How long ZATCA can take to answer.** We found no published number.
 - **The exact size limit**, and whether it counts the XML, the Base64 or the whole request.
 - **Whether ZATCA's gateway ever refuses HTTP/2 streams.** The setting does not depend on it.

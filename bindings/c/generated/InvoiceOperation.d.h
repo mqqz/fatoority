@@ -15,6 +15,7 @@ typedef enum InvoiceOperation {
   InvoiceOperation_Reporting = 0,
   InvoiceOperation_Clearance = 1,
   InvoiceOperation_Compliance = 2,
+  InvoiceOperation_StandardReporting = 3,
 } InvoiceOperation;
 
 typedef struct InvoiceOperation_option {union { InvoiceOperation ok; }; bool is_ok; } InvoiceOperation_option;

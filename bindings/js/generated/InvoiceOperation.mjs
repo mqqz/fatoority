@@ -13,7 +13,8 @@ export class InvoiceOperation {
     static #values = new Map([
         ["Reporting", 0],
         ["Clearance", 1],
-        ["Compliance", 2]
+        ["Compliance", 2],
+        ["StandardReporting", 3]
     ]);
 
     static getAllEntries() {
@@ -62,6 +63,7 @@ export class InvoiceOperation {
         new InvoiceOperation(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 0),
         new InvoiceOperation(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 1),
         new InvoiceOperation(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 2),
+        new InvoiceOperation(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 3),
     ];
 
     /**
@@ -76,6 +78,11 @@ export class InvoiceOperation {
      * A compliance check.
      */
     static Compliance = InvoiceOperation.#objectValues[2];
+    /**
+     * Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a
+     * simplified invoice, HTTP 409 is an error.
+     */
+    static StandardReporting = InvoiceOperation.#objectValues[3];
 
 
     constructor(value) {

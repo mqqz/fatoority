@@ -86,7 +86,9 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
                 ErrorKind.Network -> NetworkException(message, detailsJson)
                 ErrorKind.Unauthorized -> UnauthorizedException(message, detailsJson)
                 ErrorKind.Internal -> InternalException(message, detailsJson)
-                ErrorKind.Api -> ApiException(message, detailsJson)
+                ErrorKind.Api ->
+                    if (topLevelText(detailsJson, "type") == "api_clearance_disabled") ClearanceDisabledException(message, detailsJson)
+                    else ApiException(message, detailsJson)
                 null -> FatooraException(code, message, detailsJson)
             }
     }
@@ -159,8 +161,20 @@ class InternalException @JvmOverloads constructor(message: String, detailsJson: 
     FatooraException(ErrorKind.Internal.code, message, detailsJson)
 
 /** The ZATCA API returned an error or non-accepted response (code 10). */
-class ApiException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
+open class ApiException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Api.code, message, detailsJson)
+
+/**
+ * ZATCA answered a clearance request with HTTP 303 and its message that clearance is disabled
+ * (code 10).
+ *
+ * The invoice is neither cleared nor reported. Pass the same signed invoice to
+ * [ZatcaClient.reportStandardInvoice]; the client never does that on its own. Any other HTTP
+ * 303 is an [ApiException]. Only the English message is recognised, so do not ask for Arabic
+ * messages when you clear.
+ */
+class ClearanceDisabledException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
+    ApiException(message, detailsJson)
 
 /** A short text without escapes, such as an error type, at the top level of a JSON object. */
 private fun topLevelText(json: String, name: String): String? =

@@ -1,4 +1,4 @@
-import { ClearanceMode, InvoiceSigner } from 'fatoority';
+import { ClearanceDisabledError, ClearanceMode, InvoiceSigner } from 'fatoority';
 
 // --8<-- [start:onboard]
 export async function onboard(client, csr, key, otp, samples) {
@@ -33,3 +33,18 @@ export async function clear(client, invoice, credentials) {
   return response.matchClearedInvoice(invoice).xml;
 }
 // --8<-- [end:clear]
+
+// --8<-- [start:clear-or-report]
+// Clears a standard invoice, or reports the same one if ZATCA says that clearance is disabled.
+export async function clearOrReport(client, invoice, credentials) {
+  let response;
+  try {
+    response = await client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled);
+  } catch (error) {
+    if (!(error instanceof ClearanceDisabledError)) throw error;
+    response = await client.reportStandardInvoice(invoice, credentials);
+  }
+  response.ensureAccepted();
+  return response;
+}
+// --8<-- [end:clear-or-report]

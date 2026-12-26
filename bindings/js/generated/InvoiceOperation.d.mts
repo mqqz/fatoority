@@ -28,6 +28,11 @@ export class InvoiceOperation {
      * A compliance check.
      */
     static Compliance : InvoiceOperation;
+    /**
+     * Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a
+     * simplified invoice, HTTP 409 is an error.
+     */
+    static StandardReporting : InvoiceOperation;
 
 
     constructor(value: InvoiceOperation | string );

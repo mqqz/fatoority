@@ -1001,6 +1001,117 @@ void main() {
     });
   });
 
+  group('a standard invoice while clearance is disabled', () {
+    SignedInvoice standard() =>
+        newSigner().sign(FinalizedInvoice.fromXml(standardXml));
+    Matcher plainApiError(int status) => throwsA(
+      isA<ApiException>()
+          .having((e) => e.runtimeType, 'type', ApiException)
+          .having((e) => e.httpStatus, 'httpStatus', status),
+    );
+
+    /// What an application does: clear, then report if ZATCA asks for it.
+    Future<ValidationResponse> submit(
+      ZatcaClient client,
+      SignedInvoice it,
+    ) async {
+      try {
+        return await client.clearStandardInvoice(it, credentials);
+      } on ClearanceDisabledException catch (error) {
+        expect(error, isA<ApiException>());
+        expect('$error', startsWith('ClearanceDisabledException: '));
+        expect(
+          [error.httpStatus, error.isTransient, error.isUnsent],
+          [303, false, false],
+        );
+        return client.reportStandardInvoice(it, credentials);
+      }
+    }
+
+    void answers(Map<String, (int, String)> byPath) {
+      respond = (response) async {
+        final (status, body) = byPath[received.last.path]!;
+        response.statusCode = status;
+        response.write(body);
+        await response.close();
+      };
+    }
+
+    const clearance = '/e-invoicing/developer-portal/invoices/clearance/single';
+    const reporting = '/e-invoicing/developer-portal/invoices/reporting/single';
+
+    test('is reported when the caller asks for it', () async {
+      answers({
+        clearance: (303, clearanceDisabled),
+        reporting: (200, accepted),
+      });
+      final invoice = standard();
+      final response = await withClient((client) => submit(client, invoice));
+      expect(
+        [for (final request in received) request.path],
+        [clearance, reporting],
+      );
+      expect(received[1].body, received[0].body);
+      expect(received[1].headers.value('Clearance-Status'), '0');
+      expect(response.outcome, InvoiceOutcome.accepted);
+      expect(response.clearedInvoiceXml, isNull);
+      expect(
+        () => response.matchClearedInvoice(invoice),
+        throwsA(
+          isA<ClearedInvoiceException>().having(
+            (e) => e.reason,
+            'reason',
+            'not_clearance',
+          ),
+        ),
+      );
+    });
+
+    test('is not reported after any other answer', () async {
+      for (final (status, body) in [
+        (303, ''),
+        (303, '{"message":"See other"}'),
+        (400, clearanceDisabled),
+      ]) {
+        received.clear();
+        answers({clearance: (status, body), reporting: (200, accepted)});
+        await expectLater(
+          withClient((client) => submit(client, standard())),
+          plainApiError(status),
+        );
+        expect(received, hasLength(1));
+      }
+    });
+
+    test('leads to no third request', () async {
+      answers({
+        clearance: (303, clearanceDisabled),
+        reporting: (303, clearanceDisabled),
+      });
+      await expectLater(
+        withClient((client) => submit(client, standard())),
+        plainApiError(303),
+      );
+      expect(received, hasLength(2));
+    });
+
+    test('has a prepared request of its own', () {
+      final client = ZatcaClient(Environment.nonProduction);
+      final request = client.prepareReportStandardInvoice(
+        standard(),
+        credentials,
+      );
+      expect(request.operation, InvoiceOperation.standardReporting);
+      expect(() => request.decode(409, []), plainApiError(409));
+      expect(
+        () => client.prepareReportStandardInvoice(signedInvoice(), credentials),
+        throwsA(isA<InvalidInputException>()),
+      );
+      request.dispose();
+      client.dispose();
+    });
+  });
+
   test('prepared requests work with another transport', () {
     final client = ZatcaClient(Environment.nonProduction);
     final request = client.prepareReportSimplifiedInvoice(

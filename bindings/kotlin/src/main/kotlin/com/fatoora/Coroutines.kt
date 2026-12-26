@@ -45,6 +45,11 @@ suspend fun ZatcaClient.checkInvoiceComplianceAsync(invoice: SignedInvoice, cred
 suspend fun ZatcaClient.reportSimplifiedInvoiceAsync(invoice: SignedInvoice, credentials: ProductionCsid,
                                                     clearanceMode: ClearanceMode, acceptLanguage: String? = null): ValidationResponse =
     nativeIO { reportSimplifiedInvoice(invoice, credentials, clearanceMode, acceptLanguage) }
+/** [ZatcaClient.clearStandardInvoice] without blocking the thread. */
 suspend fun ZatcaClient.clearStandardInvoiceAsync(invoice: SignedInvoice, credentials: ProductionCsid,
                                                 clearanceMode: ClearanceMode, acceptLanguage: String? = null): ValidationResponse =
     nativeIO { clearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage) }
+/** [ZatcaClient.reportStandardInvoice] without blocking the thread. */
+suspend fun ZatcaClient.reportStandardInvoiceAsync(invoice: SignedInvoice, credentials: ProductionCsid,
+                                                 acceptLanguage: String? = null): ValidationResponse =
+    nativeIO { reportStandardInvoice(invoice, credentials, acceptLanguage) }

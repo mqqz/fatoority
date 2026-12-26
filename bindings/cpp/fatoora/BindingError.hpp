@@ -39,6 +39,8 @@ namespace capi {
 
     bool fatoora_BindingError_is_unsent(const fatoora::capi::BindingError* self);
 
+    bool fatoora_BindingError_is_clearance_disabled(const fatoora::capi::BindingError* self);
+
     typedef struct fatoora_BindingError_retry_after_seconds_result {union {uint32_t ok; }; bool is_ok;} fatoora_BindingError_retry_after_seconds_result;
     fatoora_BindingError_retry_after_seconds_result fatoora_BindingError_retry_after_seconds(const fatoora::capi::BindingError* self);
 
@@ -109,6 +111,11 @@ inline bool fatoora::BindingError::is_transient() const {
 
 inline bool fatoora::BindingError::is_unsent() const {
     auto result = fatoora::capi::fatoora_BindingError_is_unsent(this->AsFFI());
+    return result;
+}
+
+inline bool fatoora::BindingError::is_clearance_disabled() const {
+    auto result = fatoora::capi::fatoora_BindingError_is_clearance_disabled(this->AsFFI());
     return result;
 }
 

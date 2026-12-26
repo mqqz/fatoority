@@ -447,6 +447,7 @@ fn stored_responses_decode_without_the_request() {
         (InvoiceOperation::Compliance, 200, &reported[..], 1),
         (InvoiceOperation::Reporting, 409, b"", 3),
         (InvoiceOperation::Clearance, 208, b"", 3),
+        (InvoiceOperation::StandardReporting, 200, &reported[..], 1),
     ] {
         let response = ok(ValidationResponse::decode_response(operation, status, body));
         assert_eq!(response.http_status(), Some(status));
@@ -454,6 +455,7 @@ fn stored_responses_decode_without_the_request() {
     }
     for (operation, status, body, code) in [
         (InvoiceOperation::Compliance, 409, &b""[..], 10),
+        (InvoiceOperation::StandardReporting, 409, b"", 10),
         (InvoiceOperation::Reporting, 200, b"", 3),
         (InvoiceOperation::Reporting, 0, reported, 3),
     ] {
@@ -550,4 +552,56 @@ fn a_cleared_invoice_is_matched_with_the_submitted_one() {
     written(|out| ok(submitted.into_xml(out)));
     let error = response.match_cleared_invoice(&submitted).err().unwrap();
     assert_eq!(error.code(), 1);
+}
+
+#[test]
+fn a_standard_invoice_is_reported_after_clearance_is_disabled() {
+    let config = ok(Config::new(Environment::NonProduction));
+    let client = ok(ZatcaClient::new(&config));
+    let production = ok(ProductionCsid::new(
+        Environment::NonProduction,
+        None,
+        b"token",
+        b"secret",
+    ));
+    let simple = ok(SignedInvoice::from_xml(SIMPLE));
+    let standard = ok(SignedInvoice::from_xml(STANDARD));
+    let mode = ClearanceMode::Enabled;
+    let clearance = ok(client.prepare_clear_standard_invoice(&standard, &production, mode, None));
+
+    let disabled =
+        include_bytes!("../../fatoora-core/tests/fixtures/clearance/specification-303.json");
+    let error = clearance.decode(303, disabled).err().unwrap();
+    assert!(error.is_clearance_disabled());
+    assert_eq!((error.code(), error.http_status()), (10, Some(303)));
+    assert!(!error.is_transient() && !error.is_unsent());
+    let details: Value = serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+    assert_eq!(details["type"], "api_clearance_disabled");
+    let message = details["response"]["message"].as_str().unwrap();
+    assert!(message.contains("/invoices/reporting/single"));
+    for (status, body) in [(303, &b"{}"[..]), (400, disabled), (503, b"")] {
+        let error = clearance.decode(status, body).err().unwrap();
+        assert!(!error.is_clearance_disabled(), "{status}");
+        assert_eq!((error.code(), error.http_status()), (10, Some(status)));
+    }
+
+    let report = ok(client.prepare_report_standard_invoice(&standard, &production, Some(b"ar")));
+    assert_eq!(ok(report.operation()), InvoiceOperation::StandardReporting);
+    assert!(written(|out| ok(report.url(out))).ends_with("/invoices/reporting/single"));
+    let values = headers(written(|out| ok(report.headers_json(out))));
+    header(&values, "Clearance-Status", "0");
+    header(&values, "Accept-Language", "ar");
+    assert_eq!(
+        ok(report.body()).as_slice(),
+        ok(clearance.body()).as_slice()
+    );
+    // Reporting cannot send the caller on to a third request.
+    let error = report.decode(303, disabled).err().unwrap();
+    assert!(!error.is_clearance_disabled());
+
+    let refused = client.prepare_report_standard_invoice(&simple, &production, None);
+    let error = refused.err().unwrap();
+    assert!(error.code() == 1 && error.is_unsent());
+    let wrong = client.prepare_report_standard_invoice(&standard, &production, Some(b"\xff"));
+    assert!(wrong.err().unwrap().is_unsent());
 }

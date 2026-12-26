@@ -196,6 +196,11 @@ fn exercise_client() {
             .report_simplified_invoice(&standard, &production, ClearanceMode::Disabled, None)
             .is_err()
     );
+    assert!(
+        client
+            .report_standard_invoice(&simple, &production, None)
+            .is_err()
+    );
     let wrong_env = ok(ProductionCsid::new(
         Environment::Simulation,
         None,
@@ -517,4 +522,37 @@ fn every_kind_of_request_is_sent_and_decoded() {
     let decoded = ok(request.decode_response(&response));
     assert!(matches!(decoded.outcome(), InvoiceOutcome::Accepted));
     answer.assert_hits(4);
+}
+
+#[test]
+fn the_native_client_reports_a_standard_invoice_when_asked() {
+    let server = MockServer::start();
+    let disabled =
+        include_str!("../../fatoora-core/tests/fixtures/clearance/specification-303.json");
+    let clearance = server.mock(|when, then| {
+        when.path("/invoices/clearance/single");
+        then.status(303).body(disabled);
+    });
+    let reporting = server.mock(|when, then| {
+        when.path("/invoices/reporting/single")
+            .header("Clearance-Status", "0");
+        then.status(200)
+            .body(r#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#);
+    });
+    let config = ok(Config::new(Environment::NonProduction));
+    let mut builder = ZatcaClientBuilder::new(&config);
+    ok(builder.set_endpoint(server.base_url().as_bytes()));
+    let client = ok(builder.build());
+    let env = Environment::NonProduction;
+    let production = ok(ProductionCsid::new(env, None, b"token", b"secret"));
+    let standard = ok(SignedInvoice::from_xml(STANDARD));
+    let cleared =
+        client.clear_standard_invoice(&standard, &production, ClearanceMode::Enabled, None);
+    assert!(cleared.err().unwrap().is_clearance_disabled());
+    reporting.assert_hits(0);
+    let response = ok(client.report_standard_invoice(&standard, &production, None));
+    assert!(matches!(response.outcome(), InvoiceOutcome::Accepted));
+    assert!(!response.cleared_invoice_xml_present());
+    clearance.assert_hits(1);
+    reporting.assert_hits(1);
 }

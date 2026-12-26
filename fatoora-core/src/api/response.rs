@@ -88,9 +88,9 @@ macro_rules! wire_enum {
 wire_enum! {
     /// `reportingStatus` of a reporting response.
     ReportingStatus {
-        /// The simplified invoice was reported.
+        /// The invoice was reported.
         Reported => "REPORTED",
-        /// The simplified invoice was rejected and not reported.
+        /// The invoice was rejected and not reported.
         NotReported => "NOT_REPORTED",
     }
 }
@@ -142,7 +142,7 @@ pub enum InvoiceOutcome {
     /// Missing, unrecognized, contradictory, or detached response context.
     Unknown,
     /// ZATCA already accepted an invoice with the same hash: HTTP 208 from
-    /// clearance or HTTP 409 from reporting. Classified from the HTTP status
+    /// clearance or HTTP 409 from reporting a simplified invoice. Classified from the HTTP status
     /// alone, because duplicate bodies can be empty or carry stale statuses
     /// such as `NOT_REPORTED`. Treat the invoice as accepted and stop resending it.
     Duplicate,
@@ -162,15 +162,27 @@ pub enum InvoiceOperation {
     Clearance,
     /// A compliance check with compliance credentials (`compliance/invoices`).
     Compliance,
+    /// Reporting of a standard invoice while ZATCA has disabled clearance
+    /// (`invoices/reporting/single`). Unlike for [`Self::Reporting`], HTTP 409 is an error:
+    /// ZATCA describes it as a duplicate only for simplified invoices.
+    StandardReporting,
 }
 
 impl InvoiceOperation {
+    pub(super) fn path(self) -> &'static str {
+        match self {
+            Self::Reporting | Self::StandardReporting => "invoices/reporting/single",
+            Self::Clearance => "invoices/clearance/single",
+            Self::Compliance => "compliance/invoices",
+        }
+    }
+
     /// HTTP status ZATCA uses to report an already accepted invoice hash.
     fn duplicate_status(self) -> Option<u16> {
         match self {
             Self::Clearance => Some(208),
             Self::Reporting => Some(409),
-            Self::Compliance => None,
+            Self::StandardReporting | Self::Compliance => None,
         }
     }
 }
@@ -248,7 +260,9 @@ impl ValidationResponse {
     ///
     /// # Errors
     /// - [`ZatcaError::InvalidResponse`] if `status` is not a valid HTTP status code.
-    /// - [`ZatcaError::Response`] for a non-2xx status, except the duplicate status
+    /// - [`ZatcaError::ClearanceDisabled`] for a clearance with HTTP 303 and the message of
+    ///   ZATCA that clearance is disabled.
+    /// - [`ZatcaError::Response`] for any other non-2xx status, except the duplicate status
     ///   of `operation` (see [`InvoiceOutcome::Duplicate`]).
     /// - [`ZatcaError::ResponseEncoding`] if a 2xx body is not UTF-8 text.
     /// - [`ZatcaError::ResponseDecode`] if a 2xx body is not a valid validation response.
@@ -286,6 +300,9 @@ impl ValidationResponse {
             // `validationResults`); the status alone establishes the outcome.
             return Ok(parsed.unwrap_or_else(|_| lenient_duplicate(&body, status, operation)));
         }
+        let clearance_disabled = operation == InvoiceOperation::Clearance
+            && status == 303
+            && says_clearance_disabled(&body);
         let failed = |validation_response| {
             Box::new(HttpResponseError {
                 retry_after: None,
@@ -294,6 +311,9 @@ impl ValidationResponse {
                 validation_response,
             })
         };
+        if clearance_disabled {
+            return Err(ZatcaError::ClearanceDisabled(failed(None)));
+        }
         if !(200..300).contains(&status) {
             return Err(ZatcaError::Response(failed(parsed.ok())));
         }
@@ -335,11 +355,13 @@ impl ValidationResponse {
             return InvoiceOutcome::Duplicate;
         }
         let verdict = match self.operation {
-            Some(InvoiceOperation::Reporting) => match self.reporting_status() {
-                Some(ReportingStatus::Reported) => Some(true),
-                Some(ReportingStatus::NotReported) => Some(false),
-                _ => None,
-            },
+            Some(InvoiceOperation::Reporting | InvoiceOperation::StandardReporting) => {
+                match self.reporting_status() {
+                    Some(ReportingStatus::Reported) => Some(true),
+                    Some(ReportingStatus::NotReported) => Some(false),
+                    _ => None,
+                }
+            }
             Some(InvoiceOperation::Clearance) => match self.clearance_status() {
                 Some(ClearanceStatus::Cleared) => Some(true),
                 Some(ClearanceStatus::NotCleared) => Some(false),
@@ -403,6 +425,23 @@ impl ValidationResponse {
             .transpose()
             .map_err(|problem| self.cleared_invoice_error(problem))
     }
+}
+
+/// The `message` of an HTTP 303 with which ZATCA says that clearance is disabled: the text of
+/// its API specification, which has a spelling mistake, and the same text without it.
+const CLEARANCE_DISABLED_MESSAGES: [&str; 2] = [
+    "Clearance is deactiviated. Please use the /invoices/reporting/single endpoint instead.",
+    "Clearance is deactivated. Please use the /invoices/reporting/single endpoint instead.",
+];
+
+/// Whether the body of an HTTP 303 has the message of ZATCA. The status proves nothing: a
+/// proxy or a login page can redirect too.
+fn says_clearance_disabled(body: &str) -> bool {
+    let Ok(body) = serde_json::from_str::<serde_json::Value>(body) else {
+        return false;
+    };
+    let message = body.get("message").and_then(|message| message.as_str());
+    message.is_some_and(|message| CLEARANCE_DISABLED_MESSAGES.contains(&message.trim()))
 }
 
 /// What serde found, without the text of the body, which it can repeat.

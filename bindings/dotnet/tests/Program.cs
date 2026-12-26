@@ -541,14 +541,45 @@ compliance.Dispose(); client.Dispose();
     Check(storedRequired.Env == ZatcaEnvironment.Simulation, "Stored renewal");
     NativeError(() => ProductionCsid.DecodeResponse(ZatcaEnvironment.Simulation, 428, Stored("NOT_COMPLIANT")), 10);
     // C# casts any integer to an enum. Rust must never see one it does not know.
+    foreach (var undefined in new[] { -1, 4, 9, 256 })
+        Throws<ArgumentOutOfRangeException>(() => ValidationResponse.DecodeResponse((InvoiceOperation)undefined, 200, reported));
     foreach (var undefined in new[] { -1, 3, 9, 256 })
     {
-        Throws<ArgumentOutOfRangeException>(() => ValidationResponse.DecodeResponse((InvoiceOperation)undefined, 200, reported));
         Throws<ArgumentOutOfRangeException>(() => ComplianceCsid.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
         Throws<ArgumentOutOfRangeException>(() => ProductionCsid.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
         Throws<ArgumentOutOfRangeException>(() => RenewalOutcome.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
         Throws<ArgumentOutOfRangeException>(() => Config.Create((ZatcaEnvironment)undefined));
     }
+}
+{
+    using var submitted = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(corpus, "cases/standard-invoice/sdk-signed.xml")));
+    using var simplified = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(corpus, "cases/simplified-invoice/sdk-signed.xml")));
+    var disabled = File.ReadAllBytes(Path.Combine(root, "fatoora-core/tests/fixtures/clearance/specification-303.json"));
+    using var submitter = ZatcaClient.Create(config);
+    using var clearance = submitter.PrepareClearStandardInvoice(submitted, credentials, ClearanceMode.Enabled, null);
+    using var report = submitter.PrepareReportStandardInvoice(submitted, credentials, null);
+    Check(report.Operation == InvoiceOperation.StandardReporting, "Standard reporting operation");
+    Check(report.Url.EndsWith("/invoices/reporting/single"), "Standard reporting address");
+    Check(Copy(report.Body()).SequenceEqual(Copy(clearance.Body())), "Both requests have the same document");
+    try
+    {
+        clearance.Decode(303, disabled).Dispose();
+        Check(false, "Clearance is disabled");
+    }
+    catch (ApiException error)
+    {
+        Check(error is ClearanceDisabledException && error.HttpStatus == 303 && !error.IsTransient && !error.IsUnsent, "Clearance is disabled");
+    }
+    NativeError(() => clearance.Decode(303, Encoding.UTF8.GetBytes("{\"message\":\"See other\"}")), 10);
+    NativeError(() => clearance.Decode(400, disabled), 10);
+    NativeError(() => report.Decode(303, disabled), 10);
+    NativeError(() => report.Decode(409, Array.Empty<byte>()), 10);
+    using var reported = report.Decode(200, Encoding.UTF8.GetBytes("{\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}"));
+    Check(reported.Outcome == InvoiceOutcome.Accepted && reported.ClearedInvoiceXml is null, "Reported, not cleared");
+    NotUsable(() => reported.MatchClearedInvoice(submitted), "not_clearance", null, 200);
+    NativeError(() => submitter.PrepareReportStandardInvoice(simplified, credentials, null), 1, "simplified");
+    // Refused before anything is sent.
+    NativeError(() => submitter.ReportStandardInvoice(simplified, credentials, null), 1, "simplified");
 }
 {
     // One answer for each connection, on a plain socket.

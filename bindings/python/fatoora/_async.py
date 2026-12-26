@@ -161,9 +161,27 @@ class AsyncZatcaClient(_RequestPreparation):
     async def clear_standard_invoice(self, invoice: SignedInvoice, pcsid: ProductionCsid, *,
                                      clearance: ClearanceMode,
                                      accept_language: Optional[str] = None) -> ValidationResponse:
-        """Clear a standard invoice. ``clearance`` sets the ``Clearance-Status`` header."""
+        """Clear a standard invoice. ``clearance`` sets the ``Clearance-Status`` header.
+
+        Raises ``ClearanceDisabledError`` if ZATCA says that clearance is disabled. Then pass
+        the same invoice to ``report_standard_invoice``. Only the English message is
+        recognised, so leave ``accept_language`` unset, or ``en``.
+        """
         request = self.prepare_clear_standard_invoice(
             invoice, pcsid, clearance=clearance, accept_language=accept_language)
+        return request.decode_response(await self.send(request))
+
+    async def report_standard_invoice(self, invoice: SignedInvoice, pcsid: ProductionCsid, *,
+                                      accept_language: Optional[str] = None) -> ValidationResponse:
+        """Report a standard invoice, credit note or debit note while ZATCA has disabled
+        clearance. The response has no cleared invoice.
+
+        Use it only after the clearance of this invoice raised ``ClearanceDisabledError``, and
+        pass the same signed invoice. HTTP 409 raises ``ApiError`` here: ZATCA describes it as a
+        duplicate only for simplified invoices. The invoice may already be reported, so read
+        the message.
+        """
+        request = self.prepare_report_standard_invoice(invoice, pcsid, accept_language=accept_language)
         return request.decode_response(await self.send(request))
 
     async def send(self, request: PreparedRequest) -> HttpResponse:

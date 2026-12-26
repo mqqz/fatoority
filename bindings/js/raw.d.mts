@@ -36,7 +36,8 @@ export declare class AdjustmentKind {
 export type ClearanceModeValue = 'Disabled' | 'Enabled';
 
 /**
- * Value of the `Clearance-Status` header sent with reporting and clearance requests.
+ * Value of the `Clearance-Status` header sent with reporting and clearance requests. It
+ * does not switch clearance on or off: only ZATCA does that.
  */
 export declare class ClearanceMode {
   #private;
@@ -49,11 +50,11 @@ export declare class ClearanceMode {
   get ffiValue(): number;
 
   /**
-   * Header value `0` (clearance is switched off for the taxpayer).
+   * Header value `0` (clearance is disabled).
    */
   static Disabled : ClearanceMode;
   /**
-   * Header value `1` (clearance is switched on for the taxpayer).
+   * Header value `1` (clearance is enabled).
    */
   static Enabled : ClearanceMode;
 
@@ -153,7 +154,7 @@ export declare class InvoiceFlag {
 }
 
 /** Variant names of `InvoiceOperation`, as returned by its `value`. */
-export type InvoiceOperationValue = 'Reporting' | 'Clearance' | 'Compliance';
+export type InvoiceOperationValue = 'Reporting' | 'Clearance' | 'Compliance' | 'StandardReporting';
 
 /**
  * The kind of invoice request a response answers, which decides how to read it.
@@ -180,6 +181,11 @@ export declare class InvoiceOperation {
    * A compliance check.
    */
   static Compliance : InvoiceOperation;
+  /**
+   * Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a
+   * simplified invoice, HTTP 409 is an error.
+   */
+  static StandardReporting : InvoiceOperation;
 
   constructor(value: InvoiceOperation | string );
 }
@@ -190,7 +196,7 @@ export type InvoiceOutcomeValue = 'Unknown' | 'Accepted' | 'Rejected' | 'Duplica
 /**
  * Classification of a submission response. `Duplicate` means ZATCA had
  * already accepted an invoice with the same hash (HTTP 208 from clearance,
- * HTTP 409 from reporting); treat it as accepted and stop resending.
+ * HTTP 409 from reporting a simplified invoice); treat it as accepted and stop resending.
  */
 export declare class InvoiceOutcome {
   #private;
@@ -1657,7 +1663,19 @@ export declare class ZatcaClient {
   prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage: string | null): RenewalRequest;
   prepareCheckInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid): InvoiceRequest;
   prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: string | null): InvoiceRequest;
+  /**
+   * Prepare the clearance of a standard invoice, to send it yourself. Leave
+   * `accept_language` unset, or `en`: that clearance is disabled is only recognised in
+   * English.
+   */
   prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: string | null): InvoiceRequest;
+  /**
+   * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
+   * it yourself. Use it only after the clearance of this invoice failed with an error for
+   * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
+   * HTTP 409 is an error here, although the invoice may already be reported.
+   */
+  prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: string | null): InvoiceRequest;
 }
 
 /**

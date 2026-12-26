@@ -230,6 +230,13 @@ static void cleared_contract(const std::string &fixture) {
     assert(cleared->qr_code().ok().value() != submitted->qr_code().ok().value());
     assert(cleared->verify_signature().is_ok());
     assert(decode(208, "{}")->match_cleared_invoice(*submitted).err().value()->code() == 3);
+    const auto disabled = read_file(folder + "specification-303.json");
+    for (const auto operation : {fatoora::InvoiceOperation::Clearance, fatoora::InvoiceOperation::StandardReporting}) {
+        auto error = fatoora::ValidationResponse::decode_response(operation, 303,
+            {reinterpret_cast<const uint8_t *>(disabled.data()), disabled.size()}).err().value();
+        assert(error->code() == 10 && error->http_status() == 303);
+        assert(error->is_clearance_disabled() == (operation == fatoora::InvoiceOperation::Clearance));
+    }
 }
 
 static void request_contract() {

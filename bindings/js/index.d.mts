@@ -194,7 +194,23 @@ export class ZatcaClient {
   renewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage?: string | null, options?: RequestOptions): Promise<RenewalOutcome>;
   checkInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid, options?: RequestOptions): Promise<ValidationResponse>;
   reportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
+  /**
+   * Clear a standard invoice, credit note or debit note.
+   *
+   * Throws a `ClearanceDisabledError` if ZATCA says that clearance is disabled. Then pass the
+   * same invoice to `reportStandardInvoice`. Only the English message is recognised, so leave
+   * `acceptLanguage` out, or `en`.
+   */
   clearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
+  /**
+   * Report a standard invoice, credit note or debit note while ZATCA has disabled clearance.
+   * The response has no cleared invoice.
+   *
+   * Use it only after the clearance of this invoice threw a `ClearanceDisabledError`, and pass
+   * the same signed invoice. HTTP 409 is an `ApiError` here: ZATCA describes it as a duplicate
+   * only for simplified invoices. The invoice may already be reported, so read the message.
+   */
+  reportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
   /** Prepare `requestComplianceCsid` for `send` or your own HTTP code. */
   prepareRequestComplianceCsid(csr: Csr, otp: string): ComplianceRequest;
   /** Prepare `requestProductionCsid` for `send` or your own HTTP code. */
@@ -205,6 +221,14 @@ export class ZatcaClient {
   prepareCheckInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid): InvoiceRequest;
   /** Prepare `reportSimplifiedInvoice` for `send` or your own HTTP code. */
   prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null): InvoiceRequest;
-  /** Prepare `clearStandardInvoice` for `send` or your own HTTP code. */
+  /**
+   * Prepare `clearStandardInvoice` for `send` or your own HTTP code. Leave `acceptLanguage` out,
+   * or `en`: a `ClearanceDisabledError` is only recognised in English.
+   */
   prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null): InvoiceRequest;
+  /**
+   * Prepare `reportStandardInvoice` for `send` or your own HTTP code. Use it only after the
+   * clearance of this invoice threw a `ClearanceDisabledError`.
+   */
+  prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null): InvoiceRequest;
 }

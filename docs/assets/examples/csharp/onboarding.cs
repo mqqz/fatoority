@@ -42,4 +42,20 @@ static class Onboarding
         return cleared.Xml;
     }
     // --8<-- [end:clear]
+
+    // --8<-- [start:clear-or-report]
+    // Clears a standard invoice, or reports the same one if ZATCA says that clearance is disabled.
+    // Check the outcome of the response, and dispose it.
+    static ValidationResponse ClearOrReport(ZatcaClient client, SignedInvoice invoice, ProductionCsid credentials)
+    {
+        try
+        {
+            return client.ClearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en");
+        }
+        catch (ClearanceDisabledException)
+        {
+            return client.ReportStandardInvoice(invoice, credentials, "en");
+        }
+    }
+    // --8<-- [end:clear-or-report]
 }

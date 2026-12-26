@@ -234,7 +234,44 @@ not, and what each error means.
 Store the cleared invoice as soon as you get it. If you send the same invoice again, ZATCA answers
 that it is a duplicate. That answer normally has the cleared invoice too, but do not count on it: use
 the one you stored.
-**Never give the buyer the XML you sent:** it does not have ZATCA's stamp.
+**When ZATCA has cleared an invoice, never give the buyer the XML you sent:** it does not have ZATCA's stamp.
+
+### If ZATCA has disabled clearance { #clearance-disabled }
+
+ZATCA can disable clearance for a time. It then answers a clearance request with HTTP 303 and a message, and
+standard invoices are reported instead.
+
+{% if slug == "cli" %}
+Read the message, because a proxy can answer 303 too. ZATCA documents this one, with the spelling mistake:
+
+```json
+{ "message": "Clearance is deactiviated. Please use the /invoices/reporting/single endpoint instead." }
+```
+
+Only then send the **same** `request.json` to `/invoices/reporting/single` with `Clearance-Status: 0`. Do not
+follow the redirect with `curl -L`. The invoice is reported when the answer has `"reportingStatus": "REPORTED"`.
+No invoice comes back then, and ZATCA's documents do not say what to give the buyer. Ask ZATCA.
+
+If the report gets no answer, send the same request to the same endpoint again. HTTP 409 can mean that the invoice was
+already reported: read the message, and do not make a new invoice.
+{% else %}
+The library tells you, and you decide whether to report the same signed invoice:
+
+=== "Dart"
+
+    ```dart
+    --8<-- "bindings/dart/example/api.dart:clear-or-report"
+    ```
+
+=== "Other languages"
+
+    {{ snippet("onboarding", "clear-or-report") }}
+
+When you report an invoice, no invoice comes back, only a status. ZATCA's documents do not say what to give the buyer
+then, so ask ZATCA.
+[Standard invoices while clearance is disabled](../reference/api-client.md#clearance-disabled) explains when to
+use this, and what nobody could test in simulation or production yet.
+{% endif %}
 
 ## Next
 

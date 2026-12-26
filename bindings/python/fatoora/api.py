@@ -27,7 +27,7 @@ class InvoiceOutcome(IntEnum):
     """Outcome of the invoked operation; compliance acceptance only means the check passed.
 
     ``DUPLICATE`` means ZATCA already accepted an invoice with the same hash
-    (HTTP 208 from clearance, HTTP 409 from reporting). Treat it as accepted
+    (HTTP 208 from clearance, HTTP 409 from reporting a simplified invoice). Treat it as accepted
     and stop resending.
     """
     UNKNOWN = 0
@@ -40,6 +40,8 @@ class InvoiceOperation(IntEnum):
     REPORTING = 0
     CLEARANCE = 1
     COMPLIANCE = 2
+    #: Reporting of a standard invoice while ZATCA has disabled clearance. HTTP 409 is an error.
+    STANDARD_REPORTING = 3
 
 class ClearanceMode(IntEnum):
     """The ``Clearance-Status`` request header sent when reporting or clearing an invoice.
@@ -1582,9 +1584,22 @@ class _RequestPreparation:
     def prepare_clear_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
                                        clearance: ClearanceMode,
                                        accept_language: Optional[str] = None) -> InvoiceRequest:
-        """Prepare ``clear_standard_invoice`` for ``send`` or your own HTTP client."""
+        """Prepare ``clear_standard_invoice`` for ``send`` or your own HTTP client.
+
+        Leave ``accept_language`` unset, or ``en``: a ``ClearanceDisabledError`` is only
+        recognised in English.
+        """
         return InvoiceRequest._wrap(self._prepare(
             "prepare_clear_standard_invoice", invoice, pcsid, _clearance_mode(clearance), accept_language))
+
+    def prepare_report_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
+                                        accept_language: Optional[str] = None) -> InvoiceRequest:
+        """Prepare ``report_standard_invoice`` for ``send`` or your own HTTP client.
+
+        Use it only after the clearance of this invoice raised ``ClearanceDisabledError``.
+        """
+        return InvoiceRequest._wrap(self._prepare(
+            "prepare_report_standard_invoice", invoice, pcsid, accept_language))
 
 
 class ZatcaClient(_RequestPreparation, _Owned):
@@ -1673,9 +1688,26 @@ class ZatcaClient(_RequestPreparation, _Owned):
 
     def clear_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
                                clearance: ClearanceMode, accept_language: Optional[str] = None) -> 'ValidationResponse':
-        """Clear a standard invoice. ``clearance`` sets the ``Clearance-Status`` header."""
+        """Clear a standard invoice. ``clearance`` sets the ``Clearance-Status`` header.
+
+        Raises ``ClearanceDisabledError`` if ZATCA says that clearance is disabled. Then pass
+        the same invoice to ``report_standard_invoice``. Only the English message is
+        recognised, so leave ``accept_language`` unset, or ``en``.
+        """
         mode = _clearance_mode(clearance)
         return ValidationResponse._wrap(self._invoke("_blocking_clear_standard_invoice", invoice, pcsid, mode, accept_language))
+
+    def report_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
+                                accept_language: Optional[str] = None) -> 'ValidationResponse':
+        """Report a standard invoice, credit note or debit note while ZATCA has disabled
+        clearance. The response has no cleared invoice.
+
+        Use it only after the clearance of this invoice raised ``ClearanceDisabledError``, and
+        pass the same signed invoice. HTTP 409 raises ``ApiError`` here: ZATCA describes it as a
+        duplicate only for simplified invoices. The invoice may already be reported, so read
+        the message.
+        """
+        return ValidationResponse._wrap(self._invoke("_blocking_report_standard_invoice", invoice, pcsid, accept_language))
 
 
 def _clearance_mode(clearance: ClearanceMode) -> int:

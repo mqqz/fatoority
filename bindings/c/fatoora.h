@@ -45,7 +45,8 @@ typedef enum FatooraInvoiceFlag {
 typedef enum FatooraInvoiceOperation {
     FATOORA_OPERATION_REPORTING = 0,
     FATOORA_OPERATION_CLEARANCE = 1,
-    FATOORA_OPERATION_COMPLIANCE = 2
+    FATOORA_OPERATION_COMPLIANCE = 2,
+    FATOORA_OPERATION_STANDARD_REPORTING = 3
 } FatooraInvoiceOperation;
 typedef enum FatooraInvoiceOutcome {
     FATOORA_OUTCOME_UNKNOWN = 0,
@@ -140,6 +141,12 @@ uint16_t fatoora_error_http_status(const FatooraError *error);
 bool fatoora_error_is_transient(const FatooraError *error);
 bool fatoora_error_is_unsent(const FatooraError *error);
 bool fatoora_error_retry_after_seconds(const FatooraError *error, uint32_t *out);
+/* Whether ZATCA answered a clearance with its message that clearance is disabled. The
+ * invoice is neither cleared nor reported: pass the same signed invoice to
+ * fatoora_zatca_client_report_standard_invoice. False for any other HTTP 303, and for a
+ * message that is not in English: when you clear, pass NULL or "en" as accept_language.
+ * HTTP 409 for that report is FATOORA_API, although the invoice may already be reported. */
+bool fatoora_error_is_clearance_disabled(const FatooraError *error);
 
 /* UTF-8 inputs are NUL-terminated. Nullable inputs represent optional values.
  * Decimal inputs/outputs are exact decimal strings. All output pointers are
@@ -1697,6 +1704,12 @@ FatooraStatus fatoora_zatca_client_clear_standard_invoice(const FatooraZatcaClie
     const char *accept_language,
     FatooraValidationResponse **out,
     FatooraError **error);
+FatooraStatus fatoora_zatca_client_report_standard_invoice(const FatooraZatcaClient *self,
+    const FatooraSignedInvoice *invoice,
+    const FatooraProductionCsid *credentials,
+    const char *accept_language,
+    FatooraValidationResponse **out,
+    FatooraError **error);
 FatooraStatus fatoora_zatca_client_send_invoice_request(const FatooraZatcaClient *self,
     const FatooraInvoiceRequest *request,
     FatooraHttpResponse **out,
@@ -1745,6 +1758,12 @@ FatooraStatus fatoora_zatca_client_prepare_clear_standard_invoice(const FatooraZ
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
     FatooraClearanceMode clearance_mode,
+    const char *accept_language,
+    FatooraInvoiceRequest **out,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_prepare_report_standard_invoice(const FatooraZatcaClient *self,
+    const FatooraSignedInvoice *invoice,
+    const FatooraProductionCsid *credentials,
     const char *accept_language,
     FatooraInvoiceRequest **out,
     FatooraError **error);

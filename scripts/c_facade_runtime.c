@@ -6,6 +6,7 @@ struct FatooraError {
     uint16_t http_status;
     bool is_transient;
     bool is_unsent;
+    bool is_clearance_disabled;
     bool has_retry_after;
     uint32_t retry_after_seconds;
 };
@@ -34,6 +35,9 @@ bool fatoora_error_is_transient(const FatooraError *error) {
 }
 bool fatoora_error_is_unsent(const FatooraError *error) {
     return error && error->is_unsent;
+}
+bool fatoora_error_is_clearance_disabled(const FatooraError *error) {
+    return error && error->is_clearance_disabled;
 }
 bool fatoora_error_retry_after_seconds(const FatooraError *error, uint32_t *out) {
     if (out) *out = error ? error->retry_after_seconds : 0;
@@ -106,6 +110,7 @@ static FatooraStatus fatoora_private_error(BindingError *native, FatooraError **
             (*error)->http_status = status.is_ok ? status.ok : 0;
             (*error)->is_transient = fatoora_BindingError_is_transient(native);
             (*error)->is_unsent = fatoora_BindingError_is_unsent(native);
+            (*error)->is_clearance_disabled = fatoora_BindingError_is_clearance_disabled(native);
             (*error)->has_retry_after = wait.is_ok;
             (*error)->retry_after_seconds = wait.is_ok ? wait.ok : 0;
             (*error)->code = code;

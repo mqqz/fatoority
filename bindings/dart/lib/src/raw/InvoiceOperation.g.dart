@@ -10,7 +10,10 @@ enum InvoiceOperation {
   /// Clearance of a standard invoice.
   clearance,
   /// A compliance check.
-  compliance;
+  compliance,
+  /// Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a
+  /// simplified invoice, HTTP 409 is an error.
+  standardReporting;
 
 }
 
