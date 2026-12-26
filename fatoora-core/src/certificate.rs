@@ -34,7 +34,7 @@ pub enum CertificateError {
     /// A `binarySecurityToken` does not hold a certificate in the encoding ZATCA uses.
     /// The token itself is never part of the error.
     #[error("invalid binary security token: {0}")]
-    BinarySecurityToken(BinarySecurityTokenProblem),
+    BinarySecurityToken(#[source] BinarySecurityTokenProblem),
 }
 
 /// Which layer of a `binarySecurityToken` could not be decoded.
@@ -526,6 +526,9 @@ mod tests {
                 matches!(&error, CertificateError::BinarySecurityToken(problem) if *problem == expected),
                 "{error}"
             );
+            let source = std::error::Error::source(&error)
+                .and_then(|source| source.downcast_ref::<BinarySecurityTokenProblem>());
+            assert_eq!(source, Some(&expected));
             assert_eq!(error.kind(), crate::ErrorKind::InvalidInput);
             let details = crate::Error::from(error).details_json();
             let details: serde_json::Value = serde_json::from_str(&details).unwrap();
