@@ -19,7 +19,9 @@ export class ValidationLayer {
         ["BusinessRules", 3],
         ["Signature", 4],
         ["Qr", 5],
-        ["PreviousInvoiceHash", 6]
+        ["PreviousInvoiceHash", 6],
+        ["InvoiceCounter", 7],
+        ["Certificate", 8]
     ]);
 
     static getAllEntries() {
@@ -72,6 +74,8 @@ export class ValidationLayer {
         new ValidationLayer(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 4),
         new ValidationLayer(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 5),
         new ValidationLayer(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 6),
+        new ValidationLayer(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 7),
+        new ValidationLayer(diplomatRuntime.internalConstructor, diplomatRuntime.internalConstructor, 8),
     ];
 
     static Unknown = ValidationLayer.#objectValues[0];
@@ -99,6 +103,14 @@ export class ValidationLayer {
      * Previous invoice hash comparison.
      */
     static PreviousInvoiceHash = ValidationLayer.#objectValues[6];
+    /**
+     * Invoice counter comparison, only before issuance.
+     */
+    static InvoiceCounter = ValidationLayer.#objectValues[7];
+    /**
+     * The signing certificate against the invoice, only before issuance.
+     */
+    static Certificate = ValidationLayer.#objectValues[8];
 
 
     constructor(value) {

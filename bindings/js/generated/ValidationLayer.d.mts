@@ -43,6 +43,14 @@ export class ValidationLayer {
      * Previous invoice hash comparison.
      */
     static PreviousInvoiceHash : ValidationLayer;
+    /**
+     * Invoice counter comparison, only before issuance.
+     */
+    static InvoiceCounter : ValidationLayer;
+    /**
+     * The signing certificate against the invoice, only before issuance.
+     */
+    static Certificate : ValidationLayer;
 
 
     constructor(value: ValidationLayer | string );

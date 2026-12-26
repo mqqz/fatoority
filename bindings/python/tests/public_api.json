@@ -691,6 +691,7 @@
     "DEBIT_NOTE": "member"
   },
   "IoError": {},
+  "IssuanceValidationError": {},
   "LineItemBuilder": {
     "__init__": [],
     "add_allowance": [
@@ -770,6 +771,12 @@
     "set_vat_rate": [
       "value"
     ]
+  },
+  "LocallyValidatedInvoice": {
+    "close": [],
+    "invoice": "property",
+    "report": "property",
+    "warnings": "property"
   },
   "MessageType": {
     "INFO": "member",
@@ -1016,6 +1023,11 @@
     "to_xml_base64": [],
     "totals": "property",
     "uuid": "property",
+    "validate_for_issuance": [
+      "position",
+      "*",
+      "evaluated_at"
+    ],
     "vat_breakdown": "property",
     "vat_category": "property",
     "xml": "property",
@@ -1050,7 +1062,9 @@
     "BUSINESS_RULES": "member",
     "SIGNATURE": "member",
     "QR": "member",
-    "PREVIOUS_INVOICE_HASH": "member"
+    "PREVIOUS_INVOICE_HASH": "member",
+    "INVOICE_COUNTER": "member",
+    "CERTIFICATE": "member"
   },
   "ValidationLocation": {
     "__init__": [

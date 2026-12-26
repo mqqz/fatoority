@@ -25,6 +25,7 @@ diplomat-runtime = "=0.16.1"
 fatoora-core = { path = "../fatoora-core", version = "0.8.0" }
 chrono = { version = "0.4.42", default-features = false }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+chrono = { version = "0.4.42", default-features = false, features = ["clock"] }
 tokio = { version = "1.47.1", features = ["rt", "rt-multi-thread"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

@@ -1,4 +1,5 @@
 from .api import (
+    LocallyValidatedInvoice,
     Severity,
     ValidationLayer,
     ValidationLocation,
@@ -16,6 +17,7 @@ from .api import (
 )
 
 __all__ = [
+    "LocallyValidatedInvoice",
     "Severity",
     "ValidationLayer",
     "ValidationLocation",

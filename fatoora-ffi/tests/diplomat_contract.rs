@@ -107,6 +107,88 @@ fn chain_position_flows_into_and_checks_invoices() {
 }
 
 #[test]
+fn validation_for_issuance_gives_evidence_or_every_finding() {
+    use fatoora_ffi::validation::ffi::{Severity, ValidationLayer};
+    const FIRST: &[u8] =
+        include_bytes!("../../fatoora-core/tests/fixtures/issuance/first-invoice.xml");
+    let mut signed = ok(SignedInvoice::from_xml(FIRST));
+    let first = ChainPosition::first();
+    let time = Some(b"2026-09-23T12:00:00+03:00".as_slice());
+
+    let validated = ok(signed.validate_for_issuance(&first, time));
+    assert_eq!(
+        written(|out| ok(validated.invoice().xml(out))).as_bytes(),
+        FIRST
+    );
+    let report = validated.report();
+    assert!(report.is_valid());
+    assert_eq!(
+        written(|out| ok(report.evaluated_at(out))),
+        "2026-09-23T12:00:00+03:00"
+    );
+    assert!(validated.warnings_len() > 0);
+    for index in 0..validated.warnings_len() {
+        assert_eq!(ok(validated.warning(index)).severity(), Severity::Warning);
+    }
+    let missing = validated.warning(validated.warnings_len());
+    assert_eq!(missing.err().unwrap().code(), 1);
+    // The certificate of the sample is valid until 2029, so the clock is good enough here.
+    let now = ok(signed.validate_for_issuance(&first, None));
+    assert!(now.report().is_valid());
+
+    let next = ok(ChainPosition::after_invoice(&signed));
+    let error = signed.validate_for_issuance(&next, time).err().unwrap();
+    assert_eq!(error.code(), 2);
+    let details: serde_json::Value =
+        serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+    assert_eq!(details["type"], "issuance_validation");
+    let errors: Vec<_> = details["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|finding| finding["severity"] == "error")
+        .map(|finding| (&finding["layer"], &finding["code"]))
+        .collect();
+    assert_eq!(
+        serde_json::json!(errors),
+        serde_json::json!([
+            ["previous_invoice_hash", "PIH_MISMATCH"],
+            ["invoice_counter", "ICV_MISMATCH"]
+        ])
+    );
+    assert_eq!(details["report"]["is_complete"], true);
+    // The same findings and report as typed values.
+    let codes: Vec<_> = (0..error.issuance_findings_len())
+        .map(|index| error.issuance_finding(index).unwrap())
+        .map(|finding| written(|out| ok(finding.code(out))))
+        .collect();
+    let listed = details["findings"].as_array().unwrap();
+    assert!(
+        codes
+            .iter()
+            .eq(listed.iter().map(|finding| &finding["code"]))
+    );
+    assert!(error.issuance_finding(codes.len()).is_none());
+    let report = error.issuance_report().unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&written(|out| ok(report.to_json(out)))).unwrap(),
+        details["report"]
+    );
+    assert_eq!(ValidationLayer::InvoiceCounter as i32, 7);
+
+    for time in ["2026-09-23", "2026-09-23T12:00:00", "now", "a\0b"] {
+        let error = signed.validate_for_issuance(&first, Some(time.as_bytes()));
+        let error = error.err().unwrap();
+        assert_eq!(error.code(), 1, "{time}");
+        assert!(error.issuance_report().is_none() && error.issuance_finding(0).is_none());
+        assert_eq!(error.issuance_findings_len(), 0);
+    }
+    written(|out| ok(signed.into_xml(out)));
+    let consumed = signed.validate_for_issuance(&first, time);
+    assert_eq!(consumed.err().unwrap().code(), 1);
+}
+
+#[test]
 fn rejected_inputs_preserve_builder_and_structured_error() {
     let mut b = builder();
     let error = b

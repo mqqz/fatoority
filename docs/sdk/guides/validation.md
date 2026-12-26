@@ -120,6 +120,176 @@ The exit code says it all: `0` valid, `2` rejected, `3` the check failed to run,
     Check {{ api("ZatcaValidationReport.is_valid", python="ZatcaReport.is_valid") }} first,
     then go through the findings of each stage.
 
+## Before you send an invoice
+
+{% if slug == "cli" %}
+Send a signed invoice only if both of these commands end with exit code 0:
+{% else %}
+The report is for finding mistakes. As the last step before you store and send a signed invoice, use the
+strict check instead:
+{% endif %}
+
+=== "CLI"
+
+    ```sh
+    fatoora qr-read --invoice signed.xml > /dev/null &&
+      fatoora validate --invoice signed.xml --profile zatca --previous-invoice-hash "$PREVIOUS_HASH" &&
+      echo "Local checks passed"
+    ```
+
+    You need the first one for a **standard** invoice: `qr-read` fails unless the signature, the stored
+    invoice hash and the QR code match the invoice. The ZATCA check skips them for a standard invoice,
+    so on its own it does not notice a change after signing.
+
+    Neither command looks at the invoice counter or at the certificate. Compare the counter with your
+    own records, and read the certificate's VAT number, invoice types and expiry date with
+    `fatoora cert-info --cert certificate.pem`.
+
+=== "Rust"
+
+    ```rust
+    let now = chrono::Utc::now().into();
+    match Validator::new().validate_for_issuance(&signed, &position, now) {
+        Ok(validated) => {
+            for warning in validated.warnings() {
+                println!("{}: {}", warning.finding.code, warning.finding.message);
+            }
+            let invoice = validated.invoice(); // store its xml(), then send it
+        }
+        Err(error) => {
+            for finding in error.findings() {
+                eprintln!("{}: {}", finding.finding.code, finding.finding.message);
+            }
+        }
+    }
+    ```
+
+=== "Python"
+
+    ```python
+    try:
+        validated = signed.validate_for_issuance(position)
+    except IssuanceValidationError as error:
+        for finding in error.findings:
+            print(finding.code, finding.message)
+        raise
+    for warning in validated.warnings:
+        print(warning.code, warning.message)
+    invoice = validated.invoice  # store its xml, then send it
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    try {
+      const validated = signed.validateForIssuance(position);
+      for (const warning of validated.warnings()) console.log(warning.code, warning.message);
+      const invoice = validated.invoice(); // store its xml, then send it
+    } catch (error) {
+      if (!(error instanceof IssuanceValidationError)) throw error;
+      for (const finding of error.findings) console.error(finding.code, finding.message);
+    }
+    ```
+
+=== "C#"
+
+    ```csharp
+    try
+    {
+        using var validated = signed.ValidateForIssuance(position);
+        for (nuint i = 0; i < validated.WarningsLen; i++)
+        {
+            using var warning = validated.Warning(i);
+            Console.WriteLine($"{warning.Code}: {warning.Message}");
+        }
+        using var invoice = validated.Invoice(); // store its Xml, then send it
+    }
+    catch (IssuanceValidationException error)
+    {
+        foreach (var finding in error.Findings)
+            Console.Error.WriteLine($"{finding.Code}: {finding.Message}");
+    }
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    try {
+        signed.validateForIssuance(position).use { validated ->
+            for (i in 0 until validated.warningsLen.toLong()) {
+                validated.warning(BigInteger.valueOf(i)).use { println("${it.code}: ${it.message}") }
+            }
+            val invoice = validated.invoice() // store its xml, then send it and close it
+        }
+    } catch (error: IssuanceValidationException) {
+        for (finding in error.findings) System.err.println("${finding.code}: ${finding.message}")
+    }
+    ```
+
+=== "Java"
+
+    ```java
+    try (LocallyValidatedInvoice validated = signed.validateForIssuance(position);
+         SignedInvoice invoice = validated.invoice()) {
+        for (int i = 0; i < validated.getWarningsLen().intValue(); i++) {
+            try (ZatcaFinding warning = validated.warning(BigInteger.valueOf(i))) {
+                System.out.println(warning.getCode() + ": " + warning.getMessage());
+            }
+        }
+        // Store invoice.getXml(), then send invoice.
+    } catch (IssuanceValidationException error) {
+        for (ZatcaFinding finding : error.getFindings()) {
+            System.err.println(finding.getCode() + ": " + finding.getMessage());
+        }
+    }
+    ```
+
+=== "Dart"
+
+    ```dart
+    try {
+      final validated = signed.validateForIssuance(position);
+      for (final warning in validated.warnings) {
+        print('${warning.code}: ${warning.message}');
+      }
+      final invoice = validated.invoice(); // store its xml, then send it
+      validated.dispose();
+    } on IssuanceValidationException catch (error) {
+      for (final finding in error.findings) {
+        print('${finding.code}: ${finding.message}');
+      }
+    }
+    ```
+
+    The check runs all the rules before it returns. In a Flutter app,
+    [run it on another isolate](flutter.md#strict-check).
+
+=== "C"
+
+    ```c
+    FatooraError *error = NULL;
+    FatooraLocallyValidatedInvoice *validated = NULL;
+    FatooraStatus status = fatoora_signed_invoice_validate_for_issuance(
+        signed_invoice, position, NULL, &validated, &error);
+    if (status == FATOORA_OK) {
+        /* The same XML as in signed_invoice: store it, then send it. */
+        FatooraSignedInvoice *invoice = NULL;
+        status = fatoora_locally_validated_invoice_invoice(validated, &invoice, &error);
+        fatoora_signed_invoice_free(invoice);
+    } else {
+        /* The details of a failed check have every finding. */
+        fprintf(stderr, "%s\n", fatoora_error_details_json(error));
+    }
+    fatoora_error_free(error);
+    fatoora_locally_validated_invoice_free(validated);
+    ```
+
+{% if slug != "cli" %}
+It fails unless the report is valid, the invoice has the right
+[place in the chain](../reference/invoice-model.md#chain-position), and the certificate fits the invoice.
+See [check before issuing](../reference/invoice-validation.md#issuance) for the details.
+{% endif %}
+
 ## Next
 
 - [What local validation proves](../concepts/validation.md), and what only ZATCA can tell

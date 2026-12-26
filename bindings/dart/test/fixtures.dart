@@ -12,6 +12,9 @@ final standardXml = File(
   '$_root/sdk-parity/cases/standard-invoice/input.xml',
 ).readAsStringSync();
 
+/// A synthetic signed invoice at a device's first chain position.
+final issuedXml = File('$_root/issuance/first-invoice.xml').readAsStringSync();
+
 /// A submitted standard invoice, and the bodies of two answers to it.
 final submittedXml = File('$_root/clearance/submitted.xml').readAsStringSync();
 final sandboxClearance = File(

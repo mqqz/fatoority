@@ -6,4 +6,4 @@ package com.fatoora
  *
  * `Unknown` marks a layer this binding version does not recognize.
  */
-enum class ValidationLayer { Unknown, FieldChecks, Xsd, BusinessRules, Signature, Qr, PreviousInvoiceHash }
+enum class ValidationLayer { Unknown, FieldChecks, Xsd, BusinessRules, Signature, Qr, PreviousInvoiceHash, InvoiceCounter, Certificate }

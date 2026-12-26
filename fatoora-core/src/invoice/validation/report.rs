@@ -40,6 +40,13 @@ pub enum ValidationLayer {
     Qr,
     /// Comparison of the embedded previous invoice hash with the expected predecessor.
     PreviousInvoiceHash,
+    /// Comparison of the invoice counter with the expected chain position. Only
+    /// [`Validator::validate_for_issuance`](super::Validator::validate_for_issuance) checks it.
+    InvoiceCounter,
+    /// What the signing certificate states against the invoice: VAT number, invoice types and
+    /// validity period. Only
+    /// [`Validator::validate_for_issuance`](super::Validator::validate_for_issuance) checks it.
+    Certificate,
 }
 
 /// A stable code and location for a human-readable finding.

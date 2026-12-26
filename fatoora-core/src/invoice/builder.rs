@@ -43,6 +43,7 @@ impl std::fmt::Debug for FinalizedInvoice {
 pub struct SignedInvoice {
     finalized: FinalizedInvoice,
     signed_properties: SignedProperties,
+    certificate: crate::certificate::Certificate,
     qr_code: String,
     signed_xml: String,
 }
@@ -1027,11 +1028,12 @@ impl FinalizedInvoice {
         signed_properties: SignedProperties,
         signed_xml: String,
     ) -> QrResult<SignedInvoice> {
-        let qr_code = super::validation::integrity::signed_qr(&signed_xml)
+        let (qr_code, certificate) = super::validation::integrity::verify_signed(&signed_xml)
             .map_err(QrCodeError::InvalidField)?;
         Ok(SignedInvoice {
             finalized: self,
             signed_properties,
+            certificate,
             qr_code,
             signed_xml,
         })
@@ -1064,6 +1066,11 @@ impl SignedInvoice {
     /// Signature metadata (hashes, certificate details and signing time).
     pub fn signed_properties(&self) -> &SignedProperties {
         &self.signed_properties
+    }
+
+    /// The certificate in the signed XML, which the signature was verified with.
+    pub(super) fn certificate(&self) -> &crate::certificate::Certificate {
+        &self.certificate
     }
 
     /// Borrow the exact Base64 payload embedded in the retained XML.

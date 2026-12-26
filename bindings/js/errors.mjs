@@ -1,3 +1,5 @@
+import { finding, report } from './report.mjs';
+
 /** Category of a library failure, mirroring Rust `ErrorKind`; each value is its own name. */
 export const ErrorKind = Object.freeze({
   InvalidInput: 'InvalidInput',
@@ -57,6 +59,16 @@ export class FatooraError extends Error {
 
 export class InvalidInputError extends FatooraError {}
 export class ValidationError extends FatooraError {}
+/** Thrown by `SignedInvoice.validateForIssuance`. */
+export class IssuanceValidationError extends ValidationError {
+  constructor(message, { findings, report, ...options }) {
+    super(message, options);
+    /** Every finding, errors and warnings, as from `LocallyValidatedInvoice.warnings()`. */
+    this.findings = findings;
+    /** The report of the ZATCA profile, as from `Xml.validateZatca`. */
+    this.report = report;
+  }
+}
 export class ParseError extends FatooraError {}
 export class ClearedInvoiceError extends ParseError {
   /** What is wrong, such as `missing`. */
@@ -83,6 +95,8 @@ for (const [kind, ErrorClass] of [
   // Explicit names survive bundler minification of class identifiers.
   Object.defineProperty(ErrorClass.prototype, 'name', { value: `${kind}Error`, writable: true, configurable: true });
 }
+defaultCodes.set(IssuanceValidationError, codes.get(ErrorKind.Validation));
+Object.defineProperty(IssuanceValidationError.prototype, 'name', { value: 'IssuanceValidationError', writable: true, configurable: true });
 defaultCodes.set(ClearedInvoiceError, codes.get(ErrorKind.Parse));
 Object.defineProperty(ClearedInvoiceError.prototype, 'name', { value: 'ClearedInvoiceError', writable: true, configurable: true });
 Object.defineProperty(FatooraError.prototype, 'name', { value: 'FatooraError', writable: true, configurable: true });
@@ -94,5 +108,12 @@ export function fromBindingError(binding) {
     const parsed = JSON.parse(binding.detailsJson());
     if (parsed !== null && typeof parsed === 'object') details = parsed;
   } catch { /* details are best-effort */ }
+  const native = binding.issuanceReport();
+  if (native !== null) {
+    return new IssuanceValidationError(binding.message(), {
+      findings: Array.from({ length: binding.issuanceFindingsLen() }, (_, i) => finding(binding.issuanceFinding(i))),
+      report: report(native), details, cause: binding,
+    });
+  }
   return FatooraError.fromCode(binding.code(), binding.message(), { details, cause: binding });
 }

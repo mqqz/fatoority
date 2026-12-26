@@ -1,9 +1,12 @@
 //! Diplomat invoice bindings. Core types remain independent of the binding framework.
+use fatoora_core::invoice::validation::IssuanceValidationError;
 
 struct ErrorData {
     code: i32,
     message: String,
     details: String,
+    /// Set if the checks before issuance ran and found an error.
+    issuance: Option<IssuanceValidationError>,
     /// What the details say about a request, for the languages without a JSON parser.
     request: RequestError,
 }
@@ -38,6 +41,12 @@ pub(crate) fn core_error(error: impl Into<fatoora_core::Error>) -> Box<ffi::Bind
         message: error.to_string(),
         details: error.details_json(),
         request: RequestError::from(&error),
+        issuance: match error {
+            fatoora_core::Error::IssuanceValidation(
+                error @ IssuanceValidationError::Invalid { .. },
+            ) => Some(error),
+            _ => None,
+        },
     }))
 }
 
@@ -54,6 +63,7 @@ pub(crate) fn local_error(code: i32, message: &str) -> Box<ffi::BindingError> {
         code,
         message: message.into(),
         details: "{\"type\":\"binding_error\"}".into(),
+        issuance: None,
         request: RequestError::default(),
     }))
 }
@@ -313,6 +323,7 @@ mod tests {
 #[diplomat::attr(cpp, namespace = "fatoora")]
 pub mod ffi {
     use super::ErrorData;
+    use crate::validation::ffi::{ZatcaFinding, ZatcaValidationReport};
     use std::fmt::Write;
     #[diplomat::opaque]
     #[diplomat::attr(dotnet, manually_disposable)]
@@ -327,6 +338,23 @@ pub mod ffi {
         }
         pub fn details_json(&self, out: &mut diplomat_runtime::DiplomatWrite) {
             let _ = out.write_str(&self.0.details);
+        }
+        /// The report of a failed check before issuance, or null for every other error.
+        pub fn issuance_report(&self) -> Option<Box<ZatcaValidationReport>> {
+            let error = self.0.issuance.as_ref()?;
+            Some(Box::new(ZatcaValidationReport(error.report().clone())))
+        }
+        /// How many findings a failed check before issuance has, warnings too; 0 for every
+        /// other error.
+        pub fn issuance_findings_len(&self) -> usize {
+            let error = self.0.issuance.as_ref();
+            error.map_or(0, |error| error.findings().count())
+        }
+        /// The finding at `index`: those of the report, then those of the checks that it does
+        /// not cover. Null if there is none.
+        pub fn issuance_finding(&self, index: usize) -> Option<Box<ZatcaFinding>> {
+            let finding = self.0.issuance.as_ref()?.findings().nth(index)?;
+            Some(Box::new(ZatcaFinding(finding.clone())))
         }
         /// The HTTP status, or absent when no response arrived.
         #[diplomat::attr(not(any(c, cpp)), disable)]

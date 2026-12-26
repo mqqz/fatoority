@@ -453,7 +453,7 @@ fn spki_error(error: k256::pkcs8::spki::Error) -> CertificateError {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const FIXTURE: &str = include_str!("../../docs/assets/examples/certificate.pem");
@@ -613,7 +613,9 @@ mod tests {
         assert!(PublicKey::from_spki_pem("not a key").is_err());
     }
 
-    fn certificate_with_san(attributes: &str) -> Certificate {
+    /// A synthetic, self-signed certificate that has just become valid, and its key.
+    pub(crate) fn certificate_with_san(attributes: &str) -> (Certificate, crate::csr::SigningKey) {
+        use k256::pkcs8::EncodePrivateKey as _;
         use std::str::FromStr;
         use x509_cert::builder::{Builder, CertificateBuilder, profile};
         let key = k256::ecdsa::SigningKey::from_bytes((&[0x43; 32]).into()).unwrap();
@@ -637,22 +639,25 @@ mod tests {
                 .unwrap();
         }
         let cert = builder.build::<_, k256::ecdsa::DerSignature>(&key).unwrap();
-        Certificate::from_der(&cert.to_der().unwrap()).unwrap()
+        let certificate = Certificate::from_der(&cert.to_der().unwrap()).unwrap();
+        let key = key.to_pkcs8_der().unwrap();
+        let key = crate::csr::SigningKey::from_der(key.as_bytes()).unwrap();
+        (certificate, key)
     }
 
     #[test]
     fn zatca_fields_are_none_when_absent_ambiguous_or_malformed() {
-        let none = certificate_with_san("");
+        let none = certificate_with_san("").0;
         assert_eq!((none.vat_number(), none.invoice_types()), (None, None));
-        let printable = certificate_with_san("UID=300000000000003,title=0100");
+        let printable = certificate_with_san("UID=300000000000003,title=0100").0;
         assert_eq!(printable.vat_number().unwrap().as_str(), "300000000000003");
         assert!(printable.permits_simplified_invoices() && !printable.permits_standard_invoices());
-        let repeated = certificate_with_san("UID=300000000000003+UID=399999999900003,title=01");
+        let repeated = certificate_with_san("UID=300000000000003+UID=399999999900003,title=01").0;
         assert_eq!(repeated.vat_number(), None, "two UIDs are ambiguous");
         assert_eq!(repeated.invoice_types(), None, "title must be four flags");
         assert!(!repeated.permits_standard_invoices() && !repeated.permits_simplified_invoices());
         assert_eq!(
-            certificate_with_san("title=1100").vat_number(),
+            certificate_with_san("title=1100").0.vat_number(),
             None,
             "missing UID"
         );

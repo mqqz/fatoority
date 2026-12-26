@@ -12,6 +12,8 @@
 #include <optional>
 #include <cstdlib>
 #include "../diplomat_runtime.hpp"
+#include "ZatcaFinding.hpp"
+#include "ZatcaValidationReport.hpp"
 
 
 namespace fatoora {
@@ -23,6 +25,12 @@ namespace capi {
     void fatoora_BindingError_message(const fatoora::capi::BindingError* self, diplomat::capi::DiplomatWrite* write);
 
     void fatoora_BindingError_details_json(const fatoora::capi::BindingError* self, diplomat::capi::DiplomatWrite* write);
+
+    fatoora::capi::ZatcaValidationReport* fatoora_BindingError_issuance_report(const fatoora::capi::BindingError* self);
+
+    size_t fatoora_BindingError_issuance_findings_len(const fatoora::capi::BindingError* self);
+
+    fatoora::capi::ZatcaFinding* fatoora_BindingError_issuance_finding(const fatoora::capi::BindingError* self, size_t index);
 
     typedef struct fatoora_BindingError_http_status_result {union {uint16_t ok; }; bool is_ok;} fatoora_BindingError_http_status_result;
     fatoora_BindingError_http_status_result fatoora_BindingError_http_status(const fatoora::capi::BindingError* self);
@@ -71,6 +79,22 @@ inline void fatoora::BindingError::details_json_write(W& writeable) const {
     diplomat::capi::DiplomatWrite write = diplomat::WriteTrait<W>::Construct(writeable);
     fatoora::capi::fatoora_BindingError_details_json(this->AsFFI(),
         &write);
+}
+
+inline diplomat::maybe_null<std::unique_ptr<fatoora::ZatcaValidationReport>> fatoora::BindingError::issuance_report() const {
+    auto result = fatoora::capi::fatoora_BindingError_issuance_report(this->AsFFI());
+    return std::unique_ptr<fatoora::ZatcaValidationReport>(fatoora::ZatcaValidationReport::FromFFI(result));
+}
+
+inline size_t fatoora::BindingError::issuance_findings_len() const {
+    auto result = fatoora::capi::fatoora_BindingError_issuance_findings_len(this->AsFFI());
+    return result;
+}
+
+inline diplomat::maybe_null<std::unique_ptr<fatoora::ZatcaFinding>> fatoora::BindingError::issuance_finding(size_t index) const {
+    auto result = fatoora::capi::fatoora_BindingError_issuance_finding(this->AsFFI(),
+        index);
+    return std::unique_ptr<fatoora::ZatcaFinding>(fatoora::ZatcaFinding::FromFFI(result));
 }
 
 inline std::optional<uint16_t> fatoora::BindingError::http_status() const {

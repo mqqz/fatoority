@@ -8,6 +8,8 @@ fatoora-core/tests/fixtures/sdk-parity-typed/**/sdk-signed.xml whitespace=-blank
 # Keep Diplomat output byte-identical to the pinned generator.
 bindings/python/native/generated/sub_modules/**/*.cpp whitespace=-blank-at-eol
 fatoora-core/tests/fixtures/xml-migration/** -text
+# Signed, so every byte counts.
+fatoora-core/tests/fixtures/issuance/*.xml -text
 # Byte-exact XML rendered and bincode written by an older release.
 fatoora-core/tests/fixtures/serde/*.xml -text
 fatoora-core/tests/fixtures/serde/*.bincode binary

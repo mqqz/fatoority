@@ -60,6 +60,26 @@ final class BindingError implements ffi.Finalizable {
     return write.finalize();
   }
 
+  /// The report of a failed check before issuance, or null for every other error.
+  ZatcaValidationReport? issuanceReport() {
+    final result = _fatoora_BindingError_issuance_report(_ffi);
+    return result.address == 0 ? null : ZatcaValidationReport._fromFfi(result, []);
+  }
+
+  /// How many findings a failed check before issuance has, warnings too; 0 for every
+  /// other error.
+  int issuanceFindingsLen() {
+    final result = _fatoora_BindingError_issuance_findings_len(_ffi);
+    return result;
+  }
+
+  /// The finding at `index`: those of the report, then those of the checks that it does
+  /// not cover. Null if there is none.
+  ZatcaFinding? issuanceFinding(int index) {
+    final result = _fatoora_BindingError_issuance_finding(_ffi, index);
+    return result.address == 0 ? null : ZatcaFinding._fromFfi(result, []);
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -85,5 +105,23 @@ external void _fatoora_BindingError_message(ffi.Pointer<ffi.Opaque> self, ffi.Po
 @ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_BindingError_details_json')
 // ignore: non_constant_identifier_names
 external void _fatoora_BindingError_details_json(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<ffi.Pointer<ffi.Opaque> Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_BindingError_issuance_report')
+// ignore: non_constant_identifier_names
+external ffi.Pointer<ffi.Opaque> _fatoora_BindingError_issuance_report(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<ffi.Size Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_BindingError_issuance_findings_len')
+// ignore: non_constant_identifier_names
+external int _fatoora_BindingError_issuance_findings_len(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<ffi.Pointer<ffi.Opaque> Function(ffi.Pointer<ffi.Opaque>, ffi.Size)>(isLeaf: false, symbol: 'fatoora_BindingError_issuance_finding')
+// ignore: non_constant_identifier_names
+external ffi.Pointer<ffi.Opaque> _fatoora_BindingError_issuance_finding(ffi.Pointer<ffi.Opaque> self, int index);
 
 // dart format on

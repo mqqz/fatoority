@@ -76,8 +76,32 @@ Two platforms need permission to use the network:
 - Never ship a private key in the app. Create one on each device with
   `SigningKey.generate()` and keep it in secure storage.
 - Save the counter and the last hash with each invoice, in one database transaction.
-- Validate with `Xml.validateZatcaAsync`, so the screen stays responsive.
+- Run the [strict check](#strict-check) before you store and send an invoice. For a report of the
+  problems, use `Xml.validateZatcaAsync`, so the screen stays responsive.
 - Try it on your own hardware. So far we have tested emulators and simulators only.
+
+### Run the strict check in the background { #strict-check }
+
+`validateForIssuance` also compares the invoice with its
+[place in the chain](../reference/invoice-model.md#chain-position) and with the certificate. It blocks
+until all the rules have run, so run it on another isolate. Signed invoices and chain positions
+cannot go there. Write a function that only takes the XML, and the counter and hash of the invoice
+before this one:
+
+```dart
+import 'dart:isolate';
+
+Future<void> checkBeforeIssuing(String xml, int previousCounter, String previousHash) =>
+    Isolate.run(() {
+      final invoice = SignedInvoice.fromXml(xml);
+      final position = ChainPosition.after(previousCounter, previousHash);
+      invoice.validateForIssuance(position).dispose();
+      invoice.dispose();
+    });
+```
+
+If a check fails, it throws an `IssuanceValidationException` with the `findings`. For a device's first
+invoice, use `ChainPosition.first()`.
 
 ## Questions
 
