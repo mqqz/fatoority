@@ -52,6 +52,9 @@ what you issued, not what ZATCA accepted.
 {% if slug != "cli" %}
 A [chain position](../reference/invoice-model.md#chain-position) gives you the next counter and
 previous hash from the stored ones. It does not store or lock anything itself.
+
+Before you store a signed invoice, [check it strictly](../reference/invoice-validation.md#issuance)
+against that position. An invoice that fails was never issued, so the next one can take its place.
 {% endif %}
 
 ## 4. Protect the private key

@@ -281,6 +281,7 @@ A missing or wrong invoice field looks like this:
 | --- | --- |
 | `invoice_validation` | `issues`: field, kind, item index, and the supplied and expected amount or invoice counter |
 | `schema_parse`, `schema_validation` | `diagnostics`: message, optional file, line, column, severity |
+| `issuance_validation` | `findings`: every finding of the [check before issuing](#issuance-validation), with its `code`, `severity`, `layer`, `message` and `location`; `report` |
 | `zatca_validation_execution` | `kind`, optional `stage`, `assertion_site`, `location`, `diagnostics`, and partial `report` |
 | `xml_serialize`, `signing_xml`, `signing_input` | `diagnostics` |
 | `api_response` | `http_status`: actual HTTP status; `body`: response text; `response`: complete parsed JSON or null |
@@ -325,10 +326,38 @@ A failure outside these cases has the type `binding_error` and no other fields.
 
 The location in a diagnostic can be missing or null.
 
+### When the check before issuing fails { #issuance-validation }
+
+The [strict check](invoice-validation.md#issuance) of a signed invoice gives a validation error (code 2)
+of the type `issuance_validation`:
+
+```json
+{
+  "type": "issuance_validation",
+  "findings": [
+    {
+      "assertion_site": null,
+      "layer": "invoice_counter",
+      "code": "ICV_MISMATCH",
+      "severity": "error",
+      "message": "Invoice counter is 42, but the chain position is 8",
+      "location": {"field": "invoice_counter"}
+    }
+  ],
+  "report": {"is_valid": true, "is_complete": true, "stages": []}
+}
+```
+
+`findings` also has the warnings, so look at `severity`. `report` is the whole
+[ZATCA report](invoice-validation.md#local-zatca-report), shortened here. It can be valid, as in this
+example, because it does not cover the counter and the certificate.
+
+If the check cannot finish, the error is the one below.
+
 ### When a check could not finish { #local-zatca-execution-failures }
 
-A rejected or incomplete invoice gives you a report, not an error. You only get an error when
-the check itself stops. Its details have the type `zatca_validation_execution`:
+In the ordinary ZATCA check, a rejected or incomplete invoice gives you a report, not an error. You
+only get an error when the check itself stops. Its details have the type `zatca_validation_execution`:
 
 | Field | Meaning |
 | --- | --- |

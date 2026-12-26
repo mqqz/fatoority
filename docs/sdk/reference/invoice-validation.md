@@ -21,6 +21,7 @@ For a walkthrough, see the [validation guide](../guides/validation.md).
 | Run the ZATCA check | The XML also passes the European and Saudi business rules, and its signature, QR code and previous invoice hash are right |
 {% if slug != "cli" %}
 | Read a signed invoice | Its signature, hashes and QR code match its content |
+| [Check before issuing](#issuance) | A signed invoice passes the ZATCA check, and fits its place in the chain and its certificate |
 {% endif %}
 
 Signing an invoice does not check it against the business rules. No local check proves that
@@ -287,7 +288,7 @@ A `ZatcaFinding` has an `assertion_site` and a `finding`, which holds the other 
 | {{ f("finding", "code") }} | The rule that failed, such as `BR-KSA-CL-02`. Use this in your code. |
 | {{ f("finding", "severity") }} | {{ v("error", "SEVERITY") }} or {{ v("warning", "SEVERITY") }} |
 | {{ f("finding", "message") }} | An explanation for people. The wording can change. |
-| {{ f("finding", "layer") }} | {{ v("field_checks", "VALIDATION_LAYER") }}, {{ v("xsd", "VALIDATION_LAYER") }}, {{ v("business_rules", "VALIDATION_LAYER") }}, {{ v("signature", "VALIDATION_LAYER") }}, {{ v("qr", "VALIDATION_LAYER") }} or {{ v("previous_invoice_hash", "VALIDATION_LAYER") }} |
+| {{ f("finding", "layer") }} | {{ v("field_checks", "VALIDATION_LAYER") }}, {{ v("xsd", "VALIDATION_LAYER") }}, {{ v("business_rules", "VALIDATION_LAYER") }}, {{ v("signature", "VALIDATION_LAYER") }}, {{ v("qr", "VALIDATION_LAYER") }} or {{ v("previous_invoice_hash", "VALIDATION_LAYER") }}{% if slug != "cli" %}. The [check before issuing](#issuance) also has {{ v("invoice_counter", "VALIDATION_LAYER") }} and {{ v("certificate", "VALIDATION_LAYER") }}{% endif %} |
 {% if slug in ("csharp", "kotlin", "java", "c", "dart") %}
 | {{ f("finding", "location_kind") }} | What the location is: an invoice field, an XPath, or a line in the XML |
 | {{ f("finding", "location_path") }} | The field, such as `line_items[0].quantity`, or the XPath |
@@ -300,6 +301,183 @@ A `ZatcaFinding` has an `assertion_site` and a `finding`, which holds the other 
 Some findings have no location. The codes for schema problems are `XSD_INVALID`, and for invoice
 fields `FIELD_REQUIRED`, `FIELD_EMPTY`, `FIELD_INVALID_FORMAT`, `FIELD_OUT_OF_RANGE` and
 `FIELD_MISMATCH`.
+
+{% if slug != "cli" %}
+## Check before issuing { #issuance }
+
+{% set strict = {"rust": "Validator::validate_for_issuance", "python": "SignedInvoice.validate_for_issuance", "csharp": "SignedInvoice.ValidateForIssuance", "c": "fatoora_signed_invoice_validate_for_issuance"}.get(slug, "SignedInvoice.validateForIssuance") %}
+
+`{{ strict }}` is the strict check for the last step before you store and send an invoice. The ZATCA
+check above gives you a report to look at. This one gives you a locally validated invoice, or an error,
+so you cannot forget to look. It needs the [chain position](invoice-model.md#chain-position) that the
+invoice must have, from your own records.
+
+=== "CLI"
+
+    The command line does not have this check.
+
+=== "Rust"
+
+    ```rust
+    validator.validate_for_issuance(
+        invoice: &SignedInvoice,
+        position: &ChainPosition,
+        evaluated_at: DateTime<FixedOffset>,
+    ) -> Result<LocallyValidatedInvoice, IssuanceValidationError>
+
+    validated.invoice() -> &SignedInvoice
+    validated.into_invoice() -> SignedInvoice
+    validated.report() -> &ZatcaValidationReport
+    validated.warnings() -> impl Iterator<Item = &ZatcaFinding>
+    ```
+
+    `evaluated_at` is the moment to check against, with its time zone. Pass `chrono::Utc::now().into()`
+    for now. The other languages use it if you leave the time out.
+
+=== "Python"
+
+    ```python
+    signed.validate_for_issuance(
+        position: ChainPosition,
+        *,
+        evaluated_at: datetime | str | None = None,
+    ) -> LocallyValidatedInvoice
+
+    validated.invoice: SignedInvoice
+    validated.report: ZatcaReport
+    validated.warnings: tuple[ZatcaFinding, ...]
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    signed.validateForIssuance(position, { evaluatedAt } = {}) // LocallyValidatedInvoice
+
+    validated.invoice()  // SignedInvoice
+    validated.report()   // ZatcaValidationReport
+    validated.warnings() // ZatcaFinding[]
+    ```
+
+    `evaluatedAt` is a `Date` or a string with a time zone.
+
+=== "C#"
+
+    ```csharp
+    LocallyValidatedInvoice signed.ValidateForIssuance(ChainPosition position, DateTimeOffset? evaluatedAt = null)
+
+    SignedInvoice validated.Invoice()
+    ZatcaValidationReport validated.Report()
+    nuint validated.WarningsLen
+    ZatcaFinding validated.Warning(nuint index)
+    ```
+
+    Dispose the result, and each object you read from it. They do not depend on each other.
+
+=== "Kotlin"
+
+    ```kotlin
+    signed.validateForIssuance(position: ChainPosition, evaluatedAt: String? = null): LocallyValidatedInvoice
+
+    validated.invoice(): SignedInvoice
+    validated.report(): ZatcaValidationReport
+    validated.warningsLen: BigInteger
+    validated.warning(index: BigInteger): ZatcaFinding
+    ```
+
+    `evaluatedAt` is text such as `2026-10-15T12:30:00+03:00`. Close the result, and each object you
+    read from it. They do not depend on each other.
+
+=== "Java"
+
+    ```java
+    LocallyValidatedInvoice signed.validateForIssuance(ChainPosition position)
+    LocallyValidatedInvoice signed.validateForIssuance(ChainPosition position, String evaluatedAt)
+
+    SignedInvoice validated.invoice()
+    ZatcaValidationReport validated.report()
+    BigInteger validated.getWarningsLen()
+    ZatcaFinding validated.warning(BigInteger index)
+    ```
+
+    `evaluatedAt` is text such as `2026-10-15T12:30:00+03:00`. Close the result, and each object you
+    read from it. They do not depend on each other.
+
+=== "Dart"
+
+    ```dart
+    LocallyValidatedInvoice signed.validateForIssuance(ChainPosition position, {DateTime? evaluatedAt})
+
+    SignedInvoice validated.invoice()
+    ZatcaValidationReport validated.report
+    List<ZatcaFinding> validated.warnings
+    ```
+
+    Dispose the result and the invoice you read from it. They do not depend on each other.
+
+=== "C"
+
+    ```c
+    FatooraStatus fatoora_signed_invoice_validate_for_issuance(const FatooraSignedInvoice *self,
+        const FatooraChainPosition *position, const char *evaluated_at,
+        FatooraLocallyValidatedInvoice **out, FatooraError **error);
+    FatooraStatus fatoora_locally_validated_invoice_invoice(const FatooraLocallyValidatedInvoice *self,
+        FatooraSignedInvoice **out, FatooraError **error);
+    FatooraStatus fatoora_locally_validated_invoice_report(const FatooraLocallyValidatedInvoice *self,
+        FatooraZatcaValidationReport **out, FatooraError **error);
+    FatooraStatus fatoora_locally_validated_invoice_warnings_len(const FatooraLocallyValidatedInvoice *self,
+        size_t *out, FatooraError **error);
+    FatooraStatus fatoora_locally_validated_invoice_warning(const FatooraLocallyValidatedInvoice *self,
+        size_t index, FatooraZatcaFinding **out, FatooraError **error);
+    void fatoora_locally_validated_invoice_free(FatooraLocallyValidatedInvoice *self);
+    ```
+
+    `evaluated_at` is text such as `2026-10-15T12:30:00+03:00`, or `NULL` for now. You own the result
+    and each object you read from it: free them all, in any order.
+
+For a program, see the [guide](../guides/validation.md#before-you-send-an-invoice).
+
+Success means that:
+
+- every stage of the ZATCA check that applies to the invoice ran to the end, without errors
+- the invoice has the counter and the previous hash of the chain position
+- the certificate in the invoice has the seller's VAT number, permits this type of invoice (standard
+  or simplified), and has not expired. For a self-billed invoice, it needs the *buyer's* VAT number.
+
+The signature, the invoice hash and the QR code were already checked when you signed or read the
+invoice, also for a standard one.
+
+**It is still only a local check.** ZATCA can reject the invoice, and the check cannot tell whether
+the certificate is trusted or revoked, or whether you used the chain position twice.
+
+The [report](#local-zatca-report) has the rules and the moment that were used. The warnings are those of
+the report and those in the table below.
+
+You cannot get a locally validated invoice from a stored report: read the signed XML and check it again.
+
+### When it fails
+
+{% if slug == "rust" %}
+`IssuanceValidationError::Invalid` has the report and the `additional_findings` of the checks below.
+`error.findings()` goes through all of them. `IssuanceValidationError::Execution` means that the check
+[could not finish](#when-a-check-could-not-finish).
+{% else %}
+The validation error has every finding, warnings too, in the `findings` of its
+[details](errors.md#issuance-validation), and the report.
+{% endif %}
+
+ZATCA's SDK does not have these checks, so the ordinary ZATCA check does not report them:
+
+| Code | Layer | Meaning |
+| --- | --- | --- |
+| `ICV_MISMATCH` | {{ v("invoice_counter", "VALIDATION_LAYER") }} | The invoice has another counter than the chain position |
+| `CERTIFICATE_VAT_MISMATCH` | {{ v("certificate", "VALIDATION_LAYER") }} | The certificate belongs to another VAT number |
+| `CERTIFICATE_INVOICE_TYPE_MISMATCH` | {{ v("certificate", "VALIDATION_LAYER") }} | The certificate does not permit this type of invoice |
+| `CERTIFICATE_EXPIRED`, `CERTIFICATE_NOT_YET_VALID` | {{ v("certificate", "VALIDATION_LAYER") }} | The certificate is not valid at that moment |
+| `CERTIFICATE_VAT_UNKNOWN`, `CERTIFICATE_INVOICE_TYPES_UNKNOWN` | {{ v("certificate", "VALIDATION_LAYER") }} | A warning: the certificate does not say, so nothing was compared |
+
+Another previous hash is `PIH_MISMATCH`, from the ZATCA check. The
+[evidence page](https://docs.fatoority.com/development/issuance-evidence/) has the sources.
+{% endif %}
 
 ## When a check could not finish
 
