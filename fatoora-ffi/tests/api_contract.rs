@@ -242,6 +242,8 @@ fn exercise_client() {
         1
     );
     assert!(client.request_production_csid(&compliance).is_err());
+    let consumed = client.check_invoice_compliance(&simple, &compliance).err();
+    assert!(consumed.unwrap().is_unsent());
 }
 
 #[test]
@@ -296,7 +298,7 @@ fn builder_settings_reach_the_client() {
     assert_eq!(error.code(), fatoora_core::ErrorKind::Network as i32);
     assert_eq!(
         details(&error),
-        json!({"type":"api_response_too_large","http_status":200,"limit":10,"transient":false})
+        json!({"type":"api_response_too_large","http_status":200,"limit":10,"transient":false,"unsent":false})
     );
 
     // The mock server is the proxy here: the host itself does not exist.
@@ -343,6 +345,7 @@ fn builder_rejects_unusable_settings() {
         let error = builder.build().err().unwrap();
         assert_eq!(error.code(), fatoora_core::ErrorKind::InvalidInput as i32);
         expected["transient"] = false.into();
+        expected["unsent"] = true.into();
         assert_eq!(details(&error), expected);
     }
     let mut builder = ZatcaClientBuilder::new(&config);
@@ -352,4 +355,160 @@ fn builder_rejects_unusable_settings() {
 
 fn details(error: &BindingError) -> serde_json::Value {
     serde_json::from_str(&written(|out| error.details_json(out))).unwrap()
+}
+
+#[test]
+fn a_sent_response_is_kept_and_decoded() {
+    let server = MockServer::start();
+    let body = b"{\"message\":\"slow \xff\"}";
+    server.mock(|when, then| {
+        when.path_contains("/production/csids");
+        then.status(429)
+            .header("Retry-After", "30")
+            .header("X-Request-Id", "abc-1")
+            .body(body);
+    });
+    let config = ok(Config::new(Environment::NonProduction));
+    let mut builder = ZatcaClientBuilder::new(&config);
+    ok(builder.set_endpoint(server.base_url().as_bytes()));
+    let client = ok(builder.build());
+    let env = Environment::NonProduction;
+    let compliance = ok(ComplianceCsid::new(env, Some(b"1"), b"token", b"secret"));
+    let request = ok(client.prepare_request_production_csid(&compliance));
+    let response = ok(client.send_production_request(&request));
+    assert_eq!(response.status(), 429);
+    assert!(response.is_complete());
+    assert_eq!(ok(response.body()).as_slice(), body);
+    assert_eq!(response.retry_after_seconds(), Some(30));
+    let header = |name: &[u8]| optional_written(|out| response.header(name, out));
+    assert_eq!(header(b"X-REQUEST-ID").as_deref(), Some("abc-1"));
+    assert_eq!(header(b"missing"), None);
+    assert_eq!(header(b"\xff"), None);
+    let mut result = Ok(());
+    let headers = written(|out| result = response.headers_json(out));
+    ok(result);
+    let error = request.decode_response(&response).err().unwrap();
+    assert_eq!(error.http_status(), Some(429));
+    assert_eq!(error.retry_after_seconds(), Some(30));
+    assert!(error.is_transient() && !error.is_unsent());
+
+    // The languages with their own HTTP client build the same response.
+    let rebuilt = ok(HttpResponse::received(429, headers.as_bytes(), body));
+    let again = request.decode_response(&rebuilt).err().unwrap();
+    assert_eq!(details(&again), details(&error));
+    let limited = ok(HttpResponse::too_large(200, b"[]", b"{", 1));
+    let broken = ok(HttpResponse::interrupted(200, b"[]", b"{", b"reset"));
+    for (response, kind) in [
+        (limited, "api_response_too_large"),
+        (broken, "api_response_read"),
+    ] {
+        assert!(!response.is_complete());
+        let error = request.decode_response(&response).err().unwrap();
+        assert_eq!(details(&error)["type"], kind);
+    }
+    assert!(HttpResponse::received(200, b"{", b"").is_err());
+    assert!(HttpResponse::interrupted(200, b"[]", b"", b"\xff").is_err());
+
+    // Another client does not send it, nor say that it would.
+    let other = ok(ZatcaClient::new(&config));
+    let error = other.send_production_request(&request).err().unwrap();
+    assert_eq!(details(&error)["reason"], "endpoint_mismatch");
+    assert!(error.is_unsent() && error.http_status().is_none());
+    assert!(other.ensure_endpoint(server.base_url().as_bytes()).is_err());
+    ok(client.ensure_endpoint(format!("{}/", server.base_url()).as_bytes()));
+}
+
+#[test]
+fn a_wrong_input_of_a_request_is_unsent() {
+    let env = Environment::NonProduction;
+    let config = ok(Config::new(env));
+    let mut builder = ZatcaClientBuilder::new(&config);
+    ok(builder.set_endpoint(b"http://127.0.0.1:9"));
+    let client = ok(builder.build());
+    let compliance = ok(ComplianceCsid::new(env, Some(b"1"), b"token", b"secret"));
+    let production = ok(ProductionCsid::new(env, None, b"token", b"secret"));
+    let invoice = ok(SignedInvoice::from_xml(SIMPLE));
+    let mode = ClearanceMode::Disabled;
+    let request = ok(client.prepare_request_production_csid(&compliance));
+    for error in [
+        client
+            .report_simplified_invoice(&invoice, &production, mode, Some(b"ar\0"))
+            .err(),
+        client
+            .prepare_report_simplified_invoice(&invoice, &production, mode, Some(b"\xff"))
+            .err(),
+    ] {
+        let error = error.unwrap();
+        assert_eq!(error.code(), fatoora_core::ErrorKind::InvalidInput as i32);
+        assert!(error.is_unsent() && !error.is_transient());
+        assert!(error.http_status().is_none());
+        assert_eq!(
+            details(&error),
+            json!({"type":"binding_error","unsent":true})
+        );
+    }
+
+    // These can come after a request, for example from its answer. They say nothing about it.
+    for error in [
+        SignedInvoice::from_xml(b"<nope/>").err(),
+        SignedInvoice::from_xml(b"\0").err(),
+        ProductionCsid::new(env, None, b"token\0", b"secret").err(),
+        request.decode(0, b"").err(),
+    ] {
+        let error = error.unwrap();
+        assert!(!error.is_unsent());
+        assert_ne!(details(&error)["unsent"], true);
+    }
+}
+
+#[test]
+fn every_kind_of_request_is_sent_and_decoded() {
+    use fatoora_ffi::crypto::ffi::{CsrProperties, SigningKey};
+    let server = MockServer::start();
+    let answer = server.mock(|_when, then| {
+        then.status(200).json_body(json!({
+            "requestID": 1, "dispositionMessage": "ISSUED",
+            "binarySecurityToken": "issued", "secret": "issued",
+            "validationResults": {"status": "PASS"}, "reportingStatus": "REPORTED",
+        }));
+    });
+    let env = Environment::NonProduction;
+    let config = ok(Config::new(env));
+    let mut builder = ZatcaClientBuilder::new(&config);
+    ok(builder.set_endpoint(server.base_url().as_bytes()));
+    let client = ok(builder.build());
+    let properties = include_bytes!(
+        "../../fatoora-core/tests/fixtures/csr-configs/csr-config-example-EN.properties"
+    );
+    let key = ok(SigningKey::generate());
+    let csr = ok(ok(CsrProperties::from_str(properties)).build(&key, env));
+    let compliance = ok(ComplianceCsid::new(env, Some(b"1"), b"token", b"secret"));
+    let production = ok(ProductionCsid::new(env, None, b"token", b"secret"));
+
+    let request = ok(client.prepare_request_compliance_csid(&csr, b"123456"));
+    let response = ok(client.send_compliance_request(&request));
+    let issued = ok(request.decode_response(&response));
+    assert_eq!(written(|out| ok(issued.secret(out))), "issued");
+
+    let request = ok(client.prepare_request_production_csid(&compliance));
+    let response = ok(client.send_production_request(&request));
+    let issued = ok(request.decode_response(&response));
+    assert_eq!(written(|out| ok(issued.secret(out))), "issued");
+
+    let request = ok(client.prepare_renew_csid(&production, &csr, b"123456", None));
+    let response = ok(client.send_renewal_request(&request));
+    let outcome = ok(request.decode_response(&response));
+    assert!(ok(outcome.production_csid()).is_some());
+
+    let invoice = ok(SignedInvoice::from_xml(SIMPLE));
+    let request = ok(client.prepare_report_simplified_invoice(
+        &invoice,
+        &production,
+        ClearanceMode::Disabled,
+        None,
+    ));
+    let response = ok(client.send_invoice_request(&request));
+    let decoded = ok(request.decode_response(&response));
+    assert!(matches!(decoded.outcome(), InvoiceOutcome::Accepted));
+    answer.assert_hits(4);
 }

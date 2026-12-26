@@ -3,6 +3,8 @@
 // optional strings are `string | null` and failures throw the classes from errors.mjs.
 export { codepoint } from './generated/index.mjs';
 export { BindingError } from './generated/index.mjs';
+import type { HttpResponse } from './http.mjs';
+export { HttpResponse } from './http.mjs';
 
 /** Variant names of `AdjustmentKind`, as returned by its `value`. */
 export type AdjustmentKindValue = 'Allowance' | 'Charge';
@@ -814,6 +816,11 @@ export declare class ComplianceRequest {
    */
   get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): ComplianceCsid;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): ComplianceCsid;
 }
 
 export declare class Config {
@@ -1035,6 +1042,11 @@ export declare class InvoiceRequest {
    */
   get operation(): InvoiceOperation;
   decode(status: number, body: Uint8Array | readonly number[]): ValidationResponse;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): ValidationResponse;
 }
 
 export declare class InvoiceSigner {
@@ -1245,6 +1257,11 @@ export declare class ProductionRequest {
    */
   get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): ProductionCsid;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): ProductionCsid;
 }
 
 /**
@@ -1321,7 +1338,12 @@ export declare class RenewalRequest {
    * with `RenewalOutcome`.
    */
   get env(): Environment;
-  decode(status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
+  decode(status: number, body: Uint8Array | readonly number[]): import('./http.mjs').RenewalOutcome;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): import('./http.mjs').RenewalOutcome;
 }
 
 export declare class SignedInvoice {

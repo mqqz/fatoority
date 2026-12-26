@@ -17,6 +17,7 @@
 #include "ComplianceRequest.hpp"
 #include "Config.hpp"
 #include "Csr.hpp"
+#include "HttpResponse.hpp"
 #include "InvoiceRequest.hpp"
 #include "ProductionCsid.hpp"
 #include "ProductionRequest.hpp"
@@ -60,6 +61,21 @@ namespace capi {
 
     typedef struct fatoora_ZatcaClient_clear_standard_invoice_result {union {_native::capi::ValidationResponse* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_clear_standard_invoice_result;
     fatoora_ZatcaClient_clear_standard_invoice_result fatoora_ZatcaClient_clear_standard_invoice(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ProductionCsid* credentials, _native::capi::ClearanceMode clearance_mode, _native::diplomat::capi::OptionStringView accept_language);
+
+    typedef struct fatoora_ZatcaClient_send_invoice_request_result {union {_native::capi::HttpResponse* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_send_invoice_request_result;
+    fatoora_ZatcaClient_send_invoice_request_result fatoora_ZatcaClient_send_invoice_request(const _native::capi::ZatcaClient* self, const _native::capi::InvoiceRequest* request);
+
+    typedef struct fatoora_ZatcaClient_send_compliance_request_result {union {_native::capi::HttpResponse* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_send_compliance_request_result;
+    fatoora_ZatcaClient_send_compliance_request_result fatoora_ZatcaClient_send_compliance_request(const _native::capi::ZatcaClient* self, const _native::capi::ComplianceRequest* request);
+
+    typedef struct fatoora_ZatcaClient_send_production_request_result {union {_native::capi::HttpResponse* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_send_production_request_result;
+    fatoora_ZatcaClient_send_production_request_result fatoora_ZatcaClient_send_production_request(const _native::capi::ZatcaClient* self, const _native::capi::ProductionRequest* request);
+
+    typedef struct fatoora_ZatcaClient_send_renewal_request_result {union {_native::capi::HttpResponse* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_send_renewal_request_result;
+    fatoora_ZatcaClient_send_renewal_request_result fatoora_ZatcaClient_send_renewal_request(const _native::capi::ZatcaClient* self, const _native::capi::RenewalRequest* request);
+
+    typedef struct fatoora_ZatcaClient_ensure_endpoint_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_ensure_endpoint_result;
+    fatoora_ZatcaClient_ensure_endpoint_result fatoora_ZatcaClient_ensure_endpoint(const _native::capi::ZatcaClient* self, _native::diplomat::capi::DiplomatStringView url);
 
     typedef struct fatoora_ZatcaClient_prepare_request_compliance_csid_result {union {_native::capi::ComplianceRequest* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_request_compliance_csid_result;
     fatoora_ZatcaClient_prepare_request_compliance_csid_result fatoora_ZatcaClient_prepare_request_compliance_csid(const _native::capi::ZatcaClient* self, const _native::capi::Csr* csr, _native::diplomat::capi::DiplomatStringView otp);
@@ -156,6 +172,36 @@ inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, s
         clearance_mode.AsFFI(),
         accept_language.has_value() ? (_native::diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (_native::diplomat::capi::OptionStringView{ {}, false }));
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ValidationResponse>>(std::unique_ptr<_native::ValidationResponse>(_native::ValidationResponse::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::send_invoice_request(const _native::InvoiceRequest& request) const {
+    auto result = _native::capi::fatoora_ZatcaClient_send_invoice_request(this->AsFFI(),
+        request.AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::HttpResponse>>(std::unique_ptr<_native::HttpResponse>(_native::HttpResponse::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::send_compliance_request(const _native::ComplianceRequest& request) const {
+    auto result = _native::capi::fatoora_ZatcaClient_send_compliance_request(this->AsFFI(),
+        request.AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::HttpResponse>>(std::unique_ptr<_native::HttpResponse>(_native::HttpResponse::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::send_production_request(const _native::ProductionRequest& request) const {
+    auto result = _native::capi::fatoora_ZatcaClient_send_production_request(this->AsFFI(),
+        request.AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::HttpResponse>>(std::unique_ptr<_native::HttpResponse>(_native::HttpResponse::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::send_renewal_request(const _native::RenewalRequest& request) const {
+    auto result = _native::capi::fatoora_ZatcaClient_send_renewal_request(this->AsFFI(),
+        request.AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::HttpResponse>>(std::unique_ptr<_native::HttpResponse>(_native::HttpResponse::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::ensure_endpoint(std::string_view url) const {
+    auto result = _native::capi::fatoora_ZatcaClient_ensure_endpoint(this->AsFFI(),
+        {url.data(), url.size()});
+    return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
 inline _native::diplomat::result<std::unique_ptr<_native::ComplianceRequest>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::prepare_request_compliance_csid(const _native::Csr& csr, std::string_view otp) const {

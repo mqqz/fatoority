@@ -44,4 +44,12 @@ class InvoiceRequest internal constructor(internal val raw: com.fatoora.raw.Invo
     fun decode(status: Int, body: ByteArray): ValidationResponse = nativeCall(listOfNotNull(this)) {
         ValidationResponse(unwrap(raw.decode(checkedUnsigned(status.toLong(), 65535).toUShort(), body.asUByteArray())))
     }
+
+    /**
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
+     */
+    fun decodeResponse(response: ZatcaHttpResponse): ValidationResponse = nativeCall(listOfNotNull(this, response)) {
+        ValidationResponse(unwrap(raw.decodeResponse(response.raw)))
+    }
 }

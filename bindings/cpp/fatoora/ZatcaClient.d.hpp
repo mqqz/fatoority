@@ -22,6 +22,8 @@ namespace capi { struct Config; }
 class Config;
 namespace capi { struct Csr; }
 class Csr;
+namespace capi { struct HttpResponse; }
+class HttpResponse;
 namespace capi { struct InvoiceRequest; }
 class InvoiceRequest;
 namespace capi { struct ProductionCsid; }
@@ -73,6 +75,30 @@ public:
   inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> report_simplified_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, fatoora::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
 
   inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> clear_standard_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, fatoora::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
+
+  /**
+   * Send the request once and return the response before it is decoded, whatever its
+   * status is. Store it, then pass it to `decode_response` of the request.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::HttpResponse>, std::unique_ptr<fatoora::BindingError>> send_invoice_request(const fatoora::InvoiceRequest& request) const;
+
+  /**
+   * Send the request once and return the response before it is decoded, whatever its
+   * status is. Store it, then pass it to `decode_response` of the request.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::HttpResponse>, std::unique_ptr<fatoora::BindingError>> send_compliance_request(const fatoora::ComplianceRequest& request) const;
+
+  /**
+   * Send the request once and return the response before it is decoded, whatever its
+   * status is. Store it, then pass it to `decode_response` of the request.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::HttpResponse>, std::unique_ptr<fatoora::BindingError>> send_production_request(const fatoora::ProductionRequest& request) const;
+
+  /**
+   * Send the request once and return the response before it is decoded, whatever its
+   * status is. Store it, then pass it to `decode_response` of the request.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::HttpResponse>, std::unique_ptr<fatoora::BindingError>> send_renewal_request(const fatoora::RenewalRequest& request) const;
 
   inline diplomat::result<std::unique_ptr<fatoora::ComplianceRequest>, std::unique_ptr<fatoora::BindingError>> prepare_request_compliance_csid(const fatoora::Csr& csr, std::string_view otp) const;
 

@@ -64,14 +64,11 @@ To cancel a request yourself, or to give one less time than the others, pass an 
 
 ### Prepared requests
 
-A prepared request lets you send it with your own HTTP code. It needs the client from
-`fatoority/raw`:
+A prepared request lets you [keep ZATCA's answer as it came](api-client.md#send), or send the request
+with your own HTTP code:
 
 ```js
-import { ZatcaClient } from 'fatoority/raw';
-
-const client = ZatcaClient.create(config);
-const request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, null);
+const request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
 ```
 
 | Member | Value |
@@ -80,6 +77,7 @@ const request = client.prepareReportSimplifiedInvoice(invoice, credentials, Clea
 | `headersJson` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
 | `body()` | `Bytes`. Copy them with `toUint8Array()` before you `await` anything. |
 | `decode(status, bytes)` | The credentials or the response. It throws for a refused request. |
+| `decodeResponse(response)` | The same, for a response from `client.send(request)` |
 
 Pass every answer to `decode`, failures too, and do not follow redirects. Or let
 `sendPrepared(request, { fetch, signal, timeoutMs, maxResponseBytes })` from `fatoority` do all of this.

@@ -44,4 +44,12 @@ class ComplianceRequest internal constructor(internal val raw: com.fatoora.raw.C
     fun decode(status: Int, body: ByteArray): ComplianceCsid = nativeCall(listOfNotNull(this)) {
         ComplianceCsid(unwrap(raw.decode(checkedUnsigned(status.toLong(), 65535).toUShort(), body.asUByteArray())))
     }
+
+    /**
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
+     */
+    fun decodeResponse(response: ZatcaHttpResponse): ComplianceCsid = nativeCall(listOfNotNull(this, response)) {
+        ComplianceCsid(unwrap(raw.decodeResponse(response.raw)))
+    }
 }

@@ -16,6 +16,7 @@
 #include "Bytes.hpp"
 #include "ComplianceCsid.hpp"
 #include "Environment.hpp"
+#include "HttpResponse.hpp"
 
 
 namespace fatoora {
@@ -39,6 +40,9 @@ namespace capi {
 
     typedef struct fatoora_ComplianceRequest_decode_result {union {fatoora::capi::ComplianceCsid* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceRequest_decode_result;
     fatoora_ComplianceRequest_decode_result fatoora_ComplianceRequest_decode(const fatoora::capi::ComplianceRequest* self, uint16_t status, diplomat::capi::DiplomatU8View body);
+
+    typedef struct fatoora_ComplianceRequest_decode_response_result {union {fatoora::capi::ComplianceCsid* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceRequest_decode_response_result;
+    fatoora_ComplianceRequest_decode_response_result fatoora_ComplianceRequest_decode_response(const fatoora::capi::ComplianceRequest* self, const fatoora::capi::HttpResponse* response);
 
     void fatoora_ComplianceRequest_destroy(ComplianceRequest* self);
 
@@ -105,6 +109,12 @@ inline diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_pt
     auto result = fatoora::capi::fatoora_ComplianceRequest_decode(this->AsFFI(),
         status,
         {body.data(), body.size()});
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ComplianceCsid>>(std::unique_ptr<fatoora::ComplianceCsid>(fatoora::ComplianceCsid::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>> fatoora::ComplianceRequest::decode_response(const fatoora::HttpResponse& response) const {
+    auto result = fatoora::capi::fatoora_ComplianceRequest_decode_response(this->AsFFI(),
+        response.AsFFI());
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ComplianceCsid>>(std::unique_ptr<fatoora::ComplianceCsid>(fatoora::ComplianceCsid::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 

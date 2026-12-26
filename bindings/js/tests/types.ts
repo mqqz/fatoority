@@ -3,7 +3,7 @@ import {
   Address, Adjustment, ChainPosition, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
   InvoiceSubType, InvoiceTypeKind, LineItemBuilder, VatCategory, CsrProperties, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
   ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared, InvoiceOperation, ValidationResponse, decodeRenewalResponse,
-  type Csr, type EnvironmentValue, type ProductionCsid, type RenewalOutcome, type SeverityValue, type SignedInvoice,
+  HttpResponse, type Csr, type EnvironmentValue, type ProductionCsid, type RenewalOutcome, type SeverityValue, type SignedInvoice,
   type ZatcaFinding, type ZatcaStageReport, type ZatcaValidationReport,
 } from 'fatoority';
 // @ts-expect-error only in `fatoority/raw`: this module takes options instead
@@ -34,6 +34,17 @@ client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
 // @ts-expect-error nor can production credentials check compliance
 client.checkInvoiceCompliance(invoice, production);
 declare const renewalCsr: Csr;
+const evidence: HttpResponse = await client.send(client.prepareReportSimplifiedInvoice(invoice, production, ClearanceMode.Disabled));
+const [kept, wait]: [Uint8Array, number | null] = [evidence.body, evidence.retryAfterMs];
+const decoded: ValidationResponse = client.prepareCheckInvoiceCompliance(invoice, credentials).decodeResponse(evidence);
+const decodedRenewal: RenewalOutcome = client.prepareRenewCsid(production, renewalCsr, '123456').decodeResponse(evidence);
+const renewalFromStatus: RenewalOutcome = client.prepareRenewCsid(production, renewalCsr, '123456').decode(evidence.status, evidence.body);
+// @ts-expect-error for the package itself: `send` checks this
+RawClient.create(rawConfig).ensureEndpoint('https://gateway.example');
+// @ts-expect-error a response comes from the client
+new HttpResponse();
+// @ts-expect-error a status and body alone go to `decode`
+client.prepareRequestProductionCsid(credentials).decodeResponse({status: 200, body: new Uint8Array()});
 const renewal: RenewalOutcome = await client.renewCsid(production, renewalCsr, '123456');
 const sentRenewal: Promise<RenewalOutcome> = sendPrepared(RawClient.create(rawConfig).prepareRenewCsid(production, renewalCsr, '123456', null));
 // @ts-expect-error a renewal may still need compliance checks

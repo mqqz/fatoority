@@ -59,17 +59,54 @@ Every field of a message (type, code, category, text and status) can be missing.
 
 ## Sending an invoice again { #resubmission }
 
-The client never tries again by itself. When a request fails, ZATCA may still have received the
-invoice. {% if slug == "rust" %}`ZatcaError::is_transient()`{% elif slug == "dart" %}`error.isTransient`{% else %}`transient` in the [error details](errors.md#details){% endif %} is true for these failures: no connection,
-no complete answer, HTTP 429 and HTTP 5xx.
+The client never tries again by itself, because only you can decide that. When a request fails, ZATCA may
+still have received the invoice. A program that sends invoices from a queue needs to know three things:
 
-| Result | What to do |
-| --- | --- |
-| Accepted or duplicate | Store the response, and the cleared XML if there is any. Do not send it again. |
-| Rejected | Correct it as a new invoice |
-| Unknown | Send the same signed XML again, or look into it yourself |
-| Transient error | Wait, then send the same signed XML again. Limit how often you try. |
-| Other error | Fix the cause first |
+{% set asks = {
+  "rust": ["error.http_status()", "error.is_unsent()", "error.is_transient()", "error.retry_after()", "None"],
+  "python": ["error.http_status", "error.is_unsent", "error.is_transient", "error.retry_after", "None"],
+  "javascript": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfterMs", "null"],
+  "csharp": ["error.HttpStatus", "error.IsUnsent", "error.IsTransient", "error.RetryAfter", "null"],
+  "kotlin": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfter", "null"],
+  "java": ["error.getHttpStatus()", "error.isUnsent()", "error.isTransient()", "error.getRetryAfter()", "null"],
+  "dart": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfter", "null"],
+  "c": ["fatoora_error_http_status(error)", "fatoora_error_is_unsent(error)", "fatoora_error_is_transient(error)", "fatoora_error_retry_after_seconds(error, &seconds)", "0"],
+}[slug] %}
+| Question | Ask | |
+| --- | --- | --- |
+| Did ZATCA answer? | `{{ asks[0] }}` | The HTTP status, or `{{ asks[4] }}` if no answer came |
+| Did the request leave at all? | `{{ asks[1] }}` | True only if it certainly did not |
+| Can the same request work later? | `{{ asks[2] }}` | True if the connection failed or broke, or for a timeout, HTTP 429 and HTTP 5xx |
+
+**None of them says "ZATCA has the invoice".** Only the outcome of a response does. If a request has no
+answer and is not unsent, nobody knows.
+
+Only ask about errors of a request. Loading an invoice, a certificate or credentials gives errors that
+{% if slug == "rust" %}are not a `ZatcaError`{% else %}say nothing about a request: they have no status and are not unsent{% endif %}. Keep that code out of the part that handles a failed request.
+
+Reading the cleared invoice can fail after ZATCA accepted it. That error has the HTTP status of the answer, but the
+outcome of the response is what counts. Store the response before you read the cleared invoice.
+
+| You have | What happened | What to do |
+| --- | --- | --- |
+| An accepted or duplicate response | ZATCA has the invoice | Store the response, and the cleared XML if there is any. Do not send it again. |
+| A rejected response, or HTTP 400 | ZATCA refused it | Correct it as a new invoice |
+| An unknown response | ZATCA answered, but not clearly | Send the same signed XML again, or look into it yourself |
+| An unsent request | Nothing reached ZATCA | If it is transient, send it later. If not, fix the cause: the settings, the credentials, the input or the kind of invoice. |
+| A network error without an HTTP status | **Not known**: ZATCA may have it | Wait, then send the same signed XML again |
+| A network error with an HTTP status | **Not known**: an answer came, but broke off or was too large | The same. If it was too large, raise the [limit](#client-settings). |
+| HTTP 401 or 403 | The credentials were refused | Fix them, then send the same signed XML |
+| HTTP 429 or 5xx | ZATCA or its gateway has a problem now. Treat it as **not known**. | Wait for `{{ asks[3] }}` if it is there, then send the same signed XML again |
+| A successful status that cannot be read | **Not known** | [Keep the answer](#send) and send the same signed XML again |
+| HTTP 303 when you clear | Clearance is switched off at ZATCA | ZATCA wants it reported instead. Do not send the same request again. |
+| HTTP 413 | The invoice is too large, and ZATCA did not receive it | Make it smaller, as a new invoice |
+| Any other HTTP status | ZATCA or its gateway refused the request | Fix the cause first. [Troubleshooting](../guides/troubleshooting.md#send-to-zatca) has the common ones. |
+
+Limit how often you try.{% if slug in ("javascript", "dart") %} In {{ language }}, a failed connection counts as "not known", because the HTTP client does not
+say whether it was connected. That is the safe side: the next step is the same.{% if slug == "javascript" %} A browser hides the status
+of a redirect such as HTTP 303. There you get a network error without a status that is not transient, and the same request gives
+it again.{% endif %}{% elif slug == "python" %} `AsyncZatcaClient` with your own `http_client` counts a failed connection as "not known",
+because that client may have tried before.{% endif %}
 
 **Send the exact signed XML that you stored.** ZATCA knows an invoice by its UUID and its hash, so
 the same bytes give you a duplicate at worst. If you build it again, with a new UUID or time, it has a
@@ -104,33 +141,141 @@ cargo add serde_json
 
 Run it a second time to see the outcome.
 
-{% if slug == "python" %}
-`ZatcaClient` does not give you the body. To store real answers, use the
-[asynchronous client](package.md#asynchronous-client) with a hook, which runs before the answer is
-decoded. The hook sees every answer, so take the operation from the address:
+### Keep the answer before you decode it { #send }
 
-```python
-OPERATIONS = {
-    "/invoices/reporting/single": InvoiceOperation.REPORTING,
-    "/invoices/clearance/single": InvoiceOperation.CLEARANCE,
-    "/compliance/invoices": InvoiceOperation.COMPLIANCE,
-}
+`{{ {"python": "client.report_simplified_invoice", "rust": "client.report_simplified_invoice", "csharp": "client.ReportSimplifiedInvoice", "c": "fatoora_zatca_client_report_simplified_invoice"}.get(slug, "client.reportSimplifiedInvoice") }}`
+and the other calls only give you the decoded result. To get the answer itself, do the same in three steps:
+prepare the request, send it, and decode the response.
 
-async def keep(response):
-    for path, operation in OPERATIONS.items():
-        if response.request.url.path.endswith(path):
-            store(operation, response.status_code, await response.aread())
+=== "Rust"
 
-http = httpx.AsyncClient(event_hooks={"response": [keep]})
-client = AsyncZatcaClient(config, http_client=http)
-```
+    ```rust
+    let request = client.prepare_report_simplified_invoice(
+        &invoice, &credentials, ClearanceMode::Disabled, None,
+    )?;
+    let response = client.send(&request).await?;
+    if response.is_complete() {
+        store(request.operation(), response.status(), response.body())?;
+    }
+    let result = request.decode_response(&response)?;
+    ```
 
-This hook leaves out the answers to requests for credentials.
-{% else %}
-The calls that send a request do not give you the body. To store real answers,
-[send the request yourself](#http-failures-and-custom-transport), and store each answer before you
-decode it. The prepared request has the operation to store with it:
-{% if slug == "rust" %}`request.operation()`{% elif slug == "csharp" %}`request.Operation`{% elif slug == "java" %}`request.getOperation()`{% elif slug == "c" %}`fatoora_invoice_request_operation`{% else %}`request.operation`{% endif %}.
+=== "Python"
+
+    ```python
+    request = client.prepare_report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+    response = client.send(request)
+    if response.is_complete:
+        store(request.operation, response.status, response.body)
+    result = request.decode_response(response)
+    ```
+
+=== "JavaScript"
+
+    ```js
+    const request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+    const response = await client.send(request);
+    if (response.isComplete) store(request.operation, response.status, response.body);
+    const result = request.decodeResponse(response);
+    ```
+
+=== "C#"
+
+    ```csharp
+    using var request = client.PrepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, null);
+    using var response = client.Send(request);
+    if (response.IsComplete)
+    {
+        using var body = response.Body();
+        Store(request.Operation, response.Status, body.ToArray());
+    }
+    using var result = request.DecodeResponse(response);
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled).use { request ->
+        client.send(request).use { response ->
+            if (response.isComplete) {
+                store(request.operation, response.status, response.body().use { it.toByteArray() })
+            }
+            request.decodeResponse(response).use { result -> println(result.outcome) }
+        }
+    }
+    ```
+
+=== "Java"
+
+    ```java
+    try (InvoiceRequest request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+         ZatcaHttpResponse response = client.send(request)) {
+        if (response.isComplete()) {
+            try (Bytes body = response.body()) {
+                store(request.getOperation(), response.getStatus(), body.toByteArray());
+            }
+        }
+        try (ValidationResponse result = request.decodeResponse(response)) {
+            System.out.println(result.getOutcome());
+        }
+    }
+    ```
+
+=== "Dart"
+
+    ```dart
+    final request = client.prepareReportSimplifiedInvoice(invoice, credentials);
+    final response = await client.send(request);
+    if (response.isComplete) {
+      store(request.operation!, response.status, response.body);
+    }
+    final result = request.decodeResponse(response);
+    request.dispose();
+    ```
+
+=== "C"
+
+    ```c
+    FatooraInvoiceRequest *request = NULL;
+    FatooraHttpResponse *response = NULL;
+    FatooraValidationResponse *result = NULL;
+    if (fatoora_zatca_client_prepare_report_simplified_invoice(
+            client, invoice, credentials, FATOORA_CLEARANCE_DISABLED, NULL, &request, &error) == FATOORA_OK &&
+        fatoora_zatca_client_send_invoice_request(client, request, &response, &error) == FATOORA_OK) {
+        /* store the operation, status and body here, if the response is complete */
+        fatoora_invoice_request_decode_response(request, response, &result, &error);
+    }
+    fatoora_validation_response_free(result);
+    fatoora_http_response_free(response);
+    fatoora_invoice_request_free(request);
+    ```
+
+Sending gives you a response for **every** HTTP status, so you can also store a refusal. The error comes when
+you decode it.
+
+{% set names = {
+  "rust": ["status()", "body()", "is_complete()", "headers()` and `header(name)", "retry_after()"],
+  "python": ["status", "body", "is_complete", "headers` and `header(name)", "retry_after"],
+  "javascript": ["status", "body", "isComplete", "headers", "retryAfterMs"],
+  "csharp": ["Status", "Body()", "IsComplete", "HeadersJson` and `Header(name)", "RetryAfter"],
+  "kotlin": ["status", "body()", "isComplete", "headersJson` and `header(name)", "retryAfter"],
+  "java": ["getStatus()", "body()", "isComplete()", "getHeadersJson()` and `header(name)", "getRetryAfter()"],
+  "dart": ["status", "body", "isComplete", "headers", "retryAfter"],
+  "c": ["fatoora_http_response_status", "fatoora_http_response_body", "fatoora_http_response_is_complete", "fatoora_http_response_headers_json` and `fatoora_http_response_header", "fatoora_http_response_retry_after_seconds"],
+}[slug] %}
+| {{ "Function" if slug == "c" else "On the response" }} | Content |
+| --- | --- |
+| `{{ names[0] }}` | The HTTP status |
+| `{{ names[1] }}` | The bytes of the body, unchanged. If the body is not complete, the part that arrived. |
+| `{{ names[2] }}` | Whether the whole body arrived. Do not store the answer if it did not. |
+| `{{ names[3] }}` | All headers. If the gateway sends a request ID, it is here, and it helps when you ask ZATCA for support. |
+| `{{ names[4] }}` | How long the server asks you to wait, from the `Retry-After` header, if it is there |
+
+A request only goes to the address it was prepared for. A client with another endpoint refuses it.
+
+{% if slug not in ("python", "dart") %}
+You can also [send the request with your own HTTP code](#http-failures-and-custom-transport). Then decode
+it with its status and body.
 {% endif %}
 
 You can store the answer to a request for credentials too, with the
@@ -182,7 +327,8 @@ wrong, but never shows the token or the secret.
 The new credentials are also lost when the connection breaks before the answer is complete. In both
 cases, keep using the old ones and renew again with a new OTP.
 
-To keep ZATCA's answer whatever it says, [store it](#stored-responses) before you decode it.
+To keep ZATCA's answer whatever it says, [send the request in steps](#send) and store the answer before you
+decode it.
 
 ## Client settings { #client-settings }
 
@@ -375,8 +521,8 @@ not know whether ZATCA has the invoice. Then [send the same XML again](#resubmis
 ZATCA accepts invoices of about 10 MB, and a cleared invoice comes back in Base64, which is a third
 larger. That fits in 16 MiB. A larger response is a network error of the type
 `api_response_too_large`. ZATCA did receive the request, so raise the limit and send the same XML again.
-When a request for credentials is refused, the error comes from the HTTP status instead, as if the
-answer was empty.
+When a request for credentials is refused, the status is enough, so you get the same error as for an
+empty answer. That is also so when the connection breaks after the status.
 
 ### Another address { #endpoint }
 
@@ -454,16 +600,19 @@ repeated requests.
 Any answer outside 2xx is an error, except a duplicate{# 409 #} and the HTTP 428 that comes
 with the credentials when you [renew](#renewal). Redirects are not followed.
 
+If all you want is ZATCA's answer as it came, [let the client send the prepared request](#send).
+
 {% if slug == "python" %}
 To use your own HTTP client, pass one to the
-[asynchronous client](package.md#asynchronous-client).
+[asynchronous client](package.md#asynchronous-client), or
 {% else %}
-To send requests with your own HTTP code, prepare a request, send its method, address, headers
+To send requests with your own HTTP code,
+{% endif %}
+prepare a request, send its method, address, headers
 and body unchanged, and decode the answer with its status and bytes. Decode failures too, do not
 follow redirects, and do not log the headers: they contain your credentials. The endpoint is part of
 the address. The other [settings](#client-settings) do not apply: time limits, the size of the
 answer and repeated requests are up to your code.
-{% endif %}
 
 ## Calls
 
@@ -474,7 +623,8 @@ answer and repeated requests are up to your code.
     `ZatcaClient::with_timeout(config, timeout: Duration)` also sets the timeout, and
     `ZatcaClient::builder(config)` sets [everything else](#client-settings). A timeout is a `ZatcaError::NetworkError`, or a
     `ZatcaError::ResponseRead` while the answer is being read. Both are `ErrorKind::Network`. All
-    three take a `Config` or an `Environment`.
+    three take a `Config` or an `Environment`. If no connection was made, the error is
+    `ZatcaError::ConnectFailed`, and nothing was sent.
     The methods are async, so call them with `.await` on Tokio.
 
     ### HTTP operations
@@ -533,7 +683,8 @@ answer and repeated requests are up to your code.
     `Unknown`: [store the answer](#stored-responses) instead. `ZatcaError::NotAccepted` retains the response. For HTTP failures,
     `ZatcaError::http_status()` provides the status when available;
     `HttpResponseError::body()` and `validation_response()` hold the body
-    and the parsed response, if any.
+    and the parsed response, if any. `Debug` leaves the cleared invoice and these bodies out, so you
+    can log an error.
 
     ### Stored responses
 
@@ -560,7 +711,11 @@ answer and repeated requests are up to your code.
     `operation()` on an `InvoiceRequest` returns its `InvoiceOperation`, and `env()` on the other
     requests returns their `Environment`.
     `prepared.decode(status: u16, body: &[u8])` returns the corresponding response,
-    credentials or `RenewalOutcome` in `Result<_, ZatcaError>`. The request owns its data, so it can outlive the client, invoice and credentials.
+    credentials or `RenewalOutcome` in `Result<_, ZatcaError>`.
+    `client.send(&prepared)` returns `Result<HttpResponse, ZatcaError>` after `.await`. It takes any
+    `&impl AsRef<HttpRequest>`, so a prepared request or its `HttpRequest`.
+    `prepared.decode_response(&response)` decodes [what it returns](#send).
+    `HttpResponse::new(status, headers, body)` makes one yourself, for a test. The request owns its data, so it can outlive the client, invoice and credentials.
 
 === "Python"
 
@@ -631,10 +786,26 @@ answer and repeated requests are up to your code.
     as the client, a `ValueError` for a number that is not in the enum, and a `TypeError` for a member
     of another enum. See [Reading a stored response](#stored-responses).
 
+    ### Prepared requests
+
+    Prefix each HTTP method above with `prepare_` and use the same arguments. These methods send
+    nothing. They return an `InvoiceRequest` for invoices, and a `ComplianceRequest`,
+    `ProductionRequest` or `RenewalRequest` for credentials.
+
+    | Member | Value |
+    | --- | --- |
+    | `client.send(request)` | `HttpResponse`: [the answer as it came](#send) |
+    | `request.decode_response(response)` | What the HTTP method returns, from an `HttpResponse` |
+    | `request.decode(status: int, body: bytes)` | The same, from an answer to your own HTTP client |
+    | `request.method` / `url` / `body` | `str` / `str` / `bytes` |
+    | `request.headers` | `list[tuple[str, str]]`. They contain your credentials, so do not log them. |
+    | `request.operation` | The `InvoiceOperation` of an `InvoiceRequest` |
+    | `request.env` | The `Environment` of the others |
+
     ### Asynchronous client
 
     `AsyncZatcaClient(config: Config, *, timeout=None, connect_timeout=None, max_response_bytes=None, endpoint=None, proxy=None, http_client: Optional[httpx.AsyncClient] = None)`
-    has the same operations as `async def` methods. Install it with
+    has the same operations as `async def` methods. Its `prepare_` methods are not `async`, but `send` is. Install it with
     `pip install "fatoority[async]"`. See [Asynchronous client](package.md#asynchronous-client).
 
 === "JavaScript"
@@ -715,26 +886,23 @@ answer and repeated requests are up to your code.
 
     ### Prepared requests
 
-    For custom transport, import `ZatcaClient as RequestClient` from `fatoority/raw` and
-    create it with `RequestClient.create(config)`. Its synchronous methods are
+    Each method above has a `prepare` counterpart with the same arguments, without `options`:
     `prepareRequestComplianceCsid`, `prepareRequestProductionCsid`, `prepareRenewCsid`,
     `prepareCheckInvoiceCompliance`, `prepareReportSimplifiedInvoice`, and
-    `prepareClearStandardInvoice`. They take the same operation arguments as above,
-    without `options`; always pass the `ClearanceMode` and the language, which can be `null`.
-    They return `ComplianceRequest`, `ProductionRequest`, `RenewalRequest`, or `InvoiceRequest`
+    `prepareClearStandardInvoice`. They send nothing, and are not promises. They return
+    `ComplianceRequest`, `ProductionRequest`, `RenewalRequest`, or `InvoiceRequest`
     according to the operation.
+
+    `await client.send(request, options = {})` gives you [the answer as it came](#send), an `HttpResponse`.
+    `request.decodeResponse(response)` returns what the method above returns.
 
     `request.method`, `url`, and `headersJson` are strings; `body()` returns
     `Bytes`; `toUint8Array()` copies it. `request.operation` is the `InvoiceOperation` of an
     `InvoiceRequest`, and `request.env` the `Environment` of the others. `request.decode(status, body)` takes an HTTP
     status number and a `Uint8Array` and returns the corresponding credentials or validation response.
-    Alternatively, `await sendPrepared(request, { fetch, signal, timeoutMs, maxResponseBytes })` from `fatoority`
-    sends and decodes the request. To set the endpoint, create the client with
-    `ZatcaClientBuilder.create(config)` from `fatoority/raw`: call `setEndpoint(url)`, then `build()`.
-
-    For a renewal, `sendPrepared` gives you the same `RenewalOutcome` as `renewCsid`.
-    `request.decode` gives you the `RenewalOutcome` class of `fatoority/raw` instead: one of
-    `complianceCsid()` and `productionCsid()` returns the credentials and the other `null`.
+    `await sendPrepared(request, { fetch, signal, timeoutMs, maxResponseBytes })` sends and decodes in one
+    step, with a `fetch` for this request. For a renewal, all of them give you the same
+    [`RenewalOutcome`](#renewal).
 
 === "C#"
 
@@ -827,7 +995,9 @@ answer and repeated requests are up to your code.
     `InvoiceRequest`, and `Env` the `ZatcaEnvironment` of the others.
     `request.Decode(status, body)` accepts `ushort` HTTP status and
     `byte[]` response body, and returns what the HTTP counterpart returns.
-    A prepared request owns its data, so you can dispose the client and inputs first.
+    `client.Send(request)` returns a `ZatcaHttpResponse`, [the answer as it came](#send), and
+    `request.DecodeResponse(response)` decodes it. Dispose both.
+    A prepared request owns its data, so you can dispose the inputs first.
 
 === "Kotlin"
 
@@ -919,6 +1089,8 @@ answer and repeated requests are up to your code.
     `InvoiceRequest`, and `env` the `Environment` of the others.
     `request.decode(status, body)` accepts `Int` HTTP status and
     `ByteArray` response body, and returns what the HTTP counterpart returns.
+    `client.send(request)`, or `client.sendAsync(request)` in a coroutine, returns a `ZatcaHttpResponse`,
+    [the answer as it came](#send), and `request.decodeResponse(response)` decodes it. Close both.
     A prepared request owns its data, so you can close the client and inputs first.
 
 === "Java"
@@ -1008,6 +1180,8 @@ answer and repeated requests are up to your code.
     of an `InvoiceRequest`, and `getEnv()` the `Environment` of the others.
     `request.decode(status, body)` accepts `int` HTTP status and
     `byte[]` response body, and returns what the HTTP counterpart returns.
+    `client.send(request)` returns a `ZatcaHttpResponse`, [the answer as it came](#send), and
+    `request.decodeResponse(response)` decodes it. Close both.
     A prepared request owns its data, so you can close the client and inputs first.
 
 === "Dart"
@@ -1085,7 +1259,8 @@ answer and repeated requests are up to your code.
 
     Each HTTP method has a `prepare` counterpart with the same inputs, such as
     `prepareReportSimplifiedInvoice`. It returns a `PreparedRequest<T>` without sending
-    anything. Send its `method`, `url` (`Uri`), `headers` (`Map<String, String>`) and `body`
+    anything. `client.send(request)` gives you [the answer as it came](#send), a `ZatcaHttpResponse`, and
+    `request.decodeResponse(response)` decodes it. To use your own HTTP code, send its `method`, `url` (`Uri`), `headers` (`Map<String, String>`) and `body`
     (`Uint8List`) unchanged, then call `decode(status, body)`, which
     returns what the HTTP method returns. `environment` is the environment of the request, and
     `operation` the `InvoiceOperation`, or `null` for a request for credentials.
@@ -1230,6 +1405,12 @@ answer and repeated requests are up to your code.
     three a `FatooraEnvironment`.
     `decode` takes `self`, `uint16_t status`, `const uint8_t *body`, `size_t body_len`,
     the output pointer of the HTTP function, and `error`.
+
+    `fatoora_zatca_client_send_invoice_request`, and the same with `compliance`, `production` and
+    `renewal`, take `self`, the request, `FatooraHttpResponse **out` and `error`. They give you
+    [the answer as it came](#send). `decode_response` of the request takes `self`,
+    `const FatooraHttpResponse *response`, the output pointer of the HTTP function, and `error`.
+    `fatoora_http_response_retry_after_seconds` writes `uint32_t *out` and `bool *has_value`.
     The request owns its data, so you can free the client and inputs first.
 
     ### Ownership
@@ -1238,5 +1419,5 @@ answer and repeated requests are up to your code.
     `fatoora_string_free`; release handles with their matching `_free` function, such
     as `fatoora_zatca_client_free`, `fatoora_compliance_csid_free`,
     `fatoora_production_csid_free`, `fatoora_renewal_outcome_free`, `fatoora_validation_response_free`,
-    `fatoora_validation_results_free`, `fatoora_validation_message_free`, or
-    `fatoora_invoice_request_free`.
+    `fatoora_validation_results_free`, `fatoora_validation_message_free`,
+    `fatoora_http_response_free`, or `fatoora_invoice_request_free`.

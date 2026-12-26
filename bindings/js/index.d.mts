@@ -24,6 +24,8 @@ export type {
   ZatcaStageValue,
 } from './raw.mjs';
 export * from './errors.mjs';
+export { HttpResponse, type RenewalOutcome } from './http.mjs';
+import type { HttpResponse, RenewalOutcome } from './http.mjs';
 import type {
   Certificate, ClearanceMode, ComplianceCsid, ComplianceRequest, Config, Csr, Environment, InvoiceRequest,
   PendingXmlSignature, ProductionCsid, ProductionRequest, RenewalRequest, SeverityValue, SignedInvoice,
@@ -131,18 +133,6 @@ export declare class Xml {
 // Async API client.
 
 /**
- * What ZATCA returned for a renewal, discriminated by `kind`. Keep the current
- * production credentials until you have the new ones.
- *
- * With `ComplianceRequired`, the new certificate must pass the compliance checks
- * first: send sample invoices with `credentials`, then exchange them through
- * `requestProductionCsid`. With `Renewed`, `credentials` are ready to use.
- */
-export type RenewalOutcome =
-  | { readonly kind: 'ComplianceRequired'; readonly credentials: ComplianceCsid }
-  | { readonly kind: 'Renewed'; readonly credentials: ProductionCsid };
-
-/**
  * Decode the response to a renewal from its HTTP status and body, for example one
  * stored before a restart. `environment` is the one the request went to: the
  * response does not say it. The body has the token and secret, so protect it like
@@ -170,6 +160,10 @@ export interface ClientOptions extends Pick<TransportOptions, 'fetch' | 'timeout
    */
   endpoint?: string;
 }
+/**
+ * Send a prepared request with your own `fetch` and decode the answer. To keep the answer as it
+ * arrived, use `ZatcaClient.send`.
+ */
 export function sendPrepared(request: InvoiceRequest, options?: TransportOptions): Promise<ValidationResponse>;
 export function sendPrepared(request: ComplianceRequest, options?: TransportOptions): Promise<ComplianceCsid>;
 export function sendPrepared(request: ProductionRequest, options?: TransportOptions): Promise<ProductionCsid>;
@@ -177,6 +171,17 @@ export function sendPrepared(request: RenewalRequest, options?: TransportOptions
 export class ZatcaClient {
   #private;
   constructor(config: Config, options?: ClientOptions);
+  /**
+   * Send a prepared request once and return the response as it arrived, whatever its status
+   * is. Store it, then pass it to `decodeResponse` of the request. The other methods do both in
+   * one step. The request must be prepared by a client with the same endpoint.
+   *
+   * Rejects with a `NetworkError` if no response arrived. Unless its `isUnsent` is true, ZATCA
+   * may have received the request. A redirect, such as HTTP 303, is not followed. It is a
+   * response like any other, except in a browser, which hides its status: there it is a
+   * `NetworkError` that is not transient.
+   */
+  send(request: InvoiceRequest | ComplianceRequest | ProductionRequest | RenewalRequest, options?: RequestOptions): Promise<HttpResponse>;
   requestComplianceCsid(csr: Csr, otp: string, options?: RequestOptions): Promise<ComplianceCsid>;
   requestProductionCsid(credentials: ComplianceCsid, options?: RequestOptions): Promise<ProductionCsid>;
   /** ZATCA normally returns compliance credentials, so check the outcome's `kind`. */
@@ -184,4 +189,16 @@ export class ZatcaClient {
   checkInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid, options?: RequestOptions): Promise<ValidationResponse>;
   reportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
   clearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
+  /** Prepare `requestComplianceCsid` for `send` or your own HTTP code. */
+  prepareRequestComplianceCsid(csr: Csr, otp: string): ComplianceRequest;
+  /** Prepare `requestProductionCsid` for `send` or your own HTTP code. */
+  prepareRequestProductionCsid(credentials: ComplianceCsid): ProductionRequest;
+  /** Prepare `renewCsid` for `send` or your own HTTP code. */
+  prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage?: string | null): RenewalRequest;
+  /** Prepare `checkInvoiceCompliance` for `send` or your own HTTP code. */
+  prepareCheckInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid): InvoiceRequest;
+  /** Prepare `reportSimplifiedInvoice` for `send` or your own HTTP code. */
+  prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null): InvoiceRequest;
+  /** Prepare `clearStandardInvoice` for `send` or your own HTTP code. */
+  prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null): InvoiceRequest;
 }

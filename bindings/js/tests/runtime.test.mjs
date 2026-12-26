@@ -170,7 +170,7 @@ test('fetch sees Rust headers and body; concurrent requests decode independently
   assert.equal(headers.get('accept-version'), 'V2');
   assert.equal(headers.get('accept-language'), 'ar');
   assert.equal(headers.get('authorization'), `Basic ${Buffer.from('token:secret').toString('base64')}`);
-  assert.equal(pending[0].init.redirect, 'error');
+  assert.equal(pending[0].init.redirect, 'manual');
   assert.equal(JSON.parse(new TextDecoder().decode(pending[1].init.body)).compliance_request_id, '123');
   pending[1].resolve(json(credentialsBody));
   assert.equal((await b).binarySecurityToken, 'new-token');
@@ -213,7 +213,7 @@ test('all credential operations share Rust decoding; a renewal says what comes n
     assert.ok(renewed.credentials instanceof sdk.ProductionCsid);
     assert.equal(renewed.credentials.secret, 'new-secret');
   }
-  assert.equal(request.decode(428, new TextEncoder().encode(JSON.stringify(provisional))).productionCsid(), null);
+  assert.equal(request.decode(428, new TextEncoder().encode(JSON.stringify(provisional))).kind, 'ComplianceRequired');
   assert.equal(new Headers(calls[0].init.headers).get('otp'), '123456');
   assert.equal(calls[1].init.method, 'PATCH');
 });
@@ -248,7 +248,7 @@ test('stored responses decode without the client, the invoice or the credentials
   }
   const provisional = bytes({ ...credentialsBody, dispositionMessage: 'NOT_COMPLIANT' });
   assert.equal(sdk.decodeRenewalResponse(env, 428, provisional).kind, 'ComplianceRequired');
-  assert.throws(() => sdk.ProductionCsid.decodeResponse(env, 428, provisional), sdk.ParseError);
+  assert.throws(() => sdk.ProductionCsid.decodeResponse(env, 428, provisional), (e) => e instanceof sdk.ApiError && !JSON.stringify(e.details).includes('new-secret'));
 });
 
 test('an impossible status and other byte containers are errors, not other values', () => {
@@ -354,7 +354,7 @@ test('the timeout includes the body and closes it', async () => {
     await assert.rejects(new sdk.ZatcaClient(config, { fetch, timeoutMs: 5 }).requestProductionCsid(ccsid()), (e) => {
       assert.ok(e instanceof sdk.NetworkError);
       assert.equal(e.cause.name, 'TimeoutError');
-      assert.deepEqual(e.details, { type: 'api_response_read', http_status: 200, transient: true, message: e.cause.message });
+      assert.deepEqual(e.details, { type: 'api_response_read', http_status: 200, transient: true, unsent: false, message: e.cause.message });
       return true;
     });
   }
@@ -415,7 +415,7 @@ test('the endpoint replaces the address of the environment', async () => {
   ]) {
     assert.throws(() => new sdk.ZatcaClient(chosen, { endpoint }), (e) => {
       assert.ok(e instanceof sdk.InvalidInputError);
-      assert.deepEqual(e.details, { type: 'client_config', reason, transient: false });
+      assert.deepEqual(e.details, { type: 'client_config', reason, transient: false, unsent: true });
       return !e.message.includes('hidden');
     });
   }
@@ -445,7 +445,7 @@ test('responses are read up to the limit', async () => {
   ]) {
     await assert.rejects(send(response, limit), (e) => {
       assert.ok(e instanceof sdk.NetworkError);
-      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit, transient: false });
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit, transient: false, unsent: false });
       return true;
     });
   }
@@ -460,7 +460,7 @@ test('responses are read up to the limit', async () => {
 test('a custom fetch without web streams has the same limit', async () => {
   const send = (response) => new sdk.ZatcaClient(config, { fetch: async () => response, maxResponseBytes: 1000 }).requestProductionCsid(ccsid());
   const tooLarge = (e) => {
-    assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: 200, limit: 1000, transient: false });
+    assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: 200, limit: 1000, transient: false, unsent: false });
     return true;
   };
   let produced = 0;
@@ -508,18 +508,171 @@ test('an oversized credential error is decoded from its status', async () => {
   const csr = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'))
     .build(sdk.SigningKey.generate(), sdk.Environment.NonProduction);
   await assert.rejects(client(401).renewCsid(pcsid(), csr, '123345'), sdk.UnauthorizedError);
-  await assert.rejects(client(401).requestProductionCsid(ccsid()), (e) => e instanceof sdk.ParseError && e.message.includes('401'));
+  await assert.rejects(client(401).requestProductionCsid(ccsid()), sdk.UnauthorizedError);
   for (const [status, send] of [
     [200, (c) => c.requestProductionCsid(ccsid())],
     [428, (c) => c.renewCsid(pcsid(), csr, '123345')],
-    [401, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
-    [503, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
+    [400, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
   ]) {
     await assert.rejects(send(client(status)), (e) => {
-      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: status === 503 });
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: false, unsent: false });
       return true;
     });
   }
+  for (const [status, expected] of [[401, sdk.UnauthorizedError], [503, sdk.ApiError]]) {
+    await assert.rejects(client(status).reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled),
+      (e) => e instanceof expected && e.httpStatus === status && e.isTransient === (status === 503));
+  }
+});
+
+test('a redirect is a response and is not followed', async () => {
+  let requests = 0;
+  const server = createServer((_, response) => {
+    requests += 1;
+    response.writeHead(303, { Location: '/elsewhere', 'X-Request-Id': 'abc-1' }).end();
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const client = new sdk.ZatcaClient(config, { endpoint: `http://127.0.0.1:${server.address().port}` });
+    const standard = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml'));
+    const response = await client.send(client.prepareClearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled));
+    assert.deepEqual([response.status, response.headers.get('x-request-id'), response.isComplete], [303, 'abc-1', true]);
+    await assert.rejects(client.clearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled),
+      (e) => e instanceof sdk.ApiError && e.httpStatus === 303 && !e.isTransient && !e.isUnsent);
+    assert.equal(requests, 2);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+  // What a browser gives for it. tests/browser.mjs checks a real one.
+  const hidden = new sdk.ZatcaClient(config, { fetch: async () => ({ status: 0, type: 'opaqueredirect', headers: new Headers(), body: null }) });
+  await assert.rejects(hidden.requestProductionCsid(ccsid()), (e) => {
+    assert.match(e.message, /redirect/);
+    assert.ok(e instanceof sdk.NetworkError);
+    assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent], [null, false, false]);
+    return true;
+  });
+});
+
+test('both decoders of a renewal request return the same union', async () => {
+  const csr = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'))
+    .build(sdk.SigningKey.generate(), sdk.Environment.NonProduction);
+  for (const [status, dispositionMessage, kind, type] of [
+    [200, 'ISSUED', 'Renewed', sdk.ProductionCsid],
+    [428, 'NOT_COMPLIANT', 'ComplianceRequired', sdk.ComplianceCsid],
+  ]) {
+    const client = new sdk.ZatcaClient(config, { fetch: async () => json({ ...credentialsBody, dispositionMessage }, status) });
+    const request = client.prepareRenewCsid(pcsid(), csr, '123456');
+    const response = await client.send(request);
+    for (const outcome of [request.decode(response.status, response.body), request.decodeResponse(response)]) {
+      assert.equal(outcome.kind, kind);
+      assert.ok(outcome.credentials instanceof type);
+      assert.equal(outcome.credentials.secret, 'new-secret');
+    }
+  }
+});
+
+test('send keeps the response as it arrived, and the request decodes it', async () => {
+  const body = new Uint8Array([0xff, 0, 0x7b]);
+  const headers = { 'Retry-After': '30', 'X-Request-Id': 'abc-1' };
+  const seen = [];
+  const fetch = async (url) => { seen.push(url); return new Response(body, { status: 429, headers }); };
+  const client = new sdk.ZatcaClient(config, { fetch });
+  const request = client.prepareReportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled);
+  const response = await client.send(request);
+  assert.ok(response instanceof sdk.HttpResponse && response instanceof raw.HttpResponse);
+  assert.equal(response.status, 429);
+  assert.deepEqual(response.body, body);
+  assert.equal(response.headers.get('x-request-id'), 'abc-1');
+  assert.equal(response.retryAfterMs, 30_000);
+  assert.equal(response.isComplete, true);
+  const patient = new sdk.ZatcaClient(config, { fetch: async () => new Response('', { status: 429, headers: { 'Retry-After': '99999999999999' } }) });
+  await assert.rejects(patient.requestProductionCsid(ccsid()), (e) => e.retryAfterMs === 0xffff_ffff * 1000);
+  assert.throws(() => request.decodeResponse(response), (e) => {
+    assert.ok(e instanceof sdk.ApiError);
+    assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent, e.retryAfterMs], [429, true, false, 30_000]);
+    return true;
+  });
+  assert.throws(() => request.decodeResponse({ status: 200, body }), TypeError);
+  assert.throws(() => new sdk.HttpResponse(200, {}, body), TypeError);
+  // Printing it shows neither the body nor the headers.
+  const { inspect } = await import('node:util');
+  assert.doesNotMatch(inspect(response), /abc-1|255/);
+
+  // Every kind of request, with a fetch that leaves out the headers.
+  const csr = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'))
+    .build(sdk.SigningKey.generate(), sdk.Environment.NonProduction);
+  const standard = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml'));
+  const issued = { ...credentialsBody, ...validationBody, dispositionMessage: 'ISSUED' };
+  const issuing = new sdk.ZatcaClient(config, { fetch: async () => {
+    const { status, body: stream } = json(issued);
+    return { status, body: stream };
+  } });
+  const decode = async (prepared) => {
+    const answer = await issuing.send(prepared);
+    assert.equal(answer.retryAfterMs, null);
+    return prepared.decodeResponse(answer);
+  };
+  assert.equal((await decode(issuing.prepareRequestComplianceCsid(csr, '123456'))).secret, 'new-secret');
+  assert.equal((await decode(issuing.prepareRequestProductionCsid(ccsid()))).secret, 'new-secret');
+  assert.equal((await decode(issuing.prepareRenewCsid(pcsid(), csr, '123456'))).kind, 'Renewed');
+  assert.equal((await decode(issuing.prepareCheckInvoiceCompliance(invoice(), ccsid()))).outcome, sdk.InvoiceOutcome.Accepted);
+  assert.equal((await decode(issuing.prepareClearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled))).httpStatus, 200);
+  assert.throws(() => issuing.prepareClearStandardInvoice(standard, pcsid(), true), TypeError);
+
+  // A request for another address is not sent.
+  const other = new sdk.ZatcaClient(config, { fetch, endpoint: 'http://mock:8080' });
+  await assert.rejects(other.send(request), (e) => e.details.reason === 'endpoint_mismatch' && e.isUnsent && e.httpStatus === null);
+  assert.equal(seen.length, 1);
+});
+
+test('an incomplete body is a response, and only its status can still be decoded', async () => {
+  const cause = new Error('reset');
+  const partial = new TextEncoder().encode('{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}');
+  const broken = (status) => async () => new Response(new ReadableStream({
+    pull(controller) { if (this.sent) controller.error(cause); else { this.sent = true; controller.enqueue(partial); } },
+  }), { status, headers: { 'Retry-After': '5' } });
+  const csr = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'))
+    .build(sdk.SigningKey.generate(), sdk.Environment.NonProduction);
+  const client = (status) => new sdk.ZatcaClient(config, { fetch: broken(status) });
+  const request = client(200).prepareReportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled);
+  const response = await client(200).send(request);
+  assert.equal(response.isComplete, false);
+  assert.deepEqual(response.body, partial);
+  assert.throws(() => request.decodeResponse(response), (e) => {
+    assert.ok(e instanceof sdk.NetworkError);
+    assert.equal(e.cause, cause);
+    assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent], [200, true, false]);
+    return true;
+  });
+  for (const [status, expected] of [[400, sdk.ApiError], [401, sdk.UnauthorizedError], [428, sdk.ApiError], [503, sdk.ApiError]]) {
+    await assert.rejects(client(status).requestProductionCsid(ccsid()), (e) => {
+      assert.ok(e instanceof expected, String(e));
+      assert.equal(e.httpStatus, status);
+      return true;
+    });
+  }
+  // This status has the credentials of a renewal in its body.
+  await assert.rejects(client(428).renewCsid(pcsid(), csr, '123456'), (e) => e instanceof sdk.NetworkError && e.cause === cause && e.httpStatus === 428);
+  await assert.rejects(client(503).renewCsid(pcsid(), csr, '123456'), (e) => e instanceof sdk.ApiError && e.retryAfterMs === 5_000);
+});
+
+test('only a request that fetch never saw is unsent', async () => {
+  let calls = 0;
+  const fetch = async () => { calls += 1; throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }); };
+  const client = new sdk.ZatcaClient(config, { fetch });
+  await assert.rejects(client.requestProductionCsid(ccsid()), (e) => e.isTransient && !e.isUnsent && e.httpStatus === null && e.retryAfterMs === null);
+  await assert.rejects(client.requestProductionCsid(ccsid(), { signal: AbortSignal.abort() }), (e) => !e.isTransient && e.isUnsent);
+  assert.equal(calls, 1);
+  const wrong = sdk.ProductionCsid.create(sdk.Environment.Simulation, null, 'token', 'secret');
+  await assert.rejects(client.reportSimplifiedInvoice(invoice(), wrong, sdk.ClearanceMode.Disabled),
+    (e) => e.details.reason === 'environment_mismatch' && e.isUnsent);
+  // So is a mistake in the input, but not an error that no request is part of.
+  await assert.rejects(client.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled, 'ar\0'),
+    (e) => e instanceof sdk.InvalidInputError && e.isUnsent && !e.isTransient && e.httpStatus === null);
+  assert.throws(() => sdk.SignedInvoice.fromXml('<nope/>'), (e) => e instanceof sdk.FatooraError && !e.isUnsent);
+  assert.equal(calls, 1);
+  assert.deepEqual([new sdk.FatooraError('mine').isUnsent, new sdk.FatooraError('mine').httpStatus], [false, null]);
 });
 
 test('validation uses supplied time and the public facade supplies a default', () => {
@@ -768,7 +921,7 @@ test('create replaces new_ and the package root exports a deliberate API', () =>
   }
   assert.ok(sdk.Config.create(sdk.Environment.Simulation) instanceof sdk.Config);
   assert.equal(sdk.Config.create('Production').env, sdk.Environment.Production);
-  const replaced = ['Xml', 'ZatcaClient', 'ZatcaValidationReport', 'ZatcaStageReport', 'ZatcaFinding', 'ZatcaRuleSource'];
+  const replaced = ['Xml', 'HttpResponse', 'ZatcaClient', 'ZatcaValidationReport', 'ZatcaStageReport', 'ZatcaFinding', 'ZatcaRuleSource'];
   // Without a runtime value in the root: a union of plain objects, and the options of ZatcaClient.
   const typesOnly = ['RenewalOutcome', 'ZatcaClientBuilder'];
   for (const [name, value] of Object.entries(generated)) {

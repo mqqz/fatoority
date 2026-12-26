@@ -1,0 +1,291 @@
+"""``send``, ``HttpResponse`` and what the errors say about a request, in both clients."""
+import asyncio
+from datetime import timedelta
+from pathlib import Path
+import re
+import socket
+import time
+
+import httpx
+import pytest
+
+import fatoora
+from fatoora import (AsyncZatcaClient, ClearanceMode, Config, Environment, HttpResponse, InvoiceOperation,
+                     InvoiceOutcome, ProductionCsid, Renewed, SignedInvoice, ValidationResponse, ZatcaClient)
+from fatoora.errors import (ApiError, FatooraError, InternalError, NetworkError, ParseError, UnauthorizedError)
+from test_api_responses import Gateway, raw_gateway
+from test_async_client import CSID_BODY, ENV, INVOICE_BODY, OPERATIONS, SIMPLIFIED, ccsid, csr, pcsid, server
+
+BY_NAME = {name: (arguments, options, body) for name, arguments, options, body in OPERATIONS}
+
+
+class Blocking:
+    """``ZatcaClient`` with the calls that ``Async`` makes in a loop of its own."""
+    def __init__(self, **options):
+        self.options = {"endpoint": Gateway.endpoint, **options}
+
+    def call(self, name, prepare=False):
+        arguments, options, _ = BY_NAME[name]
+        with ZatcaClient(Config(ENV), **self.options) as client:
+            if not prepare:
+                return getattr(client, name)(*arguments(), **options)
+            request = getattr(client, f"prepare_{name}")(*arguments(), **options)
+            return request, client.send(request)
+
+
+class Async(Blocking):
+    def call(self, name, prepare=False):
+        async def main():
+            arguments, options, _ = BY_NAME[name]
+            async with AsyncZatcaClient(Config(ENV), **self.options) as client:
+                if not prepare:
+                    return await getattr(client, name)(*arguments(), **options)
+                request = getattr(client, f"prepare_{name}")(*arguments(), **options)
+                return request, await client.send(request)
+        return asyncio.run(main())
+
+
+both = pytest.mark.parametrize("client", [Blocking, Async])
+
+
+@both
+def test_a_response_is_kept_as_it_arrived(monkeypatch, client):
+    answer = (b"HTTP/1.1 503 Test\r\nX-Request-Id: abc-1\r\nX-Name: caf\xe9\r\nRetry-After: 30\r\n"
+              b"Content-Length: 6\r\n\r\n\xff\x00down")
+    with raw_gateway(monkeypatch, answer):
+        request, response = client().call("report_simplified_invoice", prepare=True)
+    assert isinstance(response, HttpResponse)
+    assert (response.status, response.body, response.is_complete) == (503, b"\xff\x00down", True)
+    assert response.headers == [("x-request-id", "abc-1"), ("x-name", "caf\xe9"), ("retry-after", "30"),
+                                ("content-length", "6")]
+    assert (response.header("X-REQUEST-ID"), response.header("missing")) == ("abc-1", None)
+    assert response.retry_after == timedelta(seconds=30)
+    assert repr(response) == "HttpResponse(status=503, is_complete=True)"
+    with pytest.raises(ApiError) as caught:
+        request.decode_response(response)
+    error = caught.value
+    assert (error.http_status, error.is_transient, error.is_unsent, error.retry_after) == \
+        (503, True, False, timedelta(seconds=30))
+
+
+@both
+@pytest.mark.parametrize("name", BY_NAME)
+def test_send_and_decode_is_the_same_as_the_call(monkeypatch, client, name):
+    body = BY_NAME[name][2].encode()
+    with raw_gateway(monkeypatch, b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body), body):
+        request, response = client().call(name, prepare=True)
+        direct = client().call(name)
+    assert response.retry_after is None
+    decoded = request.decode_response(response)
+    again = request.decode(response.status, response.body)
+    if body == INVOICE_BODY.encode():
+        stored = ValidationResponse.decode_response(request.operation, response.status, response.body)
+        assert {r.outcome for r in (decoded, again, direct, stored)} == {InvoiceOutcome.ACCEPTED}
+        return
+    assert request.env is ENV
+    if name == "renew_csid":
+        assert all(isinstance(outcome, Renewed) for outcome in (decoded, again, direct))
+        decoded, again, direct = decoded.credentials, again.credentials, direct.credentials
+    assert type(decoded) is type(direct)
+    assert decoded.secret == again.secret == direct.secret == "issued-secret"
+
+
+def test_a_prepared_request_shows_no_credentials():
+    with ZatcaClient(Config(ENV)) as client, SignedInvoice.from_file(SIMPLIFIED) as invoice:
+        request = client.prepare_report_simplified_invoice(invoice, pcsid(), clearance=ClearanceMode.DISABLED)
+        assert request.method == "POST" and request.url.endswith("/invoices/reporting/single")
+        assert request.operation is InvoiceOperation.REPORTING
+        headers = dict(request.headers)
+        assert headers["Authorization"].startswith("Basic ")
+        assert request.body.startswith(b"{")
+        assert headers["Authorization"] not in repr(request) and "redacted" in repr(request)
+        with pytest.raises(TypeError, match="prepare_"):
+            client.send(object())
+    with pytest.raises(TypeError, match="ZatcaClient.send"):
+        HttpResponse(200, b"")
+
+
+@both
+@pytest.mark.parametrize("cut", ["broken", "stalled", "limit"])
+def test_an_incomplete_body_is_kept_but_not_decoded(monkeypatch, client, cut):
+    body = INVOICE_BODY.encode()
+
+    def handler(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body) + (0 if cut == "limit" else 100)))
+        self.end_headers()
+        self.wfile.write(body)
+        self.wfile.flush()
+        if cut == "stalled":
+            time.sleep(1.0)
+
+    options = {"stalled": {"timeout": 0.3}, "limit": {"max_response_bytes": 10}}.get(cut, {})
+    with server(monkeypatch, handler):
+        request, response = client(**options).call("report_simplified_invoice", prepare=True)
+    assert not response.is_complete
+    assert body.startswith(response.body) and (response.body == body) == (cut != "limit")
+    with pytest.raises(NetworkError) as caught:
+        request.decode_response(response)
+    assert caught.value.http_status == 200
+    assert not caught.value.is_unsent
+    assert caught.value.is_transient == (cut != "limit")
+    if client is Async and cut == "broken":
+        assert isinstance(caught.value.__cause__, httpx.HTTPError)
+
+
+@both
+@pytest.mark.parametrize("status,error", [
+    (400, ApiError), (401, UnauthorizedError), (403, ApiError), (409, ApiError), (429, ApiError), (500, ApiError)])
+def test_a_credential_error_needs_no_body(monkeypatch, client, status, error):
+    answer = b"HTTP/1.1 %d Test\r\nRetry-After: 9\r\nContent-Length: 500\r\n\r\n{" % status
+    with raw_gateway(monkeypatch, answer):
+        for name in ("request_compliance_csid", "request_production_csid"):
+            with pytest.raises(error) as caught:
+                client().call(name)
+            assert caught.value.http_status == status
+            assert caught.value.retry_after == (timedelta(seconds=9) if status not in (401,) else None)
+
+
+@both
+def test_a_refused_connection_is_unsent(monkeypatch, client):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    with pytest.raises(NetworkError) as caught:
+        client(endpoint=f"http://127.0.0.1:{port}").call("report_simplified_invoice")
+    error = caught.value
+    assert (error.is_unsent, error.is_transient, error.http_status, error.retry_after) == (True, True, None, None)
+    # The same server hangs up after it has read the request: ZATCA could have it.
+    with raw_gateway(monkeypatch), pytest.raises(NetworkError) as caught:
+        client().call("report_simplified_invoice")
+    assert not caught.value.is_unsent and caught.value.is_transient
+
+
+def test_a_failure_of_an_injected_client_may_have_been_sent_before():
+    async def refuse(request):
+        raise httpx.ConnectError("refused")
+
+    async def main():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(refuse)) as http:
+            async with AsyncZatcaClient(Config(ENV), http_client=http) as client:
+                await client.request_production_csid(ccsid())
+
+    with pytest.raises(NetworkError) as caught:
+        asyncio.run(main())
+    assert not caught.value.is_unsent
+
+
+@both
+def test_a_request_goes_only_where_it_was_prepared_for(client):
+    with ZatcaClient(Config(ENV)) as other:
+        request = other.prepare_request_production_csid(ccsid())
+    with pytest.raises(InternalError) as caught:
+        if client is Blocking:
+            ZatcaClient(Config(ENV), endpoint="http://127.0.0.1:9").send(request)
+        else:
+            async def main():
+                async with AsyncZatcaClient(Config(ENV), endpoint="http://127.0.0.1:9") as target:
+                    with pytest.raises(TypeError, match="prepare_"):
+                        await target.send(object())
+                    await target.send(request)
+            asyncio.run(main())
+    assert caught.value.details["reason"] == "endpoint_mismatch"
+    assert caught.value.is_unsent
+
+
+def test_wrong_environment_and_encoding_are_told_apart():
+    with ZatcaClient(Config(ENV)) as client, SignedInvoice.from_file(SIMPLIFIED) as invoice:
+        with pytest.raises(InternalError) as caught:
+            client.report_simplified_invoice(invoice, ProductionCsid(Environment.SIMULATION, token="t", secret="s"),
+                                             clearance=ClearanceMode.DISABLED)
+    assert caught.value.details["reason"] == "environment_mismatch" and caught.value.is_unsent
+    broken = CSID_BODY.encode().replace(b"issued-secret", b"issued-\xff-secret")
+    with pytest.raises(ParseError) as caught:
+        ProductionCsid.decode_response(ENV, 200, broken)
+    assert caught.value.details["type"] == "api_response_encoding"
+    assert "secret" not in str(caught.value)
+
+
+@both
+def test_a_wrong_input_of_a_request_is_unsent(client):
+    def attempt(use):
+        """Run ``use(client, prepared request, invoice)``, which must fail before anything is sent."""
+        async def main():
+            kind = ZatcaClient if client is Blocking else AsyncZatcaClient
+            target = kind(Config(ENV), endpoint="http://127.0.0.1:9")
+            with pytest.raises(FatooraError) as caught:
+                outcome = use(target, target.prepare_request_production_csid(ccsid()), SignedInvoice.from_file(SIMPLIFIED))
+                if client is Async:
+                    await outcome
+            return caught.value
+        return asyncio.run(main())
+
+    def closed(call, thing):
+        thing._native = thing._handle = None
+        return call()
+
+    for use in (
+        lambda c, request, invoice: c.request_compliance_csid(csr(), "12\x003"),
+        lambda c, request, invoice: c.request_compliance_csid(csr(), "12\n3"),
+        lambda c, request, invoice: closed(lambda: c.request_production_csid(ccsid()), c),
+        lambda c, request, invoice: closed(lambda: c.send(request), c),
+        lambda c, request, invoice: closed(lambda: c.send(request), request),
+        lambda c, request, invoice: closed(lambda: c.report_simplified_invoice(
+            invoice, pcsid(), clearance=ClearanceMode.DISABLED), invoice),
+    ):
+        error = attempt(use)
+        assert (error.http_status, error.is_unsent, error.is_transient) == (None, True, False), error
+
+
+def test_reading_an_answer_says_nothing_about_the_request():
+    response = ValidationResponse.decode_response(InvoiceOperation.REPORTING, 200, INVOICE_BODY.encode())
+    response.close()
+    for use in (lambda: response.outcome, lambda: SignedInvoice.from_xml("<nope/>")):
+        with pytest.raises(FatooraError) as caught:
+            use()
+        assert not caught.value.is_unsent
+
+
+@both
+def test_a_very_long_wait_is_capped(monkeypatch, client):
+    answer = b"HTTP/1.1 429 Test\r\nRetry-After: 99999999999999\r\nContent-Length: 0\r\n\r\n"
+    with raw_gateway(monkeypatch, answer):
+        request, response = client().call("report_simplified_invoice", prepare=True)
+    with pytest.raises(ApiError) as caught:
+        request.decode_response(response)
+    assert caught.value.retry_after == response.retry_after == timedelta(seconds=0xFFFF_FFFF)
+
+
+@both
+def test_an_invoice_error_needs_no_body(monkeypatch, client):
+    answer = b"HTTP/1.1 429 Test\r\nRetry-After: 9\r\nContent-Length: 500\r\n\r\n{"
+    with raw_gateway(monkeypatch, answer), pytest.raises(ApiError) as caught:
+        client().call("report_simplified_invoice")
+    assert (caught.value.http_status, caught.value.retry_after) == (429, timedelta(seconds=9))
+
+
+def test_errors_that_are_not_about_a_request():
+    error = FatooraError("mine")
+    assert (error.http_status, error.is_transient, error.is_unsent, error.retry_after) == (None, False, False, None)
+
+
+@both
+def test_the_documented_example_stores_the_answer(monkeypatch, client):
+    page = (Path(__file__).resolve().parents[3] / "docs/sdk/reference/api-client.md").read_text()
+    [example] = [block for block in re.findall(r"^    ```python\n(.*?)^    ```", page, re.S | re.M) if "client.send(" in block]
+    example = re.sub("^    ", "", example, flags=re.M)
+    if client is Async:
+        example = example.replace("client.send(", "loop.run_until_complete(client.send(").replace("(request)\n", "(request))\n", 1)
+    kept, body = [], INVOICE_BODY.encode()
+    with raw_gateway(monkeypatch, b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body), body):
+        loop = asyncio.new_event_loop()
+        target = (ZatcaClient if client is Blocking else AsyncZatcaClient)(Config(ENV), endpoint=Gateway.endpoint)
+        names = {**vars(fatoora), "client": target, "loop": loop, "invoice": SignedInvoice.from_file(SIMPLIFIED),
+                 "credentials": pcsid(), "store": lambda *answer: kept.append(answer)}
+        exec(example, names)
+        if client is Async:
+            loop.run_until_complete(target.aclose())
+        loop.close()
+    assert kept == [(InvoiceOperation.REPORTING, 200, body)]
+    assert ValidationResponse.decode_response(*kept[0]).outcome is InvoiceOutcome.ACCEPTED

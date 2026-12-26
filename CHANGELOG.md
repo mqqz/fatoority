@@ -3,8 +3,9 @@
 ## Unreleased
 
 Renewing production credentials now tells you when ZATCA wants compliance checks
-first, and the HTTP client has limits and settings. Renewals and the test endpoint
-are breaking changes. Before-and-after code for each language: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
+first, and the HTTP client has limits and settings. An error says whether the request
+can have reached ZATCA, and you can keep ZATCA's answer before it is decoded. Renewals,
+the test endpoint and the errors of requests for credentials are breaking changes. Before-and-after code for each language: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
 The methods that calculate the invoice hash have clearer names in every language.
 The old names still work and are deprecated.
@@ -31,6 +32,21 @@ The old names still work and are deprecated.
   works too. An argument whose type Rust has to infer, such as `Default::default()`,
   now needs its type.
 
+- Requests for credentials report HTTP errors like requests for invoices. HTTP 401 is
+  `ZatcaError::Unauthorized`, and 400, 403 and other refusals are `ZatcaError::Response`,
+  with the kind `Api`. They were `InvalidResponse` with the kind `Parse`. A 2xx response
+  without usable credentials is `ZatcaError::ResponseDecode`, and a body that stalls is
+  `ZatcaError::ResponseRead`, which has the status.
+- If the body of an error response breaks off, the error of an invoice request comes from
+  the status, as for credentials: HTTP 401 stays `Response` and is not transient. Only a
+  2xx, 400 or 409 response is `ResponseRead`.
+- A failed connection is the new `ZatcaError::ConnectFailed` instead of `NetworkError`.
+  Nothing was sent then. `is_transient()` and the kind are the same as before.
+- `ZatcaError::ClientState` has a `ClientStateProblem`, such as `EnvironmentMismatch`,
+  instead of a text. Its message is the same.
+- A successful response that is not UTF-8 text is the new `ZatcaError::ResponseEncoding`.
+  In invoice responses the wrong bytes were replaced.
+
 #### Added
 
 - `ZatcaClient::builder` with `timeout`, `connect_timeout`, `max_response_bytes`,
@@ -39,6 +55,13 @@ The old names still work and are deprecated.
 - `ZatcaError::ClientConfig` with a `ClientConfigProblem`, for a setting that cannot
   be used. A production client only takes an `https` endpoint, or `http` to the same
   machine without a proxy.
+- `ZatcaClient::send(&request)` sends a prepared request and returns the `HttpResponse` as it
+  arrived: status, headers, exact bytes, whether the body is complete and
+  `retry_after()`. Store it, then pass it to `decode_response` of the request. The other
+  calls work as before.
+- `ZatcaError::is_unsent` is true if the request certainly never left, and
+  `ZatcaError::retry_after` is the time the server asked to wait. `http_status` now also
+  works for `Unauthorized` and `ServerError`.
 - `ZatcaError::ResponseTooLarge`. The limit is enforced while the body is read, also
   without a `Content-Length`.
 - `SignedInvoice::compute_invoice_hash`, `FinalizedInvoice::compute_invoice_hash`
@@ -105,8 +128,12 @@ The old names still work and are deprecated.
   thread reuses the compiled schemas of a thread that has exited. Every binding
   benefits.
 
+- The message of a `NetworkError` has the cause, such as "connection refused".
+
 #### Security
 
+- `Debug` of `ValidationResponse` and `HttpResponseError`, and `details_json()`, no longer
+  have the cleared invoice, and `Debug` no longer has the body of an HTTP error.
 - Errors from the credential endpoints no longer contain the token and secret of
   an unexpected response, such as an HTTP 428 or a cut-off body. If you logged
   such errors, treat those credentials as leaked.
@@ -127,6 +154,12 @@ The old names still work and are deprecated.
   it is a `PreparedRequest<RenewalOutcome>`.
 - A renewal whose answer is not clear is a parse error of the type
   `api_renewal_response`, and credential errors never contain the token or secret.
+- A refused request for credentials, such as one with a wrong OTP, is an API error with
+  the HTTP status, and HTTP 401 an unauthorized error. Both were parse errors. A successful
+  response that is not UTF-8 is a parse error of the type `api_response_encoding`.
+- When the connection breaks or the time runs out after the status of a response, the
+  asynchronous Python client, Dart and JavaScript now give the same error as Rust. Some of
+  them lost the status.
 - In JavaScript, reading `secret` and the other 0.8 properties from the outcome
   throws an error that has the outcome, instead of giving `undefined`.
 - `FATOORA_ZATCA_BASE_URL` no longer changes the endpoint, and clients have time and
@@ -135,6 +168,9 @@ The old names still work and are deprecated.
   `ZatcaClient.timeout` is no longer nullable.
 - The error details type `invalid_timeout` is now `client_config` with the reason
   `invalid_timeout`.
+- In JavaScript, a redirect such as HTTP 303 is an API error with its status, as in the
+  other languages. It was a network error without one. A browser hides the status, so there
+  it is still a network error, but no longer transient.
 - In Python, two `PublicKey` objects with the same key are equal and have the same hash.
   Before, each object was equal only to itself. A set or a dict now keeps one of them.
 
@@ -146,6 +182,18 @@ The old names still work and are deprecated.
   arguments `connect_timeout`, `max_response_bytes`, `endpoint` and `proxy`. Dart has
   `connectTimeout`, `maxResponseBytes` and `endpoint`, and JavaScript `timeoutMs`,
   `maxResponseBytes` and `endpoint`.
+- `send` on the client, `HttpResponse` (`ZatcaHttpResponse` in C#, Kotlin, Java and
+  Dart, whose frameworks have an `HttpResponse`) and `decode_response` on the prepared requests, as in
+  Rust. In C and C++ there is one `send` function for each kind of request, such as
+  `fatoora_zatca_client_send_invoice_request`, and Kotlin has `sendAsync` too.
+- Python has prepared requests: `prepare_report_simplified_invoice` and the others, on both
+  clients. In JavaScript they are on the ordinary `ZatcaClient`, no longer only in
+  `fatoority/raw`.
+- Every error has the HTTP status, `is_transient`, `is_unsent` and `retry_after`, in each
+  language's spelling. JavaScript and Dart cannot tell whether a failed request had a
+  connection, so there `isUnsent` is false for it.
+- The error details have `unsent`, and `retry_after_seconds` if the server asked to wait.
+  `api_unauthorized` and `api_server` have `http_status`, and `client_state` has a `reason`.
 - The error details types `client_config` and `api_response_too_large`.
 - `compute_invoice_hash`, in each language's spelling, with the same meaning as in
   Rust. It is a method everywhere.
@@ -165,7 +213,7 @@ The old names still work and are deprecated.
   The one for a renewal is on `RenewalOutcome`, and is `decode_renewal_response` in
   Python and `decodeRenewalResponse` in JavaScript.
 - A prepared request has the `operation` or `env` to store with its response
-  (`environment` in Dart). Python has no prepared requests.
+  (`environment` in Dart).
 
 #### Deprecated
 

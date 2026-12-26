@@ -1,6 +1,6 @@
 //! Explicit binding schema: independent of Rust enum names and backend formats.
 use super::{Diagnostic, DiagnosticSeverity, Error};
-use crate::api::{ClientConfigProblem, RenewalResponseProblem, ZatcaError};
+use crate::api::{ClientConfigProblem, ClientStateProblem, RenewalResponseProblem, ZatcaError};
 use crate::certificate::BinarySecurityTokenProblem;
 use crate::csr::CsrError;
 use crate::invoice::sign::SigningError;
@@ -206,16 +206,24 @@ impl ZatcaError {
     fn details(&self) -> Value {
         let mut details = self.base_details();
         details["transient"] = Value::Bool(self.is_transient());
+        details["unsent"] = Value::Bool(self.is_unsent());
+        if let Some(wait) = self.retry_after() {
+            details["retry_after_seconds"] = wait.as_secs().into();
+        }
         details
     }
 
     fn base_details(&self) -> Value {
         match self {
             Self::Response(response) => {
-                json!({"type": "api_response", "http_status": response.http_status(), "body": response.body(), "response": serde_json::from_str::<Value>(response.body()).ok()})
+                let body = crate::api::redacted_text(response.body());
+                json!({"type": "api_response", "http_status": response.http_status(), "body": body, "response": serde_json::from_str::<Value>(&body).ok()})
             }
             Self::ResponseDecode { response, message } => {
-                json!({"type": "api_response_decode", "http_status": response.http_status(), "body": response.body(), "message": message})
+                json!({"type": "api_response_decode", "http_status": response.http_status(), "body": crate::api::redacted_text(response.body()), "message": message})
+            }
+            Self::ResponseEncoding(response) => {
+                json!({"type": "api_response_encoding", "http_status": response.http_status()})
             }
             Self::ResponseRead {
                 http_status,
@@ -227,7 +235,9 @@ impl ZatcaError {
                 json!({"type": "api_response_too_large", "http_status": http_status, "limit": limit})
             }
             Self::NotAccepted(response) => {
-                json!({"type": "api_not_accepted", "http_status": response.http_status(), "outcome": match response.outcome() { crate::api::InvoiceOutcome::Accepted => "accepted", crate::api::InvoiceOutcome::Rejected => "rejected", crate::api::InvoiceOutcome::Unknown => "unknown", crate::api::InvoiceOutcome::Duplicate => "duplicate" }, "response": response})
+                let mut body = json!(response);
+                crate::api::redact(&mut body);
+                json!({"type": "api_not_accepted", "http_status": response.http_status(), "outcome": match response.outcome() { crate::api::InvoiceOutcome::Accepted => "accepted", crate::api::InvoiceOutcome::Rejected => "rejected", crate::api::InvoiceOutcome::Unknown => "unknown", crate::api::InvoiceOutcome::Duplicate => "duplicate" }, "response": body})
             }
             Self::ClearedInvoice {
                 http_status,
@@ -235,13 +245,19 @@ impl ZatcaError {
             } => {
                 json!({"type": "api_cleared_invoice", "http_status": http_status, "message": message})
             }
-            Self::Unauthorized(response) => json!({"type": "api_unauthorized", "response": {
-                "timestamp": response.timestamp(), "status": response.status(), "error": response.error(), "message": response.message()
-            }}),
-            Self::ServerError(response) => json!({"type": "api_server", "response": {
-                "category": response.category(), "code": response.code(), "message": response.message()
-            }}),
-            Self::NetworkError(message) => message_details("network", message),
+            Self::Unauthorized(response) => {
+                json!({"type": "api_unauthorized", "http_status": self.http_status(), "response": {
+                    "timestamp": response.timestamp(), "status": response.status(), "error": response.error(), "message": response.message()
+                }})
+            }
+            Self::ServerError(response) => {
+                json!({"type": "api_server", "http_status": self.http_status(), "response": {
+                    "category": response.category(), "code": response.code(), "message": response.message()
+                }})
+            }
+            Self::ConnectFailed(message) | Self::NetworkError(message) => {
+                message_details("network", message)
+            }
             Self::InvalidResponse(message) => message_details("invalid_response", message),
             Self::RenewalResponse {
                 http_status,
@@ -257,7 +273,18 @@ impl ZatcaError {
                 json!({"type": "api_renewal_response", "http_status": http_status, "reason": reason, "field": field})
             }
             Self::Http(message) => message_details("http", message),
-            Self::ClientState(message) => message_details("client_state", message),
+            Self::ClientState(problem) => {
+                let reason = match problem {
+                    ClientStateProblem::EnvironmentMismatch => "environment_mismatch",
+                    ClientStateProblem::EndpointMismatch => "endpoint_mismatch",
+                    ClientStateProblem::MissingRequestId => "missing_request_id",
+                    ClientStateProblem::InvoiceNotSimplified => "invoice_not_simplified",
+                    ClientStateProblem::InvoiceNotStandard => "invoice_not_standard",
+                };
+                let mut details = message_details("client_state", &problem.to_string());
+                details["reason"] = reason.into();
+                details
+            }
             Self::ClientConfig(problem) => {
                 let reason = match problem {
                     ClientConfigProblem::InvalidTimeout => "invalid_timeout",

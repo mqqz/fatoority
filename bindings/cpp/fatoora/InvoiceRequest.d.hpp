@@ -16,6 +16,8 @@ namespace capi { struct BindingError; }
 class BindingError;
 namespace capi { struct Bytes; }
 class Bytes;
+namespace capi { struct HttpResponse; }
+class HttpResponse;
 namespace capi { struct ValidationResponse; }
 class ValidationResponse;
 class InvoiceOperation;
@@ -58,6 +60,12 @@ public:
   inline diplomat::result<fatoora::InvoiceOperation, std::unique_ptr<fatoora::BindingError>> operation() const;
 
   inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> decode(uint16_t status, diplomat::span<const uint8_t> body) const;
+
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> decode_response(const fatoora::HttpResponse& response) const;
 
     inline const fatoora::capi::InvoiceRequest* AsFFI() const;
     inline fatoora::capi::InvoiceRequest* AsFFI();

@@ -139,7 +139,7 @@ fn transient_errors_are_the_ones_worth_resending() {
     for error in [
         ZatcaError::Http("bad header".into()),
         ZatcaError::InvalidResponse("bad".into()),
-        ZatcaError::ClientState("mismatch".into()),
+        ZatcaError::ClientState(ClientStateProblem::EnvironmentMismatch),
         ZatcaError::ClientConfig(ClientConfigProblem::InvalidTimeout),
     ] {
         assert!(!error.is_transient(), "{error:?}");
@@ -415,53 +415,13 @@ async fn response_contract_all_invoice_endpoints_reject_http_400() {
 
 #[tokio::test]
 async fn unbuildable_requests_are_not_transient() {
-    let client = ZatcaClient::new(Config::default()).unwrap();
+    let mut client = ZatcaClient::new(Config::default()).unwrap();
+    client.base_url = "localhost:8080/".into();
     let request = HttpRequest::new("POST", "localhost:8080/invoices".into());
-    let err = client
-        .send(&request, BodyReadPolicy::Invoice)
-        .await
-        .unwrap_err();
+    let err = client.send(&request).await.unwrap_err();
     assert!(matches!(err, ZatcaError::Http(_)), "{err:?}");
     assert!(!err.is_transient());
-}
-
-#[tokio::test]
-async fn native_body_read_failures_are_transient_unless_the_status_decides() {
-    use std::io::{Read, Write};
-    for (policy, status, empty) in [
-        (BodyReadPolicy::Invoice, 200, false),
-        (BodyReadPolicy::Invoice, 400, false),
-        (BodyReadPolicy::Issuance, 200, false),
-        (BodyReadPolicy::Issuance, 401, true),
-        (BodyReadPolicy::Renewal, 200, false),
-        (BodyReadPolicy::Renewal, 428, false),
-        (BodyReadPolicy::Renewal, 401, true),
-    ] {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut request = [0; 4096];
-            let _ = stream.read(&mut request).unwrap();
-            write!(
-                stream,
-                "HTTP/1.1 {status} Test\r\nContent-Length: 100\r\nConnection: close\r\n\r\nx"
-            )
-            .unwrap();
-        });
-        let client = ZatcaClient::new(Config::default()).unwrap();
-        let request = HttpRequest::new("GET", format!("http://{address}/"));
-        let result = client.send(&request, policy).await;
-        server.join().unwrap();
-        if empty {
-            assert_eq!(result.unwrap(), (status, vec![]));
-        } else {
-            let err = result.unwrap_err();
-            assert!(matches!(err, ZatcaError::ResponseRead { .. }), "{err:?}");
-            assert_eq!(err.http_status(), Some(status));
-            assert!(err.is_transient());
-        }
-    }
+    assert!(err.is_unsent());
 }
 
 fn all_messages(results: &ValidationResults) -> Vec<&ValidationMessage> {
@@ -640,8 +600,17 @@ fn agreed<T: std::fmt::Debug + PartialEq>(
     [native, prepared, standalone]: [Result<T, ZatcaError>; 3],
     context: &str,
 ) -> Result<T, ZatcaError> {
+    let details = |result: &Result<T, ZatcaError>| match result {
+        Err(ZatcaError::Response(response) | ZatcaError::ResponseEncoding(response)) => {
+            Some(response.body().to_owned())
+        }
+        Err(ZatcaError::ResponseDecode { response, .. }) => Some(response.body().to_owned()),
+        _ => None,
+    };
     for other in [native, prepared] {
         assert_eq!(format!("{other:?}"), format!("{standalone:?}"), "{context}");
+        // `Debug` leaves out the body of an error.
+        assert_eq!(details(&other), details(&standalone), "{context}");
         // `Debug` redacts credentials, so compare those as values too.
         assert_eq!(other.as_ref().ok(), standalone.as_ref().ok(), "{context}");
     }

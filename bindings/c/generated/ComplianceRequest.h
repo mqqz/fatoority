@@ -11,6 +11,7 @@
 #include "Bytes.d.h"
 #include "ComplianceCsid.d.h"
 #include "Environment.d.h"
+#include "HttpResponse.d.h"
 
 #include "ComplianceRequest.d.h"
 
@@ -36,6 +37,9 @@ fatoora_ComplianceRequest_env_result fatoora_ComplianceRequest_env(const Complia
 
 typedef struct fatoora_ComplianceRequest_decode_result {union {ComplianceCsid* ok; BindingError* err;}; bool is_ok;} fatoora_ComplianceRequest_decode_result;
 fatoora_ComplianceRequest_decode_result fatoora_ComplianceRequest_decode(const ComplianceRequest* self, uint16_t status, DiplomatU8View body);
+
+typedef struct fatoora_ComplianceRequest_decode_response_result {union {ComplianceCsid* ok; BindingError* err;}; bool is_ok;} fatoora_ComplianceRequest_decode_response_result;
+fatoora_ComplianceRequest_decode_response_result fatoora_ComplianceRequest_decode_response(const ComplianceRequest* self, const HttpResponse* response);
 
 void fatoora_ComplianceRequest_destroy(ComplianceRequest* self);
 

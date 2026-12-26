@@ -7,6 +7,7 @@
 // share one prototype.
 import * as generated from './generated/index.mjs';
 import { FatooraError, fromBindingError } from './errors.mjs';
+import { installDecodeResponse, installRenewalOutcome } from './http.mjs';
 import { byteResults, checkedArguments, hostTimeMethods, optionalResults, properties } from './members.mjs';
 
 const { BindingError } = generated;
@@ -76,6 +77,7 @@ export const integerBooleanMethods = {
   AllowanceCharge: ['hasVatRate'],
   BytesList: ['isEmpty'],
   Certificate: ['permitsStandardInvoices', 'permitsSimplifiedInvoices'],
+  HttpResponse: ['isComplete'],
   InvoiceLineItem: ['hasVatRate', 'hasTaxTotal', 'hasGrossAmount'],
   PaymentMeans: ['hasAccount'],
   VatBreakdown: ['hasVatRate'],
@@ -167,3 +169,9 @@ for (const [className, value] of Object.entries(generated)) {
     booleans: integerBooleanMethods[className],
   });
 }
+
+installDecodeResponse(generated.InvoiceRequest);
+installDecodeResponse(generated.ComplianceRequest);
+installDecodeResponse(generated.ProductionRequest);
+installDecodeResponse(generated.RenewalRequest);
+installRenewalOutcome(generated.RenewalRequest);

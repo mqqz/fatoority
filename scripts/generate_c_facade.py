@@ -108,6 +108,15 @@ void fatoora_error_free(FatooraError *error);
 FatooraStatus fatoora_error_code(const FatooraError *error);
 const char *fatoora_error_message(const FatooraError *error);
 const char *fatoora_error_details_json(const FatooraError *error);
+/* For an error of the client. The HTTP status is 0 when no response arrived. A transient
+ * error may not happen again for the same request, which says nothing about this one. An
+ * unsent request certainly never left; false does not mean that ZATCA received it. An
+ * error that is not from a request, such as one from loading an invoice, is false too.
+ * retry_after returns whether the server asked to wait, and for how long. */
+uint16_t fatoora_error_http_status(const FatooraError *error);
+bool fatoora_error_is_transient(const FatooraError *error);
+bool fatoora_error_is_unsent(const FatooraError *error);
+bool fatoora_error_retry_after_seconds(const FatooraError *error, uint32_t *out);
 
 /* UTF-8 inputs are NUL-terminated. Nullable inputs represent optional values.
  * Decimal inputs/outputs are exact decimal strings. All output pointers are
@@ -243,7 +252,9 @@ const char *fatoora_error_details_json(const FatooraError *error);
                 if record:
                     body.extend(["    if (!options)", '        return fatoora_private_fail(FATOORA_INVALID_INPUT, "options is NULL", error);', *bindings])
                 if checks:
-                    body.extend([f"    if ({' || '.join(checks)})", '        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);'])
+                    # Every method of the client prepares or sends a request.
+                    fail = "fail_unsent" if params.startswith("const ZatcaClient* self") else "fail"
+                    body.extend([f"    if ({' || '.join(checks)})", f'        return fatoora_private_{fail}(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);'])
                 if presence:
                     if natives[presence] == "bool":
                         body.extend([f"    if (!{presence}(self))", "        return FATOORA_OK;"])

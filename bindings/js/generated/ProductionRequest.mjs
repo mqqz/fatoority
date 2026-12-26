@@ -2,6 +2,7 @@
 import { BindingError } from "./BindingError.mjs"
 import { Bytes } from "./Bytes.mjs"
 import { Environment } from "./Environment.mjs"
+import { HttpResponse } from "./HttpResponse.mjs"
 import { ProductionCsid } from "./ProductionCsid.mjs"
 import wasm from "./diplomat-wasm.mjs";
 import * as diplomatRuntime from "./diplomat-runtime.mjs";
@@ -176,6 +177,30 @@ export class ProductionRequest {
             diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
             functionCleanupArena.free();
 
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
+     */
+    decodeResponse(response) {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_ProductionRequest_decode_response(diplomatReceive.buffer, this.ffiValue, response instanceof HttpResponse ? response.ffiValue : diplomatRuntime.typeError('response', 'HttpResponse'));
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new ProductionCsid(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
             diplomatReceive.free();
         }
     }

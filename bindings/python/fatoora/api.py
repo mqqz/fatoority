@@ -16,7 +16,7 @@ import uuid as _uuid
 import warnings
 
 from . import _native
-from .errors import FatooraError, InvalidInputError
+from .errors import FatooraError, InvalidInputError, NetworkError
 
 class Environment(IntEnum):
     NON_PRODUCTION = 0
@@ -225,9 +225,9 @@ class _Owned:
     def __exit__(self, *args):
         self.close()
 
-    def _require_open(self):
+    def _require_open(self, **details):
         if self._handle is None:
-            raise InvalidInputError("object is closed", details={"type": "binding_error"})
+            raise InvalidInputError("object is closed", details={"type": "binding_error", **details})
         return self._handle
 
     def _invoke(self, name, *args):
@@ -259,7 +259,9 @@ def _call(function, *args):
     with ExitStack() as locks:
         for owner in owners:
             locks.enter_context(owner._lock)
-        values = [v._require_open() if isinstance(v, _Owned) else v for v in args]
+        # A client only prepares and sends requests, so with one nothing has been sent yet.
+        details = {"unsent": True} if any(isinstance(v, ZatcaClient) for v in args) else {}
+        values = [v._require_open(**details) if isinstance(v, _Owned) else v for v in args]
         try:
             value = function(*values)
         except Exception as exc:
@@ -909,6 +911,170 @@ class ValidationResponse(_Owned):
     def validation_results(self) -> ValidationResults:
         return ValidationResults._wrap(self._invoke("validation_results"))
 
+class HttpResponse(_Owned):
+    """An HTTP response as it arrived, from ``ZatcaClient.send``.
+
+    Store its ``status`` and ``body``, with the ``operation`` or ``env`` of the request, to
+    decode it again later. The body can have an invoice, or the token and secret of new
+    credentials, so protect it and keep it out of your logs.
+    """
+    _repr_fields = ("status", "is_complete")
+    _factories = "ZatcaClient.send"
+    # The error for a body that broke off, from a client that sends through httpx.
+    _failure: Optional[FatooraError] = None
+
+    @property
+    def status(self) -> int:
+        """The HTTP status."""
+        return self._invoke("status")
+
+    @property
+    def headers(self) -> list[tuple[str, str]]:
+        """Every header as a name and value, in the order received. Names are in lower case."""
+        return [(name, value) for name, value in json.loads(self._invoke("headers_json"))]
+
+    def header(self, name: str) -> Optional[str]:
+        """The first header with this name, in any case, or ``None``."""
+        return self._invoke("header", name)
+
+    @property
+    def body(self) -> bytes:
+        """The exact bytes of the body, or those that arrived if it is not complete."""
+        return self._invoke("body")
+
+    @property
+    def is_complete(self) -> bool:
+        """Whether the whole body was read.
+
+        It is not if the connection broke, the request timed out or the body is larger than
+        the limit. Do not store an incomplete response as ZATCA's answer.
+        """
+        return self._invoke("is_complete")
+
+    @property
+    def retry_after(self) -> Optional[timedelta]:
+        """How long the server asks you to wait, from the ``Retry-After`` header, or
+        ``None`` when it does not say."""
+        seconds = self._invoke("retry_after_seconds")
+        return None if seconds is None else timedelta(seconds=seconds)
+
+
+class _PreparedRequest(_Owned):
+    _repr_fields = ("method", "url")
+    _repr_redacted = ("headers", "body")
+
+    @staticmethod
+    def _result(native) -> Any:
+        raise NotImplementedError
+
+    @property
+    def method(self) -> str:
+        return self._invoke("method")
+
+    @property
+    def url(self) -> str:
+        return self._invoke("url")
+
+    @property
+    def headers(self) -> list[tuple[str, str]]:
+        """The headers to send, as names and values. They contain credentials, so do not log them."""
+        return [(name, value) for name, value in json.loads(self._invoke("headers_json"))]
+
+    @property
+    def body(self) -> bytes:
+        return self._invoke("body")
+
+    def _decode(self, status: int, body: bytes):
+        return self._result(self._invoke("decode", status, body))
+
+    def _decode_response(self, response: HttpResponse):
+        try:
+            return self._result(self._invoke("decode_response", response))
+        except NetworkError:
+            # The library's own error does not know what broke the connection.
+            if response._failure is not None:
+                raise response._failure from response._failure.__cause__
+            raise
+
+
+class _CredentialRequest(_PreparedRequest):
+    @property
+    def env(self) -> Environment:
+        """The environment of this request. Store it with the response to decode that later."""
+        return Environment(self._invoke("env"))
+
+
+class InvoiceRequest(_PreparedRequest):
+    """A prepared reporting, clearance or compliance request. It contains credentials."""
+    _factories = "ZatcaClient.prepare_report_simplified_invoice and the similar methods"
+    _result = staticmethod(ValidationResponse._wrap)
+
+    @property
+    def operation(self) -> InvoiceOperation:
+        """The operation of this request. Store it with the response to decode that later
+        with ``ValidationResponse.decode_response``."""
+        return InvoiceOperation(_native_enum_value(self._invoke("operation")))
+
+    def decode(self, status: int, body: bytes) -> ValidationResponse:
+        """Decode a response that you received with your own HTTP client."""
+        return self._decode(status, body)
+
+    def decode_response(self, response: HttpResponse) -> ValidationResponse:
+        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
+        ``NetworkError``."""
+        return self._decode_response(response)
+
+
+class ComplianceRequest(_CredentialRequest):
+    """A prepared request for compliance credentials. It contains the OTP."""
+    _factories = "ZatcaClient.prepare_request_compliance_csid"
+    _result = staticmethod(ComplianceCsid._wrap)
+
+    def decode(self, status: int, body: bytes) -> ComplianceCsid:
+        """Decode a response that you received with your own HTTP client."""
+        return self._decode(status, body)
+
+    def decode_response(self, response: HttpResponse) -> ComplianceCsid:
+        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
+        ``NetworkError``."""
+        return self._decode_response(response)
+
+
+class ProductionRequest(_CredentialRequest):
+    """A prepared request for production credentials. It contains credentials."""
+    _factories = "ZatcaClient.prepare_request_production_csid"
+    _result = staticmethod(ProductionCsid._wrap)
+
+    def decode(self, status: int, body: bytes) -> ProductionCsid:
+        """Decode a response that you received with your own HTTP client."""
+        return self._decode(status, body)
+
+    def decode_response(self, response: HttpResponse) -> ProductionCsid:
+        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
+        ``NetworkError``."""
+        return self._decode_response(response)
+
+
+class RenewalRequest(_CredentialRequest):
+    """A prepared renewal. It contains credentials and the OTP."""
+    _factories = "ZatcaClient.prepare_renew_csid"
+    _result = staticmethod(_renewal_outcome)
+
+    def decode(self, status: int, body: bytes) -> RenewalOutcome:
+        """Decode a response that you received with your own HTTP client."""
+        return self._decode(status, body)
+
+    def decode_response(self, response: HttpResponse) -> RenewalOutcome:
+        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
+        ``NetworkError``."""
+        return self._decode_response(response)
+
+
+#: A request from one of the ``prepare_`` methods, for ``ZatcaClient.send``.
+PreparedRequest = Union[InvoiceRequest, ComplianceRequest, ProductionRequest, RenewalRequest]
+_SEND = {InvoiceRequest: "invoice", ComplianceRequest: "compliance",
+         ProductionRequest: "production", RenewalRequest: "renewal"}
+
 # --- invoice value models -------------------------------------------------------------
 #
 # Frozen dataclasses for the data an invoice holds. Their constructors validate
@@ -1321,7 +1487,45 @@ def _response_limit(value: int) -> int:
     return value
 
 
-class ZatcaClient(_Owned):
+class _RequestPreparation:
+    """The ``prepare_`` methods, which are the same in both clients and send nothing."""
+
+    def _prepare(self, method: str, *args):
+        raise NotImplementedError
+
+    def prepare_request_compliance_csid(self, csr: Csr, otp: str) -> ComplianceRequest:
+        """Prepare ``request_compliance_csid`` for ``send`` or your own HTTP client."""
+        return ComplianceRequest._wrap(self._prepare("prepare_request_compliance_csid", csr, otp))
+
+    def prepare_request_production_csid(self, ccsid: ComplianceCsid) -> ProductionRequest:
+        """Prepare ``request_production_csid`` for ``send`` or your own HTTP client."""
+        return ProductionRequest._wrap(self._prepare("prepare_request_production_csid", ccsid))
+
+    def prepare_renew_csid(self, pcsid: ProductionCsid, csr: Csr, otp: str,
+                           accept_language: Optional[str] = None) -> RenewalRequest:
+        """Prepare ``renew_csid`` for ``send`` or your own HTTP client."""
+        return RenewalRequest._wrap(self._prepare("prepare_renew_csid", pcsid, csr, otp, accept_language))
+
+    def prepare_check_invoice_compliance(self, invoice: 'SignedInvoice', ccsid: ComplianceCsid) -> InvoiceRequest:
+        """Prepare ``check_invoice_compliance`` for ``send`` or your own HTTP client."""
+        return InvoiceRequest._wrap(self._prepare("prepare_check_invoice_compliance", invoice, ccsid))
+
+    def prepare_report_simplified_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
+                                          clearance: ClearanceMode,
+                                          accept_language: Optional[str] = None) -> InvoiceRequest:
+        """Prepare ``report_simplified_invoice`` for ``send`` or your own HTTP client."""
+        return InvoiceRequest._wrap(self._prepare(
+            "prepare_report_simplified_invoice", invoice, pcsid, _clearance_mode(clearance), accept_language))
+
+    def prepare_clear_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
+                                       clearance: ClearanceMode,
+                                       accept_language: Optional[str] = None) -> InvoiceRequest:
+        """Prepare ``clear_standard_invoice`` for ``send`` or your own HTTP client."""
+        return InvoiceRequest._wrap(self._prepare(
+            "prepare_clear_standard_invoice", invoice, pcsid, _clearance_mode(clearance), accept_language))
+
+
+class ZatcaClient(_RequestPreparation, _Owned):
     """Blocking ZATCA gateway client. Reuse one client: it keeps its connections open.
 
     Every setting is optional:
@@ -1366,6 +1570,22 @@ class ZatcaClient(_Owned):
             _check_text(proxy, "proxy")
             _call(builder.set_proxy, proxy)
         self._attach(_call(builder.build))
+
+    def _prepare(self, method: str, *args):
+        return self._invoke(method, *args)
+
+    def send(self, request: PreparedRequest) -> HttpResponse:
+        """Send a prepared request once and return the response as it arrived, whatever its
+        status is.
+
+        Store it, then pass it to ``decode_response`` of the request. The methods below do
+        both in one step. Raises ``NetworkError`` if no response arrived. Unless its
+        ``is_unsent`` is true, ZATCA may have received the request.
+        """
+        kind = _SEND.get(type(request))
+        if kind is None:
+            raise TypeError("request must come from one of the prepare_ methods")
+        return HttpResponse._wrap(self._invoke(f"_blocking_send_{kind}_request", request))
 
     def request_compliance_csid(self, csr: Csr, otp: str) -> ComplianceCsid:
         """Exchange a CSR and OTP for compliance CSID credentials."""

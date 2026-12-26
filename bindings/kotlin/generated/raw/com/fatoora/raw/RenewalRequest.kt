@@ -13,6 +13,7 @@ internal interface RenewalRequestLib: Library {
     fun fatoora_RenewalRequest_body(handle: Pointer): ResultPointerPointer
     fun fatoora_RenewalRequest_env(handle: Pointer): ResultIntPointer
     fun fatoora_RenewalRequest_decode(handle: Pointer, status: FFIUint16, body: Slice): ResultPointerPointer
+    fun fatoora_RenewalRequest_decode_response(handle: Pointer, response: Pointer): ResultPointerPointer
 }
 /**
  * Owned request and decoding context; contains credentials.
@@ -152,6 +153,27 @@ class RenewalRequest internal constructor (
             }
         } finally {
             bodySliceMemory.close()
+        }
+    }
+
+    /**
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
+     */
+    fun decodeResponse(response: ZatcaHttpResponse): Result<RenewalOutcome> {
+
+        val returnVal = lib.fatoora_RenewalRequest_decode_response(handle, response.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = RenewalOutcome(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
         }
     }
 

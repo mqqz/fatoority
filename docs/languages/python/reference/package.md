@@ -140,7 +140,7 @@ async def report(invoice, pcsid):
   close it yourself. It decides about proxies and connecting, so set those there. `proxy` or
   `connect_timeout` together with `http_client` raises `ValueError`. Its own timeouts count too.
 - Without `async with`, call `await client.aclose()` at the end.
-- To store ZATCA's answers, give your `httpx.AsyncClient` a
-  [response hook](api-client.md#stored-responses).
+- To store ZATCA's answers, prepare the request, `await client.send(request)`, and
+  [decode the response yourself](api-client.md#send).
 - Redirects are never followed, even if your `httpx.AsyncClient` allows them.
 - When a request fails, `error.__cause__` is the exception from httpx.

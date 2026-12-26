@@ -119,6 +119,18 @@ final class ProductionRequest implements ffi.Finalizable {
     return ProductionCsid._fromFfi(result.union.ok, []);
   }
 
+  /// Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+  /// error, unless the status says enough.
+  ///
+  /// Throws [BindingError] on failure.
+  ProductionCsid decodeResponse(HttpResponse response) {
+    final result = _fatoora_ProductionRequest_decode_response(_ffi, response._ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return ProductionCsid._fromFfi(result.union.ok, []);
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -162,5 +174,11 @@ external _ResultInt32Opaque _fatoora_ProductionRequest_env(ffi.Pointer<ffi.Opaqu
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Uint16, _SliceUint8)>(isLeaf: false, symbol: 'fatoora_ProductionRequest_decode')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_ProductionRequest_decode(ffi.Pointer<ffi.Opaque> self, int status, _SliceUint8 body);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ProductionRequest_decode_response')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_ProductionRequest_decode_response(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> response);
 
 // dart format on

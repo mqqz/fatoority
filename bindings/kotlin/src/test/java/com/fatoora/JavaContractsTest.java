@@ -146,12 +146,41 @@ public class JavaContractsTest {
             try (ZatcaClient client = builder.build();
                  ProductionCsid issued = client.requestProductionCsid(compliance)) {
                 assertEquals("issued", issued.getSecret());
+                try (ProductionRequest request = client.prepareRequestProductionCsid(compliance);
+                     ZatcaHttpResponse response = client.send(request);
+                     Bytes body = response.body();
+                     ProductionCsid decoded = request.decodeResponse(response)) {
+                    assertEquals(200, response.getStatus());
+                    assertTrue(response.isComplete());
+                    assertNull(response.getRetryAfter());
+                    assertArrayEquals(answer, body.toByteArray());
+                    assertEquals("issued", decoded.getSecret());
+                }
             }
             // The builder can be used again. The server is the proxy here.
             builder.setEndpoint("http://gateway.invalid/zatca").setProxy(address);
             try (ZatcaClient client = builder.build()) { client.requestProductionCsid(compliance).close(); }
         } finally {
             server.stop(0);
+        }
+    }
+
+    @Test public void aWrongInputOfARequestIsUnsent() {
+        String properties = "csr.common.name=TST-886431145-399999999900003\n"
+            + "csr.serial.number=1-TST|2-TST|3-ed22f1d8-e6a2-1118-9b58-d9a8f11e445f\n"
+            + "csr.organization.identifier=399999999900003\ncsr.organization.unit.name=Riyadh Branch\n"
+            + "csr.organization.name=Maximum Speed Tech Supply LTD\ncsr.country.name=SA\ncsr.invoice.type=1100\n"
+            + "csr.location.address=RRRD2929\ncsr.industry.business.category=Supply activities\n";
+        try (Config config = Config.create(Environment.NonProduction);
+             SigningKey key = SigningKey.generate();
+             CsrProperties request = CsrProperties.fromStr(properties);
+             Csr csr = request.build(key, Environment.NonProduction);
+             ZatcaClient client = ZatcaClientBuilder.create(config).setEndpoint("http://127.0.0.1:1").build()) {
+            client.requestComplianceCsid(csr, "12\0003").close();
+            fail("Expected InvalidInputException");
+        } catch (InvalidInputException e) {
+            assertTrue(e.isUnsent() && !e.isTransient());
+            assertNull(e.getHttpStatus());
         }
     }
 
@@ -188,6 +217,9 @@ public class JavaContractsTest {
         catch (InvalidInputException e) {
             assertEquals(1, e.getCode());
             assertEquals(ErrorKind.InvalidInput, e.getKind());
+            assertNull(e.getHttpStatus());
+            assertNull(e.getRetryAfter());
+            assertFalse(e.isTransient() || e.isUnsent());
             assertNotNull(e.getMessage());
         }
         try { Address.create("XX", "a", "b", "1", "1"); fail("Expected FatooraException"); }

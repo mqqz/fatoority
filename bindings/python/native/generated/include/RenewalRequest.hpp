@@ -14,6 +14,7 @@
 #include "BindingError.hpp"
 #include "Bytes.hpp"
 #include "Environment.hpp"
+#include "HttpResponse.hpp"
 #include "RenewalOutcome.hpp"
 #include "diplomat_runtime.hpp"
 
@@ -39,6 +40,9 @@ namespace capi {
 
     typedef struct fatoora_RenewalRequest_decode_result {union {_native::capi::RenewalOutcome* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_RenewalRequest_decode_result;
     fatoora_RenewalRequest_decode_result fatoora_RenewalRequest_decode(const _native::capi::RenewalRequest* self, uint16_t status, _native::diplomat::capi::DiplomatU8View body);
+
+    typedef struct fatoora_RenewalRequest_decode_response_result {union {_native::capi::RenewalOutcome* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_RenewalRequest_decode_response_result;
+    fatoora_RenewalRequest_decode_response_result fatoora_RenewalRequest_decode_response(const _native::capi::RenewalRequest* self, const _native::capi::HttpResponse* response);
 
     void fatoora_RenewalRequest_destroy(RenewalRequest* self);
 
@@ -105,6 +109,12 @@ inline _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::
     auto result = _native::capi::fatoora_RenewalRequest_decode(this->AsFFI(),
         status,
         {body.data(), body.size()});
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::RenewalOutcome>>(std::unique_ptr<_native::RenewalOutcome>(_native::RenewalOutcome::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>> _native::RenewalRequest::decode_response(const _native::HttpResponse& response) const {
+    auto result = _native::capi::fatoora_RenewalRequest_decode_response(this->AsFFI(),
+        response.AsFFI());
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::RenewalOutcome>>(std::unique_ptr<_native::RenewalOutcome>(_native::RenewalOutcome::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 

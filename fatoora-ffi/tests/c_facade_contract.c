@@ -1,5 +1,10 @@
+#define _POSIX_C_SOURCE 200809L
 #include "fatoora.h"
+#include <arpa/inet.h>
 #include <assert.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -386,6 +391,24 @@ static void renewal(void) {
         "csr.location.address=RRRD2929\ncsr.industry.business.category=Supply activities\n",
         &properties, &error) == FATOORA_OK);
     assert(fatoora_csr_properties_build(properties, key, FATOORA_SIMULATION, &csr, &error) == FATOORA_OK);
+    /* Not UTF-8, so nothing was sent. */
+    assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "12\xff", NULL, &request, &error) == FATOORA_INVALID_INPUT);
+    assert(fatoora_error_is_unsent(error) && !fatoora_error_is_transient(error) && !fatoora_error_http_status(error));
+    fatoora_error_free(error);
+    error = NULL;
+    assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, NULL, NULL, &request, &error) == FATOORA_INVALID_INPUT);
+    assert(fatoora_error_is_unsent(error) && strstr(fatoora_error_details_json(error), "\"unsent\":true"));
+    fatoora_error_free(error);
+    error = NULL;
+    FatooraHttpResponse *response = NULL;
+    assert(fatoora_zatca_client_send_renewal_request(client, NULL, &response, &error) == FATOORA_INVALID_INPUT && !response);
+    assert(fatoora_error_is_unsent(error));
+    fatoora_error_free(error);
+    error = NULL;
+    /* Not an argument of a request. */
+    assert(fatoora_http_response_body(NULL, NULL, &error) == FATOORA_INVALID_INPUT && !fatoora_error_is_unsent(error));
+    fatoora_error_free(error);
+    error = NULL;
     assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "123456", NULL, &request, &error) == FATOORA_OK);
     FatooraEnvironment environment;
     assert(fatoora_renewal_request_env(request, &environment, &error) == FATOORA_OK && environment == FATOORA_SIMULATION);
@@ -734,8 +757,110 @@ static void chain_position(void) {
     fatoora_chain_position_free(position);
 }
 
+/* Answers each connection once in a child process, then exits. */
+static pid_t serve(int listener, const char *const *answers, size_t count) {
+    pid_t child = fork();
+    assert(child >= 0);
+    if (child) return child;
+    for (size_t i = 0; i < count; i++) {
+        int connection = accept(listener, NULL, NULL);
+        char request[8192] = {0};
+        size_t length = 0;
+        while (!strstr(request, "compliance_request_id")) {
+            ssize_t got = read(connection, request + length, sizeof request - 1 - length);
+            if (got <= 0) _exit(1);
+            length += (size_t)got;
+        }
+        if (write(connection, answers[i], strlen(answers[i])) < 0) _exit(1);
+        close(connection);
+    }
+    _exit(0);
+}
+
+static void sent_responses(void) {
+    int listener = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    socklen_t address_len = sizeof address;
+    assert(!bind(listener, (struct sockaddr *)&address, address_len) && !listen(listener, 4));
+    assert(!getsockname(listener, (struct sockaddr *)&address, &address_len));
+    const char *const answers[] = {
+        "HTTP/1.1 503 Test\r\nRetry-After: 30\r\nX-Request-Id: abc-1\r\nConnection: close\r\nContent-Length: 4\r\n\r\ndown",
+        "HTTP/1.1 200 Test\r\nConnection: close\r\nContent-Length: 500\r\n\r\n{",
+    };
+    pid_t server = serve(listener, answers, 2);
+    close(listener);
+
+    char endpoint[64];
+    snprintf(endpoint, sizeof endpoint, "http://127.0.0.1:%d", ntohs(address.sin_port));
+    FatooraError *error = NULL;
+    FatooraConfig *config = NULL;
+    FatooraZatcaClientBuilder *settings = NULL;
+    FatooraZatcaClient *client = NULL;
+    FatooraComplianceCsid *credentials = NULL;
+    FatooraProductionRequest *request = NULL;
+    FatooraProductionCsid *production = NULL;
+    FatooraHttpResponse *response = NULL;
+    assert(fatoora_config_new(FATOORA_NON_PRODUCTION, &config, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_new(config, &settings, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_set_endpoint(settings, endpoint, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_build(settings, &client, &error) == FATOORA_OK);
+    assert(fatoora_compliance_csid_new(FATOORA_NON_PRODUCTION, "1", "token", "secret", &credentials, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_prepare_request_production_csid(client, credentials, &request, &error) == FATOORA_OK);
+
+    assert(fatoora_zatca_client_send_production_request(client, request, &response, &error) == FATOORA_OK);
+    uint16_t status = 0;
+    uint32_t seconds = 0;
+    bool complete = false, has_value = false;
+    char *text = NULL;
+    FatooraBytes *body = NULL;
+    FatooraBytesView view;
+    assert(fatoora_http_response_status(response, &status, &error) == FATOORA_OK && status == 503);
+    assert(fatoora_http_response_is_complete(response, &complete, &error) == FATOORA_OK && complete);
+    assert(fatoora_http_response_body(response, &body, &error) == FATOORA_OK);
+    assert(fatoora_bytes_as_slice(body, &view, &error) == FATOORA_OK);
+    assert(view.len == 4 && !memcmp(view.data, "down", 4));
+    fatoora_bytes_free(body);
+    assert(fatoora_http_response_header(response, "x-request-id", &text, &error) == FATOORA_OK && !strcmp(text, "abc-1"));
+    fatoora_string_free(text);
+    assert(fatoora_http_response_header(response, "missing", &text, &error) == FATOORA_OK && !text);
+    assert(fatoora_http_response_headers_json(response, &text, &error) == FATOORA_OK && strstr(text, "abc-1"));
+    fatoora_string_free(text);
+    assert(fatoora_http_response_retry_after_seconds(response, &seconds, &has_value, &error) == FATOORA_OK);
+    assert(has_value && seconds == 30);
+    assert(fatoora_production_request_decode_response(request, response, &production, &error) == FATOORA_API && !production);
+    seconds = 0;
+    assert(fatoora_error_http_status(error) == 503 && fatoora_error_is_transient(error) && !fatoora_error_is_unsent(error));
+    assert(fatoora_error_retry_after_seconds(error, &seconds) && seconds == 30);
+    fatoora_error_free(error);
+    error = NULL;
+    fatoora_http_response_free(response);
+
+    assert(fatoora_zatca_client_send_production_request(client, request, &response, &error) == FATOORA_OK);
+    assert(fatoora_http_response_is_complete(response, &complete, &error) == FATOORA_OK && !complete);
+    assert(fatoora_production_request_decode_response(request, response, &production, &error) == FATOORA_NETWORK);
+    assert(fatoora_error_http_status(error) == 200 && !fatoora_error_retry_after_seconds(error, &seconds) && !seconds);
+    fatoora_error_free(error);
+    error = NULL;
+    fatoora_http_response_free(response);
+    int result = 1;
+    assert(waitpid(server, &result, 0) == server && !result);
+
+    /* Nothing listens any more, so nothing was sent. */
+    assert(fatoora_zatca_client_send_production_request(client, request, &response, &error) == FATOORA_NETWORK && !response);
+    assert(!fatoora_error_http_status(error) && fatoora_error_is_transient(error) && fatoora_error_is_unsent(error));
+    fatoora_error_free(error);
+    assert(!fatoora_error_http_status(NULL) && !fatoora_error_is_transient(NULL) && !fatoora_error_is_unsent(NULL));
+    assert(!fatoora_error_retry_after_seconds(NULL, &seconds) && !fatoora_error_retry_after_seconds(NULL, NULL));
+    fatoora_production_request_free(request);
+    fatoora_compliance_csid_free(credentials);
+    fatoora_zatca_client_free(client);
+    fatoora_zatca_client_builder_free(settings);
+    fatoora_config_free(config);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
+    sent_responses();
     invoices(argv[1]);
     statuses(argv[1]);
     client_settings();

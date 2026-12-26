@@ -34,7 +34,7 @@ fn assert_config_error(error: ZatcaError, problem: ClientConfigProblem, reason: 
     assert_eq!(source, Some(&problem));
     assert_eq!(
         details(error),
-        serde_json::json!({"type": "client_config", "reason": reason, "transient": false})
+        serde_json::json!({"type": "client_config", "reason": reason, "transient": false, "unsent": true})
     );
 }
 
@@ -340,8 +340,11 @@ async fn a_failed_connection_is_a_transient_network_error() {
         .build()
         .unwrap();
     let error = clear(&client).await.unwrap_err();
-    assert!(matches!(error, ZatcaError::NetworkError(_)), "{error:?}");
+    assert!(matches!(error, ZatcaError::ConnectFailed(_)), "{error:?}");
     assert!(error.is_transient());
+    assert!(error.is_unsent());
+    // The cause, which reqwest leaves out of its own message.
+    assert!(error.to_string().contains("tcp connect error"), "{error}");
 }
 
 #[tokio::test]
@@ -357,7 +360,7 @@ async fn the_connect_timeout_ends_a_stalled_handshake() {
         .unwrap();
     let started = std::time::Instant::now();
     let error = clear(&client).await.unwrap_err();
-    assert!(matches!(error, ZatcaError::NetworkError(_)), "{error:?}");
+    assert!(matches!(error, ZatcaError::ConnectFailed(_)), "{error:?}");
     assert!(started.elapsed() < Duration::from_secs(30));
 }
 
@@ -410,7 +413,7 @@ async fn a_response_may_be_exactly_as_large_as_the_limit() {
         details(error),
         serde_json::json!({
             "type": "api_response_too_large", "http_status": 200,
-            "limit": CLEARED.len() - 1, "transient": false,
+            "limit": CLEARED.len() - 1, "transient": false, "unsent": false,
         })
     );
 }
@@ -419,7 +422,7 @@ async fn a_response_may_be_exactly_as_large_as_the_limit() {
 async fn an_announced_size_is_refused_before_the_body_arrives() {
     let server = Server::start(|_, stream| {
         stream
-            .write_all(b"HTTP/1.1 503 Test\r\nContent-Length: 99999999999\r\n\r\n")
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 99999999999\r\n\r\n")
             .unwrap();
         stall()
     });
@@ -428,13 +431,13 @@ async fn an_announced_size_is_refused_before_the_body_arrives() {
         matches!(
             error,
             ZatcaError::ResponseTooLarge {
-                http_status: 503,
+                http_status: 200,
                 ..
             }
         ),
         "{error:?}"
     );
-    assert!(error.is_transient());
+    assert!(!error.is_transient());
 }
 
 /// Sends body parts until the client hangs up, and returns how many bytes went out.
@@ -513,7 +516,7 @@ async fn credential_error_statuses_survive_an_oversized_body() {
     // The body only has a message, so the status is still the answer.
     let error = client.request_production_csid(&compliance).await;
     assert!(
-        matches!(&error, Err(ZatcaError::InvalidResponse(message)) if message.contains("401")),
+        matches!(&error, Err(ZatcaError::Unauthorized(_))),
         "{error:?}"
     );
 }
@@ -708,3 +711,6 @@ async fn ambient_worker() {
     assert!(clear(&secure().build().unwrap()).await.is_err());
     assert!(clear(&secure().no_proxy().build().unwrap()).await.is_err());
 }
+
+#[path = "http_response_tests.rs"]
+mod http_response;

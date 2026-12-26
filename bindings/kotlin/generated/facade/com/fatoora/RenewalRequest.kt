@@ -44,4 +44,12 @@ class RenewalRequest internal constructor(internal val raw: com.fatoora.raw.Rene
     fun decode(status: Int, body: ByteArray): RenewalOutcome = nativeCall(listOfNotNull(this)) {
         RenewalOutcome(unwrap(raw.decode(checkedUnsigned(status.toLong(), 65535).toUShort(), body.asUByteArray())))
     }
+
+    /**
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
+     */
+    fun decodeResponse(response: ZatcaHttpResponse): RenewalOutcome = nativeCall(listOfNotNull(this, response)) {
+        RenewalOutcome(unwrap(raw.decodeResponse(response.raw)))
+    }
 }

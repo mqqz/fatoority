@@ -59,6 +59,25 @@ public partial class ZatcaClient
     }
 
     /// <summary>
+    /// Send a prepared request once and return the response as it arrived, whatever its
+    /// status is. Store it, then pass it to <c>DecodeResponse</c> of the request.
+    /// </summary>
+    /// <exception cref="NetworkException">
+    /// No response arrived. If <see cref="FatooraException.IsUnsent"/> is false, ZATCA may
+    /// have received the request.
+    /// </exception>
+    public ZatcaHttpResponse Send(InvoiceRequest request) => SendInvoiceRequest(request);
+
+    /// <inheritdoc cref="Send(InvoiceRequest)"/>
+    public ZatcaHttpResponse Send(ComplianceRequest request) => SendComplianceRequest(request);
+
+    /// <inheritdoc cref="Send(InvoiceRequest)"/>
+    public ZatcaHttpResponse Send(ProductionRequest request) => SendProductionRequest(request);
+
+    /// <inheritdoc cref="Send(InvoiceRequest)"/>
+    public ZatcaHttpResponse Send(RenewalRequest request) => SendRenewalRequest(request);
+
+    /// <summary>
     /// The address in ASCII: escaped, with an international host as punycode. A relative one
     /// is refused by the library.
     /// </summary>
