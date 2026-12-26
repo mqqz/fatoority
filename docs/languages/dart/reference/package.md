@@ -93,13 +93,14 @@ final data = await Isolate.run(() => SignedInvoice.fromXml(xml).data);
 ## API requests
 
 `ZatcaClient(environment, timeout: const Duration(seconds: 30))` limits each request to 30
-seconds. Without `timeout` there is no limit. `client.dispose()` stops the requests that are
+seconds. The default is 60. For your own test server and more, see
+[client settings](api-client.md#client-settings). `client.dispose()` stops the requests that are
 still running. ZATCA may already have received them.
 
 ### Your own HTTP client
 
 The client uses `dart:io`, and the certificates that Dart trusts on the device. Android's network
-security configuration does not change that. For a proxy or your own certificates, pass any
+security configuration does not change that. For a [proxy](api-client.md#proxies) or your own certificates, pass any
 [`package:http`](https://pub.dev/packages/http) client as `httpClient`. You close it yourself.
 It should not send requests again by itself, or log the headers: they contain your credentials.
 

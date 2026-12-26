@@ -126,6 +126,8 @@
 
 #include "generated/ZatcaClient.h"
 
+#include "generated/ZatcaClientBuilder.h"
+
 #include "generated/ZatcaFinding.h"
 
 #include "generated/ZatcaRuleSource.h"
@@ -5801,6 +5803,99 @@ FatooraStatus fatoora_zatca_client_prepare_clear_standard_invoice(const FatooraZ
 
 void fatoora_zatca_client_free(FatooraZatcaClient *self) {
     if (self) fatoora_ZatcaClient_destroy(self);
+}
+
+FatooraStatus fatoora_zatca_client_builder_new(const FatooraConfig *config, FatooraZatcaClientBuilder **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!config || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    ZatcaClientBuilder* value = fatoora_ZatcaClientBuilder_new(config);
+    *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_zatca_client_builder_set_timeout(FatooraZatcaClientBuilder *self, uint32_t timeout_ms, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ZatcaClientBuilder_set_timeout_result result = fatoora_ZatcaClientBuilder_set_timeout(self, timeout_ms);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_zatca_client_builder_set_connect_timeout(FatooraZatcaClientBuilder *self, uint32_t timeout_ms, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ZatcaClientBuilder_set_connect_timeout_result result = fatoora_ZatcaClientBuilder_set_connect_timeout(self, timeout_ms);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_zatca_client_builder_set_max_response_bytes(FatooraZatcaClientBuilder *self, uint32_t bytes, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ZatcaClientBuilder_set_max_response_bytes_result result = fatoora_ZatcaClientBuilder_set_max_response_bytes(self, bytes);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_zatca_client_builder_set_endpoint(FatooraZatcaClientBuilder *self, const char *url, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self || !url)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ZatcaClientBuilder_set_endpoint_result result = fatoora_ZatcaClientBuilder_set_endpoint(self, fatoora_private_string(url));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_zatca_client_builder_set_proxy(FatooraZatcaClientBuilder *self, const char *url, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self || !url)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ZatcaClientBuilder_set_proxy_result result = fatoora_ZatcaClientBuilder_set_proxy(self, fatoora_private_string(url));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_zatca_client_builder_disable_proxy(FatooraZatcaClientBuilder *self, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ZatcaClientBuilder_disable_proxy_result result = fatoora_ZatcaClientBuilder_disable_proxy(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_zatca_client_builder_build(const FatooraZatcaClientBuilder *self, FatooraZatcaClient **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ZatcaClientBuilder_build_result result = fatoora_ZatcaClientBuilder_build(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+void fatoora_zatca_client_builder_free(FatooraZatcaClientBuilder *self) {
+    if (self) fatoora_ZatcaClientBuilder_destroy(self);
 }
 
 FatooraStatus fatoora_zatca_finding_assertion_site(const FatooraZatcaFinding *self, char **out, FatooraError **error) {

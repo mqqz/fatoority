@@ -7,6 +7,8 @@ use crate::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use reqwest::Client;
+mod client;
+pub use client::{ClientConfigProblem, ZatcaClientBuilder};
 mod prepared;
 pub use prepared::{
     ComplianceRequest, HttpRequest, InvoiceRequest, ProductionRequest, RenewalRequest,
@@ -46,6 +48,16 @@ pub enum ZatcaError {
         http_status: u16,
         /// Description of the read failure.
         message: String,
+    },
+    /// The response body is larger than
+    /// [`ZatcaClientBuilder::max_response_bytes`]. ZATCA received the
+    /// request. For an invoice, send the same signed XML again with a higher limit.
+    #[error("ZATCA response (HTTP {http_status}) is larger than {limit} bytes")]
+    ResponseTooLarge {
+        /// HTTP status code of the response.
+        http_status: u16,
+        /// The limit, in bytes.
+        limit: usize,
     },
     /// The endpoint response does not establish acceptance of this operation.
     #[error("ZATCA response does not confirm acceptance")]
@@ -91,9 +103,10 @@ pub enum ZatcaError {
     /// environment mismatch or a missing compliance request ID.
     #[error("Client state error: {0}")]
     ClientState(String),
-    /// A request timeout passed to [`ZatcaClient::with_timeout`] was zero.
-    #[error("Invalid timeout: request timeout must be greater than zero")]
-    InvalidTimeout,
+    /// A setting of the client cannot be used, such as a timeout of zero. Nothing
+    /// was sent.
+    #[error("Invalid client configuration: {0}")]
+    ClientConfig(#[source] ClientConfigProblem),
 }
 
 impl ZatcaError {
@@ -103,9 +116,9 @@ impl ZatcaError {
             Self::Response(response) | Self::ResponseDecode { response, .. } => {
                 Some(response.http_status())
             }
-            Self::ResponseRead { http_status, .. } | Self::RenewalResponse { http_status, .. } => {
-                Some(*http_status)
-            }
+            Self::ResponseRead { http_status, .. }
+            | Self::ResponseTooLarge { http_status, .. }
+            | Self::RenewalResponse { http_status, .. } => Some(*http_status),
             Self::NotAccepted(response) => response.http_status(),
             Self::ClearedInvoice { http_status, .. } => *http_status,
             _ => None,
@@ -125,9 +138,8 @@ impl ZatcaError {
     pub fn is_transient(&self) -> bool {
         match self {
             Self::NetworkError(_) | Self::ResponseRead { .. } | Self::ServerError(_) => true,
-            Self::Response(response) => {
-                response.http_status() == 429 || (500..600).contains(&response.http_status())
-            }
+            Self::Response(response) => is_transient_status(response.http_status()),
+            Self::ResponseTooLarge { http_status, .. } => is_transient_status(*http_status),
             _ => false,
         }
     }
@@ -140,16 +152,20 @@ impl ZatcaError {
             }
             Self::Response(_) | Self::NotAccepted(_) => crate::ErrorKind::Api,
             Self::ResponseDecode { .. } | Self::ClearedInvoice { .. } => crate::ErrorKind::Parse,
-            Self::ResponseRead { .. } => crate::ErrorKind::Network,
+            Self::ResponseRead { .. } | Self::ResponseTooLarge { .. } => crate::ErrorKind::Network,
             Self::NetworkError(_) => crate::ErrorKind::Network,
             Self::InvalidResponse(_) | Self::RenewalResponse { .. } => crate::ErrorKind::Parse,
             Self::Unauthorized(_) => crate::ErrorKind::Unauthorized,
             Self::ServerError(_) => crate::ErrorKind::Api,
             Self::Http(_) => crate::ErrorKind::Network,
             Self::ClientState(_) => crate::ErrorKind::Internal,
-            Self::InvalidTimeout => crate::ErrorKind::InvalidInput,
+            Self::ClientConfig(_) => crate::ErrorKind::InvalidInput,
         }
     }
+}
+
+fn is_transient_status(status: u16) -> bool {
+    status == 429 || (500..600).contains(&status)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -214,12 +230,27 @@ impl From<bool> for ClearanceMode {
 /// use fatoora_core::api::ZatcaError;
 /// # Ok::<(), ZatcaError>(())
 /// ```
-#[derive(Debug)]
 pub struct ZatcaClient {
     config: Config,
     #[cfg(not(target_arch = "wasm32"))]
     _client: Client,
     base_url: String,
+    timeout: std::time::Duration,
+    connect_timeout: std::time::Duration,
+    max_response_bytes: usize,
+}
+
+// Manual impl: the HTTP client could print its proxy.
+impl std::fmt::Debug for ZatcaClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ZatcaClient")
+            .field("config", &self.config)
+            .field("endpoint", &self.base_url)
+            .field("timeout", &self.timeout)
+            .field("connect_timeout", &self.connect_timeout)
+            .field("max_response_bytes", &self.max_response_bytes)
+            .finish_non_exhaustive()
+    }
 }
 
 /// API validation response.
@@ -581,32 +612,36 @@ impl<T> std::fmt::Debug for CsidCredentials<T> {
 
 // Public API
 impl ZatcaClient {
-    /// Create a new API client using the provided configuration.
+    /// Create a new API client with the default settings of [`ZatcaClient::builder`].
+    /// Takes an [`Environment`] or a [`Config`].
     ///
     /// # Errors
-    /// Returns [`ZatcaError::Http`] if the HTTP client cannot be built.
-    pub fn new(config: Config) -> Result<Self, ZatcaError> {
-        Self::build(config, None)
+    /// Same as [`ZatcaClientBuilder::build`].
+    pub fn new(config: impl Into<Config>) -> Result<Self, ZatcaError> {
+        Self::builder(config).build()
     }
 
-    /// Create a new API client whose requests fail after `timeout`.
+    /// Configure a client: its timeouts, response limit, endpoint and proxy.
+    /// Takes an [`Environment`] or a [`Config`].
     ///
-    /// The timeout covers each whole request, from connecting until the
-    /// response body has been read. A request that times out before the
-    /// response arrives fails with [`ZatcaError::Http`]; one that times out
-    /// while reading the body of an invoice response fails with
-    /// [`ZatcaError::ResponseRead`]. Both classify as
-    /// [`ErrorKind::Network`](crate::ErrorKind::Network).
+    /// Reuse one client for many requests. It keeps its connections open for the
+    /// next request.
+    pub fn builder(config: impl Into<Config>) -> ZatcaClientBuilder {
+        ZatcaClientBuilder::new(config.into())
+    }
+
+    /// Create a new API client whose requests fail after `timeout`. Same as
+    /// setting [`ZatcaClientBuilder::timeout`].
     ///
-    /// [`ZatcaClient::new`] applies no client-side timeout. On `wasm32`
-    /// targets the client never sends requests, so the timeout is accepted
-    /// and ignored.
+    /// The timeout covers each whole request, from connecting until the response
+    /// body has been read. A request that times out before the response arrives
+    /// fails with [`ZatcaError::NetworkError`]; one that times out while reading
+    /// the body of an invoice response fails with [`ZatcaError::ResponseRead`].
+    /// Both classify as [`ErrorKind::Network`](crate::ErrorKind::Network).
     ///
     /// # Errors
-    /// Returns [`ZatcaError::InvalidTimeout`]
-    /// ([`ErrorKind::InvalidInput`](crate::ErrorKind::InvalidInput)) if
-    /// `timeout` is zero, and
-    /// [`ZatcaError::Http`] if the HTTP client cannot be built.
+    /// Same as [`ZatcaClientBuilder::build`]. A `timeout` of zero is
+    /// [`ClientConfigProblem::InvalidTimeout`].
     ///
     /// # Examples
     /// ```rust,no_run
@@ -618,56 +653,31 @@ impl ZatcaClient {
     /// # let _ = client;
     /// # Ok::<(), ZatcaError>(())
     /// ```
-    pub fn with_timeout(config: Config, timeout: std::time::Duration) -> Result<Self, ZatcaError> {
-        if timeout.is_zero() {
-            return Err(ZatcaError::InvalidTimeout);
-        }
-        Self::build(config, Some(timeout))
+    pub fn with_timeout(
+        config: impl Into<Config>,
+        timeout: std::time::Duration,
+    ) -> Result<Self, ZatcaError> {
+        Self::builder(config).timeout(timeout).build()
     }
 
-    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
-    fn build(config: Config, timeout: Option<std::time::Duration>) -> Result<Self, ZatcaError> {
-        #[cfg(not(target_arch = "wasm32"))]
-        let mut builder = Client::builder().redirect(reqwest::redirect::Policy::none());
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(timeout) = timeout {
-            builder = builder.timeout(timeout);
-        }
-        #[cfg(target_os = "android")]
-        let builder = {
-            let roots = rustls::RootCertStore {
-                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-            };
-            let tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
-                rustls::crypto::ring::default_provider(),
-            ))
-            .with_safe_default_protocol_versions()
-            .map_err(|e| ZatcaError::Http(e.to_string()))?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-            builder.tls_backend_preconfigured(tls)
-        };
-        #[cfg(not(target_arch = "wasm32"))]
-        let client = builder
-            .build()
-            .map_err(|e| ZatcaError::Http(e.to_string()))?;
-        let base_url = std::env::var("FATOORA_ZATCA_BASE_URL")
-            .ok()
-            .map(|value| {
-                if value.ends_with('/') {
-                    value
-                } else {
-                    format!("{value}/")
-                }
-            })
-            .unwrap_or_else(|| config.env().endpoint_url().to_string());
+    /// The limit for each whole request.
+    pub fn timeout(&self) -> std::time::Duration {
+        self.timeout
+    }
 
-        Ok(Self {
-            config,
-            #[cfg(not(target_arch = "wasm32"))]
-            _client: client,
-            base_url,
-        })
+    /// The limit for making a connection.
+    pub fn connect_timeout(&self) -> std::time::Duration {
+        self.connect_timeout
+    }
+
+    /// The largest response body the client reads.
+    pub fn max_response_bytes(&self) -> usize {
+        self.max_response_bytes
+    }
+
+    /// The address that requests are sent to, with a trailing slash.
+    pub fn endpoint(&self) -> &str {
+        &self.base_url
     }
 
     /// Report a simplified invoice to ZATCA's gateway.
@@ -922,8 +932,32 @@ impl BodyReadPolicy {
     }
 }
 
+/// Reads a response body, or returns `None` once it is larger than `limit`. The
+/// size is checked before each part is kept, because a server need not announce it.
+#[cfg(not(target_arch = "wasm32"))]
+async fn read_body(
+    response: &mut reqwest::Response,
+    limit: usize,
+) -> Result<Option<Vec<u8>>, reqwest::Error> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > limit as u64)
+    {
+        return Ok(None);
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if chunk.len() > limit - body.len() {
+            return Ok(None);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(Some(body))
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 impl ZatcaClient {
+    /// Sends the request once.
     async fn send(
         &self,
         request: &HttpRequest,
@@ -935,7 +969,7 @@ impl ZatcaClient {
         for (name, value) in request.headers() {
             builder = builder.header(name, value);
         }
-        let response = builder
+        let mut response = builder
             .body(request.body().to_vec())
             .send()
             .await
@@ -949,8 +983,17 @@ impl ZatcaClient {
                 }
             })?;
         let status = response.status().as_u16();
-        let body = match response.bytes().await {
-            Ok(body) => body.to_vec(),
+        let limit = self.max_response_bytes;
+        let body = match read_body(&mut response, limit).await {
+            Ok(Some(body)) => body,
+            // A credential error status decodes from the status alone.
+            Ok(None) if policy.status_decodes_without_body(status) => Vec::new(),
+            Ok(None) => {
+                return Err(ZatcaError::ResponseTooLarge {
+                    http_status: status,
+                    limit,
+                });
+            }
             // A body that stalls past the client timeout is a network failure on
             // every endpoint, not a malformed or empty response.
             Err(error) if error.is_timeout() && !matches!(policy, BodyReadPolicy::Invoice) => {
@@ -982,8 +1025,10 @@ impl ZatcaClient {
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
     ///   the client's, or (reporting/clearance only) the invoice type does not
     ///   match the endpoint.
-    /// - [`ZatcaError::Http`] if the request cannot be built or sent.
+    /// - [`ZatcaError::Http`] if the request cannot be built.
+    /// - [`ZatcaError::NetworkError`] if it cannot be sent or no response arrives.
     /// - [`ZatcaError::ResponseRead`] if the response body cannot be read.
+    /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
     /// - [`ZatcaError::Response`] for a non-2xx HTTP status.
     /// - [`ZatcaError::ResponseDecode`] if a 2xx body is not a valid validation response.
     pub async fn report_simplified_invoice(
@@ -1016,8 +1061,10 @@ impl ZatcaClient {
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
     ///   the client's, or (reporting/clearance only) the invoice type does not
     ///   match the endpoint.
-    /// - [`ZatcaError::Http`] if the request cannot be built or sent.
+    /// - [`ZatcaError::Http`] if the request cannot be built.
+    /// - [`ZatcaError::NetworkError`] if it cannot be sent or no response arrives.
     /// - [`ZatcaError::ResponseRead`] if the response body cannot be read.
+    /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
     /// - [`ZatcaError::Response`] for a non-2xx HTTP status.
     /// - [`ZatcaError::ResponseDecode`] if a 2xx body is not a valid validation response.
     pub async fn clear_standard_invoice(
@@ -1050,8 +1097,10 @@ impl ZatcaClient {
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
     ///   the client's, or (reporting/clearance only) the invoice type does not
     ///   match the endpoint.
-    /// - [`ZatcaError::Http`] if the request cannot be built or sent.
+    /// - [`ZatcaError::Http`] if the request cannot be built.
+    /// - [`ZatcaError::NetworkError`] if it cannot be sent or no response arrives.
     /// - [`ZatcaError::ResponseRead`] if the response body cannot be read.
+    /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
     /// - [`ZatcaError::Response`] for a non-2xx HTTP status.
     /// - [`ZatcaError::ResponseDecode`] if a 2xx body is not a valid validation response.
     pub async fn check_invoice_compliance(
@@ -1071,7 +1120,8 @@ impl ZatcaClient {
     ///
     /// # Errors
     /// - [`ZatcaError::InvalidResponse`] if the CSR cannot be PEM-encoded.
-    /// - [`ZatcaError::Http`] if the request cannot be built or sent.
+    /// - [`ZatcaError::Http`] if the request cannot be built.
+    /// - [`ZatcaError::NetworkError`] if it cannot be sent or no response arrives.
     /// - [`ZatcaError::Unauthorized`] for HTTP 401 and [`ZatcaError::ServerError`]
     ///   for HTTP 5xx.
     /// - [`ZatcaError::InvalidResponse`] for any other unexpected status or an
@@ -1094,7 +1144,8 @@ impl ZatcaClient {
     /// # Errors
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
     ///   the client's or they have no compliance request ID.
-    /// - [`ZatcaError::Http`] if the request cannot be built or sent.
+    /// - [`ZatcaError::Http`] if the request cannot be built.
+    /// - [`ZatcaError::NetworkError`] if it cannot be sent or no response arrives.
     /// - [`ZatcaError::Unauthorized`] for HTTP 401 and [`ZatcaError::ServerError`]
     ///   for HTTP 5xx.
     /// - [`ZatcaError::InvalidResponse`] for any other unexpected status or an
@@ -1121,12 +1172,14 @@ impl ZatcaClient {
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
     ///   the client's.
     /// - [`ZatcaError::InvalidResponse`] if the CSR cannot be PEM-encoded.
-    /// - [`ZatcaError::Http`] if the request cannot be built or sent.
+    /// - [`ZatcaError::Http`] if the request cannot be built.
+    /// - [`ZatcaError::NetworkError`] if it cannot be sent or no response arrives.
     /// - [`ZatcaError::Unauthorized`] for HTTP 401 and [`ZatcaError::ServerError`]
     ///   for HTTP 5xx.
     /// - [`ZatcaError::RenewalResponse`] if a 2xx or 428 response does not
     ///   establish which credentials it has.
     /// - [`ZatcaError::ResponseRead`] if the response body is lost.
+    /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
     /// - [`ZatcaError::InvalidResponse`] for any other unexpected status.
     pub async fn renew_csid(
         &self,
@@ -1467,50 +1520,24 @@ mod tests {
         assert!(matches!(result, Err(ZatcaError::ClientState(_))));
     }
 
-    use std::sync::{Mutex, OnceLock};
-
-    fn base_url_lock() -> &'static Mutex<()> {
-        static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-        LOCK.get_or_init(|| Mutex::new(()))
-    }
-
-    struct BaseUrlGuard {
-        _lock: std::sync::MutexGuard<'static, ()>,
-        previous: Option<String>,
-    }
-
-    impl BaseUrlGuard {
-        fn new(url: &str) -> Self {
-            let lock = base_url_lock().lock().expect("base url lock");
-            let previous = std::env::var("FATOORA_ZATCA_BASE_URL").ok();
-            unsafe {
-                std::env::set_var("FATOORA_ZATCA_BASE_URL", url);
-            }
-            Self {
-                _lock: lock,
-                previous,
-            }
-        }
-    }
-
-    impl Drop for BaseUrlGuard {
-        fn drop(&mut self) {
-            match self.previous.as_ref() {
-                Some(value) => unsafe {
-                    std::env::set_var("FATOORA_ZATCA_BASE_URL", value);
-                },
-                None => unsafe {
-                    std::env::remove_var("FATOORA_ZATCA_BASE_URL");
-                },
-            }
-        }
+    fn local_client(endpoint: String) -> ZatcaClient {
+        ZatcaClient::builder(Environment::NonProduction)
+            .endpoint(endpoint)
+            .build()
+            .expect("client")
     }
 
     #[test]
     fn with_timeout_rejects_zero() {
         let err =
             ZatcaClient::with_timeout(Config::default(), std::time::Duration::ZERO).unwrap_err();
-        assert!(matches!(err, ZatcaError::InvalidTimeout), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ZatcaError::ClientConfig(ClientConfigProblem::InvalidTimeout)
+            ),
+            "{err:?}"
+        );
         assert_eq!(err.kind(), crate::ErrorKind::InvalidInput);
         assert!(err.to_string().contains("greater than zero"), "{err}");
         assert!(
@@ -1535,14 +1562,16 @@ mod tests {
                 let _ = stream.read(&mut buffer);
             }
         });
-        let _guard = BaseUrlGuard::new(&format!("http://{address}/"));
+        let endpoint = format!("http://{address}/");
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         let started = std::time::Instant::now();
         let err = rt.block_on(async {
-            let client =
-                ZatcaClient::with_timeout(Config::default(), std::time::Duration::from_millis(200))
-                    .expect("client");
+            let client = ZatcaClient::builder(Environment::NonProduction)
+                .endpoint(endpoint)
+                .timeout(std::time::Duration::from_millis(200))
+                .build()
+                .expect("client");
             client
                 .request_compliance_csid(&build_csr(), "123456")
                 .await
@@ -1588,13 +1617,15 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
         });
-        let _guard = BaseUrlGuard::new(&format!("http://{address}/"));
+        let endpoint = format!("http://{address}/");
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         let (issuance, renewal) = rt.block_on(async {
-            let client =
-                ZatcaClient::with_timeout(Config::default(), std::time::Duration::from_millis(200))
-                    .expect("client");
+            let client = ZatcaClient::builder(Environment::NonProduction)
+                .endpoint(endpoint)
+                .timeout(std::time::Duration::from_millis(200))
+                .build()
+                .expect("client");
             let csr = build_csr();
             let issuance = client
                 .request_compliance_csid(&csr, "123456")
@@ -1638,10 +1669,10 @@ mod tests {
                 .unwrap();
             }
         });
-        let _guard = BaseUrlGuard::new(&format!("http://{address}/"));
+        let endpoint = format!("http://{address}/");
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         rt.block_on(async {
-            let client = ZatcaClient::new(Config::default()).expect("client");
+            let client = local_client(endpoint);
             let current =
                 ProductionCsid::new(Environment::NonProduction, None, TEST_TOKEN, TEST_SECRET);
             for status in [200, 428] {
@@ -1719,7 +1750,7 @@ mod tests {
             Some(server) => server,
             None => return,
         };
-        let _guard = BaseUrlGuard::new(&format!("{}/", server.base_url()));
+        let endpoint = server.base_url();
         let body = r#"{
           "validationResults": {
             "infoMessages": [],
@@ -1762,7 +1793,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         rt.block_on(async {
-            let client = ZatcaClient::new(Config::default()).expect("client");
+            let client = local_client(endpoint);
             let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
             let standard = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
             let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
@@ -1791,7 +1822,7 @@ mod tests {
             Some(server) => server,
             None => return,
         };
-        let _guard = BaseUrlGuard::new(&format!("{}/", server.base_url()));
+        let endpoint = server.base_url();
         let ccsid_body = r#"{
           "requestID": 42,
           "binarySecurityToken": "token",
@@ -1857,7 +1888,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         rt.block_on(async {
-            let client = ZatcaClient::new(Config::default()).expect("client");
+            let client = local_client(endpoint);
             let csr = build_csr();
             let ccsid = client
                 .request_compliance_csid(&csr, "123456")
@@ -1907,7 +1938,7 @@ mod tests {
             Some(server) => server,
             None => return,
         };
-        let _guard = BaseUrlGuard::new(&format!("{}/", server.base_url()));
+        let endpoint = server.base_url();
         let unauthorized = r#"{"status":401,"error":"Unauthorized","message":"nope"}"#;
 
         let mut unauthorized_mock = server.mock(|when, then| {
@@ -1924,7 +1955,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         rt.block_on(async {
-            let client = ZatcaClient::new(Config::default()).expect("client");
+            let client = local_client(endpoint);
             let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
             let creds = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
@@ -1950,7 +1981,7 @@ mod tests {
             Some(server) => server,
             None => return,
         };
-        let _guard = BaseUrlGuard::new(&format!("{}/", server.base_url()));
+        let endpoint = server.base_url();
 
         let report_mock = server.mock(|when, then| {
             when.method(POST).path("/invoices/reporting/single");
@@ -1968,7 +1999,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         rt.block_on(async {
-            let client = ZatcaClient::new(Config::default()).expect("client");
+            let client = local_client(endpoint);
             let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
             let standard = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
             let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
@@ -1994,7 +2025,7 @@ mod tests {
             Some(server) => server,
             None => return,
         };
-        let _guard = BaseUrlGuard::new(&format!("{}/", server.base_url()));
+        let endpoint = server.base_url();
 
         let clear_mock = server.mock(|when, then| {
             when.method(POST).path("/invoices/clearance/single");
@@ -2010,7 +2041,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         rt.block_on(async {
-            let client = ZatcaClient::new(Config::default()).expect("client");
+            let client = local_client(endpoint);
             let standard = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
             let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
             let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
@@ -2035,7 +2066,7 @@ mod tests {
             Some(server) => server,
             None => return,
         };
-        let _guard = BaseUrlGuard::new(&format!("{}/", server.base_url()));
+        let endpoint = server.base_url();
         let body = r#"{
           "validationResults": {
             "infoMessages": [],
@@ -2058,7 +2089,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         rt.block_on(async {
-            let client = ZatcaClient::new(Config::default()).expect("client");
+            let client = local_client(endpoint);
             let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
             let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
@@ -2082,7 +2113,7 @@ mod tests {
             Some(server) => server,
             None => return,
         };
-        let _guard = BaseUrlGuard::new(&format!("{}/", server.base_url()));
+        let endpoint = server.base_url();
 
         let clear_mock = server.mock(|when, then| {
             when.method(POST).path("/invoices/clearance/single");
@@ -2093,7 +2124,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         rt.block_on(async {
-            let client = ZatcaClient::new(Config::default()).expect("client");
+            let client = local_client(endpoint);
             let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
             let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
@@ -2112,7 +2143,7 @@ mod tests {
             Some(server) => server,
             None => return,
         };
-        let _guard = BaseUrlGuard::new(&format!("{}/", server.base_url()));
+        let endpoint = server.base_url();
 
         let compliance_mock = server.mock(|when, then| {
             when.method(POST).path("/compliance/invoices");
@@ -2123,7 +2154,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         rt.block_on(async {
-            let client = ZatcaClient::new(Config::default()).expect("client");
+            let client = local_client(endpoint);
             let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
             let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
@@ -2140,7 +2171,7 @@ mod tests {
             Some(server) => server,
             None => return,
         };
-        let _guard = BaseUrlGuard::new(&format!("{}/", server.base_url()));
+        let endpoint = server.base_url();
 
         let csr_mock = server.mock(|when, then| {
             when.method(POST).path("/compliance");
@@ -2161,7 +2192,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         rt.block_on(async {
-            let client = ZatcaClient::new(Config::default()).expect("client");
+            let client = local_client(endpoint);
             let csr = build_csr();
 
             let result = client.request_compliance_csid(&csr, "123456").await;
@@ -2197,7 +2228,7 @@ mod tests {
             Some(server) => server,
             None => return,
         };
-        let _guard = BaseUrlGuard::new(&format!("{}/", server.base_url()));
+        let endpoint = server.base_url();
 
         let compliance_mock = server.mock(|when, then| {
             when.method(POST).path("/compliance/invoices");
@@ -2211,7 +2242,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         rt.block_on(async {
-            let client = ZatcaClient::new(Config::default()).expect("client");
+            let client = local_client(endpoint);
             let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
             let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
             let pcsid = CsidCredentials::new(
@@ -2239,7 +2270,7 @@ mod tests {
             Some(server) => server,
             None => return,
         };
-        let _guard = BaseUrlGuard::new(&format!("{}/", server.base_url()));
+        let endpoint = server.base_url();
 
         let csr_mock = server.mock(|when, then| {
             when.method(POST).path("/compliance");
@@ -2253,7 +2284,7 @@ mod tests {
 
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         rt.block_on(async {
-            let client = ZatcaClient::new(Config::default()).expect("client");
+            let client = local_client(endpoint);
             let csr = build_csr();
 
             let result = client.request_compliance_csid(&csr, "123456").await;

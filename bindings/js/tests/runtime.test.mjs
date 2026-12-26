@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { Readable } from 'node:stream';
+import { gzipSync } from 'node:zlib';
 import * as sdk from '../index.mjs';
 import * as raw from '../raw.mjs';
 import * as generated from '../generated/index.mjs';
@@ -315,6 +318,210 @@ test('HTTP failures decode in Rust; network, body-read and cancellation failures
   await assert.rejects(cancelled.requestProductionCsid(ccsid(), {signal: expired}), e => e instanceof sdk.NetworkError && e.details.transient === true && e.cause.name === 'TimeoutError');
 });
 
+// A fetch that never answers. It ignores its signal unless `obey` is set.
+const hang = (obey) => (_url, { signal }) => new Promise((_, reject) => {
+  if (obey) signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+});
+const activeTimers = () => process.getActiveResourcesInfo().filter((name) => name === 'Timeout').length;
+
+test('a request that takes too long is the transient error of AbortSignal.timeout', async () => {
+  assert.equal(raw.ZatcaClient.create(config).timeoutMs, 60_000); // The default of sendPrepared.
+  const request = () => raw.ZatcaClient.create(config).prepareRequestProductionCsid(ccsid());
+  const describe = (promise) => promise.then(() => assert.fail('no timeout'), (e) => {
+    assert.ok(e instanceof sdk.NetworkError);
+    return { message: e.message, details: e.details, cause: e.cause.name, text: e.cause.message };
+  });
+  const timers = activeTimers();
+  for (const obey of [true, false]) {
+    const fetch = hang(obey);
+    const expected = await describe(new sdk.ZatcaClient(config, { fetch }).requestProductionCsid(ccsid(), { signal: AbortSignal.timeout(5) }));
+    assert.equal(expected.cause, 'TimeoutError');
+    assert.equal(expected.details.transient, true);
+    assert.deepEqual(await describe(new sdk.ZatcaClient(config, { fetch, timeoutMs: 5 }).requestProductionCsid(ccsid())), expected);
+    assert.deepEqual(await describe(sdk.sendPrepared(request(), { fetch, timeoutMs: 5 })), expected);
+  }
+  // A controller instead of its signal.
+  await assert.rejects(sdk.sendPrepared(request(), { fetch: hang(true), signal: new AbortController() }), TypeError);
+  assert.equal(activeTimers(), timers);
+});
+
+test('the timeout includes the body and closes it', async () => {
+  let closed = 0;
+  const web = () => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(1)); }, cancel() { closed += 1; } });
+  const node = () => new Readable({ read() {}, destroy(error, done) { closed += 1; done(error); } });
+  for (const body of [web, node]) {
+    const fetch = async () => ({ status: 200, headers: new Headers(), body: body() });
+    await assert.rejects(new sdk.ZatcaClient(config, { fetch, timeoutMs: 5 }).requestProductionCsid(ccsid()), (e) => {
+      assert.ok(e instanceof sdk.NetworkError);
+      assert.equal(e.cause.name, 'TimeoutError');
+      assert.deepEqual(e.details, { type: 'api_response_read', http_status: 200, transient: true, message: e.cause.message });
+      return true;
+    });
+  }
+  assert.equal(closed, 2);
+  // The same with the real fetch: the headers arrive, the body does not.
+  const server = createServer((_, response) => { response.writeHead(200, { 'content-length': 100 }); response.write('{'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const endpoint = `http://127.0.0.1:${server.address().port}`;
+    await assert.rejects(new sdk.ZatcaClient(config, { endpoint, timeoutMs: 200 }).requestProductionCsid(ccsid()),
+      (e) => e.details.type === 'api_response_read' && e.details.transient === true && e.cause.name === 'TimeoutError');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test('the timeout and a signal work together', async () => {
+  const controller = new AbortController();
+  const listeners = { added: 0, removed: 0 };
+  for (const [method, count] of [['addEventListener', 'added'], ['removeEventListener', 'removed']]) {
+    const original = controller.signal[method];
+    controller.signal[method] = function (...args) { listeners[count] += 1; return original.apply(this, args); };
+  }
+  const { signal } = controller;
+  const timers = activeTimers();
+  const answers = new sdk.ZatcaClient(config, { fetch: async () => json(credentialsBody) });
+  assert.equal((await answers.requestProductionCsid(ccsid(), { signal })).secret, 'new-secret');
+  assert.deepEqual(listeners, { added: 1, removed: 1 });
+  assert.equal(activeTimers(), timers); // Not even the one of the default timeout.
+
+  const slow = new sdk.ZatcaClient(config, { fetch: hang(false) });
+  const pending = slow.requestProductionCsid(ccsid(), { signal });
+  controller.abort();
+  await assert.rejects(pending, (e) => e.details.transient === false && e.cause === signal.reason);
+  assert.equal(activeTimers(), timers);
+  // Nothing is sent once the signal has aborted, also by a fetch that ignores it.
+  const never = new sdk.ZatcaClient(config, { fetch: () => assert.fail('sent') });
+  await assert.rejects(never.requestProductionCsid(ccsid(), { signal }), (e) => e.cause === signal.reason);
+  const short = new sdk.ZatcaClient(config, { fetch: hang(true), timeoutMs: 5 });
+  await assert.rejects(short.requestProductionCsid(ccsid(), { signal: new AbortController().signal }),
+    (e) => e.details.transient === true && e.cause.name === 'TimeoutError');
+  for (const timeoutMs of [0, -1, 1.5, Infinity, 2 ** 31, '1', null]) {
+    assert.throws(() => new sdk.ZatcaClient(config, { timeoutMs }), RangeError);
+    await assert.rejects(sdk.sendPrepared(raw.ZatcaClient.create(config).prepareRequestProductionCsid(ccsid()), { timeoutMs }), RangeError);
+  }
+});
+
+test('the endpoint replaces the address of the environment', async () => {
+  const seen = [];
+  const fetch = async (url) => { seen.push(url); return json(credentialsBody); };
+  await new sdk.ZatcaClient(config, { fetch, endpoint: 'http://mock:8080/zatca' }).requestProductionCsid(ccsid());
+  assert.deepEqual(seen, ['http://mock:8080/zatca/production/csids']);
+  const production = sdk.Config.create(sdk.Environment.Production);
+  for (const [chosen, endpoint, reason] of [
+    [config, 'mock:8080', 'invalid_endpoint'], [config, 'https://user:hidden@mock', 'invalid_endpoint'],
+    [production, 'http://mock:8080', 'insecure_endpoint'],
+  ]) {
+    assert.throws(() => new sdk.ZatcaClient(chosen, { endpoint }), (e) => {
+      assert.ok(e instanceof sdk.InvalidInputError);
+      assert.deepEqual(e.details, { type: 'client_config', reason, transient: false });
+      return !e.message.includes('hidden');
+    });
+  }
+  assert.throws(() => new sdk.ZatcaClient(config, { endpoint: null }), TypeError);
+  new sdk.ZatcaClient(production, { endpoint: 'https://gateway.example' });
+});
+
+test('responses are read up to the limit', async () => {
+  assert.equal(raw.ZatcaClient.create(config).maxResponseBytes, 16 * 1024 * 1024); // The default of sendPrepared.
+  const text = JSON.stringify(credentialsBody);
+  const size = new TextEncoder().encode(text).length;
+  const request = () => raw.ZatcaClient.create(config).prepareRequestProductionCsid(ccsid());
+  const send = (response, maxResponseBytes) => Promise.all([
+    new sdk.ZatcaClient(config, { fetch: async () => response(), maxResponseBytes }).requestProductionCsid(ccsid()),
+    sdk.sendPrepared(request(), { fetch: async () => response(), maxResponseBytes }),
+  ]);
+  let cancelled = 0;
+  const endless = () => new Response(new ReadableStream({
+    pull(controller) { controller.enqueue(new Uint8Array(1024)); }, cancel() { cancelled += 1; },
+  }));
+  const unstreamed = () => ({ status: 200, arrayBuffer: async () => new TextEncoder().encode(text).buffer });
+  for (const response of [() => new Response(text), unstreamed]) {
+    for (const credentials of await send(response, size)) assert.equal(credentials.secret, 'new-secret');
+  }
+  for (const [response, limit, status] of [
+    [() => new Response(text), size - 1, 200], [unstreamed, size - 1, 200], [endless, 5000, 200],
+  ]) {
+    await assert.rejects(send(response, limit), (e) => {
+      assert.ok(e instanceof sdk.NetworkError);
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit, transient: false });
+      return true;
+    });
+  }
+  await new Promise(setImmediate);
+  assert.equal(cancelled, 2);
+  for (const maxResponseBytes of [0, -1, 1.5, 2 ** 32, '1']) {
+    assert.throws(() => new sdk.ZatcaClient(config, { maxResponseBytes }), RangeError);
+    await assert.rejects(sdk.sendPrepared(request(), { maxResponseBytes }), RangeError);
+  }
+});
+
+test('a custom fetch without web streams has the same limit', async () => {
+  const send = (response) => new sdk.ZatcaClient(config, { fetch: async () => response, maxResponseBytes: 1000 }).requestProductionCsid(ccsid());
+  const tooLarge = (e) => {
+    assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: 200, limit: 1000, transient: false });
+    return true;
+  };
+  let produced = 0;
+  const node = Readable.from((function* () { for (;;) { produced += 100; yield Buffer.alloc(100); } })());
+  const arrayBuffer = () => assert.fail('the whole body was read');
+  await assert.rejects(send({ status: 200, headers: new Headers(), body: node, arrayBuffer }), tooLarge);
+  assert.ok(node.destroyed);
+  assert.ok(produced < 10_000, `${produced} bytes were produced`);
+  for (const body of [{}, null]) {
+    await assert.rejects(send({ status: 200, headers: new Headers({ 'content-length': '5000' }), body, arrayBuffer }), tooLarge);
+  }
+  const text = Buffer.from(JSON.stringify(credentialsBody));
+  const body = Readable.from([text.subarray(0, 10), text.subarray(10)]);
+  assert.equal((await send({ status: 200, headers: new Headers(), body, arrayBuffer })).secret, 'new-secret');
+  const broken = Readable.from((function* () { yield text; throw new Error('cut off'); })());
+  await assert.rejects(send({ status: 200, headers: new Headers(), body: broken, arrayBuffer }), (e) => e.details.type === 'api_response_read');
+});
+
+test('the limit counts a compressed body after it is opened', async () => {
+  const text = JSON.stringify(credentialsBody);
+  // Without compression, gzip only adds its header, so more bytes arrive than are read.
+  const compressed = gzipSync(text, { level: 0 });
+  assert.ok(compressed.length > text.length);
+  const headers = { 'content-encoding': 'gzip', 'content-length': compressed.length };
+  const server = createServer((_, response) => response.writeHead(200, headers).end(compressed));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const endpoint = `http://127.0.0.1:${server.address().port}`;
+    const send = (maxResponseBytes) => new sdk.ZatcaClient(config, { endpoint, maxResponseBytes }).requestProductionCsid(ccsid());
+    assert.equal((await send(text.length)).secret, 'new-secret');
+    await assert.rejects(send(text.length - 1), (e) => e.details.type === 'api_response_too_large');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+  const unstreamed = { status: 200, headers: new Headers(headers), arrayBuffer: async () => new TextEncoder().encode(text).buffer };
+  const client = new sdk.ZatcaClient(config, { fetch: async () => unstreamed, maxResponseBytes: text.length });
+  assert.equal((await client.requestProductionCsid(ccsid())).secret, 'new-secret');
+});
+
+test('an oversized credential error is decoded from its status', async () => {
+  const client = (status) => new sdk.ZatcaClient(config, {
+    fetch: async () => new Response(new Uint8Array(5000), { status }), maxResponseBytes: 1000,
+  });
+  const csr = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'))
+    .build(sdk.SigningKey.generate(), sdk.Environment.NonProduction);
+  await assert.rejects(client(401).renewCsid(pcsid(), csr, '123345'), sdk.UnauthorizedError);
+  await assert.rejects(client(401).requestProductionCsid(ccsid()), (e) => e instanceof sdk.ParseError && e.message.includes('401'));
+  for (const [status, send] of [
+    [200, (c) => c.requestProductionCsid(ccsid())],
+    [428, (c) => c.renewCsid(pcsid(), csr, '123345')],
+    [401, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
+    [503, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
+  ]) {
+    await assert.rejects(send(client(status)), (e) => {
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: status === 503 });
+      return true;
+    });
+  }
+});
+
 test('validation uses supplied time and the public facade supplies a default', () => {
   const xml = loadFixture('sdk-parity/cases/simplified-invoice/sdk-signed.xml');
   assert.throws(() => raw.Xml.validateZatca(xml, null), e => e instanceof sdk.FatooraError && e.message.includes('evaluated_at'));
@@ -554,21 +761,32 @@ test('library failures throw one error class per code', () => {
 
 test('create replaces new_ and the package root exports a deliberate API', () => {
   const withCreate = Object.entries(generated).filter(([, value]) => typeof value?.create === 'function').map(([name]) => name);
-  assert.equal(withCreate.length, 15);
+  assert.equal(withCreate.length, 16);
   for (const name of withCreate) {
     assert.equal(generated[name].new_, undefined, name);
-    if (name !== 'ZatcaClient') assert.equal(sdk[name], generated[name]);
+    if (!['ZatcaClient', 'ZatcaClientBuilder'].includes(name)) assert.equal(sdk[name], generated[name]);
   }
   assert.ok(sdk.Config.create(sdk.Environment.Simulation) instanceof sdk.Config);
   assert.equal(sdk.Config.create('Production').env, sdk.Environment.Production);
   const replaced = ['Xml', 'ZatcaClient', 'ZatcaValidationReport', 'ZatcaStageReport', 'ZatcaFinding', 'ZatcaRuleSource'];
-  const typesOnly = ['RenewalOutcome']; // A union of plain objects in the root, so it has no runtime value.
+  // Without a runtime value in the root: a union of plain objects, and the options of ZatcaClient.
+  const typesOnly = ['RenewalOutcome', 'ZatcaClientBuilder'];
   for (const [name, value] of Object.entries(generated)) {
     if (typesOnly.includes(name)) assert.equal(name in sdk, false, name);
     else if (replaced.includes(name)) assert.notEqual(sdk[name], value, name);
     else assert.equal(sdk[name], value, name);
   }
   assert.deepEqual(Object.keys(raw).sort(), Object.keys(generated).sort());
+});
+
+test('the root declares everything in raw.d.mts except the client builder', () => {
+  const names = (file) => {
+    const text = readFileSync(new URL(file, import.meta.url), 'utf8');
+    const listed = [...text.matchAll(/^export (?:type )?\{([^}]*)\}/gm)].flatMap(([, list]) => list.match(/\w+/g));
+    return new Set([...listed, ...[...text.matchAll(/^export (?:declare )?(?:class|interface|type) (\w+)/gm)].map(([, name]) => name)]);
+  };
+  const root = names('../index.d.mts');
+  assert.deepEqual([...names('../raw.d.mts')].filter((name) => !root.has(name)), ['ZatcaClientBuilder']);
 });
 
 test('enum value unions in raw.d.mts match the runtime enum classes', () => {

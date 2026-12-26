@@ -127,6 +127,9 @@ Search this page for the message you see.
 | An error from {{ "ZATCA in `validationResults`" if slug == "cli" else "`" ~ name("ensure_accepted") ~ "`" }} | ZATCA answered, but did not accept the invoice. Read its messages and fix the data. |
 | Status 303 on clearance | Clearance is switched off at ZATCA. Report the invoice instead. |
 | A timeout or a server error | Send the same signed XML again. Never sign it again. |
+{% if slug not in ("cli", "javascript") %}
+| `FATOORA_ZATCA_BASE_URL is set but no longer used` | [Set the endpoint](../reference/api-client.md#endpoint) in your code, or unset the variable. |
+{% endif %}
 {% if slug == "dart" %}
 | Network errors only in an Android **release** build | Add the `INTERNET` permission to the main manifest. |
 {% endif %}

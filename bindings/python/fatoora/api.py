@@ -11,7 +11,7 @@ import math
 import os
 import re
 from threading import RLock
-from typing import Any, Optional, Union
+from typing import Any, Literal, Optional, Union
 import uuid as _uuid
 import warnings
 
@@ -1297,37 +1297,75 @@ class InvoiceLineItem:
 _MAX_TIMEOUT_MS = 2**32 - 1
 
 
-def _timeout_ms(value: Union[float, timedelta]) -> int:
+def _timeout_ms(value: Union[float, timedelta], name: str = "timeout") -> int:
     """Seconds (``int``/``float``) or ``timedelta`` -> whole milliseconds, rounded up."""
     if isinstance(value, timedelta):
         seconds = value.total_seconds()
     elif isinstance(value, (int, float)) and not isinstance(value, bool):
         seconds = float(value)
     else:
-        raise TypeError("timeout must be a number of seconds, a datetime.timedelta, or None")
+        raise TypeError(f"{name} must be a number of seconds, a datetime.timedelta, or None")
     if not math.isfinite(seconds) or seconds <= 0:
-        raise ValueError("timeout must be a positive, finite duration")
+        raise ValueError(f"{name} must be a positive, finite duration")
     milliseconds = math.ceil(seconds * 1000)
     if milliseconds > _MAX_TIMEOUT_MS:
-        raise ValueError(f"timeout must be at most {_MAX_TIMEOUT_MS / 1000:g} seconds")
+        raise ValueError(f"{name} must be at most {_MAX_TIMEOUT_MS / 1000:g} seconds")
     return milliseconds
 
 
-class ZatcaClient(_Owned):
-    """Blocking ZATCA gateway client.
+def _response_limit(value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError("max_response_bytes must be an int or None")
+    if not 0 < value < 2**32:
+        raise ValueError("max_response_bytes must be between 1 and 4294967295")
+    return value
 
-    ``timeout`` bounds each request, from connecting until the response body is
-    read, in seconds (``int``/``float``) or as a ``datetime.timedelta``; it is
+
+class ZatcaClient(_Owned):
+    """Blocking ZATCA gateway client. Reuse one client: it keeps its connections open.
+
+    Every setting is optional:
+
+    ``timeout`` limits each whole request, from connecting until the response body
+    is read, in seconds (``int``/``float``) or as a ``datetime.timedelta``. It is
     rounded up to whole milliseconds. A request that exceeds it raises
-    ``NetworkError``. The default ``None`` applies no client-side timeout.
+    ``NetworkError``, and ZATCA may still have processed it. The default is 60 seconds.
+
+    ``connect_timeout`` limits making the connection, and counts towards
+    ``timeout``. The default is 10 seconds.
+
+    ``max_response_bytes`` limits the size of a response. A larger one raises
+    ``NetworkError``. The default is 16 MiB.
+
+    ``endpoint`` sends the requests, with the credentials and invoices in them, to
+    another address: a test server, or a gateway that you are allowed to use. A
+    production client only takes an ``https`` address, or ``http`` to this machine.
+
+    ``proxy`` is the URL of an HTTP proxy for every request, or ``False`` to
+    connect directly. By default, ``https`` requests use the proxy of the system. A
+    production client does not take a proxy together with an ``http`` endpoint.
     """
 
-    def __init__(self, config: Config, *, timeout: Optional[Union[float, timedelta]] = None):
-        if timeout is None:
-            handle = _call(_native.ZatcaClient.new, config)
-        else:
-            handle = _call(_native.ZatcaClient.with_timeout, config, _timeout_ms(timeout))
-        self._attach(handle)
+    def __init__(self, config: Config, *, timeout: Optional[Union[float, timedelta]] = None,
+                 connect_timeout: Optional[Union[float, timedelta]] = None,
+                 max_response_bytes: Optional[int] = None, endpoint: Optional[str] = None,
+                 proxy: Union[str, Literal[False], None] = None):
+        builder = _call(_native.ZatcaClientBuilder.new, config)
+        if timeout is not None:
+            _call(builder.set_timeout, _timeout_ms(timeout))
+        if connect_timeout is not None:
+            _call(builder.set_connect_timeout, _timeout_ms(connect_timeout, "connect_timeout"))
+        if max_response_bytes is not None:
+            _call(builder.set_max_response_bytes, _response_limit(max_response_bytes))
+        if endpoint is not None:
+            _check_text(endpoint, "endpoint")
+            _call(builder.set_endpoint, endpoint)
+        if proxy is False:
+            _call(builder.disable_proxy)
+        elif proxy is not None:
+            _check_text(proxy, "proxy")
+            _call(builder.set_proxy, proxy)
+        self._attach(_call(builder.build))
 
     def request_compliance_csid(self, csr: Csr, otp: str) -> ComplianceCsid:
         """Exchange a CSR and OTP for compliance CSID credentials."""

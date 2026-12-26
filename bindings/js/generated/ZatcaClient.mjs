@@ -66,6 +66,32 @@ export class ZatcaClient {
         }
     }
 
+    timeoutMs() {
+
+        const result = wasm.fatoora_ZatcaClient_timeout_ms(this.ffiValue);
+
+        try {
+            return result;
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+        }
+    }
+
+    maxResponseBytes() {
+
+        const result = wasm.fatoora_ZatcaClient_max_response_bytes(this.ffiValue);
+
+        try {
+            return result;
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+        }
+    }
+
     prepareRequestComplianceCsid(csr, otp) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 

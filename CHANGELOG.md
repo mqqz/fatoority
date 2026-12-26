@@ -3,16 +3,44 @@
 ## Unreleased
 
 Renewing production credentials now tells you when ZATCA wants compliance checks
-first. This is a breaking change in every language. Before-and-after code for each
-one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
+first, and the HTTP client has limits and settings. Renewals and the test endpoint
+are breaking changes. Before-and-after code for each language: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
 The methods that calculate the invoice hash have clearer names in every language.
 The old names still work and are deprecated.
 
 ### Rust (`fatoora-core`)
 
+#### Changed (breaking)
+
+- `ZatcaClient::renew_csid` returns a `RenewalOutcome` instead of production
+  credentials: `ComplianceRequired(ComplianceCsid)` or `Renewed(ProductionCsid)`.
+  `prepare_renew_csid` returns a `RenewalRequest`, which decodes to the same
+  outcome.
+- The environment variable `FATOORA_ZATCA_BASE_URL` no longer changes where
+  requests go. While it is set, creating a client without an explicit endpoint is
+  an error, so that tests that rely on it do not reach ZATCA. Use
+  `ZatcaClient::builder(env).endpoint(url)`.
+- Every client has limits: 60 seconds for a request, 10 seconds to connect and
+  16 MiB for a response. `ZatcaClient::new` had none. `with_timeout` still sets the
+  first one.
+- `ZatcaError::InvalidTimeout` is removed. A timeout of zero is
+  `ZatcaError::ClientConfig(ClientConfigProblem::InvalidTimeout)`, still with the kind
+  `InvalidInput`.
+- `ZatcaClient::new` and `with_timeout` take `impl Into<Config>`, so an `Environment`
+  works too. An argument whose type Rust has to infer, such as `Default::default()`,
+  now needs its type.
+
 #### Added
 
+- `ZatcaClient::builder` with `timeout`, `connect_timeout`, `max_response_bytes`,
+  `endpoint`, `proxy` and `no_proxy`. The client has getters for the first four.
+  `Config` implements `From<Environment>`.
+- `ZatcaError::ClientConfig` with a `ClientConfigProblem`, for a setting that cannot
+  be used. A production client only takes an `https` endpoint, or `http` to the same
+  machine without a proxy.
+- `ZatcaError::ResponseTooLarge`. The limit is enforced while the body is read, also
+  without a `Content-Length`.
 - `SignedInvoice::compute_invoice_hash`, `FinalizedInvoice::compute_invoice_hash`
   and `invoice::compute_invoice_hash(xml)` calculate the invoice hash.
   `SignedInvoice::invoice_hash` still reads the hash stored in the signed XML.
@@ -52,13 +80,6 @@ The old names still work and are deprecated.
 - `SignedInvoice::hash`, `FinalizedInvoice::hash` and `invoice::hash_xml`, for the
   names above. The values are the same.
 
-#### Changed (breaking)
-
-- `ZatcaClient::renew_csid` returns a `RenewalOutcome` instead of production
-  credentials: `ComplianceRequired(ComplianceCsid)` or `Renewed(ProductionCsid)`.
-  `prepare_renew_csid` returns a `RenewalRequest`, which decodes to the same
-  outcome.
-
 #### Fixed
 
 - A renewal that ZATCA answers with HTTP 428 gives compliance credentials. They
@@ -74,6 +95,10 @@ The old names still work and are deprecated.
 
 #### Changed
 
+- The client no longer lets reqwest send a request again when an HTTP/2 server
+  refuses it. One call is one request.
+- A plain `http` endpoint never uses the proxy of the system, which would see the
+  credentials.
 - Schema validation is much faster. A thread's repeat validations of a sample
   simplified invoice take about 0.25 ms instead of 4.8 ms, because the prepared
   UBL content models are kept instead of rebuilt for every document. A new
@@ -92,8 +117,36 @@ The old names still work and are deprecated.
 
 ### Bindings (Python, JavaScript, C#, Kotlin/Java, Dart, C/C++)
 
+#### Changed (breaking)
+
+- Renewing returns a renewal outcome, with the same fix as Rust. It has the shape
+  that fits each language: a sealed class in Kotlin and Dart, nested records in C#,
+  dataclasses for `match` in Python, and a union on `kind` in JavaScript. C and C++
+  have an opaque `FatooraRenewalOutcome` with a getter for each kind of credentials.
+- A prepared renewal is a `RenewalRequest` instead of a `ProductionRequest`. In Dart
+  it is a `PreparedRequest<RenewalOutcome>`.
+- A renewal whose answer is not clear is a parse error of the type
+  `api_renewal_response`, and credential errors never contain the token or secret.
+- In JavaScript, reading `secret` and the other 0.8 properties from the outcome
+  throws an error that has the outcome, instead of giving `undefined`.
+- `FATOORA_ZATCA_BASE_URL` no longer changes the endpoint, and clients have time and
+  size limits, as in Rust. JavaScript has no connect timeout, because `fetch` cannot
+  have one. Its `sendPrepared` has the other two limits as well. In Dart,
+  `ZatcaClient.timeout` is no longer nullable.
+- The error details type `invalid_timeout` is now `client_config` with the reason
+  `invalid_timeout`.
+- In Python, two `PublicKey` objects with the same key are equal and have the same hash.
+  Before, each object was equal only to itself. A set or a dict now keeps one of them.
+
 #### Added
 
+- The client settings of Rust. C# has `ZatcaClientOptions` for `ZatcaClient.Create`,
+  Kotlin has named arguments of `ZatcaClient.create`, and Java, C and C++ have a
+  `ZatcaClientBuilder`. In Python `ZatcaClient` and `AsyncZatcaClient` have the
+  arguments `connect_timeout`, `max_response_bytes`, `endpoint` and `proxy`. Dart has
+  `connectTimeout`, `maxResponseBytes` and `endpoint`, and JavaScript `timeoutMs`,
+  `maxResponseBytes` and `endpoint`.
+- The error details types `client_config` and `api_response_too_large`.
 - `compute_invoice_hash`, in each language's spelling, with the same meaning as in
   Rust. It is a method everywhere.
 - Dart: `SignedInvoice.invoiceHash`, the name that the other languages already use
@@ -120,21 +173,6 @@ The old names still work and are deprecated.
   in Dart, for the names above. Python gives a `DeprecationWarning`, C#, Kotlin,
   Java and Dart warn at compile time, and TypeScript editors mark them. C and C++
   only have a comment.
-
-#### Changed (breaking)
-
-- Renewing returns a renewal outcome, with the same fix as Rust. It has the shape
-  that fits each language: a sealed class in Kotlin and Dart, nested records in C#,
-  dataclasses for `match` in Python, and a union on `kind` in JavaScript. C and C++
-  have an opaque `FatooraRenewalOutcome` with a getter for each kind of credentials.
-- A prepared renewal is a `RenewalRequest` instead of a `ProductionRequest`. In Dart
-  it is a `PreparedRequest<RenewalOutcome>`.
-- A renewal whose answer is not clear is a parse error of the type
-  `api_renewal_response`, and credential errors never contain the token or secret.
-- In JavaScript, reading `secret` and the other 0.8 properties from the outcome
-  throws an error that has the outcome, instead of giving `undefined`.
-- In Python, two `PublicKey` objects with the same key are equal and have the same hash.
-  Before, each object was equal only to itself. A set or a dict now keeps one of them.
 
 #### Fixed
 

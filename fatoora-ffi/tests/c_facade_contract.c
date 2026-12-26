@@ -287,6 +287,39 @@ static void statuses(const char *fixture) {
     fatoora_config_free(config);
 }
 
+static void client_settings(void) {
+    FatooraError *error = NULL;
+    FatooraConfig *config = NULL;
+    FatooraZatcaClientBuilder *settings = NULL;
+    FatooraZatcaClient *client = NULL;
+    FatooraComplianceCsid *credentials = NULL;
+    FatooraProductionRequest *request = NULL;
+    assert(fatoora_config_new(FATOORA_PRODUCTION, &config, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_new(config, &settings, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_set_timeout(settings, 30000, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_set_connect_timeout(settings, 5000, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_set_max_response_bytes(settings, 1024, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_disable_proxy(settings, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_set_endpoint(settings, "http://gateway.example", &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_build(settings, &client, &error) == FATOORA_INVALID_INPUT && !client);
+    assert(strstr(fatoora_error_details_json(error), "\"insecure_endpoint\""));
+    fatoora_error_free(error);
+    error = NULL;
+    assert(fatoora_zatca_client_builder_set_endpoint(settings, "https://gateway.example/zatca", &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_build(settings, &client, &error) == FATOORA_OK);
+    fatoora_zatca_client_builder_free(settings);
+    assert(fatoora_compliance_csid_new(FATOORA_PRODUCTION, "1", "token", "secret", &credentials, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_prepare_request_production_csid(client, credentials, &request, &error) == FATOORA_OK);
+    char *url = NULL;
+    assert(fatoora_production_request_url(request, &url, &error) == FATOORA_OK);
+    assert(strcmp(url, "https://gateway.example/zatca/production/csids") == 0);
+    fatoora_string_free(url);
+    fatoora_production_request_free(request);
+    fatoora_compliance_csid_free(credentials);
+    fatoora_zatca_client_free(client);
+    fatoora_config_free(config);
+}
+
 static void stored_responses(void) {
     FatooraError *error = NULL;
     const char *body = "{\"operation\":\"Clearance\",\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}";
@@ -705,6 +738,7 @@ int main(int argc, char **argv) {
     assert(argc == 2);
     invoices(argv[1]);
     statuses(argv[1]);
+    client_settings();
     stored_responses();
     renewal();
     chain_position();

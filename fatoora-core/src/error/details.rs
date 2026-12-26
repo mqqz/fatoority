@@ -1,6 +1,6 @@
 //! Explicit binding schema: independent of Rust enum names and backend formats.
 use super::{Diagnostic, DiagnosticSeverity, Error};
-use crate::api::{RenewalResponseProblem, ZatcaError};
+use crate::api::{ClientConfigProblem, RenewalResponseProblem, ZatcaError};
 use crate::certificate::BinarySecurityTokenProblem;
 use crate::csr::CsrError;
 use crate::invoice::sign::SigningError;
@@ -223,6 +223,9 @@ impl ZatcaError {
             } => {
                 json!({"type": "api_response_read", "http_status": http_status, "message": message})
             }
+            Self::ResponseTooLarge { http_status, limit } => {
+                json!({"type": "api_response_too_large", "http_status": http_status, "limit": limit})
+            }
             Self::NotAccepted(response) => {
                 json!({"type": "api_not_accepted", "http_status": response.http_status(), "outcome": match response.outcome() { crate::api::InvoiceOutcome::Accepted => "accepted", crate::api::InvoiceOutcome::Rejected => "rejected", crate::api::InvoiceOutcome::Unknown => "unknown", crate::api::InvoiceOutcome::Duplicate => "duplicate" }, "response": response})
             }
@@ -255,7 +258,18 @@ impl ZatcaError {
             }
             Self::Http(message) => message_details("http", message),
             Self::ClientState(message) => message_details("client_state", message),
-            Self::InvalidTimeout => json!({"type": "invalid_timeout"}),
+            Self::ClientConfig(problem) => {
+                let reason = match problem {
+                    ClientConfigProblem::InvalidTimeout => "invalid_timeout",
+                    ClientConfigProblem::InvalidConnectTimeout => "invalid_connect_timeout",
+                    ClientConfigProblem::InvalidMaxResponseBytes => "invalid_max_response_bytes",
+                    ClientConfigProblem::InvalidEndpoint => "invalid_endpoint",
+                    ClientConfigProblem::InsecureEndpoint => "insecure_endpoint",
+                    ClientConfigProblem::InvalidProxy => "invalid_proxy",
+                    ClientConfigProblem::EndpointVariable => "endpoint_variable",
+                };
+                json!({"type": "client_config", "reason": reason})
+            }
         }
     }
 }

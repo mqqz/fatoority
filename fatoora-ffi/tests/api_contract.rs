@@ -89,7 +89,7 @@ fn blocking_http_contract() {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "blocking_http_contract", "--nocapture"])
         .env("FATOORA_BINDING_HTTP_CHILD", "1")
-        .env("FATOORA_ZATCA_BASE_URL", server.base_url())
+        .env("FATOORA_CONTRACT_ENDPOINT", server.base_url())
         .output()
         .unwrap();
     assert!(
@@ -106,7 +106,10 @@ fn blocking_http_contract() {
 
 fn exercise_client() {
     let config = ok(Config::new(Environment::NonProduction));
-    let client = ok(ZatcaClient::new(&config));
+    let endpoint = std::env::var("FATOORA_CONTRACT_ENDPOINT").expect("parent supplies endpoint");
+    let mut builder = ZatcaClientBuilder::new(&config);
+    ok(builder.set_endpoint(endpoint.as_bytes()));
+    let client = ok(builder.build());
     let mut simple = ok(SignedInvoice::from_xml(SIMPLE));
     let standard = ok(SignedInvoice::from_xml(STANDARD));
     // Also exercise the adapter from an already-entered Tokio runtime.
@@ -250,5 +253,103 @@ fn timeout_constructor_rejects_zero() {
     assert!(written(|out| err.message(out)).contains("timeout must be greater than zero"));
     let details: serde_json::Value =
         serde_json::from_str(&written(|out| err.details_json(out))).unwrap();
-    assert_eq!(details["type"], "invalid_timeout");
+    assert_eq!(details["type"], "client_config");
+    assert_eq!(details["reason"], "invalid_timeout");
+}
+
+#[test]
+fn builder_settings_reach_the_client() {
+    let config = ok(Config::new(Environment::NonProduction));
+    let defaults = ok(ZatcaClientBuilder::new(&config).build());
+    assert_eq!(defaults.timeout_ms(), 60_000);
+    assert_eq!(defaults.connect_timeout_ms(), 10_000);
+    assert_eq!(defaults.max_response_bytes(), 16 * 1024 * 1024);
+
+    let server = MockServer::start();
+    let answer = server.mock(|when, then| {
+        when.method(POST).path("/zatca/production/csids");
+        then.status(200)
+            .json_body(json!({"requestID":1,"binarySecurityToken":"issued","secret":"issued"}));
+    });
+    let mut builder = ZatcaClientBuilder::new(&config);
+    ok(builder.set_timeout(20_000));
+    ok(builder.set_connect_timeout(5_000));
+    ok(builder.set_max_response_bytes(1000));
+    ok(builder.disable_proxy());
+    ok(builder.set_endpoint(server.url("/zatca").as_bytes()));
+    let client = ok(builder.build());
+    assert_eq!(client.timeout_ms(), 20_000);
+    assert_eq!(client.connect_timeout_ms(), 5_000);
+    assert_eq!(client.max_response_bytes(), 1000);
+    let compliance = ok(ComplianceCsid::new(
+        Environment::NonProduction,
+        Some(b"1"),
+        b"token",
+        b"secret",
+    ));
+    ok(client.request_production_csid(&compliance));
+
+    // The builder can be used again, here with a limit below the size of the answer.
+    ok(builder.set_max_response_bytes(10));
+    let client = ok(builder.build());
+    let error = client.request_production_csid(&compliance).err().unwrap();
+    assert_eq!(error.code(), fatoora_core::ErrorKind::Network as i32);
+    assert_eq!(
+        details(&error),
+        json!({"type":"api_response_too_large","http_status":200,"limit":10,"transient":false})
+    );
+
+    // The mock server is the proxy here: the host itself does not exist.
+    ok(builder.set_max_response_bytes(1000));
+    ok(builder.set_endpoint(b"http://gateway.invalid/zatca"));
+    ok(builder.set_proxy(server.base_url().as_bytes()));
+    ok(ok(builder.build()).request_production_csid(&compliance));
+    answer.assert_hits(3);
+}
+
+#[test]
+fn builder_rejects_unusable_settings() {
+    type Setting = fn(&mut ZatcaClientBuilder) -> Result<(), Box<BindingError>>;
+    let settings: [(Setting, serde_json::Value); 6] = [
+        (
+            |b| b.set_timeout(0),
+            json!({"type":"client_config","reason":"invalid_timeout"}),
+        ),
+        (
+            |b| b.set_connect_timeout(0),
+            json!({"type":"client_config","reason":"invalid_connect_timeout"}),
+        ),
+        (
+            |b| b.set_max_response_bytes(0),
+            json!({"type":"client_config","reason":"invalid_max_response_bytes"}),
+        ),
+        (
+            |b| b.set_endpoint(b"gateway.example"),
+            json!({"type":"client_config","reason":"invalid_endpoint"}),
+        ),
+        (
+            |b| b.set_endpoint(b"http://gateway.example"),
+            json!({"type":"client_config","reason":"insecure_endpoint"}),
+        ),
+        (
+            |b| b.set_proxy(b"gateway.example"),
+            json!({"type":"client_config","reason":"invalid_proxy"}),
+        ),
+    ];
+    let config = ok(Config::new(Environment::Production));
+    for (set, mut expected) in settings {
+        let mut builder = ZatcaClientBuilder::new(&config);
+        ok(set(&mut builder));
+        let error = builder.build().err().unwrap();
+        assert_eq!(error.code(), fatoora_core::ErrorKind::InvalidInput as i32);
+        expected["transient"] = false.into();
+        assert_eq!(details(&error), expected);
+    }
+    let mut builder = ZatcaClientBuilder::new(&config);
+    assert!(builder.set_endpoint(b"\xff").is_err());
+    assert!(builder.set_proxy(b"\xff").is_err());
+}
+
+fn details(error: &BindingError) -> serde_json::Value {
+    serde_json::from_str(&written(|out| error.details_json(out))).unwrap()
 }

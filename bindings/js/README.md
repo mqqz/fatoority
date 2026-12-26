@@ -101,7 +101,8 @@ response.ensureAccepted(); // A successful HTTP status alone is not acceptance.
 
 Requests are prepared and responses decoded in WebAssembly; the client sends them
 with `fetch`. Pass `new ZatcaClient(config, { fetch })` to inject your own, and an
-`AbortSignal` as `{ signal }` to cancel. Requests refuse redirects.
+`AbortSignal` as `{ signal }` to cancel. A request can take 60 seconds, unless you set
+`timeoutMs`. Requests refuse redirects.
 
 ## Onboard a device
 

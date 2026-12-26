@@ -98,22 +98,23 @@ Closing twice is safe. Using an object after that throws `IllegalStateException`
 from an object stays valid when you close the object itself. Closing a key does not wipe the
 copies you made of it, and does not promise to wipe the key itself from memory.
 
-`builder.build()`, `signer.sign(invoice)` and `signed.intoXml()` use up the object, even when
-they fail. To try again, start with a new one.
+`signer.sign(invoice)`, `signed.intoXml()` and the `build()` of an `InvoiceBuilder` or a
+`LineItemBuilder` use up the object, even when they fail. To try again, start with a new one.
 
 You can share an object between threads. Calls on the same object wait for each other, and
 `close()` waits for the calls that are running.
 
 ## API requests
 
-The calls block the thread. To limit the time of each request:
+The calls block the thread. A request can take 60 seconds. To change that, or see
+[client settings](api-client.md#client-settings) for a proxy, your own test server and more:
 
 === "Kotlin"
 
     ```kotlin
     import kotlin.time.Duration.Companion.seconds
 
-    val client = ZatcaClient.withTimeout(config, 30.seconds)
+    val client = ZatcaClient.create(config, timeout = 30.seconds)
     ```
 
     ### Coroutines

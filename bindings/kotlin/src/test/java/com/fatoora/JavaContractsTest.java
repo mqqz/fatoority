@@ -123,6 +123,59 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void clientSettingsUseTheBuilder() throws Exception {
+        byte[] answer = "{\"requestID\":1,\"binarySecurityToken\":\"issued\",\"secret\":\"issued\"}".getBytes("UTF-8");
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+            new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/zatca/production/csids", exchange -> {
+            exchange.sendResponseHeaders(200, answer.length);
+            exchange.getResponseBody().write(answer);
+            exchange.close();
+        });
+        server.start();
+        String address = "http://127.0.0.1:" + server.getAddress().getPort();
+        try (Config config = Config.create(Environment.NonProduction);
+             ComplianceCsid compliance = ComplianceCsid.create(Environment.NonProduction, "1", "token", "secret")) {
+            ZatcaClientBuilder builder = ZatcaClientBuilder.create(config)
+                .setTimeout(java.time.Duration.ofSeconds(20))
+                .setConnectTimeout(java.time.Duration.ofSeconds(5))
+                .setMaxResponseBytes(answer.length)
+                .setEndpoint(address + "/zatca")
+                .setProxy("http://proxy.invalid:3128")
+                .disableProxy();
+            try (ZatcaClient client = builder.build();
+                 ProductionCsid issued = client.requestProductionCsid(compliance)) {
+                assertEquals("issued", issued.getSecret());
+            }
+            // The builder can be used again. The server is the proxy here.
+            builder.setEndpoint("http://gateway.invalid/zatca").setProxy(address);
+            try (ZatcaClient client = builder.build()) { client.requestProductionCsid(compliance).close(); }
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test public void theBuilderRejectsUnusableSettings() {
+        Config config = Config.create(Environment.Production);
+        ZatcaClientBuilder builder = ZatcaClientBuilder.create(config);
+        for (java.time.Duration bad : new java.time.Duration[] {java.time.Duration.ZERO, java.time.Duration.ofSeconds(-1)}) {
+            try { builder.setTimeout(bad); fail("Expected IllegalArgumentException"); }
+            catch (IllegalArgumentException expected) { }
+            try { builder.setConnectTimeout(bad); fail("Expected IllegalArgumentException"); }
+            catch (IllegalArgumentException e) { assertTrue(e.getMessage().startsWith("connectTimeout must be ")); }
+        }
+        for (long bad : new long[] {0, -1, 4294967296L}) {
+            try { builder.setMaxResponseBytes(bad); fail("Expected IllegalArgumentException"); }
+            catch (IllegalArgumentException e) { assertTrue(e.getMessage().startsWith("maxResponseBytes must be ")); }
+        }
+        builder.setEndpoint("http://gateway.example");
+        try { builder.build(); fail("Expected InvalidInputException"); }
+        catch (InvalidInputException e) { assertTrue(e.getDetailsJson().contains("insecure_endpoint")); }
+        config.close();
+        try { builder.build(); fail("Expected IllegalStateException"); }
+        catch (IllegalStateException expected) { }
+    }
+
     @Test public void javaUsesFactoriesOverloadsAndExceptions() {
         try (SigningKey key = SigningKey.generate();
              SigningKey restored = SigningKey.fromPem(key.toPem());

@@ -3,7 +3,7 @@
 use fatoora_core::api::{
     ClearanceMode, Compliance, CsidCredentials, InvoiceOutcome, Production, ZatcaClient, ZatcaError,
 };
-use fatoora_core::config::{Config, Environment};
+use fatoora_core::config::Environment;
 use fatoora_core::invoice::ChainPosition;
 use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
 use httpmock::{Method::POST, MockServer};
@@ -73,7 +73,7 @@ fn public_submission_contract() {
         });
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "submission_worker", "--ignored", "--nocapture"])
-            .env("FATOORA_ZATCA_BASE_URL", server.base_url())
+            .env("FATOORA_CONTRACT_ENDPOINT", server.base_url())
             .env("FATOORA_CONTRACT_CASE", case)
             .output()
             .unwrap();
@@ -93,7 +93,10 @@ fn public_submission_contract() {
 fn submission_worker() {
     let case = std::env::var("FATOORA_CONTRACT_CASE").expect("parent supplies scenario");
     let env = Environment::NonProduction;
-    let client = ZatcaClient::new(Config::new(env)).unwrap();
+    let client = ZatcaClient::builder(env)
+        .endpoint(std::env::var("FATOORA_CONTRACT_ENDPOINT").expect("parent supplies endpoint"))
+        .build()
+        .unwrap();
     let credentials = CsidCredentials::<Production>::new(env, None, "token", "secret");
     let invoice = parse_signed_invoice_xml(if case == "clearance" {
         STANDARD

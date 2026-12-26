@@ -99,9 +99,14 @@ void main() {
   Future<T> withClient<T>(
     Future<T> Function(ZatcaClient) body, {
     Duration? timeout,
+    int? maxResponseBytes,
     Future<Socket> Function()? connection,
   }) => HttpOverrides.runWithHttpOverrides(() async {
-    final client = ZatcaClient(Environment.nonProduction, timeout: timeout);
+    final client = ZatcaClient(
+      Environment.nonProduction,
+      timeout: timeout,
+      maxResponseBytes: maxResponseBytes,
+    );
     try {
       return await body(client);
     } finally {
@@ -335,6 +340,25 @@ void main() {
     expect((await withClient(report)).outcome, InvoiceOutcome.accepted);
   });
 
+  test('the response limit counts a compressed body once opened', () async {
+    final text = utf8.encode(accepted);
+    // Without compression, gzip only adds its header, so more bytes arrive.
+    final compressed = GZipCodec(level: 0).encode(text);
+    expect(compressed.length, greaterThan(text.length));
+    respond = (response) async {
+      response.headers.set('content-encoding', 'gzip');
+      response.contentLength = compressed.length;
+      response.add(compressed);
+      await response.close();
+    };
+    final response = await withClient(report, maxResponseBytes: text.length);
+    expect(response.outcome, InvoiceOutcome.accepted);
+    await expectLater(
+      withClient(report, maxResponseBytes: text.length - 1),
+      throwsA(isA<NetworkException>()),
+    );
+  });
+
   test('duplicates are answers, not errors', () async {
     answer(409, '{"validationResults":{"status":"ERROR"}}');
     final response = await withClient(report);
@@ -470,6 +494,160 @@ void main() {
         expect(client.timeout, used);
         client.dispose();
       }
+    });
+  });
+
+  test('the endpoint replaces the address of the environment', () async {
+    // Without an override, so this connects to the server through its address.
+    final client = ZatcaClient(
+      Environment.nonProduction,
+      endpoint: Uri.parse('http://127.0.0.1:${server.port}/zatca'),
+    );
+    addTearDown(client.dispose);
+    await report(client);
+    expect(received.single.path, '/zatca/invoices/reporting/single');
+
+    for (final (environment, endpoint, reason) in [
+      (Environment.simulation, '//gateway.example', 'invalid_endpoint'),
+      (
+        Environment.simulation,
+        'https://user:SECRET@gateway.example',
+        'invalid_endpoint',
+      ),
+      (Environment.production, 'http://gateway.example', 'insecure_endpoint'),
+    ]) {
+      expect(
+        () => ZatcaClient(environment, endpoint: Uri.parse(endpoint)),
+        throwsA(
+          isA<InvalidInputException>()
+              .having((e) => e.details, 'details', {
+                'type': 'client_config',
+                'reason': reason,
+                'transient': false,
+              })
+              .having((e) => '$e', 'text', isNot(contains('SECRET'))),
+        ),
+      );
+    }
+  });
+
+  test('defaults and settings', () {
+    final client = ZatcaClient(Environment.production);
+    expect(client.timeout, const Duration(seconds: 60));
+    expect(client.maxResponseBytes, 16 * 1024 * 1024);
+    client.dispose();
+    for (final bad in [-1, 0x100000000]) {
+      expect(
+        () => ZatcaClient(Environment.production, maxResponseBytes: bad),
+        throwsRangeError,
+      );
+    }
+    expect(
+      () => ZatcaClient(Environment.production, maxResponseBytes: 0),
+      throwsA(isA<InvalidInputException>()),
+    );
+    expect(
+      () => ZatcaClient(Environment.production, connectTimeout: Duration.zero),
+      throwsArgumentError,
+    );
+    expect(
+      () => ZatcaClient(
+        Environment.production,
+        connectTimeout: const Duration(seconds: 1),
+        httpClient: TrackingClient((_) => throw UnsupportedError('unused')),
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  group('response limit', () {
+    Future<T> limitedTo<T>(
+      int limit,
+      Future<T> Function(ZatcaClient) call,
+    ) async {
+      final client = ZatcaClient(
+        Environment.nonProduction,
+        maxResponseBytes: limit,
+        endpoint: Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+      try {
+        return await call(client);
+      } finally {
+        client.dispose();
+      }
+    }
+
+    Future<ValidationResponse> limited(int limit) => limitedTo(limit, report);
+
+    Matcher tooLarge(int limit, {int status = 200, bool transient = false}) =>
+        throwsA(
+          isA<NetworkException>().having((e) => e.details, 'details', {
+            'type': 'api_response_too_large',
+            'http_status': status,
+            'limit': limit,
+            'transient': transient,
+          }),
+        );
+
+    test('includes the limit itself', () async {
+      final response = await limited(accepted.length);
+      expect(response.outcome, InvoiceOutcome.accepted);
+      await expectLater(
+        limited(accepted.length - 1),
+        tooLarge(accepted.length - 1),
+      );
+    });
+
+    test('covers an announced size', () async {
+      respond = (response) async {
+        response
+          ..statusCode = 503
+          ..contentLength = 1000000;
+        response.write('{');
+        await response.flush();
+      };
+      await expectLater(
+        limited(2000),
+        tooLarge(2000, status: 503, transient: true),
+      );
+    });
+
+    test('covers an endless chunked body', () async {
+      respond = (response) =>
+          response.addStream(Stream.periodic(Duration.zero, (_) => [32, 32]));
+      await expectLater(limited(2000), tooLarge(2000));
+    });
+
+    test('keeps the meaning of a credential error', () async {
+      Future<Object> exchange(ZatcaClient client) =>
+          client.requestProductionCsid(compliance);
+      Future<Object> renew(ZatcaClient client) => client.renewCsid(
+        credentials,
+        CsrProperties.parse(
+          csrProperties,
+        ).build(SigningKey.generate(), Environment.nonProduction),
+        '123345',
+      );
+      answer(401, 'x' * 5000);
+      await expectLater(
+        limitedTo(1000, renew),
+        throwsA(isA<UnauthorizedException>()),
+      );
+      await expectLater(
+        limitedTo(1000, exchange),
+        throwsA(
+          isA<ParseException>().having(
+            (e) => e.message,
+            'text',
+            contains('401'),
+          ),
+        ),
+      );
+      await expectLater(limited(1000), tooLarge(1000, status: 401));
+      answer(200, 'x' * 5000);
+      await expectLater(limitedTo(1000, exchange), tooLarge(1000));
+      answer(428, 'x' * 5000);
+      await expectLater(limitedTo(1000, renew), tooLarge(1000, status: 428));
     });
   });
 

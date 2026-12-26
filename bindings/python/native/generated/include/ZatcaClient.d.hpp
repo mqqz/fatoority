@@ -60,6 +60,12 @@ public:
    */
   inline static _native::diplomat::result<std::unique_ptr<_native::ZatcaClient>, std::unique_ptr<_native::BindingError>> with_timeout(const _native::Config& config, uint32_t timeout_ms);
 
+  inline uint32_t timeout_ms() const;
+
+  inline uint32_t connect_timeout_ms() const;
+
+  inline uint32_t max_response_bytes() const;
+
   inline _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>> request_compliance_csid(const _native::Csr& csr, std::string_view otp) const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>> request_production_csid(const _native::ComplianceCsid& credentials) const;

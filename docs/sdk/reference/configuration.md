@@ -130,9 +130,9 @@ Validation and signing do not depend on the environment.
     `--env` takes `non-production`, `simulation` or `production`. The default is
     `non-production`. The other commands give the same result in every environment.
 
-{% if slug not in ("cli", "javascript") %}
-To test against your own server, set the `FATOORA_ZATCA_BASE_URL` environment variable to
-its address. It replaces the address above.
+{% if slug != "cli" %}
+To test against your own server, [set the endpoint of the client](api-client.md#endpoint). It
+replaces the address above.
 {% endif %}
 
 ## See also

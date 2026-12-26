@@ -65,6 +65,10 @@
       "config",
       "*",
       "timeout",
+      "connect_timeout",
+      "max_response_bytes",
+      "endpoint",
+      "proxy",
       "http_client"
     ],
     "aclose": [],
@@ -1007,7 +1011,11 @@
     "__init__": [
       "config",
       "*",
-      "timeout"
+      "timeout",
+      "connect_timeout",
+      "max_response_bytes",
+      "endpoint",
+      "proxy"
     ],
     "check_invoice_compliance": [
       "invoice",

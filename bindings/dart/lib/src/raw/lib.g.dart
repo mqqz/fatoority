@@ -71,6 +71,7 @@ part 'VatCategory.g.dart';
 part 'VatId.g.dart';
 part 'Xml.g.dart';
 part 'ZatcaClient.g.dart';
+part 'ZatcaClientBuilder.g.dart';
 part 'ZatcaFinding.g.dart';
 part 'ZatcaRuleSource.g.dart';
 part 'ZatcaStage.g.dart';

@@ -15,6 +15,7 @@ void add_ValidationMessage_binding(nb::module_);
 void add_ValidationResponse_binding(nb::module_);
 void add_ValidationResults_binding(nb::module_);
 void add_ZatcaClient_binding(nb::module_);
+void add_ZatcaClientBuilder_binding(nb::module_);
 void add_BindingError_binding(nb::module_);
 void add_Bytes_binding(nb::module_);
 void add_BytesList_binding(nb::module_);
@@ -136,6 +137,7 @@ NB_MODULE(_native, mod)
     add_ValidationResponse_binding(mod);
     add_ValidationResults_binding(mod);
     add_ZatcaClient_binding(mod);
+    add_ZatcaClientBuilder_binding(mod);
     add_BindingError_binding(mod);
     add_Bytes_binding(mod);
     add_BytesList_binding(mod);

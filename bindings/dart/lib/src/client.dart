@@ -13,25 +13,64 @@ final class ZatcaClient {
   /// Creates a client for [environment].
   ///
   /// [timeout] limits each whole request, from connecting until the response is
-  /// read. It is rounded up to whole milliseconds. There is no limit without it.
+  /// read. It is rounded up to whole milliseconds. The default is 60 seconds.
+  /// [connectTimeout] limits making the connection, and counts towards [timeout].
+  /// The default is 10 seconds.
   ///
-  /// Pass [httpClient] to control proxies, certificates or logging. [dispose]
-  /// does not close it, and it should not retry or log request headers, which
-  /// contain credentials.
+  /// [maxResponseBytes] limits the size of a response. A larger one throws a
+  /// [NetworkException]. The default is 16 MiB.
+  ///
+  /// [endpoint] sends the requests, with the credentials and invoices in them, to
+  /// another address: a test server, or a gateway that you are allowed to use. A
+  /// production client only takes an `https` address, or `http` to this machine.
+  ///
+  /// Pass [httpClient] to control proxies, certificates or logging, and set its
+  /// connect timeout there. [dispose] does not close it, and it should not retry or
+  /// log request headers, which contain credentials.
   factory ZatcaClient(
     Environment environment, {
     Duration? timeout,
+    Duration? connectTimeout,
+    int? maxResponseBytes,
+    Uri? endpoint,
     http.Client? httpClient,
   }) {
     final limit = _checkedTimeout(timeout);
+    final connectLimit = _checkedTimeout(connectTimeout, 'connectTimeout');
+    if (httpClient != null && connectLimit != null) {
+      throw ArgumentError.value(
+        connectTimeout,
+        'connectTimeout',
+        'must be set on the httpClient instead',
+      );
+    }
     final config = _native(
       () => raw.Config.new_(raw.Environment.values[environment.index]),
     );
+    final builder = _copy(config, config.dispose, raw.ZatcaClientBuilder.new_);
+    final native = _copy(builder, builder.dispose, (builder) {
+      if (limit != null) builder.setTimeout(limit.inMilliseconds);
+      if (connectLimit != null) {
+        builder.setConnectTimeout(connectLimit.inMilliseconds);
+      }
+      if (maxResponseBytes != null) {
+        builder.setMaxResponseBytes(
+          _unsigned(maxResponseBytes, 0xFFFFFFFF, 'maxResponseBytes'),
+        );
+      }
+      if (endpoint != null) builder.setEndpoint(_text('$endpoint'));
+      return builder.build();
+    });
     return ZatcaClient._(
-      _copy(config, config.dispose, raw.ZatcaClient.new_),
+      native,
       environment,
-      limit,
-      httpClient ?? _createHttpClient(limit),
+      Duration(milliseconds: native.timeoutMs()),
+      native.maxResponseBytes(),
+      httpClient ??
+          _createHttpClient(
+            Duration(milliseconds: native.connectTimeoutMs()),
+            endpoint,
+          ),
       httpClient == null,
     );
   }
@@ -40,6 +79,7 @@ final class ZatcaClient {
     this._raw,
     this.environment,
     this.timeout,
+    this.maxResponseBytes,
     this._http,
     this._ownsHttp,
   );
@@ -52,14 +92,20 @@ final class ZatcaClient {
   /// The ZATCA environment requests are sent to.
   final Environment environment;
 
-  /// The limit for each whole request, or null for none.
-  final Duration? timeout;
+  /// The limit for each whole request.
+  final Duration timeout;
 
-  static http.Client _createHttpClient(Duration? timeout) => IOClient(
-    HttpClient()
-      ..connectionTimeout = timeout
-      ..userAgent = null,
-  );
+  /// The largest response the client reads, in bytes.
+  final int maxResponseBytes;
+
+  static http.Client _createHttpClient(Duration connectTimeout, Uri? endpoint) {
+    final client = HttpClient()
+      ..connectionTimeout = connectTimeout
+      ..userAgent = null;
+    // A proxy from the environment would see the credentials in plain http.
+    if (endpoint?.scheme == 'http') client.findProxy = (_) => 'DIRECT';
+    return IOClient(client);
+  }
 
   /// Requests a compliance CSID for [csr] with a one-time password from the
   /// Fatoora portal.
@@ -213,22 +259,23 @@ final class ZatcaClient {
   Future<T> _send<T>(PreparedRequest<T> request) async {
     final exchange = _Exchange();
     _running.add(exchange);
-    final limit = timeout;
-    final timer = limit == null
-        ? null
-        : Timer(
-            limit,
-            () => exchange.stop(
-              'ZATCA request timed out after ${limit.inMilliseconds} ms; '
-              'ZATCA may still have received it',
-              transient: true,
-            ),
-          );
+    final timer = Timer(
+      timeout,
+      () => exchange.stop(
+        'ZATCA request timed out after ${timeout.inMilliseconds} ms; '
+        'ZATCA may still have received it',
+        transient: true,
+      ),
+    );
     try {
-      final (status, body) = await exchange.run(_http, request);
+      final (status, body) = await exchange.run(
+        _http,
+        request,
+        maxResponseBytes,
+      );
       return request.decode(status, body);
     } finally {
-      timer?.cancel();
+      timer.cancel();
       _running.remove(exchange);
       request.dispose();
     }
@@ -378,8 +425,9 @@ final class _Exchange {
   Future<(int, Uint8List)> run(
     http.Client client,
     PreparedRequest<Object?> request,
+    int maxResponseBytes,
   ) {
-    _transfer(client, request).then(
+    _transfer(client, request, maxResponseBytes).then(
       (response) {
         if (!_result.isCompleted) _result.complete(response);
       },
@@ -402,6 +450,7 @@ final class _Exchange {
   Future<(int, Uint8List)> _transfer(
     http.Client client,
     PreparedRequest<Object?> request,
+    int maxResponseBytes,
   ) async {
     final http.StreamedResponse response;
     try {
@@ -427,8 +476,9 @@ final class _Exchange {
       response.stream.listen(null, onError: (_) {}).cancel().ignore();
       throw StateError('request was stopped');
     }
+    final Uint8List? body;
     try {
-      return (response.statusCode, await response.stream.toBytes());
+      body = await _read(response, maxResponseBytes);
     } on Exception catch (error) {
       throw NetworkException(
         'Could not read the ZATCA response: $error',
@@ -440,6 +490,39 @@ final class _Exchange {
         },
       );
     }
+    if (body != null) return (response.statusCode, body);
+    final status = response.statusCode;
+    // As in the core: an error status of a credential request says enough by itself.
+    if (request is! PreparedRequest<ValidationResponse> &&
+        (status < 200 || status >= 300) &&
+        status != 428) {
+      return (status, Uint8List(0));
+    }
+    throw NetworkException(
+      'ZATCA response (HTTP $status) is larger than $maxResponseBytes bytes',
+      details: {
+        'type': 'api_response_too_large',
+        'http_status': status,
+        'limit': maxResponseBytes,
+        'transient': status == 429 || (status >= 500 && status < 600),
+      },
+    );
+  }
+
+  /// Reads a body, or returns null as soon as it is larger than [limit].
+  Future<Uint8List?> _read(http.StreamedResponse response, int limit) async {
+    // The length of a compressed body says nothing about its size once opened.
+    if (!response.headers.containsKey('content-encoding') &&
+        (response.contentLength ?? 0) > limit) {
+      response.stream.listen(null, onError: (_) {}).cancel().ignore();
+      return null;
+    }
+    final body = BytesBuilder(copy: false);
+    await for (final chunk in response.stream) {
+      if (chunk.length > limit - body.length) return null;
+      body.add(chunk);
+    }
+    return body.takeBytes();
   }
 }
 

@@ -24,7 +24,7 @@ them a second time this script rewrites the generated wrappers in place:
 * an enum argument outside the enum throws ``ArgumentOutOfRangeException``: C# casts
   any integer to an enum, which is undefined behavior once it is a Rust enum;
 * native errors are thrown as ``FatooraException`` subclasses (see
-  ``bindings/dotnet/src/Errors.cs``) and ``BindingError`` becomes internal;
+  ``bindings/dotnet/src/Errors.cs``) and the wrappers in ``INTERNAL`` become internal;
 * the Rust ``new`` constructors become ``Create`` factory methods, matching
   the Kotlin and JavaScript packages;
 * raw millisecond overloads in ``PRIVATE_METHODS`` become private helpers
@@ -54,6 +54,9 @@ SIGNATURE = re.compile(
     r"^    public (?P<static>static )?(?P<ret>[\w<>\[\]?]+) (?P<name>\w+)\((?P<params>.*)\)$")
 # Raw members wrapped by hand-written idiomatic overloads: (Class, Method) -> private name.
 PRIVATE_METHODS = {("ZatcaClient", "WithTimeout"): "WithTimeoutMilliseconds"}
+# Wrappers only used by the hand-written code in bindings/dotnet/src: `FatooraException`
+# replaces the first, and `ZatcaClientOptions` the second.
+INTERNAL = {"BindingError", "ZatcaClientBuilder"}
 # Raw classes hidden behind a hand-written type of the same name in bindings/dotnet/src:
 # the wrapper becomes the internal Native<Name>, converted with <Name>.FromNative.
 HANDWRITTEN = ("RenewalOutcome",)
@@ -247,8 +250,8 @@ def transform(sources):
         name = file[:-3]
         text, members = transform_class(name, text, inputs, outputs, enums)
         seen |= members
-        if name == "BindingError":
-            text = text.replace("public partial class BindingError", "internal partial class BindingError")
+        if name in INTERNAL:
+            text = text.replace(f"public partial class {name}", f"internal partial class {name}")
         sources[file] = text
     for name in HANDWRITTEN:
         native, returned = f"Native{name}", f"return new {name}(result.Ok);"

@@ -1,5 +1,6 @@
 package com.fatoora
 
+import kotlin.time.Duration.Companion.seconds
 import java.io.File
 import java.math.BigDecimal
 import java.nio.charset.CharacterCodingException
@@ -222,6 +223,67 @@ class ContractsTest {
         assertEquals(1500u, timeoutMillis(javaDuration(kotlin.time.Duration.parse("1.5s"))))
         assertEquals(UInt.MAX_VALUE, timeoutMillis(java.time.Duration.ofMillis(4294967295L)))
         assertFailsWith<IllegalArgumentException> { timeoutMillis(java.time.Duration.ofMillis(4294967295L).plusNanos(1)) }
+    }
+
+    @Test fun clientSettingsReachTheClient() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        val paths = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val answer = """{"requestID":1,"binarySecurityToken":"issued","secret":"issued"}""".toByteArray()
+        server.createContext("/") { exchange ->
+            paths.add(exchange.requestURI.path)
+            exchange.sendResponseHeaders(200, answer.size.toLong())
+            exchange.responseBody.use { it.write(answer) }
+        }
+        server.start()
+        val address = "http://127.0.0.1:${server.address.port}"
+        try {
+            Config.create(Environment.NonProduction).use { config ->
+                ComplianceCsid.create(Environment.NonProduction, "1", "token", "secret").use { compliance ->
+                    ZatcaClient.create(
+                        config, timeout = 20.seconds, connectTimeout = 5.seconds,
+                        maxResponseBytes = answer.size.toLong(), endpoint = "$address/zatca",
+                        proxy = "http://proxy.invalid:3128", useProxy = false,
+                    ).use { client ->
+                        client.requestProductionCsid(compliance).use { assertEquals("issued", it.secret) }
+                    }
+                    ZatcaClient.create(config, endpoint = address, maxResponseBytes = answer.size - 1L).use { client ->
+                        val error = assertFailsWith<NetworkException> { client.requestProductionCsid(compliance) }
+                        assertTrue(error.detailsJson.contains("api_response_too_large"))
+                    }
+                    // The server is the proxy here: the host itself does not exist.
+                    ZatcaClient.create(config, endpoint = "http://gateway.invalid", proxy = address).use { client ->
+                        client.requestProductionCsid(compliance).close()
+                    }
+                }
+            }
+            assertEquals(3, paths.size)
+            assertEquals("/zatca/production/csids", paths.first())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun unusableClientSettingsAreRejected() {
+        Config.create(Environment.Production).use { config ->
+            fun rejected(reason: String, create: () -> ZatcaClient) {
+                val error = assertFailsWith<InvalidInputException> { create() }
+                assertTrue(error.detailsJson.contains("\"$reason\""), error.detailsJson)
+            }
+            rejected("invalid_endpoint") { ZatcaClient.create(config, endpoint = "gateway.example") }
+            rejected("insecure_endpoint") { ZatcaClient.create(config, endpoint = "http://gateway.example") }
+            rejected("invalid_proxy") { ZatcaClient.create(config, proxy = "gateway.example:8080") }
+            fun named(setting: String, create: () -> ZatcaClient) {
+                val message = assertFailsWith<IllegalArgumentException> { create() }.message!!
+                assertTrue(message.startsWith("$setting must be "), message)
+            }
+            for (bad in listOf(0, -1, 4294967296L)) {
+                named("maxResponseBytes") { ZatcaClient.create(config, maxResponseBytes = bad) }
+            }
+            for (bad in listOf(kotlin.time.Duration.ZERO, (-1).seconds, kotlin.time.Duration.INFINITE)) {
+                named("timeout") { ZatcaClient.create(config, timeout = bad) }
+                named("connectTimeout") { ZatcaClient.create(config, timeout = 30.seconds, connectTimeout = bad) }
+            }
+        }
     }
 
     @Test fun twoPhaseSigningForExternalKeys() {

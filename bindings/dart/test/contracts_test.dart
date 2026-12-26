@@ -719,8 +719,8 @@ void main() {
       }
     }
 
-    // The resident size covers the whole process, and other test files run in it
-    // at the same time. Their work moves a batch or two; a leak grows them all.
+    // The resident size covers the whole process, so dart_test.yaml runs the test
+    // files one at a time. Collections move a batch or two; a leak grows them all.
     work(500);
     final growth = <double>[];
     for (var batch = 0; batch < 5; batch++) {

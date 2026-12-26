@@ -24,6 +24,8 @@ export { ValidationResults } from "./ValidationResults.mjs"
 
 export { ZatcaClient } from "./ZatcaClient.mjs"
 
+export { ZatcaClientBuilder } from "./ZatcaClientBuilder.mjs"
+
 export { BindingError } from "./BindingError.mjs"
 
 export { Bytes } from "./Bytes.mjs"
