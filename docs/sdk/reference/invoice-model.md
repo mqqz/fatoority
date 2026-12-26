@@ -164,6 +164,10 @@ These are [validation errors](errors.md#details). `field` and `kind` say what is
 | `previous_invoice_hash` | `invalid_format` | The last hash is not the Base64 of a 32-byte SHA-256 digest. Hexadecimal text and the fixed hash of the first invoice are refused too. |
 | `invoice_counter`, `previous_invoice_hash` | `mismatch` | A checked invoice has another value, or you also set the field on the builder to another value |
 
+{% if slug == "javascript" %}
+A counter below 0 or above 2^64 - 1 throws a `RangeError` instead, which is not a `FatooraError`.
+
+{% endif %}
 Setting the counter and the hash separately still works, and does none of these checks.
 
 ## Optional fields
@@ -375,7 +379,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 
 === "JavaScript"
 
-    Import from `fatoority`. All decimal arguments and amounts are strings; counters use `bigint`, indexes and the flag mask use `number`, and codes are enum classes. Pass `null` for absent optional arguments. Operations are synchronous and throw a `FatooraError` subclass on failure. Value getters are read-only properties (`data.id`, `totals.taxAmount`) and optional text is `string | null`; getters returning native objects (`seller()`, `lineItem(index)`) stay methods.
+    Import from `fatoority`. All decimal arguments and amounts are strings; counters use `bigint`, indexes and the flag mask use `number`, and codes are enum classes. Pass `null` for absent optional arguments. Operations are synchronous and throw a `FatooraError` subclass on failure; a [wrong argument](errors.md) can throw an ordinary `TypeError` or `RangeError`. Value getters are read-only properties (`data.id`, `totals.taxAmount`) and optional text is `string | null`; getters returning native objects (`seller()`, `lineItem(index)`) stay methods.
 
     Enums: `InvoiceTypeKind` (`Tax`, `Prepayment`, `CreditNote`, `DebitNote`), `InvoiceSubType` (`Standard`, `Simplified`), and `VatCategory` (`Exempt`, `Standard`, `Zero`, `OutOfScope`); pass them as `InvoiceTypeKind.Tax`, `VatCategory.Standard`, and so on. A returned enum's `.value` is the variant name, such as `'Standard'`. Flags are a `number` bitmask; build it from `InvoiceFlag` bits, for example `InvoiceFlag.Export.bit | InvoiceFlag.Summary.bit` (`1` third party, `2` nominal, `4` export, `8` summary, `16` self-billed). Use zero for no flags.
 
