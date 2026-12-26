@@ -23,9 +23,12 @@ export function createSigner(credentials, key) {
 
 // --8<-- [start:clear]
 // Returns the cleared XML, which is the invoice to give the buyer.
-// Throws if ZATCA did not accept the invoice, or did not return it.
+// Null means that ZATCA accepted the invoice, but did not return it: use the one you
+// stored the first time. Any other problem throws.
 export async function clear(client, invoice, credentials) {
   const response = await client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, 'en');
+  response.ensureAccepted();
+  if (response.clearedInvoiceBase64 === null) return null;
   return response.matchClearedInvoice(invoice).xml;
 }
 // --8<-- [end:clear]

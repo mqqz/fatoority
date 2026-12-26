@@ -59,14 +59,22 @@ Future<bool> reportInvoice(
 // --8<-- [start:clear]
 /// Returns the cleared XML, which is the invoice to give the buyer.
 ///
-/// Throws if ZATCA did not accept the invoice, or did not return it.
-Future<String> clearInvoice(
+/// Null means that ZATCA accepted the invoice, but did not return it: use the one
+/// you stored the first time. Any other problem throws.
+Future<String?> clearInvoice(
   ZatcaClient client,
   SignedInvoice invoice,
   ProductionCsid credentials,
 ) async {
   final response = await client.clearStandardInvoice(invoice, credentials);
-  return response.matchClearedInvoice(invoice).xml;
+  response.ensureAccepted();
+  if (response.clearedInvoiceBase64 == null) return null;
+  final cleared = response.matchClearedInvoice(invoice);
+  try {
+    return cleared.xml;
+  } finally {
+    cleared.dispose();
+  }
 }
 // --8<-- [end:clear]
 

@@ -225,7 +225,8 @@ back. **Give the buyer that version.**
     {{ snippet("onboarding", "clear") }}
 
 {% if slug != "cli" %}
-The example also checks that ZATCA returned the invoice you sent, and not another one.
+The example also checks that ZATCA returned the invoice you sent, and not another one. It returns no
+invoice if ZATCA accepted yours without sending it back.
 [The cleared invoice](../reference/api-client.md#cleared-invoice) explains what is checked, what is
 not, and what each error means.
 

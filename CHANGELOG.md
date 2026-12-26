@@ -37,7 +37,7 @@ The old names still work and are deprecated.
 
 - `ValidationResponse::match_cleared_invoice` checks that the cleared invoice in a
   response is the one you submitted, and returns it as a `ClearedInvoice` with the exact
-  XML, UUID, invoice hash and QR code. `ClearedInvoice::verify_signature` checks ZATCA's
+  XML, UUID, invoice hash and QR code. `ClearedInvoice::verify_signature` checks the new
   signature with the certificate in the invoice. It does not check whose certificate that
   is, and always fails in the sandbox, which returns a certificate that does not match.
 - `ZatcaClient::builder` with `timeout`, `connect_timeout`, `max_response_bytes`,

@@ -30,12 +30,16 @@ class Onboarding {
 
     // --8<-- [start:clear]
     // Returns the cleared XML, which is the invoice to give the buyer.
-    // Throws if ZATCA did not accept the invoice, or did not return it.
+    // Null means that ZATCA accepted the invoice, but did not return it: use the one you
+    // stored the first time. Any other problem throws.
     static String clear(ZatcaClient client, SignedInvoice invoice, ProductionCsid credentials) {
         try (ValidationResponse response =
-                 client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en");
-             ClearedInvoice cleared = response.matchClearedInvoice(invoice)) {
-            return cleared.getXml();
+                 client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en")) {
+            response.ensureAccepted();
+            if (response.getClearedInvoiceBase64() == null) return null;
+            try (ClearedInvoice cleared = response.matchClearedInvoice(invoice)) {
+                return cleared.getXml();
+            }
         }
     }
     // --8<-- [end:clear]

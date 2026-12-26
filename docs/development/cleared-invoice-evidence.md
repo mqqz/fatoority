@@ -13,12 +13,17 @@ submitted one, and `ClearedInvoice::verify_signature` checks its new signature. 
 
 | Step | Establishes | Does not establish |
 | --- | --- | --- |
-| Matching | The invoice has the content that was submitted: the invoice hash is the same. It has another signature, and a QR code with the invoice's values, that hash and that signature. | That the new signature is good |
+| Matching | The invoice has the content that was submitted: the invoice hash is the same. It has a signature that the key of the submitted invoice did not make, and a QR code with the invoice's values, that hash and that signature. | That the new signature is good |
 | `verify_signature` | The signature, the hashes, the certificate and the QR code belong together | Whose certificate it is |
 | Neither | | That the certificate is ZATCA's, valid or not revoked. That the response came from ZATCA. |
 
 The hash leaves out `UBLExtensions`, the `QR` reference and `cac:Signature`. Matching says nothing about
 other text in those three parts.
+
+Signing the same invoice twice can give two different signatures, so another signature value does not
+prove a new signer. Matching therefore tests each signature with the submitted invoice's key, and does
+not count the ones that pass. It does not compare certificates: the sandbox returns the public sample
+certificate, which is also the one that signed our captured invoice.
 
 ## Confirmed
 
@@ -37,6 +42,7 @@ We ran the checks on it and they pass. It has a real company's data, so it is no
 | The QR code has tags 1 to 8. Tag 7 is the new signature and tag 8 the key of the new certificate. | Sandbox capture, simulation example |
 | A UTC issue time (`12:30:00Z`) is Riyadh time without an offset in the QR code (`15:30:00`) | Sandbox capture, and [ZATCA staff](https://zatca1.discourse.group/t/reporting-simplified-invoices-using-zatca-sdk/1048) |
 | A 208 for a repeated invoice includes the cleared invoice, with ZATCA's signature and QR code | [ZATCA's announcement](https://zatca1.discourse.group/t/deployment-notification-duplication-check-response-codes-208-and-409/7954) |
+| ZATCA keeps the hash of an invoice for 24 hours to find duplicates. "Repeated instances of sending duplicate invoices will be flagged for investigation." | The same announcement |
 
 The captures of 2026-12-26 are in `fatoora-core/tests/fixtures/clearance`, next to a synthetic answer
 that `verify_signature` accepts.
@@ -62,6 +68,7 @@ hash already proves the content, so the check of the QR code accepts them:
   developer community gave us no certificate or chain for the stamp on cleared invoices, so the SDK cannot
   say that a certificate is ZATCA's.
 - **Two signatures.** Matching accepts them. `verify_signature` says `UnsupportedSignature`.
+- **Sending an invoice again after 24 hours.** The announcement does not say what happens then.
 - **The body of a 208.** We rely on the announcement, and have no capture of our own.
 - **How ZATCA writes a local issue time in the QR code.** The simulation example has the same time in
   both places. The SDK itself writes UTC times.

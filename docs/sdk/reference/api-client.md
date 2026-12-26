@@ -65,7 +65,7 @@ no complete answer, HTTP 429 and HTTP 5xx.
 
 | Result | What to do |
 | --- | --- |
-| Accepted or duplicate | Store the response, and the cleared XML if there is any. Do not send it again. |
+| Accepted or duplicate | Store the response, and the cleared XML if there is any. Do not send it again. The only exception is a [missing cleared invoice](#no-cleared-invoice). |
 | Rejected | Correct it as a new invoice |
 | Unknown | Send the same signed XML again, or look into it yourself |
 | Transient error | Wait, then send the same signed XML again. Limit how often you try. |
@@ -76,6 +76,9 @@ the same bytes give you a duplicate at worst. If you build it again, with a new 
 new hash and counts as a second invoice. Signing the same XML again
 [keeps the hash](xml-and-schemas.md#the-invoice-hash), but the signature can differ, and then you no
 longer have a copy of what ZATCA received.
+
+**ZATCA only recognises a duplicate for 24 hours**, and says that it investigates repeated ones. If the
+first time was longer ago, ask ZATCA what happened to the invoice before you send it again.
 
 ## The cleared invoice { #cleared-invoice }
 
@@ -98,7 +101,7 @@ buyer, check that it is the invoice you sent:
 2. The response has an invoice, in Base64, and it is readable XML.
 3. It has your UUID, invoice number, issue time, counter, seller and buyer.
 4. It has your [invoice hash](xml-and-schemas.md#the-invoice-hash), calculated again. So nothing else in the content changed either.
-5. It has a signature that is not yours, and a QR code with the values of the invoice, that hash and
+5. It has a signature that your key did not make, and a QR code with the values of the invoice, that hash and
    that signature.
 
 You get the exact XML that ZATCA returned, with its UUID, invoice hash and QR code. **Store this XML
@@ -116,23 +119,26 @@ invoice, the error is the same as from
 | {{ "Problem" if slug == "rust" else "Reason" }} | Meaning | What to do |
 | --- | --- | --- |
 | {{ "`NotClearance`" if slug == "rust" else "`not_clearance`" }} | The response answers a report or a compliance check | Fix your code |
-| {{ "`Missing`" if slug == "rust" else "`missing`" }} | ZATCA accepted the invoice, but did not return it | Look for an earlier response with the invoice. If there is none, you can send the same signed XML again yourself. |
+| {{ "`Missing`" if slug == "rust" else "`missing`" }} | ZATCA accepted the invoice, but did not return it | Look for an earlier response with the invoice. If there is none, you can send the same signed XML once more, within 24 hours of the first time. If that does not return it either, ask ZATCA. |
 | {{ "`InvalidBase64`, `InvalidText`, `InvalidXml`" if slug == "rust" else "`invalid_base64`, `invalid_text`, `invalid_xml`" }} | The invoice cannot be read | Keep the response and ask ZATCA |
-| {{ "`FieldMismatch`, `HashMismatch`" if slug == "rust" else "`field_mismatch`, `hash_mismatch`" }} | It is another invoice, or it was changed. {% if slug != "rust" %}The `field` says where. {% endif %}| Check that you passed the invoice that belongs to this response |
+| {{ "`FieldMismatch`, `HashMismatch`" if slug == "rust" else "`field_mismatch`, `hash_mismatch`" }} | It is another invoice, or it was changed. {% if slug == "rust" %}`FieldMismatch` has the field.{% else %}For `field_mismatch`, `field` is `uuid`, `id`, `issue_date_time`, `invoice_counter`, `seller` or `buyer`. For `hash_mismatch` it is null, because the difference is somewhere else.{% endif %} | Check that you passed the invoice that belongs to this response |
 | {{ "`MissingSignature`, `MissingQrCode`, `InvalidQrCode`" if slug == "rust" else "`missing_signature`, `missing_qr_code`, `invalid_qr_code`" }} | The new signature or QR code is missing or wrong | Do not give it to the buyer. Keep the response and ask ZATCA. |
+
+ZATCA can accept an invoice without returning it. To handle that without an error, first make sure
+that ZATCA accepted the invoice, and then check whether the cleared invoice in Base64 is absent, as the
+example above does.
 
 **None of these means that ZATCA rejected the invoice**, so do not issue it again as a new one. The
 library never sends anything by itself.
 
-### Checking ZATCA's signature { #cleared-invoice-signature }
+### Checking the new signature { #cleared-invoice-signature }
 
-Matching does not check the new signature. To do that, call
+Matching only checks that the new signature is not made with your key. To check the signature itself, call
 `{{ "fatoora_cleared_invoice_" if slug == "c" }}{{ name("verify_signature") }}`. It fails with a
 {{ "problem" if slug == "rust" else "`reason`" }}:
 
-- {{ "`InvalidSignature`" if slug == "rust" else "`invalid_signature`" }}: the signature does not belong to the invoice or to the certificate in it.
+- {{ "`InvalidSignature`" if slug == "rust" else "`invalid_signature`" }}: the signature, the certificate, the QR code and the invoice do not belong together.
 - {{ "`UnsupportedSignature`" if slug == "rust" else "`unsupported_signature`" }}: this version cannot check this kind of signature, for example when there are two. The signature can still be good.
-- {{ "`InvalidQrCode`" if slug == "rust" else "`invalid_qr_code`" }}: the QR code has another key than the certificate.
 
 !!! warning "In the sandbox this always fails"
 
