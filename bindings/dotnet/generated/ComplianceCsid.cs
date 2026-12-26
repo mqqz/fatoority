@@ -85,6 +85,27 @@ public partial class ComplianceCsid: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ComplianceCsid</c> allocated on Rust side.
+    /// </returns>
+    public static ComplianceCsid DecodeResponse(ZatcaEnvironment environment, ushort status, byte[] body)
+    {
+        unsafe
+        {
+            if (body == null) throw new ArgumentNullException(nameof(body));
+            fixed (byte* bodyPtr = body)
+            {
+                var result = Raw.ComplianceCsid.DecodeResponse(environment, status, new DiplomatSliceU8 { Ptr = bodyPtr, Len = (nuint)body.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ComplianceCsid(result.Ok);
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     public ZatcaEnvironment Env
     {
         get

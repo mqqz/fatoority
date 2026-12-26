@@ -23,6 +23,9 @@ namespace capi {
     typedef struct fatoora_ProductionCsid_new_result {union {_native::capi::ProductionCsid* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ProductionCsid_new_result;
     fatoora_ProductionCsid_new_result fatoora_ProductionCsid_new(_native::capi::Environment environment, _native::diplomat::capi::OptionStringView request_id, _native::diplomat::capi::DiplomatStringView token, _native::diplomat::capi::DiplomatStringView secret);
 
+    typedef struct fatoora_ProductionCsid_decode_response_result {union {_native::capi::ProductionCsid* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ProductionCsid_decode_response_result;
+    fatoora_ProductionCsid_decode_response_result fatoora_ProductionCsid_decode_response(_native::capi::Environment environment, uint16_t status, _native::diplomat::capi::DiplomatU8View body);
+
     typedef struct fatoora_ProductionCsid_env_result {union {_native::capi::Environment ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ProductionCsid_env_result;
     fatoora_ProductionCsid_env_result fatoora_ProductionCsid_env(const _native::capi::ProductionCsid* self);
 
@@ -46,6 +49,13 @@ inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::
         request_id.has_value() ? (_native::diplomat::capi::OptionStringView{ { {request_id.value().data(), request_id.value().size()} }, true }) : (_native::diplomat::capi::OptionStringView{ {}, false }),
         {token.data(), token.size()},
         {secret.data(), secret.size()});
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ProductionCsid>>(std::unique_ptr<_native::ProductionCsid>(_native::ProductionCsid::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>> _native::ProductionCsid::decode_response(_native::Environment environment, uint16_t status, _native::diplomat::span<const uint8_t> body) {
+    auto result = _native::capi::fatoora_ProductionCsid_decode_response(environment.AsFFI(),
+        status,
+        {body.data(), body.size()});
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ProductionCsid>>(std::unique_ptr<_native::ProductionCsid>(_native::ProductionCsid::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 

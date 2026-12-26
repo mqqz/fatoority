@@ -259,6 +259,25 @@ using (var renewal = client.PrepareRenewCsid(credentials, renewalCsr, "123456", 
     Check(renewed.BinarySecurityToken == "new-token", "Renewed credentials");
 }
 compliance.Dispose(); client.Dispose();
+{
+    var reported = Encoding.UTF8.GetBytes("{\"operation\":\"Clearance\",\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}");
+    using var accepted = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, 200, reported);
+    Check(accepted.Outcome == InvoiceOutcome.Accepted && accepted.HttpStatus == 200, "Stored report");
+    using var mismatched = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 200, reported);
+    Check(mismatched.Outcome == InvoiceOutcome.Unknown, "Stored response of another operation");
+    using var repeated = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, 409, Array.Empty<byte>());
+    Check(repeated.Outcome == InvoiceOutcome.Duplicate, "Stored duplicate");
+    NativeError(() => ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 409, Array.Empty<byte>()), 10);
+    byte[] Stored(string disposition) => Encoding.UTF8.GetBytes(
+        $"{{\"requestID\":88,\"dispositionMessage\":\"{disposition}\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}}");
+    using var storedCompliance = ComplianceCsid.DecodeResponse(ZatcaEnvironment.Simulation, 200, Stored("ISSUED"));
+    using var storedProduction = ProductionCsid.DecodeResponse(ZatcaEnvironment.Simulation, 200, Stored("ISSUED"));
+    Check(storedCompliance.Env == ZatcaEnvironment.Simulation && storedProduction.Env == ZatcaEnvironment.Simulation, "Stored credentials");
+    var storedRenewal = RenewalOutcome.DecodeResponse(ZatcaEnvironment.Simulation, 428, Stored("NOT_COMPLIANT"));
+    using var storedRequired = ((RenewalOutcome.ComplianceRequired)storedRenewal).Credentials;
+    Check(storedRequired.Env == ZatcaEnvironment.Simulation, "Stored renewal");
+    NativeError(() => ProductionCsid.DecodeResponse(ZatcaEnvironment.Simulation, 428, Stored("NOT_COMPLIANT")), 3);
+}
 Check(productionRequest.Method == "POST", "Request owns dependencies");
 using var production = productionRequest.Decode(200, Encoding.UTF8.GetBytes("{\"requestID\":123,\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}"));
 Check(production.Secret == "new-secret", "Credential decode");

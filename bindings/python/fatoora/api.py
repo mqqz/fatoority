@@ -11,7 +11,7 @@ import math
 import os
 import re
 from threading import RLock
-from typing import Any, Optional, Union
+from typing import Any, Optional, TypeVar, Union
 import uuid as _uuid
 
 from . import _native
@@ -33,6 +33,12 @@ class InvoiceOutcome(IntEnum):
     ACCEPTED = 1
     REJECTED = 2
     DUPLICATE = 3
+
+class InvoiceOperation(IntEnum):
+    """The invoice endpoint a response came from, which decides how to read it."""
+    REPORTING = 0
+    CLEARANCE = 1
+    COMPLIANCE = 2
 
 class ClearanceMode(IntEnum):
     """The ``Clearance-Status`` request header sent when reporting or clearing an invoice.
@@ -645,6 +651,8 @@ class Csr(_Owned):
     def extension_values_der(self) -> list[bytes]:
         return self._invoke("extension_values_der")
 
+_CsidT = TypeVar("_CsidT", bound="_Csid")
+
 class _Csid(_Owned):
     _repr_fields = ('request_id', 'env')
     _repr_redacted = ('binary_security_token', 'secret')
@@ -654,6 +662,17 @@ class _Csid(_Owned):
         """Credentials from stored values: the ``binary_security_token`` and ``secret``
         ZATCA issued, and its optional request ID."""
         self._attach(_call(self._native_type.new, int(env), request_id, token, secret))
+
+    @classmethod
+    def decode_response(cls: type[_CsidT], env: Environment, status: int, body: bytes) -> _CsidT:
+        """Decode the response to a credential request from its HTTP status and body,
+        for example one stored before a restart.
+
+        ``env`` is the environment the request went to: the response does not say it.
+        The body has the token and secret, so protect it like the credentials. Decode
+        a renewal with ``decode_renewal_response`` instead.
+        """
+        return cls._wrap(_call(cls._native_type.decode_response, int(env), status, body))
 
     @property
     def request_id(self) -> Optional[str]:
@@ -709,6 +728,16 @@ def _renewal_outcome(native) -> RenewalOutcome:
     return Renewed(ProductionCsid._wrap(_call(native.production_csid)))
 
 
+def decode_renewal_response(env: Environment, status: int, body: bytes) -> RenewalOutcome:
+    """Decode the response to a renewal from its HTTP status and body, for example one
+    stored before a restart.
+
+    ``env`` is the environment the request went to: the response does not say it.
+    The body has the token and secret, so protect it like the credentials.
+    """
+    return _renewal_outcome(_call(_native.RenewalOutcome.decode_response, int(env), status, body))
+
+
 class ValidationMessage(_Owned):
     _repr_fields = ('message_type', 'code', 'status')
     _factories = "ValidationResults.info_messages, warning_messages or error_messages"
@@ -755,7 +784,17 @@ class ValidationResults(_Owned):
 
 class ValidationResponse(_Owned):
     _repr_fields = ('http_status', 'outcome')
-    _factories = "the ZatcaClient methods that return it"
+    _factories = "decode_response or the ZatcaClient methods that return it"
+
+    @classmethod
+    def decode_response(cls, operation: InvoiceOperation, status: int, body: bytes) -> "ValidationResponse":
+        """Decode the response to ``operation`` from its HTTP status and body, for
+        example one stored before a restart.
+
+        The result is the same as from the client. A status or operation inside the
+        body is ignored.
+        """
+        return cls._wrap(_call(_native.ValidationResponse.decode_response, int(InvoiceOperation(operation)), status, body))
 
     @property
     def http_status(self) -> Optional[int]:

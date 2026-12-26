@@ -146,6 +146,38 @@ export declare class InvoiceFlag {
   constructor(value: InvoiceFlag | string );
 }
 
+/** Variant names of `InvoiceOperation`, as returned by its `value`. */
+export type InvoiceOperationValue = 'Reporting' | 'Clearance' | 'Compliance';
+
+/**
+ * The invoice endpoint a response came from, which decides how to read it.
+ */
+export declare class InvoiceOperation {
+  #private;
+  /** @internal */
+  static fromValue(value: InvoiceOperation | string): InvoiceOperation;
+
+  get value(): InvoiceOperationValue;
+
+  /** @internal */
+  get ffiValue(): number;
+
+  /**
+   * Reporting of a simplified invoice.
+   */
+  static Reporting : InvoiceOperation;
+  /**
+   * Clearance of a standard invoice.
+   */
+  static Clearance : InvoiceOperation;
+  /**
+   * A compliance check.
+   */
+  static Compliance : InvoiceOperation;
+
+  constructor(value: InvoiceOperation | string );
+}
+
 /** Variant names of `InvoiceOutcome`, as returned by its `value`. */
 export type InvoiceOutcomeValue = 'Unknown' | 'Accepted' | 'Rejected' | 'Duplicate';
 
@@ -699,6 +731,13 @@ export declare class ComplianceCsid {
   #private;
   private constructor();
   static create(environment: Environment, requestId: string | null, token: string, secret: string): ComplianceCsid;
+  /**
+   * Decode the response to a compliance credential request from its HTTP status and
+   * body, for example one stored before a restart. `environment` is the one the
+   * request went to: the response does not say it. The body has the token and
+   * secret, so protect it like the credentials.
+   */
+  static decodeResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): ComplianceCsid;
   get env(): Environment;
   get requestId(): string | null;
   get binarySecurityToken(): string;
@@ -1085,6 +1124,14 @@ export declare class ProductionCsid {
   #private;
   private constructor();
   static create(environment: Environment, requestId: string | null, token: string, secret: string): ProductionCsid;
+  /**
+   * Decode the response to a first production credential request from its HTTP
+   * status and body, for example one stored before a restart. Decode a renewal
+   * with `RenewalOutcome` instead. `environment` is the one the request went to:
+   * the response does not say it. The body has the token and secret, so protect
+   * it like the credentials.
+   */
+  static decodeResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): ProductionCsid;
   get env(): Environment;
   get requestId(): string | null;
   get binarySecurityToken(): string;
@@ -1133,6 +1180,13 @@ export declare class PublicKey {
 export declare class RenewalOutcome {
   #private;
   private constructor();
+  /**
+   * Decode the response to a renewal from its HTTP status and body, for example
+   * one stored before a restart. `environment` is the one the request went to:
+   * the response does not say it. The body has the token and secret, so protect
+   * it like the credentials.
+   */
+  static decodeResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
   /**
    * The credentials for the compliance checks, to exchange for production
    * credentials afterwards. Absent when the renewal is complete.
@@ -1227,6 +1281,12 @@ export declare class ValidationMessage {
 export declare class ValidationResponse {
   #private;
   private constructor();
+  /**
+   * Decode the response to `operation` from its HTTP status and body, for example
+   * one stored before a restart. The result is the same as from the client or the
+   * prepared request. A status or operation inside the body is ignored.
+   */
+  static decodeResponse(operation: InvoiceOperation, status: number, body: Uint8Array | readonly number[]): ValidationResponse;
   get httpStatus(): number | null;
   get outcome(): InvoiceOutcome;
   ensureAccepted(): void;

@@ -63,6 +63,38 @@ export class ProductionCsid {
         }
     }
 
+    /**
+     * Decode the response to a first production credential request from its HTTP
+     * status and body, for example one stored before a restart. Decode a renewal
+     * with `RenewalOutcome` instead. `environment` is the one the request went to:
+     * the response does not say it. The body has the token and secret, so protect
+     * it like the credentials.
+     */
+    static decodeResponse(environment, status, body) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const bodySlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.slice(wasm, body, "u8")));
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_ProductionCsid_decode_response(diplomatReceive.buffer, new Environment(environment).ffiValue, status, bodySlice.ptr);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new ProductionCsid(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
+            diplomatReceive.free();
+        }
+    }
+
     env() {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 

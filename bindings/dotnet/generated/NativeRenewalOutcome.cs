@@ -59,6 +59,27 @@ internal partial class NativeRenewalOutcome: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
+    /// A <c>NativeRenewalOutcome</c> allocated on Rust side.
+    /// </returns>
+    public static NativeRenewalOutcome DecodeResponse(ZatcaEnvironment environment, ushort status, byte[] body)
+    {
+        unsafe
+        {
+            if (body == null) throw new ArgumentNullException(nameof(body));
+            fixed (byte* bodyPtr = body)
+            {
+                var result = Raw.RenewalOutcome.DecodeResponse(environment, status, new DiplomatSliceU8 { Ptr = bodyPtr, Len = (nuint)body.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new NativeRenewalOutcome(result.Ok);
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
     /// A <c>ComplianceCsid</c> allocated on Rust side.
     /// </returns>
     public ComplianceCsid? ComplianceCsid()

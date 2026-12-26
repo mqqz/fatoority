@@ -138,6 +138,39 @@ test('all credential operations share Rust decoding; a renewal says what comes n
   assert.equal(calls[1].init.method, 'PATCH');
 });
 
+test('stored responses decode without the client, the invoice or the credentials', async () => {
+  const bytes = (value) => new TextEncoder().encode(JSON.stringify(value));
+  const { Reporting, Clearance, Compliance } = sdk.InvoiceOperation;
+  // The status and the operation come from the caller, whatever the body says.
+  const forged = bytes({ ...validationBody, http_status: 409, operation: 'Clearance' });
+  const sent = new sdk.ZatcaClient(config, { fetch: async () => new Response(forged) });
+  const live = await sent.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled);
+  const stored = sdk.ValidationResponse.decodeResponse(Reporting, 200, forged);
+  assert.equal(stored.httpStatus, 200);
+  assert.equal(stored.outcome, live.outcome);
+  assert.equal(stored.outcome, sdk.InvoiceOutcome.Accepted);
+  // The name is enough to store the operation.
+  const { value } = Reporting;
+  assert.equal(value, 'Reporting');
+  assert.equal(sdk.ValidationResponse.decodeResponse(sdk.InvoiceOperation[value], 409, new Uint8Array()).outcome, sdk.InvoiceOutcome.Duplicate);
+  assert.throws(() => sdk.ValidationResponse.decodeResponse(Clearance, 409, new Uint8Array()), e => e instanceof sdk.ApiError && e.details.http_status === 409);
+  assert.throws(() => sdk.ValidationResponse.decodeResponse(Compliance, 200, new Uint8Array()), sdk.ParseError);
+
+  const env = sdk.Environment.Simulation;
+  const issued = bytes({ ...credentialsBody, dispositionMessage: 'ISSUED' });
+  for (const credentials of [
+    sdk.ComplianceCsid.decodeResponse(env, 200, issued),
+    sdk.ProductionCsid.decodeResponse(env, 200, issued),
+    sdk.RenewalOutcome.decodeResponse(env, 200, issued).credentials,
+  ]) {
+    assert.equal(credentials.env, env);
+    assert.equal(credentials.secret, 'new-secret');
+  }
+  const provisional = bytes({ ...credentialsBody, dispositionMessage: 'NOT_COMPLIANT' });
+  assert.equal(sdk.RenewalOutcome.decodeResponse(env, 428, provisional).kind, 'ComplianceRequired');
+  assert.throws(() => sdk.ProductionCsid.decodeResponse(env, 428, provisional), sdk.ParseError);
+});
+
 test('HTTP failures decode in Rust; network, body-read and cancellation failures stay transport errors', async () => {
   for (const status of [400, 401, 429, 500]) {
     const client = new sdk.ZatcaClient(config, { fetch: async () => json(validationBody, status) });
@@ -400,11 +433,9 @@ test('create replaces new_ and the package root exports a deliberate API', () =>
   }
   assert.ok(sdk.Config.create(sdk.Environment.Simulation) instanceof sdk.Config);
   assert.equal(sdk.Config.create('Production').env, sdk.Environment.Production);
-  const replaced = ['Xml', 'ZatcaClient', 'ZatcaValidationReport', 'ZatcaStageReport', 'ZatcaFinding', 'ZatcaRuleSource'];
-  const typesOnly = ['RenewalOutcome']; // A union of plain objects in the root, so it has no runtime value.
+  const replaced = ['Xml', 'RenewalOutcome', 'ZatcaClient', 'ZatcaValidationReport', 'ZatcaStageReport', 'ZatcaFinding', 'ZatcaRuleSource'];
   for (const [name, value] of Object.entries(generated)) {
-    if (typesOnly.includes(name)) assert.equal(name in sdk, false, name);
-    else if (replaced.includes(name)) assert.notEqual(sdk[name], value, name);
+    if (replaced.includes(name)) assert.notEqual(sdk[name], value, name);
     else assert.equal(sdk[name], value, name);
   }
   assert.deepEqual(Object.keys(raw).sort(), Object.keys(generated).sort());

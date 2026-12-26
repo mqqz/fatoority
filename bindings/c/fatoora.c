@@ -50,6 +50,8 @@
 
 #include "generated/InvoiceNote.h"
 
+#include "generated/InvoiceOperation.h"
+
 #include "generated/InvoiceOutcome.h"
 
 #include "generated/InvoiceRequest.h"
@@ -1015,6 +1017,19 @@ FatooraStatus fatoora_compliance_csid_new(FatooraEnvironment environment, const 
     if ((environment != FATOORA_NON_PRODUCTION && environment != FATOORA_SIMULATION && environment != FATOORA_PRODUCTION) || !token || !secret || !out)
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
     fatoora_ComplianceCsid_new_result result = fatoora_ComplianceCsid_new((Environment)environment, fatoora_private_optional(request_id), fatoora_private_string(token), fatoora_private_string(secret));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_compliance_csid_decode_response(FatooraEnvironment environment, uint16_t status, const uint8_t *body, size_t body_len, FatooraComplianceCsid **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if ((environment != FATOORA_NON_PRODUCTION && environment != FATOORA_SIMULATION && environment != FATOORA_PRODUCTION) || ((!body && body_len) || body_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ComplianceCsid_decode_response_result result = fatoora_ComplianceCsid_decode_response((Environment)environment, status, (DiplomatU8View){body ? body : (const uint8_t *)"", body_len});
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }
@@ -4007,6 +4022,19 @@ FatooraStatus fatoora_production_csid_new(FatooraEnvironment environment, const 
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_production_csid_decode_response(FatooraEnvironment environment, uint16_t status, const uint8_t *body, size_t body_len, FatooraProductionCsid **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if ((environment != FATOORA_NON_PRODUCTION && environment != FATOORA_SIMULATION && environment != FATOORA_PRODUCTION) || ((!body && body_len) || body_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ProductionCsid_decode_response_result result = fatoora_ProductionCsid_decode_response((Environment)environment, status, (DiplomatU8View){body ? body : (const uint8_t *)"", body_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_production_csid_env(const FatooraProductionCsid *self, FatooraEnvironment *out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -4191,6 +4219,19 @@ FatooraStatus fatoora_public_key_from_sec1(const uint8_t *point, size_t point_le
 
 void fatoora_public_key_free(FatooraPublicKey *self) {
     if (self) fatoora_PublicKey_destroy(self);
+}
+
+FatooraStatus fatoora_renewal_outcome_decode_response(FatooraEnvironment environment, uint16_t status, const uint8_t *body, size_t body_len, FatooraRenewalOutcome **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if ((environment != FATOORA_NON_PRODUCTION && environment != FATOORA_SIMULATION && environment != FATOORA_PRODUCTION) || ((!body && body_len) || body_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_RenewalOutcome_decode_response_result result = fatoora_RenewalOutcome_decode_response((Environment)environment, status, (DiplomatU8View){body ? body : (const uint8_t *)"", body_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
 }
 
 FatooraStatus fatoora_renewal_outcome_compliance_csid(const FatooraRenewalOutcome *self, FatooraComplianceCsid **out, FatooraError **error) {
@@ -4813,6 +4854,19 @@ FatooraStatus fatoora_validation_message_status_raw(const FatooraValidationMessa
 
 void fatoora_validation_message_free(FatooraValidationMessage *self) {
     if (self) fatoora_ValidationMessage_destroy(self);
+}
+
+FatooraStatus fatoora_validation_response_decode_response(FatooraInvoiceOperation operation, uint16_t status, const uint8_t *body, size_t body_len, FatooraValidationResponse **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if ((operation != FATOORA_OPERATION_REPORTING && operation != FATOORA_OPERATION_CLEARANCE && operation != FATOORA_OPERATION_COMPLIANCE) || ((!body && body_len) || body_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ValidationResponse_decode_response_result result = fatoora_ValidationResponse_decode_response((InvoiceOperation)operation, status, (DiplomatU8View){body ? body : (const uint8_t *)"", body_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
 }
 
 FatooraStatus fatoora_validation_response_http_status(const FatooraValidationResponse *self, uint16_t *out, bool *has_value, FatooraError **error) {

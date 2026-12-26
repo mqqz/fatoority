@@ -477,3 +477,51 @@ def test_async_api_example_against_local_gateway(monkeypatch):
         namespace = runpy.run_path(str(example), run_name="__main__")
     assert namespace["response"].outcome == InvoiceOutcome.ACCEPTED
     namespace["response"].close()
+
+
+@pytest.mark.parametrize("operation,name,arguments,options", [
+    (fatoora.InvoiceOperation.REPORTING, "report_simplified_invoice", lambda: (SignedInvoice.from_file(SIMPLIFIED), pcsid()),
+     {"clearance": ClearanceMode.DISABLED}),
+    (fatoora.InvoiceOperation.CLEARANCE, "clear_standard_invoice", lambda: (SignedInvoice.from_file(STANDARD), pcsid()),
+     {"clearance": ClearanceMode.ENABLED}),
+    (fatoora.InvoiceOperation.COMPLIANCE, "check_invoice_compliance", lambda: (SignedInvoice.from_file(SIMPLIFIED), ccsid()), {}),
+])
+def test_stored_responses_decode_like_the_client(monkeypatch, operation, name, arguments, options):
+    forged = json.dumps({**json.loads(INVOICE_BODY), "http_status": 409, "operation": "Clearance"})
+    rejected = INVOICE_BODY.replace("PASS", "ERROR").replace("REPORTED", "NOT_REPORTED").replace("CLEARED", "NOT_CLEARED")
+    for status, body in [(200, INVOICE_BODY), (200, forged), (200, rejected), (208, rejected), (409, ""),
+                         (400, rejected), (503, "down"), (200, "{broken")]:
+        def interpret(decode):
+            try:
+                response = decode()
+            except fatoora.FatooraError as error:
+                return type(error), str(error), error.details
+            return response.http_status, response.outcome, response.reporting_status
+
+        with gateway(monkeypatch, status, body), ZatcaClient(Config(ENV)) as client:
+            live = interpret(lambda: getattr(client, name)(*arguments(), **options))
+        stored = interpret(lambda: fatoora.ValidationResponse.decode_response(operation, status, body.encode()))
+        assert stored == live
+
+
+def test_stored_credential_responses_keep_their_environment_and_kind():
+    env = Environment.SIMULATION
+    issued = CSID_BODY.encode()
+    provisional = issued.replace(b"ISSUED", b"NOT_COMPLIANT")
+    renewed = fatoora.decode_renewal_response(env, 200, issued)
+    required = fatoora.decode_renewal_response(env, 428, provisional)
+    assert isinstance(renewed, Renewed) and isinstance(required, ComplianceRequired)
+    for kind, credentials in [
+        (ComplianceCsid, ComplianceCsid.decode_response(env, 200, issued)),
+        (ProductionCsid, ProductionCsid.decode_response(env, 200, issued)),
+        (ProductionCsid, renewed.credentials),
+        (ComplianceCsid, required.credentials),
+    ]:
+        assert type(credentials) is kind
+        assert credentials.env is env
+        assert credentials.secret == "issued-secret"
+    with pytest.raises(ParseError) as error:
+        ProductionCsid.decode_response(env, 428, provisional)
+    assert "issued-secret" not in str(error.value)
+    with pytest.raises(ValueError):
+        fatoora.ValidationResponse.decode_response(9, 200, b"")

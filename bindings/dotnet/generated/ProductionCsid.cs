@@ -85,6 +85,27 @@ public partial class ProductionCsid: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ProductionCsid</c> allocated on Rust side.
+    /// </returns>
+    public static ProductionCsid DecodeResponse(ZatcaEnvironment environment, ushort status, byte[] body)
+    {
+        unsafe
+        {
+            if (body == null) throw new ArgumentNullException(nameof(body));
+            fixed (byte* bodyPtr = body)
+            {
+                var result = Raw.ProductionCsid.DecodeResponse(environment, status, new DiplomatSliceU8 { Ptr = bodyPtr, Len = (nuint)body.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ProductionCsid(result.Ok);
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     public ZatcaEnvironment Env
     {
         get
