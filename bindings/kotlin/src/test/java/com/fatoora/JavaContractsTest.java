@@ -75,6 +75,20 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void javaSignsWithTheCertificateOfItsCredentials() throws Exception {
+        Path fixtures = Paths.get(System.getProperty("fatoora.fixtures"));
+        // ZATCA encodes the certificate in Base64 twice.
+        java.util.Base64.Encoder encoder = java.util.Base64.getEncoder();
+        String token = encoder.encodeToString(encoder.encode(Files.readAllBytes(fixtures.resolve("credentials/certificate.der"))));
+        try (ProductionCsid credentials = ProductionCsid.create(Environment.NonProduction, null, token, "secret");
+             SigningKey key = SigningKey.fromDer(Files.readAllBytes(fixtures.resolve("credentials/private-key.der")));
+             Certificate certificate = credentials.certificate();
+             InvoiceSigner signer = InvoiceSigner.create(certificate, key)) {
+            assertNotNull(signer);
+            assertEquals("399999999900003", certificate.getVatNumber());
+        }
+    }
+
     @Test public void clientTimeoutIsAJavaDuration() {
         try (Config config = Config.create(Environment.NonProduction);
              ZatcaClient client = ZatcaClient.withTimeout(config, java.time.Duration.ofSeconds(30))) {

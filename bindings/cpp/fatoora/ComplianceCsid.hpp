@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
+#include "Certificate.hpp"
 #include "Environment.hpp"
 
 
@@ -34,6 +35,9 @@ namespace capi {
 
     typedef struct fatoora_ComplianceCsid_secret_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_secret_result;
     fatoora_ComplianceCsid_secret_result fatoora_ComplianceCsid_secret(const fatoora::capi::ComplianceCsid* self, diplomat::capi::DiplomatWrite* write);
+
+    typedef struct fatoora_ComplianceCsid_certificate_result {union {fatoora::capi::Certificate* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_certificate_result;
+    fatoora_ComplianceCsid_certificate_result fatoora_ComplianceCsid_certificate(const fatoora::capi::ComplianceCsid* self);
 
     void fatoora_ComplianceCsid_destroy(ComplianceCsid* self);
 
@@ -97,6 +101,11 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
     auto result = fatoora::capi::fatoora_ComplianceCsid_secret(this->AsFFI(),
         &write);
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>> fatoora::ComplianceCsid::certificate() const {
+    auto result = fatoora::capi::fatoora_ComplianceCsid_certificate(this->AsFFI());
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::Certificate>>(std::unique_ptr<fatoora::Certificate>(fatoora::Certificate::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline const fatoora::capi::ComplianceCsid* fatoora::ComplianceCsid::AsFFI() const {

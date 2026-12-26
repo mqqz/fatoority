@@ -456,6 +456,47 @@ fn certificate_exposes_zatca_metadata_and_round_trips() {
 }
 
 #[test]
+fn credentials_give_the_certificate_of_their_token() {
+    use fatoora_ffi::api::ffi::{ComplianceCsid, ProductionCsid};
+    const TOKEN: &str = include_str!("../../fatoora-core/tests/fixtures/certs/zatca_cert_b64.txt");
+    let env = || Environment::NonProduction;
+    let token = TOKEN.trim().as_bytes();
+    let compliance = ok(ComplianceCsid::new(env(), None, token, b"secret"));
+    let production = ok(ProductionCsid::new(env(), None, token, b"secret"));
+    let (key, other) = (ok(SigningKey::from_der(KEY)), ok(SigningKey::generate()));
+    for certificate in [
+        ok(compliance.certificate()),
+        ok(production.certificate()),
+        ok(FfiCertificate::from_security_token(token)),
+    ] {
+        assert_eq!(certificate.to_der().as_slice(), CERT);
+        ok(InvoiceSigner::new(&certificate, &key));
+        assert!(InvoiceSigner::new(&certificate, &other).is_err());
+    }
+
+    let bad = b"opaque-token";
+    for error in [
+        ok(ComplianceCsid::new(env(), None, bad, b"secret"))
+            .certificate()
+            .err(),
+        ok(ProductionCsid::new(env(), None, bad, b"secret"))
+            .certificate()
+            .err(),
+        FfiCertificate::from_security_token(bad).err(),
+    ] {
+        let error = error.unwrap();
+        assert_eq!(error.code(), 1);
+        assert_eq!(
+            written(|out| error.details_json(out)),
+            r#"{"reason":"invalid_base64","type":"security_token"}"#
+        );
+        assert!(!written(|out| error.message(out)).contains("opaque-token"));
+    }
+    let not_text = FfiCertificate::from_security_token(&[0xff]).err().unwrap();
+    assert_eq!(not_text.code(), 1);
+}
+
+#[test]
 fn public_keys_parse_every_supported_encoding() {
     use k256::pkcs8::{DecodePrivateKey, EncodePublicKey, LineEnding};
     let key = k256::ecdsa::SigningKey::from_pkcs8_der(KEY).unwrap();

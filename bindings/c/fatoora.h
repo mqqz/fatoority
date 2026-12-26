@@ -372,6 +372,9 @@ FatooraStatus fatoora_certificate_from_der(const uint8_t *der,
     size_t der_len,
     FatooraCertificate **out,
     FatooraError **error);
+FatooraStatus fatoora_certificate_from_security_token(const char *token,
+    FatooraCertificate **out,
+    FatooraError **error);
 FatooraStatus fatoora_certificate_to_der(const FatooraCertificate *self,
     FatooraBytes **out,
     FatooraError **error);
@@ -423,6 +426,9 @@ FatooraStatus fatoora_compliance_csid_binary_security_token(const FatooraComplia
     FatooraError **error);
 FatooraStatus fatoora_compliance_csid_secret(const FatooraComplianceCsid *self,
     char **out,
+    FatooraError **error);
+FatooraStatus fatoora_compliance_csid_certificate(const FatooraComplianceCsid *self,
+    FatooraCertificate **out,
     FatooraError **error);
 void fatoora_compliance_csid_free(FatooraComplianceCsid *self);
 FatooraStatus fatoora_compliance_request_method(const FatooraComplianceRequest *self,
@@ -1179,6 +1185,9 @@ FatooraStatus fatoora_production_csid_binary_security_token(const FatooraProduct
     FatooraError **error);
 FatooraStatus fatoora_production_csid_secret(const FatooraProductionCsid *self,
     char **out,
+    FatooraError **error);
+FatooraStatus fatoora_production_csid_certificate(const FatooraProductionCsid *self,
+    FatooraCertificate **out,
     FatooraError **error);
 void fatoora_production_csid_free(FatooraProductionCsid *self);
 FatooraStatus fatoora_production_request_method(const FatooraProductionRequest *self,

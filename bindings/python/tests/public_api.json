@@ -108,6 +108,9 @@
     "from_pem": [
       "pem"
     ],
+    "from_security_token": [
+      "token"
+    ],
     "invoice_types": "property",
     "issuer": "property",
     "not_after": "property",
@@ -137,6 +140,7 @@
       "request_id"
     ],
     "binary_security_token": "property",
+    "certificate": "property",
     "close": [],
     "env": "property",
     "request_id": "property",
@@ -741,6 +745,7 @@
       "request_id"
     ],
     "binary_security_token": "property",
+    "certificate": "property",
     "close": [],
     "env": "property",
     "request_id": "property",

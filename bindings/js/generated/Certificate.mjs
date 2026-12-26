@@ -90,6 +90,35 @@ export class Certificate {
         }
     }
 
+    /**
+     * Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+     * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+     */
+    static fromSecurityToken(token) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const tokenSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, token)));
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_Certificate_from_security_token(diplomatReceive.buffer, tokenSlice.ptr);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new Certificate(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
+            diplomatReceive.free();
+        }
+    }
+
     toDer() {
 
         const result = wasm.fatoora_Certificate_to_der(this.ffiValue);

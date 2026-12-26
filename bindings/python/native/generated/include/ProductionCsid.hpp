@@ -12,6 +12,7 @@
 #include <optional>
 #include <cstdlib>
 #include "BindingError.hpp"
+#include "Certificate.hpp"
 #include "Environment.hpp"
 #include "diplomat_runtime.hpp"
 
@@ -34,6 +35,9 @@ namespace capi {
 
     typedef struct fatoora_ProductionCsid_secret_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_ProductionCsid_secret_result;
     fatoora_ProductionCsid_secret_result fatoora_ProductionCsid_secret(const _native::capi::ProductionCsid* self, _native::diplomat::capi::DiplomatWrite* write);
+
+    typedef struct fatoora_ProductionCsid_certificate_result {union {_native::capi::Certificate* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ProductionCsid_certificate_result;
+    fatoora_ProductionCsid_certificate_result fatoora_ProductionCsid_certificate(const _native::capi::ProductionCsid* self);
 
     void fatoora_ProductionCsid_destroy(ProductionCsid* self);
 
@@ -97,6 +101,11 @@ inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::Bindin
     auto result = _native::capi::fatoora_ProductionCsid_secret(this->AsFFI(),
         &write);
     return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>> _native::ProductionCsid::certificate() const {
+    auto result = _native::capi::fatoora_ProductionCsid_certificate(this->AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::Certificate>>(std::unique_ptr<_native::Certificate>(_native::Certificate::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
 inline const _native::capi::ProductionCsid* _native::ProductionCsid::AsFFI() const {

@@ -462,6 +462,43 @@ static void external_signing(const char *fixture) {
     free(cert_der);
 }
 
+static void credential_certificate(const char *fixture) {
+    FatooraError *error = NULL;
+    size_t token_len = 0, cert_len = 0;
+    char *token = (char *)read_fixture(fixture, "../certs/zatca_cert_b64.txt", &token_len);
+    token[strcspn(token, "\r\n")] = 0;
+    unsigned char *cert_der = read_fixture(fixture, "credentials/certificate.der", &cert_len);
+
+    FatooraComplianceCsid *compliance = NULL;
+    FatooraProductionCsid *production = NULL;
+    FatooraCertificate *certificates[3] = {NULL, NULL, NULL};
+    assert(fatoora_compliance_csid_new(FATOORA_NON_PRODUCTION, NULL, token, "secret", &compliance, NULL) == FATOORA_OK);
+    assert(fatoora_production_csid_new(FATOORA_NON_PRODUCTION, NULL, token, "secret", &production, NULL) == FATOORA_OK);
+    assert(fatoora_compliance_csid_certificate(compliance, &certificates[0], NULL) == FATOORA_OK);
+    assert(fatoora_production_csid_certificate(production, &certificates[1], NULL) == FATOORA_OK);
+    assert(fatoora_certificate_from_security_token(token, &certificates[2], NULL) == FATOORA_OK);
+    fatoora_compliance_csid_free(compliance);
+    fatoora_production_csid_free(production);
+    for (size_t i = 0; i < 3; i++) {
+        /* The certificate outlives the credentials. */
+        FatooraBytes *der = NULL;
+        FatooraBytesView view = {0};
+        assert(fatoora_certificate_to_der(certificates[i], &der, NULL) == FATOORA_OK);
+        assert(fatoora_bytes_as_slice(der, &view, NULL) == FATOORA_OK);
+        assert(view.len == cert_len && memcmp(view.data, cert_der, cert_len) == 0);
+        fatoora_bytes_free(der);
+        fatoora_certificate_free(certificates[i]);
+    }
+
+    FatooraCertificate *invalid = NULL;
+    assert(fatoora_certificate_from_security_token("opaque-token", &invalid, &error) == FATOORA_INVALID_INPUT);
+    assert(!invalid && strstr(fatoora_error_details_json(error), "\"invalid_base64\""));
+    assert(!strstr(fatoora_error_message(error), "opaque-token"));
+    fatoora_error_free(error);
+    free(cert_der);
+    free(token);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     invoices(argv[1]);
@@ -471,6 +508,7 @@ int main(int argc, char **argv) {
     optionals_and_arguments();
     line_builder();
     external_signing(argv[1]);
+    credential_certificate(argv[1]);
     puts("C API contract passed");
     return 0;
 }

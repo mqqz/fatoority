@@ -120,6 +120,8 @@ declare const csrProperties: import('fatoority').CsrProperties;
 declare const finalizedInvoice: import('fatoority').FinalizedInvoice;
 const certificate = Certificate.fromDer(certificateDer);
 const vat: string | null = certificate.vatNumber;
+const issuedCertificate: Certificate = credentials.certificate();
+const storedCertificate: Certificate = Certificate.fromSecurityToken('token');
 const permitsSimplified: boolean = certificate.permitsSimplifiedInvoices;
 const pendingXml: PendingXmlSignature = SigningXml.beginSigning('<Invoice/>', certificate);
 const prehash: Uint8Array = pendingXml.prehash();

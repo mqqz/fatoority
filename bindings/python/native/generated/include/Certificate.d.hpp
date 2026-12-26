@@ -38,6 +38,12 @@ public:
 
   inline static _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>> from_der(_native::diplomat::span<const uint8_t> der);
 
+  /**
+   * Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+   * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+   */
+  inline static _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>> from_security_token(std::string_view token);
+
   inline std::unique_ptr<_native::Bytes> to_der() const;
 
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> to_pem() const;

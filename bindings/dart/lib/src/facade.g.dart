@@ -225,6 +225,10 @@ final class Certificate {
   /// Reads a DER certificate.
   factory Certificate.fromDer(List<int> der) => Certificate._(_native(() => raw.Certificate.fromDer(_bytes(der))));
 
+  /// Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+  /// Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+  factory Certificate.fromSecurityToken(String token) => Certificate._(_native(() => raw.Certificate.fromSecurityToken(_text(token))));
+
   /// The certificate as DER.
   Uint8List toDer() => _native(() => _takeBytes(_raw.toDer()));
 
@@ -283,6 +287,9 @@ final class ComplianceCsid {
 
   /// The API secret. Store it as carefully as a password.
   String get secret => _native(() => _raw.secret());
+
+  /// The certificate in the security token, to sign invoices with or to check its expiry.
+  Certificate certificate() => _native(() => Certificate._(_raw.certificate()));
 }
 
 /// A certificate signing request, sent to ZATCA to obtain a certificate.
@@ -1308,6 +1315,9 @@ final class ProductionCsid {
 
   /// The API secret. Store it as carefully as a password.
   String get secret => _native(() => _raw.secret());
+
+  /// The certificate in the security token, to sign invoices with or to check its expiry.
+  Certificate certificate() => _native(() => Certificate._(_raw.certificate()));
 }
 
 /// A secp256k1 public key, for building a CSR for an external key.

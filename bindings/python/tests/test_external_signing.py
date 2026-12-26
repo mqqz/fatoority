@@ -8,6 +8,7 @@ import pytest
 
 from fatoora import (
     Certificate,
+    ComplianceCsid,
     CsrProperties,
     Environment,
     FinalizedInvoice,
@@ -16,6 +17,7 @@ from fatoora import (
     PendingCsrSignature,
     PendingInvoiceSignature,
     PendingXmlSignature,
+    ProductionCsid,
     PublicKey,
     SigningKey,
     begin_signing_xml,
@@ -25,6 +27,7 @@ from fatoora import (
 ROOT = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures"
 CERT = (ROOT / "sdk-parity/credentials/certificate.der").read_bytes()
 KEY = (ROOT / "sdk-parity/credentials/private-key.der").read_bytes()
+TOKEN = (ROOT / "certs/zatca_cert_b64.txt").read_text().strip()
 XML = (ROOT / "sdk-parity/cases/simplified-invoice/input.xml").read_text()
 PROPERTIES = (ROOT / "csr-configs/csr-config-example-EN.properties").read_text()
 
@@ -67,6 +70,31 @@ def test_signer_construction_validates_the_key_pair():
     assert signer.certificate.to_der() == CERT
     with pytest.raises(InvalidInputError, match="does not match"):
         InvoiceSigner(certificate, SigningKey.generate())
+
+
+@pytest.mark.parametrize("cls", [ComplianceCsid, ProductionCsid])
+def test_credentials_give_the_signing_certificate(cls):
+    credentials = cls(Environment.NON_PRODUCTION, token=TOKEN, secret="secret")
+    certificate = credentials.certificate
+    credentials.close()
+    assert certificate.to_der() == CERT == Certificate.from_security_token(TOKEN).to_der()
+    invoice = FinalizedInvoice.from_xml(XML).sign(InvoiceSigner(certificate, SigningKey.from_der(KEY)))
+    assert invoice.serial == certificate.serial_number
+    with pytest.raises(InvalidInputError, match="does not match"):
+        InvoiceSigner(certificate, SigningKey.generate())
+
+
+@pytest.mark.parametrize("token,details", [
+    ("opaque-token", {"type": "security_token", "reason": "invalid_base64"}),
+    (base64.b64encode(CERT).decode(), {"type": "security_token", "reason": "invalid_nested_base64"}),
+])
+def test_bad_tokens_are_errors_without_the_token(token, details):
+    credentials = ProductionCsid(Environment.NON_PRODUCTION, token=token, secret="test-secret")
+    for read in (lambda: credentials.certificate, lambda: Certificate.from_security_token(token)):
+        with pytest.raises(InvalidInputError) as caught:
+            read()
+        assert caught.value.details == details
+        assert token not in str(caught.value) and "test-secret" not in str(caught.value)
 
 
 def test_xml_two_phase_matches_software_signing_and_consumes():

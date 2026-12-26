@@ -24,6 +24,9 @@ internal partial struct ComplianceCsid
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ComplianceCsid_secret", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError Secret(ComplianceCsid* handle, DiplomatWrite* writeable);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ComplianceCsid_certificate", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultCertificateBindingError Certificate(ComplianceCsid* handle);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ComplianceCsid_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(ComplianceCsid* handle);
 }

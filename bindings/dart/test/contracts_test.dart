@@ -417,6 +417,37 @@ void main() {
       expect(prehash, pendingXml.prehash);
     });
 
+    test('credentials give the certificate of their token', () {
+      const environment = Environment.nonProduction;
+      for (final certificate in [
+        ComplianceCsid(
+          environment: environment,
+          binarySecurityToken: securityToken,
+          secret: 'secret',
+        ).certificate(),
+        ProductionCsid(
+          environment: environment,
+          binarySecurityToken: securityToken,
+          secret: 'secret',
+        ).certificate(),
+        Certificate.fromSecurityToken(securityToken),
+      ]) {
+        expect(certificate.toDer(), certificateDer);
+      }
+      expect(
+        ProductionCsid(
+          environment: environment,
+          binarySecurityToken: 'opaque',
+          secret: 'secret',
+        ).certificate,
+        throwsA(
+          isA<InvalidInputException>()
+              .having((e) => e.details['reason'], 'reason', 'invalid_base64')
+              .having((e) => e.message, 'message', isNot(contains('opaque'))),
+        ),
+      );
+    });
+
     test('a failed finish consumes the pending signature', () {
       final pending = FinalizedInvoice.fromXml(
         invoiceXml,

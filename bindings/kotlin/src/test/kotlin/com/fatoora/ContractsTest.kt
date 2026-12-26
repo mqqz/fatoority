@@ -205,6 +205,17 @@ class ContractsTest {
             assertEquals("2029-01-09T09:19:30+00:00", certificate.notAfter)
             assertTrue(certificate.permitsStandardInvoices && certificate.permitsSimplifiedInvoices)
             assertFailsWith<InvalidInputException> { Certificate.fromDer(byteArrayOf(1, 2, 3)) }
+            val token = File(root, "../certs/zatca_cert_b64.txt").readText().trim()
+            val issued = listOf(
+                ComplianceCsid.create(Environment.NonProduction, null, token, "secret").use { it.certificate() },
+                ProductionCsid.create(Environment.NonProduction, null, token, "secret").use { it.certificate() },
+                Certificate.fromSecurityToken(token),
+            )
+            for (own in issued) own.use { assertEquals(certificate.toPem(), it.toPem()) }
+            ProductionCsid.create(Environment.NonProduction, null, "opaque-token", "secret").use { opaque ->
+                val error = assertFailsWith<InvalidInputException> { opaque.certificate() }
+                assertTrue("invalid_base64" in error.detailsJson && "opaque-token" !in error.detailsJson)
+            }
             SigningKey.generate().use { other ->
                 assertFailsWith<InvalidInputException> { InvoiceSigner.create(certificate, other) }
             }

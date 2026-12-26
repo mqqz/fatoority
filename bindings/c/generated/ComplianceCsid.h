@@ -8,6 +8,7 @@
 #include "diplomat_runtime.h"
 
 #include "BindingError.d.h"
+#include "Certificate.d.h"
 #include "Environment.d.h"
 
 #include "ComplianceCsid.d.h"
@@ -31,6 +32,9 @@ fatoora_ComplianceCsid_binary_security_token_result fatoora_ComplianceCsid_binar
 
 typedef struct fatoora_ComplianceCsid_secret_result {union { BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_secret_result;
 fatoora_ComplianceCsid_secret_result fatoora_ComplianceCsid_secret(const ComplianceCsid* self, DiplomatWrite* write);
+
+typedef struct fatoora_ComplianceCsid_certificate_result {union {Certificate* ok; BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_certificate_result;
+fatoora_ComplianceCsid_certificate_result fatoora_ComplianceCsid_certificate(const ComplianceCsid* self);
 
 void fatoora_ComplianceCsid_destroy(ComplianceCsid* self);
 

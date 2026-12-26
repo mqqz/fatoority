@@ -118,6 +118,16 @@ using (var signerCertificate = signer.Certificate())
     Check(certificate.VatNumber == "399999999900003" && certificate.InvoiceTypes == "1100", "Certificate ZATCA fields");
     Check(certificate.PermitsStandardInvoices && certificate.PermitsSimplifiedInvoices, "Certificate permissions");
     NativeError(() => Certificate.FromDer(new byte[] { 1, 2, 3 }).Dispose(), 1);
+    var token = File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/certs/zatca_cert_b64.txt")).Trim();
+    using (var issuedCompliance = ComplianceCsid.Create(ZatcaEnvironment.NonProduction, null, token, "secret"))
+    using (var issuedProduction = ProductionCsid.Create(ZatcaEnvironment.NonProduction, null, token, "secret"))
+    using (var fromCompliance = issuedCompliance.Certificate())
+    using (var fromProduction = issuedProduction.Certificate())
+    using (var fromToken = Certificate.FromSecurityToken(token))
+        foreach (var issued in new[] { fromCompliance, fromProduction, fromToken })
+            Check(Copy(issued.ToDer()).SequenceEqual(certDer), "Certificate of the credentials");
+    using (var opaque = ProductionCsid.Create(ZatcaEnvironment.NonProduction, null, "opaque-token", "secret"))
+        NativeError(() => opaque.Certificate().Dispose(), 1, "security token");
     using (var signingKey = SigningKey.FromDer(keyDer))
     using (var created = InvoiceSigner.Create(certificate, signingKey))
         Check(created.SignXml(unsigned) == signer.SignXml(unsigned), "InvoiceSigner.Create signs");

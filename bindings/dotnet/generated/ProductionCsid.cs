@@ -211,6 +211,32 @@ public partial class ProductionCsid: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>Certificate</c> allocated on Rust side.
+    /// </returns>
+    public Certificate Certificate()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.ProductionCsid>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ProductionCsid.Certificate(selfLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new Certificate(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
     private void Cleanup()
     {
         unsafe

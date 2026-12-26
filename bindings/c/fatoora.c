@@ -847,6 +847,19 @@ FatooraStatus fatoora_certificate_from_der(const uint8_t *der, size_t der_len, F
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_certificate_from_security_token(const char *token, FatooraCertificate **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!token || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_Certificate_from_security_token_result result = fatoora_Certificate_from_security_token(fatoora_private_string(token));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_certificate_to_der(const FatooraCertificate *self, FatooraBytes **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -1081,6 +1094,19 @@ FatooraStatus fatoora_compliance_csid_secret(const FatooraComplianceCsid *self, 
         return fatoora_private_error(result.err, error);
     }
     return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_compliance_csid_certificate(const FatooraComplianceCsid *self, FatooraCertificate **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ComplianceCsid_certificate_result result = fatoora_ComplianceCsid_certificate(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
 }
 
 void fatoora_compliance_csid_free(FatooraComplianceCsid *self) {
@@ -4066,6 +4092,19 @@ FatooraStatus fatoora_production_csid_secret(const FatooraProductionCsid *self, 
         return fatoora_private_error(result.err, error);
     }
     return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_production_csid_certificate(const FatooraProductionCsid *self, FatooraCertificate **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ProductionCsid_certificate_result result = fatoora_ProductionCsid_certificate(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
 }
 
 void fatoora_production_csid_free(FatooraProductionCsid *self) {

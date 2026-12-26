@@ -14,6 +14,7 @@ void add_Certificate_binding(nb::module_ mod) {
     opaque
         .def_static("from_der", std::move(maybe_op_unwrap(&_native::Certificate::from_der)), "der"_a)
         .def_static("from_pem", std::move(maybe_op_unwrap(&_native::Certificate::from_pem)), "pem"_a)
+        .def_static("from_security_token", std::move(maybe_op_unwrap(&_native::Certificate::from_security_token)), "token"_a, "Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in\nBase64 twice. Any other form is an error. With credentials, use their `certificate`.")
         .def("invoice_types", &_native::Certificate::invoice_types, "Invoice-type flags from the SAN directory name `title`, such as `1100`, if present.")
         .def("issuer", std::move(maybe_op_unwrap(&_native::Certificate::issuer)), "Issuer distinguished name (RFC 4514).")
         .def("not_after", std::move(maybe_op_unwrap(&_native::Certificate::not_after)), "End of the validity period (inclusive), RFC 3339 in UTC.")

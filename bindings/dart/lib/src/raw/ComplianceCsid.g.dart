@@ -103,6 +103,17 @@ final class ComplianceCsid implements ffi.Finalizable {
     return write.finalize();
   }
 
+  /// The certificate in the security token, to sign invoices with or to check its expiry.
+  ///
+  /// Throws [BindingError] on failure.
+  Certificate certificate() {
+    final result = _fatoora_ComplianceCsid_certificate(_ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return Certificate._fromFfi(result.union.ok, []);
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -140,5 +151,11 @@ external _ResultVoidOpaque _fatoora_ComplianceCsid_binary_security_token(ffi.Poi
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ComplianceCsid_secret')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_ComplianceCsid_secret(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ComplianceCsid_certificate')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_ComplianceCsid_certificate(ffi.Pointer<ffi.Opaque> self);
 
 // dart format on

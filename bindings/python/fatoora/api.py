@@ -428,6 +428,13 @@ class Certificate(_Owned):
     def from_der(cls, der: bytes) -> 'Certificate':
         return cls._wrap(_call(_native.Certificate.from_der, der))
 
+    @classmethod
+    def from_security_token(cls, token: str) -> 'Certificate':
+        """Read the certificate in a stored ``binary_security_token``, which ZATCA encodes
+        in Base64 twice. Any other form is an ``InvalidInputError``. With credentials, use
+        their ``certificate``."""
+        return cls._wrap(_call(_native.Certificate.from_security_token, token))
+
     def to_pem(self) -> str:
         return self._invoke("to_pem")
 
@@ -671,6 +678,12 @@ class _Csid(_Owned):
     @property
     def secret(self) -> str:
         return self._invoke("secret")
+
+    @property
+    def certificate(self) -> Certificate:
+        """The certificate in the security token, to sign invoices with or to check its
+        expiry. Raises ``InvalidInputError`` when the token does not hold one."""
+        return Certificate._wrap(self._invoke("certificate"))
 
 class ComplianceCsid(_Csid):
     """Compliance CSID credentials, returned by ``ZatcaClient.request_compliance_csid``

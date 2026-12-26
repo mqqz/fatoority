@@ -469,6 +469,15 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
   assert.deepEqual(certificate.toDer().toUint8Array(), new Uint8Array(certDer));
   assert.equal(sdk.Certificate.fromPem(certificate.toPem()).subject, certificate.subject);
 
+  const token = loadFixture('certs/zatca_cert_b64.txt').trim();
+  for (const Csid of [sdk.ComplianceCsid, sdk.ProductionCsid]) {
+    const issued = Csid.create(sdk.Environment.NonProduction, null, token, 'secret');
+    assert.deepEqual(issued.certificate().toDer().toUint8Array(), new Uint8Array(certDer));
+  }
+  assert.equal(sdk.Certificate.fromSecurityToken(token).toPem(), certificate.toPem());
+  assert.throws(() => pcsid().certificate(), e => e instanceof sdk.InvalidInputError
+    && e.details.type === 'security_token' && e.details.reason === 'invalid_base64');
+
   const signer = sdk.InvoiceSigner.create(certificate, sdk.SigningKey.fromDer(keyDer));
   assert.throws(() => sdk.InvoiceSigner.create(certificate, sdk.SigningKey.generate()), sdk.InvalidInputError);
   const software = signer.sign(sdk.FinalizedInvoice.fromXml(xml));

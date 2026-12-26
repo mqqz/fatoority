@@ -12,6 +12,7 @@ internal interface ComplianceCsidLib: Library {
     fun fatoora_ComplianceCsid_request_id(handle: Pointer, write: Pointer): OptionUnit
     fun fatoora_ComplianceCsid_binary_security_token(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_ComplianceCsid_secret(handle: Pointer, write: Pointer): ResultUnitPointer
+    fun fatoora_ComplianceCsid_certificate(handle: Pointer): ResultPointerPointer
 }
 
 class ComplianceCsid internal constructor (
@@ -126,6 +127,26 @@ class ComplianceCsid internal constructor (
             return returnString.ok()
         } else {
             DW.lib.diplomat_buffer_write_destroy(write)
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * The certificate in the security token, to sign invoices with or to check its expiry.
+     */
+    fun certificate(): Result<Certificate> {
+
+        val returnVal = lib.fatoora_ComplianceCsid_certificate(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = Certificate(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
             val selfEdges: List<Any> = listOf()
             val handle = returnVal.getNativeErr()!!
             val returnOpaque = BindingError(handle, selfEdges, true)

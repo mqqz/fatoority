@@ -100,6 +100,28 @@ public partial class Certificate: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>Certificate</c> allocated on Rust side.
+    /// </returns>
+    public static Certificate FromSecurityToken(string token)
+    {
+        unsafe
+        {
+            if (token == null) throw new ArgumentNullException(nameof(token));
+            byte[] tokenBytes = Diplomat.Utf8.Clone(token);
+            fixed (byte* tokenPtr = tokenBytes)
+            {
+                var result = Raw.Certificate.FromSecurityToken(new DiplomatSliceU8 { Ptr = tokenPtr, Len = (nuint)tokenBytes.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new Certificate(result.Ok);
+            }
+        }
+    }
+
     /// <returns>
     /// A <c>Bytes</c> allocated on Rust side.
     /// </returns>

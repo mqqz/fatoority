@@ -70,6 +70,20 @@ final class Certificate implements ffi.Finalizable {
     return Certificate._fromFfi(result.union.ok, []);
   }
 
+  /// Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+  /// Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+  ///
+  /// Throws [BindingError] on failure.
+  static Certificate fromSecurityToken(String token) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_Certificate_from_security_token(token._utf8AllocIn(temp.arena));
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return Certificate._fromFfi(result.union.ok, []);
+  }
+
   Bytes toDer() {
     final result = _fatoora_Certificate_to_der(_ffi);
     return Bytes._fromFfi(result, []);
@@ -204,6 +218,12 @@ external _ResultOpaqueOpaque _fatoora_Certificate_from_pem(_SliceUtf8 pem);
 @ffi.Native<_ResultOpaqueOpaque Function(_SliceUint8)>(isLeaf: false, symbol: 'fatoora_Certificate_from_der')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_Certificate_from_der(_SliceUint8 der);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(_SliceUtf8)>(isLeaf: false, symbol: 'fatoora_Certificate_from_security_token')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_Certificate_from_security_token(_SliceUtf8 token);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

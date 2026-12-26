@@ -22,6 +22,15 @@ class Certificate internal constructor(internal val raw: com.fatoora.raw.Certifi
         fun fromDer(der: ByteArray): Certificate = nativeCall(listOfNotNull()) {
             Certificate(unwrap(com.fatoora.raw.Certificate.fromDer(der.asUByteArray())))
         }
+
+        /**
+         * Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+         * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+         */
+        @JvmStatic
+        fun fromSecurityToken(token: String): Certificate = nativeCall(listOfNotNull()) {
+            Certificate(unwrap(com.fatoora.raw.Certificate.fromSecurityToken(checkedText(token))))
+        }
     }
 
     /**

@@ -19,6 +19,12 @@ export class Certificate {
 
     static fromDer(der: Array<number>): Certificate;
 
+    /**
+     * Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+     * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+     */
+    static fromSecurityToken(token: string): Certificate;
+
     toDer(): Bytes;
 
     toPem(): string;

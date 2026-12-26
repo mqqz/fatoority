@@ -9,6 +9,7 @@ internal interface CertificateLib: Library {
     fun fatoora_Certificate_destroy(handle: Pointer)
     fun fatoora_Certificate_from_pem(pem: Slice): ResultPointerPointer
     fun fatoora_Certificate_from_der(der: Slice): ResultPointerPointer
+    fun fatoora_Certificate_from_security_token(token: Slice): ResultPointerPointer
     fun fatoora_Certificate_to_der(handle: Pointer): Pointer
     fun fatoora_Certificate_to_pem(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_Certificate_subject(handle: Pointer, write: Pointer): ResultUnitPointer
@@ -96,6 +97,33 @@ class Certificate internal constructor (
                 }
             } finally {
                 derSliceMemory.close()
+            }
+        }
+        @JvmStatic
+
+        /**
+         * Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+         * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+         */
+        fun fromSecurityToken(token: String): Result<Certificate> {
+            val tokenSliceMemory = PrimitiveArrayTools.borrowUtf8(token)
+
+            val returnVal = lib.fatoora_Certificate_from_security_token(tokenSliceMemory.slice);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = Certificate(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                tokenSliceMemory.close()
             }
         }
     }
