@@ -68,6 +68,10 @@ impl HttpRequest {
         }
         self
     }
+    pub(super) fn json_text(mut self, json: String) -> Self {
+        self.body = json.into_bytes();
+        self
+    }
     pub(super) fn finish(self) -> Result<Self, ZatcaError> {
         if let Some(error) = &self.error {
             return Err(ZatcaError::Http(error.clone()));

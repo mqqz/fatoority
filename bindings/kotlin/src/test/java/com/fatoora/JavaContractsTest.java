@@ -16,6 +16,9 @@ public class JavaContractsTest {
             try (SignedInvoice invoice = SignedInvoice.fromXml(xml)) {
                 assertEquals(Xml.computeInvoiceHash(xml), invoice.computeInvoiceHash());
                 assertEquals(Xml.computeInvoiceHash(xml), invoice.getInvoiceHash());
+                try (SignedInvoice restored = SignedInvoice.fromSubmissionJson(invoice.toSubmissionJson())) {
+                    assertEquals(xml, restored.getXml());
+                }
             }
         }
     }

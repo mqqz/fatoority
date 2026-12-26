@@ -423,6 +423,30 @@ void main() {
       invoice.dispose();
     });
 
+    test('the submission JSON restores the exact invoice', () {
+      final stored = jsonDecode(storedSubmission) as Map<String, dynamic>;
+      final signed = SignedInvoice.fromSubmissionJson(storedSubmission);
+      expect(
+        signed.xml,
+        utf8.decode(base64Decode(stored['invoice'] as String)),
+      );
+      expect(signed.invoiceHash, stored['invoiceHash']);
+      final json = signed.toSubmissionJson();
+      expect(jsonDecode(json), stored);
+      expect(SignedInvoice.fromXml(signed.xml).toSubmissionJson(), json);
+      expect(
+        () => SignedInvoice.fromSubmissionJson(
+          jsonEncode({...stored, 'uuid': 'other'}),
+        ),
+        throwsA(
+          isA<InvalidInputException>().having((e) => e.details, 'details', {
+            'type': 'submission_json',
+            'reason': 'uuid_mismatch',
+          }),
+        ),
+      );
+    });
+
     test('stored and computed invoice hashes agree', () {
       final unsignedHash = Xml.computeInvoiceHash(invoiceXml);
       final finalized = FinalizedInvoice.fromXml(invoiceXml);

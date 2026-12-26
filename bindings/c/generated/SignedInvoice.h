@@ -25,6 +25,9 @@ fatoora_SignedInvoice_from_xml_result fatoora_SignedInvoice_from_xml(DiplomatStr
 typedef struct fatoora_SignedInvoice_from_file_result {union {SignedInvoice* ok; BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_from_file_result;
 fatoora_SignedInvoice_from_file_result fatoora_SignedInvoice_from_file(DiplomatStringView value);
 
+typedef struct fatoora_SignedInvoice_from_submission_json_result {union {SignedInvoice* ok; BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_from_submission_json_result;
+fatoora_SignedInvoice_from_submission_json_result fatoora_SignedInvoice_from_submission_json(DiplomatStringView json);
+
 typedef struct fatoora_SignedInvoice_data_result {union {InvoiceData* ok; BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_data_result;
 fatoora_SignedInvoice_data_result fatoora_SignedInvoice_data(const SignedInvoice* self);
 
@@ -57,6 +60,9 @@ fatoora_SignedInvoice_invoice_hash_result fatoora_SignedInvoice_invoice_hash(con
 
 typedef struct fatoora_SignedInvoice_to_xml_base64_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_to_xml_base64_result;
 fatoora_SignedInvoice_to_xml_base64_result fatoora_SignedInvoice_to_xml_base64(const SignedInvoice* self, DiplomatWrite* write);
+
+typedef struct fatoora_SignedInvoice_to_submission_json_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_to_submission_json_result;
+fatoora_SignedInvoice_to_submission_json_result fatoora_SignedInvoice_to_submission_json(const SignedInvoice* self, DiplomatWrite* write);
 
 typedef struct fatoora_SignedInvoice_issuer_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_issuer_result;
 fatoora_SignedInvoice_issuer_result fatoora_SignedInvoice_issuer(const SignedInvoice* self, DiplomatWrite* write);
