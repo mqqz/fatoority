@@ -14,6 +14,7 @@
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
 #include "Bytes.hpp"
+#include "PublicKey.hpp"
 
 
 namespace fatoora {
@@ -25,6 +26,9 @@ namespace capi {
 
     typedef struct fatoora_Certificate_from_der_result {union {fatoora::capi::Certificate* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Certificate_from_der_result;
     fatoora_Certificate_from_der_result fatoora_Certificate_from_der(diplomat::capi::DiplomatU8View der);
+
+    typedef struct fatoora_Certificate_from_binary_security_token_result {union {fatoora::capi::Certificate* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Certificate_from_binary_security_token_result;
+    fatoora_Certificate_from_binary_security_token_result fatoora_Certificate_from_binary_security_token(diplomat::capi::DiplomatStringView token);
 
     fatoora::capi::Bytes* fatoora_Certificate_to_der(const fatoora::capi::Certificate* self);
 
@@ -56,6 +60,9 @@ namespace capi {
 
     bool fatoora_Certificate_permits_simplified_invoices(const fatoora::capi::Certificate* self);
 
+    typedef struct fatoora_Certificate_public_key_result {union {fatoora::capi::PublicKey* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Certificate_public_key_result;
+    fatoora_Certificate_public_key_result fatoora_Certificate_public_key(const fatoora::capi::Certificate* self);
+
     void fatoora_Certificate_destroy(Certificate* self);
 
     } // extern "C"
@@ -69,6 +76,11 @@ inline diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<f
 
 inline diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>> fatoora::Certificate::from_der(diplomat::span<const uint8_t> der) {
     auto result = fatoora::capi::fatoora_Certificate_from_der({der.data(), der.size()});
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::Certificate>>(std::unique_ptr<fatoora::Certificate>(fatoora::Certificate::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>> fatoora::Certificate::from_binary_security_token(std::string_view token) {
+    auto result = fatoora::capi::fatoora_Certificate_from_binary_security_token({token.data(), token.size()});
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::Certificate>>(std::unique_ptr<fatoora::Certificate>(fatoora::Certificate::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
@@ -205,6 +217,11 @@ inline bool fatoora::Certificate::permits_standard_invoices() const {
 inline bool fatoora::Certificate::permits_simplified_invoices() const {
     auto result = fatoora::capi::fatoora_Certificate_permits_simplified_invoices(this->AsFFI());
     return result;
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>> fatoora::Certificate::public_key() const {
+    auto result = fatoora::capi::fatoora_Certificate_public_key(this->AsFFI());
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::PublicKey>>(std::unique_ptr<fatoora::PublicKey>(fatoora::PublicKey::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline const fatoora::capi::Certificate* fatoora::Certificate::AsFFI() const {

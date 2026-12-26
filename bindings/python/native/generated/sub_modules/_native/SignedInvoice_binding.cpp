@@ -22,7 +22,7 @@ void add_SignedInvoice_binding(nb::module_ mod) {
         .def("into_xml", std::move(maybe_op_unwrap(&_native::SignedInvoice::into_xml)))
         .def("invoice_hash", std::move(maybe_op_unwrap(&_native::SignedInvoice::invoice_hash)))
         .def("issuer", std::move(maybe_op_unwrap(&_native::SignedInvoice::issuer)))
-        .def("public_key", std::move(maybe_op_unwrap(&_native::SignedInvoice::public_key)))
+        .def("public_key", std::move(maybe_op_unwrap(&_native::SignedInvoice::public_key)), "The public key of the signing certificate as Base64 DER text, not a `PublicKey`.")
         .def("qr_code", std::move(maybe_op_unwrap(&_native::SignedInvoice::qr_code)))
         .def("serial", std::move(maybe_op_unwrap(&_native::SignedInvoice::serial)))
         .def("signature", std::move(maybe_op_unwrap(&_native::SignedInvoice::signature)))

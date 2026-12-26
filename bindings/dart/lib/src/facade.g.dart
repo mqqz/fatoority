@@ -225,6 +225,10 @@ final class Certificate {
   /// Reads a DER certificate.
   factory Certificate.fromDer(List<int> der) => Certificate._(_native(() => raw.Certificate.fromDer(_bytes(der))));
 
+  /// Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+  /// Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+  factory Certificate.fromBinarySecurityToken(String token) => Certificate._(_native(() => raw.Certificate.fromBinarySecurityToken(_text(token))));
+
   /// The certificate as DER.
   Uint8List toDer() => _native(() => _takeBytes(_raw.toDer()));
 
@@ -257,6 +261,9 @@ final class Certificate {
 
   /// Whether the certificate may sign simplified invoices. False when it does not say.
   bool get permitsSimplifiedInvoices => _native(() => _raw.permitsSimplifiedInvoices());
+
+  /// The public key. An error if it is not a secp256k1 key.
+  PublicKey publicKey() => _native(() => PublicKey._(_raw.publicKey()));
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
@@ -329,6 +336,9 @@ final class ComplianceCsid {
 
   /// The API secret. Store it as carefully as a password.
   String get secret => _native(() => _raw.secret());
+
+  /// The certificate in the binary security token, to sign invoices with or to check its expiry.
+  Certificate certificate() => _native(() => Certificate._(_raw.certificate()));
 }
 
 /// A certificate signing request, sent to ZATCA to obtain a certificate.
@@ -1371,9 +1381,12 @@ final class ProductionCsid {
 
   /// The API secret. Store it as carefully as a password.
   String get secret => _native(() => _raw.secret());
+
+  /// The certificate in the binary security token, to sign invoices with or to check its expiry.
+  Certificate certificate() => _native(() => Certificate._(_raw.certificate()));
 }
 
-/// A secp256k1 public key, for building a CSR for an external key.
+/// A secp256k1 public key, from a certificate or for building a CSR for an external key.
 final class PublicKey {
   PublicKey._(this._raw);
 
@@ -1387,6 +1400,15 @@ final class PublicKey {
 
   /// SEC1 point, uncompressed (65 bytes) or compressed (33 bytes).
   factory PublicKey.fromSec1(List<int> point) => PublicKey._(_native(() => raw.PublicKey.fromSec1(_bytes(point))));
+
+  /// DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
+  Uint8List toSpkiDer() => _native(() => _takeBytes(_raw.toSpkiDer()));
+
+  /// PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+  String toSpkiPem() => _native(() => _raw.toSpkiPem());
+
+  /// Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).
+  Uint8List toSec1() => _native(() => _takeBytes(_raw.toSec1()));
 }
 
 /// A signed invoice, ready to report or clear.
@@ -1424,7 +1446,7 @@ final class SignedInvoice {
   /// The signature, as Base64 DER.
   String get signature => _native(() => _raw.signature());
 
-  /// The public key of the signing certificate, as Base64 DER.
+  /// The public key of the signing certificate as Base64 DER text, not a [PublicKey].
   String get publicKey => _native(() => _raw.publicKey());
 
   /// The invoice hash stated in the signature.

@@ -3,10 +3,13 @@ import java.util.List;
 
 class Onboarding {
     // --8<-- [start:onboard]
-    static ProductionCsid onboard(ZatcaClient client, Csr csr, String otp, List<SignedInvoice> samples) {
-        try (ComplianceCsid compliance = client.requestComplianceCsid(csr, otp)) {
-            for (SignedInvoice invoice : samples) {
-                try (ValidationResponse response = client.checkInvoiceCompliance(invoice, compliance)) {
+    static ProductionCsid onboard(ZatcaClient client, Csr csr, SigningKey key, String otp, List<FinalizedInvoice> samples) {
+        try (ComplianceCsid compliance = client.requestComplianceCsid(csr, otp);
+             Certificate certificate = compliance.certificate();
+             InvoiceSigner signer = InvoiceSigner.create(certificate, key)) {
+            for (FinalizedInvoice sample : samples) {
+                try (SignedInvoice invoice = signer.sign(sample);
+                     ValidationResponse response = client.checkInvoiceCompliance(invoice, compliance)) {
                     response.ensureAccepted();
                 }
             }
@@ -14,6 +17,16 @@ class Onboarding {
         }
     }
     // --8<-- [end:onboard]
+
+    // --8<-- [start:signer]
+    // Signs real invoices with the certificate in the final credentials.
+    static InvoiceSigner createSigner(ProductionCsid credentials, SigningKey key) {
+        try (Certificate certificate = credentials.certificate()) {
+            System.out.println("Renew before " + certificate.getNotAfter());
+            return InvoiceSigner.create(certificate, key);
+        }
+    }
+    // --8<-- [end:signer]
 
     // --8<-- [start:clear]
     // Returns the cleared XML, which is the invoice to give the buyer.

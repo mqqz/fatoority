@@ -150,7 +150,8 @@ two kinds of credentials:
 Expect compliance credentials, because the new certificate has to pass the same checks as the
 first one did. **You cannot report or clear invoices with these credentials.** The
 [sandbox](configuration.md) skips the checks and renews at once, so your own tests there never
-reach the first case.
+reach the first case. The certificate it renews to is a sample that does not match your key, so
+you cannot sign with it.
 
 === "Dart"
 
@@ -162,8 +163,8 @@ reach the first case.
 
     {{ snippet("renewal", "renew") }}
 
-Sign the samples with the new certificate, which is in the compliance credentials, and the key of
-the new CSR. Send the same documents as when you
+Sign the samples with [the certificate in the compliance credentials](../guides/api.md#use-the-certificate)
+and the key of the new CSR. Send the same documents as when you
 [got your first credentials](../guides/api.md#get-credentials).
 
 Keep the old credentials and use them until you have the new production credentials. Then store
@@ -241,6 +242,7 @@ follow redirects, and do not log the headers: they contain your credentials.
     | `credentials.env()` | `Environment` |
     | `credentials.request_id()` | `Option<&str>` |
     | `credentials.binary_security_token()` / `credentials.secret()` | `&str` |
+    | `credentials.certificate()` | `Result<Certificate, CertificateError>`, read from the [binary security token](invoice-signing.md#binary-security-token) |
 
     `RenewalOutcome` is `ComplianceRequired(ComplianceCsid)` or `Renewed(ProductionCsid)`.
 
@@ -326,6 +328,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     builds compliance credentials from stored values; `ProductionCsid(...)` takes the
     same arguments. The `env` property is an `Environment`; `binary_security_token` and
     `secret` are `str`; `request_id` is `Optional[str]`, `None` when absent.
+    The `certificate` property is the `Certificate` in the
+    [binary security token](invoice-signing.md#binary-security-token).
 
     `RenewalOutcome` is `ComplianceRequired` or `Renewed`. Both have `credentials`: a
     `ComplianceCsid` or a `ProductionCsid`.
@@ -401,6 +405,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     (`Environment.NonProduction`, `.Simulation`, or `.Production`), a string or `null`
     request ID, and string token/secret. The `env` property is the `Environment`;
     `binarySecurityToken` and `secret` are strings and `requestId` is a string or `null`.
+    `certificate()` returns the `Certificate` in the
+    [binary security token](invoice-signing.md#binary-security-token).
 
     `RenewalOutcome` is a plain object. Its `kind` is `'ComplianceRequired'` or `'Renewed'`, and its
     `credentials` are a `ComplianceCsid` or a `ProductionCsid`.
@@ -497,6 +503,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     nullable `string` request ID, and `string` token/secret. The `Env` property
     returns `ZatcaEnvironment`; `BinarySecurityToken` and `Secret` return `string`;
     `RequestId` returns `string?`.
+    `Certificate()` returns the `Certificate` in the [binary security token](invoice-signing.md#binary-security-token).
+    Dispose it.
 
     `RenewalOutcome` is a `RenewalOutcome.ComplianceRequired` or a `RenewalOutcome.Renewed`. Both
     have `Credentials`: a `ComplianceCsid` or a `ProductionCsid`. Dispose those; the outcome itself
@@ -588,6 +596,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     `String` request ID, and `String` token/secret. The `env` property is an
     `Environment`; `binarySecurityToken`, `secret` and the nullable `requestId` are
     `String` properties.
+    `certificate()` returns the `Certificate` in the
+    [binary security token](invoice-signing.md#binary-security-token). Close it.
 
     `RenewalOutcome` is a sealed class: `RenewalOutcome.ComplianceRequired` or
     `RenewalOutcome.Renewed`. Both have `credentials`: a `ComplianceCsid` or a `ProductionCsid`.
@@ -679,6 +689,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     `String` request ID, and `String` token/secret. `getEnv()` returns `Environment`;
     `getBinarySecurityToken()`, `getSecret()` and the nullable `getRequestId()`
     return `String`.
+    `certificate()` returns the `Certificate` in the
+    [binary security token](invoice-signing.md#binary-security-token). Close it.
 
     ### Responses
 
@@ -768,6 +780,9 @@ follow redirects, and do not log the headers: they contain your credentials.
     `ComplianceCsid` and `ProductionCsid` share one constructor shape:
     `ProductionCsid(environment: ..., binarySecurityToken: ..., secret: ..., requestId: ...)`,
     where `requestId` is optional. The same names are properties.
+    `certificate()` returns the `Certificate` in the
+    [binary security token](invoice-signing.md#binary-security-token). Call `dispose()` on
+    it when you finish.
 
     `RenewalOutcome` is a sealed class: `ComplianceRequired` or `Renewed`. Both have `credentials`:
     a `ComplianceCsid` or a `ProductionCsid`.
@@ -875,6 +890,9 @@ follow redirects, and do not log the headers: they contain your credentials.
     `fatoora_production_csid_`, take `const` credential pointer, output pointer, and
     `FatooraError **error`. `env` writes `FatooraEnvironment`; `request_id`, `binary_security_token`,
     and `secret` write owned `char *`, with `NULL` for absent request ID.
+    `certificate` writes an owned `FatooraCertificate *`, read from the
+    [binary security token](invoice-signing.md#binary-security-token); free it with
+    `fatoora_certificate_free`.
 
     ### Responses
 

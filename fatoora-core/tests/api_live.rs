@@ -2,12 +2,19 @@ mod common;
 
 use base64ct::{Base64, Encoding};
 use fatoora_core::api::{
-    ClearanceMode, ClearanceStatus, RenewalOutcome, ReportingStatus, ZatcaClient,
+    ClearanceMode, ClearanceStatus, CsidCredentials, RenewalOutcome, ReportingStatus, ZatcaClient,
 };
+use fatoora_core::certificate::Certificate;
 use fatoora_core::config::{Config, Environment};
 use fatoora_core::csr::Csr;
 use fatoora_core::csr::{CsrProperties, SigningKey};
+use fatoora_core::invoice::sign::InvoiceSigner;
 use std::path::Path;
+
+fn signer_for<T>(credentials: &CsidCredentials<T>, key: &SigningKey) -> InvoiceSigner {
+    let certificate = credentials.certificate().expect("certificate in the token");
+    InvoiceSigner::new(certificate, key.clone()).expect("signer")
+}
 
 fn should_skip_network_tests() -> bool {
     match std::env::var("SKIP_ZATCA_LIVE_API") {
@@ -71,6 +78,13 @@ async fn post_production_csid_sandbox() {
         .await
         .expect("Production CSID request succeeds");
     println!("Production CSID Response: {:?}", production_response);
+    // The sandbox does not issue production certificates. It gives everyone the sample of
+    // the ZATCA SDK, so its public key is the only one that matches, not the CSR's.
+    let sample = include_str!("fixtures/certs/zatca_cert_b64.txt");
+    assert_eq!(
+        production_response.certificate().expect("certificate"),
+        Certificate::from_binary_security_token(sample.trim()).expect("sample certificate")
+    );
     assert!(
         !production_response.binary_security_token().is_empty(),
         "empty binary_security_token. response: {:?}",
@@ -103,7 +117,7 @@ async fn check_compliance_with_live_ccsid() {
         .await
         .expect("csid response");
 
-    let signer = common::signer_from_csid(ccsid_response.binary_security_token(), &signer_key);
+    let signer = signer_for(&ccsid_response, &signer_key);
     let signed_invoice = common::dummy_finalized_invoice()
         .sign(&signer)
         .expect("sign invoice with live csid");
@@ -144,7 +158,7 @@ async fn report_invoice_with_live_pcsid() {
         .await
         .expect("csid response");
 
-    let signer = common::signer_from_csid(ccsid_response.binary_security_token(), &zatca_pkey);
+    let signer = signer_for(&ccsid_response, &zatca_pkey);
     let signed_invoice = common::dummy_finalized_invoice()
         .sign(&signer)
         .expect("sign invoice with live csid");
@@ -162,7 +176,7 @@ async fn report_invoice_with_live_pcsid() {
         .request_production_csid(&ccsid_response)
         .await
         .expect("csid response");
-    let signer = common::signer_from_csid(pcsid_response.binary_security_token(), &zatca_pkey);
+    let signer = signer_for(&pcsid_response, &zatca_pkey);
     let signed_invoice = common::dummy_finalized_invoice()
         .sign(&signer)
         .expect("sign invoice with live csid");
@@ -235,6 +249,8 @@ async fn renew_csid_sandbox_skips_compliance_checks() {
         panic!("sandbox renewal required compliance checks");
     };
     assert!(renewed.request_id().is_some());
+    // Another sample certificate, for a key we do not have, so it cannot sign here.
+    renewed.certificate().expect("certificate in the token");
 
     let recorded: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/renewal/responses.json")).unwrap();
@@ -279,7 +295,7 @@ async fn clear_invoice_with_live_pcsid() {
         .await
         .expect("pcsid response");
 
-    let signer = common::signer_from_csid(pcsid_response.binary_security_token(), &zatca_pkey);
+    let signer = signer_for(&pcsid_response, &zatca_pkey);
     let invoice = {
         use fatoora_core::invoice::{
             Address, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, OtherId,

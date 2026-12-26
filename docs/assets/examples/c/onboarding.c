@@ -1,22 +1,49 @@
+#include <stdio.h>
 #include "fatoora.h"
 
 // --8<-- [start:onboard]
-FatooraStatus onboard(const FatooraZatcaClient *client, const FatooraCsr *csr, const char *otp,
-                      FatooraSignedInvoice *const *samples, size_t count,
+/* Signing uses up the samples, but you still free them. */
+FatooraStatus onboard(const FatooraZatcaClient *client, const FatooraCsr *csr, const FatooraSigningKey *key,
+                      const char *otp, FatooraFinalizedInvoice *const *samples, size_t count,
                       FatooraProductionCsid **out, FatooraError **error) {
     FatooraComplianceCsid *compliance = NULL;
+    FatooraCertificate *certificate = NULL;
+    FatooraInvoiceSigner *signer = NULL;
     FatooraStatus status = fatoora_zatca_client_request_compliance_csid(client, csr, otp, &compliance, error);
+    if (status == FATOORA_OK) status = fatoora_compliance_csid_certificate(compliance, &certificate, error);
+    if (status == FATOORA_OK) status = fatoora_invoice_signer_new(certificate, key, &signer, error);
     for (size_t i = 0; i < count && status == FATOORA_OK; i++) {
+        FatooraSignedInvoice *invoice = NULL;
         FatooraValidationResponse *response = NULL;
-        status = fatoora_zatca_client_check_invoice_compliance(client, samples[i], compliance, &response, error);
+        status = fatoora_invoice_signer_sign(signer, samples[i], &invoice, error);
+        if (status == FATOORA_OK) status = fatoora_zatca_client_check_invoice_compliance(client, invoice, compliance, &response, error);
         if (status == FATOORA_OK) status = fatoora_validation_response_ensure_accepted(response, error);
         fatoora_validation_response_free(response);
+        fatoora_signed_invoice_free(invoice);
     }
     if (status == FATOORA_OK) status = fatoora_zatca_client_request_production_csid(client, compliance, out, error);
+    fatoora_invoice_signer_free(signer);
+    fatoora_certificate_free(certificate);
     fatoora_compliance_csid_free(compliance);
     return status;
 }
 // --8<-- [end:onboard]
+
+// --8<-- [start:signer]
+/* Sets *out to a signer for real invoices, with the certificate in the final credentials. */
+FatooraStatus create_signer(const FatooraProductionCsid *credentials, const FatooraSigningKey *key,
+                            FatooraInvoiceSigner **out, FatooraError **error) {
+    FatooraCertificate *certificate = NULL;
+    char *expiry = NULL;
+    FatooraStatus status = fatoora_production_csid_certificate(credentials, &certificate, error);
+    if (status == FATOORA_OK) status = fatoora_certificate_not_after(certificate, &expiry, error);
+    if (status == FATOORA_OK) printf("Renew before %s\n", expiry);
+    if (status == FATOORA_OK) status = fatoora_invoice_signer_new(certificate, key, out, error);
+    fatoora_string_free(expiry);
+    fatoora_certificate_free(certificate);
+    return status;
+}
+// --8<-- [end:signer]
 
 // --8<-- [start:clear]
 /* Sets *xml to the cleared XML, which is the invoice to give the buyer, or to NULL

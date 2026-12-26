@@ -60,6 +60,7 @@ equal keys counts.
     | `properties.build(key: &SigningKey, env: Environment)` | `Result<Csr, CsrError>` |
     | `properties.begin_signing(public_key: &PublicKey, env: Environment)` | `Result<PendingCsrSignature, CsrError>`; see [below](#keys-outside-your-program) |
     | `PublicKey::from_spki_der` / `from_spki_pem` / `from_sec1` (`fatoora_core::certificate`) | `Result<PublicKey, CertificateError>` |
+    | `public_key.to_spki_der()` / `to_spki_pem()` / `to_sec1()` | `Vec<u8>` / `String` / `Vec<u8>`, the uncompressed point |
 
     ### Private keys and CSRs
 
@@ -94,6 +95,7 @@ equal keys counts.
     | `properties.build(key: SigningKey, env: Environment)` | `Csr` |
     | `properties.begin_signing(public_key: PublicKey, env: Environment)` | `PendingCsrSignature` (`prehash`, `finish_der`, `finish_raw`) |
     | `PublicKey.from_spki_der(der)` / `from_spki_pem(pem)` / `from_sec1(point)` | `PublicKey` |
+    | `public_key.to_spki_der()` / `to_spki_pem()` / `to_sec1()` | `bytes` / `str` / `bytes`, the uncompressed point |
     | `SigningKey.generate()` | `SigningKey` |
     | `SigningKey.from_pem(pem: str)` / `SigningKey.from_der(der: bytes)` | `SigningKey` |
     | `key.to_pem()` / `key.to_der()` | `str` / `bytes` |
@@ -121,6 +123,7 @@ equal keys counts.
     | `properties.build(key, env)` | `Csr`; `key` is a `SigningKey`, `env` is an `Environment`. |
     | `properties.beginSigning(publicKey, env)` | `PendingCsrSignature` (`prehash()`, `finishDer`, `finishRaw`) |
     | `PublicKey.fromSpkiDer(der)` / `fromSpkiPem(pem)` / `fromSec1(point)` | `PublicKey` |
+    | `publicKey.toSpkiDer()` / `toSpkiPem()` / `toSec1()` | `Bytes` / String / `Bytes`, the uncompressed point |
     | `SigningKey.generate()` | `SigningKey` |
     | `SigningKey.fromPem(pem)` / `SigningKey.fromDer(der)` | `SigningKey`; pass PEM string / PKCS#8 DER `Uint8Array`. |
     | `key.toPem()` / `key.toDer()` | String / `Bytes` |
@@ -146,6 +149,7 @@ equal keys counts.
     | `properties.Build(key, env)` | `SigningKey`, `ZatcaEnvironment` | `Csr` |
     | `properties.BeginSigning(publicKey, env)` | `PublicKey`, `ZatcaEnvironment` | `PendingCsrSignature` (`Prehash()`, `FinishDer`, `FinishRaw`) |
     | `PublicKey.FromSpkiDer(der)` / `FromSpkiPem(pem)` / `FromSec1(point)` | `byte[]` / `string` / `byte[]` | `PublicKey` |
+    | `publicKey.ToSpkiDer()` / `ToSpkiPem()` / `ToSec1()` | None | `Bytes` / `string` / `Bytes`, the uncompressed point |
     | `SigningKey.Generate()` | None | `SigningKey` |
     | `SigningKey.FromPem(pem)` | `string` PKCS#8 PEM | `SigningKey` |
     | `SigningKey.FromDer(der)` | `byte[]` PKCS#8 DER | `SigningKey` |
@@ -171,6 +175,7 @@ equal keys counts.
     | `properties.build(key, env)` | `SigningKey`, `Environment` | `Csr` |
     | `properties.beginSigning(publicKey, env)` | `PublicKey`, `Environment` | `PendingCsrSignature` (`prehash()`, `finishDer`, `finishRaw`) |
     | `PublicKey.fromSpkiDer(der)` / `fromSpkiPem(pem)` / `fromSec1(point)` | bytes / `String` / bytes | `PublicKey` |
+    | `publicKey.toSpkiDer()` / `toSpkiPem()` / `toSec1()` | None | `Bytes` / `String` / `Bytes`, the uncompressed point |
     | `SigningKey.generate()` | None | `SigningKey` |
     | `SigningKey.fromPem(pem)` | `String` PKCS#8 PEM | `SigningKey` |
     | `SigningKey.fromDer(der)` | `ByteArray` PKCS#8 DER | `SigningKey` |
@@ -196,6 +201,7 @@ equal keys counts.
     | `properties.build(key, env)` | `SigningKey`, `Environment` | `Csr` |
     | `properties.beginSigning(publicKey, env)` | `PublicKey`, `Environment` | `PendingCsrSignature` (`prehash()`, `finishDer`, `finishRaw`) |
     | `PublicKey.fromSpkiDer(der)` / `fromSpkiPem(pem)` / `fromSec1(point)` | bytes / `String` / bytes | `PublicKey` |
+    | `publicKey.toSpkiDer()` / `toSpkiPem()` / `toSec1()` | None | `Bytes` / `String` / `Bytes`, the uncompressed point |
     | `SigningKey.generate()` | None | `SigningKey` |
     | `SigningKey.fromPem(pem)` | `String` PKCS#8 PEM | `SigningKey` |
     | `SigningKey.fromDer(der)` | `byte[]` PKCS#8 DER | `SigningKey` |
@@ -221,6 +227,7 @@ equal keys counts.
     | `properties.build(key, environment)` | `SigningKey`, `Environment` | `Csr` |
     | `properties.beginSigning(publicKey, environment)` | `PublicKey`, `Environment` | `PendingCsrSignature` (`prehash`, `finishDer`, `finishRaw`) |
     | `PublicKey.fromSpkiDer(der)` / `fromSpkiPem(pem)` / `fromSec1(point)` | bytes / `String` / bytes | `PublicKey` |
+    | `publicKey.toSpkiDer()` / `toSpkiPem()` / `toSec1()` | None | `Uint8List` / `String` / `Uint8List`, the uncompressed point |
     | `SigningKey.generate()` | None | `SigningKey` |
     | `SigningKey.fromPem(pem)` / `fromDer(der)` | PKCS#8 `String` / bytes | `SigningKey` |
     | `key.toPem()` / `key.toDer()` | None | `String` / `Uint8List` |
@@ -261,6 +268,12 @@ equal keys counts.
         FatooraEnvironment env, FatooraPendingCsrSignature **out, FatooraError **error);
     FatooraStatus fatoora_public_key_from_spki_der(
         const uint8_t *der, size_t der_len, FatooraPublicKey **out, FatooraError **error);
+    FatooraStatus fatoora_public_key_to_spki_der(
+        const FatooraPublicKey *self, FatooraBytes **out, FatooraError **error);
+    FatooraStatus fatoora_public_key_to_spki_pem(
+        const FatooraPublicKey *self, char **out, FatooraError **error);
+    FatooraStatus fatoora_public_key_to_sec1( /* the uncompressed point, 65 bytes */
+        const FatooraPublicKey *self, FatooraBytes **out, FatooraError **error);
     FatooraStatus fatoora_signing_key_generate(FatooraSigningKey **out, FatooraError **error);
     FatooraStatus fatoora_signing_key_from_pem(
         const char *pem, FatooraSigningKey **out, FatooraError **error);

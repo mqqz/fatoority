@@ -47,4 +47,11 @@ class ProductionCsid internal constructor(internal val raw: com.fatoora.raw.Prod
         get() = nativeCall(listOfNotNull(this)) {
             unwrap(raw.secret())
         }
+
+    /**
+     * The certificate in the binary security token, to sign invoices with or to check its expiry.
+     */
+    fun certificate(): Certificate = nativeCall(listOfNotNull(this)) {
+        Certificate(unwrap(raw.certificate()))
+    }
 }

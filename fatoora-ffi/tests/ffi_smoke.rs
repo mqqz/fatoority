@@ -456,6 +456,49 @@ fn certificate_exposes_zatca_metadata_and_round_trips() {
 }
 
 #[test]
+fn credentials_give_the_certificate_of_their_token() {
+    use fatoora_ffi::api::ffi::{ComplianceCsid, ProductionCsid};
+    const TOKEN: &str = include_str!("../../fatoora-core/tests/fixtures/certs/zatca_cert_b64.txt");
+    let env = || Environment::NonProduction;
+    let token = TOKEN.trim().as_bytes();
+    let compliance = ok(ComplianceCsid::new(env(), None, token, b"secret"));
+    let production = ok(ProductionCsid::new(env(), None, token, b"secret"));
+    let (key, other) = (ok(SigningKey::from_der(KEY)), ok(SigningKey::generate()));
+    for certificate in [
+        ok(compliance.certificate()),
+        ok(production.certificate()),
+        ok(FfiCertificate::from_binary_security_token(token)),
+    ] {
+        assert_eq!(certificate.to_der().as_slice(), CERT);
+        ok(InvoiceSigner::new(&certificate, &key));
+        assert!(InvoiceSigner::new(&certificate, &other).is_err());
+    }
+
+    let bad = b"opaque-token";
+    for error in [
+        ok(ComplianceCsid::new(env(), None, bad, b"secret"))
+            .certificate()
+            .err(),
+        ok(ProductionCsid::new(env(), None, bad, b"secret"))
+            .certificate()
+            .err(),
+        FfiCertificate::from_binary_security_token(bad).err(),
+    ] {
+        let error = error.unwrap();
+        assert_eq!(error.code(), 1);
+        assert_eq!(
+            written(|out| error.details_json(out)),
+            r#"{"reason":"invalid_base64","type":"binary_security_token"}"#
+        );
+        assert!(!written(|out| error.message(out)).contains("opaque-token"));
+    }
+    let not_text = FfiCertificate::from_binary_security_token(&[0xff])
+        .err()
+        .unwrap();
+    assert_eq!(not_text.code(), 1);
+}
+
+#[test]
 fn public_keys_parse_every_supported_encoding() {
     use k256::pkcs8::{DecodePrivateKey, EncodePublicKey, LineEnding};
     let key = k256::ecdsa::SigningKey::from_pkcs8_der(KEY).unwrap();
@@ -467,6 +510,35 @@ fn public_keys_parse_every_supported_encoding() {
     assert!(PublicKey::from_sec1(&[4; 10]).is_err());
     assert!(PublicKey::from_spki_der(b"junk").is_err());
     assert!(PublicKey::from_spki_pem(b"junk").is_err());
+}
+
+#[test]
+fn a_certificate_gives_a_public_key_that_outlives_it() {
+    const P256: &[u8] =
+        include_bytes!("../../fatoora-core/tests/fixtures/certs/synthetic_p256.pem");
+    let certificate = ok(FfiCertificate::from_der(CERT));
+    let key = ok(certificate.public_key());
+    drop(certificate);
+    let spki = key.to_spki_der();
+    let pem = written(|out| ok(key.to_spki_pem(out)));
+    let point = key.to_sec1();
+    // PKCS#8 for secp256k1 ends with the 65-byte uncompressed public point.
+    assert_eq!(point.as_slice(), &KEY[KEY.len() - 65..]);
+    for read_back in [
+        ok(PublicKey::from_spki_der(spki.as_slice())),
+        ok(PublicKey::from_spki_pem(pem.as_bytes())),
+        ok(PublicKey::from_sec1(point.as_slice())),
+    ] {
+        assert_eq!(read_back.to_spki_der().as_slice(), spki.as_slice());
+    }
+
+    let error = ok(FfiCertificate::from_pem(P256))
+        .public_key()
+        .err()
+        .unwrap();
+    assert_eq!(error.code(), 1);
+    let details = written(|out| error.details_json(out));
+    assert!(details.contains(r#""type":"unsupported_key""#), "{details}");
 }
 
 #[test]

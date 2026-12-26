@@ -3,17 +3,30 @@ using Fatoora;
 static class Onboarding
 {
     // --8<-- [start:onboard]
-    static ProductionCsid Onboard(ZatcaClient client, Csr csr, string otp, IEnumerable<SignedInvoice> samples)
+    static ProductionCsid Onboard(ZatcaClient client, Csr csr, SigningKey key, string otp, IEnumerable<FinalizedInvoice> samples)
     {
         using var compliance = client.RequestComplianceCsid(csr, otp);
-        foreach (var invoice in samples)
+        using var certificate = compliance.Certificate();
+        using var signer = InvoiceSigner.Create(certificate, key);
+        foreach (var sample in samples)
         {
+            using var invoice = signer.Sign(sample);
             using var response = client.CheckInvoiceCompliance(invoice, compliance);
             response.EnsureAccepted();
         }
         return client.RequestProductionCsid(compliance);
     }
     // --8<-- [end:onboard]
+
+    // --8<-- [start:signer]
+    // Signs real invoices with the certificate in the final credentials.
+    static InvoiceSigner CreateSigner(ProductionCsid credentials, SigningKey key)
+    {
+        using var certificate = credentials.Certificate();
+        Console.WriteLine($"Renew before {certificate.NotAfter}");
+        return InvoiceSigner.Create(certificate, key);
+    }
+    // --8<-- [end:signer]
 
     // --8<-- [start:clear]
     // Returns the cleared XML, which is the invoice to give the buyer.

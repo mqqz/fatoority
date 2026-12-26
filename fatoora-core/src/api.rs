@@ -1,5 +1,6 @@
 //! ZATCA HTTP API client and response types.
 use crate::{
+    certificate::{Certificate, CertificateError},
     config::{Config, Environment},
     csr::Csr,
     invoice::SignedInvoice,
@@ -477,10 +478,34 @@ impl<T> CsidCredentials<T> {
         self.request_id.as_deref()
     }
 
-    /// Returns the `binarySecurityToken` (base64-encoded certificate), used as
-    /// the basic-auth username.
+    /// Returns the `binarySecurityToken`, used as the basic-auth username. It holds the
+    /// [certificate](Self::certificate).
     pub fn binary_security_token(&self) -> &str {
         &self.binary_security_token
+    }
+
+    /// Reads the certificate in the `binarySecurityToken`, to sign invoices with or to
+    /// check its expiry, VAT number and permitted invoice types.
+    ///
+    /// Combine it with the private key of the CSR in
+    /// [`InvoiceSigner::new`](crate::invoice::sign::InvoiceSigner::new), or pass it to
+    /// [`begin_signing`](crate::invoice::FinalizedInvoice::begin_signing) when the key is
+    /// in an HSM or KMS. Both reject a key that does not match.
+    ///
+    /// # Errors
+    /// See [`Certificate::from_binary_security_token`].
+    ///
+    /// # Examples
+    /// ```rust,no_run
+    /// use fatoora_core::{Error, api::ProductionCsid, csr::SigningKey};
+    /// use fatoora_core::invoice::sign::InvoiceSigner;
+    ///
+    /// fn signer(credentials: &ProductionCsid, key: SigningKey) -> Result<InvoiceSigner, Error> {
+    ///     Ok(InvoiceSigner::new(credentials.certificate()?, key)?)
+    /// }
+    /// ```
+    pub fn certificate(&self) -> Result<Certificate, CertificateError> {
+        Certificate::from_binary_security_token(&self.binary_security_token)
     }
 
     /// Returns the API secret, used as the basic-auth password.

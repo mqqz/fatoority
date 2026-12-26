@@ -66,6 +66,9 @@ public:
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> signature_write(W& writeable_output) const;
 
+  /**
+   * The public key of the signing certificate as Base64 DER text, not a `PublicKey`.
+   */
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> public_key() const;
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> public_key_write(W& writeable_output) const;

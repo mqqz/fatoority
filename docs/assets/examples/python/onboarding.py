@@ -1,13 +1,25 @@
-from fatoora import ClearanceMode, ComplianceCsid, Csr, ProductionCsid, SignedInvoice, ZatcaClient
+from fatoora import (ClearanceMode, Csr, FinalizedInvoice, InvoiceSigner, ProductionCsid, SignedInvoice,
+                     SigningKey, ZatcaClient)
 
 
 # --8<-- [start:onboard]
-def onboard(client: ZatcaClient, csr: Csr, otp: str, samples: list[SignedInvoice]) -> ProductionCsid:
-    compliance: ComplianceCsid = client.request_compliance_csid(csr, otp)
-    for invoice in samples:
-        client.check_invoice_compliance(invoice, compliance).ensure_accepted()
+def onboard(client: ZatcaClient, csr: Csr, key: SigningKey, otp: str,
+            samples: list[FinalizedInvoice]) -> ProductionCsid:
+    compliance = client.request_compliance_csid(csr, otp)
+    signer = InvoiceSigner(compliance.certificate, key)
+    for sample in samples:
+        client.check_invoice_compliance(sample.sign(signer), compliance).ensure_accepted()
     return client.request_production_csid(compliance)
 # --8<-- [end:onboard]
+
+
+# --8<-- [start:signer]
+def signer(credentials: ProductionCsid, key: SigningKey) -> InvoiceSigner:
+    """Sign real invoices with the certificate in the final credentials."""
+    certificate = credentials.certificate
+    print("Renew before", certificate.not_after)
+    return InvoiceSigner(certificate, key)
+# --8<-- [end:signer]
 
 
 # --8<-- [start:clear]

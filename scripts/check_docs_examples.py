@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "docs/assets/examples"
 VERSION = "0.8.0"
 # Examples that need a later release than VERSION are skipped until it catches up.
-SINCE = {"recovery": "0.9.0", "renewal": "0.9.0", "rust framework": "0.9.0"}
+SINCE = {"api.dart": "0.9.0", "onboarding": "0.9.0", "recovery": "0.9.0", "renewal": "0.9.0",
+         "rust framework": "0.9.0"}
 # Examples without an entry point.
 FUNCTIONS_ONLY = ("onboarding", "renewal")
 SAVED = ("Saved signed.xml",)
@@ -352,7 +353,7 @@ def check_language(name, workdir):
     # The sample is unsigned, so the full profile reports findings and exits 1.
     run("validation --zatca", source / f"validation.{language.suffix}", "--zatca", ok=(1,))
     for path in (p for stem in ("api*", *FUNCTIONS_ONLY) for p in sorted(source.glob(f"{stem}.{language.suffix}"))):
-        if released(path.stem):
+        if released(path.name if path.name in SINCE else path.stem):
             example(f"{path.stem} (compiled only)", lambda path=path: language.check(folder, path))
 
     project = workdir / f"{name}-journey"

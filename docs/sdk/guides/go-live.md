@@ -79,7 +79,8 @@ renew before it.
 
 === "Other languages"
 
-    {{ api("Certificate.not_after", java="Certificate.getNotAfter") }} gives you the date.
+    {{ api("Certificate.not_after", java="Certificate.getNotAfter") }} gives you the date. The
+    certificate is [in your credentials](api.md#use-the-certificate).
 
 A renewal is much like the first time:
 

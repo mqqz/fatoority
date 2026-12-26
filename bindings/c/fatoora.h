@@ -378,6 +378,9 @@ FatooraStatus fatoora_certificate_from_der(const uint8_t *der,
     size_t der_len,
     FatooraCertificate **out,
     FatooraError **error);
+FatooraStatus fatoora_certificate_from_binary_security_token(const char *token,
+    FatooraCertificate **out,
+    FatooraError **error);
 FatooraStatus fatoora_certificate_to_der(const FatooraCertificate *self,
     FatooraBytes **out,
     FatooraError **error);
@@ -410,6 +413,9 @@ FatooraStatus fatoora_certificate_permits_standard_invoices(const FatooraCertifi
     FatooraError **error);
 FatooraStatus fatoora_certificate_permits_simplified_invoices(const FatooraCertificate *self,
     bool *out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_public_key(const FatooraCertificate *self,
+    FatooraPublicKey **out,
     FatooraError **error);
 void fatoora_certificate_free(FatooraCertificate *self);
 FatooraStatus fatoora_chain_position_first(FatooraChainPosition **out,
@@ -451,6 +457,9 @@ FatooraStatus fatoora_compliance_csid_binary_security_token(const FatooraComplia
     FatooraError **error);
 FatooraStatus fatoora_compliance_csid_secret(const FatooraComplianceCsid *self,
     char **out,
+    FatooraError **error);
+FatooraStatus fatoora_compliance_csid_certificate(const FatooraComplianceCsid *self,
+    FatooraCertificate **out,
     FatooraError **error);
 void fatoora_compliance_csid_free(FatooraComplianceCsid *self);
 FatooraStatus fatoora_compliance_request_method(const FatooraComplianceRequest *self,
@@ -1226,6 +1235,9 @@ FatooraStatus fatoora_production_csid_binary_security_token(const FatooraProduct
 FatooraStatus fatoora_production_csid_secret(const FatooraProductionCsid *self,
     char **out,
     FatooraError **error);
+FatooraStatus fatoora_production_csid_certificate(const FatooraProductionCsid *self,
+    FatooraCertificate **out,
+    FatooraError **error);
 void fatoora_production_csid_free(FatooraProductionCsid *self);
 FatooraStatus fatoora_production_request_method(const FatooraProductionRequest *self,
     char **out,
@@ -1259,6 +1271,15 @@ FatooraStatus fatoora_public_key_from_spki_pem(const char *pem,
 FatooraStatus fatoora_public_key_from_sec1(const uint8_t *point,
     size_t point_len,
     FatooraPublicKey **out,
+    FatooraError **error);
+FatooraStatus fatoora_public_key_to_spki_der(const FatooraPublicKey *self,
+    FatooraBytes **out,
+    FatooraError **error);
+FatooraStatus fatoora_public_key_to_spki_pem(const FatooraPublicKey *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_public_key_to_sec1(const FatooraPublicKey *self,
+    FatooraBytes **out,
     FatooraError **error);
 void fatoora_public_key_free(FatooraPublicKey *self);
 FatooraStatus fatoora_renewal_outcome_decode_response(FatooraEnvironment environment,

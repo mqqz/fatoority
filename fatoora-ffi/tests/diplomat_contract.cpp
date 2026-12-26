@@ -3,6 +3,7 @@
 #include "fatoora/BindingError.hpp"
 #include "fatoora/Bytes.hpp"
 #include "fatoora/BytesList.hpp"
+#include "fatoora/Certificate.hpp"
 #include "fatoora/ChainPosition.hpp"
 #include "fatoora/Config.hpp"
 #include "fatoora/Csr.hpp"
@@ -13,6 +14,7 @@
 #include "fatoora/InvoiceLineItem.hpp"
 #include "fatoora/Party.hpp"
 #include "fatoora/PaymentMeans.hpp"
+#include "fatoora/PublicKey.hpp"
 #include "fatoora/SignedInvoice.hpp"
 #include "fatoora/SigningKey.hpp"
 #include <algorithm>
@@ -95,10 +97,14 @@ static void chain_contract() {
     assert(b->build().err().value()->details_json().find("mismatch") != std::string::npos);
 }
 
-static void signed_contract(const char *path) {
+static std::string read_file(const std::string &path) {
     std::ifstream input(path, std::ios::binary);
     assert(input);
-    std::string xml((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    return std::string((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+}
+
+static void signed_contract(const char *path) {
+    std::string xml = read_file(path);
     auto invoice = fatoora::SignedInvoice::from_xml(xml).ok().value();
     assert(invoice->hash().ok().value() == fatoora::Xml::hash(xml).ok().value());
     auto counter = invoice->data().ok().value()->invoice_counter();
@@ -155,10 +161,31 @@ static void crypto_contract() {
     assert(!parsed_csr->subject_string().ok().value().empty());
 }
 
+static void certificate_contract(const std::string &path) {
+    // path is .../sdk-parity/cases/<case>/<file>; the certificates live beside sdk-parity.
+    const auto certs = path.substr(0, path.find("sdk-parity/")) + "certs/";
+    auto token = read_file(certs + "zatca_cert_b64.txt");
+    token.erase(token.find_last_not_of("\r\n") + 1);
+    auto certificate = fatoora::Certificate::from_binary_security_token(token).ok().value();
+    auto key = certificate->public_key().ok().value();
+    // The key outlives the certificate.
+    certificate.reset();
+    const auto pem = key->to_spki_pem().ok().value();
+    auto der = key->to_spki_der();
+    auto point = key->to_sec1();
+    assert(point->as_slice().size() == 65 && *point->as_slice().begin() == 4);
+    assert(fatoora::PublicKey::from_spki_der(der->as_slice()).ok().value()->to_spki_pem().ok().value() == pem);
+    assert(fatoora::PublicKey::from_spki_pem(pem).ok().value()->to_spki_pem().ok().value() == pem);
+    assert(fatoora::PublicKey::from_sec1(point->as_slice()).ok().value()->to_spki_pem().ok().value() == pem);
+    auto p256 = fatoora::Certificate::from_pem(read_file(certs + "synthetic_p256.pem")).ok().value();
+    assert(p256->public_key().err().value()->code() == 1);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2 && "pass a signed XML fixture path");
     invoice_contract();
     chain_contract();
     signed_contract(argv[1]);
     crypto_contract();
+    certificate_contract(argv[1]);
 }

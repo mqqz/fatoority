@@ -86,10 +86,13 @@ RENAMED_ARGUMENTS = {
 }
 # Zero-argument members that stay methods: conversions, actions and new native objects.
 METHODS = {
-    ("Certificate", "toDer"), ("Certificate", "toPem"), ("Csr", "toBase64"), ("Csr", "toDer"),
+    ("Certificate", "publicKey"), ("Certificate", "toDer"), ("Certificate", "toPem"),
+    ("ComplianceCsid", "certificate"),
+    ("ProductionCsid", "certificate"), ("Csr", "toBase64"), ("Csr", "toDer"),
     ("Csr", "toPem"), ("Csr", "toPemBase64"),
     ("InvoiceBuilder", "build"), ("InvoiceSigner", "certificate"), ("LineItemBuilder", "build"),
     ("AllowanceCharge", "omitVatRate"), ("VatBreakdown", "omitVatRate"),
+    ("PublicKey", "toSec1"), ("PublicKey", "toSpkiDer"), ("PublicKey", "toSpkiPem"),
     ("SignedInvoice", "toXmlBase64"), ("SigningKey", "toDer"), ("SigningKey", "toPem"),
 }
 # Every integer argument, with its largest accepted value (None: 2^63 - 1).
