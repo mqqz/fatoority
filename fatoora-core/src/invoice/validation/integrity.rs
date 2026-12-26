@@ -3,6 +3,7 @@ use super::{
     Severity, ValidationFinding, ValidationLayer, ZatcaFinding, ZatcaStage, ZatcaStageStatus,
     ZatcaValidationReport, integrity_xml,
 };
+use crate::certificate::Certificate;
 use crate::invoice::xml::{
     lexical,
     nav::{self, Nodes},
@@ -15,10 +16,7 @@ use k256::{
 use roxmltree::{Document, Node};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
-use x509_cert::{
-    Certificate,
-    der::{Decode, Encode},
-};
+use x509_cert::der::Encode;
 const UBL: &str = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
 const CBC: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
 const CAC: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
@@ -135,6 +133,7 @@ impl<'input> Xml<'input> {
     }
 }
 struct Verified {
+    certificate: Certificate,
     hash: String,
     signature: Vec<u8>,
     public_key: Vec<u8>,
@@ -346,8 +345,9 @@ fn signature(xml: &Xml<'_>, input: &str) -> Checked<Verified> {
         16 * 1024,
         "SIGNATURE_CERTIFICATE",
     )?;
-    let certificate = Certificate::from_der(&certificate_bytes)
+    let signing_certificate = Certificate::from_der(&certificate_bytes)
         .map_err(|_| bad("SIGNATURE_CERTIFICATE", "Invalid DER signing certificate"))?;
+    let certificate = signing_certificate.inner();
     let spki = certificate
         .tbs_certificate()
         .subject_public_key_info()
@@ -459,6 +459,7 @@ fn signature(xml: &Xml<'_>, input: &str) -> Checked<Verified> {
         signature: signature_bytes,
         public_key: spki,
         certificate_signature,
+        certificate: signing_certificate,
     })
 }
 
@@ -729,14 +730,16 @@ pub(super) fn apply(
 #[path = "integrity_tests.rs"]
 mod tests;
 
-/// Verify the original signed document and return its exact embedded payload.
+/// Verify the original signed document and return its exact embedded QR payload and
+/// signing certificate.
 /// This establishes local cryptographic integrity, not certificate issuer trust.
-pub(crate) fn signed_qr(input: &str) -> Result<String, String> {
+pub(crate) fn verify_signed(input: &str) -> Result<(String, Certificate), String> {
     let xml = Xml::parse(input)?;
-    let checked = || -> Checked<String> {
+    let checked = || -> Checked<(String, Certificate)> {
         let verified = signature(&xml, input)?;
         qr_for_profile(&xml, &verified, QrProfile::Signing)?;
-        xml.text(&xml.document_reference("QR"))
+        let qr = xml.text(&xml.document_reference("QR"))?;
+        Ok((qr, verified.certificate))
     };
     checked().map_err(|e| format!("signed QR integrity: {e:?}"))
 }
