@@ -81,6 +81,23 @@ final class ValidationResponse implements ffi.Finalizable {
     }
   }
 
+  /// Get the cleared invoice, after checking that it is the submitted one.
+  ///
+  /// Fails unless ZATCA accepted the clearance request and returned an invoice with the
+  /// same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
+  /// duplicate works too, if ZATCA returned the invoice again. If it did not, the cleared
+  /// invoice in Base64 is absent: check that first. An error of the details type
+  /// `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
+  ///
+  /// Throws [BindingError] on failure.
+  ClearedInvoice matchClearedInvoice(SignedInvoice submitted) {
+    final result = _fatoora_ValidationResponse_match_cleared_invoice(_ffi, submitted._ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return ClearedInvoice._fromFfi(result.union.ok, []);
+  }
+
   /// Whether the response carries a cleared invoice.
   bool clearedInvoiceXmlPresent() {
     final result = _fatoora_ValidationResponse_cleared_invoice_xml_present(_ffi);
@@ -213,6 +230,12 @@ external int _fatoora_ValidationResponse_outcome(ffi.Pointer<ffi.Opaque> self);
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ValidationResponse_ensure_accepted')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_ValidationResponse_ensure_accepted(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ValidationResponse_match_cleared_invoice')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_ValidationResponse_match_cleared_invoice(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> submitted);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

@@ -17,6 +17,17 @@ static void Throws<T>(Action action) where T : Exception
     try { action(); } catch (T) { return; }
     throw new Exception($"Expected {typeof(T).Name}");
 }
+static void NotUsable(Action action, string reason, string? field = null, int? status = null)
+{
+    try { action(); }
+    catch (ParseException error)
+    {
+        Check(error is ClearedInvoiceException problem && problem.Kind == ErrorKind.Parse
+            && (problem.Reason, problem.Field, problem.HttpStatus) == (reason, field, status), "Cleared invoice problem: " + reason);
+        return;
+    }
+    throw new Exception("Expected a ClearedInvoiceException: " + reason);
+}
 static void NativeError(Action action, int code, string? message = null)
 {
     try { action(); }
@@ -427,7 +438,7 @@ foreach (var kind in new[] { "simplified", "standard" })
     NativeError(() => request.Decode(401, Encoding.UTF8.GetBytes("{}")), 8);
     NativeError(() => request.Decode(200, Encoding.UTF8.GetBytes("invalid json")), 3);
     using var invalid = request.Decode(200, Encoding.UTF8.GetBytes("{\"validationResults\":{},\"clearedInvoice\":\"!!!\"}"));
-    NativeError(() => _ = invalid.ClearedInvoiceXml, 3);
+    NotUsable(() => _ = invalid.ClearedInvoiceXml, "invalid_base64", null, 200);
 }
 using var compliance = ComplianceCsid.Create(ZatcaEnvironment.NonProduction, "request-id", "token", "secret");
 using var productionRequest = client.PrepareRequestProductionCsid(compliance);
@@ -453,6 +464,28 @@ using (var renewal = client.PrepareRenewCsid(credentials, renewalCsr, "123456", 
     Check(renewed.BinarySecurityToken == "new-token", "Renewed credentials");
 }
 compliance.Dispose(); client.Dispose();
+{
+    var clearance = Path.Combine(root, "fatoora-core/tests/fixtures/clearance");
+    using var submitted = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(clearance, "submitted.xml")));
+    var synthetic = File.ReadAllBytes(Path.Combine(clearance, "synthetic-200.json"));
+    using var stamped = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 208, synthetic);
+    using var cleared = stamped.MatchClearedInvoice(submitted);
+    Check(cleared.Xml == stamped.ClearedInvoiceXml, "Exact cleared XML");
+    using var submittedData = submitted.Data();
+    Check(cleared.Uuid == submittedData.Uuid && cleared.InvoiceHash == submitted.InvoiceHash, "Cleared invoice identity");
+    Check(cleared.QrCode != submitted.QrCode, "Cleared QR code");
+    cleared.VerifySignature();
+    using var sandboxResponse = ValidationResponse.DecodeResponse(
+        InvoiceOperation.Clearance, 202, File.ReadAllBytes(Path.Combine(clearance, "sandbox-202.json")));
+    using var sandboxCleared = sandboxResponse.MatchClearedInvoice(submitted);
+    NotUsable(() => sandboxCleared.VerifySignature(), "invalid_signature");
+    using var another = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(corpus, "cases/standard-invoice/sdk-signed.xml")));
+    NotUsable(() => stamped.MatchClearedInvoice(another), "field_mismatch", "uuid", 208);
+    using var checkedOnly = ValidationResponse.DecodeResponse(InvoiceOperation.Compliance, 200, synthetic);
+    NotUsable(() => checkedOnly.MatchClearedInvoice(submitted), "not_clearance", null, 200);
+    using var withoutInvoice = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 208, Array.Empty<byte>());
+    NotUsable(() => withoutInvoice.MatchClearedInvoice(submitted), "missing", null, 208);
+}
 {
     var reported = Encoding.UTF8.GetBytes("{\"operation\":\"Clearance\",\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}");
     using var accepted = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, 200, reported);

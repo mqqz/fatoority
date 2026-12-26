@@ -157,7 +157,7 @@ test('prepared request retains context after invoice consumption and WASM memory
   const decode = (body) => request.decode(200, [...Buffer.from(JSON.stringify({validationResults: {}, ...body}))]);
   assert.equal(result.clearedInvoiceXml, null);
   assert.equal(decode({clearedInvoice: Buffer.from('<Invoice/>').toString('base64')}).clearedInvoiceXml, '<Invoice/>');
-  assert.throws(() => decode({clearedInvoice: '!!!'}).clearedInvoiceXml, code(3));
+  assert.throws(() => decode({clearedInvoice: '!!!'}).clearedInvoiceXml, e => e instanceof sdk.ClearedInvoiceError && e.reason === 'invalid_base64');
 });
 
 test('fetch sees Rust headers and body; concurrent requests decode independently', async () => {
@@ -216,6 +216,35 @@ test('all credential operations share Rust decoding; a renewal says what comes n
   assert.equal(request.decode(428, new TextEncoder().encode(JSON.stringify(provisional))).kind, 'ComplianceRequired');
   assert.equal(new Headers(calls[0].init.headers).get('otp'), '123456');
   assert.equal(calls[1].init.method, 'PATCH');
+});
+
+test('a cleared invoice is matched with the submitted one', () => {
+  const bytes = (value) => new TextEncoder().encode(value);
+  const submitted = sdk.SignedInvoice.fromXml(loadFixture('clearance/submitted.xml'));
+  const synthetic = loadFixture('clearance/synthetic-200.json');
+  const decode = (body, status = 200, operation = sdk.InvoiceOperation.Clearance) =>
+    sdk.ValidationResponse.decodeResponse(operation, status, bytes(body));
+  for (const [status, body] of [[202, loadFixture('clearance/sandbox-202.json')], [208, synthetic]]) {
+    const cleared = decode(body, status).matchClearedInvoice(submitted);
+    assert.equal(cleared.xml, Buffer.from(JSON.parse(body).clearedInvoice, 'base64').toString());
+    assert.equal(cleared.uuid, submitted.data().uuid);
+    assert.equal(cleared.invoiceHash, submitted.invoiceHash);
+    assert.notEqual(cleared.qrCode, submitted.qrCode);
+    if (body === synthetic) cleared.verifySignature();
+    else assert.throws(() => cleared.verifySignature(), e => e instanceof sdk.ClearedInvoiceError && e.reason === 'invalid_signature' && e.httpStatus === null);
+  }
+  const problem = (reason, field = null) => (e) => {
+    assert.ok(e instanceof sdk.ClearedInvoiceError && e instanceof sdk.ParseError);
+    assert.deepEqual([e.name, e.kind, e.code, e.reason, e.field], ['ClearedInvoiceError', 'Parse', 3, reason, field]);
+    return true;
+  };
+  const other = JSON.stringify({ ...JSON.parse(synthetic), clearedInvoice: null });
+  assert.throws(() => decode(other, 208).matchClearedInvoice(submitted), problem('missing'));
+  const malformed = JSON.stringify({ ...JSON.parse(synthetic), clearedInvoice: 'PEludm9pY2U+' });
+  assert.throws(() => decode(malformed).matchClearedInvoice(submitted), problem('invalid_xml'));
+  assert.throws(() => decode(synthetic, 200, sdk.InvoiceOperation.Reporting).matchClearedInvoice(submitted), problem('not_clearance'));
+  assert.throws(() => decode(synthetic).matchClearedInvoice(invoice()), problem('field_mismatch', 'id'));
+  assert.throws(() => decode(synthetic).matchClearedInvoice('<Invoice/>'), { name: 'TypeError', message: 'submitted is not a SignedInvoice' });
 });
 
 test('stored responses decode without the client, the invoice or the credentials', async () => {

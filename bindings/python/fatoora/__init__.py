@@ -5,6 +5,7 @@ from .api import (
     ChainPosition,
     ClearanceMode,
     ClearanceStatus,
+    ClearedInvoice,
     ComplianceCsid,
     ComplianceRequired,
     ComplianceRequest,
@@ -72,6 +73,7 @@ from .api import (
 from ._async import AsyncZatcaClient
 from .errors import (
     ApiError,
+    ClearedInvoiceError,
     CryptoError,
     ErrorKind,
     FatooraError,
@@ -93,6 +95,7 @@ __all__ = [
     "ChainPosition",
     "ClearanceMode",
     "ClearanceStatus",
+    "ClearedInvoice",
     "ComplianceCsid",
     "ComplianceRequired",
     "ComplianceRequest",
@@ -157,6 +160,7 @@ __all__ = [
     "validate_xml",
     "validate_zatca",
     "ApiError",
+    "ClearedInvoiceError",
     "CryptoError",
     "ErrorKind",
     "FatooraError",

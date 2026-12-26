@@ -7,6 +7,8 @@ use crate::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use reqwest::Client;
+mod cleared;
+pub use cleared::{ClearedInvoice, ClearedInvoiceProblem};
 mod client;
 pub use client::{ClientConfigProblem, ZatcaClientBuilder};
 mod http_response;
@@ -70,13 +72,15 @@ pub enum ZatcaError {
     /// The endpoint response does not establish acceptance of this operation.
     #[error("ZATCA response does not confirm acceptance")]
     NotAccepted(Box<ValidationResponse>),
-    /// The returned cleared invoice could not be decoded as nonempty UTF-8 XML text.
-    #[error("Invalid cleared invoice: {message}")]
+    /// The cleared invoice in a response cannot be read, or is not the submitted one. It does
+    /// not mean that ZATCA rejected the invoice.
+    #[error("Cleared invoice check failed: {problem}")]
     ClearedInvoice {
         /// HTTP status code of the response, when known.
         http_status: Option<u16>,
-        /// Description of the decoding failure.
-        message: String,
+        /// What is wrong with the cleared invoice.
+        #[source]
+        problem: ClearedInvoiceProblem,
     },
     /// No connection was made: the DNS lookup, the connection or the TLS handshake
     /// failed or took too long. Nothing was sent.
@@ -173,6 +177,9 @@ impl ZatcaError {
     /// `false` does **not** mean that ZATCA received it. If
     /// [`http_status`](Self::http_status) is `Some`, it was answered. Otherwise nobody
     /// knows, as after a timeout.
+    ///
+    /// An error of [`ClearedInvoice::verify_signature`] is not about a request: it has no
+    /// status, and this is `false`.
     pub fn is_unsent(&self) -> bool {
         matches!(
             self,

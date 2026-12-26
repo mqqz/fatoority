@@ -31,6 +31,9 @@ The old names still work and are deprecated.
 - `ZatcaClient::new` and `with_timeout` take `impl Into<Config>`, so an `Environment`
   works too. An argument whose type Rust has to infer, such as `Default::default()`,
   now needs its type.
+- `ZatcaError::ClearedInvoice` has a `ClearedInvoiceProblem` in the field `problem`,
+  instead of the text in `message`. The error also covers the new checks below. Its kind
+  is always `Parse`.
 
 - Requests for credentials report HTTP errors like requests for invoices. HTTP 401 is
   `ZatcaError::Unauthorized`, and 400, 403 and other refusals are `ZatcaError::Response`,
@@ -51,6 +54,11 @@ The old names still work and are deprecated.
 
 #### Added
 
+- `ValidationResponse::match_cleared_invoice` checks that the cleared invoice in a
+  response is the one you submitted, and returns it as a `ClearedInvoice` with the exact
+  XML, UUID, invoice hash and QR code. `ClearedInvoice::verify_signature` checks the new
+  signature with the certificate in the invoice. It does not check whose certificate that
+  is, and always fails in the sandbox, which returns a certificate that does not match.
 - `ZatcaClient::builder` with `timeout`, `connect_timeout`, `max_response_bytes`,
   `endpoint`, `proxy` and `no_proxy`. The client has getters for the first four.
   `Config` implements `From<Environment>`.
@@ -190,6 +198,11 @@ The old names still work and are deprecated.
 
 #### Added
 
+- `match_cleared_invoice` on a response and the class `ClearedInvoice`, as in Rust and in
+  each language's spelling. Every problem with a cleared invoice is a `ClearedInvoiceError`
+  (`ClearedInvoiceException` in C#, Kotlin, Java and Dart) with a `reason`, and a `field` if
+  one differs. It extends the parse error that 0.8 gave. In C and C++ the details type
+  `api_cleared_invoice` has both.
 - The client settings of Rust. C# has `ZatcaClientOptions` for `ZatcaClient.Create`,
   Kotlin has named arguments of `ZatcaClient.create`, and Java, C and C++ have a
   `ZatcaClientBuilder`. In Python `ZatcaClient` and `AsyncZatcaClient` have the

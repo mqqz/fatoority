@@ -2,7 +2,8 @@ mod common;
 
 use base64ct::{Base64, Encoding};
 use fatoora_core::api::{
-    ClearanceMode, ClearanceStatus, CsidCredentials, RenewalOutcome, ReportingStatus, ZatcaClient,
+    ClearanceMode, ClearanceStatus, ClearedInvoiceProblem, CsidCredentials, RenewalOutcome,
+    ReportingStatus, ZatcaClient, ZatcaError,
 };
 use fatoora_core::certificate::Certificate;
 use fatoora_core::config::{Config, Environment};
@@ -348,14 +349,27 @@ async fn clear_invoice_with_live_pcsid() {
 
     let signed_invoice = invoice.sign(&signer).expect("sign invoice with live pcsid");
 
-    let clearance_response = client
-        .clear_standard_invoice(
+    // Send the prepared request, to compare the raw answer with the recorded one.
+    let prepared = client
+        .prepare_clear_standard_invoice(
             &signed_invoice,
             &pcsid_response,
             ClearanceMode::Enabled,
             None,
         )
-        .await
+        .expect("prepare clearance");
+    let request = prepared.request();
+    let mut builder = reqwest::Client::new()
+        .request(request.method().parse().unwrap(), request.url())
+        .body(request.body().to_vec());
+    for (name, value) in request.headers() {
+        builder = builder.header(name, value);
+    }
+    let response = builder.send().await.expect("clearance response");
+    let status = response.status().as_u16();
+    let body = response.bytes().await.expect("clearance body");
+    let clearance_response = prepared
+        .decode(status, &body)
         .expect("clear signed invoice");
     println!(
         "Invoice clearance errors: {:#?}",
@@ -366,4 +380,25 @@ async fn clear_invoice_with_live_pcsid() {
         Some(&ClearanceStatus::Cleared),
         "invoice not cleared successfully"
     );
+
+    let cleared = clearance_response
+        .match_cleared_invoice(&signed_invoice)
+        .expect("the cleared invoice is the submitted one");
+    // The certificate in the sandbox's answer does not belong to its signature.
+    assert!(matches!(
+        cleared.verify_signature(),
+        Err(ZatcaError::ClearedInvoice {
+            problem: ClearedInvoiceProblem::InvalidSignature,
+            ..
+        })
+    ));
+
+    let recorded: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/clearance/sandbox-202.json")).unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let fields = |body: &serde_json::Value| -> Vec<String> {
+        body.as_object().unwrap().keys().cloned().collect()
+    };
+    assert_eq!(status, 202);
+    assert_eq!(fields(&recorded), fields(&body));
 }

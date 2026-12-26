@@ -10,6 +10,7 @@
 #include "fatoora/BytesList.hpp"
 #include "fatoora/Certificate.hpp"
 #include "fatoora/ChainPosition.hpp"
+#include "fatoora/ClearedInvoice.hpp"
 #include "fatoora/Config.hpp"
 #include "fatoora/Csr.hpp"
 #include "fatoora/CsrProperties.hpp"
@@ -22,6 +23,7 @@
 #include "fatoora/PublicKey.hpp"
 #include "fatoora/SignedInvoice.hpp"
 #include "fatoora/SigningKey.hpp"
+#include "fatoora/ValidationResponse.hpp"
 #include <algorithm>
 #include <cassert>
 #include <fstream>
@@ -200,6 +202,24 @@ static void certificate_contract(const std::string &path) {
     assert(p256->public_key().err().value()->code() == 1);
 }
 
+static void cleared_contract(const std::string &fixture) {
+    const auto folder = fixture.substr(0, fixture.rfind('/')) + "/../../../clearance/";
+    auto submitted = fatoora::SignedInvoice::from_xml(read_file(folder + "submitted.xml")).ok().value();
+    auto decode = [](uint16_t status, const std::string &body) {
+        return fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Clearance, status,
+            {reinterpret_cast<const uint8_t *>(body.data()), body.size()}).ok().value();
+    };
+    const auto body = read_file(folder + "synthetic-200.json");
+    auto response = decode(208, body);
+    auto cleared = response->match_cleared_invoice(*submitted).ok().value();
+    assert(cleared->xml().ok().value() == response->cleared_invoice_xml().ok().value());
+    assert(cleared->uuid().ok().value() == submitted->data().ok().value()->uuid().ok().value());
+    assert(cleared->invoice_hash().ok().value() == submitted->invoice_hash().ok().value());
+    assert(cleared->qr_code().ok().value() != submitted->qr_code().ok().value());
+    assert(cleared->verify_signature().is_ok());
+    assert(decode(208, "{}")->match_cleared_invoice(*submitted).err().value()->code() == 3);
+}
+
 static void request_contract() {
     auto config = fatoora::Config::new_(fatoora::Environment::NonProduction).ok().value();
     auto settings = fatoora::ZatcaClientBuilder::new_(*config);
@@ -219,6 +239,7 @@ int main(int argc, char **argv) {
     invoice_contract();
     chain_contract();
     signed_contract(argv[1]);
+    cleared_contract(argv[1]);
     crypto_contract();
     certificate_contract(argv[1]);
 }

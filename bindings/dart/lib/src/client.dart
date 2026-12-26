@@ -158,7 +158,7 @@ final class ZatcaClient {
   /// Submits a standard invoice for clearance.
   ///
   /// Give the buyer the invoice ZATCA returns in
-  /// [ValidationResponse.clearedInvoiceXml]. See [reportSimplifiedInvoice] for the
+  /// [ValidationResponse.matchClearedInvoice]. See [reportSimplifiedInvoice] for the
   /// optional arguments.
   Future<ValidationResponse> clearStandardInvoice(
     SignedInvoice invoice,
@@ -397,8 +397,16 @@ final class PreparedRequest<T> {
       native.endpoint(),
       native.headersJson(),
       native.body(),
-      (status, body) => ValidationResponse._from(native.decode(status, body)),
-      (response) => ValidationResponse._from(native.decodeResponse(response)),
+      (status, body) => ValidationResponse._from(
+        native.decode(status, body),
+        InvoiceOperation.values[native.operation().index],
+        body,
+      ),
+      (response) => ValidationResponse._from(
+        native.decodeResponse(response),
+        InvoiceOperation.values[native.operation().index],
+        _takeBytes(response.body()),
+      ),
       native.dispose,
       operation: InvoiceOperation.values[native.operation().index],
     ),

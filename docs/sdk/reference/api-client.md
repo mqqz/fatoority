@@ -45,7 +45,7 @@ passes for accepted and duplicate invoices, and fails for the others.
 
 A duplicate is HTTP 409 when you report and HTTP 208 when you clear. Treat it as accepted,
 whatever the other statuses say. A 208 normally contains the cleared invoice. If it does not,
-use the one you stored the first time.
+look for it in an earlier response. See [no usable invoice](#no-cleared-invoice).
 
 | Value | Content |
 | --- | --- |
@@ -53,7 +53,7 @@ use the one you stored the first time.
 | Validation results | Information, warnings and errors, and the status of the check |
 | Reporting and clearance status | ZATCA's status for the invoice |
 | Seller and buyer QR status | ZATCA's text |
-| Cleared invoice | The invoice that ZATCA signed, in Base64 or as XML. Its signature is not checked for you. |
+| Cleared invoice | The invoice that ZATCA returned, in Base64 or as XML, without any check. [Match it](#cleared-invoice) with yours instead. |
 
 Every field of a message (type, code, category, text and status) can be missing.
 
@@ -84,12 +84,13 @@ answer and is not unsent, nobody knows.
 Only ask about errors of a request. Loading an invoice, a certificate or credentials gives errors that
 {% if slug == "rust" %}are not a `ZatcaError`{% else %}say nothing about a request: they have no status and are not unsent{% endif %}. Keep that code out of the part that handles a failed request.
 
-Reading the cleared invoice can fail after ZATCA accepted it. That error has the HTTP status of the answer, but the
-outcome of the response is what counts. Store the response before you read the cleared invoice.
+Working with the [cleared invoice](#cleared-invoice) can fail after ZATCA accepted it, and says nothing about the request
+either. If you read or match it, the error has the HTTP status of the answer. If you check its signature, there is no
+status, because nothing is sent. The outcome of the response is what counts, so store the response first.
 
 | You have | What happened | What to do |
 | --- | --- | --- |
-| An accepted or duplicate response | ZATCA has the invoice | Store the response, and the cleared XML if there is any. Do not send it again. |
+| An accepted or duplicate response | ZATCA has the invoice | Store the response, and the cleared XML if there is any. Do not send it again. The only exception is a [missing cleared invoice](#no-cleared-invoice). |
 | A rejected response, or HTTP 400 | ZATCA refused it | Correct it as a new invoice |
 | An unknown response | ZATCA answered, but not clearly | Send the same signed XML again, or look into it yourself |
 | An unsent request | Nothing reached ZATCA | If it is transient, send it later. If not, fix the cause: the settings, the credentials, the input or the kind of invoice. |
@@ -113,6 +114,9 @@ the same bytes give you a duplicate at worst. If you build it again, with a new 
 new hash and counts as a second invoice. Signing the same XML again
 [keeps the hash](xml-and-schemas.md#the-invoice-hash), but the signature can differ, and then you no
 longer have a copy of what ZATCA received.
+
+**ZATCA only recognises a duplicate for 24 hours**, and says that it investigates repeated ones. If the
+first time was longer ago, ask ZATCA what happened to the invoice before you send it again.
 
 ## Storing an invoice until you send it { #store-and-send }
 
@@ -206,6 +210,80 @@ signature. The changed file is then what ZATCA gets.
   Open the file with `"wb"` and `"rb"`, because `"w"` changes the line endings on Windows.
 {% endif %}
 - To notice every change, store your own SHA-256 of the file and compare it before you send.
+
+## The cleared invoice { #cleared-invoice }
+
+ZATCA sends a cleared invoice back with its own signature and QR code. Before you give it to the
+buyer, check that it is the invoice you sent:
+
+=== "Dart"
+
+    ```dart
+    --8<-- "bindings/dart/example/api.dart:clear"
+    ```
+
+=== "Other languages"
+
+    {{ snippet("onboarding", "clear") }}
+
+`{{ "fatoora_validation_response_" if slug == "c" }}{{ name("match_cleared_invoice") }}` works for a [stored response](#stored-responses) too. It checks these things, in this order:
+
+1. The response answers a clearance request, and ZATCA accepted the invoice or already had it.
+2. The response has an invoice, in Base64, and it is readable XML.
+3. It has your UUID, invoice number, issue time, counter, seller and buyer.
+4. It has your [invoice hash](xml-and-schemas.md#the-invoice-hash), calculated again. So nothing else in the content changed either.
+5. It has a signature that your key did not make, and a QR code with the values of the invoice, that hash and
+   that signature.
+
+You get the exact XML that ZATCA returned, with its UUID, invoice hash and QR code. **Store this XML
+without changes, and print this QR code.**
+
+To read its data, parse the XML as a finalized invoice. Parsing it as a signed invoice fails, because
+that is for invoices with a taxpayer's signature.
+
+### If there is no usable invoice { #no-cleared-invoice }
+
+First store the response, so that you still have it after an error. If ZATCA did not accept the
+invoice, the error is the same as from
+`{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted") }}`. Any other error is {% if slug == "rust" %}`ZatcaError::ClearedInvoice` with a `ClearedInvoiceProblem`{% elif slug == "c" %}`FATOORA_PARSE` with the type [`api_cleared_invoice`](errors.md#details) and a `reason`{% else %}a `ClearedInvoice{{ "Error" if slug in ("python", "javascript") else "Exception" }}` with a `{{ {"csharp": "Reason", "java": "getReason()"}.get(slug, "reason") }}`{% endif %}:
+
+| {{ "Problem" if slug == "rust" else "Reason" }} | Meaning | What to do |
+| --- | --- | --- |
+| {{ "`NotClearance`" if slug == "rust" else "`not_clearance`" }} | The response answers a report or a compliance check | Fix your code |
+| {{ "`Missing`" if slug == "rust" else "`missing`" }} | ZATCA accepted the invoice, but did not return it | Look for an earlier response with the invoice. If there is none, you can send the same signed XML once more, within 24 hours of the first time. If that does not return it either, ask ZATCA. |
+| {{ "`InvalidBase64`, `InvalidText`, `InvalidXml`" if slug == "rust" else "`invalid_base64`, `invalid_text`, `invalid_xml`" }} | The invoice cannot be read | Keep the response and ask ZATCA |
+| {{ "`FieldMismatch`, `InvoiceHashMismatch`" if slug == "rust" else "`field_mismatch`, `invoice_hash_mismatch`" }} | It is another invoice, or it was changed. {% if slug == "rust" %}`FieldMismatch` has the field.{% else %}For `field_mismatch`, `field` is `uuid`, `id`, `issue_date_time`, `invoice_counter`, `seller` or `buyer`. For `invoice_hash_mismatch` it is null, because the difference is somewhere else.{% endif %} | Check that you passed the invoice that belongs to this response |
+| {{ "`MissingSignature`, `MissingQrCode`, `InvalidQrCode`" if slug == "rust" else "`missing_signature`, `missing_qr_code`, `invalid_qr_code`" }} | The new signature or QR code is missing or wrong | Do not give it to the buyer. Keep the response and ask ZATCA. |
+
+ZATCA can accept an invoice without returning it. To handle that without an error, first make sure
+that ZATCA accepted the invoice, and then check whether the cleared invoice in Base64 is absent, as the
+example above does.
+
+**None of these means that ZATCA rejected the invoice**, so do not issue it again as a new one. The
+library never sends anything by itself.
+
+### Checking the new signature { #cleared-invoice-signature }
+
+Matching only checks that the new signature is not made with your key. To check the signature itself, call
+`{{ "fatoora_cleared_invoice_" if slug == "c" }}{{ name("verify_signature") }}`. It fails with a
+{{ "problem" if slug == "rust" else "`reason`" }}:
+
+- {{ "`InvalidSignature`" if slug == "rust" else "`invalid_signature`" }}: the signature, the certificate, the QR code and the invoice do not belong together.
+- {{ "`UnsupportedSignature`" if slug == "rust" else "`unsupported_signature`" }}: this version cannot check this kind of signature, for example when there are two. The signature can still be good.
+
+!!! warning "In the sandbox this always fails"
+
+    The sandbox puts a sample certificate in the invoice that does not belong to its signature, so you
+    get {{ "`InvalidSignature`" if slug == "rust" else "`invalid_signature`" }}. Only check the signature in simulation and production.
+
+### What these checks do not prove
+
+- **That the certificate is ZATCA's.** The library checks no issuer, expiry or revocation, because we know of
+  no published certificate to compare with. Anyone can sign an invoice with a certificate of their own.
+- **That the response came from ZATCA.** That depends on the `https` connection, and later on how you
+  protect your storage.
+- **That production signs in the same way.** We checked this with answers from the sandbox and the
+  simulation environment. [What we found](https://docs.fatoority.com/development/cleared-invoice-evidence/) has all the sources.
 
 ## Reading a stored response { #stored-responses }
 
@@ -762,6 +840,10 @@ answer and repeated requests are up to your code.
     | `response.reporting_status()` | `Option<&ReportingStatus>`: `Reported`, `NotReported`, `Other(String)` |
     | `response.clearance_status()` | `Option<&ClearanceStatus>`: `Cleared`, `NotCleared`, `Other(String)` |
     | `response.qr_seller_status()` / `qr_buyer_status()` | `Option<&str>` |
+    | `response.match_cleared_invoice(&submitted)` | `Result<ClearedInvoice, ZatcaError>`: see [the cleared invoice](#cleared-invoice) |
+    | `cleared.xml()` / `into_xml()` | `&str` / `String` |
+    | `cleared.uuid()` / `invoice_hash()` / `qr_code()` | `&InvoiceUuid` / `&InvoiceHash` / `&str` |
+    | `cleared.verify_signature()` | `Result<(), ZatcaError>` |
     | `response.cleared_invoice_base64()` | `Option<&str>` |
     | `response.cleared_invoice_xml()` | `Result<Option<String>, ZatcaError>` |
     | `results.status()` | `Option<&ValidationStatus>`: `Pass`, `Warning`, `Error`, `Other(String)` |
@@ -854,8 +936,11 @@ answer and repeated requests are up to your code.
     | `response.reporting_status` | `Optional[ReportingStatus]`: `REPORTED`, `NOT_REPORTED` |
     | `response.clearance_status` | `Optional[ClearanceStatus]`: `CLEARED`, `NOT_CLEARED` |
     | `response.qr_seller_status` / `qr_buyer_status` | `Optional[str]` |
+    | `response.match_cleared_invoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice) |
+    | `cleared.xml` / `uuid` / `invoice_hash` / `qr_code` | `str` |
+    | `cleared.verify_signature()` | `None`; raises `ClearedInvoiceError` if the check fails. |
     | `response.cleared_invoice_base64` | `Optional[str]` |
-    | `response.cleared_invoice_xml` | `Optional[str]`; raises `ParseError` for invalid content. |
+    | `response.cleared_invoice_xml` | `Optional[str]`; raises `ClearedInvoiceError` for invalid content. |
     | `results.status` | `Optional[ValidationStatus]`: `PASS`, `WARNING`, `ERROR` |
     | `results.info_messages` / `warning_messages` / `error_messages` | `list[ValidationMessage]` |
     | `message.message_type` | `Optional[MessageType]`: `INFO`, `WARNING`, `ERROR` |
@@ -947,6 +1032,9 @@ answer and repeated requests are up to your code.
     | `response.reportingStatus` | `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) or `null` |
     | `response.clearanceStatus` | `ClearanceStatus` (`Cleared`, `NotCleared`, `Unknown`) or `null` |
     | `response.reportingStatusRaw` / `clearanceStatusRaw` / `qrSellerStatus` / `qrBuyerStatus` | String or `null` |
+    | `response.matchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice) |
+    | `cleared.xml` / `uuid` / `invoiceHash` / `qrCode` | String |
+    | `cleared.verifySignature()` | `undefined`; throws `ClearedInvoiceError` if the check fails. |
     | `response.clearedInvoiceBase64` / `clearedInvoiceXml` | String or `null`; reading the XML can throw. |
     | `results.status` | `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) or `null` |
     | `results.statusRaw` | String or `null` |
@@ -1045,6 +1133,9 @@ answer and repeated requests are up to your code.
     | `response.ReportingStatus` | `ReportingStatus?` (`Reported`, `NotReported`, `Unknown`) |
     | `response.ClearanceStatus` | `ClearanceStatus?` (`Cleared`, `NotCleared`, `Unknown`) |
     | `response.ReportingStatusRaw` / `ClearanceStatusRaw` / `QrSellerStatus` / `QrBuyerStatus` | `string?` |
+    | `response.MatchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice). Dispose it. |
+    | `cleared.Xml` / `Uuid` / `InvoiceHash` / `QrCode` | `string` |
+    | `cleared.VerifySignature()` | No value; throws if the check fails. |
     | `response.ClearedInvoiceBase64` / `ClearedInvoiceXml` | `string?`; XML decoding can throw. |
     | `results.Status` | `ValidationStatus?` (`Pass`, `Warning`, `Error`, `Unknown`) |
     | `results.StatusRaw` | `string?` |
@@ -1139,6 +1230,9 @@ answer and repeated requests are up to your code.
     | `response.reportingStatus` | Nullable `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) |
     | `response.clearanceStatus` | Nullable `ClearanceStatus` (`Cleared`, `NotCleared`, `Unknown`) |
     | `response.reportingStatusRaw` / `clearanceStatusRaw` / `qrSellerStatus` / `qrBuyerStatus` | `String?` |
+    | `response.matchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice). Close it. |
+    | `cleared.xml` / `uuid` / `invoiceHash` / `qrCode` | `String` |
+    | `cleared.verifySignature()` | No value; throws `ClearedInvoiceException` if the check fails. |
     | `response.clearedInvoiceBase64` / `clearedInvoiceXml` | `String?`; XML decoding can throw. |
     | `results.status` | Nullable `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) |
     | `results.statusRaw` | `String?` |
@@ -1230,6 +1324,9 @@ answer and repeated requests are up to your code.
     | `response.getReportingStatus()` | Nullable `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) |
     | `response.getClearanceStatus()` | Nullable `ClearanceStatus` (`Cleared`, `NotCleared`, `Unknown`) |
     | `response.getReportingStatusRaw()` / `getClearanceStatusRaw()` / `getQrSellerStatus()` / `getQrBuyerStatus()` | Nullable `String` |
+    | `response.matchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice). Close it. |
+    | `cleared.getXml()` / `getUuid()` / `getInvoiceHash()` / `getQrCode()` | `String` |
+    | `cleared.verifySignature()` | No value; throws `ClearedInvoiceException` if the check fails. |
     | `response.getClearedInvoiceBase64()` / `getClearedInvoiceXml()` | Nullable `String`; XML decoding can throw. |
     | `results.getStatus()` | Nullable `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) |
     | `results.getStatusRaw()` | Nullable `String` |
@@ -1326,6 +1423,9 @@ answer and repeated requests are up to your code.
     | `ensureAccepted()` | No value; throws `ApiException` unless accepted |
     | `reportingStatus` / `clearanceStatus` | `ReportingStatus?` / `ClearanceStatus?` |
     | `reportingStatusRaw` / `clearanceStatusRaw` / `qrSellerStatus` / `qrBuyerStatus` | `String?` |
+    | `matchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice) |
+    | `cleared.xml` / `uuid` / `invoiceHash` / `qrCode` | `String` |
+    | `cleared.verifySignature()` | No value; throws `ClearedInvoiceException` if the check fails |
     | `clearedInvoiceBase64` / `clearedInvoiceXml` | `String?`; XML decoding can throw |
     | `validationResults.status` / `statusRaw` | `ValidationStatus?` / `String?` |
     | `validationResults.infos` / `warnings` / `errors` | `List<ValidationMessage>` |
@@ -1443,6 +1543,13 @@ answer and repeated requests are up to your code.
     | `fatoora_validation_response_qr_buyer_status` | `char **out` |
     | `fatoora_validation_response_cleared_invoice_base64` | `char **out` |
     | `fatoora_validation_response_cleared_invoice_xml` | `char **out`; decoding can fail. |
+
+    `fatoora_validation_response_match_cleared_invoice` also takes the submitted
+    `FatooraSignedInvoice` and writes a `FatooraClearedInvoice`: see
+    [the cleared invoice](#cleared-invoice). It is yours: free it with
+    `fatoora_cleared_invoice_free`. It stays valid after you free the response. Its functions use
+    the prefix `fatoora_cleared_invoice_`: `xml`, `uuid`, `invoice_hash` and `qr_code` write a
+    `char **out`, and `verify_signature` takes only `self` and `error`.
 
     Optional text returns `NULL` for absence, distinct from a present empty string.
     Status enum getters set `*has_value` to `false` when the field is absent; a present

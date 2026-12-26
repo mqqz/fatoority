@@ -12,7 +12,7 @@ import { httpResponse, renewalOutcome } from './http.mjs';
 // of `ZatcaClientBuilder`. tests/runtime.test.mjs checks this list stays complete.
 export {
   Address, Adjustment, AdjustmentKind, AllowanceCharge, BindingError, Bytes, BytesList,
-  Certificate, ChainPosition, ClearanceMode, ClearanceStatus, ComplianceCsid, ComplianceRequest, Config, Csr, CsrProperties,
+  Certificate, ChainPosition, ClearanceMode, ClearanceStatus, ClearedInvoice, ComplianceCsid, ComplianceRequest, Config, Csr, CsrProperties,
   Environment, FinalizedInvoice, InvoiceBuilder, InvoiceData, InvoiceFlag, InvoiceLineItem,
   InvoiceNote, InvoiceOperation, InvoiceOutcome, InvoiceRequest, InvoiceSigner, InvoiceSubType, InvoiceTotals,
   InvoiceTypeKind, LineItemBuilder, MessageType, OriginalInvoiceRef, OtherId, Party, PaymentMeans,
@@ -24,7 +24,7 @@ export {
 } from './generated/index.mjs';
 export { HttpResponse } from './http.mjs';
 export {
-  ErrorKind, FatooraError, InvalidInputError, ValidationError, ParseError, XmlError, CryptoError,
+  ErrorKind, FatooraError, InvalidInputError, ValidationError, ParseError, ClearedInvoiceError, XmlError, CryptoError,
   IoError, NetworkError, UnauthorizedError, InternalError, ApiError,
 } from './errors.mjs';
 

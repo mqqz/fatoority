@@ -11,9 +11,12 @@ const TOKEN: &str = "new-token-value";
 const SECRET: &str = "new-secret-value";
 const INVOICE: &str = "PEludm9pY2UvPg==";
 
-/// Answers every request with these bytes, then closes the connection.
+/// Answers every request with these bytes, then closes the connection. The answer says so:
+/// otherwise the client may send its next request over a connection that is about to close.
 fn answering(response: impl Into<Vec<u8>>) -> Server {
-    let response = response.into();
+    let mut response = response.into();
+    let headers = response.windows(2).position(|end| end == b"\r\n").unwrap() + 2;
+    response.splice(headers..headers, *b"Connection: close\r\n");
     Server::start(move |_, stream| {
         let _ = stream.write_all(&response);
         false

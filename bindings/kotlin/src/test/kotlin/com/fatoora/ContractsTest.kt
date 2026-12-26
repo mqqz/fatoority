@@ -509,6 +509,34 @@ class ContractsTest {
         }
     }
 
+    @Test fun clearedInvoicesAreMatchedWithTheSubmittedOne() {
+        val root = File(System.getProperty("fatoora.fixtures"), "../clearance")
+        val synthetic = File(root, "synthetic-200.json").readBytes()
+        fun <T> cleared(status: Int, body: ByteArray, operation: InvoiceOperation = InvoiceOperation.Clearance, check: (ClearedInvoice) -> T) =
+            SignedInvoice.fromXml(File(root, "submitted.xml").readText()).use { submitted ->
+                ValidationResponse.decodeResponse(operation, status, body).use { response ->
+                    response.matchClearedInvoice(submitted).use { cleared ->
+                        assertEquals(response.clearedInvoiceXml, cleared.xml)
+                        submitted.data().use { assertEquals(it.uuid, cleared.uuid) }
+                        assertEquals(submitted.invoiceHash, cleared.invoiceHash)
+                        assertNotEquals(submitted.qrCode, cleared.qrCode)
+                        check(cleared)
+                    }
+                }
+            }
+        cleared(208, synthetic) { it.verifySignature() }
+        cleared(202, File(root, "sandbox-202.json").readBytes()) {
+            val error = assertFailsWith<ClearedInvoiceException> { it.verifySignature() }
+            assertEquals(listOf("invalid_signature", null, null), listOf(error.reason, error.field, error.httpStatus))
+        }
+        val other = assertFailsWith<ClearedInvoiceException> { cleared(200, synthetic, InvoiceOperation.Compliance) {} }
+        assertEquals("not_clearance", other.reason)
+        val missing = assertFailsWith<ParseException> { cleared(208, ByteArray(0)) {} }
+        assertTrue(missing is ClearedInvoiceException && missing.reason == "missing" && missing.httpStatus == 208)
+        val differs = FatooraException.fromCode(3, "m", "{\"field\": \"seller\", \"type\":\"api_cleared_invoice\"}")
+        assertEquals("seller", (differs as ClearedInvoiceException).field)
+    }
+
     @Test fun submissionJsonRestoresTheExactInvoice() {
         val fixtures = File(System.getProperty("fatoora.fixtures"), "../submissions")
         val stored = File(fixtures, "simplified-invoice-0.8.0.json").readText()

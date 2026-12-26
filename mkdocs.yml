@@ -41,6 +41,7 @@ nav:
       - Official SDK comparison: development/sdk-parity.md
       - QR evidence: development/qr-correctness-evidence.md
       - Renewal evidence: development/renewal-evidence.md
+      - Cleared invoice evidence: development/cleared-invoice-evidence.md
       - HTTP client defaults: development/http-client.md
       - Invoice hash evidence: development/invoice-hash-evidence.md
       - Binary security token evidence: development/binary-security-token-evidence.md

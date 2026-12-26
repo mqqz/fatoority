@@ -14,6 +14,10 @@
 namespace fatoora {
 namespace capi { struct BindingError; }
 class BindingError;
+namespace capi { struct ClearedInvoice; }
+class ClearedInvoice;
+namespace capi { struct SignedInvoice; }
+class SignedInvoice;
 namespace capi { struct ValidationResponse; }
 class ValidationResponse;
 namespace capi { struct ValidationResults; }
@@ -49,6 +53,17 @@ public:
   inline fatoora::InvoiceOutcome outcome() const;
 
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> ensure_accepted() const;
+
+  /**
+   * Get the cleared invoice, after checking that it is the submitted one.
+   *
+   * Fails unless ZATCA accepted the clearance request and returned an invoice with the
+   * same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
+   * duplicate works too, if ZATCA returned the invoice again. If it did not, the cleared
+   * invoice in Base64 is absent: check that first. An error of the details type
+   * `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::ClearedInvoice>, std::unique_ptr<fatoora::BindingError>> match_cleared_invoice(const fatoora::SignedInvoice& submitted) const;
 
   /**
    * Whether the response carries a cleared invoice.

@@ -183,6 +183,15 @@
     "CLEARED": "member",
     "NOT_CLEARED": "member"
   },
+  "ClearedInvoice": {
+    "close": [],
+    "invoice_hash": "property",
+    "qr_code": "property",
+    "uuid": "property",
+    "verify_signature": [],
+    "xml": "property"
+  },
+  "ClearedInvoiceError": {},
   "ComplianceCsid": {
     "__init__": [
       "env",
@@ -1081,6 +1090,9 @@
     ],
     "ensure_accepted": [],
     "http_status": "property",
+    "match_cleared_invoice": [
+      "submitted"
+    ],
     "outcome": "property",
     "qr_buyer_status": "property",
     "qr_seller_status": "property",

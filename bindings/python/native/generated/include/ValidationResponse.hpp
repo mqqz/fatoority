@@ -13,9 +13,11 @@
 #include <cstdlib>
 #include "BindingError.hpp"
 #include "ClearanceStatus.hpp"
+#include "ClearedInvoice.hpp"
 #include "InvoiceOperation.hpp"
 #include "InvoiceOutcome.hpp"
 #include "ReportingStatus.hpp"
+#include "SignedInvoice.hpp"
 #include "ValidationResults.hpp"
 #include "diplomat_runtime.hpp"
 
@@ -34,6 +36,9 @@ namespace capi {
 
     typedef struct fatoora_ValidationResponse_ensure_accepted_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_ensure_accepted_result;
     fatoora_ValidationResponse_ensure_accepted_result fatoora_ValidationResponse_ensure_accepted(const _native::capi::ValidationResponse* self);
+
+    typedef struct fatoora_ValidationResponse_match_cleared_invoice_result {union {_native::capi::ClearedInvoice* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_match_cleared_invoice_result;
+    fatoora_ValidationResponse_match_cleared_invoice_result fatoora_ValidationResponse_match_cleared_invoice(const _native::capi::ValidationResponse* self, const _native::capi::SignedInvoice* submitted);
 
     bool fatoora_ValidationResponse_cleared_invoice_xml_present(const _native::capi::ValidationResponse* self);
 
@@ -90,6 +95,12 @@ inline _native::InvoiceOutcome _native::ValidationResponse::outcome() const {
 inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::ValidationResponse::ensure_accepted() const {
     auto result = _native::capi::fatoora_ValidationResponse_ensure_accepted(this->AsFFI());
     return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::ClearedInvoice>, std::unique_ptr<_native::BindingError>> _native::ValidationResponse::match_cleared_invoice(const _native::SignedInvoice& submitted) const {
+    auto result = _native::capi::fatoora_ValidationResponse_match_cleared_invoice(this->AsFFI(),
+        submitted.AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ClearedInvoice>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ClearedInvoice>>(std::unique_ptr<_native::ClearedInvoice>(_native::ClearedInvoice::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ClearedInvoice>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
 inline bool _native::ValidationResponse::cleared_invoice_xml_present() const {

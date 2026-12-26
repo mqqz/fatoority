@@ -12,9 +12,9 @@ import generate_kotlin
 
 # Objects the caller releases with dispose().
 RESOURCES = {
-    "Certificate", "FinalizedInvoice", "InvoiceBuilder", "InvoiceSigner", "LineItemBuilder",
-    "PendingCsrSignature", "PendingInvoiceSignature", "PendingXmlSignature", "SignedInvoice",
-    "SigningKey",
+    "Certificate", "ClearedInvoice", "FinalizedInvoice", "InvoiceBuilder", "InvoiceSigner",
+    "LineItemBuilder", "PendingCsrSignature", "PendingInvoiceSignature", "PendingXmlSignature",
+    "SignedInvoice", "SigningKey",
 }
 # Small immutable inputs that keep a native object, which needs no explicit release.
 HANDLES = {"ChainPosition", "ComplianceCsid", "Csr", "CsrProperties", "ProductionCsid", "PublicKey"}
@@ -89,7 +89,7 @@ RENAMED_ARGUMENTS = {
 # Zero-argument members that stay methods: conversions, actions and new native objects.
 METHODS = {
     ("Certificate", "publicKey"), ("Certificate", "toDer"), ("Certificate", "toPem"),
-    ("ComplianceCsid", "certificate"),
+    ("ClearedInvoice", "verifySignature"), ("ComplianceCsid", "certificate"),
     ("ProductionCsid", "certificate"), ("Csr", "toBase64"), ("Csr", "toDer"),
     ("Csr", "toPem"), ("Csr", "toPemBase64"),
     ("InvoiceBuilder", "build"), ("InvoiceSigner", "certificate"), ("LineItemBuilder", "build"),

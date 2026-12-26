@@ -8,6 +8,7 @@ export const properties = {
   AllowanceCharge: ['hasVatRate', 'baseAmount', 'percentage', 'kind', 'amount', 'rate', 'category', 'taxCategoryCount', 'reason', 'reasonCode'],
   Certificate: ['subject', 'issuer', 'serialNumber', 'notBefore', 'notAfter', 'vatNumber', 'invoiceTypes', 'permitsStandardInvoices', 'permitsSimplifiedInvoices'],
   ChainPosition: ['invoiceCounter', 'previousInvoiceHash'],
+  ClearedInvoice: ['xml', 'uuid', 'invoiceHash', 'qrCode'],
   ComplianceCsid: ['env', 'requestId', 'binarySecurityToken', 'secret'],
   ComplianceRequest: ['method', 'url', 'headersJson', 'env'],
   Config: ['env'],
