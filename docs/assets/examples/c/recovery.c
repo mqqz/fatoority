@@ -21,12 +21,16 @@ static FatooraStatus load(FILE *details, FatooraValidationResponse **out, Fatoor
     int operation = -1, status = 0;
     static uint8_t body[1024 * 1024];
     size_t body_len = 0;
+    bool complete = false;
     FILE *file = fopen("response.body", "rb");
     if (file) {
         body_len = fread(body, 1, sizeof body, file);
+        /* A cut body can still decode, without the cleared invoice at its end. */
+        complete = fgetc(file) == EOF && !ferror(file);
         fclose(file);
     }
-    if (!file || fscanf(details, "%d %d", &operation, &status) != 2) return FATOORA_IO;
+    if (!complete || fscanf(details, "%d %d", &operation, &status) != 2) return FATOORA_IO;
+    if (status < 0 || status > UINT16_MAX) return FATOORA_IO;
     return fatoora_validation_response_decode_response(
         (FatooraInvoiceOperation)operation, (uint16_t)status, body, body_len, out, error);
 }

@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 import runpy
 import socket
 import sys
@@ -525,22 +526,49 @@ def test_stored_credential_responses_keep_their_environment_and_kind():
     assert "issued-secret" not in str(error.value)
     with pytest.raises(ValueError):
         fatoora.ValidationResponse.decode_response(9, 200, b"")
+    # The enums are integers, so a swapped one would be read as another member.
+    with pytest.raises(TypeError, match="expected InvoiceOperation"):
+        fatoora.ValidationResponse.decode_response(Environment.PRODUCTION, 200, INVOICE_BODY.encode())
+    for decode in (ComplianceCsid.decode_response, ProductionCsid.decode_response, fatoora.decode_renewal_response):
+        with pytest.raises(TypeError, match="expected Environment"):
+            decode(fatoora.InvoiceOperation.CLEARANCE, 200, issued)
+        with pytest.raises(ValueError):
+            decode(9, 200, issued)
 
 
-def test_a_response_hook_can_keep_the_answer_before_it_is_decoded(monkeypatch):
+def test_the_documented_hook_keeps_each_answer_with_its_operation(monkeypatch):
+    page = (Path(__file__).resolve().parents[3] / "docs/sdk/reference/api-client.md").read_text()
+    [example] = [block for block in re.findall(r"```python\n(.*?)```", page, re.S) if "event_hooks" in block]
     kept = []
 
-    async def keep(response):
-        kept.append((response.status_code, await response.aread()))
-
     async def main():
-        with SignedInvoice.from_file(SIMPLIFIED) as invoice, pcsid() as credentials:
-            async with httpx.AsyncClient(event_hooks={"response": [keep]}) as http:
-                async with AsyncZatcaClient(Config(ENV), http_client=http) as client:
-                    return await client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+        namespace = {"httpx": httpx, "AsyncZatcaClient": AsyncZatcaClient, "config": Config(ENV),
+                     "InvoiceOperation": fatoora.InvoiceOperation, "store": lambda *answer: kept.append(answer)}
+        exec(example, namespace)
+        client = namespace["client"]
+        with SignedInvoice.from_file(SIMPLIFIED) as simplified, SignedInvoice.from_file(STANDARD) as standard:
+            results = await asyncio.gather(
+                client.report_simplified_invoice(simplified, pcsid(), clearance=ClearanceMode.DISABLED),
+                client.clear_standard_invoice(standard, pcsid(), clearance=ClearanceMode.ENABLED),
+                client.check_invoice_compliance(simplified, ccsid()),
+                client.request_compliance_csid(csr(), "123345"),
+                client.request_production_csid(ccsid()),
+                client.renew_csid(pcsid(), csr(), "123345"),
+                return_exceptions=True)
+        await client.aclose()
+        await namespace["http"].aclose()
+        return results
 
-    with gateway(monkeypatch, 200, INVOICE_BODY):
+    # Only a report can be a duplicate with this status.
+    with gateway(monkeypatch, 409, INVOICE_BODY):
         live = run(main())
-    assert kept == [(200, INVOICE_BODY.encode())]
-    stored = fatoora.ValidationResponse.decode_response(fatoora.InvoiceOperation.REPORTING, *kept[0])
-    assert stored.outcome == live.outcome == InvoiceOutcome.ACCEPTED
+    assert live[0].outcome == InvoiceOutcome.DUPLICATE
+    assert all(isinstance(error, fatoora.FatooraError) for error in live[1:])
+    # The answers for credentials have a secret, so they are not with the invoices.
+    assert sorted(kept) == [(operation, 409, INVOICE_BODY.encode()) for operation in fatoora.InvoiceOperation]
+    for answer in kept:
+        if answer[0] == fatoora.InvoiceOperation.REPORTING:
+            assert fatoora.ValidationResponse.decode_response(*answer).outcome == InvoiceOutcome.DUPLICATE
+        else:
+            with pytest.raises(ApiError):
+                fatoora.ValidationResponse.decode_response(*answer)

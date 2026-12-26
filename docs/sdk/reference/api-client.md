@@ -105,24 +105,35 @@ Run it a second time to see the outcome.
 {% if slug == "python" %}
 `ZatcaClient` does not give you the body. To store real answers, use the
 [asynchronous client](package.md#asynchronous-client) with a hook, which runs before the answer is
-decoded:
+decoded. The hook sees every answer, so take the operation from the address:
 
 ```python
+OPERATIONS = {
+    "/invoices/reporting/single": InvoiceOperation.REPORTING,
+    "/invoices/clearance/single": InvoiceOperation.CLEARANCE,
+    "/compliance/invoices": InvoiceOperation.COMPLIANCE,
+}
+
 async def keep(response):
-    store(InvoiceOperation.REPORTING, response.status_code, await response.aread())
+    for path, operation in OPERATIONS.items():
+        if response.request.url.path.endswith(path):
+            store(operation, response.status_code, await response.aread())
 
 http = httpx.AsyncClient(event_hooks={"response": [keep]})
 client = AsyncZatcaClient(config, http_client=http)
 ```
+
+This hook leaves out the answers to requests for credentials.
 {% else %}
 The calls that send a request do not give you the body. To store real answers,
 [send the request yourself](#http-failures-and-custom-transport), and store each answer before you
-decode it.
+decode it. The prepared request has the operation to store with it:
+{% if slug == "rust" %}`request.operation()`{% elif slug == "csharp" %}`request.Operation`{% elif slug == "java" %}`request.getOperation()`{% elif slug == "c" %}`fatoora_invoice_request_operation`{% else %}`request.operation`{% endif %}.
 {% endif %}
 
 You can store the answer to a request for credentials too, with the
-[environment](configuration.md) instead of the operation. ZATCA's answer does not name it. The
-body has the token and the secret, so **store it as carefully as a password**.
+[environment](configuration.md) instead of the operation. ZATCA's answer does not name it{% if slug == "python" %}.{% else %}, but the
+prepared request does.{% endif %} The body has the token and the secret, so **store it as carefully as a password**.
 
 Reading a stored answer does not prove that it came from ZATCA. Protect your storage from changes.
 
@@ -282,6 +293,8 @@ follow redirects, and do not log the headers: they contain your credentials.
 
     `prepared.request()` borrows an `HttpRequest`. Its `method()` and `url()` return
     `&str`, `headers()` returns `&[(String, String)]`, and `body()` returns `&[u8]`.
+    `operation()` on an `InvoiceRequest` returns its `InvoiceOperation`, and `env()` on the other
+    requests returns their `Environment`.
     `prepared.decode(status: u16, body: &[u8])` returns the corresponding response,
     credentials or `RenewalOutcome` in `Result<_, ZatcaError>`. The request owns its data, so it can outlive the client, invoice and credentials.
 
@@ -350,7 +363,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     | `decode_renewal_response(env: Environment, status: int, body: bytes)` | `RenewalOutcome` |
 
     `InvoiceOperation` is `REPORTING`, `CLEARANCE` or `COMPLIANCE`. The functions raise the same errors
-    as the client. See [Reading a stored response](#stored-responses).
+    as the client, a `ValueError` for a number that is not in the enum, and a `TypeError` for a member
+    of another enum. See [Reading a stored response](#stored-responses).
 
     ### Asynchronous client
 
@@ -428,7 +442,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     | `decodeRenewalResponse(environment, status, body)` | `RenewalOutcome` |
 
     `operation` is `InvoiceOperation.Reporting`, `.Clearance` or `.Compliance`, `status` is a number
-    and `body` is a `Uint8Array`. The functions throw the same errors as the client. See
+    and `body` is a `Uint8Array`. The functions throw the same errors as the client, a `RangeError`
+    for a number that cannot be a status, and a `TypeError` for another type such as an `ArrayBuffer`. See
     [Reading a stored response](#stored-responses).
 
     ### Prepared requests
@@ -443,7 +458,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     according to the operation.
 
     `request.method`, `url`, and `headersJson` are strings; `body()` returns
-    `Bytes`; `toUint8Array()` copies it. `request.decode(status, body)` takes an HTTP
+    `Bytes`; `toUint8Array()` copies it. `request.operation` is the `InvoiceOperation` of an
+    `InvoiceRequest`, and `request.env` the `Environment` of the others. `request.decode(status, body)` takes an HTTP
     status number and a `Uint8Array` and returns the corresponding credentials or validation response.
     Alternatively, `await sendPrepared(request, { fetch, signal })` from `fatoority`
     sends and decodes the request.
@@ -523,7 +539,7 @@ follow redirects, and do not log the headers: they contain your credentials.
 
     `operation` is `InvoiceOperation.Reporting`, `Clearance` or `Compliance`, `environment` is a
     `ZatcaEnvironment`, `status` is a `ushort` and `body` is a `byte[]`. The methods throw the same
-    exceptions as the client. See [Reading a stored response](#stored-responses).
+    exceptions as the client, and an `ArgumentOutOfRangeException` for a number that is not in the enum. See [Reading a stored response](#stored-responses).
 
     ### Prepared requests
 
@@ -536,7 +552,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     `InvoiceRequest` for invoice operations, without sending HTTP.
 
     The `request.Method`, `Url`, and `HeadersJson` properties
-    return `string`; `Body()` returns owned `Bytes`.
+    return `string`; `Body()` returns owned `Bytes`. `Operation` is the `InvoiceOperation` of an
+    `InvoiceRequest`, and `Env` the `ZatcaEnvironment` of the others.
     `request.Decode(status, body)` accepts `ushort` HTTP status and
     `byte[]` response body, and returns what the HTTP counterpart returns.
     A prepared request owns its data, so you can dispose the client and inputs first.
@@ -626,7 +643,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     `InvoiceRequest` for invoice operations, without sending HTTP.
 
     The `request.method`, `url`, and `headersJson` properties
-    are `String`; `body()` returns owned `Bytes`.
+    are `String`; `body()` returns owned `Bytes`. `operation` is the `InvoiceOperation` of an
+    `InvoiceRequest`, and `env` the `Environment` of the others.
     `request.decode(status, body)` accepts `Int` HTTP status and
     `ByteArray` response body, and returns what the HTTP counterpart returns.
     A prepared request owns its data, so you can close the client and inputs first.
@@ -712,7 +730,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     `InvoiceRequest` for invoice operations, without sending HTTP.
 
     `request.getMethod()`, `getUrl()`, and `getHeadersJson()`
-    return `String`; `body()` returns owned `Bytes`.
+    return `String`; `body()` returns owned `Bytes`. `getOperation()` returns the `InvoiceOperation`
+    of an `InvoiceRequest`, and `getEnv()` the `Environment` of the others.
     `request.decode(status, body)` accepts `int` HTTP status and
     `byte[]` response body, and returns what the HTTP counterpart returns.
     A prepared request owns its data, so you can close the client and inputs first.
@@ -792,7 +811,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     `prepareReportSimplifiedInvoice`. It returns a `PreparedRequest<T>` without sending
     anything. Send its `method`, `url` (`Uri`), `headers` (`Map<String, String>`) and `body`
     (`Uint8List`) unchanged, then call `decode(status, body)`, which
-    returns what the HTTP method returns.
+    returns what the HTTP method returns. `environment` is the environment of the request, and
+    `operation` the `InvoiceOperation`, or `null` for a request for credentials.
     Pass non-2xx responses through decoding too, and disable redirects. Do not log the
     headers: they contain credentials. Call `dispose()` afterwards.
 
@@ -926,6 +946,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     Request accessors use `fatoora_compliance_request_`, `fatoora_production_request_`,
     `fatoora_renewal_request_`, or `fatoora_invoice_request_`. `method`, `url`, and `headers_json` take `self`,
     `char **out`, and `error`; `body` uses `FatooraBytes **out`.
+    `fatoora_invoice_request_operation` writes a `FatooraInvoiceOperation`, and `env` of the other
+    three a `FatooraEnvironment`.
     `decode` takes `self`, `uint16_t status`, `const uint8_t *body`, `size_t body_len`,
     the output pointer of the HTTP function, and `error`.
     The request owns its data, so you can free the client and inputs first.
