@@ -64,3 +64,28 @@ fn conditional_configuration_and_repeated_lines_keep_order() {
     assert_eq!(invoice.data().line_items()[0].description(), "first");
     assert_eq!(invoice.data().line_items()[1].description(), "second");
 }
+
+#[test]
+fn debug_output_leaves_the_invoice_out() {
+    let source = common::complex_standard_invoice();
+    let data = source.data();
+    let builder = InvoiceBuilder::new(data.invoice_type().clone());
+    assert!(format!("{builder:?}").contains("uuid: None"));
+
+    let builder = builder
+        .id(data.id())
+        .uuid(data.uuid().clone())
+        .seller(data.seller().clone())
+        .buyer(data.buyer().unwrap().clone())
+        .line_items(data.line_items().to_vec());
+    let rendered = format!("{builder:?} {builder:#?}");
+    assert!(rendered.contains(data.uuid().as_str()));
+    for private in [
+        data.id(),
+        data.seller().name(),
+        data.buyer().unwrap().name(),
+        data.line_items()[0].description(),
+    ] {
+        assert!(!rendered.contains(private), "{private}: {rendered}");
+    }
+}

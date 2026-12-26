@@ -588,6 +588,10 @@ fn a_request_that_does_not_fit_says_why() {
             ClientStateProblem::InvoiceNotStandard,
             "invoice_not_standard",
         ),
+        (
+            ClientStateProblem::UnsupportedLanguage,
+            "unsupported_language",
+        ),
     ] {
         let error = ZatcaError::ClientState(problem);
         let source = std::error::Error::source(&error).unwrap();

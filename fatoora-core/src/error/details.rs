@@ -330,6 +330,7 @@ impl ZatcaError {
                     ClientStateProblem::MissingRequestId => "missing_request_id",
                     ClientStateProblem::InvoiceNotSimplified => "invoice_not_simplified",
                     ClientStateProblem::InvoiceNotStandard => "invoice_not_standard",
+                    ClientStateProblem::UnsupportedLanguage => "unsupported_language",
                 };
                 let mut details = message_details("client_state", &problem.to_string());
                 details["reason"] = reason.into();
