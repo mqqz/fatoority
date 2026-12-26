@@ -1750,8 +1750,27 @@ class SignedInvoice(_Invoice):
         """Read and parse a signed invoice XML file."""
         return super().from_file(path)
 
+    @classmethod
+    def from_submission_json(cls, json: str) -> 'SignedInvoice':
+        """Read a signed invoice from the JSON that ``to_submission_json`` or the
+        ``fatoora invoice-request`` command wrote, in this version or an earlier one.
+
+        The invoice keeps the exact XML and passes the same checks as in ``from_xml``. The UUID
+        and the hash in the JSON must be those of the XML.
+        """
+        return cls._wrap(_call(_native.SignedInvoice.from_submission_json, json))
+
     def to_xml_base64(self) -> str:
         return self._invoke("to_xml_base64")
+
+    def to_submission_json(self) -> str:
+        """The JSON body that ZATCA receives when the invoice is reported, cleared or checked
+        for compliance: the invoice hash, the UUID and the exact signed XML in base64.
+
+        It has no credentials, but it does contain the whole invoice, so do not log it. The
+        order of the fields and the spacing may change between versions of this library.
+        """
+        return self._invoke("to_submission_json")
 
     @property
     def qr_code(self) -> str:

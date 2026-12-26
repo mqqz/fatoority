@@ -11,6 +11,11 @@ final invoiceXml = File(
 final standardXml = File(
   '$_root/sdk-parity/cases/standard-invoice/input.xml',
 ).readAsStringSync();
+
+/// The JSON that the released 0.8.0 command line tool wrote.
+final storedSubmission = File(
+  '$_root/submissions/simplified-invoice-0.8.0.json',
+).readAsStringSync();
 final certificateDer = File(
   '$_root/sdk-parity/credentials/certificate.der',
 ).readAsBytesSync();

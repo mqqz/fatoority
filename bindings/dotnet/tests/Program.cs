@@ -123,6 +123,15 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
     NativeError(() => conflicting.Build(), 2, "InvoiceCounter: Mismatch");
 }
 {
+    var submissionJson = File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/submissions/standard-credit-0.8.0.json"));
+    using var parsed = JsonDocument.Parse(submissionJson);
+    using var earlier = SignedInvoice.FromSubmissionJson(submissionJson);
+    Check(earlier.ToXmlBase64() == parsed.RootElement.GetProperty("invoice").GetString(), "Submission of an earlier release");
+    Check(earlier.InvoiceHash == parsed.RootElement.GetProperty("invoiceHash").GetString(), "Hash of an earlier release");
+    NativeError(() => SignedInvoice.FromSubmissionJson(submissionJson.Replace(earlier.InvoiceHash, "other")).Dispose(), 1, "`invoiceHash` does not match");
+    NativeError(() => SignedInvoice.FromSubmissionJson("{}").Dispose(), 1, "submission JSON");
+}
+{
     // Two-phase signing: the deterministic software signature stands in for an HSM.
     var certDer = File.ReadAllBytes(Path.Combine(corpus, "credentials/certificate.der"));
     var keyDer = File.ReadAllBytes(Path.Combine(corpus, "credentials/private-key.der"));
@@ -383,6 +392,10 @@ foreach (var kind in new[] { "simplified", "standard" })
     Check(body.RootElement.GetProperty("invoiceHash").GetString() == signed.InvoiceHash, "Prepared hash");
     Check(Encoding.UTF8.GetString(Convert.FromBase64String(body.RootElement.GetProperty("invoice").GetString()!)) == signed.Xml, "Prepared invoice");
     Check(!string.IsNullOrEmpty(signed.ZatcaKeySignature), "ZATCA key signature");
+    var submission = signed.ToSubmissionJson();
+    Check(Encoding.UTF8.GetString(Copy(request.Body())) == submission, "Prepared request sends the submission JSON");
+    using (var reread = SignedInvoice.FromSubmissionJson(submission))
+        Check(reread.Xml == signed.Xml && reread.InvoiceHash == signed.InvoiceHash, "Restored submission");
     var signedXml = signed.IntoXml();
     NativeError(() => _ = signed.Xml, 1, "consumed");
     NativeError(() => _ = signed.ZatcaKeySignature, 1, "consumed");

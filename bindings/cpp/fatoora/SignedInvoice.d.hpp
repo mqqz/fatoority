@@ -41,6 +41,14 @@ public:
 
   inline static diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>> from_file(std::string_view value);
 
+  /**
+   * Read a signed invoice from its submission JSON, as this version or an earlier one
+   * wrote it, here or with `fatoora invoice-request`. The invoice keeps the exact XML and
+   * passes the same checks as signed XML. The UUID and the hash in the JSON must be those
+   * of the XML.
+   */
+  inline static diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>> from_submission_json(std::string_view json);
+
   inline diplomat::result<std::unique_ptr<fatoora::InvoiceData>, std::unique_ptr<fatoora::BindingError>> data() const;
 
   inline diplomat::result<std::unique_ptr<fatoora::InvoiceTotals>, std::unique_ptr<fatoora::BindingError>> totals() const;
@@ -98,6 +106,16 @@ public:
   inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> to_xml_base64() const;
   template<typename W>
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> to_xml_base64_write(W& writeable_output) const;
+
+  /**
+   * The JSON body that ZATCA receives when the invoice is reported, cleared or checked for
+   * compliance: the invoice hash, the UUID and the exact signed XML in Base64. It has no
+   * credentials, but it does contain the whole invoice, so do not log it. The order of the
+   * fields and the spacing may change between versions of this library.
+   */
+  inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> to_submission_json() const;
+  template<typename W>
+  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> to_submission_json_write(W& writeable_output) const;
 
   inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> issuer() const;
   template<typename W>

@@ -1489,6 +1489,18 @@ pub mod ffi {
                 ))))
             })
         }
+        /// Read a signed invoice from its submission JSON, as this version or an earlier one
+        /// wrote it, here or with `fatoora invoice-request`. The invoice keeps the exact XML and
+        /// passes the same checks as signed XML. The UUID and the hash in the JSON must be those
+        /// of the XML.
+        pub fn from_submission_json(
+            json: &DiplomatStr,
+        ) -> Result<Box<SignedInvoice>, Box<BindingError>> {
+            boundary(|| {
+                let invoice = inv_core::SignedInvoice::from_submission_json(text(json)?);
+                Ok(Box::new(SignedInvoice(Some(invoice.map_err(core_error)?))))
+            })
+        }
         pub fn data(&self) -> Result<Box<InvoiceData>, Box<BindingError>> {
             boundary(|| Ok(Box::new(InvoiceData(self.get()?.data().clone()))))
         }
@@ -1541,6 +1553,13 @@ pub mod ffi {
         }
         pub fn to_xml_base64(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.get()?.to_xml_base64(), out))
+        }
+        /// The JSON body that ZATCA receives when the invoice is reported, cleared or checked for
+        /// compliance: the invoice hash, the UUID and the exact signed XML in Base64. It has no
+        /// credentials, but it does contain the whole invoice, so do not log it. The order of the
+        /// fields and the spacing may change between versions of this library.
+        pub fn to_submission_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.get()?.to_submission_json(), out))
         }
         pub fn issuer(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.get()?.signed_properties().issuer(), out))

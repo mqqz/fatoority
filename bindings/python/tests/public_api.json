@@ -844,6 +844,9 @@
     "from_file": [
       "path"
     ],
+    "from_submission_json": [
+      "json"
+    ],
     "from_xml": [
       "xml"
     ],
@@ -889,6 +892,7 @@
     "signing_time": "property",
     "tax_currency": "property",
     "tax_currency_amount": "property",
+    "to_submission_json": [],
     "to_xml_base64": [],
     "totals": "property",
     "uuid": "property",

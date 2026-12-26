@@ -9,6 +9,7 @@ internal interface SignedInvoiceLib: Library {
     fun fatoora_SignedInvoice_destroy(handle: Pointer)
     fun fatoora_SignedInvoice_from_xml(value: Slice): ResultPointerPointer
     fun fatoora_SignedInvoice_from_file(value: Slice): ResultPointerPointer
+    fun fatoora_SignedInvoice_from_submission_json(json: Slice): ResultPointerPointer
     fun fatoora_SignedInvoice_data(handle: Pointer): ResultPointerPointer
     fun fatoora_SignedInvoice_totals(handle: Pointer): ResultPointerPointer
     fun fatoora_SignedInvoice_ensure_chain_position(handle: Pointer, position: Pointer): ResultUnitPointer
@@ -20,6 +21,7 @@ internal interface SignedInvoiceLib: Library {
     fun fatoora_SignedInvoice_public_key(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_invoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_to_xml_base64(handle: Pointer, write: Pointer): ResultUnitPointer
+    fun fatoora_SignedInvoice_to_submission_json(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_issuer(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_serial(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_cert_hash(handle: Pointer, write: Pointer): ResultUnitPointer
@@ -102,6 +104,35 @@ class SignedInvoice internal constructor (
                 }
             } finally {
                 valueSliceMemory.close()
+            }
+        }
+        @JvmStatic
+
+        /**
+         * Read a signed invoice from its submission JSON, as this version or an earlier one
+         * wrote it, here or with `fatoora invoice-request`. The invoice keeps the exact XML and
+         * passes the same checks as signed XML. The UUID and the hash in the JSON must be those
+         * of the XML.
+         */
+        fun fromSubmissionJson(json: String): Result<SignedInvoice> {
+            val jsonSliceMemory = PrimitiveArrayTools.borrowUtf8(json)
+
+            val returnVal = lib.fatoora_SignedInvoice_from_submission_json(jsonSliceMemory.slice);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = SignedInvoice(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                jsonSliceMemory.close()
             }
         }
     }
@@ -296,6 +327,29 @@ class SignedInvoice internal constructor (
     fun toXmlBase64(): Result<String> {
         val write = DW.lib.diplomat_buffer_write_create(0)
         val returnVal = lib.fatoora_SignedInvoice_to_xml_base64(handle, write);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+
+            val returnString = DW.writeToString(write)
+            return returnString.ok()
+        } else {
+            DW.lib.diplomat_buffer_write_destroy(write)
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * The JSON body that ZATCA receives when the invoice is reported, cleared or checked for
+     * compliance: the invoice hash, the UUID and the exact signed XML in Base64. It has no
+     * credentials, but it does contain the whole invoice, so do not log it. The order of the
+     * fields and the spacing may change between versions of this library.
+     */
+    fun toSubmissionJson(): Result<String> {
+        val write = DW.lib.diplomat_buffer_write_create(0)
+        val returnVal = lib.fatoora_SignedInvoice_to_submission_json(handle, write);
         val nativeOkVal = returnVal.getNativeOk();
         if (nativeOkVal != null) {
 

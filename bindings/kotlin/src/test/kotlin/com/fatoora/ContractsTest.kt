@@ -424,6 +424,27 @@ class ContractsTest {
         }
     }
 
+    @Test fun submissionJsonRestoresTheExactInvoice() {
+        val fixtures = File(System.getProperty("fatoora.fixtures"), "../submissions")
+        val stored = File(fixtures, "simplified-invoice-0.8.0.json").readText()
+        SignedInvoice.fromSubmissionJson(stored).use { invoice ->
+            val json = invoice.toSubmissionJson()
+            SignedInvoice.fromSubmissionJson(json).use { assertEquals(invoice.xml, it.xml) }
+            SignedInvoice.fromXml(invoice.xml).use { assertEquals(json, it.toSubmissionJson()) }
+            assertTrue(invoice.toXmlBase64() in stored && invoice.invoiceHash in stored)
+            Config.create(Environment.NonProduction).use { config -> ZatcaClient.create(config).use { client ->
+                ProductionCsid.create(Environment.NonProduction, null, "token", "secret").use { credentials ->
+                    client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled).use { request ->
+                        request.body().use { assertEquals(json, String(it.toByteArray())) }
+                    }
+                }
+            } }
+            val changed = stored.replace(invoice.invoiceHash, "other")
+            val error = assertFailsWith<InvalidInputException> { SignedInvoice.fromSubmissionJson(changed) }
+            assertTrue("\"invoice_hash_mismatch\"" in error.detailsJson)
+        }
+    }
+
     @Test fun storedResponsesDecodeWithoutTheRequest() {
         val reported = """{"operation":"Clearance","validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}""".toByteArray()
         for ((operation, status, body, outcome) in listOf(

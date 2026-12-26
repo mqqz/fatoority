@@ -646,3 +646,34 @@ fn two_phase_csr_matches_the_software_csr() {
     let mut raw = ok(properties.begin_signing(&public, Environment::Production));
     assert!(raw.finish_raw(&hsm_sign(raw.prehash()).to_bytes()).is_ok());
 }
+
+#[test]
+fn submission_json_restores_the_exact_invoice() {
+    const STORED: &str =
+        include_str!("../../fatoora-core/tests/fixtures/submissions/simplified-invoice-0.8.0.json");
+    let stored: serde_json::Value = serde_json::from_str(STORED).unwrap();
+    let mut invoice = ok(SignedInvoice::from_submission_json(STORED.as_bytes()));
+    let json = written(|out| ok(invoice.to_submission_json(out)));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&json).unwrap(),
+        stored
+    );
+    assert_eq!(
+        written(|out| ok(invoice.to_xml_base64(out))),
+        stored["invoice"].as_str().unwrap()
+    );
+    written(|out| ok(invoice.into_xml(out)));
+    written(|out| assert!(invoice.to_submission_json(out).is_err()));
+
+    let changed = STORED.replace(stored["uuid"].as_str().unwrap(), "other");
+    let error = SignedInvoice::from_submission_json(changed.as_bytes())
+        .err()
+        .unwrap();
+    assert_eq!(error.code(), 1);
+    assert_eq!(
+        written(|out| error.details_json(out)),
+        r#"{"reason":"uuid_mismatch","type":"submission_json"}"#
+    );
+    let not_text = SignedInvoice::from_submission_json(&[0xff]).err().unwrap();
+    assert_eq!(not_text.code(), 1);
+}
