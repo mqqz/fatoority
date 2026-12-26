@@ -155,9 +155,9 @@ Otherwise a request prepared by an ordinary client would leave a test for ZATCA.
 
 ## Not confirmed
 
-- **Whether ZATCA sends `Retry-After`**, or a header with a request ID, and what it is called. We found no
-  documentation and no recorded headers.
-
+- **Whether ZATCA sends `Retry-After`.** We found no documentation and no recorded example.
+- **Whether every environment sends a request ID.** The sandbox did, on 2026-12-26, in the `x-request-id` header. We
+  found no documentation of it.
 - **How long ZATCA can take to answer.** We found no published number.
 - **The exact size limit**, and whether it counts the XML, the Base64 or the whole request.
 - **Whether ZATCA's gateway ever refuses HTTP/2 streams.** The setting does not depend on it.

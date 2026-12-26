@@ -51,6 +51,20 @@ These are ZATCA's documents and answers of its staff, read on 2026-12-26:
 `fatoora-core/tests/fixtures/clearance/specification-303.json` is the example of the specification. It is not a
 captured answer.
 
+## Captured from the sandbox
+
+The live test `report_invoice_while_clearance_is_disabled` sent the sample invoice of the repository to the developer
+sandbox on 2026-12-26. The answers are `sandbox-303.json` and `sandbox-reported-202.json`, beside the example above.
+
+- **A clearance with `Clearance-Status: 0` gets the 303**, with exactly the text of the specification and its spelling
+  mistake. `Accept-Language: AR` gives the same English text.
+- **The same signed invoice is then accepted by the Reporting API**: HTTP 202 and `"reportingStatus": "REPORTED"`, with
+  warnings that belong to standard invoices, and no cleared invoice or QR code.
+- **The same report a second time gets the same answer**, not a 208 or 409. The sandbox does not seem to look for duplicates,
+  so this says nothing about production.
+
+The caller's header caused this 303. It shows what the answer looks like, not that ZATCA has disabled clearance.
+
 ## What follows for the library
 
 - **The same document goes in both requests.** The bodies are the same, and the message asks for "the document" to be
@@ -77,12 +91,11 @@ These prevent us from saying that the workflow is ready for production:
 
 - **The answer of simulation and production.** Nobody can provoke it there, and ZATCA had not disabled clearance by
   August 2025. If the message is different, callers get the ordinary error with ZATCA's text.
-- **The answer of the sandbox.** We have not captured it ourselves.
-- **The answer to a reported standard invoice.** The specification only has examples for simplified ones. The library
-  expects the same `reportingStatus`.
+- **The answer to a reported standard invoice outside the sandbox.** The library expects the `reportingStatus` that the
+  sandbox gives.
 - **What a repeated standard invoice gets.** See HTTP 409 above.
-- **The message in Arabic.** The specification only has the English one, so a clearance with Arabic messages
-  gives the ordinary error.
+- **Whether simulation and production have the message in Arabic.** The sandbox does not. An Arabic one would give the
+  ordinary error.
 - **What `Clearance-Status` does outside the sandbox.** ZATCA staff say to
   [ignore the header](https://zatca1.discourse.group/t/clearance-flag-enable-and-disable/7905). The library sends it
   because the specification requires it.
