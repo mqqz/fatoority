@@ -1,0 +1,197 @@
+---
+title: "ZATCA API - Report and Clear Invoices{{ in_language }}"
+description: Send signed invoices to ZATCA in {{ language }}. Get credentials, report simplified invoices, clear standard ones and handle every answer.
+---
+
+# Report and clear invoices
+
+A simplified (B2C) invoice is **reported** within 24 hours. A standard (B2B)
+invoice is **cleared** before the buyer gets it. Both need credentials.
+
+You need [{{ "the command line installed" if slug == "cli" else "a project with the package installed" }}](../index.md#set-up-a-project) and
+[a signed invoice](invoice-signing.md) saved as `signed.xml`. It must be signed
+with the certificate that belongs to your credentials.
+
+## Get credentials
+
+<span id="obtain-credentials"></span>
+
+You do this once per device.
+
+1. [Create a CSR and private key](csr.md).
+2. Get a one-time password (OTP) from the Fatoora portal. In the sandbox, use the
+   one in the [developer portal](https://sandbox.zatca.gov.sa/IntegrationSandbox).
+3. Exchange both for temporary credentials, send your sample invoices, and ask for
+   the final credentials:
+
+=== "CLI"
+
+    These commands need `curl` 7.82 or later and `jq`.
+
+    ```sh
+    API=https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal
+
+    # 1. Temporary credentials
+    curl -s $API/compliance -H 'Accept-Version: V2' -H "OTP: $ZATCA_OTP" \
+      --json "{\"csr\": \"$(base64 < csr.pem | tr -d '\n')\"}" > compliance.json
+
+    # 2. Send each sample invoice
+    fatoora invoice-request --invoice sample.xml --api-request request.json
+    curl -s $API/compliance/invoices -H 'Accept-Version: V2' \
+      -u "$(jq -r '.binarySecurityToken + ":" + .secret' compliance.json)" --json @request.json
+
+    # 3. Final credentials
+    curl -s $API/production/csids -H 'Accept-Version: V2' \
+      -u "$(jq -r '.binarySecurityToken + ":" + .secret' compliance.json)" \
+      --json "$(jq '{compliance_request_id: .requestID}' compliance.json)" > credentials.json
+    ```
+
+=== "Dart"
+
+    ```dart
+    --8<-- "bindings/dart/example/api.dart:onboard"
+    ```
+
+=== "Other languages"
+
+    {{ snippet("onboarding", "onboard") }}
+
+Send one sample of each document your CSR allows: invoice, credit note and debit
+note, for simplified and for standard invoices. Keep the final token, secret and
+certificate in a secret store.
+
+{% if exists("guides/sandbox-walkthrough.md") %}
+The [first sandbox invoice](sandbox-walkthrough.md) walks through this step by step.
+{% endif %}
+
+## Report an invoice
+
+Set `ZATCA_TOKEN` and `ZATCA_SECRET` to the final credentials. This sends a real
+request to the sandbox.
+
+=== "CLI"
+
+    The CLI prepares the request. Send it with `curl`:
+
+    ```sh
+    fatoora invoice-request --invoice signed.xml --api-request request.json
+
+    curl -s https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal/invoices/reporting/single \
+      -u "$ZATCA_TOKEN:$ZATCA_SECRET" \
+      -H 'Accept-Version: V2' -H 'Accept-Language: en' -H 'Clearance-Status: 0' \
+      --json @request.json
+    ```
+
+    The invoice is accepted when the answer has `"reportingStatus": "REPORTED"`.
+
+=== "Rust"
+
+    Requests are `async`, so add a runtime:
+
+    ```sh
+    cargo add tokio --features macros,rt-multi-thread
+    ```
+
+    {{ example("api", output="Invoice reporting accepted") }}
+
+=== "Python"
+
+    {{ example("api", output="Invoice reporting accepted: REPORTED") }}
+
+    In `asyncio` code, use `AsyncZatcaClient`; see
+    [the asynchronous client](../reference/package.md#asynchronous-client).
+
+=== "JavaScript"
+
+    {{ example("api", output="Invoice reporting accepted") }}
+
+    To limit how long a call may take, pass `{ signal: AbortSignal.timeout(30_000) }`
+    as the last argument. Send from a server: your secret must not reach a browser.
+
+=== "C#"
+
+    {{ example("api", output="Invoice reporting accepted") }}
+
+    The call blocks its thread. In an `async` method, use `Task.Run`, or send a
+    [prepared request](../reference/api-client.md#http-failures-and-custom-transport)
+    with your own `HttpClient`.
+
+=== "Kotlin"
+
+    {{ example("api", output="Invoice reporting accepted") }}
+
+    The call blocks its thread. In a coroutine, use `reportSimplifiedInvoiceAsync`.
+
+=== "Java"
+
+    {{ example("api", output="Invoice reporting accepted") }}
+
+    The call blocks its thread, so keep it off a UI thread.
+
+=== "C"
+
+    {{ example("api", output="Invoice reporting accepted.") }}
+
+=== "Dart"
+
+    {{ example("api") }}
+
+    In an app, read the credentials from secure storage instead of the environment.
+
+## Read the result
+
+<span id="response-receipt-and-acceptance"></span>
+
+A `200` status is not enough. ZATCA can answer `200` and still reject the invoice.
+{% if slug != "cli" %}
+The `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted") }}` call in the example checks this for you.
+{% endif %}
+
+| Result | What to do |
+| --- | --- |
+| Accepted | Store the answer with the invoice. Look at any warnings. |
+| Duplicate | ZATCA already has it. Treat it as sent. |
+| Rejected | Read the messages, fix the data, and issue a **new** invoice. |
+| No answer, a timeout or a server error | Send **the same signed XML** again later. |
+
+!!! warning "Never sign an invoice twice"
+
+    ZATCA recognizes a repeat by its hash. Signing again changes the hash, so the
+    sale could be reported twice.
+
+## Clear a standard invoice
+
+The steps are the same, with one difference: ZATCA stamps the invoice and sends it
+back. **Give the buyer that version.**
+
+=== "CLI"
+
+    Send the same `request.json` to `/invoices/clearance/single` with
+    `Clearance-Status: 1`. When the answer has `"clearanceStatus": "CLEARED"`, decode the
+    invoice:
+
+    ```sh
+    jq -r .clearedInvoice response.json | base64 -d > cleared.xml
+    ```
+
+=== "Dart"
+
+    ```dart
+    --8<-- "bindings/dart/example/api.dart:clear"
+    ```
+
+=== "Other languages"
+
+    {{ snippet("onboarding", "clear") }}
+
+Store the cleared invoice as soon as you get it. If you send the same invoice again, ZATCA may
+answer that it is a duplicate and leave the cleared version out. Then use the one you stored.
+**Never give the buyer the XML you sent:** it does not have ZATCA's stamp.
+
+## Next
+
+- [Go live](go-live.md)
+- [Fix common errors](troubleshooting.md)
+{% if exists("reference/api-client.md") %}
+- [API client reference](../reference/api-client.md), with renewal, timeouts and custom HTTP clients
+{% endif %}

@@ -1,3 +1,8 @@
+---
+title: XML Model Coverage
+description: Which parts of the ZATCA invoice XML fatoority reads, writes and preserves, field by field, for contributors.
+---
+
 # Invoice model and preservation contract
 
 The supported invoice profile is the ZATCA data dictionary dated 19 May 2023 and XML implementation standard 1.2. The source URLs, SHA-256 digests, profile applicability and all 150 dictionary rows are recorded in `fatoora-core/tests/fixtures/model-coverage.json`. The dictionary's spelling errors in XML paths are corrected in the executable selectors (AdditionalDocumentReference, ChargeIndicator and currencyID).

@@ -48,7 +48,7 @@ The test command skips live ZATCA requests. Local HTTP tests still need loopback
 | --- | --- |
 | A binding or shared bridge | [Generation, language tests and installed packages](development/diplomat.md) |
 | Validation, signing or XML behavior | [Validation and SDK compatibility tests](development/business-rules.md) |
-| Documentation | The strict documentation build below |
+| Documentation | The documentation build below |
 | Performance-sensitive code | The relevant harness in [`bench/`](https://github.com/mqqz/fatoority/tree/main/bench) |
 
 ### Keep coverage up
@@ -65,19 +65,47 @@ For longer property-test runs, set `PROPTEST_CASES=10000` when running the relev
 
 ## Edit the documentation
 
+The site is one landing page plus one small site per language, all built from the
+same pages.
+
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install mkdocs-material mkdocs-macros-plugin
-.venv/bin/mkdocs serve
+.venv/bin/python -m pip install -r docs/requirements.txt
+.venv/bin/python scripts/build_docs.py --serve
 ```
 
-On Windows, use executables under `.venv\Scripts` instead of `.venv/bin`. The preview prints its local URL. Before submitting, run:
+On Windows, use the executables under `.venv\Scripts`. The command builds every
+site, checks it and serves it at `http://localhost:8000/`. While you edit, rebuild
+one language with `scripts/build_docs.py --lang python`. A full build fails on a broken
+link, and on a page that mentions another language.
 
-```sh
-.venv/bin/mkdocs build --strict --site-dir /tmp/fatoority-docs
-```
+| Folder | Contents |
+| --- | --- |
+| `docs/` | The landing page and the contributor pages |
+| `docs/sdk/` | Pages shared by every language |
+| `docs/languages/<language>/` | Pages for one language; they replace a shared page with the same path |
+| `docs/assets/examples/` | Every program the guides show |
+| `docs/languages.yml` | Names, run commands and the current version |
 
-Use a temporary output directory suitable for your system. Guides should walk through a task; reference pages should document inputs, results and behavior. Keep language-specific examples and notes inside the appropriate language tab. Check changed links, narrow screens and every tab you edited.
+In a shared page, put anything that differs in a tab named after the language. The
+build keeps only the reader's tab, without showing any tabs. Combine names, as in
+`=== "Kotlin, Java"`, and use `=== "Other languages"` for the rest. For a page that
+only some languages have, add `languages: [python, rust]` to its front matter.
+
+| In a page | Result |
+| --- | --- |
+| `{{ example("signing") }}` | Where to save the example, its code and the command to run it |
+| `{{ recipe("credit-note") }}` | One section of the language's `recipes` example |
+| `{{ api("Certificate.from_pem") }}` | The name in the reader's language, checked against the package |
+| `{{ language }}`, `{{ version }}` | The language's name, the current release |
+
+Type names in code link to the API reference on their own. The reference for
+Python, JavaScript, C#, Kotlin, Java and C is generated from the bindings; Rust and Dart link to
+docs.rs and pub.dev. After an API change there, run `scripts/docs/refresh_inventory.py`.
+
+Write for someone who is new to e-invoicing. A guide does one thing: the goal, the
+code, how to run it, what you should see, and where to go next. Facts and options belong
+in the reference. Run `scripts/check_docs_examples.py` after changing an example.
 
 ## Choose the target branch
 

@@ -10,6 +10,11 @@ PROJECTS = {
     "python": ("main.py", "requirements.txt"),
     "csharp": ("Program.cs", "Journey.csproj"),
     "typescript": ("main.ts", "package.json", "tsconfig.json"),
+    "rust": ("src/main.rs", "Cargo.toml"),
+    "kotlin": ("src/main/kotlin/Main.kt", "build.gradle.kts", "settings.gradle.kts"),
+    "java": ("src/main/java/Main.java", "pom.xml"),
+    "dart": ("bin/main.dart", "pubspec.yaml"),
+    "c": ("main.c", "Makefile"),  # Reads no input.json: the values are constants in main.c.
 }
 
 
@@ -17,8 +22,9 @@ def archive(language, names):
     buffer = BytesIO()
     with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as bundle:
         files = {name: (ROOT / language / name).read_bytes() for name in names}
-        files["input.json"] = (ROOT / "input.json").read_bytes()
-        files[".gitignore"] = b"runs/\n*.pem\n.env\n.venv/\nnode_modules/\ndist/\nbin/\nobj/\n"
+        if language != "c":
+            files["input.json"] = (ROOT / "input.json").read_bytes()
+        files[".gitignore"] = b"runs/\n*.pem\n.env\n.venv/\nnode_modules/\ndist/\nobj/\ntarget/\nbuild/\n.gradle/\n.dart_tool/\n"
         for name, data in sorted(files.items()):
             info = ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
             info.create_system = 3

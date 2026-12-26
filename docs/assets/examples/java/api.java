@@ -2,7 +2,7 @@ import com.fatoora.*;
 import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
 
-public class Guide {
+public class Main {
     static String read(String path) throws java.io.IOException {
         return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
     }

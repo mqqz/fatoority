@@ -1,0 +1,59 @@
+# URLs from before the docs had one site per language.
+# `moved` pages have one new home. `split` pages now exist per language: the old
+# URL opens the reader's last language, or lists the languages.
+moved:
+  zatca-sdk/python/: /python/
+  zatca-sdk/nodejs/: /javascript/
+  zatca-sdk/csharp/: /csharp/
+  zatca-sdk/android/: /kotlin/guides/android/
+  zatca-sdk/flutter/: /dart/guides/flutter/
+  guides/cli/: /cli/
+  reference/bindings/python/: /python/reference/package/
+  reference/bindings/javascript/: /javascript/reference/package/
+  reference/bindings/csharp/: /csharp/reference/package/
+  reference/bindings/kotlin/: /kotlin/reference/package/
+  reference/bindings/dart/: /dart/reference/package/
+  reference/bindings/c/: /c/reference/package/
+  guides/migrate-0.6/rust/: /rust/upgrading/0.6/
+  guides/migrate-0.6/python/: /python/upgrading/0.6/
+  guides/migrate-0.6/javascript/: /javascript/upgrading/0.6/
+  guides/migrate-0.6/kotlin/: /kotlin/upgrading/0.6/
+  guides/migrate-0.6/csharp/: /csharp/upgrading/0.6/
+  guides/migrate-0.6/c/: /c/upgrading/0.6/
+  guides/migrate-0.7/rust/: /rust/upgrading/0.7/
+  guides/migrate-0.7/python/: /python/upgrading/0.7/
+  guides/migrate-0.7/javascript/: /javascript/upgrading/0.7/
+  guides/migrate-0.7/kotlin/: /kotlin/upgrading/0.7/
+  guides/migrate-0.7/csharp/: /csharp/upgrading/0.7/
+  guides/migrate-0.7/c/: /c/upgrading/0.7/
+  development/: /contributing/
+  development/api-audit/: /contributing/
+  development/api-parity/: /contributing/
+  development/c-api/: /development/diplomat/
+  development/ffi-parity/: /development/diplomat/
+  development/ffi-workflow/: /development/diplomat/
+
+split:
+  guides/migrate-0.6/: upgrading/0.6/
+  guides/migrate-0.7/: upgrading/0.7/
+  guides/migrate-0.8/: upgrading/0.8/
+  guides/sandbox-walkthrough/: guides/sandbox-walkthrough/
+  guides/invoice-creation/: guides/invoice-creation/
+  guides/invoice-recipes/: guides/invoice-recipes/
+  guides/csr/: guides/csr/
+  guides/invoice-signing/: guides/invoice-signing/
+  guides/external-signing/: guides/external-signing/
+  guides/validation/: guides/validation/
+  guides/qr/: guides/qr/
+  guides/api/: guides/api/
+  reference/configuration/: reference/configuration/
+  reference/csr/: reference/csr/
+  reference/invoice-model/: reference/invoice-model/
+  reference/numbers/: reference/numbers/
+  reference/invoice-signing/: reference/invoice-signing/
+  reference/invoice-validation/: reference/invoice-validation/
+  reference/xml/: reference/xml/
+  reference/xml-and-schemas/: reference/xml-and-schemas/
+  reference/qr/: reference/qr/
+  reference/api-client/: reference/api-client/
+  reference/errors/: reference/errors/

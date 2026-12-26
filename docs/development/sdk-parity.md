@@ -17,7 +17,7 @@ fatoority uses recorded evidence from ZATCA SDK `238-R3.4.8` to check invoice ha
 | CSR | English/Arabic subjects, environments, encoding and signatures |
 | Local validation | Bundled UBL schema, 105 CEN assertion sites, 152 Saudi assertion sites and applicable integrity checks |
 
-The [validation reference](../reference/invoice-validation.md) explains report stages and outcomes. The schema-only operation checks XSD; the local ZATCA operation runs the wider pipeline. Signature and QR checks are inapplicable to standard documents under this profile.
+The [validation reference](/rust/reference/invoice-validation/) explains report stages and outcomes. The schema-only operation checks XSD; the local ZATCA operation runs the wider pipeline. Signature and QR checks are inapplicable to standard documents under this profile.
 
 Compatibility tests are evidence for the cases they cover. They do not establish certificate issuer trust, revocation status or remote invoice acceptance. Some fixtures intentionally contain rejected invoices; do not treat every fixture as a compliant template.
 
@@ -50,7 +50,7 @@ The recorded foreign-currency builder case fails the SDK rule requiring SAR as V
 | Finding data | 8 MiB |
 
 
-Exceeding a limit produces an execution error, potentially with a partial report. DTD declarations in invoice input are rejected. Pattern evaluation has additional bounded resource use. See [error details](../reference/errors.md#local-zatca-execution-failures).
+Exceeding a limit produces an execution error, potentially with a partial report. DTD declarations in invoice input are rejected. Pattern evaluation has additional bounded resource use. See [error details](/rust/reference/errors/#local-zatca-execution-failures).
 
 ## Evidence and maintenance
 

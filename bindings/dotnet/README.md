@@ -13,7 +13,7 @@ validate and submit ZATCA invoices without installing Java or the official SDK.
 The native core is written in Rust and ships inside the package. In the project's
 [recorded benchmarks](https://docs.fatoority.com/benchmarks/) it ran validation at
 over 200× and signing at 11–15× the speed of the official .NET SDK on the tested fixtures.
-[Documentation](https://docs.fatoority.com) ·
+[Documentation](https://docs.fatoority.com/csharp/) ·
 [Source](https://github.com/mqqz/fatoority) ·
 [Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)
 
@@ -113,13 +113,13 @@ File.WriteAllText("key.pem", key.ToPem());
 
 | Task | Guide |
 | --- | --- |
-| Step-by-step integration with ASP.NET Core, common errors | [Integration guide](https://docs.fatoority.com/zatca-sdk/csharp/) |
-| End-to-end sandbox run in C#: create, sign, validate, report | [Sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/) |
-| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/), [recipes](https://docs.fatoority.com/guides/invoice-recipes/) |
-| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/guides/invoice-signing/), [external signing](https://docs.fatoority.com/guides/external-signing/) |
-| Read validation reports | [Validation](https://docs.fatoority.com/guides/validation/) |
-| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/guides/csr/), [API requests](https://docs.fatoority.com/guides/api/) |
-| Full API and runtime contracts | [C# / .NET reference](https://docs.fatoority.com/reference/bindings/csharp/) |
+| Step-by-step integration with ASP.NET Core, common errors | [Integration guide](https://docs.fatoority.com/csharp/) |
+| End-to-end sandbox run in C#: create, sign, validate, report | [Sandbox walkthrough](https://docs.fatoority.com/csharp/guides/sandbox-walkthrough/) |
+| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/csharp/guides/invoice-creation/), [recipes](https://docs.fatoority.com/csharp/guides/invoice-recipes/) |
+| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/csharp/guides/invoice-signing/), [external signing](https://docs.fatoority.com/csharp/guides/external-signing/) |
+| Read validation reports | [Validation](https://docs.fatoority.com/csharp/guides/validation/) |
+| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/csharp/guides/csr/), [API requests](https://docs.fatoority.com/csharp/guides/api/) |
+| Full API and runtime contracts | [C# / .NET reference](https://docs.fatoority.com/csharp/reference/package/) |
 
 ## Good to know
 

@@ -1,0 +1,205 @@
+---
+title: "Sign ZATCA Invoices with an HSM or KMS{{ in_language }}"
+description: Create the CSR and sign ZATCA invoices with a key that never leaves your HSM or cloud KMS, in {{ language }}.
+---
+
+# Sign with an HSM or KMS
+
+Your private key can stay inside an HSM or a cloud KMS. fatoority never sees it.
+Every signature takes three steps:
+
+1. **Begin.** fatoority gives you 32 bytes, called the *prehash*.
+2. **Sign.** Your HSM or KMS signs those bytes.
+3. **Finish.** You pass the signature back. fatoority checks it and gives you the signed invoice.
+
+You do this for the CSR once, and then for every invoice.
+
+You need [{{ "the command line installed" if slug == "cli" else "a project with the package installed" }}](../index.md#set-up-a-project) and
+these practice files:
+
+{{ files("csr.properties", "invoice.xml", "public-key.pem", "certificate.pem", "private-key.pem") }}
+
+`private-key.pem` only plays the part of the HSM here.
+
+## Sign
+
+=== "CLI"
+
+    The CSR, with OpenSSL standing in for the HSM:
+
+    ```sh
+    fatoora prehash --csr-config csr.properties --public-key public-key.pem --format raw > csr.prehash
+    openssl pkeyutl -sign -inkey private-key.pem -in csr.prehash -out csr.sig
+    fatoora csr --csr-config csr.properties --public-key public-key.pem \
+      --signature csr.sig --signature-format der --generated-csr csr.pem --pem
+    ```
+
+    An invoice:
+
+    ```sh
+    fatoora prehash --invoice invoice.xml --cert certificate.pem --format raw > invoice.prehash
+    openssl pkeyutl -sign -inkey private-key.pem -in invoice.prehash -out invoice.sig
+    fatoora sign --invoice invoice.xml --cert certificate.pem \
+      --signature invoice.sig --signature-format der --signed-invoice signed.xml
+    ```
+
+    The signature file holds bytes, so decode a base64 answer from your KMS first.
+    For simulation or production, add `--env` to both `prehash` and `csr`.
+
+=== "Rust"
+
+    The stand-in signer needs one more crate:
+
+    ```sh
+    cargo add k256 --features ecdsa,pkcs8
+    ```
+
+    Save this as `src/main.rs` ([download](/assets/examples/rust/external-signing.rs))
+    and replace `external_sign` with the call to your HSM or KMS:
+
+    ```rust
+    --8<-- "docs/assets/examples/rust/external-signing.rs"
+    ```
+
+    ```sh
+    cargo run
+    ```
+
+=== "Python"
+
+    `kms_sign` is your call to the HSM or KMS. It takes and returns `bytes`.
+
+    ```python
+    --8<-- "bindings/python/examples/external_signing.py:example"
+    ```
+
+    For the CSR, start with `properties.begin_signing(public_key, environment)`. For an
+    invoice you built, use `invoice.begin_signing(certificate)`.
+
+=== "JavaScript"
+
+    `kmsSign` is your call to the HSM or KMS. It takes and returns a `Uint8Array`.
+
+    ```js
+    --8<-- "bindings/js/examples/sdk.mjs:external-signing"
+    ```
+
+    For the CSR, start with `properties.beginSigning(publicKey, environment)`. For an
+    invoice you built, use `invoice.beginSigning(certificate)`.
+
+=== "C#"
+
+    `kmsSign` is your call to the HSM or KMS. It takes and returns a `byte[]`.
+
+    ```csharp
+    --8<-- "bindings/dotnet/examples/SdkExamples.cs:external-signing"
+    ```
+
+    For the CSR, start with `properties.BeginSigning(publicKey, environment)`. For an
+    invoice you built, use `invoice.BeginSigning(certificate)`.
+
+=== "Kotlin"
+
+    `kmsSign` is your call to the HSM or KMS. It takes and returns a `ByteArray`.
+
+    ```kotlin
+    --8<-- "bindings/kotlin/examples/SdkExamples.kt:external-signing"
+    ```
+
+    For the CSR, start with `properties.beginSigning(publicKey, environment)`. For an
+    invoice you built, use `invoice.beginSigning(certificate)`.
+
+=== "Java"
+
+    `kmsSign` is your call to the HSM or KMS. It takes and returns a `byte[]`.
+
+    ```java
+    --8<-- "bindings/kotlin/examples/JavaExamples.java:external-signing"
+    ```
+
+    For the CSR, start with `properties.beginSigning(publicKey, environment)`. For an
+    invoice you built, use `invoice.beginSigning(certificate)`.
+
+=== "Dart"
+
+    `kmsSign` is your call to the HSM or KMS. It takes and returns a `Uint8List`.
+
+    ```dart
+    --8<-- "bindings/dart/example/signing.dart:external-signing"
+    ```
+
+    For the CSR, start with `properties.beginSigning(publicKey, environment)`. For an
+    invoice you built, use `invoice.beginSigning(certificate)`.
+
+=== "C"
+
+    This prints the prehash and stops, where your program would call the HSM or KMS
+    ([full program](https://github.com/mqqz/fatoority/blob/main/bindings/c/examples/external_signing.c)).
+
+    ```c
+    --8<-- "bindings/c/examples/external_signing.c:example"
+    ```
+
+    For the CSR, start with `fatoora_csr_properties_begin_signing`. For an invoice you
+    built, use `fatoora_finalized_invoice_begin_signing`.
+
+## The prehash
+
+**Sign the 32 bytes as they are. Do not hash them again.** Most KMS services call
+this signing a *digest*.
+
+If the signature does not match, the finish step fails right away, so you never
+end up with an invoice ZATCA rejects for this reason. Begin again to retry.
+
+## Settings for your provider
+
+The key must use the curve **secp256k1**. Each provider returns the signature in one
+of two formats, so tell fatoority which one you have.
+
+| Provider | Settings | Signature format |
+| --- | --- | --- |
+| AWS KMS | Key `ECC_SECG_P256K1`, `MessageType=DIGEST`, `ECDSA_SHA_256` | DER |
+| Google Cloud KMS | `EC_SIGN_SECP256K1_SHA256`, send it as the SHA-256 digest | DER |
+| Azure Key Vault | `ES256K`, sign the digest | raw |
+| PKCS#11 HSM | `CKM_ECDSA` | raw |
+| OpenSSL | `openssl pkeyutl -sign` | DER |
+
+=== "CLI"
+
+    Pass `--signature-format der` or `--signature-format raw`.
+
+=== "C"
+
+    Use the `_finish_der` or the `_finish_raw` function of the pending object.
+
+=== "Other languages"
+
+    Use `{{ name("finish_der") }}` or `{{ name("finish_raw") }}`.
+
+Only OpenSSL is part of our automated tests. Try the others with your account
+before you rely on them.
+
+## Public keys
+
+The CSR needs the public half of your key.
+
+=== "CLI"
+
+    `--public-key` takes the `BEGIN PUBLIC KEY` file from your provider. For the DER form,
+    which AWS returns, add `--public-key-format der`.
+
+=== "Other languages"
+
+    | What your provider gives you | Load it with |
+    | --- | --- |
+    | DER bytes, as from AWS | {{ api("PublicKey.from_spki_der") }} |
+    | `BEGIN PUBLIC KEY` text, as from Google | {{ api("PublicKey.from_spki_pem") }} |
+    | The curve point (`04`, then X and Y) | {{ api("PublicKey.from_sec1") }} |
+
+    PKCS#11 wraps the point in an extra DER layer (an OCTET STRING); remove it first.
+    For an Azure JWK, join the byte `04`, `x` and `y`.
+
+## Next
+
+- [Validate the signed invoice](validation.md)
+- [Get credentials with the CSR](api.md#get-credentials)

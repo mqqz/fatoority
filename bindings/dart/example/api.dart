@@ -51,7 +51,13 @@ Future<String> clearInvoice(
 ) async {
   final response = await client.clearStandardInvoice(invoice, credentials);
   response.ensureAccepted();
-  return response.clearedInvoiceXml ?? invoice.xml;
+  final cleared = response.clearedInvoiceXml;
+  if (cleared == null) {
+    throw StateError(
+      'ZATCA returned no cleared invoice: use the one stored the first time',
+    );
+  }
+  return cleared;
 }
 // --8<-- [end:clear]
 

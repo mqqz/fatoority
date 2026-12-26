@@ -1,0 +1,703 @@
+---
+title: ZATCA API Client Reference
+description: Every ZATCA API call in fatoority for {{ language }}, with its inputs, the response, duplicates, errors, timeouts, and custom HTTP transport.
+languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
+---
+
+# API client
+
+The client gets credentials from ZATCA and sends it signed invoices. For a walkthrough, see
+[Send invoices](../guides/api.md).
+
+## Operations
+
+| Operation | Needs | Returns |
+| --- | --- | --- |
+| Get compliance credentials | A [CSR](csr.md) and the OTP from the Fatoora portal | Compliance credentials (CCSID), with a request ID |
+| Get production credentials | Compliance credentials with their request ID | Production credentials (PCSID) |
+| Renew production credentials | Production credentials, a new CSR and an OTP | New production credentials |
+| Check an invoice | A signed invoice and compliance credentials | A response. The invoice is not reported or cleared. |
+| Report an invoice | A signed simplified invoice and production credentials | A response |
+| Clear an invoice | A signed standard invoice and production credentials | A response, with the cleared invoice |
+
+"Production credentials" is ZATCA's name for them in every environment, the sandbox included.
+Sending the wrong kind of invoice, or credentials from another
+[environment](configuration.md), is an error before anything is sent.
+
+| Input | Value |
+| --- | --- |
+| Token and secret | From the credentials. Keep them out of your logs. |
+| Clearance mode | {% if slug == "dart" %}Set for you. {% endif %}Disabled when you report, enabled when you clear. It is only sent as a header: it does not choose the operation. |
+| Language | `ar` for Arabic messages. Anything else is English. |
+
+## The response { #interpret-an-invoice-response }
+
+A response is not always good news. **Check the outcome before you treat an invoice as
+reported or cleared.** `{{ name("ensure_accepted") if slug != "c" else "fatoora_validation_response_ensure_accepted" }}`
+passes for accepted and duplicate invoices, and fails for the others.
+
+| Outcome | When you report or clear | When you check |
+| --- | --- | --- |
+| Accepted | `REPORTED` or `CLEARED` | `PASS` or `WARNING` |
+| Rejected | `NOT_REPORTED` or `NOT_CLEARED` | `ERROR` |
+| Duplicate | ZATCA already has an invoice with this hash | |
+| Unknown | The status is missing or not known, or it is good but there are errors | The same |
+
+A duplicate is HTTP 409 when you report and HTTP 208 when you clear. Treat it as accepted,
+whatever the other statuses say. A 208 normally contains the cleared invoice. If it does not,
+use the one you stored the first time.
+
+| Value | Content |
+| --- | --- |
+| HTTP status | The status ZATCA answered with |
+| Validation results | Information, warnings and errors, and the status of the check |
+| Reporting and clearance status | ZATCA's status for the invoice |
+| Seller and buyer QR status | ZATCA's text |
+| Cleared invoice | The invoice that ZATCA signed, in Base64 or as XML. Its signature is not checked for you. |
+
+Every field of a message (type, code, category, text and status) can be missing.
+
+## Sending an invoice again { #resubmission }
+
+The client never tries again by itself. When a request fails, ZATCA may still have received the
+invoice. {% if slug == "rust" %}`ZatcaError::is_transient()`{% elif slug == "dart" %}`error.isTransient`{% else %}`transient` in the [error details](errors.md#details){% endif %} is true for these failures: no connection,
+no complete answer, HTTP 429 and HTTP 5xx.
+
+| Result | What to do |
+| --- | --- |
+| Accepted or duplicate | Store the response, and the cleared XML if there is any. Do not send it again. |
+| Rejected | Correct it as a new invoice |
+| Unknown | Send the same signed XML again, or look into it yourself |
+| Transient error | Wait, then send the same signed XML again. Limit how often you try. |
+| Other error | Fix the cause first |
+
+**Send the exact signed XML that you stored.** ZATCA knows an invoice by its hash, so the same
+bytes give you a duplicate at worst. If you sign it again, it has a new hash and counts as a
+second invoice.
+
+## HTTP failures and custom transport
+
+Any answer outside 2xx is an error, except a duplicate{# 409 #} and HTTP 428 with new credentials
+when you renew. Redirects are not followed.
+
+{% if slug == "javascript" %}
+There is no time limit unless you pass an `AbortSignal`, such as `AbortSignal.timeout(30000)`.
+{% else %}
+There is no time limit unless you create the client with a timeout. It covers the whole request,
+until the last byte of the answer, and a request that takes longer is a network error.
+{% endif %}
+
+{% if slug == "python" %}
+To use your own HTTP client, pass one to the
+[asynchronous client](package.md#asynchronous-client).
+{% else %}
+To send requests with your own HTTP code, prepare a request, send its method, address, headers
+and body unchanged, and decode the answer with its status and bytes. Decode failures too, do not
+follow redirects, and do not log the headers: they contain your credentials.
+{% endif %}
+
+## Calls
+
+=== "Rust"
+
+    The types are in `fatoora_core::api`.
+    `ZatcaClient::new(config: Config)` returns `Result<ZatcaClient, ZatcaError>`.
+    `ZatcaClient::with_timeout(config: Config, timeout: Duration)` does the same with
+    a timeout for each request. A timeout is a `ZatcaError::NetworkError`, or a
+    `ZatcaError::ResponseRead` while the answer is being read. Both are `ErrorKind::Network`. Zero is
+    an `InvalidTimeout`.
+    The methods are async, so call them with `.await` on Tokio.
+
+    ### HTTP operations
+
+    | Method on `client` | Returns after `.await` |
+    | --- | --- |
+    | `request_compliance_csid(csr: &Csr, otp: &str)` | `Result<ComplianceCsid, ZatcaError>` |
+    | `request_production_csid(ccsid: &ComplianceCsid)` | `Result<ProductionCsid, ZatcaError>` |
+    | `renew_csid(pcsid: &CsidCredentials<Production>, csr: &Csr, otp: &str, accept_language: Option<&str>)` | `Result<CsidCredentials<Production>, ZatcaError>` |
+    | `check_invoice_compliance(invoice: &SignedInvoice, credentials: &CsidCredentials<Compliance>)` | `Result<ValidationResponse, ZatcaError>` |
+    | `report_simplified_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, clearance_mode: ClearanceMode, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
+    | `clear_standard_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, clearance_mode: ClearanceMode, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
+
+    `ClearanceMode::Enabled` / `ClearanceMode::Disabled` send the `Clearance-Status`
+    header as `1` / `0`. `ClearanceMode::from(flag)` converts a `bool`.
+
+    ### Credentials
+
+    `CsidCredentials::<Compliance>::new(env, request_id, token, secret)` creates compliance
+    credentials; use `Production` for production scope. `ComplianceCsid` and `ProductionCsid`
+    are aliases for `CsidCredentials<Compliance>` and `CsidCredentials<Production>`.
+    Arguments are `Environment`,
+    `Option<String>`, and two `impl Into<String>` values.
+
+    | Accessor | Returns |
+    | --- | --- |
+    | `credentials.env()` | `Environment` |
+    | `credentials.request_id()` | `Option<&str>` |
+    | `credentials.binary_security_token()` / `credentials.secret()` | `&str` |
+
+    ### Responses
+
+    | Method | Returns |
+    | --- | --- |
+    | `response.http_status()` | `Option<u16>` |
+    | `response.outcome()` | `InvoiceOutcome::{Accepted, Rejected, Unknown, Duplicate}` |
+    | `response.ensure_accepted()` | `Result<(), ZatcaError>` |
+    | `response.validation_results()` | `&ValidationResults` |
+    | `response.reporting_status()` | `Option<&ReportingStatus>`: `Reported`, `NotReported`, `Other(String)` |
+    | `response.clearance_status()` | `Option<&ClearanceStatus>`: `Cleared`, `NotCleared`, `Other(String)` |
+    | `response.qr_seller_status()` / `qr_buyer_status()` | `Option<&str>` |
+    | `response.cleared_invoice_base64()` | `Option<&str>` |
+    | `response.cleared_invoice_xml()` | `Result<Option<String>, ZatcaError>` |
+    | `results.status()` | `Option<&ValidationStatus>`: `Pass`, `Warning`, `Error`, `Other(String)` |
+    | `results.info_messages()` | `&MessageList`: `One`, `Many`, or `Empty` |
+    | `results.warning_messages()` / `results.error_messages()` | `&[ValidationMessage]` |
+    | `message.message_type()` | `Option<&MessageType>`: `Info`, `Warning`, `Error`, `Other(String)` |
+    | `message.status()` | `Option<&ValidationStatus>` |
+    | `message.code()` / `category()` / `message()` | `Option<&str>` |
+
+    A status this version does not know is `Other`, with ZATCA's text. `as_str()` gives the text of
+    any status. A response you serialize and read back has no HTTP status, so its outcome is
+    `Unknown`. `ZatcaError::NotAccepted` retains the response. For HTTP failures,
+    `ZatcaError::http_status()` provides the status when available;
+    `HttpResponseError::body()` and `validation_response()` hold the body
+    and the parsed response, if any.
+
+    ### Prepared requests
+
+    Prefix each HTTP method above with `prepare_` and use the same arguments. These
+    synchronous methods return `Result<ComplianceRequest, ZatcaError>` for CSR issuance,
+    `Result<ProductionRequest, ZatcaError>` for production issuance/renewal, and
+    `Result<InvoiceRequest, ZatcaError>` for invoice operations.
+
+    `prepared.request()` borrows an `HttpRequest`. Its `method()` and `url()` return
+    `&str`, `headers()` returns `&[(String, String)]`, and `body()` returns `&[u8]`.
+    `prepared.decode(status: u16, body: &[u8])` returns the corresponding response or
+    credentials in `Result<_, ZatcaError>`. The request owns its data, so it can outlive the client, invoice and credentials.
+
+=== "Python"
+
+    Import `ZatcaClient`, `ComplianceCsid`, `ProductionCsid`, `ClearanceMode`, and
+    `InvoiceOutcome` from `fatoora`. Construct `ZatcaClient(config: Config, *, timeout=None)`;
+    `timeout` is seconds (`int`/`float`) or a `datetime.timedelta`, and a request
+    that exceeds it raises `NetworkError`. Calls block until they finish.
+
+    ### HTTP operations
+
+    | Method on `client` | Returns |
+    | --- | --- |
+    | `request_compliance_csid(csr: Csr, otp: str)` | `ComplianceCsid` |
+    | `request_production_csid(ccsid: ComplianceCsid)` | `ProductionCsid` |
+    | `renew_csid(pcsid: ProductionCsid, csr: Csr, otp: str, accept_language: Optional[str] = None)` | `ProductionCsid` |
+    | `check_invoice_compliance(invoice: SignedInvoice, ccsid: ComplianceCsid)` | `ValidationResponse` |
+    | `report_simplified_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, clearance: ClearanceMode, accept_language: Optional[str] = None)` | `ValidationResponse` |
+    | `clear_standard_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, clearance: ClearanceMode, accept_language: Optional[str] = None)` | `ValidationResponse` |
+
+    `clearance` (required) and `accept_language` are keyword-only.
+    `ClearanceMode.DISABLED` sends `Clearance-Status: 0` and `ClearanceMode.ENABLED`
+    sends `1`.
+
+    ### Credentials
+
+    `ComplianceCsid(env: Environment, *, token: str, secret: str, request_id: Optional[str] = None)`
+    builds compliance credentials from stored values; `ProductionCsid(...)` takes the
+    same arguments. The `env` property is an `Environment`; `binary_security_token` and
+    `secret` are `str`; `request_id` is `Optional[str]`, `None` when absent.
+
+    ### Responses
+
+    | Property or method | Value |
+    | --- | --- |
+    | `response.http_status` | `Optional[int]` |
+    | `response.outcome` | `InvoiceOutcome.ACCEPTED`, `.REJECTED`, `.UNKNOWN`, or `.DUPLICATE` |
+    | `response.ensure_accepted()` | `None`; raises `ApiError` if not accepted. |
+    | `response.validation_results` | `ValidationResults` |
+    | `response.reporting_status` | `Optional[ReportingStatus]`: `REPORTED`, `NOT_REPORTED` |
+    | `response.clearance_status` | `Optional[ClearanceStatus]`: `CLEARED`, `NOT_CLEARED` |
+    | `response.qr_seller_status` / `qr_buyer_status` | `Optional[str]` |
+    | `response.cleared_invoice_base64` | `Optional[str]` |
+    | `response.cleared_invoice_xml` | `Optional[str]`; raises `ParseError` for invalid content. |
+    | `results.status` | `Optional[ValidationStatus]`: `PASS`, `WARNING`, `ERROR` |
+    | `results.info_messages` / `warning_messages` / `error_messages` | `list[ValidationMessage]` |
+    | `message.message_type` | `Optional[MessageType]`: `INFO`, `WARNING`, `ERROR` |
+    | `message.status` | `Optional[ValidationStatus]` |
+    | `message.code` / `category` / `message` | `Optional[str]` |
+
+    The status enums are `str` subclasses whose values are the wire text, so
+    `response.reporting_status == "REPORTED"` holds. A value this version does not
+    recognize is a member whose `name` is `"OTHER"` and whose `value` is the text ZATCA sent.
+
+    ### Asynchronous client
+
+    `AsyncZatcaClient(config: Config, *, timeout=None, http_client: Optional[httpx.AsyncClient] = None)`
+    has the same operations as `async def` methods. Install it with
+    `pip install "fatoority[async]"`. See [Asynchronous client](package.md#asynchronous-client).
+
+=== "JavaScript"
+
+    Import `ZatcaClient`, `ComplianceCsid`, `ProductionCsid`, and `InvoiceOutcome`
+    from `fatoority`. Create `new ZatcaClient(config, { fetch })`; the second argument
+    is optional and defaults to `globalThis.fetch`. Calls return promises; use `await`.
+
+    ### HTTP operations
+
+    | Method on `client` | Promise resolves to |
+    | --- | --- |
+    | `requestComplianceCsid(csr, otp, options = {})` | `ComplianceCsid` |
+    | `requestProductionCsid(credentials, options = {})` | `ProductionCsid` |
+    | `renewCsid(credentials, csr, otp, acceptLanguage = null, options = {})` | `ProductionCsid` |
+    | `checkInvoiceCompliance(invoice, credentials, options = {})` | `ValidationResponse` |
+    | `reportSimplifiedInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {})` | `ValidationResponse` |
+    | `clearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {})` | `ValidationResponse` |
+
+    `clearanceMode` is `ClearanceMode.Disabled` or `ClearanceMode.Enabled`. Anything else, including
+    a boolean, is a `TypeError`. Every `options` takes `{ signal: AbortSignal }`, which you can use to
+    cancel a call or limit its time. For browsers, CORS and your own `fetch`, see
+    [API requests](package.md#api-requests).
+
+    ### Credentials
+
+    `ComplianceCsid.create(environment, requestId, token, secret)` returns compliance
+    credentials; `ProductionCsid.create` returns production credentials. Pass an `Environment`
+    (`Environment.NonProduction`, `.Simulation`, or `.Production`), a string or `null`
+    request ID, and string token/secret. The `env` property is the `Environment`;
+    `binarySecurityToken` and `secret` are strings and `requestId` is a string or `null`.
+
+    ### Responses
+
+    | Member | Value |
+    | --- | --- |
+    | `response.httpStatus` | Number or `null` |
+    | `response.outcome` | `InvoiceOutcome.Accepted`, `.Rejected`, `.Unknown`, or `.Duplicate` |
+    | `response.ensureAccepted()` | `undefined`; throws unless accepted. |
+    | `response.validationResults()` | `ValidationResults` |
+    | `response.reportingStatus` | `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) or `null` |
+    | `response.clearanceStatus` | `ClearanceStatus` (`Cleared`, `NotCleared`, `Unknown`) or `null` |
+    | `response.reportingStatusRaw` / `clearanceStatusRaw` / `qrSellerStatus` / `qrBuyerStatus` | String or `null` |
+    | `response.clearedInvoiceBase64` / `clearedInvoiceXml` | String or `null`; reading the XML can throw. |
+    | `results.status` | `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) or `null` |
+    | `results.statusRaw` | String or `null` |
+    | `results.infoLen` / `warningLen` / `errorLen` | Number of messages |
+    | `results.infoMessage(index)` / `warningMessage(index)` / `errorMessage(index)` | `ValidationMessage` |
+    | `message.messageType` | `MessageType` (`Info`, `Warning`, `Error`, `Unknown`) or `null` |
+    | `message.status` | `ValidationStatus` or `null` |
+    | `message.messageTypeRaw` / `statusRaw` / `code` / `category` / `message` | String or `null` |
+
+    Status enums are `null` when the field is absent and `Unknown` when it is
+    present but not recognized by this version; the matching `*Raw`
+    property holds the exact text. Compare with `=== ReportingStatus.Reported`, or read
+    the name from `.value`.
+
+    Message indexes are zero-based and must be less than the corresponding length.
+
+    ### Prepared requests
+
+    For custom transport, import `ZatcaClient as RequestClient` from `fatoority/raw` and
+    create it with `RequestClient.create(config)`. Its synchronous methods are
+    `prepareRequestComplianceCsid`, `prepareRequestProductionCsid`, `prepareRenewCsid`,
+    `prepareCheckInvoiceCompliance`, `prepareReportSimplifiedInvoice`, and
+    `prepareClearStandardInvoice`. They take the same operation arguments as above,
+    without `options`; always pass the `ClearanceMode` and the language, which can be `null`.
+    They return `ComplianceRequest`, `ProductionRequest`, or `InvoiceRequest` according
+    to the operation.
+
+    `request.method`, `url`, and `headersJson` are strings; `body()` returns
+    `Bytes`; `toUint8Array()` copies it. `request.decode(status, body)` takes an HTTP
+    status number and a `Uint8Array` and returns the corresponding credentials or validation response.
+    Alternatively, `await sendPrepared(request, { fetch, signal })` from `fatoority`
+    sends and decodes the request.
+
+=== "C#"
+
+    `ZatcaClient.Create(config: Config)` returns a client;
+    `ZatcaClient.WithTimeout(config, timeout: TimeSpan)` adds a per-request timeout.
+    A request that takes longer throws a `NetworkException`. Zero, a negative time or a very long one
+    throws an `ArgumentOutOfRangeException`.
+    Calls block until they finish. Dispose the client, credentials, responses, results and messages with `using`.
+
+    ### HTTP operations
+
+    | Method on `client` | Inputs in order | Returns |
+    | --- | --- | --- |
+    | `RequestComplianceCsid` | `Csr csr`, `string otp` | `ComplianceCsid` |
+    | `RequestProductionCsid` | `ComplianceCsid credentials` | `ProductionCsid` |
+    | `RenewCsid` | `ProductionCsid credentials`, `Csr csr`, `string otp`, `string? acceptLanguage` | `ProductionCsid` |
+    | `CheckInvoiceCompliance` | `SignedInvoice invoice`, `ComplianceCsid credentials` | `ValidationResponse` |
+    | `ReportSimplifiedInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `string? acceptLanguage` | `ValidationResponse` |
+    | `ClearStandardInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `string? acceptLanguage` | `ValidationResponse` |
+
+    Pass `null` for the default language.
+
+    ### Credentials
+
+    `ComplianceCsid.Create(environment, requestId, token, secret)` returns
+    compliance credentials; `ProductionCsid.Create` returns production credentials.
+    Pass a `ZatcaEnvironment` (`NonProduction`, `Simulation`, or `Production`), a
+    nullable `string` request ID, and `string` token/secret. The `Env` property
+    returns `ZatcaEnvironment`; `BinarySecurityToken` and `Secret` return `string`;
+    `RequestId` returns `string?`.
+
+    ### Responses
+
+    | Member | Returns |
+    | --- | --- |
+    | `response.HttpStatus` | `ushort?` |
+    | `response.Outcome` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`, `Duplicate`) |
+    | `response.EnsureAccepted()` | No value; throws unless accepted. |
+    | `response.ValidationResults()` | `ValidationResults` |
+    | `response.ReportingStatus` | `ReportingStatus?` (`Reported`, `NotReported`, `Unknown`) |
+    | `response.ClearanceStatus` | `ClearanceStatus?` (`Cleared`, `NotCleared`, `Unknown`) |
+    | `response.ReportingStatusRaw` / `ClearanceStatusRaw` / `QrSellerStatus` / `QrBuyerStatus` | `string?` |
+    | `response.ClearedInvoiceBase64` / `ClearedInvoiceXml` | `string?`; XML decoding can throw. |
+    | `results.Status` | `ValidationStatus?` (`Pass`, `Warning`, `Error`, `Unknown`) |
+    | `results.StatusRaw` | `string?` |
+    | `results.InfoLen` / `WarningLen` / `ErrorLen` | `nuint` message count |
+    | `results.InfoMessage(index)` / `WarningMessage(index)` / `ErrorMessage(index)` | `ValidationMessage` |
+    | `message.MessageType` | `MessageType?` (`Info`, `Warning`, `Error`, `Unknown`) |
+    | `message.Status` | `ValidationStatus?` |
+    | `message.MessageTypeRaw` / `StatusRaw` / `Code` / `Category` / `Message` | `string?` |
+
+    Status enums are `null` when the field is absent and `Unknown` when it is present
+    but not recognized by this version; the matching `*Raw` property returns
+    the exact text.
+
+    Indexes start at zero.
+
+    ### Prepared requests
+
+    Use the six methods `PrepareRequestComplianceCsid`,
+    `PrepareRequestProductionCsid`, `PrepareRenewCsid`,
+    `PrepareCheckInvoiceCompliance`, `PrepareReportSimplifiedInvoice`,
+    and `PrepareClearStandardInvoice` with the same inputs as their HTTP
+    counterparts. They return `ComplianceRequest` for compliance credentials,
+    `ProductionRequest` for production credentials/renewal, and `InvoiceRequest` for
+    invoice operations, without sending HTTP.
+
+    The `request.Method`, `Url`, and `HeadersJson` properties
+    return `string`; `Body()` returns owned `Bytes`.
+    `request.Decode(status, body)` accepts `ushort` HTTP status and
+    `byte[]` response body, and returns the matching credential or response type.
+    A prepared request owns its data, so you can dispose the client and inputs first.
+
+=== "Kotlin"
+
+    `ZatcaClient.create(config)` takes `Config` and
+    returns a client; `ZatcaClient.withTimeout(config, timeout)` takes a
+    `kotlin.time.Duration` (such as `30.seconds`) or `java.time.Duration` and adds a
+    per-request timeout, rounded up to whole milliseconds, after which the call throws a
+    `NetworkException`. Zero, a negative time or a very long one throws an `IllegalArgumentException`.
+    Calls block until they finish. Close the client, credentials, responses, results and messages with `use`.
+
+    ### HTTP operations
+
+    | Method on `client` | Inputs in order | Returns |
+    | --- | --- | --- |
+    | `requestComplianceCsid` | `csr: Csr`, `otp: String` | `ComplianceCsid` |
+    | `requestProductionCsid` | `credentials: ComplianceCsid` | `ProductionCsid` |
+    | `renewCsid` | `credentials: ProductionCsid`, `csr: Csr`, `otp: String`, `acceptLanguage: String?` | `ProductionCsid` |
+    | `checkInvoiceCompliance` | `invoice: SignedInvoice`, `credentials: ComplianceCsid` | `ValidationResponse` |
+    | `reportSimplifiedInvoice` | `invoice: SignedInvoice`, `credentials: ProductionCsid`, `clearanceMode: ClearanceMode`, `acceptLanguage: String?` | `ValidationResponse` |
+    | `clearStandardInvoice` | `invoice: SignedInvoice`, `credentials: ProductionCsid`, `clearanceMode: ClearanceMode`, `acceptLanguage: String?` | `ValidationResponse` |
+
+    You can leave out the language.
+
+    ### Credentials
+
+    `ComplianceCsid.create(environment, requestId, token, secret)` returns
+    compliance credentials; `ProductionCsid.create` returns production credentials.
+    Pass an `Environment` (`NonProduction`, `Simulation`, or `Production`), a nullable
+    `String` request ID, and `String` token/secret. The `env` property is an
+    `Environment`; `binarySecurityToken`, `secret` and the nullable `requestId` are
+    `String` properties.
+
+    ### Responses
+
+    | Member | Returns |
+    | --- | --- |
+    | `response.httpStatus` | `Int?` |
+    | `response.outcome` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`, `Duplicate`) |
+    | `response.ensureAccepted()` | No value; throws unless accepted. |
+    | `response.validationResults()` | `ValidationResults` |
+    | `response.reportingStatus` | Nullable `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) |
+    | `response.clearanceStatus` | Nullable `ClearanceStatus` (`Cleared`, `NotCleared`, `Unknown`) |
+    | `response.reportingStatusRaw` / `clearanceStatusRaw` / `qrSellerStatus` / `qrBuyerStatus` | `String?` |
+    | `response.clearedInvoiceBase64` / `clearedInvoiceXml` | `String?`; XML decoding can throw. |
+    | `results.status` | Nullable `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) |
+    | `results.statusRaw` | `String?` |
+    | `results.infoLen` / `warningLen` / `errorLen` | `java.math.BigInteger` message count |
+    | `results.infoMessage(index)` / `warningMessage(index)` / `errorMessage(index)` | `ValidationMessage` |
+    | `message.messageType` | Nullable `MessageType` (`Info`, `Warning`, `Error`, `Unknown`) |
+    | `message.status` | Nullable `ValidationStatus` |
+    | `message.messageTypeRaw` / `statusRaw` / `code` / `category` / `message` | `String?` |
+
+    Status enums are `null` when the field is absent and `Unknown` when it is present
+    but not recognized by this version; the matching `*Raw` property holds
+    the exact text.
+
+    Indexes start at zero and are `BigInteger` too.
+
+    ### Prepared requests
+
+    Use the six methods `prepareRequestComplianceCsid`,
+    `prepareRequestProductionCsid`, `prepareRenewCsid`,
+    `prepareCheckInvoiceCompliance`, `prepareReportSimplifiedInvoice`,
+    and `prepareClearStandardInvoice` with the same inputs as their HTTP
+    counterparts. They return `ComplianceRequest` for compliance credentials,
+    `ProductionRequest` for production credentials/renewal, and `InvoiceRequest` for
+    invoice operations, without sending HTTP.
+
+    The `request.method`, `url`, and `headersJson` properties
+    are `String`; `body()` returns owned `Bytes`.
+    `request.decode(status, body)` accepts `Int` HTTP status and
+    `ByteArray` response body, and returns the matching credential or response type.
+    A prepared request owns its data, so you can close the client and inputs first.
+
+=== "Java"
+
+    `ZatcaClient.create(config)` takes `Config` and
+    returns a client; `ZatcaClient.withTimeout(config, Duration.ofSeconds(30))` takes a
+    `java.time.Duration` and adds a per-request timeout, rounded up to whole
+    milliseconds, after which the call throws a
+    `NetworkException`. Zero, a negative time or a very long one throws an `IllegalArgumentException`.
+    Calls block until they finish. Close the client, credentials, responses, results and messages.
+
+    ### HTTP operations
+
+    | Method on `client` | Inputs in order | Returns |
+    | --- | --- | --- |
+    | `requestComplianceCsid` | `Csr csr`, `String otp` | `ComplianceCsid` |
+    | `requestProductionCsid` | `ComplianceCsid credentials` | `ProductionCsid` |
+    | `renewCsid` | `ProductionCsid credentials`, `Csr csr`, `String otp`, `String acceptLanguage` | `ProductionCsid` |
+    | `checkInvoiceCompliance` | `SignedInvoice invoice`, `ComplianceCsid credentials` | `ValidationResponse` |
+    | `reportSimplifiedInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `String acceptLanguage` | `ValidationResponse` |
+    | `clearStandardInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `String acceptLanguage` | `ValidationResponse` |
+
+    You can leave out the language.
+
+    ### Credentials
+
+    `ComplianceCsid.create(environment, requestId, token, secret)` returns
+    compliance credentials; `ProductionCsid.create` returns production credentials.
+    Pass an `Environment` (`NonProduction`, `Simulation`, or `Production`), a nullable
+    `String` request ID, and `String` token/secret. `getEnv()` returns `Environment`;
+    `getBinarySecurityToken()`, `getSecret()` and the nullable `getRequestId()`
+    return `String`.
+
+    ### Responses
+
+    | Method | Returns |
+    | --- | --- |
+    | `response.getHttpStatus()` | `Integer`, or `null` |
+    | `response.getOutcome()` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`, `Duplicate`) |
+    | `response.ensureAccepted()` | No value; throws unless accepted. |
+    | `response.validationResults()` | `ValidationResults` |
+    | `response.getReportingStatus()` | Nullable `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) |
+    | `response.getClearanceStatus()` | Nullable `ClearanceStatus` (`Cleared`, `NotCleared`, `Unknown`) |
+    | `response.getReportingStatusRaw()` / `getClearanceStatusRaw()` / `getQrSellerStatus()` / `getQrBuyerStatus()` | Nullable `String` |
+    | `response.getClearedInvoiceBase64()` / `getClearedInvoiceXml()` | Nullable `String`; XML decoding can throw. |
+    | `results.getStatus()` | Nullable `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) |
+    | `results.getStatusRaw()` | Nullable `String` |
+    | `results.getInfoLen()` / `getWarningLen()` / `getErrorLen()` | `java.math.BigInteger` message count |
+    | `results.infoMessage(index)` / `warningMessage(index)` / `errorMessage(index)` | `ValidationMessage` |
+    | `message.getMessageType()` | Nullable `MessageType` (`Info`, `Warning`, `Error`, `Unknown`) |
+    | `message.getStatus()` | Nullable `ValidationStatus` |
+    | `message.getMessageTypeRaw()` / `getStatusRaw()` / `getCode()` / `getCategory()` / `getMessage()` | Nullable `String` |
+
+    Status enums are `null` when the field is absent and `Unknown` when it is present
+    but not recognized by this version; the matching `get*Raw()` getter returns
+    the exact text.
+
+    Indexes start at zero and are `BigInteger` too.
+
+    ### Prepared requests
+
+    Use the six methods `prepareRequestComplianceCsid`,
+    `prepareRequestProductionCsid`, `prepareRenewCsid`,
+    `prepareCheckInvoiceCompliance`, `prepareReportSimplifiedInvoice`,
+    and `prepareClearStandardInvoice` with the same inputs as their HTTP
+    counterparts. They return `ComplianceRequest` for compliance credentials,
+    `ProductionRequest` for production credentials/renewal, and `InvoiceRequest` for
+    invoice operations, without sending HTTP.
+
+    `request.getMethod()`, `getUrl()`, and `getHeadersJson()`
+    return `String`; `body()` returns owned `Bytes`.
+    `request.decode(status, body)` accepts `int` HTTP status and
+    `byte[]` response body, and returns the matching credential or response type.
+    A prepared request owns its data, so you can close the client and inputs first.
+
+=== "Dart"
+
+    `ZatcaClient(environment, {Duration? timeout, http.Client? httpClient})` creates a
+    client. `timeout` limits each whole request, from connecting until the response body
+    is read; a request that exceeds it throws `NetworkException`, and a zero, negative or
+    too-long timeout throws `ArgumentError`. Pass `httpClient` for a proxy or your own
+    certificate policy.
+
+    HTTP methods return a `Future` and do not block the isolate. Arguments are read before
+    the method returns, so you can dispose them while the request runs. `client.dispose()`
+    stops running requests.
+
+    ### HTTP operations
+
+    | Method on `client` | Inputs in order | Returns a future of |
+    | --- | --- | --- |
+    | `requestComplianceCsid` | `Csr`, `String` OTP | `ComplianceCsid` |
+    | `requestProductionCsid` | `ComplianceCsid` | `ProductionCsid` |
+    | `renewCsid` | `ProductionCsid`, `Csr`, `String` OTP, `acceptLanguage:` | `ProductionCsid` |
+    | `checkInvoiceCompliance` | `SignedInvoice`, `ComplianceCsid` | `ValidationResponse` |
+    | `reportSimplifiedInvoice` | `SignedInvoice`, `ProductionCsid`, `clearanceMode:`, `acceptLanguage:` | `ValidationResponse` |
+    | `clearStandardInvoice` | `SignedInvoice`, `ProductionCsid`, `clearanceMode:`, `acceptLanguage:` | `ValidationResponse` |
+
+    Arguments with a colon are optional and named. `clearanceMode` is
+    `ClearanceMode.disabled` for reporting and `ClearanceMode.enabled` for clearance
+    unless you set it. `acceptLanguage` is a `String`.
+
+    ### Credentials
+
+    `ComplianceCsid` and `ProductionCsid` share one constructor shape:
+    `ProductionCsid(environment: ..., binarySecurityToken: ..., secret: ..., requestId: ...)`,
+    where `requestId` is optional. The same names are properties.
+
+    ### Responses
+
+    A `ValidationResponse` is plain Dart data, with nothing to dispose.
+
+    | Member | Type |
+    | --- | --- |
+    | `httpStatus` | `int?` |
+    | `outcome` | `InvoiceOutcome` (`accepted`, `rejected`, `unknown`, `duplicate`) |
+    | `ensureAccepted()` | No value; throws `ApiException` unless accepted |
+    | `reportingStatus` / `clearanceStatus` | `ReportingStatus?` / `ClearanceStatus?` |
+    | `reportingStatusRaw` / `clearanceStatusRaw` / `qrSellerStatus` / `qrBuyerStatus` | `String?` |
+    | `clearedInvoiceBase64` / `clearedInvoiceXml` | `String?`; XML decoding can throw |
+    | `validationResults.status` / `statusRaw` | `ValidationStatus?` / `String?` |
+    | `validationResults.infos` / `warnings` / `errors` | `List<ValidationMessage>` |
+    | `message.messageType` / `status` | `MessageType?` / `ValidationStatus?` |
+    | `message.code` / `category` / `message` / `messageTypeRaw` / `statusRaw` | `String?` |
+
+    Status enums are `null` when the field is absent and `unknown` when this version does
+    not recognize the value; the matching `*Raw` property holds the exact text.
+
+    ### Prepared requests
+
+    Each HTTP method has a `prepare` counterpart with the same inputs, such as
+    `prepareReportSimplifiedInvoice`. It returns a `PreparedRequest<T>` without sending
+    anything. Send its `method`, `url` (`Uri`), `headers` (`Map<String, String>`) and `body`
+    (`Uint8List`) unchanged, then call `decode(status, body)` for the credential or response.
+    Pass non-2xx responses through decoding too, and disable redirects. Do not log the
+    headers: they contain credentials. Call `dispose()` afterwards.
+
+=== "C"
+
+    ### Client and credentials
+
+    ```c
+    FatooraStatus fatoora_zatca_client_new(
+        const FatooraConfig *config, FatooraZatcaClient **out, FatooraError **error);
+    FatooraStatus fatoora_zatca_client_with_timeout(
+        const FatooraConfig *config, uint32_t timeout_ms, FatooraZatcaClient **out,
+        FatooraError **error);
+    FatooraStatus fatoora_zatca_client_request_compliance_csid(
+        const FatooraZatcaClient *self, const FatooraCsr *csr, const char *otp,
+        FatooraComplianceCsid **out, FatooraError **error);
+    FatooraStatus fatoora_zatca_client_request_production_csid(
+        const FatooraZatcaClient *self, const FatooraComplianceCsid *credentials,
+        FatooraProductionCsid **out, FatooraError **error);
+    FatooraStatus fatoora_zatca_client_renew_csid(
+        const FatooraZatcaClient *self, const FatooraProductionCsid *credentials,
+        const FatooraCsr *csr, const char *otp, const char *accept_language,
+        FatooraProductionCsid **out, FatooraError **error);
+    FatooraStatus fatoora_zatca_client_check_invoice_compliance(
+        const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice,
+        const FatooraComplianceCsid *credentials, FatooraValidationResponse **out,
+        FatooraError **error);
+    FatooraStatus fatoora_zatca_client_report_simplified_invoice(
+        const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice,
+        const FatooraProductionCsid *credentials, FatooraClearanceMode clearance_mode,
+        const char *accept_language, FatooraValidationResponse **out, FatooraError **error);
+    FatooraStatus fatoora_zatca_client_clear_standard_invoice(
+        const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice,
+        const FatooraProductionCsid *credentials, FatooraClearanceMode clearance_mode,
+        const char *accept_language, FatooraValidationResponse **out, FatooraError **error);
+    FatooraStatus fatoora_compliance_csid_new(
+        FatooraEnvironment environment, const char *request_id, const char *token,
+        const char *secret, FatooraComplianceCsid **out, FatooraError **error);
+    FatooraStatus fatoora_production_csid_new(
+        FatooraEnvironment environment, const char *request_id, const char *token,
+        const char *secret, FatooraProductionCsid **out, FatooraError **error);
+    ```
+
+    Calls block until they finish. `_with_timeout` limits each request to `timeout_ms` milliseconds,
+    and a slower one returns `FATOORA_NETWORK`. Zero is `FATOORA_INVALID_INPUT`.
+
+    Environment values are `FATOORA_NON_PRODUCTION`, `FATOORA_SIMULATION`, and
+    `FATOORA_PRODUCTION`. `clearance_mode` is `FATOORA_CLEARANCE_DISABLED` or
+    `FATOORA_CLEARANCE_ENABLED` (the Clearance-Status header). Any other enum value
+    returns `FATOORA_INVALID_INPUT`.
+    Use `NULL` for absent request ID or language.
+    Credential getters start with `fatoora_compliance_csid_` or
+    `fatoora_production_csid_`, take `const` credential pointer, output pointer, and
+    `FatooraError **error`. `env` writes `FatooraEnvironment`; `request_id`, `binary_security_token`,
+    and `secret` write owned `char *`, with `NULL` for absent request ID.
+
+    ### Responses
+
+    Each getter takes `const FatooraValidationResponse *self`, the output argument
+    below, then `FatooraError **error`. `ensure_accepted` takes only `self` and `error`.
+
+    | Function | Output |
+    | --- | --- |
+    | `fatoora_validation_response_http_status` | `uint16_t *out`, `bool *has_value` |
+    | `fatoora_validation_response_outcome` | `FatooraInvoiceOutcome *out` |
+    | `fatoora_validation_response_ensure_accepted` | No output; `FATOORA_OK` only if accepted. |
+    | `fatoora_validation_response_validation_results` | `FatooraValidationResults **out` |
+    | `fatoora_validation_response_reporting_status` | `FatooraReportingStatus *out`, `bool *has_value` |
+    | `fatoora_validation_response_reporting_status_raw` | `char **out` |
+    | `fatoora_validation_response_clearance_status` | `FatooraClearanceStatus *out`, `bool *has_value` |
+    | `fatoora_validation_response_clearance_status_raw` | `char **out` |
+    | `fatoora_validation_response_qr_seller_status` | `char **out` |
+    | `fatoora_validation_response_qr_buyer_status` | `char **out` |
+    | `fatoora_validation_response_cleared_invoice_base64` | `char **out` |
+    | `fatoora_validation_response_cleared_invoice_xml` | `char **out`; decoding can fail. |
+
+    Optional text returns `NULL` for absence, distinct from a present empty string.
+    Status enum getters set `*has_value` to `false` when the field is absent; a present
+    value this version does not recognize is written as the `*_UNKNOWN`
+    enumerator (such as `FATOORA_REPORTING_STATUS_UNKNOWN`), and the `_raw` getter
+    returns the exact text.
+    Result getters use the `fatoora_validation_results_` prefix:
+    `status(self, FatooraValidationStatus *out, bool *has_value, error)` returns the
+    optional status and `status_raw(self, char **out, error)` its text;
+    `info_len`, `warning_len`, and `error_len` use `size_t *out`;
+    `info_message`, `warning_message`, and `error_message` take `self`, zero-based
+    `size_t index`, `FatooraValidationMessage **out`, and `error`. Indexes must be below
+    the corresponding length.
+
+    Message getters use `fatoora_validation_message_` with suffixes `message_type_raw`,
+    `code`, `category`, `message`, and `status_raw`. Each takes `self`, `char **out`, and
+    `error`, returning optional owned text. `message_type` writes
+    `FatooraMessageType *out` and `status` writes `FatooraValidationStatus *out`, each
+    with `bool *has_value`.
+
+    ### Prepared requests
+
+    Add `prepare_` after `fatoora_zatca_client_` in the six HTTP function names above.
+    Inputs are identical; the output changes to `FatooraComplianceRequest **` for CSR
+    issuance, `FatooraProductionRequest **` for production issuance/renewal, or
+    `FatooraInvoiceRequest **` for invoice operations.
+
+    Request accessors use `fatoora_compliance_request_`, `fatoora_production_request_`,
+    or `fatoora_invoice_request_`. `method`, `url`, and `headers_json` take `self`,
+    `char **out`, and `error`; `body` uses `FatooraBytes **out`.
+    `decode` takes `self`, `uint16_t status`, `const uint8_t *body`, `size_t body_len`,
+    the matching credential/response output pointer, and `error`.
+    The request owns its data, so you can free the client and inputs first.
+
+    ### Ownership
+
+    You own every result, and each one stays valid after you free the others. Release text with
+    `fatoora_string_free`; release handles with their matching `_free` function, such
+    as `fatoora_zatca_client_free`, `fatoora_compliance_csid_free`,
+    `fatoora_production_csid_free`, `fatoora_validation_response_free`,
+    `fatoora_validation_results_free`, `fatoora_validation_message_free`, or
+    `fatoora_invoice_request_free`.

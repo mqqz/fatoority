@@ -1,0 +1,172 @@
+---
+title: "{{ language }} Package Reference"
+description: How the fatoority package for {{ language }} works. Supported platforms, types, closing objects, timeouts, and prepared requests.
+---
+
+# {{ language }} package
+
+The package to import is `com.fatoora`.
+
+## Platforms
+
+| Artifact | Needs | Platforms |
+| --- | --- | --- |
+| `com.fatoority:fatoority` | Java 8 or later | Linux on x86-64 with glibc 2.28 or later, Windows on x86-64, macOS on Apple silicon |
+| `com.fatoority:fatoority-android` | Android 8.0 (API 26) or later | `arm64-v8a`, `x86_64` |
+
+Use one of them, not both. Alpine is not supported. For Android, see
+[the Android guide](../guides/android.md).
+
+Windows also needs the
+[Microsoft Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+(v14, x64).
+
+## Values
+
+=== "Kotlin"
+
+    | Value | Type |
+    | --- | --- |
+    | Amount, quantity or rate | `java.math.BigDecimal` |
+    | Invoice counter | `java.math.BigInteger` |
+    | Bytes, as input | `ByteArray` |
+    | Bytes, as output | `Bytes`. `toByteArray()` gives you a copy. |
+    | Optional value | `null` when it is missing. An empty string is not missing. |
+    | Invoice flags | `Int`. Combine flags with `or`, such as `InvoiceFlag.Export.bit or InvoiceFlag.Summary.bit`. |
+
+    Trailing zeros are dropped, so `10.50` reads back as `10.5`. Compare amounts with
+    `compareTo`, because `==` says that those two are different.
+
+    ```kotlin
+    --8<-- "bindings/kotlin/examples/SdkExamples.kt:amounts"
+    ```
+
+    Simple values are properties, such as `invoice.xml`. Anything that returns another object is
+    a function, such as `invoice.totals()`.
+
+    A status in a ZATCA response is `null` when it is missing, and `Unknown` when this version
+    does not know it. Then the property that ends in `Raw`, such as `reportingStatusRaw`, has
+    ZATCA's text.
+
+=== "Java"
+
+    | Value | Type |
+    | --- | --- |
+    | Amount, quantity or rate | `java.math.BigDecimal` |
+    | Invoice counter | `java.math.BigInteger` |
+    | Bytes, as input | `byte[]` |
+    | Bytes, as output | `Bytes`. `toByteArray()` gives you a copy. |
+    | Optional value | `null` when it is missing. An empty string is not missing. |
+    | Invoice flags | `int`. Combine flags with `|`, such as `InvoiceFlag.Export.getBit() | InvoiceFlag.Summary.getBit()`. |
+
+    Trailing zeros are dropped, so `10.50` reads back as `10.5`. Compare amounts with
+    `compareTo`, because `equals` says that those two are different.
+
+    ```java
+    --8<-- "bindings/kotlin/examples/JavaExamples.java:amounts"
+    ```
+
+    Simple values have getters, such as `invoice.getXml()`. Anything that returns another object
+    is a method without `get`, such as `invoice.totals()`.
+
+    A status in a ZATCA response is `null` when it is missing, and `Unknown` when this version
+    does not know it. Then the getter that ends in `Raw`, such as `getReportingStatusRaw()`, has
+    ZATCA's text.
+
+## Closing objects
+
+Almost every object holds memory outside the JVM. Close them all, also the ones you get from a
+method:
+
+=== "Kotlin"
+
+    ```kotlin
+    SigningKey.generate().use { key ->
+        val privateKeyPem = key.toPem()
+    }
+    ```
+
+=== "Java"
+
+    ```java
+    try (SigningKey key = SigningKey.generate()) {
+        String privateKeyPem = key.toPem();
+    }
+    ```
+
+Closing twice is safe. Using an object after that throws `IllegalStateException`. What you got
+from an object stays valid when you close the object itself. Closing a key does not wipe the
+copies you made of it, and does not promise to wipe the key itself from memory.
+
+`builder.build()`, `signer.sign(invoice)` and `signed.intoXml()` use up the object, even when
+they fail. To try again, start with a new one.
+
+You can share an object between threads. Calls on the same object wait for each other, and
+`close()` waits for the calls that are running.
+
+## API requests
+
+The calls block the thread. To limit the time of each request:
+
+=== "Kotlin"
+
+    ```kotlin
+    import kotlin.time.Duration.Companion.seconds
+
+    val client = ZatcaClient.withTimeout(config, 30.seconds)
+    ```
+
+    ### Coroutines
+
+    Every call has a `suspend` version that ends in `Async`. It runs on `Dispatchers.IO`:
+
+    ```kotlin
+    client.reportSimplifiedInvoiceAsync(invoice, credentials, ClearanceMode.Disabled).use { response ->
+        response.ensureAccepted()
+    }
+    ```
+
+    Keep the invoice and credentials open until it is done. Cancelling the coroutine does not
+    stop a request that is already being sent. If you need that, use a prepared request.
+
+=== "Java"
+
+    ```java
+    import java.time.Duration;
+
+    ZatcaClient client = ZatcaClient.withTimeout(config, Duration.ofSeconds(30));
+    ```
+
+    To run a call in the background, use your own executor. Keep the invoice and credentials open
+    until it is done. Cancelling the task does not stop a request that is already being sent. If
+    you need that, use a prepared request.
+
+### Prepared requests
+
+To send a request with your own HTTP client, use the method that starts with `prepare`, such as
+`prepareReportSimplifiedInvoice`. It takes the same arguments and sends nothing.
+
+=== "Kotlin"
+
+    | Member | Value |
+    | --- | --- |
+    | `method`, `url` | `String` |
+    | `headersJson` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
+    | `body()` | `Bytes`. Copy them with `toByteArray()`. |
+    | `decode(status, body)` | The credentials or the response. It throws for a refused request. |
+
+=== "Java"
+
+    | Method | Returns |
+    | --- | --- |
+    | `getMethod()`, `getUrl()` | `String` |
+    | `getHeadersJson()` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
+    | `body()` | `Bytes`. Copy them with `toByteArray()`. |
+    | `decode(status, body)` | The credentials or the response. It throws for a refused request. |
+
+Pass every answer to `decode`, failures too, and do not follow redirects. Close the request, its
+body and the response.
+
+On Android, the normal calls trust the certificates that come with the library, not the ones a
+user installs, and your network security configuration does not change that. Use prepared
+requests if you need your own certificates.

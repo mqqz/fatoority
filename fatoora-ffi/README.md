@@ -37,7 +37,7 @@ c++ -std=c++17 -Iinclude/diplomat-cpp app.cpp -L. -lfatoora_ffi -Wl,-rpath,'$ORI
 Keep the shared library beside the executable. On Windows, link the supplied
 import library and keep the DLLs from the archive beside your executable.
 
-The [C API reference](https://docs.fatoority.com/reference/bindings/c/) covers
+The [C API reference](https://docs.fatoority.com/c/reference/package/) covers
 strings, errors, ownership and named-field options.
 
 ## Build from source

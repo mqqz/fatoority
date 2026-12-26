@@ -141,10 +141,10 @@ std::fs::write("key.pem", key.to_pem()?)?;
 
 | Task | Guide |
 | --- | --- |
-| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/), [recipes](https://docs.fatoority.com/guides/invoice-recipes/) |
-| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/guides/invoice-signing/), [external signing](https://docs.fatoority.com/guides/external-signing/) |
-| Read validation reports | [Validation](https://docs.fatoority.com/guides/validation/) |
-| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/guides/csr/), [API requests](https://docs.fatoority.com/guides/api/) |
+| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/rust/guides/invoice-creation/), [recipes](https://docs.fatoority.com/rust/guides/invoice-recipes/) |
+| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/rust/guides/invoice-signing/), [external signing](https://docs.fatoority.com/rust/guides/external-signing/) |
+| Read validation reports | [Validation](https://docs.fatoority.com/rust/guides/validation/) |
+| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/rust/guides/csr/), [API requests](https://docs.fatoority.com/rust/guides/api/) |
 | Tested scope against the official SDK | [SDK compatibility](https://docs.fatoority.com/development/sdk-parity/) |
 
 Passing local validation does not establish certificate issuer trust or

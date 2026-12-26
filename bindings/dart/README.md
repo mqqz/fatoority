@@ -13,7 +13,7 @@ server-side SDK, then report or clear them through the ZATCA API.
 
 Works in Flutter apps on Android, iOS, macOS, Windows and Linux, and in plain
 Dart. The native core is written in Rust and ships with the package.
-[Documentation](https://docs.fatoority.com) ·
+[Documentation](https://docs.fatoority.com/dart/) ·
 [Source](https://github.com/mqqz/fatoority) ·
 [Examples](https://github.com/mqqz/fatoority/tree/main/bindings/dart/example)
 
@@ -160,18 +160,18 @@ final production = await client.requestProductionCsid(compliance);
 ```
 
 In production, keep the key in secure storage, or in an HSM or KMS with
-[external signing](https://docs.fatoority.com/guides/external-signing/).
+[external signing](https://docs.fatoority.com/dart/guides/external-signing/).
 
 ## Guides
 
 | Task | Guide |
 | --- | --- |
-| Step-by-step Flutter integration with a QR checkout screen, common errors | [Integration guide](https://docs.fatoority.com/zatca-sdk/flutter/) |
-| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/), [recipes](https://docs.fatoority.com/guides/invoice-recipes/) |
-| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/guides/invoice-signing/), [external signing](https://docs.fatoority.com/guides/external-signing/) |
-| Read validation reports | [Validation](https://docs.fatoority.com/guides/validation/) |
-| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/guides/csr/), [API requests](https://docs.fatoority.com/guides/api/) |
-| Full API, errors and memory use | [Dart reference](https://docs.fatoority.com/reference/bindings/dart/) |
+| Step-by-step Flutter integration with a QR checkout screen, common errors | [Integration guide](https://docs.fatoority.com/dart/guides/flutter/) |
+| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/dart/guides/invoice-creation/), [recipes](https://docs.fatoority.com/dart/guides/invoice-recipes/) |
+| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/dart/guides/invoice-signing/), [external signing](https://docs.fatoority.com/dart/guides/external-signing/) |
+| Read validation reports | [Validation](https://docs.fatoority.com/dart/guides/validation/) |
+| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/dart/guides/csr/), [API requests](https://docs.fatoority.com/dart/guides/api/) |
+| Full API, errors and memory use | [Dart reference](https://docs.fatoority.com/dart/reference/package/) |
 
 Native objects hold memory outside the Dart heap; call `dispose()` on keys,
 signers and invoices when you are done. Passing local validation does not

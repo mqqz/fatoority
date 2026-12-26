@@ -1,3 +1,8 @@
+---
+title: ZATCA SDK Benchmarks
+description: How fast fatoority hashes, signs and validates ZATCA e-invoices next to ZATCA's official .NET and Java SDKs, and how the times were measured.
+---
+
 # Benchmarks
 
 Benchmarks compare Fatoority with the official ZATCA SDK on local fixtures.
