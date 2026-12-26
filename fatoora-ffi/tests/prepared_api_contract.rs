@@ -18,7 +18,7 @@ const STANDARD: &[u8] = include_bytes!(
     "../../fatoora-core/tests/fixtures/sdk-parity/cases/standard-invoice/sdk-signed.xml"
 );
 const CREDENTIALS: &[u8] =
-    br#"{"requestID":123,"binarySecurityToken":"new-token","secret":"new-secret"}"#;
+    br#"{"requestID":123,"dispositionMessage":"ISSUED","binarySecurityToken":"new-token","secret":"new-secret"}"#;
 fn ok<T>(result: Result<T, Box<BindingError>>) -> T {
     result.unwrap_or_else(|e| panic!("{}: {}", e.code(), written(|out| e.message(out))))
 }
@@ -279,10 +279,11 @@ fn prepared_credentials_retain_environment_payload_and_renewal_semantics() {
             assert!(ok(outcome.compliance_csid()).is_none());
             ok(outcome.production_csid()).unwrap()
         });
-        let wrapped = serde_json::to_vec(
-            &json!({"value":serde_json::from_slice::<Value>(CREDENTIALS).unwrap()}),
-        )
-        .unwrap();
+        let mut provisional: Value = serde_json::from_slice(CREDENTIALS).unwrap();
+        provisional["dispositionMessage"] = "NOT_COMPLIANT".into();
+        let wrapped = serde_json::to_vec(&json!({ "value": provisional })).unwrap();
+        assert!(renewal.decode(200, &wrapped).is_err());
+        assert!(renewal.decode(428, CREDENTIALS).is_err());
         let outcome = ok(renewal.decode(428, &wrapped));
         assert!(ok(outcome.production_csid()).is_none());
         let required = ok(outcome.compliance_csid()).unwrap();

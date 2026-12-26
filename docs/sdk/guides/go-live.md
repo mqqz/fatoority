@@ -98,8 +98,13 @@ the checks.
       --json "{\"csr\": \"$(base64 < new-csr.pem | tr -d '\n')\"}" -w '%{stderr}HTTP %{http_code}\n' > renewal.json
     ```
 
-    After `HTTP 428`, use `renewal.json` as `compliance.json` in
-    [parts 2 and 3](api.md#get-credentials). After `HTTP 200`, it has the new production credentials.
+    `renewal.json` has a `dispositionMessage` that has to match the status:
+
+    | Answer | What to do |
+    | --- | --- |
+    | `HTTP 428`, `NOT_COMPLIANT` | Use `renewal.json` as `compliance.json` in [parts 2 and 3](api.md#get-credentials) |
+    | `HTTP 200`, `ISSUED` | These are the new production credentials |
+    | Anything else | Do not use the answer. Keep the old credentials. |
 
 === "Other languages"
 

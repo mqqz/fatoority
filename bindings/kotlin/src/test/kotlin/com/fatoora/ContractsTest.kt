@@ -244,7 +244,8 @@ class ContractsTest {
     }
 
     @Test fun renewalSaysWhetherComplianceChecksComeFirst() {
-        val body = """{"requestID":88,"binarySecurityToken":"new-token","secret":"new-secret"}""".toByteArray()
+        fun answer(disposition: String) =
+            """{"requestID":88,"dispositionMessage":"$disposition","binarySecurityToken":"new-token","secret":"new-secret"}""".toByteArray()
         val properties = File(System.getProperty("fatoora.fixtures"), "../csr-configs/csr-config-example-EN.properties").readText()
         Config.create(Environment.NonProduction).use { config -> ZatcaClient.create(config).use { client ->
             val request = SigningKey.generate().use { key ->
@@ -255,7 +256,7 @@ class ContractsTest {
                 }
             }
             request.use {
-                when (val outcome = it.decode(428, body)) {
+                when (val outcome = it.decode(428, answer("NOT_COMPLIANT"))) {
                     is RenewalOutcome.ComplianceRequired -> outcome.credentials.use { credentials ->
                         assertEquals("88", credentials.requestId)
                         assertFalse("new-" in outcome.toString())
@@ -263,7 +264,10 @@ class ContractsTest {
                     }
                     is RenewalOutcome.Renewed -> error("HTTP 428 credentials need compliance checks")
                 }
-                val (credentials) = it.decode(200, body) as RenewalOutcome.Renewed
+                val error = assertFailsWith<ParseException> { it.decode(200, answer("NOT_COMPLIANT")) }
+                assertTrue("api_renewal_response" in error.detailsJson)
+                assertFalse("new-" in error.detailsJson)
+                val (credentials) = it.decode(200, answer("ISSUED")) as RenewalOutcome.Renewed
                 credentials.use { renewed -> assertEquals("new-token", renewed.binarySecurityToken) }
             }
         } }

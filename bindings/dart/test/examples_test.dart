@@ -115,8 +115,9 @@ void main() {
   });
 
   test('renewal', () async {
-    Map<String, Object> issued(String token) => {
+    Map<String, Object> issued(String token, String disposition) => {
       'requestID': 1,
+      'dispositionMessage': disposition,
       'binarySecurityToken': token,
       'secret': 'secret',
     };
@@ -136,14 +137,17 @@ void main() {
         final call = '${request.method} ${request.url.pathSegments.last}';
         calls.add(call);
         final (code, body) = switch (call) {
-          'PATCH csids' => (status, issued('renewed')),
+          'PATCH csids' => (
+            status,
+            issued('renewed', status == 428 ? 'NOT_COMPLIANT' : 'ISSUED'),
+          ),
           'POST invoices' => (
             200,
             {
               'validationResults': {'status': 'PASS'},
             },
           ),
-          _ => (200, issued('final')),
+          _ => (200, issued('final', 'ISSUED')),
         };
         return http.Response(jsonEncode(body), code);
       }),

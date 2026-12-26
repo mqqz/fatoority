@@ -307,10 +307,19 @@ static void renewal(void) {
         &properties, &error) == FATOORA_OK);
     assert(fatoora_csr_properties_build(properties, key, FATOORA_SIMULATION, &csr, &error) == FATOORA_OK);
     assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "123456", NULL, &request, &error) == FATOORA_OK);
-    const char *body = "{\"requestID\":88,\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}";
+    const char *bodies[] = {
+        "{\"requestID\":88,\"dispositionMessage\":\"NOT_COMPLIANT\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}",
+        "{\"requestID\":88,\"dispositionMessage\":\"ISSUED\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}"};
     const uint16_t statuses[] = {428, 200};
     for (size_t i = 0; i < 2; i++) {
+        const char *body = bodies[i];
         FatooraRenewalOutcome *outcome = NULL;
+        /* The other status contradicts this body. */
+        assert(fatoora_renewal_request_decode(request, statuses[1 - i], (const uint8_t *)body, strlen(body),
+            &outcome, &error) == FATOORA_PARSE);
+        assert(!outcome && error);
+        fatoora_error_free(error);
+        error = NULL;
         FatooraComplianceCsid *compliance = NULL;
         FatooraProductionCsid *renewed = NULL;
         assert(fatoora_renewal_request_decode(request, statuses[i], (const uint8_t *)body, strlen(body),

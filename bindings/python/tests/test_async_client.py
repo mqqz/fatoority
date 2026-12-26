@@ -143,6 +143,25 @@ def test_renewal_that_requires_compliance_checks(monkeypatch):
             case Renewed():
                 pytest.fail("HTTP 428 credentials need compliance checks")
         assert "issued" not in repr(outcome)
+        # Code written for 0.8 fails instead of using them, and the outcome is not lost.
+        with pytest.raises(AttributeError) as caught:
+            outcome.secret
+        assert caught.value.obj is outcome
+
+
+@pytest.mark.parametrize("status, body, reason", [
+    (200, CSID_BODY.replace("ISSUED", "NOT_COMPLIANT"), "unexpected_disposition"),
+    (428, CSID_BODY, "unexpected_disposition"),
+    (428, CSID_BODY.replace("requestID", "id").replace("ISSUED", "NOT_COMPLIANT"), "invalid_field"),
+    (428, CSID_BODY[:-2], "malformed_body"),
+])
+def test_unclear_renewals_are_redacted_errors(monkeypatch, status, body, reason):
+    with gateway(monkeypatch, status, body), ZatcaClient(Config(ENV)) as client:
+        with pytest.raises(ParseError) as caught:
+            client.renew_csid(pcsid(), csr(), "123345")
+    details = caught.value.details
+    assert (details["type"], details["http_status"], details["reason"]) == ("api_renewal_response", status, reason)
+    assert "issued-secret" not in f"{caught.value} {details}"
 
 
 def test_method_signatures_match_the_blocking_client():

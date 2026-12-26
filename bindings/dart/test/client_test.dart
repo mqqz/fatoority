@@ -174,6 +174,7 @@ void main() {
       200,
       jsonEncode({
         'requestID': 42,
+        'dispositionMessage': 'ISSUED',
         'binarySecurityToken': 'new-token',
         'secret': 'new-secret',
       }),
@@ -235,6 +236,24 @@ void main() {
         'compliance_request_id': '88',
       });
       exchange.dispose();
+      // The same credentials with a success status are neither kind.
+      final body = jsonEncode({
+        'requestID': 88,
+        'dispositionMessage': 'NOT_COMPLIANT',
+        'binarySecurityToken': 'new-token',
+        'secret': 'new-secret',
+      });
+      answer(200, body);
+      await expectLater(
+        client.renewCsid(credentials, csr, '123345'),
+        throwsA(
+          isA<ParseException>().having(
+            (e) => e.toString(),
+            'text',
+            isNot(contains('new-secret')),
+          ),
+        ),
+      );
     });
   });
 

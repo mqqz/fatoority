@@ -1,6 +1,7 @@
 //! Owned protocol requests. No transport or input object is retained.
 use super::*;
 use base64ct::{Base64, Encoding};
+use serde_json::Value;
 
 /// An owned HTTP request. Headers include credentials; do not log them.
 #[derive(Clone)]
@@ -126,7 +127,7 @@ impl ComplianceRequest {
         status: u16,
         body: &[u8],
     ) -> Result<CsidCredentials<Compliance>, ZatcaError> {
-        Ok(decode_csid(status, body, false)?.into_credentials(self.env))
+        Ok(decode_issuance(status, body)?.1.for_environment(self.env))
     }
 }
 
@@ -150,13 +151,20 @@ impl ProductionRequest {
     /// - [`ZatcaError::Response`] for HTTP 429.
     /// - [`ZatcaError::ServerError`] for HTTP 5xx.
     /// - [`ZatcaError::InvalidResponse`] if `status` is invalid or otherwise
-    ///   unexpected, or the body is not a valid CSID response.
+    ///   unexpected, or the body is not a valid CSID response or says
+    ///   `NOT_COMPLIANT`.
     pub fn decode(
         &self,
         status: u16,
         body: &[u8],
     ) -> Result<CsidCredentials<Production>, ZatcaError> {
-        Ok(decode_csid(status, body, false)?.into_credentials(self.env))
+        let (json, credentials) = decode_issuance(status, body)?;
+        if text(&json, DISPOSITION) == Some("NOT_COMPLIANT") {
+            return Err(ZatcaError::InvalidResponse(
+                RenewalResponseProblem::UnexpectedDisposition.to_string(),
+            ));
+        }
+        Ok(credentials.for_environment(self.env))
     }
 }
 
@@ -176,25 +184,148 @@ impl RenewalRequest {
     }
     /// Decodes the response into credentials for the request's environment.
     ///
-    /// HTTP 428, or a success whose `dispositionMessage` is `NOT_COMPLIANT`, is
-    /// [`RenewalOutcome::ComplianceRequired`]. Any other success is
-    /// [`RenewalOutcome::Renewed`].
+    /// The status and `dispositionMessage` must agree. HTTP 428 with
+    /// `NOT_COMPLIANT` is [`RenewalOutcome::ComplianceRequired`], and HTTP 200
+    /// with `ISSUED` is [`RenewalOutcome::Renewed`]. The fields can be at the top
+    /// level or in a `value` object.
+    ///
+    /// Decoding sends nothing, so you can decode a stored response again.
     ///
     /// # Errors
     /// - [`ZatcaError::Unauthorized`] for HTTP 401.
     /// - [`ZatcaError::Response`] for HTTP 429.
     /// - [`ZatcaError::ServerError`] for HTTP 5xx.
+    /// - [`ZatcaError::RenewalResponse`] for any other 2xx or 428 response,
+    ///   including one without a request ID, token or secret.
     /// - [`ZatcaError::InvalidResponse`] if `status` is invalid or otherwise
-    ///   unexpected, or the body is not a valid CSID response.
+    ///   unexpected.
     pub fn decode(&self, status: u16, body: &[u8]) -> Result<RenewalOutcome, ZatcaError> {
-        let payload = decode_csid(status, body, true)?;
-        let compliance_required =
-            status == 428 || payload.disposition_message.as_deref() == Some("NOT_COMPLIANT");
+        let code = check_csid_status(status, body)?;
+        if code.as_u16() == 401 {
+            let body = redacted_text(body);
+            let parsed = serde_json::from_str::<UnauthorizedResponse>(&body).unwrap_or_else(|_| {
+                UnauthorizedResponse {
+                    timestamp: None,
+                    status: Some(401),
+                    error: Some("Unauthorized".into()),
+                    message: Some(body.clone()),
+                }
+            });
+            return Err(ZatcaError::Unauthorized(parsed));
+        }
+        if !code.is_success() && status != 428 {
+            return Err(unexpected_status(code, body));
+        }
+        self.decode_credentials(status, body)
+            .map_err(|problem| ZatcaError::RenewalResponse {
+                http_status: status,
+                problem,
+            })
+    }
+
+    fn decode_credentials(
+        &self,
+        status: u16,
+        body: &[u8],
+    ) -> Result<RenewalOutcome, RenewalResponseProblem> {
+        use RenewalResponseProblem::{InvalidField, MalformedBody, UnexpectedDisposition};
+        let body: Value = serde_json::from_slice(body).map_err(|_| MalformedBody)?;
+        let payload = match body.get("value") {
+            None | Some(Value::Null) => &body,
+            // Credentials in both places could disagree.
+            Some(_) if body.get(TOKEN).is_some() || body.get(SECRET).is_some() => {
+                return Err(MalformedBody);
+            }
+            Some(value) => value,
+        };
+        let compliance_required = match (status, text(payload, DISPOSITION)) {
+            (_, None) => return Err(InvalidField(DISPOSITION)),
+            (428, Some("NOT_COMPLIANT")) => true,
+            (200, Some("ISSUED")) => false,
+            _ => return Err(UnexpectedDisposition),
+        };
+        let credentials = CsidPayload::read(payload).map_err(InvalidField)?;
+        // ZATCA uses a negative ID for a request it refused.
+        match &credentials.request_id {
+            Some(id) if !id.trim().is_empty() && !id.starts_with('-') => {}
+            _ => return Err(InvalidField(REQUEST_ID)),
+        }
         Ok(if compliance_required {
-            RenewalOutcome::ComplianceRequired(payload.into_credentials(self.env))
+            RenewalOutcome::ComplianceRequired(credentials.for_environment(self.env))
         } else {
-            RenewalOutcome::Renewed(payload.into_credentials(self.env))
+            RenewalOutcome::Renewed(credentials.for_environment(self.env))
         })
+    }
+}
+
+/// Why a renewal response does not establish which credentials it has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum RenewalResponseProblem {
+    /// The body is empty, not JSON, or has credentials in two places.
+    MalformedBody,
+    /// This response field is missing, empty or has the wrong type.
+    InvalidField(&'static str),
+    /// The HTTP status and `dispositionMessage` contradict each other, or one of
+    /// them is not known.
+    UnexpectedDisposition,
+}
+
+impl std::fmt::Display for RenewalResponseProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MalformedBody => f.write_str("the body is malformed"),
+            Self::InvalidField(field) => write!(f, "`{field}` is missing or invalid"),
+            Self::UnexpectedDisposition => {
+                write!(f, "the status and `{DISPOSITION}` do not match")
+            }
+        }
+    }
+}
+
+const REQUEST_ID: &str = "requestID";
+const TOKEN: &str = "binarySecurityToken";
+const SECRET: &str = "secret";
+const DISPOSITION: &str = "dispositionMessage";
+
+/// A nonblank text field.
+fn text<'a>(object: &'a Value, field: &str) -> Option<&'a str> {
+    object
+        .get(field)?
+        .as_str()
+        .filter(|text| !text.trim().is_empty())
+}
+
+/// The credential fields of a CSID response, before it is known which kind they are.
+struct CsidPayload {
+    request_id: Option<String>,
+    binary_security_token: String,
+    secret: String,
+}
+
+impl CsidPayload {
+    /// Fails with the name of the field that is missing or invalid.
+    fn read(object: &Value) -> Result<Self, &'static str> {
+        let request_id = match object.get(REQUEST_ID) {
+            Some(Value::Null) => None,
+            Some(Value::String(id)) => Some(id.clone()),
+            Some(Value::Number(id)) => Some(id.to_string()),
+            _ => return Err(REQUEST_ID),
+        };
+        Ok(Self {
+            request_id,
+            binary_security_token: text(object, TOKEN).ok_or(TOKEN)?.into(),
+            secret: text(object, SECRET).ok_or(SECRET)?.into(),
+        })
+    }
+
+    fn for_environment<T>(self, env: Environment) -> CsidCredentials<T> {
+        CsidCredentials::new(
+            env,
+            self.request_id,
+            self.binary_security_token,
+            self.secret,
+        )
     }
 }
 
@@ -202,16 +333,17 @@ fn check_status(status: u16) -> Result<http::StatusCode, ZatcaError> {
     http::StatusCode::from_u16(status).map_err(|e| ZatcaError::InvalidResponse(e.to_string()))
 }
 
-fn decode_csid(status: u16, bytes: &[u8], renewal: bool) -> Result<CsidResponseBody, ZatcaError> {
-    let status = check_status(status)?;
-    let body = String::from_utf8_lossy(bytes).into_owned();
-    // Throttling and outages keep their status so `is_transient` sees them.
-    if status.as_u16() == 429 {
+/// Throttling and outages keep their status so `is_transient` sees them.
+fn check_csid_status(status: u16, body: &[u8]) -> Result<http::StatusCode, ZatcaError> {
+    let code = check_status(status)?;
+    if status == 429 {
         return Err(ZatcaError::Response(Box::new(HttpResponseError::new(
-            429, body,
+            status,
+            redacted_text(body),
         ))));
     }
-    if status.is_server_error() {
+    if code.is_server_error() {
+        let body = redacted_text(body);
         let parsed = serde_json::from_str::<ServerErrorResponse>(&body).unwrap_or_else(|_| {
             ServerErrorResponse {
                 category: None,
@@ -221,36 +353,61 @@ fn decode_csid(status: u16, bytes: &[u8], renewal: bool) -> Result<CsidResponseB
         });
         return Err(ZatcaError::ServerError(parsed));
     }
-    if !renewal {
-        if !status.is_success() {
-            return Err(ZatcaError::InvalidResponse(format!(
-                "status {status}: {body}"
-            )));
-        }
-        return serde_json::from_slice(bytes)
-            .map_err(|e| ZatcaError::InvalidResponse(e.to_string()));
+    Ok(code)
+}
+
+fn unexpected_status(code: http::StatusCode, body: &[u8]) -> ZatcaError {
+    ZatcaError::InvalidResponse(format!("status {code}: {}", redacted_text(body)))
+}
+
+/// Decodes a first compliance or production credential, which only a 2xx has.
+fn decode_issuance(status: u16, body: &[u8]) -> Result<(Value, CsidPayload), ZatcaError> {
+    let code = check_csid_status(status, body)?;
+    if !code.is_success() {
+        return Err(unexpected_status(code, body));
     }
-    if status.is_success() || status.as_u16() == 428 {
-        let parsed: RenewalResponseBody = serde_json::from_str(&body)
-            .map_err(|e| ZatcaError::InvalidResponse(format!("Invalid response: {e:?}")))?;
-        return Ok(match parsed {
-            RenewalResponseBody::Direct(value) | RenewalResponseBody::Wrapped { value } => value,
-        });
-    }
-    if status.as_u16() == 401 {
-        let parsed = serde_json::from_str::<UnauthorizedResponse>(&body).unwrap_or_else(|_| {
-            UnauthorizedResponse {
-                timestamp: None,
-                status: Some(401),
-                error: Some("Unauthorized".into()),
-                message: Some(body.clone()),
+    let json: Value =
+        serde_json::from_slice(body).map_err(|e| ZatcaError::InvalidResponse(e.to_string()))?;
+    let payload = CsidPayload::read(&json).map_err(|field| {
+        ZatcaError::InvalidResponse(RenewalResponseProblem::InvalidField(field).to_string())
+    })?;
+    Ok((json, payload))
+}
+
+/// A response body for an error message, without the token and secret it may have.
+fn redacted_text(body: &[u8]) -> String {
+    fn redact(value: &mut Value, found: &mut bool) {
+        match value {
+            Value::Object(fields) => {
+                for (name, value) in fields {
+                    if (name == TOKEN || name == SECRET) && !value.is_null() {
+                        *value = REDACTED.into();
+                        *found = true;
+                    } else {
+                        redact(value, found);
+                    }
+                }
             }
-        });
-        return Err(ZatcaError::Unauthorized(parsed));
+            Value::Array(items) => items.iter_mut().for_each(|item| redact(item, found)),
+            _ => {}
+        }
     }
-    Err(ZatcaError::InvalidResponse(format!(
-        "status {status}: {body}"
-    )))
+    let text = String::from_utf8_lossy(body);
+    let Ok(mut json) = serde_json::from_slice::<Value>(body) else {
+        // Cut-off JSON cannot be redacted field by field.
+        return if text.contains(TOKEN) || text.contains(SECRET) {
+            REDACTED.into()
+        } else {
+            text.into_owned()
+        };
+    };
+    let mut found = false;
+    redact(&mut json, &mut found);
+    if found {
+        json.to_string()
+    } else {
+        text.into_owned()
+    }
 }
 
 #[cfg(test)]
@@ -444,7 +601,7 @@ mod tests {
         let request = HttpRequest::new("PATCH", "https://example.test/".into());
         let renewal = RenewalRequest::new(request.clone(), Environment::Simulation);
         let body =
-            br#"{"value":{"requestID":123,"binarySecurityToken":"token","secret":"secret"}}"#;
+            br#"{"value":{"requestID":123,"dispositionMessage":"NOT_COMPLIANT","binarySecurityToken":"token","secret":"secret"}}"#;
         assert_eq!(
             renewal.decode(428, body).unwrap(),
             RenewalOutcome::ComplianceRequired(CsidCredentials::new(
@@ -486,45 +643,207 @@ mod tests {
         assert!(!rejected.is_transient());
     }
 
-    #[test]
-    fn renewal_outcome_follows_status_and_disposition() {
+    const TOKEN_VALUE: &str = "provisional-token";
+    const SECRET_VALUE: &str = "provisional-key";
+
+    fn renewal_request() -> RenewalRequest {
         let request = HttpRequest::new("PATCH", "https://example.test/".into());
-        let renewal = RenewalRequest::new(request, Environment::Simulation);
-        let body = |disposition: serde_json::Value| {
-            serde_json::json!({
-                "requestID": 123,
-                "dispositionMessage": disposition,
-                "binarySecurityToken": "token",
-                "secret": "secret",
-            })
-        };
-        for (status, disposition, compliance_required) in [
-            (428, serde_json::json!("NOT_COMPLIANT"), true),
-            (428, serde_json::json!("ISSUED"), true),
-            (428, serde_json::Value::Null, true),
-            (200, serde_json::json!("NOT_COMPLIANT"), true),
-            (200, serde_json::json!("ISSUED"), false),
-            (200, serde_json::Value::Null, false),
+        RenewalRequest::new(request, Environment::Simulation)
+    }
+
+    fn credentials_body(disposition: &str) -> Value {
+        serde_json::json!({
+            "requestID": 123,
+            "tokenType": null,
+            "dispositionMessage": disposition,
+            "binarySecurityToken": TOKEN_VALUE,
+            "secret": SECRET_VALUE,
+        })
+    }
+
+    /// Checks that nothing which can reach a log or a binding has the credentials,
+    /// and returns the details.
+    fn assert_redacted(error: ZatcaError) -> Value {
+        let texts = [error.to_string(), format!("{error:?}")];
+        let details = crate::Error::from(error).details_json();
+        for text in texts.iter().chain([&details]) {
+            assert!(!text.contains(TOKEN_VALUE), "{text}");
+            assert!(!text.contains(SECRET_VALUE), "{text}");
+        }
+        serde_json::from_str(&details).unwrap()
+    }
+
+    #[test]
+    fn renewal_needs_a_status_and_disposition_that_agree() {
+        let renewal = renewal_request();
+        fn expected<T>() -> CsidCredentials<T> {
+            let id = Some("123".into());
+            CsidCredentials::new(Environment::Simulation, id, TOKEN_VALUE, SECRET_VALUE)
+        }
+        for (status, disposition, outcome) in [
+            (
+                428,
+                "NOT_COMPLIANT",
+                Some(RenewalOutcome::ComplianceRequired(expected())),
+            ),
+            (200, "ISSUED", Some(RenewalOutcome::Renewed(expected()))),
+            (428, "ISSUED", None),
+            (200, "NOT_COMPLIANT", None),
+            (202, "ISSUED", None),
+            (200, "PENDING", None),
+            (428, "PENDING", None),
         ] {
-            let direct = body(disposition.clone());
+            let direct = credentials_body(disposition);
             let wrapped = serde_json::json!({ "value": direct });
-            for body in [direct, wrapped] {
-                let outcome = renewal
-                    .decode(status, &serde_json::to_vec(&body).unwrap())
-                    .unwrap();
-                assert_eq!(
-                    matches!(outcome, RenewalOutcome::ComplianceRequired(_)),
-                    compliance_required,
-                    "{status} {disposition}"
-                );
-                assert!(!format!("{outcome:?}").contains("\"token\""));
+            let null_wrapper = {
+                let mut body = direct.clone();
+                body["value"] = Value::Null;
+                body
+            };
+            for body in [direct, wrapped, null_wrapper] {
+                let decoded = renewal.decode(status, body.to_string().as_bytes());
+                if let Some(outcome) = &outcome {
+                    assert_eq!(&decoded.unwrap(), outcome);
+                    continue;
+                }
+                let error = decoded.unwrap_err();
+                assert_eq!(error.http_status(), Some(status));
+                assert_eq!(error.kind(), crate::ErrorKind::Parse);
+                assert!(!error.is_transient());
+                assert_eq!(assert_redacted(error)["reason"], "unexpected_disposition");
             }
         }
-        // A refused CSR has no credentials to continue with.
-        let refused = br#"{"requestID":-2,"dispositionMessage":"NOT_COMPLIANT","binarySecurityToken":null,"secret":null}"#;
+    }
+
+    #[test]
+    fn renewal_needs_every_credential_field() {
+        let renewal = renewal_request();
+        for (status, disposition) in [(428, "NOT_COMPLIANT"), (200, "ISSUED")] {
+            for field in [REQUEST_ID, TOKEN, SECRET, DISPOSITION] {
+                let mut unusable = vec![None, Some(Value::Null), Some("  ".into())];
+                unusable.push(Some(serde_json::json!({"nested": SECRET_VALUE})));
+                if field == REQUEST_ID {
+                    unusable.push(Some((-2).into()));
+                }
+                for value in unusable {
+                    let mut body = credentials_body(disposition);
+                    match value {
+                        Some(value) => body[field] = value,
+                        None => drop(body.as_object_mut().unwrap().remove(field)),
+                    }
+                    for body in [body.clone(), serde_json::json!({ "value": body })] {
+                        let error = renewal
+                            .decode(status, body.to_string().as_bytes())
+                            .unwrap_err();
+                        assert!(error.to_string().contains(field), "{field}: {error}");
+                        let details = assert_redacted(error);
+                        assert_eq!(details["type"], "api_renewal_response");
+                        assert_eq!(details["http_status"], status);
+                        assert_eq!(details["reason"], "invalid_field");
+                        assert_eq!(details["field"], field);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn renewal_rejects_malformed_and_conflicting_bodies() {
+        let renewal = renewal_request();
+        let full = credentials_body("NOT_COMPLIANT");
+        let mut twice = full.clone();
+        twice["value"] = credentials_body("ISSUED");
+        let full = full.to_string();
+        let cut_off = &full[..full.len() - 2];
+        for body in ["", "not json", cut_off, &twice.to_string()] {
+            for status in [200, 428] {
+                let error = renewal.decode(status, body.as_bytes()).unwrap_err();
+                assert_eq!(
+                    error.to_string(),
+                    format!(
+                        "Renewal response (HTTP {status}) is not usable: the body is malformed"
+                    )
+                );
+                assert_eq!(assert_redacted(error)["reason"], "malformed_body");
+            }
+        }
+        for body in ["null", "[]", "1"] {
+            let error = renewal.decode(428, body.as_bytes()).unwrap_err();
+            assert!(matches!(error, ZatcaError::RenewalResponse { .. }));
+        }
+    }
+
+    #[test]
+    fn first_issuance_rejects_provisional_responses_without_leaking_them() {
+        let request = HttpRequest::new("POST", "https://example.test/".into());
+        let production = ProductionRequest::new(request.clone(), Environment::Simulation);
+        let compliance = ComplianceRequest::new(request, Environment::Simulation);
+        let provisional = credentials_body("NOT_COMPLIANT").to_string();
+        let wrapped = format!("{{\"value\":{provisional}}}");
+        let listed = format!("[{provisional},{provisional}]");
+        let cut_off = &provisional[..provisional.len() - 2];
+        for body in [provisional.as_str(), &wrapped, &listed, cut_off] {
+            for status in [400, 428, 429, 500] {
+                assert_redacted(production.decode(status, body.as_bytes()).unwrap_err());
+                assert_redacted(compliance.decode(status, body.as_bytes()).unwrap_err());
+                assert_redacted(renewal_request().decode(500, body.as_bytes()).unwrap_err());
+                assert_redacted(renewal_request().decode(401, body.as_bytes()).unwrap_err());
+            }
+        }
         assert!(matches!(
-            renewal.decode(428, refused),
+            production.decode(428, provisional.as_bytes()),
             Err(ZatcaError::InvalidResponse(_))
         ));
+        // A success status does not make them production credentials either.
+        assert_redacted(production.decode(200, provisional.as_bytes()).unwrap_err());
+        // A value of the wrong type stays out of the error too.
+        let mut mistyped = credentials_body("ISSUED");
+        mistyped[SECRET] = serde_json::json!([SECRET_VALUE]);
+        let error = production
+            .decode(200, mistyped.to_string().as_bytes())
+            .unwrap_err();
+        assert!(error.to_string().contains("`secret`"), "{error}");
+        assert_redacted(error);
+    }
+
+    #[test]
+    fn recorded_renewal_responses_decode() {
+        let recorded: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/renewal/responses.json"))
+                .unwrap();
+        let decode = |source: &str, name: &str| {
+            let case = &recorded[source][name];
+            let status = case["status"].as_u64().unwrap() as u16;
+            let body = match &case["body"] {
+                Value::String(text) => text.clone(),
+                json => json.to_string(),
+            };
+            renewal_request().decode(status, body.as_bytes())
+        };
+        let renewed = decode("sandbox", "renewed").unwrap();
+        assert!(matches!(renewed, RenewalOutcome::Renewed(_)));
+        let required = decode("reported", "compliance_required").unwrap();
+        let expected = CsidCredentials::new(
+            Environment::Simulation,
+            Some("1234567890123".into()),
+            REDACTED,
+            REDACTED,
+        );
+        assert_eq!(required, RenewalOutcome::ComplianceRequired(expected));
+        assert!(matches!(
+            decode("sandbox", "bad_auth"),
+            Err(ZatcaError::Unauthorized(_))
+        ));
+        // ZATCA's reason for a refusal is kept.
+        for (source, name, reason) in [
+            ("sandbox", "no_otp", "Missing-OTP"),
+            ("sandbox", "wrong_otp", "Invalid-OTP"),
+            ("sandbox", "bad_csr", "Invalid Request"),
+            ("reported", "refused", "sign the csr"),
+        ] {
+            let error = decode(source, name).unwrap_err();
+            assert!(matches!(error, ZatcaError::InvalidResponse(_)));
+            assert!(error.to_string().contains(reason), "{error}");
+        }
     }
 }

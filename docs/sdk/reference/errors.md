@@ -288,6 +288,7 @@ A missing or wrong invoice field looks like this:
 | `api_cleared_invoice` | `http_status` or null, `message` for invalid cleared-invoice content |
 | `api_unauthorized` | `response`: timestamp, status, error, message |
 | `api_server` | `response`: category, code, message |
+| `api_renewal_response` | `http_status`; `reason`: `malformed_body`, `invalid_field` or `unexpected_disposition`; `field` or null. See [renewing credentials](api-client.md#renewal). |
 | `missing_property` | `path`, `key` |
 | `properties_parse` | `path`, `diagnostics` |
 | `io` | `path`, `diagnostics` |

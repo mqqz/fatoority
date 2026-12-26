@@ -63,9 +63,18 @@ export async function sendPrepared(request, { fetch: fetchImpl = globalThis.fetc
 /** The native renewal outcome as a union discriminated by `kind`. */
 function renewalOutcome(native) {
   const compliance = native.complianceCsid();
-  return compliance === null
+  const outcome = compliance === null
     ? { kind: 'Renewed', credentials: native.productionCsid() }
     : { kind: 'ComplianceRequired', credentials: compliance };
+  // Until 0.8 a renewal returned credentials. Code that still reads them must not
+  // store `undefined`: the renewal cannot be repeated with the same OTP.
+  for (const name of ['env', 'requestId', 'binarySecurityToken', 'secret']) {
+    Object.defineProperty(outcome, name, { get() {
+      const error = new TypeError(`a renewal returns an outcome: check \`kind\`, then read \`credentials.${name}\``);
+      throw Object.assign(error, { outcome });
+    } });
+  }
+  return outcome;
 }
 
 /** Async convenience API. Preparation and decoding remain in Rust. */

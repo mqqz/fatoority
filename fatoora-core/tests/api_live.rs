@@ -215,17 +215,39 @@ async fn renew_csid_sandbox_skips_compliance_checks() {
         .await
         .expect("pcsid response");
 
-    let response = client
-        .renew_csid(&pcsid_response, &csr, otp, None)
-        .await
-        .expect("renew csid succeeds");
+    // Send the prepared request, to compare the raw answer with the recorded one.
+    let prepared = client
+        .prepare_renew_csid(&pcsid_response, &csr, otp, None)
+        .expect("prepare renewal");
+    let request = prepared.request();
+    let mut builder = reqwest::Client::new()
+        .request(request.method().parse().unwrap(), request.url())
+        .body(request.body().to_vec());
+    for (name, value) in request.headers() {
+        builder = builder.header(name, value);
+    }
+    let response = builder.send().await.expect("renewal response");
+    let status = response.status().as_u16();
+    let body = response.bytes().await.expect("renewal body");
     // The sandbox answers 200 `ISSUED`; simulation and production answer 428.
-    let RenewalOutcome::Renewed(renewed) = response else {
-        panic!("sandbox renewal required compliance checks: {response:?}");
+    let RenewalOutcome::Renewed(renewed) = prepared.decode(status, &body).expect("renew csid")
+    else {
+        panic!("sandbox renewal required compliance checks");
     };
-    assert!(
-        renewed.request_id().is_some(),
-        "missing request_id. response: {renewed:?}"
+    assert!(renewed.request_id().is_some());
+
+    let recorded: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/renewal/responses.json")).unwrap();
+    let recorded = &recorded["sandbox"]["renewed"];
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let fields = |body: &serde_json::Value| -> Vec<String> {
+        body.as_object().unwrap().keys().cloned().collect()
+    };
+    assert_eq!(recorded["status"], status);
+    assert_eq!(fields(&recorded["body"]), fields(&body));
+    assert_eq!(
+        recorded["body"]["dispositionMessage"],
+        body["dispositionMessage"]
     );
 }
 

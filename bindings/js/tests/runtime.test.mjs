@@ -103,26 +103,37 @@ test('all credential operations share Rust decoding; a renewal says what comes n
   const calls = [];
   const client = new sdk.ZatcaClient(config, { fetch: async (url, init) => {
     calls.push({url, init});
-    return json(credentialsBody, init.method === 'PATCH' ? renewalStatus : 200);
+    return init.method === 'PATCH' ? json(renewalBody, renewalStatus) : json(credentialsBody);
   }});
-  let renewalStatus = 428;
+  const issued = { ...credentialsBody, dispositionMessage: 'ISSUED' };
+  const provisional = { ...credentialsBody, dispositionMessage: 'NOT_COMPLIANT' };
+  let renewalStatus = 428, renewalBody = provisional;
   assert.equal((await client.requestComplianceCsid(csr, '123456')).env, sdk.Environment.NonProduction);
   const required = await client.renewCsid(pcsid(), csr, '123456');
   assert.equal(required.kind, 'ComplianceRequired');
   assert.ok(required.credentials instanceof sdk.ComplianceCsid);
   assert.equal(required.credentials.requestId, '123');
   assert.equal((await client.requestProductionCsid(required.credentials)).binarySecurityToken, 'new-token');
+  // Code written for 0.8 fails instead of storing `undefined`, and the outcome is not lost.
+  assert.deepEqual(Object.keys(required), ['kind', 'credentials']);
+  assert.throws(() => required.secret, e => e instanceof TypeError && e.outcome === required && !e.message.includes('new-secret'));
+  await assert.rejects(client.reportSimplifiedInvoice(invoice(), required, sdk.ClearanceMode.Disabled));
   renewalStatus = 200;
+  // The status and the disposition must agree.
+  await assert.rejects(client.renewCsid(pcsid(), csr, '123456'), e => e instanceof sdk.ParseError
+    && e.details.type === 'api_renewal_response' && e.details.reason === 'unexpected_disposition' && e.details.http_status === 200
+    && !JSON.stringify(e.details).includes('new-secret'));
+  renewalBody = issued;
   const request = raw.ZatcaClient.create(config).prepareRenewCsid(pcsid(), csr, '123456', null);
   for (const renewed of [
     await client.renewCsid(pcsid(), csr, '123456'),
-    await sdk.sendPrepared(request, { fetch: async () => json(credentialsBody) }),
+    await sdk.sendPrepared(request, { fetch: async () => json(issued) }),
   ]) {
     assert.equal(renewed.kind, 'Renewed');
     assert.ok(renewed.credentials instanceof sdk.ProductionCsid);
     assert.equal(renewed.credentials.secret, 'new-secret');
   }
-  assert.equal(request.decode(428, new TextEncoder().encode(JSON.stringify(credentialsBody))).productionCsid(), null);
+  assert.equal(request.decode(428, new TextEncoder().encode(JSON.stringify(provisional))).productionCsid(), null);
   assert.equal(new Headers(calls[0].init.headers).get('otp'), '123456');
   assert.equal(calls[1].init.method, 'PATCH');
 });

@@ -1,0 +1,74 @@
+{
+  "sandbox": {
+    "renewed": {
+      "scope": "valid request",
+      "status": 200,
+      "body": {
+        "binarySecurityToken": "<redacted>",
+        "dispositionMessage": "ISSUED",
+        "requestID": 30368,
+        "secret": "<redacted>",
+        "tokenType": "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-x509-token-profile-1.0#X509v3"
+      }
+    },
+    "bad_auth": {
+      "scope": "unknown credentials",
+      "status": 401,
+      "body": ""
+    },
+    "no_otp": {
+      "scope": "no OTP header",
+      "status": 400,
+      "body": {
+        "errors": [
+          {
+            "code": "Missing-OTP",
+            "message": "OTP is required field"
+          }
+        ]
+      }
+    },
+    "wrong_otp": {
+      "scope": "another OTP",
+      "status": 400,
+      "body": {
+        "errors": [
+          {
+            "code": "Invalid-OTP",
+            "message": "The provided OTP is invalid"
+          }
+        ]
+      }
+    },
+    "bad_csr": {
+      "scope": "invalid CSR",
+      "status": 400,
+      "body": "Invalid Request"
+    }
+  },
+  "reported": {
+    "compliance_required": {
+      "status": 428,
+      "body": {
+        "requestID": 1234567890123,
+        "tokenType": null,
+        "dispositionMessage": "NOT_COMPLIANT",
+        "binarySecurityToken": "<redacted>",
+        "secret": "<redacted>"
+      }
+    },
+    "refused": {
+      "status": 400,
+      "body": {
+        "requestID": -2,
+        "tokenType": null,
+        "dispositionMessage": "NOT_COMPLIANT",
+        "binarySecurityToken": null,
+        "secret": null,
+        "errors": [
+          "unable to submit and sign the csr"
+        ]
+      }
+    }
+  }
+}

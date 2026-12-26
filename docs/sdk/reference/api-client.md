@@ -80,13 +80,13 @@ second invoice.
 You renew with your current production credentials, a new CSR and an OTP. The answer has one of
 two kinds of credentials:
 
-| Outcome | Credentials | What to do |
-| --- | --- | --- |
-| Compliance required | Compliance | Check your sample invoices, then get the production credentials |
-| Renewed | Production | Use them |
+| Outcome | ZATCA's answer | Credentials | What to do |
+| --- | --- | --- | --- |
+| Compliance required | HTTP 428, `NOT_COMPLIANT` | Compliance | Check your sample invoices, then get the production credentials |
+| Renewed | HTTP 200, `ISSUED` | Production | Use them |
 
-Expect compliance credentials: ZATCA answers with HTTP 428, because the new certificate has to pass the
-same checks as the first one did. **You cannot report or clear invoices with these credentials.** The
+Expect compliance credentials, because the new certificate has to pass the same checks as the
+first one did. **You cannot report or clear invoices with these credentials.** The
 [sandbox](configuration.md) skips the checks and renews at once, so your own tests there never
 reach the first case.
 
@@ -106,6 +106,22 @@ the new CSR. Send the same documents as when you
 
 Keep the old credentials and use them until you have the new production credentials. Then store
 the new key, certificate and secret together, and stop using the old ones: ZATCA revokes them.
+
+### When the answer is not clear
+
+If the status and ZATCA's `dispositionMessage` do not match, or the request ID, token or secret is
+missing, you get an error of the type
+{% if slug == "rust" %}`ZatcaError::RenewalResponse`{% else %}[`api_renewal_response`](errors.md#details){% endif %} and no credentials. The error says what is
+wrong, but never shows the token or the secret.
+
+The new credentials are also lost when the connection breaks before the answer is complete. In both
+cases, keep using the old ones and renew again with a new OTP.
+{% if slug != "python" %}
+
+To keep ZATCA's answer whatever it says, prepare the renewal and
+[send it yourself](#http-failures-and-custom-transport). Store the status and the body, which has your
+credentials, as carefully as a password. You can decode them as often as you like: that sends nothing.
+{% endif %}
 
 ## HTTP failures and custom transport
 
