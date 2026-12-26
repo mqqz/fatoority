@@ -130,7 +130,7 @@ fn prepared_invoices_own_wire_data_and_decode_operation_specific_outcomes() {
         .unwrap();
         assert_eq!(
             body,
-            json!({"uuid":source.uuid(), "invoiceHash":source.invoice_hash(), "invoice":Base64::encode_string(xml)})
+            json!({"uuid":source.uuid(), "invoiceHash":source.embedded_invoice_hash(), "invoice":Base64::encode_string(xml)})
         );
         for (value, outcome) in [(accepted, 1), (rejected, 2), ("FUTURE", 0)] {
             // Conflicting unrelated statuses must not determine this request's outcome.

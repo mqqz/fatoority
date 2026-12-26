@@ -50,7 +50,7 @@ void add_InvoiceBuilder_binding(nb::module_ mod) {
         .def("set_payable_rounding_amount", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_payable_rounding_amount)), "amount"_a)
         .def("set_payment_instruction", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_payment_instruction)), "instruction"_a)
         .def("set_prepaid_amount", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_prepaid_amount)), "amount"_a)
-        .def("set_previous_invoice_hash", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_previous_invoice_hash)), "value"_a)
+        .def("set_previous_invoice_hash", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_previous_invoice_hash)), "value"_a, "Sets the hash of the invoice issued before this one, in Base64. It is not a checksum\nof the previous XML file, and the builder does not check it.")
         .def("set_purchase_order_id", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_purchase_order_id)), "value"_a)
         .def("set_seller", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_seller)), "name"_a, "address"_a, "vat_id"_a, "other_id"_a= nb::none(), "scheme"_a= nb::none())
         .def("set_tax_currency", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_tax_currency)), "currency"_a, "amount"_a)

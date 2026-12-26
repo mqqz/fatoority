@@ -531,6 +531,8 @@ def c_api():
             target = types.setdefault("fatoora_string_free", Type("fatoora_string_free", "group", "", ""))
         kind = "static" if owner and "*self" not in signature and owner != "error" else "method"
         doc = "Free the handle. Accepts `NULL`." if name.endswith("_free") else ""
+        if note := re.search(r"/\* (Deprecated: .*) \*/\n$", text[:match.start()]):
+            doc = re.sub(r"(fatoora_\w+)", r"`\1`", note[1])
         target.members.append(Member(name, kind, signature, doc))
     return list(types.values())
 

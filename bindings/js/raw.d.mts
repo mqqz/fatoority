@@ -758,6 +758,13 @@ export declare class FinalizedInvoice {
   static fromXml(value: string): FinalizedInvoice;
   data(): InvoiceData;
   totals(): InvoiceTotals;
+  /**
+   * The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+   * not change it. For an invoice read from XML, this is the hash of the XML written
+   * again, which can differ from the hash of the source text.
+   */
+  computeInvoiceHash(): string;
+  /** @deprecated Renamed to `computeInvoiceHash`. */
   get hash(): string;
   get xml(): string;
   /** Uses the host's current time for the certificate validity check. */
@@ -801,6 +808,10 @@ export declare class InvoiceBuilder {
   setUuid(value: string): void;
   setIssueDatetime(value: string): void;
   setCurrency(value: string): void;
+  /**
+   * Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
+   * of the previous XML file, and the builder does not check it.
+   */
   setPreviousInvoiceHash(value: string): void;
   setInvoiceCounter(value: bigint): void;
   setVatCategory(value: VatCategory): void;
@@ -1163,11 +1174,24 @@ export declare class SignedInvoice {
   static fromXml(value: string): SignedInvoice;
   data(): InvoiceData;
   totals(): InvoiceTotals;
+  /**
+   * The Base64 invoice hash, calculated from the signed XML on each call. It always
+   * equals the embedded hash, which needs no calculation.
+   */
+  computeInvoiceHash(): string;
+  /** @deprecated Renamed to `computeInvoiceHash`. */
   get hash(): string;
   get xml(): string;
   get qrCode(): string;
   get signature(): string;
   get publicKey(): string;
+  /**
+   * The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
+   * previous invoice hash. Signing and reading signed XML fail unless it matches the
+   * content. ZATCA's clearance does not change it.
+   */
+  get embeddedInvoiceHash(): string;
+  /** @deprecated Renamed to `embeddedInvoiceHash`. */
   get invoiceHash(): string;
   toXmlBase64(): string;
   get issuer(): string;
@@ -1313,6 +1337,13 @@ export declare class Xml {
    * `Validator::validate_xml`. Returns true or a validation error.
    */
   static validate(xml: string): boolean;
+  /**
+   * The Base64 invoice hash of invoice XML, signed or not. This is not a
+   * checksum of the text: the signature and the QR code are left out. It does not
+   * check the signature or the hash inside the invoice.
+   */
+  static computeInvoiceHash(xml: string): string;
+  /** @deprecated Renamed to `computeInvoiceHash`. */
   static hash(xml: string): string;
 }
 

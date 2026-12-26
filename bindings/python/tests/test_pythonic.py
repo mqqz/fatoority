@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+import json
 from pathlib import Path
 import uuid
 
@@ -12,13 +13,14 @@ from fatoora import (Address, Adjustment, ComplianceCsid, Config, CsrProperties,
                      FinalizedInvoice, InvoiceBuilder, InvoiceFlag, InvoiceSigner, InvoiceSubType,
                      InvoiceTypeKind, LineItemBuilder, OriginalInvoiceRef, PaymentMeans,
                      ProductionCsid, SignedInvoice, SigningKey, TaxExemption, VatCategory,
-                     ZatcaClient, hash_xml)
+                     ZatcaClient, compute_invoice_hash, hash_xml)
 from fatoora.errors import FatooraError
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures"
 SIGNED_XML = FIXTURES / "invoices/sample-simplified-invoice.xml"
 CSR_CONFIG = FIXTURES / "csr-configs/csr-config-example-EN.properties"
 CREDENTIALS = FIXTURES / "sdk-parity/credentials"
+SDK_CASES = FIXTURES / "sdk-parity/cases"
 UUID = uuid.UUID("8e6000cf-1a98-4174-b3e7-b5d5954bc10d")
 ISSUED = datetime(2024, 1, 1, 15, 30, tzinfo=timezone(timedelta(hours=3)))
 SELLER_ADDRESS = dict(country_code="SA", city="Riyadh", street="King Fahd",
@@ -174,10 +176,10 @@ def test_parsing_classmethods_and_hashes():
     xml = SIGNED_XML.read_text()
     signed = SignedInvoice.from_xml(xml)
     assert SignedInvoice.from_file(SIGNED_XML).id == signed.id
-    assert signed.hash() == signed.invoice_hash == hash_xml(xml)
+    assert signed.compute_invoice_hash() == signed.embedded_invoice_hash == compute_invoice_hash(xml)
     invoice = complete(header()).build()
     parsed = FinalizedInvoice.from_xml(invoice.xml)
-    assert isinstance(parsed, FinalizedInvoice) and parsed.hash() == invoice.hash()
+    assert isinstance(parsed, FinalizedInvoice) and parsed.compute_invoice_hash() == invoice.compute_invoice_hash()
     with pytest.raises(FatooraError):
         SignedInvoice.from_xml(invoice.xml)
 
@@ -193,7 +195,7 @@ def test_invoice_signer_signs_finalized_invoices():
         invoice.id  # signing consumed the finalized invoice, cached data included
     assert signed.id == invoice_id
     assert isinstance(signed, SignedInvoice)
-    assert signed.hash() == signed.invoice_hash
+    assert signed.compute_invoice_hash() == signed.embedded_invoice_hash
     assert SignedInvoice.from_xml(signed.xml).qr_code == signed.qr_code
 
 
@@ -268,3 +270,36 @@ def test_client_timeout_is_keyword_only():
         ZatcaClient(Config(Environment.NON_PRODUCTION), 30)
     with ZatcaClient(Config(Environment.NON_PRODUCTION), timeout=None):
         pass
+
+
+@pytest.mark.parametrize(("kind", "invoice_id"), [("standard", "INV-STD-1001"), ("simplified", "INV-1")])
+def test_embedded_and_computed_invoice_hashes_agree(kind, invoice_id):
+    case = SDK_CASES / f"{kind}-invoice"
+    expected = json.loads((case / "expected.json").read_text())["hash"]
+    xml = (case / "sdk-signed.xml").read_text()
+    signed = SignedInvoice.from_xml(xml)
+    assert signed.embedded_invoice_hash == signed.compute_invoice_hash() == expected
+    assert compute_invoice_hash(xml) == expected
+    # Signing does not change the hash.
+    unsigned = (case / "input.xml").read_text()
+    assert compute_invoice_hash(unsigned) == expected
+    finalized = FinalizedInvoice.from_xml(unsigned)
+    assert finalized.compute_invoice_hash() == compute_invoice_hash(finalized.xml)
+    # Computing does not verify the embedded hash; reading the signed invoice does.
+    changed = xml.replace(invoice_id, "CHANGED")
+    assert compute_invoice_hash(changed) != expected
+    with pytest.raises(FatooraError):
+        SignedInvoice.from_xml(changed)
+
+
+def test_former_hash_names_warn_and_keep_working():
+    xml = SIGNED_XML.read_text()
+    signed = SignedInvoice.from_xml(xml)
+    expected = signed.embedded_invoice_hash
+    with pytest.warns(DeprecationWarning, match="embedded_invoice_hash") as record:
+        assert signed.invoice_hash == expected
+    assert record[0].filename == __file__  # the warning points at the caller
+    with pytest.warns(DeprecationWarning, match="compute_invoice_hash"):
+        assert signed.hash() == expected
+    with pytest.warns(DeprecationWarning, match="compute_invoice_hash"):
+        assert hash_xml(xml) == expected

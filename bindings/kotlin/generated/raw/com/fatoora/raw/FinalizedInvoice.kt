@@ -11,6 +11,7 @@ internal interface FinalizedInvoiceLib: Library {
     fun fatoora_FinalizedInvoice_from_file(value: Slice): ResultPointerPointer
     fun fatoora_FinalizedInvoice_data(handle: Pointer): ResultPointerPointer
     fun fatoora_FinalizedInvoice_totals(handle: Pointer): ResultPointerPointer
+    fun fatoora_FinalizedInvoice_compute_invoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_FinalizedInvoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_FinalizedInvoice_xml(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_FinalizedInvoice_begin_signing(handle: Pointer, certificate: Pointer): ResultPointerPointer
@@ -126,6 +127,31 @@ class FinalizedInvoice internal constructor (
         }
     }
 
+    /**
+     * The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+     * not change it. For an invoice read from XML, this is the hash of the XML written
+     * again, which can differ from the hash of the source text.
+     */
+    fun computeInvoiceHash(): Result<String> {
+        val write = DW.lib.diplomat_buffer_write_create(0)
+        val returnVal = lib.fatoora_FinalizedInvoice_compute_invoice_hash(handle, write);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+
+            val returnString = DW.writeToString(write)
+            return returnString.ok()
+        } else {
+            DW.lib.diplomat_buffer_write_destroy(write)
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Deprecated: the former name of `compute_invoice_hash`.
+     */
     fun hash(): Result<String> {
         val write = DW.lib.diplomat_buffer_write_create(0)
         val returnVal = lib.fatoora_FinalizedInvoice_hash(handle, write);

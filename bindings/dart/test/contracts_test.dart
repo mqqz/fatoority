@@ -356,7 +356,7 @@ void main() {
       // The signer failed before it used the invoice.
       expect(() => released.sign(invoice), throwsStateError);
       final signed = signer.sign(invoice);
-      expect(signed.hash, signed.signedHash);
+      expect(signed.computeInvoiceHash(), signed.embeddedInvoiceHash);
       // The XML states 12:30 without a time zone, which means Saudi time.
       expect(signed.signingTime, '2024-01-01T12:30:00');
       expect(signed.data.issueDateTime, DateTime.utc(2024, 1, 1, 9, 30));
@@ -372,9 +372,35 @@ void main() {
       invoice.dispose();
     });
 
+    test('embedded and computed invoice hashes agree', () {
+      final unsignedHash = Xml.computeInvoiceHash(invoiceXml);
+      final finalized = FinalizedInvoice.fromXml(invoiceXml);
+      expect(
+        finalized.computeInvoiceHash(),
+        Xml.computeInvoiceHash(finalized.xml),
+      );
+      finalized.dispose();
+      final xml = newSigner().signXml(invoiceXml);
+      final signed = SignedInvoice.fromXml(xml);
+      // Signing does not change the hash.
+      expect(signed.embeddedInvoiceHash, unsignedHash);
+      expect(signed.computeInvoiceHash(), unsignedHash);
+      expect(Xml.computeInvoiceHash(xml), unsignedHash);
+      // Computing does not verify the embedded hash; reading does.
+      final changed = xml.replaceAll(signed.data.id, 'CHANGED');
+      expect(Xml.computeInvoiceHash(changed), isNot(unsignedHash));
+      expect(
+        () => SignedInvoice.fromXml(changed),
+        throwsA(isA<FatooraException>()),
+      );
+      // The former names keep working.
+      expect([signed.hash, signed.signedHash], [unsignedHash, unsignedHash]);
+      expect(Xml.hash(xml), unsignedHash);
+    });
+
     test('matches the official SDK hash', () {
       expect(
-        Xml.hash(invoiceXml),
+        Xml.computeInvoiceHash(invoiceXml),
         'aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg=',
       );
     });

@@ -17,8 +17,8 @@ signed_xml = signed_xml_path.read_text(encoding="utf-8")
 
 signed = SignedInvoice.from_xml(signed_xml)
 
-stored_hash = signed.invoice_hash  # stored in the signature
-assert signed.hash() == stored_hash  # recomputed from the XML
+stored_hash = signed.embedded_invoice_hash  # stored in the signature
+assert signed.compute_invoice_hash() == stored_hash  # recomputed from the XML
 qr = signed.qr_code
 signing_time = signed.signing_time  # timezone-aware datetime (UTC)
 assert signing_time.tzinfo is not None

@@ -30,6 +30,9 @@ fatoora_SignedInvoice_data_result fatoora_SignedInvoice_data(const SignedInvoice
 typedef struct fatoora_SignedInvoice_totals_result {union {InvoiceTotals* ok; BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_totals_result;
 fatoora_SignedInvoice_totals_result fatoora_SignedInvoice_totals(const SignedInvoice* self);
 
+typedef struct fatoora_SignedInvoice_compute_invoice_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_compute_invoice_hash_result;
+fatoora_SignedInvoice_compute_invoice_hash_result fatoora_SignedInvoice_compute_invoice_hash(const SignedInvoice* self, DiplomatWrite* write);
+
 typedef struct fatoora_SignedInvoice_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_hash_result;
 fatoora_SignedInvoice_hash_result fatoora_SignedInvoice_hash(const SignedInvoice* self, DiplomatWrite* write);
 
@@ -44,6 +47,9 @@ fatoora_SignedInvoice_signature_result fatoora_SignedInvoice_signature(const Sig
 
 typedef struct fatoora_SignedInvoice_public_key_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_public_key_result;
 fatoora_SignedInvoice_public_key_result fatoora_SignedInvoice_public_key(const SignedInvoice* self, DiplomatWrite* write);
+
+typedef struct fatoora_SignedInvoice_embedded_invoice_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_embedded_invoice_hash_result;
+fatoora_SignedInvoice_embedded_invoice_hash_result fatoora_SignedInvoice_embedded_invoice_hash(const SignedInvoice* self, DiplomatWrite* write);
 
 typedef struct fatoora_SignedInvoice_invoice_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_invoice_hash_result;
 fatoora_SignedInvoice_invoice_hash_result fatoora_SignedInvoice_invoice_hash(const SignedInvoice* self, DiplomatWrite* write);

@@ -31,6 +31,9 @@ namespace capi {
     typedef struct fatoora_Xml_validate_result {union {bool ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_validate_result;
     fatoora_Xml_validate_result fatoora_Xml_validate(_native::diplomat::capi::DiplomatStringView xml);
 
+    typedef struct fatoora_Xml_compute_invoice_hash_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_compute_invoice_hash_result;
+    fatoora_Xml_compute_invoice_hash_result fatoora_Xml_compute_invoice_hash(_native::diplomat::capi::DiplomatStringView xml, _native::diplomat::capi::DiplomatWrite* write);
+
     typedef struct fatoora_Xml_hash_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_hash_result;
     fatoora_Xml_hash_result fatoora_Xml_hash(_native::diplomat::capi::DiplomatStringView xml, _native::diplomat::capi::DiplomatWrite* write);
 
@@ -55,6 +58,21 @@ inline _native::diplomat::result<std::unique_ptr<_native::ZatcaValidationReport>
 inline _native::diplomat::result<bool, std::unique_ptr<_native::BindingError>> _native::Xml::validate(std::string_view xml) {
     auto result = _native::capi::fatoora_Xml_validate({xml.data(), xml.size()});
     return result.is_ok ? _native::diplomat::result<bool, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<bool>(result.ok)) : _native::diplomat::result<bool, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> _native::Xml::compute_invoice_hash(std::string_view xml) {
+    std::string output;
+    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteFromString(output);
+    auto result = _native::capi::fatoora_Xml_compute_invoice_hash({xml.data(), xml.size()},
+        &write);
+    return result.is_ok ? _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::string>(std::move(output))) : _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+template<typename W>
+inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::Xml::compute_invoice_hash_write(std::string_view xml, W& writeable) {
+    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteTrait<W>::Construct(writeable);
+    auto result = _native::capi::fatoora_Xml_compute_invoice_hash({xml.data(), xml.size()},
+        &write);
+    return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
 inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> _native::Xml::hash(std::string_view xml) {

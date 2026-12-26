@@ -28,7 +28,7 @@ String runProof({
 
   try {
     _check(
-      timed('hash', () => Xml.hash(invoiceXml)) ==
+      timed('hash', () => Xml.computeInvoiceHash(invoiceXml)) ==
           'aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg=',
       'invoice hash matches the official SDK',
     );

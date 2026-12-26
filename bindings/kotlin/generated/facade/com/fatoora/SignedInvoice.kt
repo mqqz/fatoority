@@ -21,6 +21,8 @@ class SignedInvoice internal constructor(internal val raw: com.fatoora.raw.Signe
         }
     }
 
+    /** The former name of [computeInvoiceHash]. */
+    @Deprecated("Renamed to computeInvoiceHash", ReplaceWith("computeInvoiceHash()"))
     val hash: String
         get() = nativeCall(listOfNotNull(this)) {
             unwrap(raw.hash())
@@ -46,6 +48,18 @@ class SignedInvoice internal constructor(internal val raw: com.fatoora.raw.Signe
             unwrap(raw.publicKey())
         }
 
+    /**
+     * The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
+     * previous invoice hash. Signing and reading signed XML fail unless it matches the
+     * content. ZATCA's clearance does not change it.
+     */
+    val embeddedInvoiceHash: String
+        get() = nativeCall(listOfNotNull(this)) {
+            unwrap(raw.embeddedInvoiceHash())
+        }
+
+    /** The former name of [embeddedInvoiceHash]. */
+    @Deprecated("Renamed to embeddedInvoiceHash", ReplaceWith("embeddedInvoiceHash"))
     val invoiceHash: String
         get() = nativeCall(listOfNotNull(this)) {
             unwrap(raw.invoiceHash())
@@ -90,6 +104,14 @@ class SignedInvoice internal constructor(internal val raw: com.fatoora.raw.Signe
 
     fun totals(): InvoiceTotals = nativeCall(listOfNotNull(this)) {
         InvoiceTotals(unwrap(raw.totals()))
+    }
+
+    /**
+     * The Base64 invoice hash, calculated from the signed XML on each call. It always
+     * equals the embedded hash, which needs no calculation.
+     */
+    fun computeInvoiceHash(): String = nativeCall(listOfNotNull(this)) {
+        unwrap(raw.computeInvoiceHash())
     }
 
     fun toXmlBase64(): String = nativeCall(listOfNotNull(this)) {

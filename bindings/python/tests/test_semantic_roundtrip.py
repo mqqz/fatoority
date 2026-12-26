@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fatoora import (Adjustment, TaxExemption, VatCategory,
                      FinalizedInvoice, SignedInvoice,
-                     hash_xml)
+                     compute_invoice_hash)
 from test_numeric_contract import builder
 
 
@@ -39,9 +39,9 @@ def test_signed_import_retains_source_and_raw_hash():
     path = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures/invoices/Standard/Invoice/Exempt Tax Invoice.xml"
     xml = path.read_text()
     signed = SignedInvoice.from_xml(xml)
-    assert signed.hash() == hash_xml(xml)
+    assert signed.compute_invoice_hash() == compute_invoice_hash(xml)
     assert signed.xml == xml
-    assert hash_xml(signed.xml) == hash_xml(xml)
+    assert compute_invoice_hash(signed.xml) == compute_invoice_hash(xml)
     assert signed.buyer is not None
     assert any(group.exemption.reason_code for group in signed.vat_breakdown)
 

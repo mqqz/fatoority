@@ -25,7 +25,7 @@ export const properties = {
   ProductionCsid: ['env', 'requestId', 'binarySecurityToken', 'secret'],
   ProductionRequest: ['method', 'url', 'headersJson'],
   RenewalRequest: ['method', 'url', 'headersJson'],
-  SignedInvoice: ['hash', 'xml', 'qrCode', 'signature', 'publicKey', 'invoiceHash', 'issuer', 'serial', 'certHash', 'signedPropsHash', 'signingTime', 'zatcaKeySignature'],
+  SignedInvoice: ['hash', 'xml', 'qrCode', 'signature', 'publicKey', 'embeddedInvoiceHash', 'invoiceHash', 'issuer', 'serial', 'certHash', 'signedPropsHash', 'signingTime', 'zatcaKeySignature'],
   TaxExemption: ['reasonCode', 'reason'],
   ValidationMessage: ['messageType', 'messageTypeRaw', 'code', 'category', 'message', 'status', 'statusRaw'],
   ValidationResponse: ['httpStatus', 'outcome', 'clearedInvoiceXml', 'clearedInvoiceBase64', 'reportingStatus', 'reportingStatusRaw', 'clearanceStatus', 'clearanceStatusRaw', 'qrSellerStatus', 'qrBuyerStatus'],

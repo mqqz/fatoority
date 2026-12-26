@@ -82,6 +82,10 @@ export class InvoiceBuilder {
 
     setCurrency(value: string): void;
 
+    /**
+     * Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
+     * of the previous XML file, and the builder does not check it.
+     */
     setPreviousInvoiceHash(value: string): void;
 
     setInvoiceCounter(value: bigint): void;

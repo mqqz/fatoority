@@ -214,7 +214,7 @@ class ContractsTest {
                 val software = FinalizedInvoice.fromXml(xml).use { signer.sign(it) }.use { it.xml to java.util.Base64.getDecoder().decode(it.signature) }
                 Xml.beginSigning(xml, certificate).use { pending ->
                     val prehash = pending.prehash()
-                    val expected = java.security.MessageDigest.getInstance("SHA-256").digest(java.util.Base64.getDecoder().decode(Xml.hash(xml)))
+                    val expected = java.security.MessageDigest.getInstance("SHA-256").digest(java.util.Base64.getDecoder().decode(Xml.computeInvoiceHash(xml)))
                     assertContentEquals(expected, prehash)
                     assertEquals(software.first, pending.finishDer(software.second))
                     assertFailsWith<InvalidInputException> { pending.finishDer(software.second) }
@@ -273,17 +273,47 @@ class ContractsTest {
         } }
     }
 
+    @Suppress("DEPRECATION")
+    @Test fun embeddedAndComputedInvoiceHashesAgree() {
+        val cases = File(System.getProperty("fatoora.fixtures"), "cases")
+        for ((kind, id, hash) in listOf(
+            Triple("standard", "INV-STD-1001", "XnojNFGYVaNWwqEh3NRN09p8Irx6n0H8ldi+A+XoRyg="),
+            Triple("simplified", "INV-1", "aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg="),
+        )) {
+            val xml = File(cases, "$kind-invoice/sdk-signed.xml").readText()
+            assertEquals(hash, Xml.computeInvoiceHash(xml))
+            SignedInvoice.fromXml(xml).use { signed ->
+                assertEquals(hash, signed.embeddedInvoiceHash)
+                assertEquals(hash, signed.computeInvoiceHash())
+                assertEquals(hash, signed.invoiceHash)
+                assertEquals(hash, signed.hash)
+            }
+            assertEquals(hash, Xml.hash(xml))
+            // Signing does not change the hash.
+            val unsigned = File(cases, "$kind-invoice/input.xml").readText()
+            assertEquals(hash, Xml.computeInvoiceHash(unsigned))
+            FinalizedInvoice.fromXml(unsigned).use { invoice ->
+                assertEquals(Xml.computeInvoiceHash(invoice.xml), invoice.computeInvoiceHash())
+                assertEquals(invoice.computeInvoiceHash(), invoice.hash)
+            }
+            // Computing does not verify the embedded hash; reading the signed invoice does.
+            val changed = xml.replace(id, "CHANGED")
+            assertNotEquals(hash, Xml.computeInvoiceHash(changed))
+            assertFailsWith<FatooraException> { SignedInvoice.fromXml(changed) }
+        }
+    }
+
     @Test fun sdkHashSigningAndPreparedRequests() {
         val root = File(System.getProperty("fatoora.fixtures"))
         val xml = File(root, "cases/simplified-invoice/input.xml").readText()
-        assertEquals("aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg=", Xml.hash(xml))
+        assertEquals("aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg=", Xml.computeInvoiceHash(xml))
         InvoiceSigner.fromDer(File(root,"credentials/certificate.der").readBytes(), File(root,"credentials/private-key.der").readBytes()).use { signer ->
             val signed = signer.signXml(xml)
             Config.create(Environment.NonProduction).use { config -> ZatcaClient.create(config).use { client ->
                 assertEquals(Environment.NonProduction, config.env)
                 val credentials = ProductionCsid.create(Environment.NonProduction, null, "token", "secret")
                 val invoice = SignedInvoice.fromXml(signed)
-                assertEquals(Xml.hash(signed), invoice.hash)
+                assertEquals(Xml.computeInvoiceHash(signed), invoice.computeInvoiceHash())
                 assertTrue(invoice.zatcaKeySignature!!.isNotEmpty())
                 val request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled)
                 credentials.close(); invoice.close()

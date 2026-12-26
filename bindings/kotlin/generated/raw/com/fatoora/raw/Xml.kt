@@ -10,6 +10,7 @@ internal interface XmlLib: Library {
     fun fatoora_Xml_begin_signing(xml: Slice, certificate: Pointer): ResultPointerPointer
     fun fatoora_Xml_validate_zatca(xml: Slice, optionsJson: OptionSlice): ResultPointerPointer
     fun fatoora_Xml_validate(xml: Slice): ResultBytePointer
+    fun fatoora_Xml_compute_invoice_hash(xml: Slice, write: Pointer): ResultUnitPointer
     fun fatoora_Xml_hash(xml: Slice, write: Pointer): ResultUnitPointer
 }
 
@@ -125,6 +126,37 @@ class Xml internal constructor (
         }
         @JvmStatic
 
+        /**
+         * The Base64 invoice hash of invoice XML, signed or not. This is not a
+         * checksum of the text: the signature and the QR code are left out. It does not
+         * check the signature or the hash inside the invoice.
+         */
+        fun computeInvoiceHash(xml: String): Result<String> {
+            val xmlSliceMemory = PrimitiveArrayTools.borrowUtf8(xml)
+            val write = DW.lib.diplomat_buffer_write_create(0)
+            val returnVal = lib.fatoora_Xml_compute_invoice_hash(xmlSliceMemory.slice, write);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+
+                    val returnString = DW.writeToString(write)
+                    return returnString.ok()
+                } else {
+                    DW.lib.diplomat_buffer_write_destroy(write)
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                xmlSliceMemory.close()
+            }
+        }
+        @JvmStatic
+
+        /**
+         * Deprecated: the former name of `compute_invoice_hash`.
+         */
         fun hash(xml: String): Result<String> {
             val xmlSliceMemory = PrimitiveArrayTools.borrowUtf8(xml)
             val write = DW.lib.diplomat_buffer_write_create(0)

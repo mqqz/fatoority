@@ -1219,6 +1219,8 @@ pub mod ffi {
                 self.update(|b| b.currency(value))
             })
         }
+        /// Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
+        /// of the previous XML file, and the builder does not check it.
         pub fn set_previous_invoice_hash(
             &mut self,
             value: &DiplomatStr,
@@ -1347,8 +1349,18 @@ pub mod ffi {
         pub fn totals(&self) -> Result<Box<InvoiceTotals>, Box<BindingError>> {
             boundary(|| Ok(Box::new(InvoiceTotals(self.get()?.totals().clone()))))
         }
+        /// The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+        /// not change it. For an invoice read from XML, this is the hash of the XML written
+        /// again, which can differ from the hash of the source text.
+        pub fn compute_invoice_hash(
+            &self,
+            out: &mut DiplomatWrite,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.get()?.compute_invoice_hash().map_err(core_error)?, out))
+        }
+        /// Deprecated: the former name of `compute_invoice_hash`.
         pub fn hash(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| write(self.get()?.hash().map_err(core_error)?, out))
+            self.compute_invoice_hash(out)
         }
         pub fn xml(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.get()?.to_xml().map_err(core_error)?, out))
@@ -1404,8 +1416,17 @@ pub mod ffi {
         pub fn totals(&self) -> Result<Box<InvoiceTotals>, Box<BindingError>> {
             boundary(|| Ok(Box::new(InvoiceTotals(self.get()?.totals().clone()))))
         }
+        /// The Base64 invoice hash, calculated from the signed XML on each call. It always
+        /// equals the embedded hash, which needs no calculation.
+        pub fn compute_invoice_hash(
+            &self,
+            out: &mut DiplomatWrite,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.get()?.compute_invoice_hash().map_err(core_error)?, out))
+        }
+        /// Deprecated: the former name of `compute_invoice_hash`.
         pub fn hash(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| write(self.get()?.hash().map_err(core_error)?, out))
+            self.compute_invoice_hash(out)
         }
         pub fn xml(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.get()?.xml(), out))
@@ -1419,8 +1440,18 @@ pub mod ffi {
         pub fn public_key(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.get()?.public_key(), out))
         }
+        /// The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
+        /// previous invoice hash. Signing and reading signed XML fail unless it matches the
+        /// content. ZATCA's clearance does not change it.
+        pub fn embedded_invoice_hash(
+            &self,
+            out: &mut DiplomatWrite,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.get()?.embedded_invoice_hash(), out))
+        }
+        /// Deprecated: the former name of `embedded_invoice_hash`.
         pub fn invoice_hash(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| write(self.get()?.invoice_hash(), out))
+            self.embedded_invoice_hash(out)
         }
         pub fn to_xml_base64(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.get()?.to_xml_base64(), out))
@@ -2000,13 +2031,21 @@ pub mod ffi {
                     .map_err(core_error)
             })
         }
-        pub fn hash(xml: &DiplomatStr, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+        /// The Base64 invoice hash of invoice XML, signed or not. This is not a
+        /// checksum of the text: the signature and the QR code are left out. It does not
+        /// check the signature or the hash inside the invoice.
+        pub fn compute_invoice_hash(
+            xml: &DiplomatStr,
+            out: &mut DiplomatWrite,
+        ) -> Result<(), Box<BindingError>> {
             boundary(|| {
-                write(
-                    inv_core::hash_xml(text(xml)?).map_err(core_error)?.as_str(),
-                    out,
-                )
+                let hash = inv_core::compute_invoice_hash(text(xml)?).map_err(core_error)?;
+                write(hash, out)
             })
+        }
+        /// Deprecated: the former name of `compute_invoice_hash`.
+        pub fn hash(xml: &DiplomatStr, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            Self::compute_invoice_hash(xml, out)
         }
     }
 }

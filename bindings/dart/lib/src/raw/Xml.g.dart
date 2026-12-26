@@ -87,7 +87,24 @@ final class Xml implements ffi.Finalizable {
     return result.union.ok;
   }
 
+  /// The Base64 invoice hash of invoice XML, signed or not. This is not a
+  /// checksum of the text: the signature and the QR code are left out. It does not
+  /// check the signature or the hash inside the invoice.
   ///
+  /// Throws [BindingError] on failure.
+  static String computeInvoiceHash(String xml) {
+    final temp = _FinalizedArena();
+    final write = _Write();
+    final result = _fatoora_Xml_compute_invoice_hash(xml._utf8AllocIn(temp.arena), write._ffi);
+    temp.release();
+    if (!result.isOk) {
+      write.discard();
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return write.finalize();
+  }
+
+  /// Deprecated: the former name of `compute_invoice_hash`.
   ///
   /// Throws [BindingError] on failure.
   static String hash(String xml) {
@@ -127,6 +144,12 @@ external _ResultOpaqueOpaque _fatoora_Xml_validate_zatca(_SliceUtf8 xml, _Result
 @ffi.Native<_ResultBoolOpaque Function(_SliceUtf8)>(isLeaf: false, symbol: 'fatoora_Xml_validate')
 // ignore: non_constant_identifier_names
 external _ResultBoolOpaque _fatoora_Xml_validate(_SliceUtf8 xml);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(_SliceUtf8, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_Xml_compute_invoice_hash')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_Xml_compute_invoice_hash(_SliceUtf8 xml, ffi.Pointer<ffi.Opaque> write);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

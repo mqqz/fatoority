@@ -41,6 +41,17 @@ public:
 
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceTotals>, std::unique_ptr<_native::BindingError>> totals() const;
 
+  /**
+   * The Base64 invoice hash, calculated from the signed XML on each call. It always
+   * equals the embedded hash, which needs no calculation.
+   */
+  inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> compute_invoice_hash() const;
+  template<typename W>
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> compute_invoice_hash_write(W& writeable_output) const;
+
+  /**
+   * Deprecated: the former name of `compute_invoice_hash`.
+   */
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> hash() const;
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> hash_write(W& writeable_output) const;
@@ -61,6 +72,18 @@ public:
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> public_key_write(W& writeable_output) const;
 
+  /**
+   * The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
+   * previous invoice hash. Signing and reading signed XML fail unless it matches the
+   * content. ZATCA's clearance does not change it.
+   */
+  inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> embedded_invoice_hash() const;
+  template<typename W>
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> embedded_invoice_hash_write(W& writeable_output) const;
+
+  /**
+   * Deprecated: the former name of `embedded_invoice_hash`.
+   */
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> invoice_hash() const;
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> invoice_hash_write(W& writeable_output) const;

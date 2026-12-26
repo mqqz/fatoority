@@ -561,6 +561,10 @@ class InvoiceBuilder internal constructor (
         }
     }
 
+    /**
+     * Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
+     * of the previous XML file, and the builder does not check it.
+     */
     fun setPreviousInvoiceHash(value: String): Result<Unit> {
         val valueSliceMemory = PrimitiveArrayTools.borrowUtf8(value)
 

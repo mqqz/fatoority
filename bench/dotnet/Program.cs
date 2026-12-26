@@ -25,7 +25,7 @@ class Program
         if (impl == "ours")
         {
             if (op == "hash")
-                Console.WriteLine(Xml.Hash(xml));
+                Console.WriteLine(Xml.ComputeInvoiceHash(xml));
             else if (op == "sign")
             {
                 using var s = InvoiceSigner.FromDer(cert, key);
@@ -106,7 +106,7 @@ class Program
             {
                 if (op == "hash")
                 {
-                    var h = Xml.Hash(xml);
+                    var h = Xml.ComputeInvoiceHash(xml);
                     if (h != expected)
                         throw new Exception("hash mismatch");
                     return h;
@@ -153,7 +153,7 @@ class Program
             if (!osigned.IsValid)
                 throw new Exception("sign preflight");
             var sx = osigned.SignedEInvoice.OuterXml;
-            if (Xml.Hash(sx) != expected || Xml.Hash(oursSigned) != expected)
+            if (Xml.ComputeInvoiceHash(sx) != expected || Xml.ComputeInvoiceHash(oursSigned) != expected)
                 throw new Exception("signed hash differs");
             var a = ov.ValidateEInvoice(Doc(sx), cert, pih);
             var b = ov.ValidateEInvoice(Doc(oursSigned), cert, pih);

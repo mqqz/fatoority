@@ -8,6 +8,8 @@ import argparse
 from pathlib import Path
 import re
 
+import deprecations
+
 ROOT = Path(__file__).resolve().parents[1]
 RECORDS = {
     ("Address", "new"): "FatooraAddressOptions",
@@ -280,7 +282,10 @@ const char *fatoora_error_details_json(const FatooraError *error);
                         body.append(f"    *out = {cast}{value};")
                     body.append("    return FATOORA_OK;")
             # Keep declarations readable without requiring a formatter.
-            public.append(signature.replace(", ", ",\n    ") + ";")
+            note = ""
+            if replacement := deprecations.DEPRECATED.get((owner, method)):
+                note = f"/* Deprecated: renamed to fatoora_{snake(owner)}_{replacement}. */\n"
+            public.append(note + signature.replace(", ", ",\n    ") + ";")
             implementation.append(signature + " {\n" + "\n".join(body) + "\n}")
             count += 1
     record_declarations = [f"typedef struct {name} {{\n" + "\n".join(f"    {field};" for field in fields) + f"\n}} {name};\n" for name, fields in records.items()]

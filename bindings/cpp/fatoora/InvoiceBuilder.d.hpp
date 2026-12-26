@@ -111,6 +111,10 @@ public:
 
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_currency(std::string_view value);
 
+  /**
+   * Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
+   * of the previous XML file, and the builder does not check it.
+   */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_previous_invoice_hash(std::string_view value);
 
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_invoice_counter(uint64_t value);

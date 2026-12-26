@@ -47,6 +47,18 @@ public:
 
   inline diplomat::result<std::unique_ptr<fatoora::InvoiceTotals>, std::unique_ptr<fatoora::BindingError>> totals() const;
 
+  /**
+   * The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+   * not change it. For an invoice read from XML, this is the hash of the XML written
+   * again, which can differ from the hash of the source text.
+   */
+  inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> compute_invoice_hash() const;
+  template<typename W>
+  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> compute_invoice_hash_write(W& writeable_output) const;
+
+  /**
+   * Deprecated: the former name of `compute_invoice_hash`.
+   */
   inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> hash() const;
   template<typename W>
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> hash_write(W& writeable_output) const;

@@ -112,6 +112,10 @@ const statusText: string | null = validation.reportingStatusRaw;
 const httpStatus: number | null = validation.httpStatus;
 const results = validation.validationResults(); // native owners stay methods
 const xml: string = invoice.xml;
+const embeddedHash: string = invoice.embeddedInvoiceHash;
+const computedHash: string = invoice.computeInvoiceHash();
+const xmlHash: string = SigningXml.computeInvoiceHash(xml);
+void [embeddedHash, computedHash, xmlHash];
 const counter: bigint = invoice.data().invoiceCounter;
 const url: string = prepared.url;
 

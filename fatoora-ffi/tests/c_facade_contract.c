@@ -370,6 +370,51 @@ static unsigned char *read_fixture(const char *fixture, const char *relative, si
     return data;
 }
 
+static void owned_equals(FatooraStatus status, char **value, const char *expected) {
+    assert(status == FATOORA_OK && *value && !strcmp(*value, expected));
+    fatoora_string_free(*value);
+    *value = NULL;
+}
+
+/* The standard fixture was signed by ZATCA's SDK, which printed this hash. */
+static void invoice_hashes(const char *path) {
+    const char *expected = "XnojNFGYVaNWwqEh3NRN09p8Irx6n0H8ldi+A+XoRyg=";
+    size_t len = 0;
+    char *xml = (char *)read_fixture(path, "cases/standard-invoice/sdk-signed.xml", &len);
+    char *hash = NULL;
+    FatooraError *error = NULL;
+    FatooraSignedInvoice *invoice = NULL;
+    assert(fatoora_signed_invoice_from_xml(xml, &invoice, NULL) == FATOORA_OK);
+    owned_equals(fatoora_signed_invoice_embedded_invoice_hash(invoice, &hash, NULL), &hash, expected);
+    owned_equals(fatoora_signed_invoice_compute_invoice_hash(invoice, &hash, NULL), &hash, expected);
+    owned_equals(fatoora_xml_compute_invoice_hash(xml, &hash, NULL), &hash, expected);
+    /* The former names keep working. */
+    owned_equals(fatoora_signed_invoice_invoice_hash(invoice, &hash, NULL), &hash, expected);
+    owned_equals(fatoora_signed_invoice_hash(invoice, &hash, NULL), &hash, expected);
+    owned_equals(fatoora_xml_hash(xml, &hash, NULL), &hash, expected);
+    fatoora_signed_invoice_free(invoice);
+
+    FatooraFinalizedInvoice *finalized = NULL;
+    char *generated = NULL, *generated_hash = NULL;
+    assert(fatoora_finalized_invoice_from_xml(xml, &finalized, NULL) == FATOORA_OK);
+    assert(fatoora_finalized_invoice_xml(finalized, &generated, NULL) == FATOORA_OK);
+    assert(fatoora_xml_compute_invoice_hash(generated, &generated_hash, NULL) == FATOORA_OK);
+    owned_equals(fatoora_finalized_invoice_compute_invoice_hash(finalized, &hash, NULL), &hash, generated_hash);
+    owned_equals(fatoora_finalized_invoice_hash(finalized, &hash, NULL), &hash, generated_hash);
+    fatoora_string_free(generated_hash);
+    fatoora_string_free(generated);
+    fatoora_finalized_invoice_free(finalized);
+
+    /* Computing does not verify the embedded hash; reading the signed invoice does. */
+    char *id = strstr(xml, "INV-STD-1001");
+    assert(id);
+    id[0] = 'X';
+    assert(fatoora_xml_compute_invoice_hash(xml, &hash, NULL) == FATOORA_OK && strcmp(hash, expected));
+    fatoora_string_free(hash);
+    failure(fatoora_signed_invoice_from_xml(xml, &invoice, &error), &error);
+    free(xml);
+}
+
 static void external_signing(const char *fixture) {
     FatooraError *error = NULL;
     size_t cert_len = 0, key_len = 0, xml_len = 0;
@@ -471,6 +516,7 @@ int main(int argc, char **argv) {
     optionals_and_arguments();
     line_builder();
     external_signing(argv[1]);
+    invoice_hashes(argv[1]);
     puts("C API contract passed");
     return 0;
 }

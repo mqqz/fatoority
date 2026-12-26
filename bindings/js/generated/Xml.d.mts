@@ -35,5 +35,15 @@ export class Xml {
      */
     static validate(xml: string): boolean;
 
+    /**
+     * The Base64 invoice hash of invoice XML, signed or not. This is not a
+     * checksum of the text: the signature and the QR code are left out. It does not
+     * check the signature or the hash inside the invoice.
+     */
+    static computeInvoiceHash(xml: string): string;
+
+    /**
+     * Deprecated: the former name of `compute_invoice_hash`.
+     */
     static hash(xml: string): string;
 }

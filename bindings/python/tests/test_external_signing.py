@@ -19,7 +19,7 @@ from fatoora import (
     PublicKey,
     SigningKey,
     begin_signing_xml,
-    hash_xml,
+    compute_invoice_hash,
 )
 
 ROOT = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures"
@@ -76,7 +76,7 @@ def test_xml_two_phase_matches_software_signing_and_consumes():
     assert isinstance(pending, PendingXmlSignature)
     prehash = pending.prehash
     assert isinstance(prehash, bytes) and len(prehash) == 32
-    assert prehash == hashlib.sha256(base64.b64decode(hash_xml(XML))).digest()
+    assert prehash == hashlib.sha256(base64.b64decode(compute_invoice_hash(XML))).digest()
     assert pending.finish_der(_signature(software)) == software.xml
     with pytest.raises(InvalidInputError, match="consumed"):
         pending.finish_der(_signature(software))

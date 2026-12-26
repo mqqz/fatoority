@@ -13,12 +13,14 @@ void add_SignedInvoice_binding(nb::module_ mod) {
     nb::class_<_native::SignedInvoice> opaque(mod, "SignedInvoice", nb::type_slots(_native_SignedInvoice_slots));
     opaque
         .def("cert_hash", std::move(maybe_op_unwrap(&_native::SignedInvoice::cert_hash)))
+        .def("compute_invoice_hash", std::move(maybe_op_unwrap(&_native::SignedInvoice::compute_invoice_hash)), "The Base64 invoice hash, calculated from the signed XML on each call. It always\nequals the embedded hash, which needs no calculation.")
         .def("data", std::move(maybe_op_unwrap(&_native::SignedInvoice::data)))
+        .def("embedded_invoice_hash", std::move(maybe_op_unwrap(&_native::SignedInvoice::embedded_invoice_hash)), "The Base64 invoice hash stored in the signed XML. The next invoice needs it as its\nprevious invoice hash. Signing and reading signed XML fail unless it matches the\ncontent. ZATCA's clearance does not change it.")
         .def_static("from_file", std::move(maybe_op_unwrap(&_native::SignedInvoice::from_file)), "value"_a)
         .def_static("from_xml", std::move(maybe_op_unwrap(&_native::SignedInvoice::from_xml)), "value"_a)
-        .def("hash", std::move(maybe_op_unwrap(&_native::SignedInvoice::hash)))
+        .def("hash", std::move(maybe_op_unwrap(&_native::SignedInvoice::hash)), "Deprecated: the former name of `compute_invoice_hash`.")
         .def("into_xml", std::move(maybe_op_unwrap(&_native::SignedInvoice::into_xml)))
-        .def("invoice_hash", std::move(maybe_op_unwrap(&_native::SignedInvoice::invoice_hash)))
+        .def("invoice_hash", std::move(maybe_op_unwrap(&_native::SignedInvoice::invoice_hash)), "Deprecated: the former name of `embedded_invoice_hash`.")
         .def("issuer", std::move(maybe_op_unwrap(&_native::SignedInvoice::issuer)))
         .def("public_key", std::move(maybe_op_unwrap(&_native::SignedInvoice::public_key)))
         .def("qr_code", std::move(maybe_op_unwrap(&_native::SignedInvoice::qr_code)))

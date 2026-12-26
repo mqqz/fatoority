@@ -105,6 +105,37 @@ export class FinalizedInvoice {
         }
     }
 
+    /**
+     * The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+     * not change it. For an invoice read from XML, this is the hash of the XML written
+     * again, which can differ from the hash of the source text.
+     */
+    computeInvoiceHash() {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+        const write = new diplomatRuntime.DiplomatWriteBuf(wasm);
+
+
+        const result = wasm.fatoora_FinalizedInvoice_compute_invoice_hash(diplomatReceive.buffer, this.ffiValue, write.buffer);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return write.readString8();
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+            write.free();
+        }
+    }
+
+    /**
+     * Deprecated: the former name of `compute_invoice_hash`.
+     */
     hash() {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 

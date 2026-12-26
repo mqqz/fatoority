@@ -214,6 +214,7 @@
     "billing_references": "property",
     "buyer": "property",
     "close": [],
+    "compute_invoice_hash": [],
     "contract_id": "property",
     "currency": "property",
     "flags": "property",
@@ -784,8 +785,10 @@
     "buyer": "property",
     "cert_hash": "property",
     "close": [],
+    "compute_invoice_hash": [],
     "contract_id": "property",
     "currency": "property",
+    "embedded_invoice_hash": "property",
     "flags": "property",
     "flags_raw": "property",
     "from_file": [
@@ -1073,6 +1076,9 @@
   "begin_signing_xml": [
     "xml",
     "certificate"
+  ],
+  "compute_invoice_hash": [
+    "xml"
   ],
   "hash_xml": [
     "xml"

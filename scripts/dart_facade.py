@@ -7,6 +7,7 @@ generator, so a bridge change cannot silently reach or miss the public API.
 import re
 
 import dart_docs
+import deprecations
 import generate_kotlin
 
 # Objects the caller releases with dispose().
@@ -90,6 +91,7 @@ METHODS = {
     ("Csr", "toPem"), ("Csr", "toPemBase64"),
     ("InvoiceBuilder", "build"), ("InvoiceSigner", "certificate"), ("LineItemBuilder", "build"),
     ("AllowanceCharge", "omitVatRate"), ("VatBreakdown", "omitVatRate"),
+    ("FinalizedInvoice", "computeInvoiceHash"), ("SignedInvoice", "computeInvoiceHash"),
     ("SignedInvoice", "toXmlBase64"), ("SigningKey", "toDer"), ("SigningKey", "toPem"),
 }
 # Every integer argument, with its largest accepted value (None: 2^63 - 1).
@@ -238,6 +240,10 @@ if repeated := DOCS.keys() & dart_docs.entries().keys():
     raise SystemExit(f"scripts/dart_docs.py: also in dart_facade.py: {sorted(map(str, repeated))}")
 DOCS |= dart_docs.entries()
 
+# The former name of a handwritten class's method is handwritten too.
+DEPRECATED = {key: replacement for key, replacement in deprecations.by_name(generate_kotlin.camel).items()
+              if key[0] not in HANDWRITTEN}
+
 MEMBER = re.compile(r"^  (static )?([A-Za-z][\w.<>?]*) (\w+)\((.*)\) \{$", re.M)
 
 
@@ -296,6 +302,10 @@ class Facade:
     def doc(self, owner, method, source, position):
         name = self.look(RENAMED, owner, method) or method
         text = self.look(DOCS, owner, name)
+        if replacement := self.look(DEPRECATED, owner, method):
+            replacement = RENAMED.get((owner, replacement), replacement)
+            return (f"/// The former name of [{replacement}].\n"
+                    f"@Deprecated('Renamed to {replacement}')\n")
         text = raw_doc(source, position) if text is None else text
         if not text:
             self.undocumented.append(owner if name is None else f"{owner}.{name}")
@@ -598,7 +608,7 @@ T _consume<T>(T Function(raw.{owner} native) action) {{
         expected = set()
         for table in (OMITTED, RENAMED, RENAMED_ARGUMENTS, METHODS, INTEGERS, FLAGS, DATE_TIMES,
                       OPTIONAL_EXEMPTIONS, NAMED, CUSTOM, SNAPSHOT_CUSTOM, CONSUMING,
-                      READABLE_AFTERWARDS, DOCS):
+                      READABLE_AFTERWARDS, DEPRECATED, DOCS):
             expected |= set(table)
         for owner, methods in generate_kotlin.DECIMAL_OUTPUTS.items():
             expected |= {("decimal", owner, method) for method in methods}

@@ -35,6 +35,9 @@ namespace capi {
     typedef struct fatoora_FinalizedInvoice_totals_result {union {fatoora::capi::InvoiceTotals* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_FinalizedInvoice_totals_result;
     fatoora_FinalizedInvoice_totals_result fatoora_FinalizedInvoice_totals(const fatoora::capi::FinalizedInvoice* self);
 
+    typedef struct fatoora_FinalizedInvoice_compute_invoice_hash_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_FinalizedInvoice_compute_invoice_hash_result;
+    fatoora_FinalizedInvoice_compute_invoice_hash_result fatoora_FinalizedInvoice_compute_invoice_hash(const fatoora::capi::FinalizedInvoice* self, diplomat::capi::DiplomatWrite* write);
+
     typedef struct fatoora_FinalizedInvoice_hash_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_FinalizedInvoice_hash_result;
     fatoora_FinalizedInvoice_hash_result fatoora_FinalizedInvoice_hash(const fatoora::capi::FinalizedInvoice* self, diplomat::capi::DiplomatWrite* write);
 
@@ -68,6 +71,21 @@ inline diplomat::result<std::unique_ptr<fatoora::InvoiceData>, std::unique_ptr<f
 inline diplomat::result<std::unique_ptr<fatoora::InvoiceTotals>, std::unique_ptr<fatoora::BindingError>> fatoora::FinalizedInvoice::totals() const {
     auto result = fatoora::capi::fatoora_FinalizedInvoice_totals(this->AsFFI());
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::InvoiceTotals>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::InvoiceTotals>>(std::unique_ptr<fatoora::InvoiceTotals>(fatoora::InvoiceTotals::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::InvoiceTotals>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> fatoora::FinalizedInvoice::compute_invoice_hash() const {
+    std::string output;
+    diplomat::capi::DiplomatWrite write = diplomat::WriteFromString(output);
+    auto result = fatoora::capi::fatoora_FinalizedInvoice_compute_invoice_hash(this->AsFFI(),
+        &write);
+    return result.is_ok ? diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::string>(std::move(output))) : diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+template<typename W>
+inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::FinalizedInvoice::compute_invoice_hash_write(W& writeable) const {
+    diplomat::capi::DiplomatWrite write = diplomat::WriteTrait<W>::Construct(writeable);
+    auto result = fatoora::capi::fatoora_FinalizedInvoice_compute_invoice_hash(this->AsFFI(),
+        &write);
+    return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> fatoora::FinalizedInvoice::hash() const {

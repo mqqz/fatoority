@@ -371,7 +371,13 @@ final class FinalizedInvoice {
   /// The calculated totals.
   late final InvoiceTotals totals = _native(() => InvoiceTotals._from(_raw.totals()));
 
-  /// The invoice hash in Base64. The next invoice needs it as its previous invoice hash.
+  /// The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+  /// not change it. For an invoice read from XML, this is the hash of the XML written
+  /// again, which can differ from the hash of the source text.
+  String computeInvoiceHash() => _native(() => _raw.computeInvoiceHash());
+
+  /// The former name of [computeInvoiceHash].
+  @Deprecated('Renamed to computeInvoiceHash')
   String get hash => _native(() => _raw.hash());
 
   /// The unsigned invoice XML.
@@ -500,7 +506,9 @@ final class InvoiceBuilder {
   /// Sets the document currency, an ISO 4217 code such as `SAR`.
   void setCurrency(String value) => _native(() => _raw.setCurrency(_text(value)));
 
-  /// Sets the hash of the previous invoice, which links the invoices in a chain.
+  /// Sets the hash of the invoice issued before this one, in Base64.
+  ///
+  /// Take it from [SignedInvoice.embeddedInvoiceHash] of that invoice. It is not a checksum of the XML file, and the builder does not check it.
   void setPreviousInvoiceHash(String value) => _native(() => _raw.setPreviousInvoiceHash(_text(value)));
 
   /// Sets the invoice counter value (ICV).
@@ -1332,10 +1340,12 @@ final class SignedInvoice {
 
   final raw.SignedInvoice _raw;
 
-  /// Reads signed invoice XML. Does not verify the signature.
+  /// Reads signed invoice XML.
+  ///
+  /// Throws an error unless the signature, the invoice hash and the QR code match the content. It does not check that the signing certificate is trusted.
   factory SignedInvoice.fromXml(String xml) => SignedInvoice._(_native(() => raw.SignedInvoice.fromXml(_text(xml))));
 
-  /// Reads signed invoice XML from a local file. Does not verify the signature.
+  /// Reads signed invoice XML from a local file, with the same checks as [SignedInvoice.fromXml].
   factory SignedInvoice.fromFile(String path) => SignedInvoice._(_native(() => raw.SignedInvoice.fromFile(_text(path))));
 
   /// The invoice's contents.
@@ -1344,7 +1354,12 @@ final class SignedInvoice {
   /// The invoice's totals.
   late final InvoiceTotals totals = _native(() => InvoiceTotals._from(_raw.totals()));
 
-  /// The invoice hash in Base64, calculated from [xml]. The next invoice needs it as its previous invoice hash.
+  /// The Base64 invoice hash, calculated from the signed XML on each call. It always
+  /// equals the embedded hash, which needs no calculation.
+  String computeInvoiceHash() => _native(() => _raw.computeInvoiceHash());
+
+  /// The former name of [computeInvoiceHash].
+  @Deprecated('Renamed to computeInvoiceHash')
   String get hash => _native(() => _raw.hash());
 
   /// The exact signed XML. Store and send it unchanged.
@@ -1359,9 +1374,13 @@ final class SignedInvoice {
   /// The public key of the signing certificate, as Base64 DER.
   String get publicKey => _native(() => _raw.publicKey());
 
-  /// The invoice hash stated in the signature.
-  ///
-  /// It equals [hash] unless the XML changed after signing. Use [Xml.validateZatca] to verify the signature itself.
+  /// The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
+  /// previous invoice hash. Signing and reading signed XML fail unless it matches the
+  /// content. ZATCA's clearance does not change it.
+  String get embeddedInvoiceHash => _native(() => _raw.embeddedInvoiceHash());
+
+  /// The former name of [embeddedInvoiceHash].
+  @Deprecated('Renamed to embeddedInvoiceHash')
   String get signedHash => _native(() => _raw.invoiceHash());
 
   /// The signed XML as Base64.
