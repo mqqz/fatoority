@@ -872,7 +872,7 @@ Give the library the headers of the answer too. Only they say how long to wait b
 === "JavaScript"
 
     ```js
-    // `answer` is a Response of `fetch`.
+    // `answer` is a Response of `fetch`. With `node:https`, pass `answer.statusCode`, `answer.headers` and the body.
     const response = new HttpResponse(answer.status, answer.headers, new Uint8Array(await answer.arrayBuffer()));
     const result = request.decodeResponse(response);
     ```
@@ -923,8 +923,9 @@ Give the library the headers of the answer too. Only they say how long to wait b
     ```c
     FatooraHttpResponse *response = NULL;
     FatooraValidationResponse *result = NULL;
-    if (fatoora_http_response_new(http_status, body, body_len, &response, &error) == FATOORA_OK &&
-        fatoora_http_response_add_header(response, "Retry-After", retry_after, &error) == FATOORA_OK) {
+    if (fatoora_http_response_new(http_status, body, body_len, &response, &error) == FATOORA_OK) {
+        if (retry_after) /* NULL if the answer does not have it, like most answers */
+            fatoora_http_response_add_header(response, "Retry-After", retry_after, NULL);
         fatoora_invoice_request_decode_response(request, response, &result, &error);
     }
     fatoora_validation_response_free(result);
@@ -932,7 +933,7 @@ Give the library the headers of the answer too. Only they say how long to wait b
     ```
 
     Call `fatoora_http_response_add_header` once for each header that the answer has. `Retry-After` and `Date` are the
-    ones that matter here.
+    ones that matter here. Decode the answer even if a header cannot be added.
 
 Only do this with a whole answer. If it broke off, treat it like no answer.
 {% if slug == "c" %}`fatoora_invoice_request_decode`{% else %}`{{ name("decode") }}`{% endif %} is shorter and only takes the status and the body, so its error never says how long to wait.
@@ -1129,7 +1130,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `client.send(request)` | `HttpResponse`: [the answer as it came](#send) |
     | `request.decode_response(response)` | What the HTTP method returns, from an `HttpResponse` |
-    | `HttpResponse(status: int, headers, body: bytes)` | An answer to [your own HTTP client](#http-failures-and-custom-transport). `headers` is a mapping, or pairs of a name and a value. |
+    | `HttpResponse(status: int, headers, body: bytes)` | An answer to [your own HTTP client](#http-failures-and-custom-transport). `headers` has `items()`, like those of most HTTP libraries, or is pairs of a name and a value. |
     | `request.decode(status: int, body: bytes)` | What the HTTP method returns, without the headers |
     | `request.method` / `url` / `body` | `str` / `str` / `bytes` |
     | `request.headers` | `list[tuple[str, str]]`. They contain your credentials, so do not log them. |

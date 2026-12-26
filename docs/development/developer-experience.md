@@ -32,7 +32,10 @@ cover what is their own: types, errors, ownership and each call of these workflo
 JavaScript, Dart and `AsyncZatcaClient` in Python send with the HTTP client of the language, so each of them has a test for the
 workflow that depends on it most: a lost answer, a restart and the same document again.
 
-The Rust examples of the guides now run in CI against this checkout. Those of the other languages only run
+The Rust examples of the guides now run against this checkout, in the workflow `rust`. A change only to the quickstart, the
+Axum example (`docs/assets/examples/sdk/rust`) or the sandbox walkthrough (`docs/assets/examples/journey`) does not start
+it, because those folders are not in its path filter. Such a change is checked with the next change to the Rust code,
+or by hand with `cargo test --manifest-path interop/consumer/Cargo.toml`. The examples of the other languages only run
 against the published packages, so the ones that need 0.9 are skipped until it is out.
 `scripts/check_docs_examples.py` lists them.
 
@@ -67,8 +70,8 @@ against the published packages, so the ones that need 0.9 are skipped until it i
 
 ## Recommendations
 
-The first three change or remove something, so decide them before 0.9.0 or at the latest before 1.0. The others
-only add.
+The maintainer approved all of them for 0.9.0 on 27 December 2026. They follow in separate changes, so the code under "Now" is
+how it is until then. The first three change or remove something, and so does the last row of 6. The others only add.
 
 ### 1. Make `new` fail in JavaScript
 
@@ -173,7 +176,7 @@ does not help.
 | `warning.finding.code` on a `ZatcaFinding` | `warning.code()`, and the same for the message and the severity |
 | `?` in `main` prints about 7,600 characters for an `IssuanceValidationError` with two findings, because its `Debug` has the whole report | `Debug` with the findings only |
 | `kind.clone()` for an `InvoiceType` | `InvoiceType: Copy`. It only holds an `InvoiceSubType`, which is `Copy`. |
-| `CsrError::DerEncode`, "failed DER encoding", when a CSR cannot be *read* | A variant for reading. This one breaks a `match`. |
+| `CsrError::DerEncode`, "failed DER encoding" with the kind `Crypto`, when `Csr::from_pem` or `from_der` cannot *read* a CSR. For the key next to it, the same mistake is `KeyDecode` with the kind `InvalidInput`. | A variant `CsrError::Decode` with the kind `InvalidInput`, for both functions. Then one `except InvalidInputError` covers both saved files, in every language. This one breaks a `match`. |
 
 ### 7. Credentials on the command line
 
