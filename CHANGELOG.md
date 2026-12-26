@@ -297,6 +297,7 @@ The old names still work and are deprecated.
 
 - The Dart documentation said that `SignedInvoice.fromXml` does not verify the
   signature. It does, like every other language.
+- C++17: an empty `{}` for bytes had the largest possible length, which aborted the program.
 - C#: a number that is not in the enum, such as `(ZatcaEnvironment)9`, throws an
   `ArgumentOutOfRangeException` in every method. It reached the native library, which
   treated it as another value, such as production.

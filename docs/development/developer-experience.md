@@ -43,6 +43,7 @@ against the published packages, so the ones that need 0.9 are skipped until it i
 | `accept_language` with `AR` or `ar-SA` gave English messages without a word | Both give Arabic, and an unknown language is an error |
 | The CSR guide saves `csr.pem`, but nothing could read it again | `Csr::from_pem` in every language |
 | With your own HTTP client, `retry_after` was lost, because `decode(status, body)` has no headers. Only Rust could make an `HttpResponse`. | Every language can, from the headers that its HTTP clients give |
+| In C++17, an empty `{}` for the body of an answer aborted the program | It is an empty body, as in C++20 |
 | `Debug` of an `InvoiceBuilder` printed the customer's invoice | It has the UUID only |
 | Examples issued invoices after a check that does not look at the counter or the certificate, and copied the first previous hash by hand | They use the strict check and `ChainPosition` |
 | The storage example kept an answer without asking whether all of it had arrived | It checks that first |
