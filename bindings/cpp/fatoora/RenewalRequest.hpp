@@ -14,6 +14,7 @@
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
 #include "Bytes.hpp"
+#include "Environment.hpp"
 #include "RenewalOutcome.hpp"
 
 
@@ -32,6 +33,9 @@ namespace capi {
 
     typedef struct fatoora_RenewalRequest_body_result {union {fatoora::capi::Bytes* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_RenewalRequest_body_result;
     fatoora_RenewalRequest_body_result fatoora_RenewalRequest_body(const fatoora::capi::RenewalRequest* self);
+
+    typedef struct fatoora_RenewalRequest_env_result {union {fatoora::capi::Environment ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_RenewalRequest_env_result;
+    fatoora_RenewalRequest_env_result fatoora_RenewalRequest_env(const fatoora::capi::RenewalRequest* self);
 
     typedef struct fatoora_RenewalRequest_decode_result {union {fatoora::capi::RenewalOutcome* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_RenewalRequest_decode_result;
     fatoora_RenewalRequest_decode_result fatoora_RenewalRequest_decode(const fatoora::capi::RenewalRequest* self, uint16_t status, diplomat::capi::DiplomatU8View body);
@@ -90,6 +94,11 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
 inline diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>> fatoora::RenewalRequest::body() const {
     auto result = fatoora::capi::fatoora_RenewalRequest_body(this->AsFFI());
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::Bytes>>(std::unique_ptr<fatoora::Bytes>(fatoora::Bytes::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<fatoora::Environment, std::unique_ptr<fatoora::BindingError>> fatoora::RenewalRequest::env() const {
+    auto result = fatoora::capi::fatoora_RenewalRequest_env(this->AsFFI());
+    return result.is_ok ? diplomat::result<fatoora::Environment, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<fatoora::Environment>(fatoora::Environment::FromFFI(result.ok))) : diplomat::result<fatoora::Environment, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline diplomat::result<std::unique_ptr<fatoora::RenewalOutcome>, std::unique_ptr<fatoora::BindingError>> fatoora::RenewalRequest::decode(uint16_t status, diplomat::span<const uint8_t> body) const {

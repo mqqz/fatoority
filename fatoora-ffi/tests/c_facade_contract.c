@@ -230,6 +230,8 @@ static void statuses(const char *fixture) {
         (FatooraClearanceMode)7, NULL, &request, &error), &error);
     assert(fatoora_zatca_client_prepare_clear_standard_invoice(client, invoice, credentials,
         FATOORA_CLEARANCE_ENABLED, NULL, &request, &error) == FATOORA_OK);
+    FatooraInvoiceOperation operation;
+    assert(fatoora_invoice_request_operation(request, &operation, &error) == FATOORA_OK && operation == FATOORA_OPERATION_CLEARANCE);
     const char *body = "{\"validationResults\":{\"status\":\"PARTIAL\",\"errorMessages\":[{\"type\":\"ERROR\"}]},"
         "\"clearanceStatus\":\"CLEARED\"}";
     FatooraValidationResponse *response = NULL;
@@ -352,6 +354,8 @@ static void renewal(void) {
         &properties, &error) == FATOORA_OK);
     assert(fatoora_csr_properties_build(properties, key, FATOORA_SIMULATION, &csr, &error) == FATOORA_OK);
     assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "123456", NULL, &request, &error) == FATOORA_OK);
+    FatooraEnvironment environment;
+    assert(fatoora_renewal_request_env(request, &environment, &error) == FATOORA_OK && environment == FATOORA_SIMULATION);
     const char *bodies[] = {
         "{\"requestID\":88,\"dispositionMessage\":\"NOT_COMPLIANT\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}",
         "{\"requestID\":88,\"dispositionMessage\":\"ISSUED\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}"};

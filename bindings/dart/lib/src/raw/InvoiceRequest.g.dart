@@ -94,6 +94,18 @@ final class InvoiceRequest implements ffi.Finalizable {
     return Bytes._fromFfi(result.union.ok, []);
   }
 
+  /// The operation of this request. Store it with the response to decode that later
+  /// with `ValidationResponse`.
+  ///
+  /// Throws [BindingError] on failure.
+  InvoiceOperation operation() {
+    final result = _fatoora_InvoiceRequest_operation(_ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return InvoiceOperation.values[result.union.ok];
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -138,6 +150,12 @@ external _ResultVoidOpaque _fatoora_InvoiceRequest_headers_json(ffi.Pointer<ffi.
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceRequest_body')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_InvoiceRequest_body(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultInt32Opaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceRequest_operation')
+// ignore: non_constant_identifier_names
+external _ResultInt32Opaque _fatoora_InvoiceRequest_operation(ffi.Pointer<ffi.Opaque> self);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

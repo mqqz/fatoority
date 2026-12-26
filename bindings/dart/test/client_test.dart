@@ -232,6 +232,8 @@ void main() {
       expect(next.requestId, '88');
       expect(next.binarySecurityToken, 'new-token');
       final exchange = client.prepareRequestProductionCsid(next);
+      expect(exchange.operation, isNull);
+      expect(exchange.environment, next.environment);
       expect(jsonDecode(utf8.decode(exchange.body)), {
         'compliance_request_id': '88',
       });
@@ -575,6 +577,8 @@ void main() {
     client.dispose();
     expect(request.method, 'POST');
     expect(request.url.scheme, 'https');
+    expect(request.operation, InvoiceOperation.reporting);
+    expect(request.environment, Environment.nonProduction);
     expect(utf8.decode(request.body), contains('invoiceHash'));
     expect(
       request.decode(200, utf8.encode(accepted)).outcome,

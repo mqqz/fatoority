@@ -62,6 +62,22 @@ impl From<ffi::InvoiceOperation> for core_api::InvoiceOperation {
     }
 }
 
+/// The core enum is `#[non_exhaustive]`: an operation these bindings do not know
+/// yet is an error, not another operation.
+fn operation_to_ffi(
+    value: core_api::InvoiceOperation,
+) -> Result<ffi::InvoiceOperation, Box<BindingError>> {
+    match value {
+        core_api::InvoiceOperation::Reporting => Ok(ffi::InvoiceOperation::Reporting),
+        core_api::InvoiceOperation::Clearance => Ok(ffi::InvoiceOperation::Clearance),
+        core_api::InvoiceOperation::Compliance => Ok(ffi::InvoiceOperation::Compliance),
+        _ => Err(local_error(
+            9,
+            "operation is not supported by this binding version",
+        )),
+    }
+}
+
 impl From<&core_api::ReportingStatus> for ffi::ReportingStatus {
     fn from(value: &core_api::ReportingStatus) -> Self {
         match value {
@@ -110,7 +126,9 @@ impl From<&core_api::MessageType> for ffi::MessageType {
 pub mod ffi {
     #[cfg(not(target_arch = "wasm32"))]
     use super::run;
-    use super::{boundary, core_api, core_error, local_error, optional_input, text, write};
+    use super::{
+        boundary, core_api, core_error, local_error, operation_to_ffi, optional_input, text, write,
+    };
     use crate::common::environment_to_ffi;
     use crate::common::ffi::{BindingError, Environment};
     use crate::common::write_optional;
@@ -261,6 +279,11 @@ pub mod ffi {
     pub struct InvoiceRequest(pub(crate) fatoora_core::api::InvoiceRequest);
     impl InvoiceRequest {
         request_accessors!();
+        /// The operation of this request. Store it with the response to decode that later
+        /// with `ValidationResponse`.
+        pub fn operation(&self) -> Result<InvoiceOperation, Box<BindingError>> {
+            boundary(|| operation_to_ffi(self.0.operation()))
+        }
         pub fn decode(
             &self,
             status: u16,
@@ -280,6 +303,11 @@ pub mod ffi {
     pub struct ComplianceRequest(pub(crate) fatoora_core::api::ComplianceRequest);
     impl ComplianceRequest {
         request_accessors!();
+        /// The environment of this request. Store it with the response to decode that later
+        /// with `ComplianceCsid`.
+        pub fn env(&self) -> Result<Environment, Box<BindingError>> {
+            boundary(|| environment_to_ffi(self.0.env()))
+        }
         pub fn decode(
             &self,
             status: u16,
@@ -299,6 +327,11 @@ pub mod ffi {
     pub struct ProductionRequest(pub(crate) fatoora_core::api::ProductionRequest);
     impl ProductionRequest {
         request_accessors!();
+        /// The environment of this request. Store it with the response to decode that later
+        /// with `ProductionCsid`.
+        pub fn env(&self) -> Result<Environment, Box<BindingError>> {
+            boundary(|| environment_to_ffi(self.0.env()))
+        }
         pub fn decode(
             &self,
             status: u16,
@@ -318,6 +351,11 @@ pub mod ffi {
     pub struct RenewalRequest(pub(crate) fatoora_core::api::RenewalRequest);
     impl RenewalRequest {
         request_accessors!();
+        /// The environment of this request. Store it with the response to decode that later
+        /// with `RenewalOutcome`.
+        pub fn env(&self) -> Result<Environment, Box<BindingError>> {
+            boundary(|| environment_to_ffi(self.0.env()))
+        }
         pub fn decode(
             &self,
             status: u16,

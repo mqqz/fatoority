@@ -90,6 +90,11 @@ impl InvoiceRequest {
     pub fn request(&self) -> &HttpRequest {
         &self.request
     }
+    /// Returns the operation of this request. Store it with the response to decode
+    /// that later with [`InvoiceOperation::decode_response`].
+    pub fn operation(&self) -> InvoiceOperation {
+        self.operation
+    }
     /// Decodes the endpoint's response into a [`ValidationResponse`] tagged with
     /// this operation, so [`ValidationResponse::outcome`] can classify it.
     ///
@@ -113,6 +118,11 @@ impl ComplianceRequest {
     /// Returns the HTTP request to send.
     pub fn request(&self) -> &HttpRequest {
         &self.request
+    }
+    /// Returns the environment of this request. Store it with the response to decode
+    /// that later with [`ComplianceCsid::decode_response`].
+    pub fn env(&self) -> Environment {
+        self.env
     }
     /// Decodes the response into compliance credentials for the request's environment.
     ///
@@ -141,6 +151,11 @@ impl ProductionRequest {
     pub fn request(&self) -> &HttpRequest {
         &self.request
     }
+    /// Returns the environment of this request. Store it with the response to decode
+    /// that later with [`ProductionCsid::decode_response`].
+    pub fn env(&self) -> Environment {
+        self.env
+    }
     /// Decodes the response into production credentials for the request's environment.
     ///
     /// # Errors
@@ -167,6 +182,11 @@ impl RenewalRequest {
     /// Returns the HTTP request to send.
     pub fn request(&self) -> &HttpRequest {
         &self.request
+    }
+    /// Returns the environment of this request. Store it with the response to decode
+    /// that later with [`RenewalOutcome::decode_response`].
+    pub fn env(&self) -> Environment {
+        self.env
     }
     /// Decodes the response into credentials for the request's environment.
     ///
@@ -514,6 +534,7 @@ mod tests {
             Err(ZatcaError::ResponseDecode { .. })
         ));
         assert!(prepared.decode(0, body).is_err());
+        assert_eq!(prepared.operation(), InvoiceOperation::Reporting);
         assert!(!format!("{prepared:?}").contains("dG9r"));
     }
 
@@ -564,6 +585,9 @@ mod tests {
             }
             assert!(!rendered.contains("Authorization"), "{rendered}");
         }
+        assert_eq!(compliance.env(), Environment::Simulation);
+        assert_eq!(production.env(), Environment::Simulation);
+        assert_eq!(renewal.env(), Environment::Simulation);
     }
 
     #[test]

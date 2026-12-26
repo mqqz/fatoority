@@ -754,6 +754,11 @@ export declare class ComplianceRequest {
   get url(): string;
   get headersJson(): string;
   body(): Bytes;
+  /**
+   * The environment of this request. Store it with the response to decode that later
+   * with `ComplianceCsid`.
+   */
+  get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): ComplianceCsid;
 }
 
@@ -947,6 +952,11 @@ export declare class InvoiceRequest {
   get url(): string;
   get headersJson(): string;
   body(): Bytes;
+  /**
+   * The operation of this request. Store it with the response to decode that later
+   * with `ValidationResponse`.
+   */
+  get operation(): InvoiceOperation;
   decode(status: number, body: Uint8Array | readonly number[]): ValidationResponse;
 }
 
@@ -1148,6 +1158,11 @@ export declare class ProductionRequest {
   get url(): string;
   get headersJson(): string;
   body(): Bytes;
+  /**
+   * The environment of this request. Store it with the response to decode that later
+   * with `ProductionCsid`.
+   */
+  get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): ProductionCsid;
 }
 
@@ -1208,6 +1223,11 @@ export declare class RenewalRequest {
   get url(): string;
   get headersJson(): string;
   body(): Bytes;
+  /**
+   * The environment of this request. Store it with the response to decode that later
+   * with `RenewalOutcome`.
+   */
+  get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
 }
 

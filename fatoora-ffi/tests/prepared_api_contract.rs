@@ -108,6 +108,13 @@ fn prepared_invoices_own_wire_data_and_decode_operation_specific_outcomes() {
     for (request, xml, path, language, clearance, field, accepted, rejected) in requests {
         assert_eq!(written(|out| ok(request.method(out))), "POST");
         assert!(written(|out| ok(request.url(out))).ends_with(path));
+        let operation = ok(request.operation());
+        let expected = match field {
+            "reportingStatus" => InvoiceOperation::Reporting,
+            "clearanceStatus" => InvoiceOperation::Clearance,
+            _ => InvoiceOperation::Compliance,
+        };
+        assert_eq!(operation, expected);
         let values = headers(written(|out| ok(request.headers_json(out))));
         header(&values, "Authorization", "Basic dG9rZW46c2VjcmV0");
         header(&values, "Accept-Version", "V2");
@@ -206,6 +213,7 @@ fn prepared_credentials_retain_environment_payload_and_renewal_semantics() {
         drop((client, csr, compliance, production));
         assert_eq!(written(|out| ok(issuance.method(out))), "POST");
         assert!(written(|out| ok(issuance.url(out))).ends_with("/compliance"));
+        assert_eq!(ok(issuance.env()), environment);
         let values = headers(written(|out| ok(issuance.headers_json(out))));
         header(&values, "OTP", "123456");
         header(&values, "Accept-Version", "V2");
@@ -234,6 +242,7 @@ fn prepared_credentials_retain_environment_payload_and_renewal_semantics() {
                 let (request, method, otp): (_, &str, Option<&str>) = ($request, $method, $otp);
                 assert_eq!(written(|out| ok(request.method(out))), method);
                 assert!(written(|out| ok(request.url(out))).ends_with("/production/csids"));
+                assert_eq!(ok(request.env()), environment);
                 let values = headers(written(|out| ok(request.headers_json(out))));
                 header(&values, "Authorization", "Basic dG9rZW46c2VjcmV0");
                 header(&values, "Accept-Version", "V2");

@@ -260,7 +260,10 @@ class ContractsTest {
                     is RenewalOutcome.ComplianceRequired -> outcome.credentials.use { credentials ->
                         assertEquals("88", credentials.requestId)
                         assertFalse("new-" in outcome.toString())
-                        client.prepareRequestProductionCsid(credentials).use { exchange -> assertEquals("POST", exchange.method) }
+                        client.prepareRequestProductionCsid(credentials).use { exchange ->
+                            assertEquals("POST", exchange.method)
+                            assertEquals(credentials.env, exchange.env)
+                        }
                     }
                     is RenewalOutcome.Renewed -> error("HTTP 428 credentials need compliance checks")
                 }
