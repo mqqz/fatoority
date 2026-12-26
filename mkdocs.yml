@@ -42,6 +42,7 @@ nav:
       - QR evidence: development/qr-correctness-evidence.md
       - Renewal evidence: development/renewal-evidence.md
       - HTTP client defaults: development/http-client.md
+      - Invoice chain evidence: development/chain-evidence.md
       - Releases: development/releases.md
 
 exclude_docs: |

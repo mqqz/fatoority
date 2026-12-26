@@ -8,7 +8,7 @@ export const internalConstructor = Symbol("constructor");
 export const exposeConstructor = Symbol("exposeConstructor");
 
 export function typeError(varr, ty) {
-    throw Error(`${varr} is not a ${ty}`);
+    throw new TypeError(`${varr} is not a ${ty}`);
 }
 
 const TEXT_DECODER_UTF8 = new TextDecoder("utf-8");

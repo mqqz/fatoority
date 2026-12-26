@@ -22,6 +22,8 @@
 
 #include "generated/Certificate.h"
 
+#include "generated/ChainPosition.h"
+
 #include "generated/ClearanceMode.h"
 
 #include "generated/ClearanceStatus.h"
@@ -1013,6 +1015,72 @@ void fatoora_certificate_free(FatooraCertificate *self) {
     if (self) fatoora_Certificate_destroy(self);
 }
 
+FatooraStatus fatoora_chain_position_first(FatooraChainPosition **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    ChainPosition* value = fatoora_ChainPosition_first();
+    *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_chain_position_after(uint64_t previous_counter, const char *previous_hash, FatooraChainPosition **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!previous_hash || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ChainPosition_after_result result = fatoora_ChainPosition_after(previous_counter, fatoora_private_string(previous_hash));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_chain_position_after_invoice(const FatooraSignedInvoice *previous, FatooraChainPosition **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!previous || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ChainPosition_after_invoice_result result = fatoora_ChainPosition_after_invoice(previous);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_chain_position_invoice_counter(const FatooraChainPosition *self, uint64_t *out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    uint64_t value = fatoora_ChainPosition_invoice_counter(self);
+    *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_chain_position_previous_invoice_hash(const FatooraChainPosition *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_ChainPosition_previous_invoice_hash_result result = fatoora_ChainPosition_previous_invoice_hash(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+void fatoora_chain_position_free(FatooraChainPosition *self) {
+    if (self) fatoora_ChainPosition_destroy(self);
+}
+
 FatooraStatus fatoora_compliance_csid_new(FatooraEnvironment environment, const char *request_id, const char *token, const char *secret, FatooraComplianceCsid **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -1464,6 +1532,17 @@ FatooraStatus fatoora_finalized_invoice_totals(const FatooraFinalizedInvoice *se
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_finalized_invoice_ensure_chain_position(const FatooraFinalizedInvoice *self, const FatooraChainPosition *position, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self || !position)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_FinalizedInvoice_ensure_chain_position_result result = fatoora_FinalizedInvoice_ensure_chain_position(self, position);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_finalized_invoice_hash(const FatooraFinalizedInvoice *self, char **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -1816,6 +1895,17 @@ FatooraStatus fatoora_invoice_builder_set_invoice_counter(FatooraInvoiceBuilder 
     if (!self)
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
     fatoora_InvoiceBuilder_set_invoice_counter_result result = fatoora_InvoiceBuilder_set_invoice_counter(self, value);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_invoice_builder_set_chain_position(FatooraInvoiceBuilder *self, const FatooraChainPosition *value, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self || !value)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_InvoiceBuilder_set_chain_position_result result = fatoora_InvoiceBuilder_set_chain_position(self, value);
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }
@@ -4445,6 +4535,17 @@ FatooraStatus fatoora_signed_invoice_totals(const FatooraSignedInvoice *self, Fa
         return fatoora_private_error(result.err, error);
     }
     *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_signed_invoice_ensure_chain_position(const FatooraSignedInvoice *self, const FatooraChainPosition *position, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self || !position)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_SignedInvoice_ensure_chain_position_result result = fatoora_SignedInvoice_ensure_chain_position(self, position);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
     return FATOORA_OK;
 }
 

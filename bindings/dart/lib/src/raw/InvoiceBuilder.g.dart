@@ -357,6 +357,18 @@ final class InvoiceBuilder implements ffi.Finalizable {
     }
   }
 
+  /// Set the invoice counter and the previous invoice hash together.
+  ///
+  /// Building fails if either was also set on its own to another value.
+  ///
+  /// Throws [BindingError] on failure.
+  void setChainPosition(ChainPosition value) {
+    final result = _fatoora_InvoiceBuilder_set_chain_position(_ffi, value._ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -593,6 +605,12 @@ external _ResultVoidOpaque _fatoora_InvoiceBuilder_set_previous_invoice_hash(ffi
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Uint64)>(isLeaf: false, symbol: 'fatoora_InvoiceBuilder_set_invoice_counter')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_InvoiceBuilder_set_invoice_counter(ffi.Pointer<ffi.Opaque> self, int value);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceBuilder_set_chain_position')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_InvoiceBuilder_set_chain_position(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> value);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

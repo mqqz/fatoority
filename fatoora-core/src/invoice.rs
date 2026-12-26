@@ -1,6 +1,7 @@
 //! Invoice domain types and builders.
 use crate::Decimal;
 mod builder;
+mod chain;
 mod line_builder;
 pub use line_builder::{Adjustment, DocumentAdjustment, LineAdjustment, LineItemBuilder};
 mod flags;
@@ -11,6 +12,7 @@ pub mod validation;
 pub mod xml;
 use builder::InvoiceView;
 pub use builder::{FinalizedInvoice, InvoiceBuilder, SignedInvoice};
+pub use chain::ChainPosition;
 pub use qr::{QrCodeError, QrPayload, QrResult};
 
 use chrono::{NaiveDate, NaiveDateTime};
@@ -181,13 +183,15 @@ impl ValidationIssue {
             expected: Some(expected),
         }
     }
-    /// For [`ValidationKind::Mismatch`] issues on computed amounts, the value the caller supplied.
+    /// For [`ValidationKind::Mismatch`] issues on computed amounts and the invoice counter,
+    /// the value the caller supplied.
     ///
     /// `None` for issues created with [`ValidationIssue::new`].
     pub fn supplied(&self) -> Option<Decimal> {
         self.supplied
     }
-    /// For [`ValidationKind::Mismatch`] issues on computed amounts, the value the SDK calculated.
+    /// For [`ValidationKind::Mismatch`] issues on computed amounts and the invoice counter,
+    /// the value the SDK calculated.
     ///
     /// `None` for issues created with [`ValidationIssue::new`].
     pub fn expected(&self) -> Option<Decimal> {

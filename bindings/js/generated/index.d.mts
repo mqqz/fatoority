@@ -58,6 +58,8 @@ export { Adjustment } from "./Adjustment.mjs"
 
 export { AllowanceCharge } from "./AllowanceCharge.mjs"
 
+export { ChainPosition } from "./ChainPosition.mjs"
+
 export { FinalizedInvoice } from "./FinalizedInvoice.mjs"
 
 export { InvoiceBuilder } from "./InvoiceBuilder.mjs"

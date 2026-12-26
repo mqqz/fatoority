@@ -154,6 +154,33 @@ public partial class FinalizedInvoice: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public void EnsureChainPosition(ChainPosition position)
+    {
+        unsafe
+        {
+            if (position == null) throw new ArgumentNullException(nameof(position));
+            BorrowLease<Raw.FinalizedInvoice>? selfLease = null;
+            BorrowLease<Raw.ChainPosition>? positionLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                positionLease = position._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.FinalizedInvoice.EnsureChainPosition(selfLease!.Ptr, positionLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return;
+            }
+            finally
+            {
+                selfLease?.Release();
+                positionLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     public string Hash
     {
         get

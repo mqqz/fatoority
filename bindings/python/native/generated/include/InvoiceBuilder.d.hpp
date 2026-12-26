@@ -19,6 +19,8 @@ namespace capi { struct AllowanceCharge; }
 class AllowanceCharge;
 namespace capi { struct BindingError; }
 class BindingError;
+namespace capi { struct ChainPosition; }
+class ChainPosition;
 namespace capi { struct FinalizedInvoice; }
 class FinalizedInvoice;
 namespace capi { struct InvoiceBuilder; }
@@ -112,6 +114,13 @@ public:
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> set_previous_invoice_hash(std::string_view value);
 
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> set_invoice_counter(uint64_t value);
+
+  /**
+   * Set the invoice counter and the previous invoice hash together.
+   *
+   * Building fails if either was also set on its own to another value.
+   */
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> set_chain_position(const _native::ChainPosition& value);
 
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> set_vat_category(_native::VatCategory value);
 

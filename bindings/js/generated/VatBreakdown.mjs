@@ -80,7 +80,7 @@ export class VatBreakdown {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_VatBreakdown_new(diplomatReceive.buffer, new VatCategory(category).ffiValue, rateSlice.ptr, taxableAmountSlice.ptr, taxAmountSlice.ptr, exemption instanceof TaxExemption ? exemption.ffiValue : typeError('exemption', 'TaxExemption'));
+        const result = wasm.fatoora_VatBreakdown_new(diplomatReceive.buffer, new VatCategory(category).ffiValue, rateSlice.ptr, taxableAmountSlice.ptr, taxAmountSlice.ptr, exemption instanceof TaxExemption ? exemption.ffiValue : diplomatRuntime.typeError('exemption', 'TaxExemption'));
 
         try {
             if (!diplomatReceive.resultFlag) {

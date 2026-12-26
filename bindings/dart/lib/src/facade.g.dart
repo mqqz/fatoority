@@ -263,6 +263,46 @@ final class Certificate {
   void dispose() => _raw.dispose();
 }
 
+/// The invoice counter and previous invoice hash that an invoice must have.
+///
+/// Each device numbers its invoices from 1 and puts the hash of the invoice before
+/// into every new one. All its documents share this chain, credit and debit notes
+/// too, and a rejected document keeps its place.
+///
+/// Nothing is stored here: save the counter and hash of each invoice you issue,
+/// and lock them while you issue the next one.
+final class ChainPosition {
+  ChainPosition._(this._raw);
+
+  final raw.ChainPosition _raw;
+
+  /// The position of a device's first invoice: counter 1 and the fixed initial hash.
+  factory ChainPosition.first() => ChainPosition._(_native(() => raw.ChainPosition.first()));
+
+  /// The position after the invoice with this counter and hash.
+  ///
+  /// Pass the last invoice the device issued, even if it was rejected. Fails if
+  /// the counter is zero or has no successor, or if the hash is not the Base64 of
+  /// a 32-byte SHA-256 digest.
+  factory ChainPosition.after(int previousCounter, String previousHash) => ChainPosition._(_native(() => raw.ChainPosition.after(_unsigned(previousCounter, null, 'previousCounter'), _text(previousHash))));
+
+  /// The position after a signed invoice.
+  ///
+  /// Fails if its counter is zero or has no successor.
+  factory ChainPosition.afterInvoice(SignedInvoice previous) => ChainPosition._(_native(() => raw.ChainPosition.afterInvoice(previous._raw)));
+
+  /// The invoice counter value (ICV) of the invoice at this position.
+  ///
+  /// Throws a [StateError] if it is above 2^63 - 1, the largest Dart integer.
+  int get invoiceCounter {
+    final counter = _native(() => _raw.invoiceCounter());
+    return counter >= 0 ? counter : throw StateError('The invoice counter does not fit a Dart int');
+  }
+
+  /// The previous invoice hash (PIH) of the invoice at this position.
+  String get previousInvoiceHash => _native(() => _raw.previousInvoiceHash());
+}
+
 /// Credentials for ZATCA's compliance checks, exchanged for a [ProductionCsid].
 final class ComplianceCsid {
   ComplianceCsid._(this._raw);
@@ -376,6 +416,11 @@ final class FinalizedInvoice {
 
   /// The calculated totals.
   late final InvoiceTotals totals = _native(() => InvoiceTotals._from(_raw.totals()));
+
+  /// Fail unless the invoice has the position's counter and previous hash.
+  ///
+  /// The error has an issue for each value that differs. Nothing else is checked.
+  void ensureChainPosition(ChainPosition position) => _native(() => _raw.ensureChainPosition(position._raw));
 
   /// The invoice hash in Base64. The next invoice needs it as its previous invoice hash.
   String get hash => _native(() => _raw.hash());
@@ -511,6 +556,11 @@ final class InvoiceBuilder {
 
   /// Sets the invoice counter value (ICV).
   void setInvoiceCounter(int value) => _native(() => _raw.setInvoiceCounter(_unsigned(value, null, 'value')));
+
+  /// Set the invoice counter and the previous invoice hash together.
+  ///
+  /// Building fails if either was also set on its own to another value.
+  void setChainPosition(ChainPosition value) => _native(() => _raw.setChainPosition(value._raw));
 
   /// Sets the VAT category of the document.
   void setVatCategory(VatCategory value) => _native(() => _raw.setVatCategory(raw.VatCategory.values[value.index]));
@@ -1356,6 +1406,11 @@ final class SignedInvoice {
 
   /// The invoice's totals.
   late final InvoiceTotals totals = _native(() => InvoiceTotals._from(_raw.totals()));
+
+  /// Fail unless the invoice has the position's counter and previous hash.
+  ///
+  /// The error has an issue for each value that differs. Nothing else is checked.
+  void ensureChainPosition(ChainPosition position) => _native(() => _raw.ensureChainPosition(position._raw));
 
   /// The invoice hash in Base64, calculated from [xml]. The next invoice needs it as its previous invoice hash.
   String get hash => _native(() => _raw.hash());

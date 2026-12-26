@@ -21,6 +21,9 @@ internal partial struct FinalizedInvoice
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_FinalizedInvoice_totals", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultInvoiceTotalsBindingError Totals(FinalizedInvoice* handle);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_FinalizedInvoice_ensure_chain_position", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError EnsureChainPosition(FinalizedInvoice* handle, ChainPosition* position);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_FinalizedInvoice_hash", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError Hash(FinalizedInvoice* handle, DiplomatWrite* writeable);
 

@@ -4,6 +4,7 @@ use fatoora_core::api::{
     ClearanceMode, Compliance, CsidCredentials, InvoiceOutcome, Production, ZatcaClient, ZatcaError,
 };
 use fatoora_core::config::Environment;
+use fatoora_core::invoice::ChainPosition;
 use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
 use httpmock::{Method::POST, MockServer};
 use serde_json::json;
@@ -135,6 +136,12 @@ fn submission_worker() {
                     .await
             }
         };
+        if matches!(case.as_str(), "http_error" | "rejected") {
+            // A rejected invoice keeps its place, so the next one follows it.
+            let next = ChainPosition::after_invoice(&invoice).unwrap();
+            assert_eq!(next.invoice_counter(), invoice.data().invoice_counter() + 1);
+            assert_eq!(next.previous_invoice_hash(), invoice.invoice_hash());
+        }
         if case == "http_error" {
             let ZatcaError::Response(error) = result.unwrap_err() else {
                 panic!("expected HTTP response error")

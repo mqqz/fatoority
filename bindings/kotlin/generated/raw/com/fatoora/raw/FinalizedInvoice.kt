@@ -11,6 +11,7 @@ internal interface FinalizedInvoiceLib: Library {
     fun fatoora_FinalizedInvoice_from_file(value: Slice): ResultPointerPointer
     fun fatoora_FinalizedInvoice_data(handle: Pointer): ResultPointerPointer
     fun fatoora_FinalizedInvoice_totals(handle: Pointer): ResultPointerPointer
+    fun fatoora_FinalizedInvoice_ensure_chain_position(handle: Pointer, position: Pointer): ResultUnitPointer
     fun fatoora_FinalizedInvoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_FinalizedInvoice_xml(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_FinalizedInvoice_begin_signing(handle: Pointer, certificate: Pointer): ResultPointerPointer
@@ -118,6 +119,25 @@ class FinalizedInvoice internal constructor (
             val handle = nativeOkVal
             val returnOpaque = InvoiceTotals(handle, selfEdges, true)
             return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Fail unless the invoice has the position's counter and previous hash.
+     *
+     * The error has an issue for each value that differs. Nothing else is checked.
+     */
+    fun ensureChainPosition(position: ChainPosition): Result<Unit> {
+
+        val returnVal = lib.fatoora_FinalizedInvoice_ensure_chain_position(handle, position.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            return Unit.ok()
         } else {
             val selfEdges: List<Any> = listOf()
             val handle = returnVal.getNativeErr()!!

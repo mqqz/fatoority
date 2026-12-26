@@ -45,7 +45,7 @@ export class ZatcaClientBuilder {
 
     static new_(config) {
 
-        const result = wasm.fatoora_ZatcaClientBuilder_new(config instanceof Config ? config.ffiValue : typeError('config', 'Config'));
+        const result = wasm.fatoora_ZatcaClientBuilder_new(config instanceof Config ? config.ffiValue : diplomatRuntime.typeError('config', 'Config'));
 
         try {
             return new ZatcaClientBuilder(diplomatRuntime.internalConstructor, result, []);
