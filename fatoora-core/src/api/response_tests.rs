@@ -118,9 +118,7 @@ async fn duplicate_submissions_are_classified_from_the_endpoint_status() {
 #[test]
 fn transient_errors_are_the_ones_worth_resending() {
     let response = |status| {
-        InvoiceOperation::Compliance
-            .decode_response(status, b"")
-            .unwrap_err()
+        ValidationResponse::decode_response(InvoiceOperation::Compliance, status, b"").unwrap_err()
     };
     for status in [429, 500, 502, 503, 504, 599] {
         assert!(response(status).is_transient(), "{status}");
@@ -735,7 +733,7 @@ async fn invoice_decoders_agree_on_every_kind_of_response() {
             let results = [
                 native,
                 prepared.unwrap().decode(status, body.as_bytes()),
-                operation.decode_response(status, body.as_bytes()),
+                ValidationResponse::decode_response(operation, status, body.as_bytes()),
             ];
             let expected = if duplicate(status) {
                 Some(Duplicate)

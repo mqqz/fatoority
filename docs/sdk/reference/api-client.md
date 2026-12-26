@@ -275,7 +275,7 @@ follow redirects, and do not log the headers: they contain your credentials.
 
     | Function | Returns |
     | --- | --- |
-    | `InvoiceOperation::decode_response(self, status: u16, body: &[u8])` | `Result<ValidationResponse, ZatcaError>` |
+    | `ValidationResponse::decode_response(operation: InvoiceOperation, status: u16, body: &[u8])` | `Result<ValidationResponse, ZatcaError>` |
     | `ComplianceCsid::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<ComplianceCsid, ZatcaError>` |
     | `ProductionCsid::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<ProductionCsid, ZatcaError>` |
     | `RenewalOutcome::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<RenewalOutcome, ZatcaError>` |

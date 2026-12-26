@@ -13,7 +13,8 @@ fn store(operation: InvoiceOperation, status: u16, body: &[u8]) -> Result<(), Bo
 fn load() -> Result<ValidationResponse, Box<dyn Error>> {
     let (operation, status): (InvoiceOperation, u16) =
         serde_json::from_str(&fs::read_to_string("response.json")?)?;
-    Ok(operation.decode_response(status, &fs::read("response.body")?)?)
+    let body = fs::read("response.body")?;
+    Ok(ValidationResponse::decode_response(operation, status, &body)?)
 }
 // --8<-- [end:store]
 

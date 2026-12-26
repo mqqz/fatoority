@@ -149,26 +149,11 @@ pub enum InvoiceOutcome {
     Duplicate,
 }
 
-/// The invoice endpoint a response came from, which decides how to read it.
+/// The kind of invoice request a response answers, which decides how to read it.
 ///
-/// To read a response later, for example after a restart, store the operation,
-/// the HTTP status and the exact body bytes. Then
-/// [`decode_response`](Self::decode_response) gives the same result as the first
-/// time, without the client, the invoice or the credentials. The name of the
-/// variant is a stable serde format.
-///
-/// # Examples
-/// ```rust
-/// use fatoora_core::api::{InvoiceOperation, InvoiceOutcome};
-///
-/// // Loaded from your database.
-/// let operation = InvoiceOperation::Reporting;
-/// let (status, body) = (200, br#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#);
-///
-/// let response = operation.decode_response(status, body)?;
-/// assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
-/// # Ok::<(), fatoora_core::api::ZatcaError>(())
-/// ```
+/// Store it with the response to decode that later with
+/// [`ValidationResponse::decode_response`]. The name of the variant is a stable
+/// serde format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum InvoiceOperation {
@@ -181,55 +166,6 @@ pub enum InvoiceOperation {
 }
 
 impl InvoiceOperation {
-    /// Decodes a response of this operation from its HTTP status and body.
-    ///
-    /// The native client and [`InvoiceRequest::decode`](super::InvoiceRequest::decode)
-    /// use this too, so all three agree. Pass the status the server sent: a status
-    /// or operation inside the body is ignored. Nothing is sent, and the response
-    /// is not proven to come from ZATCA.
-    ///
-    /// A decoded response can still be a rejection: check
-    /// [`ValidationResponse::outcome`].
-    ///
-    /// # Errors
-    /// - [`ZatcaError::InvalidResponse`] if `status` is not a valid HTTP status code.
-    /// - [`ZatcaError::Response`] for a non-2xx status, except the duplicate status
-    ///   of this operation (see [`InvoiceOutcome::Duplicate`]).
-    /// - [`ZatcaError::ResponseDecode`] if a 2xx body is not a valid validation response.
-    pub fn decode_response(
-        self,
-        status: u16,
-        body: &[u8],
-    ) -> Result<ValidationResponse, ZatcaError> {
-        super::prepared::check_status(status)?;
-        let body = String::from_utf8_lossy(body).into_owned();
-        let parsed = serde_json::from_str::<ValidationResponse>(&body).map(|mut parsed| {
-            parsed.http_status = Some(status);
-            parsed.operation = Some(self);
-            parsed
-        });
-        if self.duplicate_status() == Some(status) {
-            // Duplicate bodies are inconsistent (empty, partial, or without
-            // `validationResults`); the status alone establishes the outcome.
-            return Ok(parsed.unwrap_or_else(|_| lenient_duplicate(&body, status, self)));
-        }
-        if !(200..300).contains(&status) {
-            return Err(ZatcaError::Response(Box::new(HttpResponseError {
-                http_status: status,
-                body,
-                validation_response: parsed.ok(),
-            })));
-        }
-        parsed.map_err(|e| ZatcaError::ResponseDecode {
-            response: Box::new(HttpResponseError {
-                http_status: status,
-                body,
-                validation_response: None,
-            }),
-            message: e.to_string(),
-        })
-    }
-
     /// HTTP status ZATCA uses to report an already accepted invoice hash.
     fn duplicate_status(self) -> Option<u16> {
         match self {
@@ -278,6 +214,72 @@ impl fmt::Display for HttpResponseError {
 }
 
 impl ValidationResponse {
+    /// Decodes the response to `operation` from its HTTP status and body.
+    ///
+    /// To read a response later, for example after a restart, store the operation,
+    /// the HTTP status and the exact body bytes. This then gives the same result as
+    /// the first time, without the client, the invoice or the credentials.
+    ///
+    /// The native client and [`InvoiceRequest::decode`](super::InvoiceRequest::decode)
+    /// use this too, so all three agree. Pass the status the server sent: a status
+    /// or operation inside the body is ignored. Nothing is sent, and the response
+    /// is not proven to come from ZATCA.
+    ///
+    /// A decoded response can still be a rejection: check
+    /// [`outcome`](Self::outcome).
+    ///
+    /// # Errors
+    /// - [`ZatcaError::InvalidResponse`] if `status` is not a valid HTTP status code.
+    /// - [`ZatcaError::Response`] for a non-2xx status, except the duplicate status
+    ///   of `operation` (see [`InvoiceOutcome::Duplicate`]).
+    /// - [`ZatcaError::ResponseDecode`] if a 2xx body is not a valid validation response.
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::api::{InvoiceOperation, InvoiceOutcome, ValidationResponse};
+    ///
+    /// // Loaded from your database.
+    /// let operation = InvoiceOperation::Reporting;
+    /// let (status, body) = (200, br#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#);
+    ///
+    /// let response = ValidationResponse::decode_response(operation, status, body)?;
+    /// assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
+    /// # Ok::<(), fatoora_core::api::ZatcaError>(())
+    /// ```
+    pub fn decode_response(
+        operation: InvoiceOperation,
+        status: u16,
+        body: &[u8],
+    ) -> Result<Self, ZatcaError> {
+        super::prepared::check_status(status)?;
+        let body = String::from_utf8_lossy(body).into_owned();
+        let parsed = serde_json::from_str::<Self>(&body).map(|mut parsed| {
+            parsed.http_status = Some(status);
+            parsed.operation = Some(operation);
+            parsed
+        });
+        if operation.duplicate_status() == Some(status) {
+            // Duplicate bodies are inconsistent (empty, partial, or without
+            // `validationResults`); the status alone establishes the outcome.
+            return Ok(parsed.unwrap_or_else(|_| lenient_duplicate(&body, status, operation)));
+        }
+        if !(200..300).contains(&status) {
+            return Err(ZatcaError::Response(Box::new(HttpResponseError {
+                http_status: status,
+                body,
+                validation_response: parsed.ok(),
+            })));
+        }
+        parsed.map_err(|e| ZatcaError::ResponseDecode {
+            response: Box::new(HttpResponseError {
+                http_status: status,
+                body,
+                validation_response: None,
+            }),
+            message: e.to_string(),
+        })
+    }
+
     fn empty(status: u16, operation: InvoiceOperation) -> Self {
         Self {
             http_status: Some(status),
@@ -296,7 +298,7 @@ impl ValidationResponse {
         self.http_status
     }
 
-    /// Classify only the invoked endpoint; unfamiliar or contradictory evidence is unknown.
+    /// Classify only the invoked operation; unfamiliar or contradictory evidence is unknown.
     /// Warnings alone do not prevent acceptance. A compliance pass is not production acceptance.
     pub fn outcome(&self) -> InvoiceOutcome {
         if self
@@ -402,7 +404,7 @@ pub(super) async fn read_validation_response(
             http_status: status,
             message: e.to_string(),
         })?;
-    operation.decode_response(status, &body)
+    ValidationResponse::decode_response(operation, status, &body)
 }
 
 /// Keep the usable fields of a partial duplicate body, such as a clearance

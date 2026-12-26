@@ -26,7 +26,7 @@ namespace capi {
 
 namespace _native {
 /**
- * The invoice endpoint a response came from, which decides how to read it.
+ * The kind of invoice request a response answers, which decides how to read it.
  */
 class InvoiceOperation {
 public:

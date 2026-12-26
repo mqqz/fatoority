@@ -170,7 +170,7 @@ pub mod ffi {
         Duplicate = 3,
     }
 
-    /// The invoice endpoint a response came from, which decides how to read it.
+    /// The kind of invoice request a response answers, which decides how to read it.
     #[derive(Debug, PartialEq, Eq)]
     pub enum InvoiceOperation {
         /// Reporting of a simplified invoice.
@@ -760,8 +760,7 @@ pub mod ffi {
             body: &[u8],
         ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
             boundary(|| {
-                core_api::InvoiceOperation::from(operation)
-                    .decode_response(status, body)
+                core_api::ValidationResponse::decode_response(operation.into(), status, body)
                     .map(|v| Box::new(ValidationResponse(v)))
                     .map_err(core_error)
             })

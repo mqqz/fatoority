@@ -225,7 +225,7 @@ pub struct ZatcaClient {
 /// Serialized, it has only ZATCA's fields: not the HTTP status or the operation, so
 /// a deserialized one always has the outcome [`InvoiceOutcome::Unknown`]. To keep a
 /// response, store its status and body and decode them with
-/// [`InvoiceOperation::decode_response`].
+/// [`ValidationResponse::decode_response`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ValidationResponse {
     // HTTP metadata is supplied by the client, never trusted from gateway JSON.

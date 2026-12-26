@@ -5,7 +5,7 @@
 
 namespace _native {
 void add_InvoiceOperation_binding(nb::module_ mod) {
-    nb::class_<_native::InvoiceOperation> e_class(mod, "InvoiceOperation", "The invoice endpoint a response came from, which decides how to read it.");
+    nb::class_<_native::InvoiceOperation> e_class(mod, "InvoiceOperation", "The kind of invoice request a response answers, which decides how to read it.");
     
         nb::enum_<_native::InvoiceOperation::Value> enumerator(e_class, "InvoiceOperation");
         enumerator

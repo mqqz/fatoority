@@ -13,7 +13,7 @@ mod recovery {
 use fatoora_core::ErrorKind;
 use fatoora_core::api::{
     ClearanceMode, CsidCredentials, InvoiceOperation, InvoiceOutcome, ProductionCsid,
-    RenewalOutcome, ReportingStatus, ZatcaClient, ZatcaError,
+    RenewalOutcome, ReportingStatus, ValidationResponse, ZatcaClient, ZatcaError,
 };
 use fatoora_core::config::{Config, Environment};
 use serde::{Deserialize, Serialize};
@@ -61,7 +61,7 @@ fn a_stored_response_decodes_the_same_after_a_restart() {
     ] {
         let (row, before) = before_the_restart(status, body);
         let row: StoredResponse = serde_json::from_slice(&row).unwrap();
-        let after = row.operation.decode_response(row.status, &row.body);
+        let after = ValidationResponse::decode_response(row.operation, row.status, &row.body);
         assert_eq!(format!("{after:?}"), before);
         assert_eq!(after.ok().map(|response| response.outcome()), outcome);
     }
@@ -83,9 +83,8 @@ fn the_documented_example_reads_its_response_in_a_second_run() {
 fn a_response_cannot_choose_its_own_context() {
     // A clearance answer that claims to be an accepted report.
     let forged = br#"{"http_status":409,"operation":"Reporting","validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#;
-    let response = InvoiceOperation::Clearance
-        .decode_response(200, forged)
-        .unwrap();
+    let response =
+        ValidationResponse::decode_response(InvoiceOperation::Clearance, 200, forged).unwrap();
     assert_eq!(response.http_status(), Some(200));
     assert_eq!(response.outcome(), InvoiceOutcome::Unknown);
     assert_eq!(
@@ -108,8 +107,7 @@ fn a_response_cannot_choose_its_own_context() {
 fn an_impossible_status_is_an_error() {
     let body = br#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#;
     for status in [0, 99, 1000, u16::MAX] {
-        let error = InvoiceOperation::Reporting
-            .decode_response(status, body)
+        let error = ValidationResponse::decode_response(InvoiceOperation::Reporting, status, body)
             .unwrap_err();
         assert!(matches!(error, ZatcaError::InvalidResponse(_)));
         assert_eq!(error.kind(), ErrorKind::Parse);

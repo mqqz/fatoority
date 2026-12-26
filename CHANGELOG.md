@@ -10,8 +10,8 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
 #### Added
 
-- `InvoiceOperation::decode_response` decodes a reporting, clearance or compliance
-  response from its HTTP status and body, without the client, invoice or
+- `ValidationResponse::decode_response` decodes a reporting, clearance or
+  compliance response from its HTTP status and body, without the client, invoice or
   credentials. Store the three values, and a restarted program reads the same
   outcome or error again. `InvoiceRequest::decode` and the client use the same
   decoder.

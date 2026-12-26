@@ -5,7 +5,7 @@ import * as diplomatRuntime from "./diplomat-runtime.mjs";
 
 
 /**
- * The invoice endpoint a response came from, which decides how to read it.
+ * The kind of invoice request a response answers, which decides how to read it.
  */
 export class InvoiceOperation {
     #value = undefined;

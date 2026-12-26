@@ -3,7 +3,7 @@
 
 part of 'lib.g.dart';
 
-/// The invoice endpoint a response came from, which decides how to read it.
+/// The kind of invoice request a response answers, which decides how to read it.
 enum InvoiceOperation {
   /// Reporting of a simplified invoice.
   reporting,

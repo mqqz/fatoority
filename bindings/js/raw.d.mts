@@ -150,7 +150,7 @@ export declare class InvoiceFlag {
 export type InvoiceOperationValue = 'Reporting' | 'Clearance' | 'Compliance';
 
 /**
- * The invoice endpoint a response came from, which decides how to read it.
+ * The kind of invoice request a response answers, which decides how to read it.
  */
 export declare class InvoiceOperation {
   #private;

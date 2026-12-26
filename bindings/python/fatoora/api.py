@@ -35,7 +35,7 @@ class InvoiceOutcome(IntEnum):
     DUPLICATE = 3
 
 class InvoiceOperation(IntEnum):
-    """The invoice endpoint a response came from, which decides how to read it."""
+    """The kind of invoice request a response answers, which decides how to read it."""
     REPORTING = 0
     CLEARANCE = 1
     COMPLIANCE = 2

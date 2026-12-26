@@ -91,17 +91,17 @@ impl InvoiceRequest {
         &self.request
     }
     /// Returns the operation of this request. Store it with the response to decode
-    /// that later with [`InvoiceOperation::decode_response`].
+    /// that later with [`ValidationResponse::decode_response`].
     pub fn operation(&self) -> InvoiceOperation {
         self.operation
     }
-    /// Decodes the endpoint's response into a [`ValidationResponse`] tagged with
-    /// this operation, so [`ValidationResponse::outcome`] can classify it.
+    /// Decodes the response into a [`ValidationResponse`] tagged with this
+    /// operation, so [`ValidationResponse::outcome`] can classify it.
     ///
     /// # Errors
-    /// The same as [`InvoiceOperation::decode_response`].
+    /// The same as [`ValidationResponse::decode_response`].
     pub fn decode(&self, status: u16, body: &[u8]) -> Result<ValidationResponse, ZatcaError> {
-        self.operation.decode_response(status, body)
+        ValidationResponse::decode_response(self.operation, status, body)
     }
 }
 
@@ -346,6 +346,8 @@ impl std::fmt::Display for RenewalResponseProblem {
         }
     }
 }
+
+impl std::error::Error for RenewalResponseProblem {}
 
 const REQUEST_ID: &str = "requestID";
 const TOKEN: &str = "binarySecurityToken";
@@ -837,7 +839,15 @@ mod tests {
         }
         for body in ["null", "[]", "1"] {
             let error = renewal.decode(428, body.as_bytes()).unwrap_err();
-            assert!(matches!(error, ZatcaError::RenewalResponse { .. }));
+            let ZatcaError::RenewalResponse { problem, .. } = error else {
+                panic!("{error:?}");
+            };
+            // The problem is an error by itself, so `?` accepts it.
+            let problem: Box<dyn std::error::Error> = problem.into();
+            assert_eq!(
+                problem.to_string(),
+                "`dispositionMessage` is missing or invalid"
+            );
         }
     }
 
