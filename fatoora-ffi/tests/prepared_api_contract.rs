@@ -539,7 +539,7 @@ fn a_cleared_invoice_is_matched_with_the_submitted_one() {
 
     let sandbox = ok(decode(202, sandbox).match_cleared_invoice(&submitted));
     let error = sandbox.verify_signature().err().unwrap();
-    assert_eq!(error.code(), 5);
+    assert_eq!(error.code(), 3);
     assert!(written(|out| error.details_json(out)).contains("invalid_signature"));
     let error = decode(208, b"")
         .match_cleared_invoice(&submitted)
