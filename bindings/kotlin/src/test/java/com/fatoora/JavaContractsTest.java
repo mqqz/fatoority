@@ -51,6 +51,19 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void storedResponsesAreJavaCallable() {
+        byte[] body = "{\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}".getBytes(StandardCharsets.UTF_8);
+        try (ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.valueOf("Reporting"), 200, body)) {
+            assertEquals(InvoiceOutcome.Accepted, response.getOutcome());
+        }
+        byte[] answer = ("{\"requestID\":88,\"dispositionMessage\":\"ISSUED\",\"binarySecurityToken\":\"token\","
+            + "\"secret\":\"secret\"}").getBytes(StandardCharsets.UTF_8);
+        RenewalOutcome outcome = RenewalOutcome.decodeResponse(Environment.Simulation, 200, answer);
+        try (ProductionCsid credentials = ((RenewalOutcome.Renewed) outcome).getCredentials()) {
+            assertEquals(Environment.Simulation, credentials.getEnv());
+        }
+    }
+
     @Test public void javaSignsWithAnExternalKey() throws Exception {
         Path fixtures = Paths.get(System.getProperty("fatoora.fixtures"));
         String xml = new String(Files.readAllBytes(fixtures.resolve("cases/simplified-invoice/input.xml")), StandardCharsets.UTF_8);

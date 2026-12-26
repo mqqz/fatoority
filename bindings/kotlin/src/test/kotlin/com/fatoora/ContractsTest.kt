@@ -260,7 +260,10 @@ class ContractsTest {
                     is RenewalOutcome.ComplianceRequired -> outcome.credentials.use { credentials ->
                         assertEquals("88", credentials.requestId)
                         assertFalse("new-" in outcome.toString())
-                        client.prepareRequestProductionCsid(credentials).use { exchange -> assertEquals("POST", exchange.method) }
+                        client.prepareRequestProductionCsid(credentials).use { exchange ->
+                            assertEquals("POST", exchange.method)
+                            assertEquals(credentials.env, exchange.env)
+                        }
                     }
                     is RenewalOutcome.Renewed -> error("HTTP 428 credentials need compliance checks")
                 }
@@ -300,6 +303,33 @@ class ContractsTest {
             assertNotEquals(hash, Xml.computeInvoiceHash(changed))
             assertFailsWith<FatooraException> { SignedInvoice.fromXml(changed) }
         }
+    }
+
+    @Test fun storedResponsesDecodeWithoutTheRequest() {
+        val reported = """{"operation":"Clearance","validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}""".toByteArray()
+        for ((operation, status, body, outcome) in listOf(
+            listOf(InvoiceOperation.Reporting, 200, reported, InvoiceOutcome.Accepted),
+            listOf(InvoiceOperation.Clearance, 200, reported, InvoiceOutcome.Unknown),
+            listOf(InvoiceOperation.Reporting, 409, ByteArray(0), InvoiceOutcome.Duplicate),
+        )) {
+            ValidationResponse.decodeResponse(operation as InvoiceOperation, status as Int, body as ByteArray).use {
+                assertEquals(status, it.httpStatus)
+                assertEquals(outcome, it.outcome)
+            }
+        }
+        assertFailsWith<ApiException> { ValidationResponse.decodeResponse(InvoiceOperation.Clearance, 409, ByteArray(0)) }
+        assertFailsWith<ParseException> { ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, ByteArray(0)) }
+
+        fun answer(disposition: String) =
+            """{"requestID":88,"dispositionMessage":"$disposition","binarySecurityToken":"new-token","secret":"new-secret"}""".toByteArray()
+        val environment = Environment.Simulation
+        ComplianceCsid.decodeResponse(environment, 200, answer("ISSUED")).use { assertEquals(environment, it.env) }
+        ProductionCsid.decodeResponse(environment, 200, answer("ISSUED")).use { assertEquals(environment, it.env) }
+        val (renewed) = RenewalOutcome.decodeResponse(environment, 200, answer("ISSUED")) as RenewalOutcome.Renewed
+        renewed.use { assertEquals(environment, it.env) }
+        val (required) = RenewalOutcome.decodeResponse(environment, 428, answer("NOT_COMPLIANT")) as RenewalOutcome.ComplianceRequired
+        required.use { assertEquals("new-secret", it.secret) }
+        assertFailsWith<ParseException> { ProductionCsid.decodeResponse(environment, 428, answer("NOT_COMPLIANT")) }
     }
 
     @Test fun sdkHashSigningAndPreparedRequests() {

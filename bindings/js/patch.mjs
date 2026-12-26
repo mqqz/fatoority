@@ -6,7 +6,7 @@
 // share one prototype.
 import * as generated from './generated/index.mjs';
 import { FatooraError, fromBindingError } from './errors.mjs';
-import { byteResults, hostTimeMethods, optionalResults, properties } from './members.mjs';
+import { byteResults, checkedArguments, hostTimeMethods, optionalResults, properties } from './members.mjs';
 
 const { BindingError } = generated;
 const wrapped = Symbol('fatoority.wrapped');
@@ -80,6 +80,36 @@ export const integerBooleanMethods = {
   ZatcaValidationReport: ['isComplete', 'hasErrors', 'isValid'],
 };
 
+const argumentChecks = {
+  // WASM keeps the low 16 bits, which would read an impossible status as another one.
+  status(value) {
+    if (typeof value !== 'number') throw new TypeError('status must be a number');
+    if (!Number.isInteger(value) || value < 0 || value > 0xffff) throw new RangeError(`status must be an HTTP status, got ${value}`);
+  },
+  // Anything else without a `length`, such as an `ArrayBuffer`, would be read as empty.
+  bytes(value) {
+    // By tag: a `Uint8Array` of another realm is not an instance of this one's.
+    if (!Array.isArray(value) && Object.prototype.toString.call(value) !== '[object Uint8Array]') {
+      throw new TypeError('expected a Uint8Array or an array of byte values');
+    }
+  },
+};
+
+/** Check the arguments of the methods in `checkedArguments` before WASM converts them. */
+function checkArguments(className, value) {
+  for (const [key, checks] of Object.entries(checkedArguments[className] ?? {})) {
+    const target = key.startsWith('static ') ? value : value.prototype;
+    const name = key.replace('static ', '');
+    const method = target[name];
+    if (typeof method !== 'function') throw new Error(`${className}.${name} is missing`);
+    const checked = { [name](...args) {
+      for (const [index, kind] of Object.entries(checks)) argumentChecks[kind](args[index]);
+      return method.apply(this, args);
+    } }[name];
+    Object.defineProperty(target, name, { value: checked, writable: true, configurable: true });
+  }
+}
+
 const staticSkip = new Set(['length', 'name', 'prototype']);
 const prototypeSkip = new Set(['constructor']);
 
@@ -89,6 +119,7 @@ for (const [className, value] of Object.entries(generated)) {
     adaptMembers(value.prototype, prototypeSkip, { properties: properties[className] ?? [] });
     continue;
   }
+  checkArguments(className, value);
   // Diplomat names a Rust `new` constructor `new_`; the public name is `create`.
   // Rename it before adapting so `create` reports errors at the caller.
   const generatedNew = value.new_;

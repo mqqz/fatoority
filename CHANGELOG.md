@@ -16,6 +16,16 @@ The old names still work and are deprecated.
 - `SignedInvoice::compute_invoice_hash`, `FinalizedInvoice::compute_invoice_hash`
   and `invoice::compute_invoice_hash(xml)` calculate the invoice hash.
   `SignedInvoice::invoice_hash` still reads the hash stored in the signed XML.
+- `ValidationResponse::decode_response` decodes a reporting, clearance or
+  compliance response from its HTTP status and body, without the client, invoice or
+  credentials. Store the three values, and a restarted program reads the same
+  outcome or error again. `InvoiceRequest::decode` and the client use the same
+  decoder.
+- `ComplianceCsid::decode_response`, `ProductionCsid::decode_response` and
+  `RenewalOutcome::decode_response` do the same for credentials. They take the
+  environment, which the response does not contain.
+- `InvoiceRequest::operation`, and `env` on the prepared requests for credentials,
+  return the value to store with the response.
 
 #### Deprecated
 
@@ -68,6 +78,12 @@ The old names still work and are deprecated.
   Rust. It is a method everywhere.
 - Dart: `SignedInvoice.invoiceHash`, the name that the other languages already use
   for the hash stored in the signed XML.
+- `InvoiceOperation`, and a decoder for a stored response on `ValidationResponse`,
+  `ComplianceCsid` and `ProductionCsid`, such as `ValidationResponse.decodeResponse`.
+  The one for a renewal is on `RenewalOutcome`, and is `decode_renewal_response` in
+  Python and `decodeRenewalResponse` in JavaScript.
+- A prepared request has the `operation` or `env` to store with its response
+  (`environment` in Dart). Python has no prepared requests.
 
 #### Deprecated
 
@@ -75,11 +91,6 @@ The old names still work and are deprecated.
   in Dart, for the names above. Python gives a `DeprecationWarning`, C#, Kotlin,
   Java and Dart warn at compile time, and TypeScript editors mark them. C and C++
   only have a comment.
-
-#### Fixed
-
-- The Dart documentation said that `SignedInvoice.fromXml` does not verify the
-  signature. It does, like every other language.
 
 #### Changed (breaking)
 
@@ -93,6 +104,17 @@ The old names still work and are deprecated.
   `api_renewal_response`, and credential errors never contain the token or secret.
 - In JavaScript, reading `secret` and the other 0.8 properties from the outcome
   throws an error that has the outcome, instead of giving `undefined`.
+
+#### Fixed
+
+- The Dart documentation said that `SignedInvoice.fromXml` does not verify the
+  signature. It does, like every other language.
+- C#: a number that is not in the enum, such as `(ZatcaEnvironment)9`, throws an
+  `ArgumentOutOfRangeException` in every method. It reached the native library, which
+  treated it as another value, such as production.
+- JavaScript: decoding throws for a status that is not an integer from 0 to 65535. It
+  was cut to 16 bits, so 65736 was read as 200. Methods that take bytes throw a
+  `TypeError` for an `ArrayBuffer`, which was read as empty.
 
 ### CLI and C/C++ archives
 

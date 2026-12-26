@@ -43,6 +43,21 @@ final class ValidationResponse implements ffi.Finalizable {
 
   static final _finalizer = ffi.NativeFinalizer(ffi.Native.addressOf(_internal_fatoora_ValidationResponse_destroy));
 
+  /// Decode the response to `operation` from its HTTP status and body, for example
+  /// one stored before a restart. The result is the same as from the client or the
+  /// prepared request. A status or operation inside the body is ignored.
+  ///
+  /// Throws [BindingError] on failure.
+  static ValidationResponse decodeResponse(InvoiceOperation operation, int status, core.List<int> body) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_ValidationResponse_decode_response(operation.index, status, body._uint8AllocIn(temp.arena));
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return ValidationResponse._fromFfi(result.union.ok, []);
+  }
+
   int? httpStatus() {
     final result = _fatoora_ValidationResponse_http_status(_ffi);
     if (!result.isOk) {
@@ -174,6 +189,12 @@ final class ValidationResponse implements ffi.Finalizable {
 @ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>)>(isLeaf: true, symbol: 'fatoora_ValidationResponse_destroy')
 // ignore: non_constant_identifier_names
 external void _internal_fatoora_ValidationResponse_destroy(ffi.Pointer<ffi.Void> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Int32, ffi.Uint16, _SliceUint8)>(isLeaf: false, symbol: 'fatoora_ValidationResponse_decode_response')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_ValidationResponse_decode_response(int operation, int status, _SliceUint8 body);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

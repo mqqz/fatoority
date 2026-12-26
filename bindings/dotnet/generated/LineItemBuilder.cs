@@ -499,6 +499,7 @@ public partial class LineItemBuilder: IDisposable
     /// <exception cref="FatooraException"></exception>
     public void SetVatCategory(VatCategory value)
     {
+        if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
         unsafe
         {
             BorrowLease<Raw.LineItemBuilder>? selfLease = null;

@@ -230,6 +230,8 @@ static void statuses(const char *fixture) {
         (FatooraClearanceMode)7, NULL, &request, &error), &error);
     assert(fatoora_zatca_client_prepare_clear_standard_invoice(client, invoice, credentials,
         FATOORA_CLEARANCE_ENABLED, NULL, &request, &error) == FATOORA_OK);
+    FatooraInvoiceOperation operation;
+    assert(fatoora_invoice_request_operation(request, &operation, &error) == FATOORA_OK && operation == FATOORA_OPERATION_CLEARANCE);
     const char *body = "{\"validationResults\":{\"status\":\"PARTIAL\",\"errorMessages\":[{\"type\":\"ERROR\"}]},"
         "\"clearanceStatus\":\"CLEARED\"}";
     FatooraValidationResponse *response = NULL;
@@ -285,6 +287,51 @@ static void statuses(const char *fixture) {
     fatoora_config_free(config);
 }
 
+static void stored_responses(void) {
+    FatooraError *error = NULL;
+    const char *body = "{\"operation\":\"Clearance\",\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}";
+    const uint8_t *bytes = (const uint8_t *)body;
+    FatooraValidationResponse *response = NULL;
+    FatooraInvoiceOutcome outcome;
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 200, bytes, strlen(body),
+        &response, &error) == FATOORA_OK);
+    assert(fatoora_validation_response_outcome(response, &outcome, &error) == FATOORA_OK);
+    assert(outcome == FATOORA_OUTCOME_ACCEPTED);
+    fatoora_validation_response_free(response);
+    /* A duplicate answer can have no body. */
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 409, NULL, 0,
+        &response, &error) == FATOORA_OK);
+    assert(fatoora_validation_response_outcome(response, &outcome, &error) == FATOORA_OK);
+    assert(outcome == FATOORA_OUTCOME_DUPLICATE);
+    fatoora_validation_response_free(response);
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, 409, NULL, 0,
+        &response, &error) == FATOORA_API);
+    assert(!response && error);
+    fatoora_error_free(error);
+    error = NULL;
+    assert(fatoora_validation_response_decode_response((FatooraInvoiceOperation)9, 200, bytes, strlen(body),
+        &response, &error) == FATOORA_INVALID_INPUT);
+    fatoora_error_free(error);
+    error = NULL;
+
+    body = "{\"requestID\":88,\"dispositionMessage\":\"ISSUED\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}";
+    bytes = (const uint8_t *)body;
+    FatooraComplianceCsid *compliance = NULL;
+    FatooraProductionCsid *production = NULL;
+    FatooraRenewalOutcome *renewal = NULL;
+    FatooraEnvironment environment;
+    assert(fatoora_compliance_csid_decode_response(FATOORA_SIMULATION, 200, bytes, strlen(body), &compliance, &error) == FATOORA_OK);
+    assert(fatoora_compliance_csid_env(compliance, &environment, &error) == FATOORA_OK && environment == FATOORA_SIMULATION);
+    assert(fatoora_production_csid_decode_response(FATOORA_SIMULATION, 200, bytes, strlen(body), &production, &error) == FATOORA_OK);
+    fatoora_production_csid_free(production);
+    assert(fatoora_renewal_outcome_decode_response(FATOORA_SIMULATION, 200, bytes, strlen(body), &renewal, &error) == FATOORA_OK);
+    assert(fatoora_renewal_outcome_production_csid(renewal, &production, &error) == FATOORA_OK);
+    assert(fatoora_production_csid_env(production, &environment, &error) == FATOORA_OK && environment == FATOORA_SIMULATION);
+    fatoora_renewal_outcome_free(renewal);
+    fatoora_production_csid_free(production);
+    fatoora_compliance_csid_free(compliance);
+}
+
 static void renewal(void) {
     FatooraError *error = NULL;
     FatooraConfig *config = NULL;
@@ -307,6 +354,8 @@ static void renewal(void) {
         &properties, &error) == FATOORA_OK);
     assert(fatoora_csr_properties_build(properties, key, FATOORA_SIMULATION, &csr, &error) == FATOORA_OK);
     assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "123456", NULL, &request, &error) == FATOORA_OK);
+    FatooraEnvironment environment;
+    assert(fatoora_renewal_request_env(request, &environment, &error) == FATOORA_OK && environment == FATOORA_SIMULATION);
     const char *bodies[] = {
         "{\"requestID\":88,\"dispositionMessage\":\"NOT_COMPLIANT\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}",
         "{\"requestID\":88,\"dispositionMessage\":\"ISSUED\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}"};
@@ -510,6 +559,7 @@ int main(int argc, char **argv) {
     assert(argc == 2);
     invoices(argv[1]);
     statuses(argv[1]);
+    stored_responses();
     renewal();
     crypto();
     optionals_and_arguments();

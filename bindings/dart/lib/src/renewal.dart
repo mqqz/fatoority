@@ -7,6 +7,27 @@ part of 'facade.dart';
 sealed class RenewalOutcome {
   const RenewalOutcome._();
 
+  /// Decodes the response to a renewal from its HTTP [status] and [body], for
+  /// example one stored before a restart.
+  ///
+  /// [environment] is the one the request went to: the response does not say it.
+  /// The body has the token and secret, so protect it like the credentials.
+  ///
+  /// Throws the [FatooraException] that describes an unsuccessful response.
+  factory RenewalOutcome.decodeResponse(
+    Environment environment,
+    int status,
+    List<int> body,
+  ) => _native(
+    () => RenewalOutcome._from(
+      raw.RenewalOutcome.decodeResponse(
+        raw.Environment.values[environment.index],
+        _unsigned(status, 0xFFFF, 'status'),
+        _bytes(body),
+      ),
+    ),
+  );
+
   static RenewalOutcome _from(raw.RenewalOutcome native) =>
       _copy(native, native.dispose, (native) {
         final compliance = native.complianceCsid();

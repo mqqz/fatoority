@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include "BindingError.hpp"
 #include "ComplianceCsid.hpp"
+#include "Environment.hpp"
 #include "ProductionCsid.hpp"
 #include "diplomat_runtime.hpp"
 
@@ -20,6 +21,9 @@
 namespace _native {
 namespace capi {
     extern "C" {
+
+    typedef struct fatoora_RenewalOutcome_decode_response_result {union {_native::capi::RenewalOutcome* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_RenewalOutcome_decode_response_result;
+    fatoora_RenewalOutcome_decode_response_result fatoora_RenewalOutcome_decode_response(_native::capi::Environment environment, uint16_t status, _native::diplomat::capi::DiplomatU8View body);
 
     typedef struct fatoora_RenewalOutcome_compliance_csid_result {union {_native::capi::ComplianceCsid* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_RenewalOutcome_compliance_csid_result;
     fatoora_RenewalOutcome_compliance_csid_result fatoora_RenewalOutcome_compliance_csid(const _native::capi::RenewalOutcome* self);
@@ -32,6 +36,13 @@ namespace capi {
     } // extern "C"
 } // namespace capi
 } // namespace
+
+inline _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>> _native::RenewalOutcome::decode_response(_native::Environment environment, uint16_t status, _native::diplomat::span<const uint8_t> body) {
+    auto result = _native::capi::fatoora_RenewalOutcome_decode_response(environment.AsFFI(),
+        status,
+        {body.data(), body.size()});
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::RenewalOutcome>>(std::unique_ptr<_native::RenewalOutcome>(_native::RenewalOutcome::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
 
 inline _native::diplomat::result<_native::diplomat::maybe_null<std::unique_ptr<_native::ComplianceCsid>>, std::unique_ptr<_native::BindingError>> _native::RenewalOutcome::compliance_csid() const {
     auto result = _native::capi::fatoora_RenewalOutcome_compliance_csid(this->AsFFI());

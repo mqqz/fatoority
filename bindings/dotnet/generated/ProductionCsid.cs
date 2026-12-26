@@ -63,6 +63,7 @@ public partial class ProductionCsid: IDisposable
     /// </returns>
     public static ProductionCsid Create(ZatcaEnvironment environment, string? requestId, string token, string secret)
     {
+        if (!Enum.IsDefined(environment)) throw new ArgumentOutOfRangeException(nameof(environment));
         unsafe
         {
             if (token == null) throw new ArgumentNullException(nameof(token));
@@ -75,6 +76,28 @@ public partial class ProductionCsid: IDisposable
             fixed (byte* secretPtr = secretBytes)
             {
                 var result = Raw.ProductionCsid.New(environment, requestId == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = requestIdPtr, Len = (nuint)requestIdBytes!.Length }), new DiplomatSliceU8 { Ptr = tokenPtr, Len = (nuint)tokenBytes.Length }, new DiplomatSliceU8 { Ptr = secretPtr, Len = (nuint)secretBytes.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ProductionCsid(result.Ok);
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ProductionCsid</c> allocated on Rust side.
+    /// </returns>
+    public static ProductionCsid DecodeResponse(ZatcaEnvironment environment, ushort status, byte[] body)
+    {
+        if (!Enum.IsDefined(environment)) throw new ArgumentOutOfRangeException(nameof(environment));
+        unsafe
+        {
+            if (body == null) throw new ArgumentNullException(nameof(body));
+            fixed (byte* bodyPtr = body)
+            {
+                var result = Raw.ProductionCsid.DecodeResponse(environment, status, new DiplomatSliceU8 { Ptr = bodyPtr, Len = (nuint)body.Length });
                 if (!result.IsOk)
                 {
                     throw FatooraException.FromNative(new BindingError(result.Err));

@@ -257,6 +257,7 @@ public partial class ZatcaClient: IDisposable
     /// </returns>
     public ValidationResponse ReportSimplifiedInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, string? acceptLanguage)
     {
+        if (!Enum.IsDefined(clearanceMode)) throw new ArgumentOutOfRangeException(nameof(clearanceMode));
         unsafe
         {
             if (invoice == null) throw new ArgumentNullException(nameof(invoice));
@@ -295,6 +296,7 @@ public partial class ZatcaClient: IDisposable
     /// </returns>
     public ValidationResponse ClearStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, string? acceptLanguage)
     {
+        if (!Enum.IsDefined(clearanceMode)) throw new ArgumentOutOfRangeException(nameof(clearanceMode));
         unsafe
         {
             if (invoice == null) throw new ArgumentNullException(nameof(invoice));
@@ -473,6 +475,7 @@ public partial class ZatcaClient: IDisposable
     /// </returns>
     public InvoiceRequest PrepareReportSimplifiedInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, string? acceptLanguage)
     {
+        if (!Enum.IsDefined(clearanceMode)) throw new ArgumentOutOfRangeException(nameof(clearanceMode));
         unsafe
         {
             if (invoice == null) throw new ArgumentNullException(nameof(invoice));
@@ -511,6 +514,7 @@ public partial class ZatcaClient: IDisposable
     /// </returns>
     public InvoiceRequest PrepareClearStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, string? acceptLanguage)
     {
+        if (!Enum.IsDefined(clearanceMode)) throw new ArgumentOutOfRangeException(nameof(clearanceMode));
         unsafe
         {
             if (invoice == null) throw new ArgumentNullException(nameof(invoice));

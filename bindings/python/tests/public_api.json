@@ -138,6 +138,11 @@
     ],
     "binary_security_token": "property",
     "close": [],
+    "decode_response": [
+      "env",
+      "status",
+      "body"
+    ],
     "env": "property",
     "request_id": "property",
     "secret": "property"
@@ -510,6 +515,11 @@
     "language_id": "field",
     "text": "field"
   },
+  "InvoiceOperation": {
+    "REPORTING": "member",
+    "CLEARANCE": "member",
+    "COMPLIANCE": "member"
+  },
   "InvoiceOutcome": {
     "UNKNOWN": "member",
     "ACCEPTED": "member",
@@ -743,6 +753,11 @@
     ],
     "binary_security_token": "property",
     "close": [],
+    "decode_response": [
+      "env",
+      "status",
+      "body"
+    ],
     "env": "property",
     "request_id": "property",
     "secret": "property"
@@ -909,6 +924,11 @@
     "cleared_invoice_base64": "property",
     "cleared_invoice_xml": "property",
     "close": [],
+    "decode_response": [
+      "operation",
+      "status",
+      "body"
+    ],
     "ensure_accepted": [],
     "http_status": "property",
     "outcome": "property",
@@ -1079,6 +1099,11 @@
   ],
   "compute_invoice_hash": [
     "xml"
+  ],
+  "decode_renewal_response": [
+    "env",
+    "status",
+    "body"
   ],
   "hash_xml": [
     "xml"

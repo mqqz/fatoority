@@ -18,6 +18,9 @@ namespace capi { struct ComplianceCsid; }
 class ComplianceCsid;
 namespace capi { struct ProductionCsid; }
 class ProductionCsid;
+namespace capi { struct RenewalOutcome; }
+class RenewalOutcome;
+class Environment;
 } // namespace fatoora
 
 
@@ -38,6 +41,14 @@ namespace fatoora {
  */
 class RenewalOutcome {
 public:
+
+  /**
+   * Decode the response to a renewal from its HTTP status and body, for example
+   * one stored before a restart. `environment` is the one the request went to:
+   * the response does not say it. The body has the token and secret, so protect
+   * it like the credentials.
+   */
+  inline static diplomat::result<std::unique_ptr<fatoora::RenewalOutcome>, std::unique_ptr<fatoora::BindingError>> decode_response(fatoora::Environment environment, uint16_t status, diplomat::span<const uint8_t> body);
 
   /**
    * The credentials for the compliance checks, to exchange for production

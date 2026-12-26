@@ -14,12 +14,16 @@
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
 #include "ComplianceCsid.hpp"
+#include "Environment.hpp"
 #include "ProductionCsid.hpp"
 
 
 namespace fatoora {
 namespace capi {
     extern "C" {
+
+    typedef struct fatoora_RenewalOutcome_decode_response_result {union {fatoora::capi::RenewalOutcome* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_RenewalOutcome_decode_response_result;
+    fatoora_RenewalOutcome_decode_response_result fatoora_RenewalOutcome_decode_response(fatoora::capi::Environment environment, uint16_t status, diplomat::capi::DiplomatU8View body);
 
     typedef struct fatoora_RenewalOutcome_compliance_csid_result {union {fatoora::capi::ComplianceCsid* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_RenewalOutcome_compliance_csid_result;
     fatoora_RenewalOutcome_compliance_csid_result fatoora_RenewalOutcome_compliance_csid(const fatoora::capi::RenewalOutcome* self);
@@ -32,6 +36,13 @@ namespace capi {
     } // extern "C"
 } // namespace capi
 } // namespace
+
+inline diplomat::result<std::unique_ptr<fatoora::RenewalOutcome>, std::unique_ptr<fatoora::BindingError>> fatoora::RenewalOutcome::decode_response(fatoora::Environment environment, uint16_t status, diplomat::span<const uint8_t> body) {
+    auto result = fatoora::capi::fatoora_RenewalOutcome_decode_response(environment.AsFFI(),
+        status,
+        {body.data(), body.size()});
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::RenewalOutcome>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::RenewalOutcome>>(std::unique_ptr<fatoora::RenewalOutcome>(fatoora::RenewalOutcome::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::RenewalOutcome>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
 
 inline diplomat::result<diplomat::maybe_null<std::unique_ptr<fatoora::ComplianceCsid>>, std::unique_ptr<fatoora::BindingError>> fatoora::RenewalOutcome::compliance_csid() const {
     auto result = fatoora::capi::fatoora_RenewalOutcome_compliance_csid(this->AsFFI());

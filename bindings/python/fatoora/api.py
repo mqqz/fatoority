@@ -35,6 +35,12 @@ class InvoiceOutcome(IntEnum):
     REJECTED = 2
     DUPLICATE = 3
 
+class InvoiceOperation(IntEnum):
+    """The kind of invoice request a response answers, which decides how to read it."""
+    REPORTING = 0
+    CLEARANCE = 1
+    COMPLIANCE = 2
+
 class ClearanceMode(IntEnum):
     """The ``Clearance-Status`` request header sent when reporting or clearing an invoice.
 
@@ -651,6 +657,14 @@ class Csr(_Owned):
     def extension_values_der(self) -> list[bytes]:
         return self._invoke("extension_values_der")
 
+def _member(kind, value) -> int:
+    """The number of a ``kind`` member. An ``IntEnum`` equals any other with the same number,
+    so reject a member of another one instead of reading it as this one."""
+    if isinstance(value, Enum) and not isinstance(value, kind):
+        raise TypeError(f"expected {kind.__name__}, got {value!s}")
+    return int(kind(value))
+
+
 class _Csid(_Owned):
     _repr_fields = ('request_id', 'env')
     _repr_redacted = ('binary_security_token', 'secret')
@@ -683,9 +697,30 @@ class ComplianceCsid(_Csid):
     and, for most renewals, in ``ComplianceRequired``."""
     _native_type = _native.ComplianceCsid
 
+    @classmethod
+    def decode_response(cls, env: Environment, status: int, body: bytes) -> "ComplianceCsid":
+        """Decode the response to a compliance credential request from its HTTP status and
+        body, for example one stored before a restart.
+
+        ``env`` is the environment the request went to: the response does not say it.
+        The body has the token and secret, so protect it like the credentials.
+        """
+        return cls._wrap(_call(cls._native_type.decode_response, _member(Environment, env), status, body))
+
 class ProductionCsid(_Csid):
     """Production CSID credentials, returned by ``ZatcaClient.request_production_csid``."""
     _native_type = _native.ProductionCsid
+
+    @classmethod
+    def decode_response(cls, env: Environment, status: int, body: bytes) -> "ProductionCsid":
+        """Decode the response to a first production credential request from its HTTP status and
+        body, for example one stored before a restart. Decode a renewal with
+        ``decode_renewal_response`` instead.
+
+        ``env`` is the environment the request went to: the response does not say it.
+        The body has the token and secret, so protect it like the credentials.
+        """
+        return cls._wrap(_call(cls._native_type.decode_response, _member(Environment, env), status, body))
 
 @dataclass(frozen=True)
 class ComplianceRequired:
@@ -713,6 +748,16 @@ def _renewal_outcome(native) -> RenewalOutcome:
     if compliance is not None:
         return ComplianceRequired(ComplianceCsid._wrap(compliance))
     return Renewed(ProductionCsid._wrap(_call(native.production_csid)))
+
+
+def decode_renewal_response(env: Environment, status: int, body: bytes) -> RenewalOutcome:
+    """Decode the response to a renewal from its HTTP status and body, for example one
+    stored before a restart.
+
+    ``env`` is the environment the request went to: the response does not say it.
+    The body has the token and secret, so protect it like the credentials.
+    """
+    return _renewal_outcome(_call(_native.RenewalOutcome.decode_response, _member(Environment, env), status, body))
 
 
 class ValidationMessage(_Owned):
@@ -761,7 +806,17 @@ class ValidationResults(_Owned):
 
 class ValidationResponse(_Owned):
     _repr_fields = ('http_status', 'outcome')
-    _factories = "the ZatcaClient methods that return it"
+    _factories = "decode_response or the ZatcaClient methods that return it"
+
+    @classmethod
+    def decode_response(cls, operation: InvoiceOperation, status: int, body: bytes) -> "ValidationResponse":
+        """Decode the response to ``operation`` from its HTTP status and body, for
+        example one stored before a restart.
+
+        The result is the same as from the client. A status or operation inside the
+        body is ignored.
+        """
+        return cls._wrap(_call(_native.ValidationResponse.decode_response, _member(InvoiceOperation, operation), status, body))
 
     @property
     def http_status(self) -> Optional[int]:

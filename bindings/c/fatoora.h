@@ -42,6 +42,11 @@ typedef enum FatooraInvoiceFlag {
     FATOORA_FLAG_SUMMARY = 8,
     FATOORA_FLAG_SELF_BILLED = 16
 } FatooraInvoiceFlag;
+typedef enum FatooraInvoiceOperation {
+    FATOORA_OPERATION_REPORTING = 0,
+    FATOORA_OPERATION_CLEARANCE = 1,
+    FATOORA_OPERATION_COMPLIANCE = 2
+} FatooraInvoiceOperation;
 typedef enum FatooraInvoiceOutcome {
     FATOORA_OUTCOME_UNKNOWN = 0,
     FATOORA_OUTCOME_ACCEPTED = 1,
@@ -412,6 +417,12 @@ FatooraStatus fatoora_compliance_csid_new(FatooraEnvironment environment,
     const char *secret,
     FatooraComplianceCsid **out,
     FatooraError **error);
+FatooraStatus fatoora_compliance_csid_decode_response(FatooraEnvironment environment,
+    uint16_t status,
+    const uint8_t *body,
+    size_t body_len,
+    FatooraComplianceCsid **out,
+    FatooraError **error);
 FatooraStatus fatoora_compliance_csid_env(const FatooraComplianceCsid *self,
     FatooraEnvironment *out,
     FatooraError **error);
@@ -436,6 +447,9 @@ FatooraStatus fatoora_compliance_request_headers_json(const FatooraComplianceReq
     FatooraError **error);
 FatooraStatus fatoora_compliance_request_body(const FatooraComplianceRequest *self,
     FatooraBytes **out,
+    FatooraError **error);
+FatooraStatus fatoora_compliance_request_env(const FatooraComplianceRequest *self,
+    FatooraEnvironment *out,
     FatooraError **error);
 FatooraStatus fatoora_compliance_request_decode(const FatooraComplianceRequest *self,
     uint16_t status,
@@ -889,6 +903,9 @@ FatooraStatus fatoora_invoice_request_headers_json(const FatooraInvoiceRequest *
 FatooraStatus fatoora_invoice_request_body(const FatooraInvoiceRequest *self,
     FatooraBytes **out,
     FatooraError **error);
+FatooraStatus fatoora_invoice_request_operation(const FatooraInvoiceRequest *self,
+    FatooraInvoiceOperation *out,
+    FatooraError **error);
 FatooraStatus fatoora_invoice_request_decode(const FatooraInvoiceRequest *self,
     uint16_t status,
     const uint8_t *body,
@@ -1172,6 +1189,12 @@ FatooraStatus fatoora_production_csid_new(FatooraEnvironment environment,
     const char *secret,
     FatooraProductionCsid **out,
     FatooraError **error);
+FatooraStatus fatoora_production_csid_decode_response(FatooraEnvironment environment,
+    uint16_t status,
+    const uint8_t *body,
+    size_t body_len,
+    FatooraProductionCsid **out,
+    FatooraError **error);
 FatooraStatus fatoora_production_csid_env(const FatooraProductionCsid *self,
     FatooraEnvironment *out,
     FatooraError **error);
@@ -1197,6 +1220,9 @@ FatooraStatus fatoora_production_request_headers_json(const FatooraProductionReq
 FatooraStatus fatoora_production_request_body(const FatooraProductionRequest *self,
     FatooraBytes **out,
     FatooraError **error);
+FatooraStatus fatoora_production_request_env(const FatooraProductionRequest *self,
+    FatooraEnvironment *out,
+    FatooraError **error);
 FatooraStatus fatoora_production_request_decode(const FatooraProductionRequest *self,
     uint16_t status,
     const uint8_t *body,
@@ -1216,6 +1242,12 @@ FatooraStatus fatoora_public_key_from_sec1(const uint8_t *point,
     FatooraPublicKey **out,
     FatooraError **error);
 void fatoora_public_key_free(FatooraPublicKey *self);
+FatooraStatus fatoora_renewal_outcome_decode_response(FatooraEnvironment environment,
+    uint16_t status,
+    const uint8_t *body,
+    size_t body_len,
+    FatooraRenewalOutcome **out,
+    FatooraError **error);
 FatooraStatus fatoora_renewal_outcome_compliance_csid(const FatooraRenewalOutcome *self,
     FatooraComplianceCsid **out,
     FatooraError **error);
@@ -1234,6 +1266,9 @@ FatooraStatus fatoora_renewal_request_headers_json(const FatooraRenewalRequest *
     FatooraError **error);
 FatooraStatus fatoora_renewal_request_body(const FatooraRenewalRequest *self,
     FatooraBytes **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_request_env(const FatooraRenewalRequest *self,
+    FatooraEnvironment *out,
     FatooraError **error);
 FatooraStatus fatoora_renewal_request_decode(const FatooraRenewalRequest *self,
     uint16_t status,
@@ -1352,6 +1387,12 @@ FatooraStatus fatoora_validation_message_status_raw(const FatooraValidationMessa
     char **out,
     FatooraError **error);
 void fatoora_validation_message_free(FatooraValidationMessage *self);
+FatooraStatus fatoora_validation_response_decode_response(FatooraInvoiceOperation operation,
+    uint16_t status,
+    const uint8_t *body,
+    size_t body_len,
+    FatooraValidationResponse **out,
+    FatooraError **error);
 FatooraStatus fatoora_validation_response_http_status(const FatooraValidationResponse *self,
     uint16_t *out,
     bool *has_value,

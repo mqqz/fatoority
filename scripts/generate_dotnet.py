@@ -21,6 +21,8 @@ them a second time this script rewrites the generated wrappers in place:
   converted with the invariant culture (never through ``double``);
 * string inputs are encoded with a strict UTF-8 encoder, so unpaired
   surrogates throw ``EncoderFallbackException`` instead of becoming U+FFFD;
+* an enum argument outside the enum throws ``ArgumentOutOfRangeException``: C# casts
+  any integer to an enum, which is undefined behavior once it is a Rust enum;
 * native errors are thrown as ``FatooraException`` subclasses (see
   ``bindings/dotnet/src/Errors.cs``) and ``BindingError`` becomes internal;
 * the Rust ``new`` constructors become ``Create`` factory methods, matching
@@ -189,6 +191,12 @@ def transform_class(name, text, inputs, outputs, enums):
         if method in optional_pairs:
             ret += "?"
             body = [f"        if (!{method}Present)", "        {", "            return null;", "        }"] + body
+
+        checks = [f"        if (!Enum.IsDefined({param})) throw new ArgumentOutOfRangeException(nameof({param}));"
+                  for kind, param in (p.split() for p in params) if kind in enums]
+        if any(p.split()[0].rstrip("?[]") in enums and p.split()[0] not in enums for p in params):
+            raise SystemExit(f"{name}.{method}: unexpected enum parameter")
+        body = checks + body
 
         exposed = "Create" if match["static"] and method == "New" else method
         visibility = "public"

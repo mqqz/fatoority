@@ -53,6 +53,7 @@ void add_ZatcaStageReport_binding(nb::module_);
 void add_ZatcaValidationReport_binding(nb::module_);
 void add_ClearanceMode_binding(nb::module_);
 void add_ClearanceStatus_binding(nb::module_);
+void add_InvoiceOperation_binding(nb::module_);
 void add_InvoiceOutcome_binding(nb::module_);
 void add_MessageType_binding(nb::module_);
 void add_ReportingStatus_binding(nb::module_);
@@ -172,6 +173,7 @@ NB_MODULE(_native, mod)
     add_ZatcaValidationReport_binding(mod);
     add_ClearanceMode_binding(mod);
     add_ClearanceStatus_binding(mod);
+    add_InvoiceOperation_binding(mod);
     add_InvoiceOutcome_binding(mod);
     add_MessageType_binding(mod);
     add_ReportingStatus_binding(mod);
