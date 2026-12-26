@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to release to (e.g. v0.2.0)"
+        description: "Existing tag to release to; run the workflow from the same tag"
         required: true
         type: string
   push:
@@ -64,7 +64,10 @@ jobs:
         shell: bash
         env:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-        run: python scripts/check_release.py --tag "$RELEASE_TAG"
+        # Provenance names the ref the workflow runs on, so that must be the tag.
+        run: |
+          test "$GITHUB_REF" = "refs/tags/$RELEASE_TAG"
+          python scripts/check_release.py --tag "$RELEASE_TAG"
 
       - name: Install Rust
         run: rustup update stable
@@ -153,7 +156,10 @@ jobs:
         shell: bash
         env:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-        run: python scripts/check_release.py --tag "$RELEASE_TAG"
+        # Provenance names the ref the workflow runs on, so that must be the tag.
+        run: |
+          test "$GITHUB_REF" = "refs/tags/$RELEASE_TAG"
+          python scripts/check_release.py --tag "$RELEASE_TAG"
 
       - name: Install Rust
         run: rustup update stable
