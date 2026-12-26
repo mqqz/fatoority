@@ -1,5 +1,5 @@
 ---
-title: Amounts and Rounding
+title: ZATCA VAT Amounts and Rounding
 description: How {{ language }} code passes invoice amounts, and how fatoority rounds VAT and totals.
 languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
 ---

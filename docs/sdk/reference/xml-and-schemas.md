@@ -1,5 +1,5 @@
 ---
-title: Schemas and Licenses
+title: ZATCA Schemas and Licenses
 description: The UBL schema and ZATCA rules that come with fatoority, how the invoice hash is made, and the license terms.
 canonical: python
 ---

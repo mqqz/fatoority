@@ -1,5 +1,5 @@
 ---
-title: Errors
+title: Error Codes and Exceptions
 description: Handle fatoority errors in {{ language }} by kind, and read the structured details of a failed validation or a rejected request.
 languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
 ---

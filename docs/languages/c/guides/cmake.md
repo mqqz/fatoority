@@ -20,6 +20,8 @@ Save this as `CMakeLists.txt` ([download](/assets/examples/sdk/c/CMakeLists.txt)
 --8<-- "docs/assets/examples/sdk/c/CMakeLists.txt"
 ```
 
+Then download a practice certificate and key. They are public, so use them only for testing:
+
 {{ files("certificate.pem", "private-key.pem") }}
 
 Build and run it on Linux or macOS:

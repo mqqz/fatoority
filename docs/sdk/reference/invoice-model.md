@@ -1,5 +1,5 @@
 ---
-title: Invoice Model Reference
+title: ZATCA Invoice Fields Reference
 description: Every field you can set on a Saudi e-invoice in {{ language }}, which ones are required, and the data and totals you get back.
 languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
 ---

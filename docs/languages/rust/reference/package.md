@@ -50,6 +50,15 @@ fatoora-core = { version = "{{ version }}", features = ["chrono", "uuid"] }
 - A builder and a finalized invoice are taken by value when you build and sign.
 - Many enums are `#[non_exhaustive]`, so a `match` on them needs a `_` arm.
 
+## Sharing between threads
+
+Signers, keys, invoices, credentials and the client are `Send` and `Sync`. Create one
+`InvoiceSigner` when the application starts and share it in an `Arc`. Signing only borrows it, so
+several threads can sign at the same time. See [Axum](../guides/axum.md) for a complete server.
+
+Building takes the builder and signing takes the invoice, also when they fail. Clone what you
+want to try again with.
+
 ## API requests
 
 `ZatcaClient` is async and uses `reqwest`, so call it on a Tokio runtime. Building, signing and

@@ -111,6 +111,26 @@ def trim_sitemap(slug):
     path.with_suffix(".xml.gz").unlink(missing_ok=True)
 
 
+def write_llms():
+    """llms.txt: the pages with their descriptions, for coding assistants (llmstxt.org)."""
+    def entries(sitemap):
+        for address in re.findall(r"<loc>(.*?)</loc>", (SITE / sitemap).read_text(encoding="utf-8")):
+            page = (SITE / address.removeprefix(f"{BASE}/") / "index.html").read_text(encoding="utf-8")
+            title = re.search(r"<title>(.*?) - fatoority.*?</title>", page)[1]
+            text = re.search(r'<meta name="description" content="(.*?)"', page)[1]
+            yield f"- [{html.unescape(title)}]({address}): {html.unescape(text)}"
+
+    about = ("> fatoority is an open-source SDK and command-line tool for ZATCA Phase 2 (Fatoora) e-invoicing in Saudi "
+             "Arabia. It creates, signs, validates and submits invoices, and is not affiliated with ZATCA.\n")
+    for slug, entry in LANGUAGES.items():
+        (SITE / slug / "llms.txt").write_text("\n".join(
+            [f"# {entry['title']}", "", about, "## Pages", "", *entries(f"{slug}/sitemap.xml")]) + "\n", encoding="utf-8")
+    languages = [f"- [{entry['name']}]({BASE}/{slug}/llms.txt): {entry['description']}" for slug, entry in LANGUAGES.items()]
+    (SITE / "llms.txt").write_text("\n".join(
+        ["# fatoority", "", about, "Read the file for your language only.", "", "## Languages", "", *languages, "",
+         "## Project", "", *entries("sitemap-root.xml")]) + "\n", encoding="utf-8")
+
+
 def write_sitemap():
     for slug in LANGUAGES:
         trim_sitemap(slug)
@@ -206,6 +226,7 @@ def main():
     if not failed and not args.lang:
         write_redirects()
         write_sitemap()
+        write_llms()
         failed = check_links() + check_languages()
     if failed:
         print("\n".join(failed), file=sys.stderr)

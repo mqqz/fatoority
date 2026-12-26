@@ -43,9 +43,9 @@ You need JDK 17 or later.
     implementation("com.fatoority:fatoority:{{ version }}")
     ```
 
-{{ files("certificate.pem", "private-key.pem") }}
+Then download a practice certificate and key. They are public, so use them only for testing:
 
-The certificate and key are public practice files.
+{{ files("certificate.pem", "private-key.pem") }}
 
 ## Add the service
 

@@ -25,13 +25,35 @@
     <meta property="og:title" content="{{ title }}">
     <meta property="og:description" content="{{ description | e }}">
     <meta property="og:url" content="{{ page.canonical_url | e }}">
-    <meta property="og:image" content="https://docs.fatoority.com/assets/images/crab-logo.png">
-    <meta property="og:image:alt" content="fatoority crab logo">
-    <meta name="twitter:card" content="summary">
+    <meta property="og:image" content="https://docs.fatoority.com/assets/images/social-card.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="fatoority: Saudi e-invoices, from your own code">
+    <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{{ title }}">
     <meta name="twitter:description" content="{{ description | e }}">
-    <meta name="twitter:image" content="https://docs.fatoority.com/assets/images/crab-logo.png">
-    <meta name="twitter:image:alt" content="fatoority crab logo">
+    <meta name="twitter:image" content="https://docs.fatoority.com/assets/images/social-card.png">
+    <meta name="twitter:image:alt" content="fatoority: Saudi e-invoices, from your own code">
+    {%- set home = "https://docs.fatoority.com/" -%}
+    {%- set language_home = home ~ docs_language.slug ~ "/" if docs_language else home -%}
+    {%- set trail = [("fatoority docs", home)] + ([(docs_language.name, language_home)] if docs_language else []) -%}
+    {%- set trail = trail if page.file.src_uri == "index.md" else trail + [(page.meta.title or page.title, page.canonical_url)] -%}
+    {%- set crumbs = [] -%}
+    {%- for name, url in trail -%}
+      {%- set _ = crumbs.append({"@type": "ListItem", "position": loop.index, "name": name, "item": url}) -%}
+    {%- endfor %}
+    {% if crumbs | length > 1 %}
+      <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": crumbs} | tojson }}</script>
+    {% endif %}
+    {% if page.file.src_uri == "index.md" %}
+      <script type="application/ld+json">{{ {
+        "@context": "https://schema.org", "@type": "SoftwareSourceCode",
+        "name": page.meta.title or "fatoority", "description": description, "url": page.canonical_url,
+        "codeRepository": config.repo_url, "license": "https://github.com/mqqz/fatoority#license",
+        "programmingLanguage": docs_language.name if docs_language else docs_languages | map(attribute="name") | list,
+        "isAccessibleForFree": true, "keywords": "ZATCA, Fatoora, Phase 2, e-invoicing, Saudi Arabia, UBL, QR code, CSID",
+      } | tojson }}</script>
+    {% endif %}
   {% endif %}
 {% endblock %}
 

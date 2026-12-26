@@ -20,9 +20,9 @@ cargo add serde --features derive
 cargo add tokio --features macros,net,rt-multi-thread
 ```
 
-{{ files("certificate.pem", "private-key.pem") }}
+Then download a practice certificate and key. They are public, so use them only for testing:
 
-The certificate and key are public practice files.
+{{ files("certificate.pem", "private-key.pem") }}
 
 ## Add the service
 

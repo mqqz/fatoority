@@ -1,5 +1,5 @@
 ---
-title: Invoice Validation Reference
+title: ZATCA Invoice Validation Reference
 description: Check ZATCA invoices with fatoority for {{ language }}. The schema check, the local ZATCA check, its options, and every field of the report.
 ---
 

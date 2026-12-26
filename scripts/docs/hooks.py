@@ -319,7 +319,7 @@ def on_page_context(context, page, config, nav):
         API_INDEX = next(item for item in nav.pages if item.file.src_uri == "reference/api/index.md")
         API_INDEX.active = True
     context["docs_languages"] = choices
-    context["docs_language"] = LANGUAGE
+    context["docs_language"] = {**LANGUAGE, "slug": SLUG}
     return context
 
 

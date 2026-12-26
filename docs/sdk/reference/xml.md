@@ -1,5 +1,5 @@
 ---
-title: Invoice XML Reference
+title: ZATCA Invoice XML Reference
 description: Read ZATCA invoice XML into an invoice and write it back with fatoority for {{ language }}, and keep signed XML unchanged.
 languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
 ---

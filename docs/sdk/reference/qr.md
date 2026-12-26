@@ -1,5 +1,5 @@
 ---
-title: QR Code Payload
+title: ZATCA QR Code Tags (TLV)
 description: What the ZATCA QR code contains, tag by tag, its size limits, and how to read it in {{ language }}.
 ---
 
