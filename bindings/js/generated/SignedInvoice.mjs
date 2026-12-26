@@ -113,7 +113,7 @@ export class SignedInvoice {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_SignedInvoice_ensure_chain_position(diplomatReceive.buffer, this.ffiValue, position instanceof ChainPosition ? position.ffiValue : typeError('position', 'ChainPosition'));
+        const result = wasm.fatoora_SignedInvoice_ensure_chain_position(diplomatReceive.buffer, this.ffiValue, position instanceof ChainPosition ? position.ffiValue : diplomatRuntime.typeError('position', 'ChainPosition'));
 
         try {
             if (!diplomatReceive.resultFlag) {

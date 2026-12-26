@@ -115,7 +115,7 @@ export class FinalizedInvoice {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_FinalizedInvoice_ensure_chain_position(diplomatReceive.buffer, this.ffiValue, position instanceof ChainPosition ? position.ffiValue : typeError('position', 'ChainPosition'));
+        const result = wasm.fatoora_FinalizedInvoice_ensure_chain_position(diplomatReceive.buffer, this.ffiValue, position instanceof ChainPosition ? position.ffiValue : diplomatRuntime.typeError('position', 'ChainPosition'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -187,7 +187,7 @@ export class FinalizedInvoice {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_FinalizedInvoice_begin_signing_at(diplomatReceive.buffer, this.ffiValue, certificate instanceof Certificate ? certificate.ffiValue : typeError('certificate', 'Certificate'), hostTimeSlice.ptr);
+        const result = wasm.fatoora_FinalizedInvoice_begin_signing_at(diplomatReceive.buffer, this.ffiValue, certificate instanceof Certificate ? certificate.ffiValue : diplomatRuntime.typeError('certificate', 'Certificate'), hostTimeSlice.ptr);
 
         try {
             if (!diplomatReceive.resultFlag) {

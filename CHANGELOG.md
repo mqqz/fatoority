@@ -106,6 +106,8 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 - `setInvoiceCounter` throws a `RangeError` for a counter below 0 or above 2^64 - 1.
   It used to wrap around, so `-1n` became 18446744073709551615 in the invoice.
 - `InvoiceData.invoiceCounter` is no longer negative for a counter of 2^63 or more.
+- Passing `null`, `undefined` or an object of the wrong class throws a `TypeError` that
+  names the argument. It used to throw `ReferenceError: typeError is not defined`.
 
 #### Changed
 

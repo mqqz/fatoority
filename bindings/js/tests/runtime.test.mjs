@@ -115,6 +115,19 @@ test('a chain position holds the invoice counter and the previous hash', () => {
   assert.throws(() => build(7n), issues('invoice_counter mismatch'));
 });
 
+test('an argument of the wrong class throws a TypeError', () => {
+  const signed = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml'));
+  const finalized = invoice();
+  const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified, null, null, null, null);
+  for (const wrong of [undefined, null, {}, signed]) {
+    const position = { name: 'TypeError', message: 'position is not a ChainPosition' };
+    assert.throws(() => signed.ensureChainPosition(wrong), position);
+    assert.throws(() => finalized.ensureChainPosition(wrong), position);
+    assert.throws(() => b.setChainPosition(wrong), { name: 'TypeError', message: 'value is not a ChainPosition' });
+    assert.throws(() => b.addPaymentMeans(wrong), { name: 'TypeError', message: 'value is not a PaymentMeans' });
+  }
+});
+
 test('prepared request retains context after invoice consumption and WASM memory growth', () => {
   const inv = invoice();
   const request = raw.ZatcaClient.create(config).prepareReportSimplifiedInvoice(inv, pcsid(), sdk.ClearanceMode.Disabled, 'ar');

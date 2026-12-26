@@ -50,7 +50,7 @@ export class ZatcaClient {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_ZatcaClient_new(diplomatReceive.buffer, config instanceof Config ? config.ffiValue : typeError('config', 'Config'));
+        const result = wasm.fatoora_ZatcaClient_new(diplomatReceive.buffer, config instanceof Config ? config.ffiValue : diplomatRuntime.typeError('config', 'Config'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -73,7 +73,7 @@ export class ZatcaClient {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_ZatcaClient_prepare_request_compliance_csid(diplomatReceive.buffer, this.ffiValue, csr instanceof Csr ? csr.ffiValue : typeError('csr', 'Csr'), otpSlice.ptr);
+        const result = wasm.fatoora_ZatcaClient_prepare_request_compliance_csid(diplomatReceive.buffer, this.ffiValue, csr instanceof Csr ? csr.ffiValue : diplomatRuntime.typeError('csr', 'Csr'), otpSlice.ptr);
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -95,7 +95,7 @@ export class ZatcaClient {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_ZatcaClient_prepare_request_production_csid(diplomatReceive.buffer, this.ffiValue, credentials instanceof ComplianceCsid ? credentials.ffiValue : typeError('credentials', 'ComplianceCsid'));
+        const result = wasm.fatoora_ZatcaClient_prepare_request_production_csid(diplomatReceive.buffer, this.ffiValue, credentials instanceof ComplianceCsid ? credentials.ffiValue : diplomatRuntime.typeError('credentials', 'ComplianceCsid'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -118,7 +118,7 @@ export class ZatcaClient {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_ZatcaClient_prepare_renew_csid(diplomatReceive.buffer, this.ffiValue, credentials instanceof ProductionCsid ? credentials.ffiValue : typeError('credentials', 'ProductionCsid'), csr instanceof Csr ? csr.ffiValue : typeError('csr', 'Csr'), otpSlice.ptr, diplomatRuntime.optionToBufferForCalling(wasm, acceptLanguage, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
+        const result = wasm.fatoora_ZatcaClient_prepare_renew_csid(diplomatReceive.buffer, this.ffiValue, credentials instanceof ProductionCsid ? credentials.ffiValue : diplomatRuntime.typeError('credentials', 'ProductionCsid'), csr instanceof Csr ? csr.ffiValue : diplomatRuntime.typeError('csr', 'Csr'), otpSlice.ptr, diplomatRuntime.optionToBufferForCalling(wasm, acceptLanguage, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -140,7 +140,7 @@ export class ZatcaClient {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_ZatcaClient_prepare_check_invoice_compliance(diplomatReceive.buffer, this.ffiValue, invoice instanceof SignedInvoice ? invoice.ffiValue : typeError('invoice', 'SignedInvoice'), credentials instanceof ComplianceCsid ? credentials.ffiValue : typeError('credentials', 'ComplianceCsid'));
+        const result = wasm.fatoora_ZatcaClient_prepare_check_invoice_compliance(diplomatReceive.buffer, this.ffiValue, invoice instanceof SignedInvoice ? invoice.ffiValue : diplomatRuntime.typeError('invoice', 'SignedInvoice'), credentials instanceof ComplianceCsid ? credentials.ffiValue : diplomatRuntime.typeError('credentials', 'ComplianceCsid'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -162,7 +162,7 @@ export class ZatcaClient {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_ZatcaClient_prepare_report_simplified_invoice(diplomatReceive.buffer, this.ffiValue, invoice instanceof SignedInvoice ? invoice.ffiValue : typeError('invoice', 'SignedInvoice'), credentials instanceof ProductionCsid ? credentials.ffiValue : typeError('credentials', 'ProductionCsid'), new ClearanceMode(clearanceMode).ffiValue, diplomatRuntime.optionToBufferForCalling(wasm, acceptLanguage, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
+        const result = wasm.fatoora_ZatcaClient_prepare_report_simplified_invoice(diplomatReceive.buffer, this.ffiValue, invoice instanceof SignedInvoice ? invoice.ffiValue : diplomatRuntime.typeError('invoice', 'SignedInvoice'), credentials instanceof ProductionCsid ? credentials.ffiValue : diplomatRuntime.typeError('credentials', 'ProductionCsid'), new ClearanceMode(clearanceMode).ffiValue, diplomatRuntime.optionToBufferForCalling(wasm, acceptLanguage, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -186,7 +186,7 @@ export class ZatcaClient {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_ZatcaClient_prepare_clear_standard_invoice(diplomatReceive.buffer, this.ffiValue, invoice instanceof SignedInvoice ? invoice.ffiValue : typeError('invoice', 'SignedInvoice'), credentials instanceof ProductionCsid ? credentials.ffiValue : typeError('credentials', 'ProductionCsid'), new ClearanceMode(clearanceMode).ffiValue, diplomatRuntime.optionToBufferForCalling(wasm, acceptLanguage, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
+        const result = wasm.fatoora_ZatcaClient_prepare_clear_standard_invoice(diplomatReceive.buffer, this.ffiValue, invoice instanceof SignedInvoice ? invoice.ffiValue : diplomatRuntime.typeError('invoice', 'SignedInvoice'), credentials instanceof ProductionCsid ? credentials.ffiValue : diplomatRuntime.typeError('credentials', 'ProductionCsid'), new ClearanceMode(clearanceMode).ffiValue, diplomatRuntime.optionToBufferForCalling(wasm, acceptLanguage, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
 
         try {
             if (!diplomatReceive.resultFlag) {
