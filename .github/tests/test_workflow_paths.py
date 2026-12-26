@@ -84,7 +84,7 @@ class WorkflowPaths(unittest.TestCase):
 
     def test_language_only_edits(self):
         cases = {
-            'bindings/python/fatoora/api.py': {'python'},
+            'bindings/python/fatoora/api.py': {'python', 'docs'},
             'bindings/js/index.mjs': {'javascript'},
             'bindings/dotnet/tests/Program.cs': {'dotnet'},
             'bindings/kotlin/src/main/kotlin/Runtime.kt': {'kotlin'},
@@ -162,6 +162,20 @@ class WorkflowPaths(unittest.TestCase):
         self.assertIn('docs', selected('bindings/c/generated/Xml.h'))
         self.assertIn('docs', selected('scripts/check_c_reference.py'))
         self.assertNotIn('scripts/check_c_reference.py', str(WORKFLOWS['rust']['jobs']))
+
+    def test_docs_follow_the_api_reference_sources(self):
+        for path in [
+            'bindings/python/fatoora/__init__.py', 'bindings/python/fatoora/_async.py',
+            'bindings/js/index.d.mts', 'bindings/js/raw.d.mts', 'bindings/js/errors.d.mts',
+            'bindings/dotnet/generated/Config.cs', 'bindings/dotnet/src/ZatcaClient.cs',
+            'bindings/kotlin/generated/facade/com/fatoora/Config.kt',
+            'bindings/kotlin/src/main/kotlin/com/fatoora/Errors.kt',
+            'bindings/kotlin/src/main/kotlin/com/fatoora/Coroutines.kt',
+        ]:
+            for event in ('pull_request', 'push'):
+                with self.subTest(path=path, event=event):
+                    self.assertTrue((ROOT / path).is_file())
+                    self.assertIn('docs', selected(path, event))
 
     def test_referenced_scripts_trigger_their_workflow(self):
         for name, workflow in WORKFLOWS.items():
