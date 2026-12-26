@@ -17,7 +17,7 @@ implementation.
 | `SignedInvoice::compute_invoice_hash` (was `hash`) | Computes | The hash of the stored XML |
 | `FinalizedInvoice::compute_invoice_hash` (was `hash`) | Computes | The hash of the XML that `to_xml` writes. An imported source can have a different hash. |
 | `compute_invoice_hash(xml)` (was `hash_xml`) | Computes | The hash of the given text. Compares and verifies nothing. |
-| `SignedProperties::invoice_hash` | Reads | The same value as `embedded_invoice_hash` |
+| `SignedProperties::invoice_hash` | Reads | The same value as `embedded_invoice_hash`. It keeps its name: this type only holds stored values and computes nothing, so there is no second hash to confuse it with. |
 | `SignedProperties::cert_hash`, `signed_props_hash` | Reads | Digests inside the XAdES signature: Base64 of hexadecimal text, not invoice hashes |
 | `InvoiceData::previous_invoice_hash` | Reads | What the document says about its predecessor. Not checked. |
 | `InvoiceBuilder::previous_invoice_hash` | Writes | Any text that is not blank |
@@ -69,5 +69,9 @@ BR-KSA-26 calls the first value the Base64 of the SHA-256 of `0`. It is the Base
   changes those parts itself.
 - **How ZATCA treats the same hash with a different signature.** The documentation advises sending the
   stored XML, which avoids the question.
+- **The second hash of a rejected document.** The guideline also says that for invalid documents ZATCA
+  "generates a hash of the entire document including UBL extensions" and keeps it "as a comparison
+  point". It does not say how that hash relates to the previous invoice hash. The SDK follows
+  BR-KSA-26 and section 3 of the security standard for every predecessor, rejected or not.
 - **Other previous hashes in the long form.** The `PIH_FORMAT` check accepts the Base64 of any 64
   hexadecimal digits, like the SDK profile it follows. The standard only defines the first value.
