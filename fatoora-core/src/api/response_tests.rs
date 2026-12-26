@@ -118,7 +118,9 @@ async fn duplicate_submissions_are_classified_from_the_endpoint_status() {
 #[test]
 fn transient_errors_are_the_ones_worth_resending() {
     let response = |status| {
-        response::decode_validation_response(status, b"", InvoiceOperation::Compliance).unwrap_err()
+        InvoiceOperation::Compliance
+            .decode_response(status, b"")
+            .unwrap_err()
     };
     for status in [429, 500, 502, 503, 504, 599] {
         assert!(response(status).is_transient(), "{status}");
@@ -632,4 +634,198 @@ fn status_enums_serde_round_trip_as_plain_strings() {
         );
     }
     assert!(serde_json::from_str::<ReportingStatus>("1").is_err());
+}
+
+/// Checks that the native client, the prepared request and the standalone decoder
+/// read one response in the same way, down to the text of an error.
+fn agreed<T: std::fmt::Debug + PartialEq>(
+    [native, prepared, standalone]: [Result<T, ZatcaError>; 3],
+    context: &str,
+) -> Result<T, ZatcaError> {
+    for other in [native, prepared] {
+        assert_eq!(format!("{other:?}"), format!("{standalone:?}"), "{context}");
+        // `Debug` redacts credentials, so compare those as values too.
+        assert_eq!(other.as_ref().ok(), standalone.as_ref().ok(), "{context}");
+    }
+    standalone
+}
+
+/// A client whose requests all get this response.
+async fn client_answering(status: u16, body: &str) -> (ZatcaClient, MockServer) {
+    let server = MockServer::start_async().await;
+    server
+        .mock_async(|_, then| {
+            then.status(status).body(body);
+        })
+        .await;
+    let mut client = ZatcaClient::new(Config::default()).unwrap();
+    client.base_url = server.url("/");
+    (client, server)
+}
+
+#[tokio::test]
+async fn invoice_decoders_agree_on_every_kind_of_response() {
+    use crate::invoice::{InvoiceSubType, InvoiceType};
+    use InvoiceOperation::{Clearance, Compliance, Reporting};
+    use InvoiceOutcome::{Accepted, Duplicate, Rejected, Unknown};
+
+    let accepted = r#"{"validationResults":{"infoMessages":{"code":"XSD_ZATCA_VALID"},"status":"PASS"},"reportingStatus":"REPORTED","clearanceStatus":"CLEARED","clearedInvoice":"PEludm9pY2UvPg=="}"#;
+    let warning = r#"{"validationResults":{"warningMessages":[{"type":"WARNING","code":"BR-KSA-98"}],"status":"WARNING"},"reportingStatus":"REPORTED","clearanceStatus":"CLEARED"}"#;
+    let rejected = r#"{"validationResults":{"errorMessages":[{"type":"ERROR","code":"BR-KSA-37"}],"status":"ERROR"},"reportingStatus":"NOT_REPORTED","clearanceStatus":"NOT_CLEARED"}"#;
+    let unfamiliar = r#"{"validationResults":{"status":"PARTIAL"},"reportingStatus":"QUEUED","clearanceStatus":"QUEUED","added":1}"#;
+    // Only the caller knows the status and the operation.
+    let forged = r#"{"http_status":409,"httpStatus":208,"status":200,"operation":"Reporting","validationResults":{"http_status":208,"operation":"Clearance"}}"#;
+
+    let simplified =
+        super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    let standard = super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
+    let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
+    let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
+    for operation in [Reporting, Clearance, Compliance] {
+        let duplicate = |status| {
+            (operation, status) == (Reporting, 409) || (operation, status) == (Clearance, 208)
+        };
+        for (status, body, expected) in [
+            (200, accepted, Some(Accepted)),
+            (202, warning, Some(Accepted)),
+            (200, rejected, Some(Rejected)),
+            (200, unfamiliar, Some(Unknown)),
+            (200, forged, Some(Unknown)),
+            (208, rejected, Some(Rejected)),
+            (208, accepted, Some(Accepted)),
+            (208, "", None),
+            (409, "", None),
+            (409, forged, None),
+            (409, r#"{"reportingStatus":"REPORTED"}"#, None),
+            (400, rejected, None),
+            (400, forged, None),
+            (401, "", None),
+            (429, "slow down", None),
+            (500, "<html>", None),
+            (200, "", None),
+            (200, "{broken", None),
+            (200, "[]", None),
+            (
+                200,
+                r#"{"reportingStatus":"REPORTED","clearanceStatus":"CLEARED"}"#,
+                None,
+            ),
+        ] {
+            let context = format!("{operation:?} {status} {body}");
+            let (client, _server) = client_answering(status, body).await;
+            let mode = ClearanceMode::Enabled;
+            let (native, prepared) = match operation {
+                Reporting => (
+                    client
+                        .report_simplified_invoice(&simplified, &pcsid, mode, None)
+                        .await,
+                    client.prepare_report_simplified_invoice(&simplified, &pcsid, mode, None),
+                ),
+                Clearance => (
+                    client
+                        .clear_standard_invoice(&standard, &pcsid, mode, None)
+                        .await,
+                    client.prepare_clear_standard_invoice(&standard, &pcsid, mode, None),
+                ),
+                Compliance => (
+                    client.check_invoice_compliance(&simplified, &ccsid).await,
+                    client.prepare_check_invoice_compliance(&simplified, &ccsid),
+                ),
+            };
+            let results = [
+                native,
+                prepared.unwrap().decode(status, body.as_bytes()),
+                operation.decode_response(status, body.as_bytes()),
+            ];
+            let expected = if duplicate(status) {
+                Some(Duplicate)
+            } else {
+                expected
+            };
+            match agreed(results, &context) {
+                Ok(response) => {
+                    assert_eq!(Some(response.outcome()), expected, "{context}");
+                    assert_eq!(response.http_status(), Some(status), "{context}");
+                }
+                Err(error) => {
+                    assert_eq!(expected, None, "{context}: {error}");
+                    assert_eq!(error.http_status(), Some(status), "{context}");
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn credential_decoders_agree_on_every_kind_of_response() {
+    let body = |disposition: &str| {
+        serde_json::json!({
+            "requestID": 123, "dispositionMessage": disposition,
+            "binarySecurityToken": "token", "secret": "secret",
+            // Neither the environment nor the status comes from the body.
+            "env": "Production", "environment": "production", "http_status": 500,
+        })
+        .to_string()
+    };
+    let (issued, not_compliant) = (body("ISSUED"), body("NOT_COMPLIANT"));
+    let csr = super::tests::build_csr();
+    let env = Environment::NonProduction;
+    let ccsid = CsidCredentials::new(env, Some("1".into()), "token", "secret");
+    let pcsid = CsidCredentials::new(env, None, "token", "secret");
+    // Which of the three requests the response has credentials for.
+    for (status, body, [compliance, production, renewal]) in [
+        (200, issued.as_str(), [true, true, true]),
+        (200, &not_compliant, [true, false, false]),
+        (428, &not_compliant, [false, false, true]),
+        (428, &issued, [false, false, false]),
+        (200, "", [false; 3]),
+        (200, "{broken", [false; 3]),
+        (
+            200,
+            r#"{"requestID":123,"dispositionMessage":"ISSUED"}"#,
+            [false; 3],
+        ),
+        (400, "bad", [false; 3]),
+        (401, "", [false; 3]),
+        (429, "slow down", [false; 3]),
+        (503, r#"{"code":"down"}"#, [false; 3]),
+    ] {
+        let (client, _server) = client_answering(status, body).await;
+        let bytes = body.as_bytes();
+
+        let context = format!("compliance {status} {body}");
+        let prepared = client.prepare_request_compliance_csid(&csr, "1").unwrap();
+        let results = [
+            client.request_compliance_csid(&csr, "1").await,
+            prepared.decode(status, bytes),
+            ComplianceCsid::decode_response(env, status, bytes),
+        ];
+        assert_eq!(agreed(results, &context).is_ok(), compliance, "{context}");
+
+        let context = format!("production {status} {body}");
+        let prepared = client.prepare_request_production_csid(&ccsid).unwrap();
+        let results = [
+            client.request_production_csid(&ccsid).await,
+            prepared.decode(status, bytes),
+            ProductionCsid::decode_response(env, status, bytes),
+        ];
+        assert_eq!(agreed(results, &context).is_ok(), production, "{context}");
+
+        let context = format!("renewal {status} {body}");
+        let prepared = client.prepare_renew_csid(&pcsid, &csr, "1", None).unwrap();
+        let results = [
+            client.renew_csid(&pcsid, &csr, "1", None).await,
+            prepared.decode(status, bytes),
+            RenewalOutcome::decode_response(env, status, bytes),
+        ];
+        let outcome = agreed(results, &context);
+        assert_eq!(outcome.is_ok(), renewal, "{context}");
+        if let Ok(outcome) = outcome {
+            let (env, required) = match &outcome {
+                RenewalOutcome::ComplianceRequired(credentials) => (credentials.env(), true),
+                RenewalOutcome::Renewed(credentials) => (credentials.env(), false),
+            };
+            assert_eq!((env, required), (Environment::NonProduction, status == 428));
+        }
+    }
 }

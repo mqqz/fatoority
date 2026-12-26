@@ -149,14 +149,87 @@ pub enum InvoiceOutcome {
     Duplicate,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum InvoiceOperation {
+/// The invoice endpoint a response came from, which decides how to read it.
+///
+/// To read a response later, for example after a restart, store the operation,
+/// the HTTP status and the exact body bytes. Then
+/// [`decode_response`](Self::decode_response) gives the same result as the first
+/// time, without the client, the invoice or the credentials. The name of the
+/// variant is a stable serde format.
+///
+/// # Examples
+/// ```rust
+/// use fatoora_core::api::{InvoiceOperation, InvoiceOutcome};
+///
+/// // Loaded from your database.
+/// let operation = InvoiceOperation::Reporting;
+/// let (status, body) = (200, br#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#);
+///
+/// let response = operation.decode_response(status, body)?;
+/// assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
+/// # Ok::<(), fatoora_core::api::ZatcaError>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum InvoiceOperation {
+    /// Reporting of a simplified invoice (`invoices/reporting/single`).
     Reporting,
+    /// Clearance of a standard invoice (`invoices/clearance/single`).
     Clearance,
+    /// A compliance check with compliance credentials (`compliance/invoices`).
     Compliance,
 }
 
 impl InvoiceOperation {
+    /// Decodes a response of this operation from its HTTP status and body.
+    ///
+    /// The native client and [`InvoiceRequest::decode`](super::InvoiceRequest::decode)
+    /// use this too, so all three agree. Pass the status the server sent: a status
+    /// or operation inside the body is ignored. Nothing is sent, and the response
+    /// is not proven to come from ZATCA.
+    ///
+    /// A decoded response can still be a rejection: check
+    /// [`ValidationResponse::outcome`].
+    ///
+    /// # Errors
+    /// - [`ZatcaError::InvalidResponse`] if `status` is not a valid HTTP status code.
+    /// - [`ZatcaError::Response`] for a non-2xx status, except the duplicate status
+    ///   of this operation (see [`InvoiceOutcome::Duplicate`]).
+    /// - [`ZatcaError::ResponseDecode`] if a 2xx body is not a valid validation response.
+    pub fn decode_response(
+        self,
+        status: u16,
+        body: &[u8],
+    ) -> Result<ValidationResponse, ZatcaError> {
+        super::prepared::check_status(status)?;
+        let body = String::from_utf8_lossy(body).into_owned();
+        let parsed = serde_json::from_str::<ValidationResponse>(&body).map(|mut parsed| {
+            parsed.http_status = Some(status);
+            parsed.operation = Some(self);
+            parsed
+        });
+        if self.duplicate_status() == Some(status) {
+            // Duplicate bodies are inconsistent (empty, partial, or without
+            // `validationResults`); the status alone establishes the outcome.
+            return Ok(parsed.unwrap_or_else(|_| lenient_duplicate(&body, status, self)));
+        }
+        if !(200..300).contains(&status) {
+            return Err(ZatcaError::Response(Box::new(HttpResponseError {
+                http_status: status,
+                body,
+                validation_response: parsed.ok(),
+            })));
+        }
+        parsed.map_err(|e| ZatcaError::ResponseDecode {
+            response: Box::new(HttpResponseError {
+                http_status: status,
+                body,
+                validation_response: None,
+            }),
+            message: e.to_string(),
+        })
+    }
+
     /// HTTP status ZATCA uses to report an already accepted invoice hash.
     fn duplicate_status(self) -> Option<u16> {
         match self {
@@ -329,7 +402,7 @@ pub(super) async fn read_validation_response(
             http_status: status,
             message: e.to_string(),
         })?;
-    decode_validation_response(status, &body, operation)
+    operation.decode_response(status, &body)
 }
 
 /// Keep the usable fields of a partial duplicate body, such as a clearance
@@ -353,37 +426,4 @@ fn lenient_duplicate(body: &str, status: u16, operation: InvoiceOperation) -> Va
         }
         Err(_) => ValidationResponse::empty(status, operation),
     }
-}
-
-pub(super) fn decode_validation_response(
-    status: u16,
-    bytes: &[u8],
-    operation: InvoiceOperation,
-) -> Result<ValidationResponse, ZatcaError> {
-    let body = String::from_utf8_lossy(bytes).into_owned();
-    let parsed = serde_json::from_str::<ValidationResponse>(&body).map(|mut parsed| {
-        parsed.http_status = Some(status);
-        parsed.operation = Some(operation);
-        parsed
-    });
-    if operation.duplicate_status() == Some(status) {
-        // Duplicate bodies are inconsistent (empty, partial, or without
-        // `validationResults`); the status alone establishes the outcome.
-        return Ok(parsed.unwrap_or_else(|_| lenient_duplicate(&body, status, operation)));
-    }
-    if !(200..300).contains(&status) {
-        return Err(ZatcaError::Response(Box::new(HttpResponseError {
-            http_status: status,
-            body,
-            validation_response: parsed.ok(),
-        })));
-    }
-    parsed.map_err(|e| ZatcaError::ResponseDecode {
-        response: Box::new(HttpResponseError {
-            http_status: status,
-            body,
-            validation_response: None,
-        }),
-        message: e.to_string(),
-    })
 }
