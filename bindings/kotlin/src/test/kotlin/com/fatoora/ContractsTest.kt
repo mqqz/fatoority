@@ -41,6 +41,38 @@ class ContractsTest {
         }
     }
 
+    @Test fun chainPositionHoldsTheCounterAndThePreviousHash() {
+        val fixtures = File(System.getProperty("fatoora.fixtures"), "cases")
+        fun signed(kind: String) = SignedInvoice.fromXml(File(fixtures, "$kind-invoice/sdk-signed.xml").readText())
+        fun number(value: Long) = java.math.BigInteger.valueOf(value)
+        signed("standard").use { invoice -> // Counter 7.
+            ChainPosition.first().use { first ->
+                assertEquals(number(1), first.invoiceCounter)
+                invoice.data().use { assertEquals(it.previousInvoiceHash, first.previousInvoiceHash) }
+                val error = assertFailsWith<ValidationException> { first.checkSigned(invoice) }
+                assertTrue(error.detailsJson.contains("invoice_counter"))
+                assertFalse(error.detailsJson.contains("previous_invoice_hash"))
+                assertFailsWith<ValidationException> { ChainPosition.after(number(7), first.previousInvoiceHash) }
+            }
+            ChainPosition.afterInvoice(invoice).use { next ->
+                assertEquals(number(8), next.invoiceCounter)
+                assertEquals(invoice.invoiceHash, next.previousInvoiceHash)
+                InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Standard).use { builder ->
+                    builder.setChainPosition(next)
+                    builder.setInvoiceCounter(number(7))
+                    assertTrue(assertFailsWith<ValidationException> { builder.build() }.detailsJson.contains("mismatch"))
+                }
+            }
+        }
+        val maximum = java.math.BigInteger("18446744073709551615")
+        val hash = "2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o="
+        assertFailsWith<ValidationException> { ChainPosition.after(maximum, hash) }
+        ChainPosition.after(maximum.subtract(number(1)), hash).use { assertEquals(maximum, it.invoiceCounter) }
+        signed("simplified").use { invoice -> // Counter 0.
+            assertFailsWith<ValidationException> { ChainPosition.afterInvoice(invoice) }
+        }
+    }
+
     @Test fun zatcaValidationReturnsTypedReport() {
         Xml.validateZatca("<wrong/>", """{"evaluated_at":"2026-09-23T12:00:00+03:00"}""").use { report ->
             assertFalse(report.isValid)

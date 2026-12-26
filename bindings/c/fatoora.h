@@ -140,6 +140,7 @@ typedef struct AllowanceCharge FatooraAllowanceCharge;
 typedef struct Bytes FatooraBytes;
 typedef struct BytesList FatooraBytesList;
 typedef struct Certificate FatooraCertificate;
+typedef struct ChainPosition FatooraChainPosition;
 typedef struct ComplianceCsid FatooraComplianceCsid;
 typedef struct ComplianceRequest FatooraComplianceRequest;
 typedef struct Config FatooraConfig;
@@ -406,6 +407,28 @@ FatooraStatus fatoora_certificate_permits_simplified_invoices(const FatooraCerti
     bool *out,
     FatooraError **error);
 void fatoora_certificate_free(FatooraCertificate *self);
+FatooraStatus fatoora_chain_position_first(FatooraChainPosition **out,
+    FatooraError **error);
+FatooraStatus fatoora_chain_position_after(uint64_t previous_counter,
+    const char *previous_hash,
+    FatooraChainPosition **out,
+    FatooraError **error);
+FatooraStatus fatoora_chain_position_after_invoice(const FatooraSignedInvoice *previous,
+    FatooraChainPosition **out,
+    FatooraError **error);
+FatooraStatus fatoora_chain_position_invoice_counter(const FatooraChainPosition *self,
+    uint64_t *out,
+    FatooraError **error);
+FatooraStatus fatoora_chain_position_previous_invoice_hash(const FatooraChainPosition *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_chain_position_check_finalized(const FatooraChainPosition *self,
+    const FatooraFinalizedInvoice *invoice,
+    FatooraError **error);
+FatooraStatus fatoora_chain_position_check_signed(const FatooraChainPosition *self,
+    const FatooraSignedInvoice *invoice,
+    FatooraError **error);
+void fatoora_chain_position_free(FatooraChainPosition *self);
 FatooraStatus fatoora_compliance_csid_new(FatooraEnvironment environment,
     const char *request_id,
     const char *token,
@@ -616,6 +639,9 @@ FatooraStatus fatoora_invoice_builder_set_previous_invoice_hash(FatooraInvoiceBu
     FatooraError **error);
 FatooraStatus fatoora_invoice_builder_set_invoice_counter(FatooraInvoiceBuilder *self,
     uint64_t value,
+    FatooraError **error);
+FatooraStatus fatoora_invoice_builder_set_chain_position(FatooraInvoiceBuilder *self,
+    const FatooraChainPosition *value,
     FatooraError **error);
 FatooraStatus fatoora_invoice_builder_set_vat_category(FatooraInvoiceBuilder *self,
     FatooraVatCategory value,

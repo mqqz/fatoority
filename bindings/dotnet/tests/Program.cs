@@ -104,6 +104,24 @@ var corpus = Path.Combine(root, "fatoora-core/tests/fixtures/sdk-parity");
 using var signer = InvoiceSigner.FromDer(File.ReadAllBytes(Path.Combine(corpus, "credentials/certificate.der")), File.ReadAllBytes(Path.Combine(corpus, "credentials/private-key.der")));
 using (var signerCertificate = signer.Certificate())
     Check(Copy(signerCertificate.ToDer()).SequenceEqual(File.ReadAllBytes(Path.Combine(corpus, "credentials/certificate.der"))), "Certificate fixture");
+using (var invoice = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(corpus, "cases/standard-invoice/sdk-signed.xml")))) // Counter 7.
+using (var first = ChainPosition.First())
+using (var next = ChainPosition.AfterInvoice(invoice))
+using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
+{
+    using (var data = invoice.Data())
+        Check(first.InvoiceCounter == 1 && first.PreviousInvoiceHash == data.PreviousInvoiceHash, "First chain position");
+    Check(next.InvoiceCounter == 8 && next.PreviousInvoiceHash == invoice.InvoiceHash, "Next chain position");
+    Check(stored.InvoiceCounter == 8 && stored.PreviousInvoiceHash == next.PreviousInvoiceHash, "Position after stored values");
+    NativeError(() => ChainPosition.After(0, invoice.InvoiceHash), 2);
+    NativeError(() => ChainPosition.After(ulong.MaxValue, invoice.InvoiceHash), 2);
+    NativeError(() => ChainPosition.After(1, first.PreviousInvoiceHash), 2);
+    NativeError(() => first.CheckSigned(invoice), 2, "InvoiceCounter");
+    using var conflicting = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Standard, null, null, null, null);
+    conflicting.SetChainPosition(next);
+    conflicting.SetInvoiceCounter(7);
+    NativeError(() => conflicting.Build(), 2, "InvoiceCounter: Mismatch");
+}
 {
     // Two-phase signing: the deterministic software signature stands in for an HSM.
     var certDer = File.ReadAllBytes(Path.Combine(corpus, "credentials/certificate.der"));

@@ -1,6 +1,6 @@
 import {
   Certificate, PublicKey, Xml as SigningXml, type PendingXmlSignature,
-  Address, Adjustment, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
+  Address, Adjustment, ChainPosition, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
   InvoiceSubType, InvoiceTypeKind, LineItemBuilder, VatCategory, CsrProperties, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
   ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared,
   type Csr, type EnvironmentValue, type ProductionCsid, type RenewalOutcome, type SeverityValue, type SignedInvoice,
@@ -43,6 +43,12 @@ CsrProperties.fromStr('').beginSigning('public key', Environment.Production);
 const builder: InvoiceBuilder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
 builder.addPaymentMeans(PaymentMeans.create('10', null));
 builder.setSeller('Seller', Address.create('SA', 'Riyadh', 'Street', '1234', '12222', null, null, null), '301121971500003', null, null);
+const position: ChainPosition = ChainPosition.after(41n, 'hash');
+const nextCounter: bigint = position.invoiceCounter;
+builder.setChainPosition(ChainPosition.afterInvoice(invoice));
+position.checkSigned(invoice);
+// @ts-expect-error counters are bigint, as in setInvoiceCounter
+ChainPosition.after(41, 'hash');
 const line = LineItemBuilder.create();
 const rebate: Adjustment = Adjustment.percentOf('250', '10').suppliedAmount('25');
 const percentage: string | null = rebate.percentage; // value getters are properties

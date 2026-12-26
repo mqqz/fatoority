@@ -51,6 +51,43 @@ test('decimal values remain exact and consumed builders fail safely', () => {
   assert.throws(() => b.build(), code(1));
 });
 
+test('a chain position holds the invoice counter and the previous hash', () => {
+  const signed = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml')); // Counter 7.
+  const first = sdk.ChainPosition.first();
+  assert.equal(first.invoiceCounter, 1n);
+  assert.equal(first.previousInvoiceHash, signed.data().previousInvoiceHash);
+  const next = sdk.ChainPosition.afterInvoice(signed);
+  assert.equal(next.invoiceCounter, 8n);
+  assert.equal(next.previousInvoiceHash, signed.invoiceHash);
+  const stored = sdk.ChainPosition.after(7n, signed.invoiceHash);
+  assert.equal(stored.invoiceCounter, next.invoiceCounter);
+
+  const issues = (...expected) => e => {
+    assert.ok(e instanceof sdk.ValidationError);
+    assert.deepEqual(e.details.issues.map(issue => `${issue.field} ${issue.kind}`), expected);
+    return true;
+  };
+  assert.throws(() => sdk.ChainPosition.after(0n, first.previousInvoiceHash),
+    issues('invoice_counter out_of_range', 'previous_invoice_hash invalid_format'));
+  assert.throws(() => sdk.ChainPosition.afterInvoice(invoice()), issues('invoice_counter out_of_range')); // Counter 0.
+  assert.throws(() => first.checkSigned(signed), issues('invoice_counter mismatch'));
+  assert.throws(() => next.checkSigned(signed), issues('invoice_counter mismatch', 'previous_invoice_hash mismatch'));
+
+  const build = (counter) => {
+    const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified, null, null, null, null);
+    b.setId('JS-8'); b.setUuid('js-uuid'); b.setIssueDatetime('2024-01-01T12:30:00Z'); b.setCurrency('SAR');
+    b.setSeller('Acme Inc', sdk.Address.create('SA', 'Riyadh', 'King Fahd', '1234', '12222', null, null, null), '301121971500003', null, null);
+    b.setVatCategory(sdk.VatCategory.Standard);
+    b.addLineItem('Item', '1', 'PCE', '100', '15', sdk.VatCategory.Standard);
+    b.setChainPosition(next);
+    if (counter !== undefined) b.setInvoiceCounter(counter);
+    return b.build();
+  };
+  next.checkFinalized(build());
+  next.checkFinalized(build(8n));
+  assert.throws(() => build(7n), issues('invoice_counter mismatch'));
+});
+
 test('prepared request retains context after invoice consumption and WASM memory growth', () => {
   const inv = invoice();
   const request = raw.ZatcaClient.create(config).prepareReportSimplifiedInvoice(inv, pcsid(), sdk.ClearanceMode.Disabled, 'ar');

@@ -31,6 +31,7 @@ void add_SigningKey_binding(nb::module_);
 void add_Address_binding(nb::module_);
 void add_Adjustment_binding(nb::module_);
 void add_AllowanceCharge_binding(nb::module_);
+void add_ChainPosition_binding(nb::module_);
 void add_FinalizedInvoice_binding(nb::module_);
 void add_InvoiceBuilder_binding(nb::module_);
 void add_InvoiceData_binding(nb::module_);
@@ -150,6 +151,7 @@ NB_MODULE(_native, mod)
     add_Address_binding(mod);
     add_Adjustment_binding(mod);
     add_AllowanceCharge_binding(mod);
+    add_ChainPosition_binding(mod);
     add_FinalizedInvoice_binding(mod);
     add_InvoiceBuilder_binding(mod);
     add_InvoiceData_binding(mod);

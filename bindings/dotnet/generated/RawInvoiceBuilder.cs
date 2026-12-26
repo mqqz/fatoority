@@ -90,6 +90,9 @@ internal partial struct InvoiceBuilder
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceBuilder_set_invoice_counter", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError SetInvoiceCounter(InvoiceBuilder* handle, ulong value);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceBuilder_set_chain_position", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError SetChainPosition(InvoiceBuilder* handle, ChainPosition* value);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceBuilder_set_vat_category", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError SetVatCategory(InvoiceBuilder* handle, VatCategory value);
 

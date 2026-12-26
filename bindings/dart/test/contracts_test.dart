@@ -214,6 +214,57 @@ void main() {
             d('15'),
           );
 
+    test('a chain position holds the counter and the previous hash', () {
+      final signer = InvoiceSigner.fromDer(
+        certDer: certificateDer,
+        keyDer: privateKeyDer,
+      );
+      final signed = SignedInvoice.fromXml(signer.signXml(standardXml));
+      final counter = signed.data.invoiceCounter;
+      final first = ChainPosition.first();
+      expect(first.invoiceCounter, 1);
+      expect(first.previousInvoiceHash, signed.data.previousInvoiceHash);
+      final next = ChainPosition.afterInvoice(signed);
+      expect(next.invoiceCounter, counter + 1);
+      expect(next.previousInvoiceHash, signed.signedHash);
+      final stored = ChainPosition.after(counter, signed.signedHash);
+      expect(stored.invoiceCounter, next.invoiceCounter);
+      expect(
+        () => first.checkSigned(signed),
+        throwsNative<ValidationException>('InvoiceCounter'),
+      );
+      expect(
+        () => ChainPosition.after(0, signed.signedHash),
+        throwsNative<ValidationException>(),
+      );
+      expect(
+        () => ChainPosition.after(1, first.previousInvoiceHash),
+        throwsNative<ValidationException>(),
+      );
+      expect(
+        () => ChainPosition.after(-1, signed.signedHash),
+        throwsRangeError,
+      );
+      final beyondDart = ChainPosition.after(
+        0x7FFFFFFFFFFFFFFF,
+        signed.signedHash,
+      );
+      expect(() => beyondDart.invoiceCounter, throwsStateError);
+
+      final other = builder()..setChainPosition(next);
+      expect(other.build, throwsNative<ValidationException>('Mismatch'));
+      final same =
+          (builder()
+                ..setInvoiceCounter(next.invoiceCounter)
+                ..setPreviousInvoiceHash(next.previousInvoiceHash)
+                ..setChainPosition(next))
+              .build();
+      next.checkFinalized(same);
+      same.dispose();
+      signed.dispose();
+      signer.dispose();
+    });
+
     test('builds and reads back as plain data', () {
       final invoice = builder().build();
       final data = invoice.data;

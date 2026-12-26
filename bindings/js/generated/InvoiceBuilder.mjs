@@ -3,6 +3,7 @@ import { Address } from "./Address.mjs"
 import { Adjustment } from "./Adjustment.mjs"
 import { AllowanceCharge } from "./AllowanceCharge.mjs"
 import { BindingError } from "./BindingError.mjs"
+import { ChainPosition } from "./ChainPosition.mjs"
 import { FinalizedInvoice } from "./FinalizedInvoice.mjs"
 import { InvoiceLineItem } from "./InvoiceLineItem.mjs"
 import { InvoiceSubType } from "./InvoiceSubType.mjs"
@@ -662,6 +663,30 @@ export class InvoiceBuilder {
 
 
         const result = wasm.fatoora_InvoiceBuilder_set_invoice_counter(diplomatReceive.buffer, this.ffiValue, value);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * Set the invoice counter and the previous invoice hash together.
+     *
+     * Building fails if either was also set on its own to another value.
+     */
+    setChainPosition(value) {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_InvoiceBuilder_set_chain_position(diplomatReceive.buffer, this.ffiValue, value instanceof ChainPosition ? value.ffiValue : typeError('value', 'ChainPosition'));
 
         try {
             if (!diplomatReceive.resultFlag) {

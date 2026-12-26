@@ -906,6 +906,75 @@ pub mod ffi {
             )
         }
     }
+    /// The invoice counter and previous invoice hash that an invoice must have.
+    ///
+    /// Each device numbers its invoices from 1 and puts the hash of the invoice before
+    /// into every new one. All its documents share this chain, credit and debit notes
+    /// too, and a rejected document keeps its place.
+    ///
+    /// Nothing is stored here: save the counter and hash of each invoice you issue,
+    /// and lock them while you issue the next one.
+    #[diplomat::opaque]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct ChainPosition(inv_core::ChainPosition);
+    impl ChainPosition {
+        /// The position of a device's first invoice: counter 1 and the fixed initial hash.
+        pub fn first() -> Box<ChainPosition> {
+            Box::new(Self(inv_core::ChainPosition::first()))
+        }
+        /// The position after the invoice with this counter and hash.
+        ///
+        /// Pass the last invoice the device issued, even if it was rejected. Fails if
+        /// the counter is zero or has no successor, or if the hash is not the Base64 of
+        /// a 32-byte SHA-256 digest.
+        pub fn after(
+            previous_counter: u64,
+            previous_hash: &DiplomatStr,
+        ) -> Result<Box<ChainPosition>, Box<BindingError>> {
+            boundary(|| {
+                let hash =
+                    inv_core::InvoiceHash::parse(text(previous_hash)?).map_err(core_error)?;
+                Ok(Box::new(Self(
+                    inv_core::ChainPosition::after(previous_counter, hash).map_err(core_error)?,
+                )))
+            })
+        }
+        /// The position after a signed invoice.
+        ///
+        /// Fails if its counter is zero or has no successor.
+        pub fn after_invoice(
+            previous: &SignedInvoice,
+        ) -> Result<Box<ChainPosition>, Box<BindingError>> {
+            boundary(|| {
+                Ok(Box::new(Self(
+                    inv_core::ChainPosition::after_invoice(previous.get()?).map_err(core_error)?,
+                )))
+            })
+        }
+        /// The invoice counter value (ICV) of the invoice at this position.
+        pub fn invoice_counter(&self) -> u64 {
+            self.0.invoice_counter()
+        }
+        /// The previous invoice hash (PIH) of the invoice at this position.
+        pub fn previous_invoice_hash(
+            &self,
+            out: &mut DiplomatWrite,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.previous_invoice_hash(), out))
+        }
+        /// Check that an unsigned invoice has this counter and this previous hash.
+        ///
+        /// Fails with an issue for each value that differs. Nothing else is checked.
+        pub fn check_finalized(&self, invoice: &FinalizedInvoice) -> Result<(), Box<BindingError>> {
+            boundary(|| self.0.check(invoice.get()?.data()).map_err(core_error))
+        }
+        /// Check that a signed invoice has this counter and this previous hash.
+        ///
+        /// Fails with an issue for each value that differs. Nothing else is checked.
+        pub fn check_signed(&self, invoice: &SignedInvoice) -> Result<(), Box<BindingError>> {
+            boundary(|| self.0.check(invoice.get()?.data()).map_err(core_error))
+        }
+    }
     #[diplomat::opaque_mut]
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct InvoiceBuilder(pub(crate) Option<inv_core::InvoiceBuilder>);
@@ -1230,6 +1299,15 @@ pub mod ffi {
         }
         pub fn set_invoice_counter(&mut self, value: u64) -> Result<(), Box<BindingError>> {
             boundary(|| self.update(|b| b.invoice_counter(value)))
+        }
+        /// Set the invoice counter and the previous invoice hash together.
+        ///
+        /// Building fails if either was also set on its own to another value.
+        pub fn set_chain_position(
+            &mut self,
+            value: &ChainPosition,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| self.update(|b| b.chain_position(value.0.clone())))
         }
         pub fn set_vat_category(&mut self, value: VatCategory) -> Result<(), Box<BindingError>> {
             boundary(|| self.update(|b| b.vat_category(value.into())))
