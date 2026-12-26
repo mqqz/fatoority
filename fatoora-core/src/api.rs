@@ -1591,6 +1591,94 @@ mod tests {
         }
     }
 
+    #[test]
+    fn interrupted_renewal_body_is_a_read_failure() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            for status in [200, 428] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0; 8192];
+                let _ = stream.read(&mut request).unwrap();
+                write!(
+                    stream,
+                    "HTTP/1.1 {status} Test\r\nContent-Length: 500\r\nConnection: close\r\n\r\n{{\"secret\":\"{TEST_SECRET}\""
+                )
+                .unwrap();
+            }
+        });
+        let _guard = BaseUrlGuard::new(&format!("http://{address}/"));
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        rt.block_on(async {
+            let client = ZatcaClient::new(Config::default()).expect("client");
+            let current =
+                ProductionCsid::new(Environment::NonProduction, None, TEST_TOKEN, TEST_SECRET);
+            for status in [200, 428] {
+                let err = client
+                    .renew_csid(&current, &build_csr(), "123456", None)
+                    .await
+                    .unwrap_err();
+                assert!(matches!(err, ZatcaError::ResponseRead { .. }), "{err:?}");
+                assert_eq!(err.http_status(), Some(status));
+                assert!(!format!("{err} {err:?}").contains(TEST_SECRET));
+            }
+        });
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn renewal_credentials_stay_in_their_environment() {
+        let client = |env| ZatcaClient::new(Config::new(env)).expect("client");
+        let simulation = client(Environment::Simulation);
+        let sandbox = client(Environment::NonProduction);
+        let current = ProductionCsid::new(Environment::Simulation, None, "token", "secret");
+        let csr = build_csr();
+        let mismatch = |result: Result<(), ZatcaError>| {
+            assert!(matches!(result, Err(ZatcaError::ClientState(_))));
+        };
+        mismatch(
+            sandbox
+                .prepare_renew_csid(&current, &csr, "123456", None)
+                .map(drop),
+        );
+
+        let body = br#"{"requestID":88,"dispositionMessage":"NOT_COMPLIANT","binarySecurityToken":"new","secret":"key"}"#;
+        let outcome = simulation
+            .prepare_renew_csid(&current, &csr, "123456", None)
+            .unwrap()
+            .decode(428, body)
+            .unwrap();
+        let provisional =
+            ComplianceCsid::new(Environment::Simulation, Some("88".into()), "new", "key");
+        assert_eq!(
+            outcome,
+            RenewalOutcome::ComplianceRequired(provisional.clone())
+        );
+        let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+        mismatch(
+            sandbox
+                .prepare_check_invoice_compliance(&invoice, &provisional)
+                .map(drop),
+        );
+        mismatch(
+            sandbox
+                .prepare_request_production_csid(&provisional)
+                .map(drop),
+        );
+        // In their own environment they work for both.
+        assert!(
+            simulation
+                .prepare_check_invoice_compliance(&invoice, &provisional)
+                .is_ok()
+        );
+        assert!(
+            simulation
+                .prepare_request_production_csid(&provisional)
+                .is_ok()
+        );
+    }
+
     fn try_start_server() -> Option<MockServer> {
         std::panic::catch_unwind(MockServer::start).ok()
     }
