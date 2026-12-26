@@ -110,7 +110,11 @@ Add `--fail-on-signed` to refuse signed invoices.
 
 ## generate-hash
 
-Prints the hash of an invoice, signed or not. The next invoice needs it.
+Prints the hash of an invoice, signed or not. The next invoice needs it as its previous hash.
+
+It is not a checksum of the file, so `sha256sum` gives a different value. Signing an invoice does not
+[change its hash](xml-and-schemas.md#the-invoice-hash). The command does not check the signature or
+the hash inside the invoice; `validate --profile zatca` does.
 
 ```sh
 fatoora generate-hash --invoice signed.xml

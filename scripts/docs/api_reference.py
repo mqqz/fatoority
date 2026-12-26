@@ -230,6 +230,7 @@ def _typescript_members(entry, body, constants):
         if not text or text.startswith(("*", "/", "#", "private ")):
             continue
         doc = _block_comment(body, index)
+        doc = doc.replace("@deprecated Renamed", "Deprecated: renamed")
         if "@internal" in doc or not re.match(r"(static |get |readonly |constructor|\w+\??[(:])", text):
             continue
         text = _balanced(body, index, ";")
@@ -275,6 +276,7 @@ def typescript_api():
 # ---------------------------------------------------------------- C#
 
 def _xml_doc(lines, index):
+    start = index
     index -= 1
     doc = []
     while index >= 0 and lines[index].strip().startswith(("///", "[")):
@@ -290,6 +292,9 @@ def _xml_doc(lines, index):
     summary = re.search(r"<summary>(.*?)</summary>", text, re.S)
     remarks = re.search(r"<remarks>(.*?)</remarks>", text, re.S)
     parts = [m[1].strip() for m in (summary, remarks) if m]
+    if obsolete := next((m for line in lines[index + 1:start]
+                         if (m := re.match(r'\s*\[Obsolete\("Renamed to (\w+)\."\)\]', line))), None):
+        parts.insert(0, f"Deprecated: renamed to `{obsolete[1]}`.")
     parts += [f"Throws `{name}` when {detail.strip()[0].lower() + detail.strip()[1:]}" if not detail.strip().startswith("`")
               else f"Throws `{name}`: {detail.strip()}" for name, detail in exceptions if detail.strip()]
     return "\n\n".join(p for p in parts if p)
@@ -546,7 +551,7 @@ GROUPS = {
     "Invoice codes": "InvoiceTypeKind InvoiceSubType InvoiceFlag VatCategory AdjustmentKind",
     "Keys, certificates and CSRs": "SigningKey PublicKey Certificate CsrProperties CsrOptions Csr PendingCsrSignature",
     "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml",
-    "XML and validation": "Xml fatoora_xml validate_xml validate_zatca hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
+    "XML and validation": "Xml fatoora_xml validate_xml validate_zatca compute_invoice_hash hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
                           "ZatcaFinding ZatcaRuleSource ZatcaFindingLocation ValidationLocation ZatcaStage ZatcaStageStatus Severity ValidationLayer ValidationLocationKind",
     "ZATCA API": "ZatcaClient AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed ValidationResponse "
                  "ValidationResults ValidationMessage InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "

@@ -21,7 +21,7 @@ Future<ProductionCsid> onboard(
 
 // --8<-- [start:report]
 /// Returns whether the invoice is settled. If not, send the same signed XML
-/// again later. Never sign it again: ZATCA recognizes a repeat by its hash.
+/// again later. Never build it again: ZATCA would see a new invoice.
 Future<bool> reportInvoice(
   ZatcaClient client,
   SignedInvoice invoice,
