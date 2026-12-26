@@ -240,8 +240,7 @@ impl ZatcaError {
             Self::Unauthorized(_) => crate::ErrorKind::Unauthorized,
             Self::ServerError(_) => crate::ErrorKind::Api,
             Self::Http(_) => crate::ErrorKind::Network,
-            Self::ClientState(_) => crate::ErrorKind::Internal,
-            Self::ClientConfig(_) => crate::ErrorKind::InvalidInput,
+            Self::ClientState(_) | Self::ClientConfig(_) => crate::ErrorKind::InvalidInput,
         }
     }
 }

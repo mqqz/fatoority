@@ -43,9 +43,11 @@ The old names still work and are deprecated.
 - A failed connection is the new `ZatcaError::ConnectFailed` instead of `NetworkError`.
   Nothing was sent then. `is_transient()` and the kind are the same as before.
 - `ZatcaError::ClientState` has a `ClientStateProblem`, such as `EnvironmentMismatch`,
-  instead of a text. Its message is the same.
+  instead of a text. Its message is the same. Its kind is `InvalidInput` instead of
+  `Internal`, which stands for a bug in the library.
 - A successful response that is not UTF-8 text is the new `ZatcaError::ResponseEncoding`.
-  In invoice responses the wrong bytes were replaced.
+  In invoice responses the wrong bytes were replaced. A clearance with HTTP 208 is still a
+  duplicate, whatever its body is.
 
 #### Added
 
@@ -134,6 +136,9 @@ The old names still work and are deprecated.
 
 - `Debug` of `ValidationResponse` and `HttpResponseError`, and `details_json()`, no longer
   have the cleared invoice, and `Debug` no longer has the body of an HTTP error.
+- `Debug` of `FinalizedInvoice`, `InvoiceData`, `PendingInvoiceSignature` and
+  `PendingXmlSignature` has only the UUID, the invoice hash if it is known, or both. It
+  had the whole invoice.
 - Errors from the credential endpoints no longer contain the token and secret of
   an unexpected response, such as an HTTP 428 or a cut-off body. If you logged
   such errors, treat those credentials as leaked.
@@ -157,6 +162,9 @@ The old names still work and are deprecated.
 - A refused request for credentials, such as one with a wrong OTP, is an API error with
   the HTTP status, and HTTP 401 an unauthorized error. Both were parse errors. A successful
   response that is not UTF-8 is a parse error of the type `api_response_encoding`.
+- A request that does not fit, such as one with the credentials of another environment,
+  is an invalid-input error (`InvalidInputError`, `InvalidInputException` or
+  `FATOORA_INVALID_INPUT`). It was an internal error.
 - When the connection breaks or the time runs out after the status of a response, the
   asynchronous Python client, Dart and JavaScript now give the same error as Rust. Some of
   them lost the status.

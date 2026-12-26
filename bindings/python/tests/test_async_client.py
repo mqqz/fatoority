@@ -387,7 +387,7 @@ def test_preparation_errors_are_raised_before_sending(monkeypatch):
                     clearance=ClearanceMode.DISABLED)
 
     monkeypatch.setattr(Gateway, "endpoint", "http://127.0.0.1:9")
-    with pytest.raises(fatoora.InternalError) as caught:
+    with pytest.raises(fatoora.InvalidInputError) as caught:
         run(main())
     assert caught.value.details["type"] == "client_state"
 

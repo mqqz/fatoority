@@ -98,7 +98,7 @@ outcome of the response is what counts. Store the response before you read the c
 | HTTP 401 or 403 | The credentials were refused | Fix them, then send the same signed XML |
 | HTTP 429 or 5xx | ZATCA or its gateway has a problem now. Treat it as **not known**. | Wait for `{{ asks[3] }}` if it is there, then send the same signed XML again |
 | A successful status that cannot be read | **Not known** | [Keep the answer](#send) and send the same signed XML again |
-| HTTP 303 when you clear | Clearance is switched off at ZATCA | ZATCA wants it reported instead. Do not send the same request again. |
+| HTTP 303 when you clear | Not cleared, and the status does not say why. ZATCA describes a 303 for the time when clearance is switched off, but another server on the way can redirect too. | [Keep the answer](#send) and find out from ZATCA whether clearance is off. Do not report the invoice only because of this status, and do not make a new one. |
 | HTTP 413 | The invoice is too large, and ZATCA did not receive it | Make it smaller, as a new invoice |
 | Any other HTTP status | ZATCA or its gateway refused the request | Fix the cause first. [Troubleshooting](../guides/troubleshooting.md#send-to-zatca) has the common ones. |
 

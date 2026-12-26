@@ -803,7 +803,7 @@ void main() {
       expect(
         client.send(request),
         throwsA(
-          isA<InternalException>()
+          isA<InvalidInputException>()
               .having((e) => e.details['reason'], 'reason', 'endpoint_mismatch')
               .having((e) => e.isUnsent, 'isUnsent', isTrue)
               .having((e) => e.httpStatus, 'httpStatus', isNull)

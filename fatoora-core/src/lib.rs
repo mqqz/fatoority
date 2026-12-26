@@ -89,7 +89,7 @@ mod tests {
 
         let err: Error =
             ZatcaError::ClientState(crate::api::ClientStateProblem::MissingRequestId).into();
-        assert_eq!(err.kind(), ErrorKind::Internal);
+        assert_eq!(err.kind(), ErrorKind::InvalidInput);
 
         let err: Error = CsrError::Validation {
             field: "common_name",

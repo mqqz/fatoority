@@ -622,7 +622,7 @@ test('send keeps the response as it arrived, and the request decodes it', async 
 
   // A request for another address is not sent.
   const other = new sdk.ZatcaClient(config, { fetch, endpoint: 'http://mock:8080' });
-  await assert.rejects(other.send(request), (e) => e.details.reason === 'endpoint_mismatch' && e.isUnsent && e.httpStatus === null);
+  await assert.rejects(other.send(request), (e) => e instanceof sdk.InvalidInputError && e.details.reason === 'endpoint_mismatch' && e.isUnsent && e.httpStatus === null);
   assert.equal(seen.length, 1);
 });
 

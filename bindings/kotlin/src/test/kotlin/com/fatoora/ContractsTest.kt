@@ -296,7 +296,7 @@ class ContractsTest {
                             assertEquals(java.time.Duration.ofSeconds(30), error.retryAfter)
                         }
                         ZatcaClient.create(config).use { other ->
-                            val error = assertFailsWith<InternalException> { other.send(request) }
+                            val error = assertFailsWith<InvalidInputException> { other.send(request) }
                             assertTrue(error.isUnsent && error.detailsJson.contains("endpoint_mismatch"))
                             assertNull(error.httpStatus)
                             assertNull(error.retryAfter)

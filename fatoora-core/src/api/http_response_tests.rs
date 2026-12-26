@@ -285,8 +285,13 @@ fn text_that_is_not_utf8_is_never_repaired() {
         );
     }
     // A duplicate only needs the status.
-    let duplicate = ValidationResponse::decode_response(InvoiceOperation::Reporting, 409, b"\xff");
-    assert_eq!(duplicate.unwrap().outcome(), InvoiceOutcome::Duplicate);
+    for (operation, status) in [
+        (InvoiceOperation::Reporting, 409),
+        (InvoiceOperation::Clearance, 208),
+    ] {
+        let duplicate = ValidationResponse::decode_response(operation, status, b"\xff").unwrap();
+        assert_eq!(duplicate.outcome(), InvoiceOutcome::Duplicate);
+    }
 }
 
 #[test]
@@ -529,7 +534,7 @@ fn a_request_that_does_not_fit_says_why() {
         let error = ZatcaError::ClientState(problem);
         let source = std::error::Error::source(&error).unwrap();
         assert_eq!(source.to_string(), problem.to_string());
-        assert_eq!(error.kind(), ErrorKind::Internal);
+        assert_eq!(error.kind(), ErrorKind::InvalidInput);
         assert_eq!(
             details(error),
             serde_json::json!({

@@ -254,6 +254,9 @@ impl ValidationResponse {
     /// - [`ZatcaError::ResponseEncoding`] if a 2xx body is not UTF-8 text.
     /// - [`ZatcaError::ResponseDecode`] if a 2xx body is not a valid validation response.
     ///
+    /// The duplicate status never gives an error, whatever the body is: a clearance 208
+    /// that is not UTF-8 text or not JSON is still a duplicate.
+    ///
     /// # Examples
     /// ```rust
     /// use fatoora_core::api::{InvoiceOperation, InvoiceOutcome, ValidationResponse};

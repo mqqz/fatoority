@@ -12,7 +12,7 @@ import pytest
 import fatoora
 from fatoora import (AsyncZatcaClient, ClearanceMode, Config, Environment, HttpResponse, InvoiceOperation,
                      InvoiceOutcome, ProductionCsid, Renewed, SignedInvoice, ValidationResponse, ZatcaClient)
-from fatoora.errors import (ApiError, FatooraError, InternalError, NetworkError, ParseError, UnauthorizedError)
+from fatoora.errors import (ApiError, FatooraError, InvalidInputError, NetworkError, ParseError, UnauthorizedError)
 from test_api_responses import Gateway, raw_gateway
 from test_async_client import CSID_BODY, ENV, INVOICE_BODY, OPERATIONS, SIMPLIFIED, ccsid, csr, pcsid, server
 
@@ -180,7 +180,7 @@ def test_a_failure_of_an_injected_client_may_have_been_sent_before():
 def test_a_request_goes_only_where_it_was_prepared_for(client):
     with ZatcaClient(Config(ENV)) as other:
         request = other.prepare_request_production_csid(ccsid())
-    with pytest.raises(InternalError) as caught:
+    with pytest.raises(InvalidInputError) as caught:
         if client is Blocking:
             ZatcaClient(Config(ENV), endpoint="http://127.0.0.1:9").send(request)
         else:
@@ -196,7 +196,7 @@ def test_a_request_goes_only_where_it_was_prepared_for(client):
 
 def test_wrong_environment_and_encoding_are_told_apart():
     with ZatcaClient(Config(ENV)) as client, SignedInvoice.from_file(SIMPLIFIED) as invoice:
-        with pytest.raises(InternalError) as caught:
+        with pytest.raises(InvalidInputError) as caught:
             client.report_simplified_invoice(invoice, ProductionCsid(Environment.SIMULATION, token="t", secret="s"),
                                              clearance=ClearanceMode.DISABLED)
     assert caught.value.details["reason"] == "environment_mismatch" and caught.value.is_unsent

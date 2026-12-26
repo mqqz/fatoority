@@ -251,7 +251,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
 
 ## Kinds
 
-{% set kinds = [('InvalidInput', 'An argument, key, certificate or option is wrong'), ('Validation', 'An invoice field is missing or wrong, or the XML breaks the schema'), ('Parse', 'Data could not be read, such as a response body or a properties file'), ('Xml', 'The XML is malformed or could not be processed'), ('Crypto', 'Signing, hashing or reading a certificate failed'), ('Io', 'A file could not be read or written'), ('Network', 'The request failed or timed out'), ('Unauthorized', 'ZATCA rejected the credentials'), ('Internal', 'A bug in the library. Please report it. Do not reuse the objects involved'), ('Api', 'ZATCA answered with an error, or did not accept the invoice')] %}
+{% set kinds = [('InvalidInput', 'An argument, key, certificate or option is wrong, or the credentials belong to another environment'), ('Validation', 'An invoice field is missing or wrong, or the XML breaks the schema'), ('Parse', 'Data could not be read, such as a response body or a properties file'), ('Xml', 'The XML is malformed or could not be processed'), ('Crypto', 'Signing, hashing or reading a certificate failed'), ('Io', 'A file could not be read or written'), ('Network', 'The request failed or timed out'), ('Unauthorized', 'ZATCA rejected the credentials'), ('Internal', 'A bug in the library. Please report it. Do not reuse the objects involved'), ('Api', 'ZATCA answered with an error, or did not accept the invoice')] %}
 {% if slug == "c" %}
 | Code | Status | Meaning |
 {% elif slug == "rust" %}
@@ -317,7 +317,7 @@ A missing or wrong invoice field looks like this:
 | `xml_serialize`, `signing_xml`, `signing_input` | `diagnostics` |
 | `api_response` | `http_status`: actual HTTP status; `body`: response text; `response`: complete parsed JSON or null |
 | `api_response_decode` | `http_status`, `body`, `message` for a malformed 2xx response |
-| `api_response_encoding` | `http_status` for a 2xx response that is not UTF-8 text |
+| `api_response_encoding` | `http_status` for a 2xx response that is not UTF-8 text. An HTTP 208 for a clearance is a duplicate instead, whatever its body is. |
 | `api_response_read` | `http_status`, `message` for a failed response-body read |
 | `api_response_too_large` | `http_status`; `limit` in bytes. See [client settings](api-client.md#client-settings). |
 | `api_not_accepted` | `http_status` or null, `outcome`: rejected or unknown, `response`: typed validation body |
