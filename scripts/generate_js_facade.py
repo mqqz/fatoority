@@ -63,7 +63,10 @@ REPLACED = {"HttpResponse"}
 RETURN_TYPES = {("RenewalRequest", method): "import('./http.mjs').RenewalOutcome"
                 for method in ("decode", "decodeResponse")}
 # Methods for index.mjs only. They exist at run time, but are not declared.
-INTERNAL = {("ZatcaClient", "ensureEndpoint")}
+INTERNAL = {("ZatcaClient", "ensureEndpoint")} | {
+    (name, "endpoint")
+    for name in ("InvoiceRequest", "ComplianceRequest", "ProductionRequest", "RenewalRequest")
+}
 VERB_PREFIXES = ("to", "as", "into", "with", "build", "ensure", "compute")
 VERBS = {"len", "isEmpty"}
 SCALARS = {"string", "number", "bigint", "boolean"}

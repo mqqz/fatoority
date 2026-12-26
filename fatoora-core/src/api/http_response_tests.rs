@@ -1,8 +1,8 @@
 //! What a caller learns from a response, and from an error, about one request.
 use super::*;
 use crate::api::{
-    ClientStateProblem, ComplianceCsid, HttpRequest, HttpResponse, InvoiceOperation,
-    InvoiceOutcome, RenewalOutcome,
+    ClientStateProblem, ComplianceCsid, HttpResponse, InvoiceOperation, InvoiceOutcome,
+    RenewalOutcome,
 };
 
 use base64ct::{Base64, Encoding};
@@ -513,6 +513,34 @@ async fn a_request_only_goes_where_it_was_prepared_for() {
     assert_eq!((own.requests(), other.requests()), (0, 0));
 }
 
+#[tokio::test]
+async fn a_request_does_not_go_to_a_nested_or_enclosing_endpoint() {
+    let server = Server::start(|_, stream| respond(stream, 200, CLEARED));
+    let clients = ["", "/", "/api", "/api/simulation/", "/api/compliance"].map(|path| {
+        ZatcaClient::builder(Environment::NonProduction)
+            .endpoint(format!("{}{path}", server.endpoint))
+            .no_proxy()
+            .build()
+            .unwrap()
+    });
+    for (from, own) in clients.iter().enumerate() {
+        let request = prepared(own);
+        for (to, client) in clients.iter().enumerate() {
+            // The first two are the same address, with and without the last slash.
+            let same = from.max(1) == to.max(1);
+            let sent = client.send(&request).await;
+            assert_eq!(sent.is_ok(), same, "{from} {to}");
+            if let Err(error) = sent {
+                assert!(matches!(
+                    error,
+                    ZatcaError::ClientState(ClientStateProblem::EndpointMismatch)
+                ));
+            }
+        }
+    }
+    assert_eq!(server.requests(), 7);
+}
+
 #[test]
 fn a_request_that_does_not_fit_says_why() {
     for (problem, reason) in [
@@ -574,11 +602,33 @@ async fn only_a_failed_connection_is_known_to_be_unsent() {
     assert_eq!(details["transient"], true);
 }
 
+#[test]
+fn the_causes_of_an_error_are_not_repeated() {
+    #[derive(Debug)]
+    struct Failed(&'static str, Option<Box<Failed>>);
+    impl std::fmt::Display for Failed {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(self.0)
+        }
+    }
+    impl std::error::Error for Failed {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            self.1.as_deref().map(|cause| cause as _)
+        }
+    }
+    let refused = || Some(Box::new(Failed("connection refused", None)));
+    let repeated = Failed("connect: connection refused", refused());
+    assert_eq!(
+        crate::api::with_causes(&Failed("cannot send", Some(Box::new(repeated)))),
+        "cannot send: connect: connection refused"
+    );
+}
+
 #[tokio::test]
 async fn a_request_that_cannot_be_built_is_an_error() {
     let server = Server::start(|_, stream| respond(stream, 200, CLEARED));
     let client = server.client().build().unwrap();
-    let request = HttpRequest::new("NOT A METHOD", format!("{}/", server.endpoint));
+    let request = client.new_request("NOT A METHOD", "");
     let error = client.send(&request).await.unwrap_err();
     assert!(matches!(error, ZatcaError::Http(_)), "{error:?}");
     assert!(error.is_unsent());

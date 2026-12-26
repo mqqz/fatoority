@@ -70,6 +70,19 @@ final class InvoiceRequest implements ffi.Finalizable {
     return write.finalize();
   }
 
+  /// For `ZatcaClient::ensure_endpoint`.
+  ///
+  /// Throws [BindingError] on failure.
+  String endpoint() {
+    final write = _Write();
+    final result = _fatoora_InvoiceRequest_endpoint(_ffi, write._ffi);
+    if (!result.isOk) {
+      write.discard();
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return write.finalize();
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -150,6 +163,12 @@ external _ResultVoidOpaque _fatoora_InvoiceRequest_method(ffi.Pointer<ffi.Opaque
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceRequest_url')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_InvoiceRequest_url(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceRequest_endpoint')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_InvoiceRequest_endpoint(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

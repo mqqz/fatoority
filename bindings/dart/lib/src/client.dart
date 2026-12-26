@@ -265,7 +265,7 @@ final class ZatcaClient {
   /// Throws a [NetworkException] if no response arrived. ZATCA may still have
   /// received the request.
   Future<ZatcaHttpResponse> send(PreparedRequest<Object?> request) async {
-    _native(() => _raw.ensureEndpoint('${request.url}'));
+    _native(() => _raw.ensureEndpoint(request._endpoint));
     final exchange = _Exchange();
     _running.add(exchange);
     final timer = Timer(
@@ -319,6 +319,7 @@ final class PreparedRequest<T> {
     this.environment,
     String method,
     String url,
+    this._endpoint,
     String headersJson,
     raw.Bytes body,
     this._decode,
@@ -342,6 +343,7 @@ final class PreparedRequest<T> {
       environment,
       native.method(),
       native.url(),
+      native.endpoint(),
       native.headersJson(),
       native.body(),
       (status, body) => ComplianceCsid._(native.decode(status, body)),
@@ -358,6 +360,7 @@ final class PreparedRequest<T> {
       environment,
       native.method(),
       native.url(),
+      native.endpoint(),
       native.headersJson(),
       native.body(),
       (status, body) => ProductionCsid._(native.decode(status, body)),
@@ -374,6 +377,7 @@ final class PreparedRequest<T> {
       environment,
       native.method(),
       native.url(),
+      native.endpoint(),
       native.headersJson(),
       native.body(),
       (status, body) => RenewalOutcome._from(native.decode(status, body)),
@@ -390,6 +394,7 @@ final class PreparedRequest<T> {
       environment,
       native.method(),
       native.url(),
+      native.endpoint(),
       native.headersJson(),
       native.body(),
       (status, body) => ValidationResponse._from(
@@ -407,6 +412,7 @@ final class PreparedRequest<T> {
     ),
   );
 
+  final String _endpoint;
   final T Function(int status, List<int> body) _decode;
   final T Function(raw.HttpResponse response) _decodeResponse;
   final void Function() _dispose;

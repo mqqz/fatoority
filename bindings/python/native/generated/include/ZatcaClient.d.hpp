@@ -108,7 +108,7 @@ public:
    * Refuse a request that a client with another endpoint prepared, for the languages
    * that send the requests themselves.
    */
-  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> ensure_endpoint(std::string_view url) const;
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> ensure_endpoint(std::string_view endpoint) const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::ComplianceRequest>, std::unique_ptr<_native::BindingError>> prepare_request_compliance_csid(const _native::Csr& csr, std::string_view otp) const;
 

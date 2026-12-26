@@ -8,6 +8,7 @@ use serde_json::Value;
 pub struct HttpRequest {
     method: &'static str,
     url: String,
+    endpoint: String,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
     error: Option<String>,
@@ -30,6 +31,12 @@ impl HttpRequest {
     pub fn url(&self) -> &str {
         &self.url
     }
+    /// The endpoint of the client that prepared this request, for
+    /// [`ZatcaClient::ensure_endpoint`].
+    #[doc(hidden)]
+    pub fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
     /// Returns the request headers as `(name, value)` pairs, including the
     /// `Authorization` header when credentials are used.
     pub fn headers(&self) -> &[(String, String)] {
@@ -40,10 +47,11 @@ impl HttpRequest {
         &self.body
     }
 
-    pub(super) fn new(method: &'static str, url: String) -> Self {
+    pub(super) fn new(method: &'static str, url: String, endpoint: String) -> Self {
         Self {
             method,
             url,
+            endpoint,
             headers: vec![],
             body: vec![],
             error: None,
@@ -777,7 +785,7 @@ mod tests {
                 .is_err()
         );
         assert!(
-            HttpRequest::new("POST", "https://example.test/".into())
+            HttpRequest::new("POST", "https://example.test/".into(), String::new())
                 .header("OTP", "x\r\nInjected: yes")
                 .finish()
                 .is_err()
@@ -823,7 +831,7 @@ mod tests {
 
     #[test]
     fn credential_decoding_retains_environment_and_renewal_contract() {
-        let request = HttpRequest::new("PATCH", "https://example.test/".into());
+        let request = HttpRequest::new("PATCH", "https://example.test/".into(), String::new());
         let renewal = RenewalRequest::new(request.clone(), Environment::Simulation);
         let body =
             br#"{"value":{"requestID":123,"dispositionMessage":"NOT_COMPLIANT","binarySecurityToken":"token","secret":"secret"}}"#;
@@ -873,7 +881,7 @@ mod tests {
     const SECRET_VALUE: &str = "provisional-key";
 
     fn renewal_request() -> RenewalRequest {
-        let request = HttpRequest::new("PATCH", "https://example.test/".into());
+        let request = HttpRequest::new("PATCH", "https://example.test/".into(), String::new());
         RenewalRequest::new(request, Environment::Simulation)
     }
 
@@ -1011,7 +1019,7 @@ mod tests {
 
     #[test]
     fn first_issuance_rejects_provisional_responses_without_leaking_them() {
-        let request = HttpRequest::new("POST", "https://example.test/".into());
+        let request = HttpRequest::new("POST", "https://example.test/".into(), String::new());
         let production = ProductionRequest::new(request.clone(), Environment::Simulation);
         let compliance = ComplianceRequest::new(request, Environment::Simulation);
         let provisional = credentials_body("NOT_COMPLIANT").to_string();
@@ -1078,10 +1086,9 @@ mod tests {
             ("reported", "refused", "sign the csr"),
         ] {
             let error = decode(source, name).unwrap_err();
-            let ZatcaError::Response(response) = error else {
-                panic!("{error:?}");
-            };
-            assert!(response.body().contains(reason), "{}", response.body());
+            assert_eq!(error.kind(), crate::ErrorKind::Api);
+            let details = crate::Error::from(error).details_json();
+            assert!(details.contains(reason), "{details}");
         }
     }
 }

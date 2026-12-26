@@ -96,14 +96,14 @@ export class ZatcaClient {
      * Refuse a request that a client with another endpoint prepared, for the languages
      * that send the requests themselves.
      */
-    ensureEndpoint(url) {
+    ensureEndpoint(endpoint) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
-        const urlSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, url)));
+        const endpointSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, endpoint)));
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_ZatcaClient_ensure_endpoint(diplomatReceive.buffer, this.ffiValue, urlSlice.ptr);
+        const result = wasm.fatoora_ZatcaClient_ensure_endpoint(diplomatReceive.buffer, this.ffiValue, endpointSlice.ptr);
 
         try {
             if (!diplomatReceive.resultFlag) {

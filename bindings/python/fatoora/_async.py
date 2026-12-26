@@ -178,7 +178,7 @@ class AsyncZatcaClient(_RequestPreparation):
         """
         if not isinstance(request, _PreparedRequest):
             raise TypeError("request must come from one of the prepare_ methods")
-        _call(lambda client, prepared: client.ensure_endpoint(prepared.url()), self._client(), request)
+        _call(lambda client, prepared: client.ensure_endpoint(prepared.endpoint()), self._client(), request)
         httpx = self._httpx
         http = self._http
         # Read the native request completely before awaiting. Like the native client,

@@ -22,6 +22,11 @@ export class InvoiceRequest {
 
     url(): string;
 
+    /**
+     * For `ZatcaClient::ensure_endpoint`.
+     */
+    endpoint(): string;
+
     headersJson(): string;
 
     body(): Bytes;

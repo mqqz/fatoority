@@ -415,7 +415,13 @@ fn a_sent_response_is_kept_and_decoded() {
     assert_eq!(details(&error)["reason"], "endpoint_mismatch");
     assert!(error.is_unsent() && error.http_status().is_none());
     assert!(other.ensure_endpoint(server.base_url().as_bytes()).is_err());
-    ok(client.ensure_endpoint(format!("{}/", server.base_url()).as_bytes()));
+    // The endpoint has to be the same. An address below it is not enough.
+    ok(client.ensure_endpoint(written(|out| ok(request.endpoint(out))).as_bytes()));
+    assert!(
+        client
+            .ensure_endpoint(written(|out| ok(request.url(out))).as_bytes())
+            .is_err()
+    );
 }
 
 #[test]
