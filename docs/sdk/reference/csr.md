@@ -70,6 +70,7 @@ equal keys counts.
     | `SigningKey::from_pem(pem: &str)` | `Result<SigningKey, CsrError>` |
     | `SigningKey::from_der(der: &[u8])` | `Result<SigningKey, CsrError>` |
     | `key.to_pem()` / `key.to_der()` | `Result<String, CsrError>` / `Result<Vec<u8>, CsrError>` |
+    | `Csr::from_pem(pem: &str)` | `Result<Csr, CsrError>` |
     | `Csr::from_der(der: &[u8])` | `Result<Csr, CsrError>` |
     | `csr.to_pem()` / `csr.to_der()` | `Result<String, CsrError>` / `Result<Vec<u8>, CsrError>` |
     | `csr.to_base64()` / `csr.to_pem_base64()` | `Result<String, CsrError>` |
@@ -99,7 +100,7 @@ equal keys counts.
     | `SigningKey.generate()` | `SigningKey` |
     | `SigningKey.from_pem(pem: str)` / `SigningKey.from_der(der: bytes)` | `SigningKey` |
     | `key.to_pem()` / `key.to_der()` | `str` / `bytes` |
-    | `Csr.from_der(der: bytes)` | `Csr` |
+    | `Csr.from_pem(pem: str)` / `Csr.from_der(der: bytes)` | `Csr` |
     | `csr.to_pem()` / `csr.to_der()` | `str` / `bytes` |
     | `csr.to_base64()` / `csr.to_pem_base64()` | `str` |
     | `csr.subject_string` | `str` (property) |
@@ -127,7 +128,7 @@ equal keys counts.
     | `SigningKey.generate()` | `SigningKey` |
     | `SigningKey.fromPem(pem)` / `SigningKey.fromDer(der)` | `SigningKey`; pass PEM string / PKCS#8 DER `Uint8Array`. |
     | `key.toPem()` / `key.toDer()` | String / `Bytes` |
-    | `Csr.fromDer(der)` | `Csr`; pass the CSR DER as a `Uint8Array`. |
+    | `Csr.fromPem(pem)` / `Csr.fromDer(der)` | `Csr`; pass a PEM string / the CSR DER as a `Uint8Array`. |
     | `csr.toPem()` / `csr.toDer()` | String / `Bytes` |
     | `csr.toBase64()` / `csr.toPemBase64()` | String |
     | `csr.subjectString` | String (property) |
@@ -154,6 +155,7 @@ equal keys counts.
     | `SigningKey.FromPem(pem)` | `string` PKCS#8 PEM | `SigningKey` |
     | `SigningKey.FromDer(der)` | `byte[]` PKCS#8 DER | `SigningKey` |
     | `key.ToPem()` / `key.ToDer()` | None | `string` / `Bytes` |
+    | `Csr.FromPem(pem)` | `string` CSR PEM | `Csr` |
     | `Csr.FromDer(der)` | `byte[]` CSR DER | `Csr` |
     | `csr.ToPem()` / `csr.ToDer()` | None | `string` / `Bytes` |
     | `csr.ToBase64()` / `csr.ToPemBase64()` | None | `string` |
@@ -180,6 +182,7 @@ equal keys counts.
     | `SigningKey.fromPem(pem)` | `String` PKCS#8 PEM | `SigningKey` |
     | `SigningKey.fromDer(der)` | `ByteArray` PKCS#8 DER | `SigningKey` |
     | `key.toPem()` / `key.toDer()` | None | `String` / `Bytes` |
+    | `Csr.fromPem(pem)` | `String` CSR PEM | `Csr` |
     | `Csr.fromDer(der)` | `ByteArray` CSR DER | `Csr` |
     | `csr.toPem()` / `csr.toDer()` | None | `String` / `Bytes` |
     | `csr.toBase64()` / `csr.toPemBase64()` | None | `String` |
@@ -206,6 +209,7 @@ equal keys counts.
     | `SigningKey.fromPem(pem)` | `String` PKCS#8 PEM | `SigningKey` |
     | `SigningKey.fromDer(der)` | `byte[]` PKCS#8 DER | `SigningKey` |
     | `key.toPem()` / `key.toDer()` | None | `String` / `Bytes` |
+    | `Csr.fromPem(pem)` | `String` CSR PEM | `Csr` |
     | `Csr.fromDer(der)` | `byte[]` CSR DER | `Csr` |
     | `csr.toPem()` / `csr.toDer()` | None | `String` / `Bytes` |
     | `csr.toBase64()` / `csr.toPemBase64()` | None | `String` |
@@ -231,7 +235,7 @@ equal keys counts.
     | `SigningKey.generate()` | None | `SigningKey` |
     | `SigningKey.fromPem(pem)` / `fromDer(der)` | PKCS#8 `String` / bytes | `SigningKey` |
     | `key.toPem()` / `key.toDer()` | None | `String` / `Uint8List` |
-    | `Csr.fromDer(der)` | CSR DER bytes | `Csr` |
+    | `Csr.fromPem(pem)` / `Csr.fromDer(der)` | CSR `String` / DER bytes | `Csr` |
     | `csr.toPem()` / `csr.toDer()` | None | `String` / `Uint8List` |
     | `csr.toBase64()` / `csr.toPemBase64()` | None | `String` |
     | `csr.subject` | None | `String` |
@@ -283,6 +287,8 @@ equal keys counts.
         const FatooraSigningKey *self, char **out, FatooraError **error);
     FatooraStatus fatoora_signing_key_to_der(
         const FatooraSigningKey *self, FatooraBytes **out, FatooraError **error);
+    FatooraStatus fatoora_csr_from_pem(
+        const char *pem, FatooraCsr **out, FatooraError **error);
     FatooraStatus fatoora_csr_from_der(
         const uint8_t *der, size_t der_len, FatooraCsr **out, FatooraError **error);
     FatooraStatus fatoora_csr_to_pem(const FatooraCsr *self, char **out, FatooraError **error);

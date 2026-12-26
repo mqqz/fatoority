@@ -88,7 +88,22 @@ with the same arguments:
 | `Method`, `Url` | `string` |
 | `HeadersJson` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
 | `Body()` | `Bytes`. Copy them with `ToArray()`. |
-| `Decode(status, body)` | The credentials or the response. It throws for a refused request. |
+| `DecodeResponse(response)` | The credentials or the response. It throws for a refused request. |
+| `Decode(status, body)` | The same, without the headers |
 
-Pass every answer to `Decode`, failures too. Set `AllowAutoRedirect = false` on your
+```csharp
+using var request = client.PrepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, null);
+using var message = new HttpRequestMessage(new HttpMethod(request.Method), request.Url);
+using (var body = request.Body())
+    message.Content = new ByteArrayContent(body.ToArray());
+foreach (var header in JsonSerializer.Deserialize<string[][]>(request.HeadersJson)!)
+    if (!message.Headers.TryAddWithoutValidation(header[0], header[1]))
+        message.Content.Headers.TryAddWithoutValidation(header[0], header[1]);
+using var answer = await http.SendAsync(message, cancellationToken);
+using var response = ZatcaHttpResponse.Create(
+    (ushort)answer.StatusCode, answer.Headers, await answer.Content.ReadAsByteArrayAsync(cancellationToken));
+using var result = request.DecodeResponse(response);
+```
+
+Pass every answer to `DecodeResponse`, failures too. Set `AllowAutoRedirect = false` on your
 `HttpClientHandler`. For a full example, see [ASP.NET Core](../guides/aspnet-core.md).

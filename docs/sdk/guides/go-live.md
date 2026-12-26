@@ -54,7 +54,8 @@ A [chain position](../reference/invoice-model.md#chain-position) gives you the n
 previous hash from the stored ones. It does not store or lock anything itself.
 
 Before you store a signed invoice, [check it strictly](../reference/invoice-validation.md#issuance)
-against that position. An invoice that fails was never issued, so the next one can take its place.
+against that position. An invoice that fails was never issued, so the next one can take its place. An
+invoice that ZATCA refuses was issued and [keeps its place](../reference/api-client.md#corrections).
 {% endif %}
 
 ## 4. Protect the private key
@@ -65,7 +66,8 @@ Better still, [keep it in an HSM or KMS](external-signing.md).
 ## 5. Send reliably
 
 - Put the signed XML in a queue{% if slug != "cli" %}, [read it again](../reference/api-client.md#store-and-send) to send it{% endif %}, and report simplified ones **within 24 hours**.
-- After a timeout or server error, send the same XML again. Never sign it again.
+- After a timeout or server error, send the same XML again. Do not sign it again: the hash would stay the same, but
+  you would no longer have the document that ZATCA may have received.
 - Give buyers of standard invoices the version ZATCA returned.
 - Store every answer{% if slug != "cli" %}, so that you can [read it again](../reference/api-client.md#stored-responses) after a restart{% endif %}. Send yourself an alert for rejections and for a queue that grows.
 
