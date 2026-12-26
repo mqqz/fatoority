@@ -268,7 +268,8 @@ def typescript_api():
     for name in [n for n in types if n.endswith("Value") and n.removesuffix("Value") in types]:
         alias, owner = types.pop(name), types[name.removesuffix("Value")]
         owner.members.append(Member(name, "type", alias.signature, alias.doc))
-    types.pop("BindingError", None)
+    for name in ("BindingError", "ZatcaClientBuilder"):  # The builder is only in `fatoority/raw`.
+        types.pop(name, None)
     return list(types.values())
 
 
@@ -357,7 +358,7 @@ def kotlin_api():
     types = {}
     facade = sorted((package / "generated/facade/com/fatoora").glob("*.kt"))
     source = package / "src/main/kotlin/com/fatoora"
-    for path in facade + [source / "Errors.kt", source / "RenewalOutcome.kt"]:
+    for path in facade + [source / "Errors.kt", source / "RenewalOutcome.kt", source / "ZatcaClientBuilder.kt"]:
         lines, current, companion = path.read_text().split("\n"), None, False
         for index, line in enumerate(lines):
             header = re.match(r"(?:open )?(enum class|sealed class|class|object|data class) (\w+)", line)
@@ -370,7 +371,7 @@ def kotlin_api():
                 if supertype == "AutoCloseable":
                     current.members.append(Member("close", "method", "fun close()", "Release the native object. Safe to call twice."))
                 constructor = re.search(r"constructor\(", line)
-                if constructor and "internal constructor" not in line:
+                if constructor and not re.search(r"(internal|private) constructor", line):
                     parameters = _balanced([line[constructor.end():] if ") :" in line else line[constructor.end():] + " " + lines[index + 1]], 0, ")")
                     clean = re.sub(r"\b(override )?val ", "", parameters)
                     current.members.append(Member(name, "constructor", f"{name}({clean})"))
@@ -388,6 +389,9 @@ def kotlin_api():
             case = re.match(r"    (data class (\w+)\(.*)", line)
             if case:
                 current.members.append(Member(case[2], "type", case[1].removesuffix("()"), _block_comment(lines, index)))
+                continue
+            if line == "}":  # What follows is not a member.
+                current = None
                 continue
             if line.startswith("    companion object"):
                 companion = True
@@ -407,6 +411,7 @@ def kotlin_api():
             synthetic = any("@JvmSynthetic" in lines[i] for i in range(max(0, index - 2), index))
             entry = Member(member[3], kind, text, _block_comment(lines, index))
             entry.synthetic = synthetic
+            entry.java_only = any("@SinceKotlin" in lines[i] for i in range(max(0, index - 2), index))
             entry.overloads = any("@JvmOverloads" in lines[i] for i in range(max(0, index - 2), index))
             current.members.append(entry)
     lines = (source / "Coroutines.kt").read_text().split("\n")
@@ -421,13 +426,13 @@ def kotlin_api():
 
 
 def _kotlin_function(lines, index):
-    text = " ".join(line.strip() for line in lines[index:index + 4])
+    text = " ".join(line.strip() for line in lines[index:index + 10])
     depth = 0
     for position, char in enumerate(text):
         depth += (char == "(") - (char == ")")
         if char == ")" and depth == 0:
             rest = re.match(r"(: [\w.<>?]+)?", text[position + 1:])[0]
-            return (text[:position + 1] + rest).removesuffix(": Unit")
+            return (re.sub(r",? \)$", ")", text[:position + 1]).replace("( ", "(") + rest).removesuffix(": Unit")
     raise ValueError(text)
 
 
@@ -444,6 +449,11 @@ def _java_parameters(text, skip_defaults=False):
         if not (skip_defaults and part[2]):
             result.append(f"{_java_type(part[1])} {part[0]}")
     return ", ".join(result)
+
+
+def kotlin_types():
+    """`kotlin_api` without the classes whose factory is hidden from Kotlin, for Java."""
+    return [t for t in kotlin_api() if not any(getattr(m, "java_only", False) for m in t.members)]
 
 
 def java_api():
@@ -546,7 +556,7 @@ GROUPS = {
     "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml",
     "XML and validation": "Xml fatoora_xml validate_xml validate_zatca hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
                           "ZatcaFinding ZatcaRuleSource ZatcaFindingLocation ValidationLocation ZatcaStage ZatcaStageStatus Severity ValidationLayer ValidationLocationKind",
-    "ZATCA API": "ZatcaClient ZatcaClientBuilder AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed ValidationResponse "
+    "ZATCA API": "ZatcaClient ZatcaClientBuilder ZatcaClientOptions AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed ValidationResponse "
                  "ValidationResults ValidationMessage InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "
                  "ProductionRequest RenewalRequest InvoiceRequest RequestOptions ClientOptions TransportOptions sendPrepared",
     "Errors": "",
@@ -601,6 +611,7 @@ SUMMARIES = {
     "ZatcaValidationOptions": "Context for the local ZATCA checks.",
     "ZatcaClient": "Sends onboarding, compliance, reporting and clearance requests to ZATCA.",
     "ZatcaClientBuilder": "Settings for a client: time limits, the endpoint, the proxy and the largest response.",
+    "ZatcaClientOptions": "Settings for a client: time limits, the endpoint, the proxy and the largest response.",
     "Config": "Selects the ZATCA environment.",
     "Environment": "ZATCA environment: sandbox, simulation or production.",
     "ZatcaEnvironment": "ZATCA environment: sandbox, simulation or production.",
@@ -678,6 +689,7 @@ def _literal_block(match):
 def clean_doc(text, language, names):
     """Turn Rust spellings in shared source comments into the page's language."""
     text = re.sub(r"\[([A-Za-z_][\w.]*)\]\(?(?!\()", r"`\1`", text) if language in ("kotlin", "java") else text
+    text = re.sub(r"\n+((?:@param .*\n(?:  .*\n?)*)+)", lambda m: "\n\n" + re.sub(r"^@param (\w+) ", r"- `\1`: ", m[1], flags=re.M), text)
     text = re.sub(r"^@throws (\w+) ", r"\nThrows `\1` ", text, flags=re.M)
     text = re.sub(r":\w+:`~?([\w.]+)`", r"`\1`", text)  # Sphinx roles.
     text = re.sub(r"::\n\n((?:    .*\n?|\n)+)", _literal_block, text)
@@ -704,7 +716,7 @@ def clean_doc(text, language, names):
 
 
 READERS = {"python": python_api, "javascript": typescript_api, "csharp": csharp_api,
-           "kotlin": kotlin_api, "java": java_api, "c": c_api}
+           "kotlin": kotlin_types, "java": java_api, "c": c_api}
 
 
 @cache

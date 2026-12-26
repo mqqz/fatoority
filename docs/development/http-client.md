@@ -59,13 +59,17 @@ allowed to choose an endpoint from choosing a bad one.
 | Client | Endpoint and response limit | Time limits | One request for each call, below the library too |
 | --- | --- | --- | --- |
 | Rust, Python, C#, Kotlin, Java, C, C++ | Yes | Yes | Yes |
-| `AsyncZatcaClient` in Python | Yes | Yes, through httpx | Up to httpx |
+| `AsyncZatcaClient` in Python | Yes | Yes, connecting through httpx | Up to httpx |
 | Dart | Yes | Yes, through `dart:io` | Up to `dart:io` or your client |
-| JavaScript | Yes | Only with an `AbortSignal` | Up to `fetch` |
+| JavaScript | Yes | Only the timeout: `fetch` does not say when it is connected | Up to `fetch` |
 | A prepared request that you send | Only the endpoint | No | No |
 
 An error status of a credential request is decoded without its body when the body is over the limit, in
 every client. A 401 to a renewal, for example, stays an authentication error.
+
+With `proxy=False`, `AsyncZatcaClient` turns off `trust_env` in httpx. That also turns off
+`SSL_CERT_FILE`, so the client loads the certificates itself. The `proxy` argument exists in every version
+of httpx that the package allows (0.27 and later).
 
 The native client and `AsyncZatcaClient` do not ask for a compressed answer and do not open one, so
 their limit counts the bytes that arrive. `fetch` in JavaScript and `dart:io` open it first, so there the
@@ -76,7 +80,23 @@ limit counts the bytes after that.
 caller passes in decides for itself.
 
 The clients that send through another library read their limits from the core, so there is one set of
-defaults. JavaScript has a constant for `sendPrepared`, and a test compares it with the core.
+defaults. JavaScript has constants for `sendPrepared`, and a test compares them with the core.
+
+JavaScript uses its own timer and not `AbortSignal.timeout`, because that timer cannot be stopped when the
+answer arrives. The error is the same.
+
+## The settings in each language
+
+| Language | Settings are | Why |
+| --- | --- | --- |
+| Rust, C, C++ | A builder | The usual form in Rust. C and C++ get the native one. |
+| Java | A builder | Java has no named arguments. It is a plain object that keeps the settings, so there is nothing to close. |
+| Kotlin | Named arguments of `ZatcaClient.create` | Durations are `kotlin.time.Duration`. That mangles the name for Java, so Java does not see this function. |
+| C# | `ZatcaClientOptions` | The usual form in .NET. `UseProxy` and its meaning are those of `HttpClientHandler`. |
+| Python, Dart, JavaScript | Arguments or options of the constructor | |
+
+Kotlin and Java use the same package. So that Kotlin does not offer two ways, `ZatcaClientBuilder.create`
+has `@SinceKotlin("999.9")`: the Kotlin compiler does not resolve it, and Java ignores the annotation.
 
 ## Not confirmed
 

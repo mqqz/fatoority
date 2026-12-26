@@ -129,19 +129,18 @@ The defaults are made for real use, so set only what you need:
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-{% if slug == "javascript" %}
-| Endpoint | The address of the [environment](configuration.md) | Sends the requests to another address |
-| Largest response | 16 MiB | Stops reading a response that is larger |
-{% else %}
 | Timeout | 60 seconds | Limits the whole request, until the last byte of the answer |
+{% if slug != "javascript" %}
 | Connect timeout | 10 seconds | Limits the DNS lookup, the connection and the TLS handshake. It is part of the timeout. |
+{% endif %}
 | Largest response | 16 MiB | Stops reading a response that is larger |
 | Endpoint | The address of the [environment](configuration.md) | Sends the requests to another address |
-{% if slug == "dart" %}
+{% if slug == "javascript" %}
+| Proxy | Up to `fetch` | Use your own `fetch` |
+{% elif slug == "dart" %}
 | Proxy | The one in the environment variables | Set it on your own `httpClient` |
 {% else %}
 | Proxy | The one of the system | Sends the requests through a proxy, or never through one |
-{% endif %}
 {% endif %}
 
 === "Rust"
@@ -163,8 +162,8 @@ The defaults are made for real use, so set only what you need:
     | `no_proxy` | Nothing |
 
     `ZatcaClient::builder` takes an `Environment` or a `Config`. `build()` returns
-    `Result<ZatcaClient, ZatcaError>`. A timeout of zero is `ZatcaError::InvalidTimeout`, and any
-    other setting that cannot be used is `ZatcaError::ClientConfig` with a `ClientConfigProblem`.
+    `Result<ZatcaClient, ZatcaError>`. A setting that cannot be used, such as
+    a timeout of zero, is `ZatcaError::ClientConfig` with a `ClientConfigProblem`.
     `client.timeout()`, `connect_timeout()`, `max_response_bytes()` and `endpoint()` return what a
     client uses.
 
@@ -181,63 +180,67 @@ The defaults are made for real use, so set only what you need:
     | `endpoint` | `str` |
     | `proxy` | A URL as `str`, or `False` for no proxy |
 
+    `AsyncZatcaClient` takes the same arguments. If you pass it your own `http_client`, set the connect
+    timeout and the proxy there: setting them in both places raises `ValueError`.
+
 === "JavaScript"
 
     ```js
-    const client = new ZatcaClient(config, { maxResponseBytes: 32 * 1024 * 1024 });
+    const client = new ZatcaClient(config, { timeoutMs: 30_000 });
     ```
 
     | Option | Takes |
     | --- | --- |
-    | `endpoint` | String |
+    | `timeoutMs` | Milliseconds, at most 2147483647 (about 24 days) |
     | `maxResponseBytes` | Number |
+    | `endpoint` | String |
     | `fetch` | Your own `fetch` function |
 
-    There is no time limit unless you pass an `AbortSignal` with a call, such as
-    `AbortSignal.timeout(60_000)`. Connections and proxies are up to `fetch`. `fetch` can also open a
-    compressed response: the limit counts the bytes after that.
+    An `AbortSignal` that you pass with a call can end it sooner, but not extend it. There is no connect
+    timeout, because `fetch` does not say when it is connected. `fetch` can also open a compressed
+    response: the limit counts the bytes after that.
 
 === "C#"
 
     ```csharp
-    using var builder = ZatcaClientBuilder.Create(config);
-    builder.SetTimeout(TimeSpan.FromSeconds(30));
-    builder.SetConnectTimeout(TimeSpan.FromSeconds(5));
-    using var client = builder.Build();
+    using var client = ZatcaClient.Create(config, new ZatcaClientOptions
+    {
+        Timeout = TimeSpan.FromSeconds(30),
+        ConnectTimeout = TimeSpan.FromSeconds(5),
+    });
     ```
 
-    | Method on the builder | Takes |
+    | Property of `ZatcaClientOptions` | Takes |
     | --- | --- |
-    | `SetTimeout` / `SetConnectTimeout` | `TimeSpan` |
-    | `SetMaxResponseBytes` | `uint` |
-    | `SetEndpoint` / `SetProxy` | `string` |
-    | `SetNoProxy` | Nothing |
+    | `Timeout` / `ConnectTimeout` | `TimeSpan` |
+    | `MaxResponseBytes` | `long` |
+    | `Endpoint` / `Proxy` | `Uri` |
+    | `UseProxy` | `false` for no proxy, not even the one in `Proxy` |
 
 === "Kotlin"
 
     ```kotlin
-    val client = ZatcaClientBuilder.create(config).use { builder ->
-        builder.setTimeout(30.seconds)
-        builder.setConnectTimeout(5.seconds)
-        builder.build()
-    }
+    import kotlin.time.Duration.Companion.seconds
+
+    val client = ZatcaClient.create(config, timeout = 30.seconds, connectTimeout = 5.seconds)
     ```
 
-    | Method on the builder | Takes |
+    | Argument | Takes |
     | --- | --- |
-    | `setTimeout` / `setConnectTimeout` | `kotlin.time.Duration` or `java.time.Duration` |
-    | `setMaxResponseBytes` | `Long` |
-    | `setEndpoint` / `setProxy` | `String` |
-    | `setNoProxy` | Nothing |
+    | `timeout` / `connectTimeout` | `kotlin.time.Duration` |
+    | `maxResponseBytes` | `Long` |
+    | `endpoint` / `proxy` | `String` |
+    | `useProxy` | `false` for no proxy, not even the one in `proxy` |
+
+    `ZatcaClientBuilder` is for Java, which has no named arguments.
 
 === "Java"
 
     ```java
-    try (ZatcaClientBuilder builder = ZatcaClientBuilder.create(config)) {
-        builder.setTimeout(Duration.ofSeconds(30));
-        builder.setConnectTimeout(Duration.ofSeconds(5));
-        client = builder.build();
-    }
+    ZatcaClient client = ZatcaClientBuilder.create(config)
+        .setTimeout(Duration.ofSeconds(30))
+        .setConnectTimeout(Duration.ofSeconds(5))
+        .build();
     ```
 
     | Method on the builder | Takes |
@@ -245,7 +248,9 @@ The defaults are made for real use, so set only what you need:
     | `setTimeout` / `setConnectTimeout` | `java.time.Duration` |
     | `setMaxResponseBytes` | `long` |
     | `setEndpoint` / `setProxy` | `String` |
-    | `setNoProxy` | Nothing |
+    | `disableProxy` | Nothing |
+
+    Close the `Config` after `build()`, not before. The builder needs no closing.
 
 === "Dart"
 
@@ -287,11 +292,9 @@ The defaults are made for real use, so set only what you need:
     | `set_timeout` / `set_connect_timeout` | `uint32_t` |
     | `set_max_response_bytes` | `uint32_t` |
     | `set_endpoint` / `set_proxy` | `const char *` |
-    | `set_no_proxy` | Nothing |
+    | `disable_proxy` | Nothing |
 
-{% if slug == "javascript" %}
-An endpoint that cannot be used
-{% elif slug == "rust" %}
+{% if slug == "rust" %}
 A setting that cannot be used
 {% else %}
 An endpoint or another setting that the library cannot use
@@ -302,12 +305,10 @@ keeps its connections open, which saves time.
 
 ### Time and size
 
-{% if slug != "javascript" %}
 We know of no published limit for how long ZATCA can take to answer. A developer has reported more
 than 30 seconds. With a shorter timeout you find out sooner that something is wrong, but more often you do
 not know whether ZATCA has the invoice. Then [send the same XML again](#resubmission).
 
-{% endif %}
 ZATCA accepts invoices of about 10 MB, and a cleared invoice comes back in Base64, which is a third
 larger. That fits in 16 MiB. A larger response is a network error of the type
 `api_response_too_large`. ZATCA did receive the request, so raise the limit and send the same XML again.
@@ -379,7 +380,7 @@ byte of the request went out, the client uses a new connection. ZATCA has seen n
 not a second request.
 {% if slug == "python" %}
 
-This is about `ZatcaClient`. `AsyncZatcaClient` has the same settings, except the proxy, and sends
+This is about `ZatcaClient`. `AsyncZatcaClient` has the same settings, and sends
 through httpx. If you pass your own `http_client`, its transport decides about proxies, connections and
 repeated requests.
 {% endif %}
@@ -406,11 +407,11 @@ answer and repeated requests are up to your code.
 === "Rust"
 
     The types are in `fatoora_core::api`.
-    `ZatcaClient::new(config: Config)` returns `Result<ZatcaClient, ZatcaError>`.
-    `ZatcaClient::with_timeout(config: Config, timeout: Duration)` also sets the timeout, and
-    `ZatcaClient::builder(environment)` sets [everything else](#client-settings). A timeout is a `ZatcaError::NetworkError`, or a
-    `ZatcaError::ResponseRead` while the answer is being read. Both are `ErrorKind::Network`. Zero is
-    an `InvalidTimeout`.
+    `ZatcaClient::new(config)` returns `Result<ZatcaClient, ZatcaError>`.
+    `ZatcaClient::with_timeout(config, timeout: Duration)` also sets the timeout, and
+    `ZatcaClient::builder(config)` sets [everything else](#client-settings). A timeout is a `ZatcaError::NetworkError`, or a
+    `ZatcaError::ResponseRead` while the answer is being read. Both are `ErrorKind::Network`. All
+    three take a `Config` or an `Environment`.
     The methods are async, so call them with `.await` on Tokio.
 
     ### HTTP operations
@@ -539,7 +540,7 @@ answer and repeated requests are up to your code.
 
     ### Asynchronous client
 
-    `AsyncZatcaClient(config: Config, *, timeout=None, connect_timeout=None, max_response_bytes=None, endpoint=None, http_client: Optional[httpx.AsyncClient] = None)`
+    `AsyncZatcaClient(config: Config, *, timeout=None, connect_timeout=None, max_response_bytes=None, endpoint=None, proxy=None, http_client: Optional[httpx.AsyncClient] = None)`
     has the same operations as `async def` methods. Install it with
     `pip install "fatoority[async]"`. See [Asynchronous client](package.md#asynchronous-client).
 
@@ -617,7 +618,7 @@ answer and repeated requests are up to your code.
     `request.method`, `url`, and `headersJson` are strings; `body()` returns
     `Bytes`; `toUint8Array()` copies it. `request.decode(status, body)` takes an HTTP
     status number and a `Uint8Array` and returns the corresponding credentials or validation response.
-    Alternatively, `await sendPrepared(request, { fetch, signal, maxResponseBytes })` from `fatoority`
+    Alternatively, `await sendPrepared(request, { fetch, signal, timeoutMs, maxResponseBytes })` from `fatoority`
     sends and decodes the request. To set the endpoint, create the client with
     `ZatcaClientBuilder.create(config)` from `fatoority/raw`: call `setEndpoint(url)`, then `build()`.
 
@@ -628,8 +629,8 @@ answer and repeated requests are up to your code.
 === "C#"
 
     `ZatcaClient.Create(config: Config)` returns a client;
-    `ZatcaClient.WithTimeout(config, timeout: TimeSpan)` also sets the timeout, and a
-    `ZatcaClientBuilder` sets [everything else](#client-settings).
+    `ZatcaClient.WithTimeout(config, timeout: TimeSpan)` also sets the timeout, and
+    `ZatcaClient.Create(config, options)` sets [everything else](#client-settings).
     A request that takes longer throws a `NetworkException`. Zero, a negative time or a very long one
     throws an `ArgumentOutOfRangeException`.
     Calls block until they finish. Dispose the client, credentials, responses, results and messages with `using`.
@@ -704,10 +705,9 @@ answer and repeated requests are up to your code.
 
 === "Kotlin"
 
-    `ZatcaClient.create(config)` takes `Config` and
-    returns a client; `ZatcaClient.withTimeout(config, timeout)` takes a
-    `kotlin.time.Duration` (such as `30.seconds`) or `java.time.Duration` as the timeout. A
-    `ZatcaClientBuilder` sets [everything else](#client-settings). A call that takes longer throws a
+    `ZatcaClient.create(config)` takes a `Config` and returns a client. It has
+    [settings](#client-settings) as named arguments. `ZatcaClient.withTimeout(config, timeout)` is the
+    same as `create` with a `timeout`. A call that takes longer than the timeout throws a
     `NetworkException`. Zero, a negative time or a very long one throws an `IllegalArgumentException`.
     Calls block until they finish. Close the client, credentials, responses, results and messages with `use`.
 

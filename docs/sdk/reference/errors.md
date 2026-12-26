@@ -109,8 +109,8 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     `FatooraError.fromCode(code, message, { details })` creates the matching error.
 
     When `fetch` fails or is cancelled, you get a `NetworkError`. `details.transient` is true,
-    unless your own `AbortSignal` cancelled the request. A timeout from `AbortSignal.timeout`
-    counts as transient.
+    unless your own `AbortSignal` cancelled the request. A timeout, from `timeoutMs` or
+    `AbortSignal.timeout`, counts as transient, and `error.cause.name` is `'TimeoutError'`.
 
 === "C#"
 
@@ -290,7 +290,7 @@ A missing or wrong invoice field looks like this:
 | `api_unauthorized` | `response`: timestamp, status, error, message |
 | `api_server` | `response`: category, code, message |
 | `api_renewal_response` | `http_status`; `reason`: `malformed_body`, `invalid_field` or `unexpected_disposition`; `field` or null. See [renewing credentials](api-client.md#renewal). |
-| `client_config` | `reason`: `connect_timeout`, `max_response_bytes`, `invalid_endpoint`, `insecure_endpoint`, `invalid_proxy` or `endpoint_variable`. See [client settings](api-client.md#client-settings). |
+| `client_config` | `reason`: `invalid_timeout`, `invalid_connect_timeout`, `invalid_max_response_bytes`, `invalid_endpoint`, `insecure_endpoint`, `invalid_proxy` or `endpoint_variable`. See [client settings](api-client.md#client-settings). |
 | `missing_property` | `path`, `key` |
 | `properties_parse` | `path`, `diagnostics` |
 | `io` | `path`, `diagnostics` |
@@ -305,7 +305,7 @@ A missing or wrong invoice field looks like this:
 | `qr_encoded_too_long` | `length`, `limit` (700 encoded characters) |
 
 Errors from the API client (the `api_*` types, `network`, `invalid_response`, `http`,
-`client_state`, `client_config` and `invalid_timeout`) also have a boolean `transient`. When it is true,
+`client_state` and `client_config`) also have a boolean `transient`. When it is true,
 [send the same signed invoice again](api-client.md#resubmission).
 
 These types have only a message, in `diagnostics`:
@@ -314,8 +314,8 @@ These types have only a message, in `diagnostics`:
 `network`, `invalid_response`, `http`, and `client_state`.
 
 These types have no other fields: `invalid_decimal`, `decimal_out_of_range`,
-`missing_seller_vat`, `missing_seller_name`, `missing_buyer_id`,
-`invalid_vat_format`, and `invalid_timeout`.
+`missing_seller_vat`, `missing_seller_name`, `missing_buyer_id`
+and `invalid_vat_format`.
 {% if slug != "rust" %}
 A failure outside these cases has the type `binding_error` and no other fields.
 {% endif %}

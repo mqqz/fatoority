@@ -105,8 +105,8 @@ request to the sandbox.
 
     {{ example("api", output="Invoice reporting accepted") }}
 
-    To limit how long a call may take, pass `{ signal: AbortSignal.timeout(30_000) }`
-    as the last argument. Send from a server: your secret must not reach a browser.
+    A call can take 60 seconds. To change that, create the client with
+    `new ZatcaClient(config, { timeoutMs: 30_000 })`. Send from a server: your secret must not reach a browser.
 
 === "C#"
 

@@ -21,6 +21,12 @@ are breaking changes. Before-and-after code for each language: [0.8 to 0.9](http
 - Every client has limits: 60 seconds for a request, 10 seconds to connect and
   16 MiB for a response. `ZatcaClient::new` had none. `with_timeout` still sets the
   first one.
+- `ZatcaError::InvalidTimeout` is removed. A timeout of zero is
+  `ZatcaError::ClientConfig(ClientConfigProblem::InvalidTimeout)`, still with the kind
+  `InvalidInput`.
+- `ZatcaClient::new` and `with_timeout` take `impl Into<Config>`, so an `Environment`
+  works too. An argument whose type Rust has to infer, such as `Default::default()`,
+  now needs its type.
 
 #### Added
 
@@ -83,16 +89,20 @@ are breaking changes. Before-and-after code for each language: [0.8 to 0.9](http
 - In JavaScript, reading `secret` and the other 0.8 properties from the outcome
   throws an error that has the outcome, instead of giving `undefined`.
 - `FATOORA_ZATCA_BASE_URL` no longer changes the endpoint, and clients have time and
-  size limits, as in Rust. JavaScript has only the size limit. In Dart,
+  size limits, as in Rust. JavaScript has no connect timeout, because `fetch` cannot
+  have one. Its `sendPrepared` has the other two limits as well. In Dart,
   `ZatcaClient.timeout` is no longer nullable.
+- The error details type `invalid_timeout` is now `client_config` with the reason
+  `invalid_timeout`.
 
 #### Added
 
-- The client settings of Rust. C#, Kotlin, Java, C and C++ have a
-  `ZatcaClientBuilder`. Python has the arguments `connect_timeout`,
-  `max_response_bytes`, `endpoint` and `proxy`, and `AsyncZatcaClient` all of them
-  except `proxy`. Dart has `connectTimeout`, `maxResponseBytes` and `endpoint`, and
-  JavaScript `maxResponseBytes` and `endpoint`.
+- The client settings of Rust. C# has `ZatcaClientOptions` for `ZatcaClient.Create`,
+  Kotlin has named arguments of `ZatcaClient.create`, and Java, C and C++ have a
+  `ZatcaClientBuilder`. In Python `ZatcaClient` and `AsyncZatcaClient` have the
+  arguments `connect_timeout`, `max_response_bytes`, `endpoint` and `proxy`. Dart has
+  `connectTimeout`, `maxResponseBytes` and `endpoint`, and JavaScript `timeoutMs`,
+  `maxResponseBytes` and `endpoint`.
 - The error details types `client_config` and `api_response_too_large`.
 
 ### CLI and C/C++ archives

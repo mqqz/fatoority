@@ -68,7 +68,10 @@ one of the two throws `InvalidOperationException`.
 The calls block the thread. A request can take 60 seconds. To change that:
 
 ```csharp
-using var client = ZatcaClient.WithTimeout(config, TimeSpan.FromSeconds(30));
+using var client = ZatcaClient.Create(config, new ZatcaClientOptions
+{
+    Timeout = TimeSpan.FromSeconds(30),
+});
 ```
 
 A request that takes longer throws `NetworkException`. `Timeout.InfiniteTimeSpan` is not

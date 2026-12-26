@@ -114,7 +114,7 @@ The calls block the thread. A request can take 60 seconds. To change that, or se
     ```kotlin
     import kotlin.time.Duration.Companion.seconds
 
-    val client = ZatcaClient.withTimeout(config, 30.seconds)
+    val client = ZatcaClient.create(config, timeout = 30.seconds)
     ```
 
     ### Coroutines

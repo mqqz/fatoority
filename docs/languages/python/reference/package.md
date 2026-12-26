@@ -133,9 +133,11 @@ async def report(invoice, pcsid):
     return response
 ```
 
-- `timeout`, `connect_timeout`, `max_response_bytes` and `endpoint` work as for `ZatcaClient`. You can also cancel a call, for example with `asyncio.wait_for`.
-- To set a proxy, TLS options or your own connection pool, pass an `httpx.AsyncClient` as
-  `http_client`. Its own timeouts then count too, so set the connect timeout there. You close it yourself.
+- The settings are those of `ZatcaClient`: `timeout`, `connect_timeout`, `max_response_bytes`, `endpoint`
+  and `proxy`. You can also cancel a call, for example with `asyncio.wait_for`.
+- To set TLS options or your own connection pool, pass an `httpx.AsyncClient` as `http_client`. You
+  close it yourself. It decides about proxies and connecting, so set those there. `proxy` or
+  `connect_timeout` together with `http_client` raises `ValueError`. Its own timeouts count too.
 - Without `async with`, call `await client.aclose()` at the end.
 - Redirects are never followed, even if your `httpx.AsyncClient` allows them.
 - When a request fails, `error.__cause__` is the exception from httpx.
