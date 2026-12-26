@@ -253,7 +253,8 @@ fn timeout_constructor_rejects_zero() {
     assert!(written(|out| err.message(out)).contains("timeout must be greater than zero"));
     let details: serde_json::Value =
         serde_json::from_str(&written(|out| err.details_json(out))).unwrap();
-    assert_eq!(details["type"], "invalid_timeout");
+    assert_eq!(details["type"], "client_config");
+    assert_eq!(details["reason"], "invalid_timeout");
 }
 
 #[test]
@@ -274,7 +275,7 @@ fn builder_settings_reach_the_client() {
     ok(builder.set_timeout(20_000));
     ok(builder.set_connect_timeout(5_000));
     ok(builder.set_max_response_bytes(1000));
-    ok(builder.set_no_proxy());
+    ok(builder.disable_proxy());
     ok(builder.set_endpoint(server.url("/zatca").as_bytes()));
     let client = ok(builder.build());
     assert_eq!(client.timeout_ms(), 20_000);
@@ -310,14 +311,17 @@ fn builder_settings_reach_the_client() {
 fn builder_rejects_unusable_settings() {
     type Setting = fn(&mut ZatcaClientBuilder) -> Result<(), Box<BindingError>>;
     let settings: [(Setting, serde_json::Value); 6] = [
-        (|b| b.set_timeout(0), json!({"type":"invalid_timeout"})),
+        (
+            |b| b.set_timeout(0),
+            json!({"type":"client_config","reason":"invalid_timeout"}),
+        ),
         (
             |b| b.set_connect_timeout(0),
-            json!({"type":"client_config","reason":"connect_timeout"}),
+            json!({"type":"client_config","reason":"invalid_connect_timeout"}),
         ),
         (
             |b| b.set_max_response_bytes(0),
-            json!({"type":"client_config","reason":"max_response_bytes"}),
+            json!({"type":"client_config","reason":"invalid_max_response_bytes"}),
         ),
         (
             |b| b.set_endpoint(b"gateway.example"),

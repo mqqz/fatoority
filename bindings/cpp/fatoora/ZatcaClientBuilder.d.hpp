@@ -77,7 +77,7 @@ public:
   /**
    * Connect directly, and ignore the proxy settings of the system.
    */
-  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_no_proxy();
+  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> disable_proxy();
 
   /**
    * Create the client. Invalid settings are reported here. The builder can be

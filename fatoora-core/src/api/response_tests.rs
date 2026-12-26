@@ -140,7 +140,7 @@ fn transient_errors_are_the_ones_worth_resending() {
         ZatcaError::Http("bad header".into()),
         ZatcaError::InvalidResponse("bad".into()),
         ZatcaError::ClientState("mismatch".into()),
-        ZatcaError::InvalidTimeout,
+        ZatcaError::ClientConfig(ClientConfigProblem::InvalidTimeout),
     ] {
         assert!(!error.is_transient(), "{error:?}");
         let details: serde_json::Value =

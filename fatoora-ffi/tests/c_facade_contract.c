@@ -297,7 +297,7 @@ static void client_settings(void) {
     assert(fatoora_zatca_client_builder_set_timeout(settings, 30000, &error) == FATOORA_OK);
     assert(fatoora_zatca_client_builder_set_connect_timeout(settings, 5000, &error) == FATOORA_OK);
     assert(fatoora_zatca_client_builder_set_max_response_bytes(settings, 1024, &error) == FATOORA_OK);
-    assert(fatoora_zatca_client_builder_set_no_proxy(settings, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_disable_proxy(settings, &error) == FATOORA_OK);
     assert(fatoora_zatca_client_builder_set_endpoint(settings, "http://gateway.example", &error) == FATOORA_OK);
     assert(fatoora_zatca_client_builder_build(settings, &client, &error) == FATOORA_INVALID_INPUT && !client);
     assert(strstr(fatoora_error_details_json(error), "\"insecure_endpoint\""));

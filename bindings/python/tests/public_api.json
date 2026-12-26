@@ -68,6 +68,7 @@
       "connect_timeout",
       "max_response_bytes",
       "endpoint",
+      "proxy",
       "http_client"
     ],
     "aclose": [],

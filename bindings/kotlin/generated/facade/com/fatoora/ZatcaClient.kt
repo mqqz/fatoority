@@ -31,6 +31,42 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
         /** [withTimeout] taking a [kotlin.time.Duration]. */
         @JvmSynthetic
         fun withTimeout(config: Config, timeout: kotlin.time.Duration): ZatcaClient = withTimeout(config, javaDuration(timeout))
+
+        /**
+         * Create a client with your own settings. Name the ones you need; the others keep
+         * their defaults.
+         *
+         * @param timeout Limits each whole request, from connecting until the response is
+         *   read. After a timeout ZATCA may still have processed it. The default is 60 seconds.
+         * @param connectTimeout Limits making a connection, with the DNS lookup and the TLS
+         *   handshake. It counts towards [timeout]. The default is 10 seconds.
+         * @param maxResponseBytes Limits the size of a response. Reading stops at the limit, and
+         *   the request throws a [NetworkException]. The default is 16 MiB.
+         * @param endpoint Sends the requests, with the credentials and invoices in them, to
+         *   another address: a test server, or a gateway that you are allowed to use. A
+         *   production client only takes an `https` address, or `http` to this machine.
+         * @param proxy Sends every request through this HTTP proxy, whatever the proxy settings
+         *   of the system are. The URL can have a user name and password. A production client
+         *   does not take a proxy together with an `http` endpoint.
+         * @param useProxy Set this to `false` to always connect directly: neither [proxy] nor
+         *   the proxy of the system is used.
+         * @throws IllegalArgumentException if a timeout is zero, negative, or longer than
+         *   4294967.295 seconds. Timeouts are rounded up to whole milliseconds.
+         * @throws InvalidInputException if the endpoint or another setting cannot be used.
+         */
+        @JvmSynthetic
+        fun create(
+            config: Config,
+            timeout: kotlin.time.Duration? = null,
+            connectTimeout: kotlin.time.Duration? = null,
+            maxResponseBytes: Long? = null,
+            endpoint: String? = null,
+            proxy: String? = null,
+            useProxy: Boolean = true,
+        ): ZatcaClient = createClient(
+            config, timeout?.let { timeoutMillis(javaDuration(it)) }, connectTimeout?.let { timeoutMillis(javaDuration(it)) },
+            maxResponseBytes, endpoint, proxy, useProxy,
+        )
     }
 
     fun requestComplianceCsid(csr: Csr, otp: String): ComplianceCsid = nativeCall(listOfNotNull(this, csr)) {

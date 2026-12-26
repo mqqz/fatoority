@@ -35,8 +35,8 @@ fatoora_ZatcaClientBuilder_set_endpoint_result fatoora_ZatcaClientBuilder_set_en
 typedef struct fatoora_ZatcaClientBuilder_set_proxy_result {union { BindingError* err;}; bool is_ok;} fatoora_ZatcaClientBuilder_set_proxy_result;
 fatoora_ZatcaClientBuilder_set_proxy_result fatoora_ZatcaClientBuilder_set_proxy(ZatcaClientBuilder* self, DiplomatStringView url);
 
-typedef struct fatoora_ZatcaClientBuilder_set_no_proxy_result {union { BindingError* err;}; bool is_ok;} fatoora_ZatcaClientBuilder_set_no_proxy_result;
-fatoora_ZatcaClientBuilder_set_no_proxy_result fatoora_ZatcaClientBuilder_set_no_proxy(ZatcaClientBuilder* self);
+typedef struct fatoora_ZatcaClientBuilder_disable_proxy_result {union { BindingError* err;}; bool is_ok;} fatoora_ZatcaClientBuilder_disable_proxy_result;
+fatoora_ZatcaClientBuilder_disable_proxy_result fatoora_ZatcaClientBuilder_disable_proxy(ZatcaClientBuilder* self);
 
 typedef struct fatoora_ZatcaClientBuilder_build_result {union {ZatcaClient* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClientBuilder_build_result;
 fatoora_ZatcaClientBuilder_build_result fatoora_ZatcaClientBuilder_build(const ZatcaClientBuilder* self);

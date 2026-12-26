@@ -5527,11 +5527,11 @@ FatooraStatus fatoora_zatca_client_builder_set_proxy(FatooraZatcaClientBuilder *
     return FATOORA_OK;
 }
 
-FatooraStatus fatoora_zatca_client_builder_set_no_proxy(FatooraZatcaClientBuilder *self, FatooraError **error) {
+FatooraStatus fatoora_zatca_client_builder_disable_proxy(FatooraZatcaClientBuilder *self, FatooraError **error) {
     if (error) *error = NULL;
     if (!self)
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
-    fatoora_ZatcaClientBuilder_set_no_proxy_result result = fatoora_ZatcaClientBuilder_set_no_proxy(self);
+    fatoora_ZatcaClientBuilder_disable_proxy_result result = fatoora_ZatcaClientBuilder_disable_proxy(self);
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }

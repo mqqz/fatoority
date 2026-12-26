@@ -1,5 +1,6 @@
 package com.fatoora
 
+import kotlin.time.Duration.Companion.seconds
 import java.io.File
 import java.math.BigDecimal
 import java.nio.charset.CharacterCodingException
@@ -192,7 +193,7 @@ class ContractsTest {
         assertFailsWith<IllegalArgumentException> { timeoutMillis(java.time.Duration.ofMillis(4294967295L).plusNanos(1)) }
     }
 
-    @Test fun builderSettingsReachTheClient() {
+    @Test fun clientSettingsReachTheClient() {
         val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
         val paths = java.util.concurrent.ConcurrentLinkedQueue<String>()
         val answer = """{"requestID":1,"binarySecurityToken":"issued","secret":"issued"}""".toByteArray()
@@ -205,26 +206,21 @@ class ContractsTest {
         val address = "http://127.0.0.1:${server.address.port}"
         try {
             Config.create(Environment.NonProduction).use { config ->
-                ZatcaClientBuilder.create(config).use { builder ->
-                    ComplianceCsid.create(Environment.NonProduction, "1", "token", "secret").use { compliance ->
-                        builder.setTimeout(java.time.Duration.ofSeconds(20))
-                        builder.setConnectTimeout(kotlin.time.Duration.parse("5s"))
-                        builder.setMaxResponseBytes(answer.size.toLong())
-                        builder.setEndpoint("$address/zatca")
-                        builder.setNoProxy()
-                        builder.build().use { client ->
-                            client.requestProductionCsid(compliance).use { assertEquals("issued", it.secret) }
-                        }
-                        builder.setMaxResponseBytes(answer.size - 1L)
-                        builder.build().use { client ->
-                            val error = assertFailsWith<NetworkException> { client.requestProductionCsid(compliance) }
-                            assertTrue(error.detailsJson.contains("api_response_too_large"))
-                        }
-                        // The server is the proxy here: the host itself does not exist.
-                        builder.setMaxResponseBytes(1000)
-                        builder.setEndpoint("http://gateway.invalid")
-                        builder.setProxy(address)
-                        builder.build().use { client -> client.requestProductionCsid(compliance).close() }
+                ComplianceCsid.create(Environment.NonProduction, "1", "token", "secret").use { compliance ->
+                    ZatcaClient.create(
+                        config, timeout = 20.seconds, connectTimeout = 5.seconds,
+                        maxResponseBytes = answer.size.toLong(), endpoint = "$address/zatca",
+                        proxy = "http://proxy.invalid:3128", useProxy = false,
+                    ).use { client ->
+                        client.requestProductionCsid(compliance).use { assertEquals("issued", it.secret) }
+                    }
+                    ZatcaClient.create(config, endpoint = address, maxResponseBytes = answer.size - 1L).use { client ->
+                        val error = assertFailsWith<NetworkException> { client.requestProductionCsid(compliance) }
+                        assertTrue(error.detailsJson.contains("api_response_too_large"))
+                    }
+                    // The server is the proxy here: the host itself does not exist.
+                    ZatcaClient.create(config, endpoint = "http://gateway.invalid", proxy = address).use { client ->
+                        client.requestProductionCsid(compliance).close()
                     }
                 }
             }
@@ -237,19 +233,18 @@ class ContractsTest {
 
     @Test fun unusableClientSettingsAreRejected() {
         Config.create(Environment.Production).use { config ->
-            fun rejected(reason: String, set: (ZatcaClientBuilder) -> Unit) =
-                ZatcaClientBuilder.create(config).use { builder ->
-                    set(builder)
-                    val error = assertFailsWith<InvalidInputException> { builder.build() }
-                    assertTrue(error.detailsJson.contains("\"$reason\""), error.detailsJson)
-                }
-            rejected("invalid_endpoint") { it.setEndpoint("gateway.example") }
-            rejected("insecure_endpoint") { it.setEndpoint("http://gateway.example") }
-            rejected("invalid_proxy") { it.setProxy("gateway.example:8080") }
-            rejected("max_response_bytes") { it.setMaxResponseBytes(0) }
-            ZatcaClientBuilder.create(config).use { builder ->
-                assertFailsWith<IllegalArgumentException> { builder.setTimeout(java.time.Duration.ZERO) }
-                assertFailsWith<IllegalArgumentException> { builder.setConnectTimeout(kotlin.time.Duration.ZERO) }
+            fun rejected(reason: String, create: () -> ZatcaClient) {
+                val error = assertFailsWith<InvalidInputException> { create() }
+                assertTrue(error.detailsJson.contains("\"$reason\""), error.detailsJson)
+            }
+            rejected("invalid_endpoint") { ZatcaClient.create(config, endpoint = "gateway.example") }
+            rejected("insecure_endpoint") { ZatcaClient.create(config, endpoint = "http://gateway.example") }
+            rejected("invalid_proxy") { ZatcaClient.create(config, proxy = "gateway.example:8080") }
+            rejected("invalid_max_response_bytes") { ZatcaClient.create(config, maxResponseBytes = 0) }
+            assertFailsWith<IllegalArgumentException> { ZatcaClient.create(config, maxResponseBytes = -1) }
+            for (bad in listOf(kotlin.time.Duration.ZERO, (-1).seconds, kotlin.time.Duration.INFINITE)) {
+                assertFailsWith<IllegalArgumentException> { ZatcaClient.create(config, timeout = bad) }
+                assertFailsWith<IllegalArgumentException> { ZatcaClient.create(config, connectTimeout = bad) }
             }
         }
     }

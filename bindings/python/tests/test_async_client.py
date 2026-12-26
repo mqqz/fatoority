@@ -461,8 +461,9 @@ def test_limits_are_those_of_the_blocking_client():
             assert (client._timeout, client._limit) == (5, 9)
             assert client._http.timeout == httpx.Timeout(None, connect=0.5)
         async with httpx.AsyncClient() as http:
-            with pytest.raises(ValueError, match="connect_timeout"):
-                AsyncZatcaClient(Config(ENV), http_client=http, connect_timeout=1)
+            for option in ({"connect_timeout": 1}, {"proxy": "http://proxy.example"}, {"proxy": False}):
+                with pytest.raises(ValueError, match=next(iter(option))):
+                    AsyncZatcaClient(Config(ENV), http_client=http, **option)
 
     run(main())
 
@@ -536,6 +537,56 @@ def test_ambient_proxy_does_not_receive_plain_text_requests(monkeypatch):
     monkeypatch.delenv("no_proxy", raising=False)
     with gateway(monkeypatch, 200, INVOICE_BODY), report() as response:
         assert response.outcome == InvoiceOutcome.ACCEPTED
+
+
+def test_proxy_receives_the_request(monkeypatch):
+    monkeypatch.setenv("NO_PROXY", "*")
+    with gateway(monkeypatch, 200, INVOICE_BODY):
+        proxy = Gateway.endpoint
+        monkeypatch.setattr(Gateway, "endpoint", "http://gateway.invalid")
+        assert report(proxy=proxy).outcome is InvoiceOutcome.ACCEPTED
+        with pytest.raises(NetworkError):
+            report(proxy=False)
+
+
+def test_the_system_proxy_is_used_for_https_unless_disabled(monkeypatch):
+    # The proxy only has to be reached: it refuses the tunnel.
+    tunnels = []
+
+    class Proxy(BaseHTTPRequestHandler):
+        def do_CONNECT(self):
+            tunnels.append(self.path)
+            self.send_error(502)
+
+        def log_message(self, *args):
+            pass
+
+    http = ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+    thread = Thread(target=http.serve_forever, daemon=True)
+    thread.start()
+    address = f"http://127.0.0.1:{http.server_port}"
+    for name in ("NO_PROXY", "no_proxy", "https_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(Gateway, "endpoint", "https://gateway.invalid")
+    try:
+        for ambient, options, expected in [(address, {}, 1), (address, {"proxy": False}, 0),
+                                           ("http://127.0.0.1:1", {"proxy": address}, 1)]:
+            monkeypatch.setenv("HTTPS_PROXY", ambient)
+            tunnels.clear()
+            with pytest.raises(NetworkError):
+                report(**options)
+            assert tunnels == ["gateway.invalid:443"] * expected
+    finally:
+        http.shutdown()
+        http.server_close()
+        thread.join()
+
+
+@pytest.mark.parametrize("proxy,error", [("proxy.example:3128", InvalidInputError), (True, TypeError)])
+def test_unusable_proxy_is_rejected_like_the_blocking_client(proxy, error):
+    for client in (AsyncZatcaClient, ZatcaClient):
+        with pytest.raises(error):
+            client(Config(ENV), proxy=proxy)
 
 
 def test_missing_httpx_raises_import_error_with_install_hint():

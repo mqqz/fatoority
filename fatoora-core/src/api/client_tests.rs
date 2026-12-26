@@ -23,13 +23,15 @@ fn rejected(builder: ZatcaClientBuilder, problem: ClientConfigProblem, reason: &
 #[track_caller]
 fn assert_config_error(error: ZatcaError, problem: ClientConfigProblem, reason: &str) {
     assert!(
-        matches!(&error, ZatcaError::ClientConfig { problem: found } if *found == problem),
+        matches!(&error, ZatcaError::ClientConfig(found) if *found == problem),
         "{error:?}"
     );
     assert_eq!(error.kind(), ErrorKind::InvalidInput);
     assert_eq!(error.http_status(), None);
     assert!(!error.is_transient());
     assert!(error.to_string().contains(&problem.to_string()));
+    let source = std::error::Error::source(&error).and_then(|source| source.downcast_ref());
+    assert_eq!(source, Some(&problem));
     assert_eq!(
         details(error),
         serde_json::json!({"type": "client_config", "reason": reason, "transient": false})
@@ -44,8 +46,10 @@ fn builder() -> ZatcaClientBuilder {
 fn defaults_apply_to_every_constructor() {
     for client in [
         ZatcaClient::new(Config::default()).unwrap(),
+        ZatcaClient::new(Environment::NonProduction).unwrap(),
         builder().build().unwrap(),
         ZatcaClient::with_timeout(Config::default(), Duration::from_secs(60)).unwrap(),
+        ZatcaClient::with_timeout(Environment::NonProduction, Duration::from_secs(60)).unwrap(),
     ] {
         assert_eq!(client.timeout(), Duration::from_secs(60));
         assert_eq!(client.connect_timeout(), Duration::from_secs(10));
@@ -56,17 +60,20 @@ fn defaults_apply_to_every_constructor() {
 
 #[test]
 fn unusable_limits_are_rejected() {
-    let error = builder().timeout(Duration::ZERO).build().unwrap_err();
-    assert!(matches!(error, ZatcaError::InvalidTimeout), "{error:?}");
+    rejected(
+        builder().timeout(Duration::ZERO),
+        ClientConfigProblem::InvalidTimeout,
+        "invalid_timeout",
+    );
     rejected(
         builder().connect_timeout(Duration::ZERO),
-        ClientConfigProblem::ConnectTimeout,
-        "connect_timeout",
+        ClientConfigProblem::InvalidConnectTimeout,
+        "invalid_connect_timeout",
     );
     rejected(
         builder().max_response_bytes(0),
-        ClientConfigProblem::MaxResponseBytes,
-        "max_response_bytes",
+        ClientConfigProblem::InvalidMaxResponseBytes,
+        "invalid_max_response_bytes",
     );
     // The overall timeout wins, so a longer connect timeout is not a mistake.
     let client = builder()

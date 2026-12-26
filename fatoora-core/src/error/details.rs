@@ -250,11 +250,11 @@ impl ZatcaError {
             }
             Self::Http(message) => message_details("http", message),
             Self::ClientState(message) => message_details("client_state", message),
-            Self::InvalidTimeout => json!({"type": "invalid_timeout"}),
-            Self::ClientConfig { problem } => {
+            Self::ClientConfig(problem) => {
                 let reason = match problem {
-                    ClientConfigProblem::ConnectTimeout => "connect_timeout",
-                    ClientConfigProblem::MaxResponseBytes => "max_response_bytes",
+                    ClientConfigProblem::InvalidTimeout => "invalid_timeout",
+                    ClientConfigProblem::InvalidConnectTimeout => "invalid_connect_timeout",
+                    ClientConfigProblem::InvalidMaxResponseBytes => "invalid_max_response_bytes",
                     ClientConfigProblem::InvalidEndpoint => "invalid_endpoint",
                     ClientConfigProblem::InsecureEndpoint => "insecure_endpoint",
                     ClientConfigProblem::InvalidProxy => "invalid_proxy",

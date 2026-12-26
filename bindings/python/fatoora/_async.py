@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 from datetime import timedelta
 import json
-from typing import TYPE_CHECKING, Any, Optional, Union
+from typing import TYPE_CHECKING, Any, Literal, Optional, Union
 
 from .api import (ClearanceMode, ComplianceCsid, Config, Csr, ProductionCsid, RenewalOutcome,
                   SignedInvoice, ValidationResponse, ZatcaClient, _call, _clearance_mode, _renewal_outcome,
@@ -65,12 +65,13 @@ class AsyncZatcaClient:
     builds and decodes each request; httpx sends it, without following
     redirects.
 
-    ``timeout``, ``connect_timeout``, ``max_response_bytes`` and ``endpoint`` are
-    the settings of :class:`~fatoora.ZatcaClient`, with the same defaults.
+    ``timeout``, ``connect_timeout``, ``max_response_bytes``, ``endpoint`` and
+    ``proxy`` are the settings of :class:`~fatoora.ZatcaClient`, with the same defaults.
 
     Pass ``http_client`` to send through your own ``httpx.AsyncClient`` (to
     share its connection pool, proxies or TLS settings). Its own timeouts also
-    apply, so set the connect timeout there and not here. Closing this client
+    apply. ``connect_timeout`` and ``proxy`` belong to that client, so setting one of
+    them here as well raises ``ValueError``. Closing this client
     leaves it open. Without one, the client creates an ``httpx.AsyncClient`` and
     closes it in :meth:`aclose`. Use ``async with`` to close the client when done.
 
@@ -80,26 +81,29 @@ class AsyncZatcaClient:
     def __init__(self, config: Config, *, timeout: Optional[Union[float, timedelta]] = None,
                  connect_timeout: Optional[Union[float, timedelta]] = None,
                  max_response_bytes: Optional[int] = None, endpoint: Optional[str] = None,
+                 proxy: Union[str, Literal[False], None] = None,
                  http_client: Optional["httpx.AsyncClient"] = None) -> None:
         httpx = _import_httpx()
         if http_client is not None:
             if not isinstance(http_client, httpx.AsyncClient):
                 raise TypeError("http_client must be an httpx.AsyncClient or None")
-            if connect_timeout is not None:
-                raise ValueError("set connect_timeout on the http_client instead")
+            for name, value in (("connect_timeout", connect_timeout), ("proxy", proxy)):
+                if value is not None:
+                    raise ValueError(f"set {name} on the http_client instead")
         self._httpx = httpx
         native = ZatcaClient(config, timeout=timeout, connect_timeout=connect_timeout,
-                             max_response_bytes=max_response_bytes, endpoint=endpoint)
+                             max_response_bytes=max_response_bytes, endpoint=endpoint, proxy=proxy)
         self._native: Optional[ZatcaClient] = native
         self._timeout: float = native._invoke("timeout_ms") / 1000
         self._limit: int = native._invoke("max_response_bytes")
         self._owns_http = http_client is None
         if http_client is None:
-            # Like the native client: no ambient proxy for a plain-text endpoint.
+            # Like the native client: no ambient proxy for a plain-text endpoint. Without
+            # trust_env httpx also ignores SSL_CERT_FILE, so the TLS context is made here.
             http_client = httpx.AsyncClient(
                 timeout=httpx.Timeout(None, connect=native._invoke("connect_timeout_ms") / 1000),
-                follow_redirects=False,
-                trust_env=endpoint is None or not endpoint.lower().startswith("http:"))
+                follow_redirects=False, proxy=proxy or None, verify=httpx.create_ssl_context(),
+                trust_env=proxy is None and not (endpoint or "").lower().startswith("http:"))
         self._http: "httpx.AsyncClient" = http_client
 
     async def __aenter__(self) -> "AsyncZatcaClient":

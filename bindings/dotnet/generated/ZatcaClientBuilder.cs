@@ -7,7 +7,7 @@ namespace Fatoora;
 
 #nullable enable
 
-public partial class ZatcaClientBuilder: IDisposable
+internal partial class ZatcaClientBuilder: IDisposable
 {
     private unsafe RustHandle<Raw.ZatcaClientBuilder>? _inner;
 
@@ -80,7 +80,7 @@ public partial class ZatcaClientBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    private void SetTimeoutMilliseconds(uint timeoutMs)
+    public void SetTimeout(uint timeoutMs)
     {
         unsafe
         {
@@ -103,7 +103,7 @@ public partial class ZatcaClientBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    private void SetConnectTimeoutMilliseconds(uint timeoutMs)
+    public void SetConnectTimeout(uint timeoutMs)
     {
         unsafe
         {
@@ -205,7 +205,7 @@ public partial class ZatcaClientBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetNoProxy()
+    public void DisableProxy()
     {
         unsafe
         {
@@ -213,7 +213,7 @@ public partial class ZatcaClientBuilder: IDisposable
             try
             {
                 selfLease = _diplomatHandle.Lease(BorrowKind.Exclusive);
-                var result = Raw.ZatcaClientBuilder.SetNoProxy(selfLease!.Ptr);
+                var result = Raw.ZatcaClientBuilder.DisableProxy(selfLease!.Ptr);
                 if (!result.IsOk)
                 {
                     throw FatooraException.FromNative(new BindingError(result.Err));

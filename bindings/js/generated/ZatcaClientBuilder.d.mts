@@ -21,6 +21,12 @@ export class ZatcaClientBuilder {
     static new_(config: Config): ZatcaClientBuilder;
 
     /**
+     * Limit each whole request, from connecting until the response is read, in
+     * milliseconds. After a timeout ZATCA may still have processed the request.
+     */
+    setTimeout(timeoutMs: number): void;
+
+    /**
      * Limit the size of a response, in bytes. Reading stops at the limit, and the
      * request fails with a network error.
      */

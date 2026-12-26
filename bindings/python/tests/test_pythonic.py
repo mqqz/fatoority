@@ -283,7 +283,7 @@ def test_native_zero_timeout_is_invalid_input():
 
     with pytest.raises(InvalidInputError, match="timeout must be greater than zero") as caught:
         api._call(_native.ZatcaClient.with_timeout, Config(Environment.NON_PRODUCTION), 0)
-    assert caught.value.details["type"] == "invalid_timeout"
+    assert caught.value.details == {"type": "client_config", "reason": "invalid_timeout", "transient": False}
 
 
 def test_client_timeout_is_keyword_only():

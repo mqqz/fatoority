@@ -38,8 +38,8 @@ namespace capi {
     typedef struct fatoora_ZatcaClientBuilder_set_proxy_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClientBuilder_set_proxy_result;
     fatoora_ZatcaClientBuilder_set_proxy_result fatoora_ZatcaClientBuilder_set_proxy(fatoora::capi::ZatcaClientBuilder* self, diplomat::capi::DiplomatStringView url);
 
-    typedef struct fatoora_ZatcaClientBuilder_set_no_proxy_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClientBuilder_set_no_proxy_result;
-    fatoora_ZatcaClientBuilder_set_no_proxy_result fatoora_ZatcaClientBuilder_set_no_proxy(fatoora::capi::ZatcaClientBuilder* self);
+    typedef struct fatoora_ZatcaClientBuilder_disable_proxy_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClientBuilder_disable_proxy_result;
+    fatoora_ZatcaClientBuilder_disable_proxy_result fatoora_ZatcaClientBuilder_disable_proxy(fatoora::capi::ZatcaClientBuilder* self);
 
     typedef struct fatoora_ZatcaClientBuilder_build_result {union {fatoora::capi::ZatcaClient* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClientBuilder_build_result;
     fatoora_ZatcaClientBuilder_build_result fatoora_ZatcaClientBuilder_build(const fatoora::capi::ZatcaClientBuilder* self);
@@ -85,8 +85,8 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
-inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::ZatcaClientBuilder::set_no_proxy() {
-    auto result = fatoora::capi::fatoora_ZatcaClientBuilder_set_no_proxy(this->AsFFI());
+inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::ZatcaClientBuilder::disable_proxy() {
+    auto result = fatoora::capi::fatoora_ZatcaClientBuilder_disable_proxy(this->AsFFI());
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 

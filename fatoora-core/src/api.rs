@@ -102,16 +102,10 @@ pub enum ZatcaError {
     /// environment mismatch or a missing compliance request ID.
     #[error("Client state error: {0}")]
     ClientState(String),
-    /// A request timeout passed to [`ZatcaClient::with_timeout`] or
-    /// [`ZatcaClientBuilder::timeout`] was zero.
-    #[error("Invalid timeout: request timeout must be greater than zero")]
-    InvalidTimeout,
-    /// Another setting of the client cannot be used. Nothing was sent.
-    #[error("Invalid client configuration: {problem}")]
-    ClientConfig {
-        /// What is wrong with the setting.
-        problem: ClientConfigProblem,
-    },
+    /// A setting of the client cannot be used, such as a timeout of zero. Nothing
+    /// was sent.
+    #[error("Invalid client configuration: {0}")]
+    ClientConfig(#[source] ClientConfigProblem),
 }
 
 impl ZatcaError {
@@ -164,7 +158,7 @@ impl ZatcaError {
             Self::ServerError(_) => crate::ErrorKind::Api,
             Self::Http(_) => crate::ErrorKind::Network,
             Self::ClientState(_) => crate::ErrorKind::Internal,
-            Self::InvalidTimeout | Self::ClientConfig { .. } => crate::ErrorKind::InvalidInput,
+            Self::ClientConfig(_) => crate::ErrorKind::InvalidInput,
         }
     }
 }
@@ -589,10 +583,11 @@ impl<T> std::fmt::Debug for CsidCredentials<T> {
 // Public API
 impl ZatcaClient {
     /// Create a new API client with the default settings of [`ZatcaClient::builder`].
+    /// Takes an [`Environment`] or a [`Config`].
     ///
     /// # Errors
     /// Same as [`ZatcaClientBuilder::build`].
-    pub fn new(config: Config) -> Result<Self, ZatcaError> {
+    pub fn new(config: impl Into<Config>) -> Result<Self, ZatcaError> {
         Self::builder(config).build()
     }
 
@@ -615,10 +610,8 @@ impl ZatcaClient {
     /// Both classify as [`ErrorKind::Network`](crate::ErrorKind::Network).
     ///
     /// # Errors
-    /// Returns [`ZatcaError::InvalidTimeout`]
-    /// ([`ErrorKind::InvalidInput`](crate::ErrorKind::InvalidInput)) if
-    /// `timeout` is zero, and otherwise the errors of
-    /// [`ZatcaClientBuilder::build`].
+    /// Same as [`ZatcaClientBuilder::build`]. A `timeout` of zero is
+    /// [`ClientConfigProblem::InvalidTimeout`].
     ///
     /// # Examples
     /// ```rust,no_run
@@ -630,7 +623,10 @@ impl ZatcaClient {
     /// # let _ = client;
     /// # Ok::<(), ZatcaError>(())
     /// ```
-    pub fn with_timeout(config: Config, timeout: std::time::Duration) -> Result<Self, ZatcaError> {
+    pub fn with_timeout(
+        config: impl Into<Config>,
+        timeout: std::time::Duration,
+    ) -> Result<Self, ZatcaError> {
         Self::builder(config).timeout(timeout).build()
     }
 
@@ -1505,7 +1501,13 @@ mod tests {
     fn with_timeout_rejects_zero() {
         let err =
             ZatcaClient::with_timeout(Config::default(), std::time::Duration::ZERO).unwrap_err();
-        assert!(matches!(err, ZatcaError::InvalidTimeout), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ZatcaError::ClientConfig(ClientConfigProblem::InvalidTimeout)
+            ),
+            "{err:?}"
+        );
         assert_eq!(err.kind(), crate::ErrorKind::InvalidInput);
         assert!(err.to_string().contains("greater than zero"), "{err}");
         assert!(

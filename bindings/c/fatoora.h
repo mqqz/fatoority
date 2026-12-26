@@ -1556,7 +1556,7 @@ FatooraStatus fatoora_zatca_client_builder_set_endpoint(FatooraZatcaClientBuilde
 FatooraStatus fatoora_zatca_client_builder_set_proxy(FatooraZatcaClientBuilder *self,
     const char *url,
     FatooraError **error);
-FatooraStatus fatoora_zatca_client_builder_set_no_proxy(FatooraZatcaClientBuilder *self,
+FatooraStatus fatoora_zatca_client_builder_disable_proxy(FatooraZatcaClientBuilder *self,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_builder_build(const FatooraZatcaClientBuilder *self,
     FatooraZatcaClient **out,

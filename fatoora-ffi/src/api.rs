@@ -446,7 +446,6 @@ pub mod ffi {
         }
         /// Limit each whole request, from connecting until the response is read, in
         /// milliseconds. After a timeout ZATCA may still have processed the request.
-        #[diplomat::attr(js, disable)]
         pub fn set_timeout(&mut self, timeout_ms: u32) -> Result<(), Box<BindingError>> {
             boundary(|| self.update(|b| b.timeout(milliseconds(timeout_ms))))
         }
@@ -485,7 +484,7 @@ pub mod ffi {
         }
         /// Connect directly, and ignore the proxy settings of the system.
         #[diplomat::attr(any(js, dart), disable)]
-        pub fn set_no_proxy(&mut self) -> Result<(), Box<BindingError>> {
+        pub fn disable_proxy(&mut self) -> Result<(), Box<BindingError>> {
             boundary(|| self.update(|b| b.no_proxy()))
         }
         /// Create the client. Invalid settings are reported here. The builder can be
@@ -526,7 +525,7 @@ pub mod ffi {
             })
         }
         // The limits, for the languages that send the requests themselves.
-        #[diplomat::attr(not(any(nanobind, dart)), disable)]
+        #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
         pub fn timeout_ms(&self) -> u32 {
             saturating_u32(self.0.timeout().as_millis())
         }

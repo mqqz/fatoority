@@ -12,10 +12,12 @@ const RETIRED_ENDPOINT_VARIABLE: &str = "FATOORA_ZATCA_BASE_URL";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ClientConfigProblem {
+    /// The timeout of a request is zero.
+    InvalidTimeout,
     /// The connect timeout is zero.
-    ConnectTimeout,
+    InvalidConnectTimeout,
     /// The largest response size is zero.
-    MaxResponseBytes,
+    InvalidMaxResponseBytes,
     /// The endpoint is not an absolute `http` or `https` URL, or it has user
     /// information, a query or a fragment.
     InvalidEndpoint,
@@ -33,8 +35,9 @@ pub enum ClientConfigProblem {
 impl std::fmt::Display for ClientConfigProblem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::ConnectTimeout => "the connect timeout must be greater than zero",
-            Self::MaxResponseBytes => "the largest response size must be greater than zero",
+            Self::InvalidTimeout => "the timeout must be greater than zero",
+            Self::InvalidConnectTimeout => "the connect timeout must be greater than zero",
+            Self::InvalidMaxResponseBytes => "the largest response size must be greater than zero",
             Self::InvalidEndpoint => {
                 "the endpoint must be an http or https URL without user information, query or fragment"
             }
@@ -49,9 +52,7 @@ impl std::fmt::Display for ClientConfigProblem {
     }
 }
 
-fn invalid(problem: ClientConfigProblem) -> ZatcaError {
-    ZatcaError::ClientConfig { problem }
-}
+impl std::error::Error for ClientConfigProblem {}
 
 #[derive(Clone)]
 enum ProxyChoice {
@@ -192,8 +193,7 @@ impl ZatcaClientBuilder {
     /// Creates the client.
     ///
     /// # Errors
-    /// - [`ZatcaError::InvalidTimeout`] if [`timeout`](Self::timeout) is zero.
-    /// - [`ZatcaError::ClientConfig`] for any other setting that cannot be used.
+    /// - [`ZatcaError::ClientConfig`] for a setting that cannot be used.
     /// - [`ZatcaError::Http`] if the HTTP client cannot be created.
     pub fn build(self) -> Result<ZatcaClient, ZatcaError> {
         self.build_with(std::env::var_os(RETIRED_ENDPOINT_VARIABLE).as_deref())
@@ -203,18 +203,24 @@ impl ZatcaClientBuilder {
     /// to change the environment of the process.
     fn build_with(self, retired: Option<&std::ffi::OsStr>) -> Result<ZatcaClient, ZatcaError> {
         if self.timeout.is_zero() {
-            return Err(ZatcaError::InvalidTimeout);
+            return Err(ZatcaError::ClientConfig(
+                ClientConfigProblem::InvalidTimeout,
+            ));
         }
         if self.connect_timeout.is_zero() {
-            return Err(invalid(ClientConfigProblem::ConnectTimeout));
+            return Err(ZatcaError::ClientConfig(
+                ClientConfigProblem::InvalidConnectTimeout,
+            ));
         }
         if self.max_response_bytes == 0 {
-            return Err(invalid(ClientConfigProblem::MaxResponseBytes));
+            return Err(ZatcaError::ClientConfig(
+                ClientConfigProblem::InvalidMaxResponseBytes,
+            ));
         }
         if let ProxyChoice::Url(url) = &self.proxy
             && !is_proxy_url(url)
         {
-            return Err(invalid(ClientConfigProblem::InvalidProxy));
+            return Err(ZatcaError::ClientConfig(ClientConfigProblem::InvalidProxy));
         }
         let base_url = match &self.endpoint {
             Some(url) => {
@@ -224,7 +230,9 @@ impl ZatcaClientBuilder {
             // A program that still sets the variable expects its own server. Sending
             // its invoices to ZATCA instead would be worse than not starting.
             None if retired.is_some_and(|value| !value.is_empty()) => {
-                return Err(invalid(ClientConfigProblem::EndpointVariable));
+                return Err(ZatcaError::ClientConfig(
+                    ClientConfigProblem::EndpointVariable,
+                ));
             }
             None => self.config.env().endpoint_url().to_string(),
         };
@@ -253,7 +261,7 @@ impl ZatcaClientBuilder {
         match &self.proxy {
             ProxyChoice::Url(url) => {
                 let proxy = reqwest::Proxy::all(url)
-                    .map_err(|_| invalid(ClientConfigProblem::InvalidProxy))?;
+                    .map_err(|_| ZatcaError::ClientConfig(ClientConfigProblem::InvalidProxy))?;
                 builder = builder.proxy(proxy);
             }
             ProxyChoice::System if base_url.starts_with("https:") => {}
@@ -311,16 +319,18 @@ fn is_proxy_url(url: &str) -> bool {
 /// whether the caller chose a proxy, which can be another machine and reads plain `http`.
 fn custom_endpoint(url: &str, env: Environment, proxied: bool) -> Result<String, ZatcaError> {
     let problem = ClientConfigProblem::InvalidEndpoint;
-    let uri = parse_http_url(url).ok_or_else(|| invalid(problem))?;
+    let uri = parse_http_url(url).ok_or(ZatcaError::ClientConfig(problem))?;
     if uri.query().is_some() || url.contains(['#', '@']) {
-        return Err(invalid(problem));
+        return Err(ZatcaError::ClientConfig(problem));
     }
     let host = uri.host().unwrap_or_default();
     if env == Environment::Production
         && uri.scheme_str() == Some("http")
         && (proxied || !is_loopback(host))
     {
-        return Err(invalid(ClientConfigProblem::InsecureEndpoint));
+        return Err(ZatcaError::ClientConfig(
+            ClientConfigProblem::InsecureEndpoint,
+        ));
     }
     // Rendered from the parsed URL: the scheme is in lower case, the host as given.
     let base = uri.to_string();

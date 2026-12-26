@@ -75,7 +75,7 @@ public:
   /**
    * Connect directly, and ignore the proxy settings of the system.
    */
-  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> set_no_proxy();
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> disable_proxy();
 
   /**
    * Create the client. Invalid settings are reported here. The builder can be

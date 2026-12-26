@@ -63,31 +63,11 @@ DECIMAL_OUTPUTS = {
 # {raw parameter: facade parameter}. The KDoc replaces the FFI's millisecond one.
 DURATION_INPUTS = {
     ("ZatcaClient", "withTimeout"): {"timeoutMs": "timeout"},
-    ("ZatcaClientBuilder", "setConnectTimeout"): {"timeoutMs": "timeout"},
-    ("ZatcaClientBuilder", "setTimeout"): {"timeoutMs": "timeout"},
 }
 DURATION_DOCS = {
     ("ZatcaClient", "withTimeout"): """/**
  * Create a client whose requests fail with a network error once they take
  * longer than [timeout], from connecting until the response body is read.
- * The timeout is rounded up to whole milliseconds.
- *
- * @throws IllegalArgumentException if [timeout] is zero, negative, or longer
- *   than 4294967.295 seconds (`UInt.MAX_VALUE` milliseconds).
- */
-""",
-    ("ZatcaClientBuilder", "setConnectTimeout"): """/**
- * Limit making a connection, with the DNS lookup and the TLS handshake. It
- * counts towards the timeout of the request. Until you set it, 10 seconds.
- * The timeout is rounded up to whole milliseconds.
- *
- * @throws IllegalArgumentException if [timeout] is zero, negative, or longer
- *   than 4294967.295 seconds (`UInt.MAX_VALUE` milliseconds).
- */
-""",
-    ("ZatcaClientBuilder", "setTimeout"): """/**
- * Limit each whole request, from connecting until the response is read. After
- * a timeout ZATCA may still have processed it. Until you set it, 60 seconds.
  * The timeout is rounded up to whole milliseconds.
  *
  * @throws IllegalArgumentException if [timeout] is zero, negative, or longer
@@ -105,8 +85,47 @@ RENAMED_METHODS = {
 """),
 }
 # Raw classes whose facade is written by hand in src/main/kotlin. `Name(raw)`
-# converts them, as it does for the generated classes.
-HANDWRITTEN = {"RenewalOutcome"}
+# converts the ones that a raw method returns, as it does for the generated classes.
+HANDWRITTEN = {"RenewalOutcome", "ZatcaClientBuilder"}
+# Factories added to a companion object, for Kotlin only: Java would see a mangled
+# name because of kotlin.time.Duration, and has ZatcaClientBuilder instead.
+KOTLIN_FACTORIES = {
+    "ZatcaClient": """/**
+ * Create a client with your own settings. Name the ones you need; the others keep
+ * their defaults.
+ *
+ * @param timeout Limits each whole request, from connecting until the response is
+ *   read. After a timeout ZATCA may still have processed it. The default is 60 seconds.
+ * @param connectTimeout Limits making a connection, with the DNS lookup and the TLS
+ *   handshake. It counts towards [timeout]. The default is 10 seconds.
+ * @param maxResponseBytes Limits the size of a response. Reading stops at the limit, and
+ *   the request throws a [NetworkException]. The default is 16 MiB.
+ * @param endpoint Sends the requests, with the credentials and invoices in them, to
+ *   another address: a test server, or a gateway that you are allowed to use. A
+ *   production client only takes an `https` address, or `http` to this machine.
+ * @param proxy Sends every request through this HTTP proxy, whatever the proxy settings
+ *   of the system are. The URL can have a user name and password. A production client
+ *   does not take a proxy together with an `http` endpoint.
+ * @param useProxy Set this to `false` to always connect directly: neither [proxy] nor
+ *   the proxy of the system is used.
+ * @throws IllegalArgumentException if a timeout is zero, negative, or longer than
+ *   4294967.295 seconds. Timeouts are rounded up to whole milliseconds.
+ * @throws InvalidInputException if the endpoint or another setting cannot be used.
+ */
+@JvmSynthetic
+fun create(
+    config: Config,
+    timeout: kotlin.time.Duration? = null,
+    connectTimeout: kotlin.time.Duration? = null,
+    maxResponseBytes: Long? = null,
+    endpoint: String? = null,
+    proxy: String? = null,
+    useProxy: Boolean = true,
+): ZatcaClient = createClient(
+    config, timeout?.let { timeoutMillis(javaDuration(it)) }, connectTimeout?.let { timeoutMillis(javaDuration(it)) },
+    maxResponseBytes, endpoint, proxy, useProxy,
+)""",
+}
 # Zero-argument accessors with these prefixes are conversions or operations,
 # not properties.
 VERB_PREFIXES = ("to", "as", "into", "with", "build", "ensure")
@@ -151,7 +170,7 @@ def kdoc(content, position, indent):
 def facade(sources):
     owners = {p.stem for p in sources if "internal val handle: Pointer" in sources[p]}
     public = owners - {"BindingError"}
-    if missing := HANDWRITTEN - public:
+    if missing := (HANDWRITTEN | set(KOTLIN_FACTORIES)) - public:
         raise SystemExit(f"Unknown handwritten classes: {sorted(missing)}")
     # Raw enums are mirrored in com.fatoora by name, so facade signatures never
     # expose com.fatoora.raw types.
@@ -359,6 +378,8 @@ def facade(sources):
                     f"/** [{exposed}] taking a [kotlin.time.Duration]. */\n"
                     f"@JvmSynthetic\nfun {exposed}({kotlin_decl}): {returns} = {exposed}({forwarded})"
                 )
+        if name in KOTLIN_FACTORIES:
+            statics.append(KOTLIN_FACTORIES[name])
         text = f"""// Generated by scripts/generate_kotlin.py; do not edit.
 @file:OptIn(ExperimentalUnsignedTypes::class)
 package com.fatoora

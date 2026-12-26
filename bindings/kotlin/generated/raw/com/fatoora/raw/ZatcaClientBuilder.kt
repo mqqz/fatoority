@@ -13,7 +13,7 @@ internal interface ZatcaClientBuilderLib: Library {
     fun fatoora_ZatcaClientBuilder_set_max_response_bytes(handle: Pointer, bytes: FFIUint32): ResultUnitPointer
     fun fatoora_ZatcaClientBuilder_set_endpoint(handle: Pointer, url: Slice): ResultUnitPointer
     fun fatoora_ZatcaClientBuilder_set_proxy(handle: Pointer, url: Slice): ResultUnitPointer
-    fun fatoora_ZatcaClientBuilder_set_no_proxy(handle: Pointer): ResultUnitPointer
+    fun fatoora_ZatcaClientBuilder_disable_proxy(handle: Pointer): ResultUnitPointer
     fun fatoora_ZatcaClientBuilder_build(handle: Pointer): ResultPointerPointer
 }
 /**
@@ -166,9 +166,9 @@ class ZatcaClientBuilder internal constructor (
     /**
      * Connect directly, and ignore the proxy settings of the system.
      */
-    fun setNoProxy(): Result<Unit> {
+    fun disableProxy(): Result<Unit> {
 
-        val returnVal = lib.fatoora_ZatcaClientBuilder_set_no_proxy(handle);
+        val returnVal = lib.fatoora_ZatcaClientBuilder_disable_proxy(handle);
         val nativeOkVal = returnVal.getNativeOk();
         if (nativeOkVal != null) {
             return Unit.ok()

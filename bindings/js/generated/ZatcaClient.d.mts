@@ -23,6 +23,8 @@ export class ZatcaClient {
 
     static new_(config: Config): ZatcaClient;
 
+    timeoutMs(): number;
+
     maxResponseBytes(): number;
 
     prepareRequestComplianceCsid(csr: Csr, otp: string): ComplianceRequest;

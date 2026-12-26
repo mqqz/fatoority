@@ -174,6 +174,89 @@ test('HTTP failures decode in Rust; network, body-read and cancellation failures
   await assert.rejects(cancelled.requestProductionCsid(ccsid(), {signal: expired}), e => e instanceof sdk.NetworkError && e.details.transient === true && e.cause.name === 'TimeoutError');
 });
 
+// A fetch that never answers. It ignores its signal unless `obey` is set.
+const hang = (obey) => (_url, { signal }) => new Promise((_, reject) => {
+  if (obey) signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+});
+const activeTimers = () => process.getActiveResourcesInfo().filter((name) => name === 'Timeout').length;
+
+test('a request that takes too long is the transient error of AbortSignal.timeout', async () => {
+  assert.equal(raw.ZatcaClient.create(config).timeoutMs, 60_000); // The default of sendPrepared.
+  const request = () => raw.ZatcaClient.create(config).prepareRequestProductionCsid(ccsid());
+  const describe = (promise) => promise.then(() => assert.fail('no timeout'), (e) => {
+    assert.ok(e instanceof sdk.NetworkError);
+    return { message: e.message, details: e.details, cause: e.cause.name, text: e.cause.message };
+  });
+  const timers = activeTimers();
+  for (const obey of [true, false]) {
+    const fetch = hang(obey);
+    const expected = await describe(new sdk.ZatcaClient(config, { fetch }).requestProductionCsid(ccsid(), { signal: AbortSignal.timeout(5) }));
+    assert.equal(expected.cause, 'TimeoutError');
+    assert.equal(expected.details.transient, true);
+    assert.deepEqual(await describe(new sdk.ZatcaClient(config, { fetch, timeoutMs: 5 }).requestProductionCsid(ccsid())), expected);
+    assert.deepEqual(await describe(sdk.sendPrepared(request(), { fetch, timeoutMs: 5 })), expected);
+  }
+  assert.equal(activeTimers(), timers);
+});
+
+test('the timeout includes the body and closes it', async () => {
+  let closed = 0;
+  const web = () => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(1)); }, cancel() { closed += 1; } });
+  const node = () => new Readable({ read() {}, destroy(error, done) { closed += 1; done(error); } });
+  for (const body of [web, node]) {
+    const fetch = async () => ({ status: 200, headers: new Headers(), body: body() });
+    await assert.rejects(new sdk.ZatcaClient(config, { fetch, timeoutMs: 5 }).requestProductionCsid(ccsid()), (e) => {
+      assert.ok(e instanceof sdk.NetworkError);
+      assert.equal(e.cause.name, 'TimeoutError');
+      assert.deepEqual(e.details, { type: 'api_response_read', http_status: 200, transient: true, message: e.cause.message });
+      return true;
+    });
+  }
+  assert.equal(closed, 2);
+  // The same with the real fetch: the headers arrive, the body does not.
+  const server = createServer((_, response) => { response.writeHead(200, { 'content-length': 100 }); response.write('{'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const endpoint = `http://127.0.0.1:${server.address().port}`;
+    await assert.rejects(new sdk.ZatcaClient(config, { endpoint, timeoutMs: 200 }).requestProductionCsid(ccsid()),
+      (e) => e.details.type === 'api_response_read' && e.details.transient === true && e.cause.name === 'TimeoutError');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test('the timeout and a signal work together', async () => {
+  const controller = new AbortController();
+  const listeners = { added: 0, removed: 0 };
+  for (const [method, count] of [['addEventListener', 'added'], ['removeEventListener', 'removed']]) {
+    const original = controller.signal[method];
+    controller.signal[method] = function (...args) { listeners[count] += 1; return original.apply(this, args); };
+  }
+  const { signal } = controller;
+  const timers = activeTimers();
+  const answers = new sdk.ZatcaClient(config, { fetch: async () => json(credentialsBody) });
+  assert.equal((await answers.requestProductionCsid(ccsid(), { signal })).secret, 'new-secret');
+  assert.deepEqual(listeners, { added: 1, removed: 1 });
+  assert.equal(activeTimers(), timers); // Not even the one of the default timeout.
+
+  const slow = new sdk.ZatcaClient(config, { fetch: hang(false) });
+  const pending = slow.requestProductionCsid(ccsid(), { signal });
+  controller.abort();
+  await assert.rejects(pending, (e) => e.details.transient === false && e.cause === signal.reason);
+  assert.equal(activeTimers(), timers);
+  // Nothing is sent once the signal has aborted, also by a fetch that ignores it.
+  const never = new sdk.ZatcaClient(config, { fetch: () => assert.fail('sent') });
+  await assert.rejects(never.requestProductionCsid(ccsid(), { signal }), (e) => e.cause === signal.reason);
+  const short = new sdk.ZatcaClient(config, { fetch: hang(true), timeoutMs: 5 });
+  await assert.rejects(short.requestProductionCsid(ccsid(), { signal: new AbortController().signal }),
+    (e) => e.details.transient === true && e.cause.name === 'TimeoutError');
+  for (const timeoutMs of [0, -1, 1.5, Infinity, 2 ** 31, '1', null]) {
+    assert.throws(() => new sdk.ZatcaClient(config, { timeoutMs }), RangeError);
+    await assert.rejects(sdk.sendPrepared(raw.ZatcaClient.create(config).prepareRequestProductionCsid(ccsid()), { timeoutMs }), RangeError);
+  }
+});
+
 test('the endpoint replaces the address of the environment', async () => {
   const seen = [];
   const fetch = async (url) => { seen.push(url); return json(credentialsBody); };
@@ -531,6 +614,16 @@ test('create replaces new_ and the package root exports a deliberate API', () =>
     else assert.equal(sdk[name], value, name);
   }
   assert.deepEqual(Object.keys(raw).sort(), Object.keys(generated).sort());
+});
+
+test('the root declares everything in raw.d.mts except the client builder', () => {
+  const names = (file) => {
+    const text = readFileSync(new URL(file, import.meta.url), 'utf8');
+    const listed = [...text.matchAll(/^export (?:type )?\{([^}]*)\}/gm)].flatMap(([, list]) => list.match(/\w+/g));
+    return new Set([...listed, ...[...text.matchAll(/^export (?:declare )?(?:class|interface|type) (\w+)/gm)].map(([, name]) => name)]);
+  };
+  const root = names('../index.d.mts');
+  assert.deepEqual([...names('../raw.d.mts')].filter((name) => !root.has(name)), ['ZatcaClientBuilder']);
 });
 
 test('enum value unions in raw.d.mts match the runtime enum classes', () => {

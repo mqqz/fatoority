@@ -177,7 +177,6 @@ Throws<ArgumentNullException>(() => ZatcaClient.WithTimeout(null!, TimeSpan.From
 Check(typeof(ZatcaClient).GetMethods().Where(m => m.Name == "WithTimeout")
         .Select(m => m.GetParameters()[1].ParameterType).SequenceEqual(new[] { typeof(TimeSpan) }),
       "TimeSpan is the only public timeout overload");
-using (var settings = ZatcaClientBuilder.Create(config))
 using (var checkCsid = ComplianceCsid.Create(ZatcaEnvironment.NonProduction, "1", "token", "secret"))
 using (var gateway = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0))
 {
@@ -202,22 +201,28 @@ using (var gateway = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loo
         return first;
     });
 
-    settings.SetTimeout(TimeSpan.FromSeconds(20));
-    settings.SetConnectTimeout(TimeSpan.FromSeconds(5));
-    settings.SetMaxResponseBytes((uint)issued.Length);
-    settings.SetNoProxy();
-    settings.SetEndpoint(address + "/zatca");
     var request = Answer();
-    using (var local = settings.Build())
+    using (var local = ZatcaClient.Create(config, new ZatcaClientOptions
+    {
+        Timeout = TimeSpan.FromSeconds(20),
+        ConnectTimeout = TimeSpan.FromSeconds(5),
+        MaxResponseBytes = issued.Length,
+        Endpoint = new Uri(address + "/zatca"),
+        Proxy = new Uri("http://proxy.invalid:3128"),
+        UseProxy = false, // Also turns off the proxy above, which does not exist.
+    }))
     using (var issuedCsid = local.RequestProductionCsid(checkCsid))
     {
         Check(issuedCsid.Secret == "issued", "Request through a custom endpoint");
         Check(request.Result.StartsWith("POST /zatca/production/csids "), "Path of a custom endpoint");
     }
 
-    settings.SetMaxResponseBytes((uint)issued.Length - 1);
     request = Answer();
-    using (var local = settings.Build())
+    using (var local = ZatcaClient.Create(config, new ZatcaClientOptions
+    {
+        Endpoint = new Uri(address),
+        MaxResponseBytes = issued.Length - 1,
+    }))
     {
         try
         {
@@ -231,13 +236,59 @@ using (var gateway = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loo
     }
     request.Wait();
 
-    foreach (var bad in new[] { TimeSpan.Zero, Timeout.InfiniteTimeSpan })
+    // The gateway is the proxy here: the host itself does not exist.
+    request = Answer();
+    using (var local = ZatcaClient.Create(config, new ZatcaClientOptions
     {
-        Throws<ArgumentOutOfRangeException>(() => settings.SetTimeout(bad));
-        Throws<ArgumentOutOfRangeException>(() => settings.SetConnectTimeout(bad));
+        Endpoint = new Uri("http://gateway.invalid"),
+        Proxy = new Uri(address),
+    }))
+    {
+        local.RequestProductionCsid(checkCsid).Dispose();
+        Check(request.Result.StartsWith("POST http://gateway.invalid/production/csids "), "Request through a proxy");
     }
-    settings.SetEndpoint("gateway.example");
-    NativeError(() => settings.Build().Dispose(), 1, "endpoint");
+
+    void Rejected<T>(ZatcaClientOptions options, string expected) where T : Exception
+    {
+        try
+        {
+            ZatcaClient.Create(config, options).Dispose();
+            throw new Exception($"{expected} was accepted");
+        }
+        catch (T error)
+        {
+            Check(((error as FatooraException)?.DetailsJson ?? error.Message).Contains(expected), expected);
+        }
+    }
+    foreach (var bad in new[] { TimeSpan.Zero, Timeout.InfiniteTimeSpan, TimeSpan.MaxValue })
+    {
+        Rejected<ArgumentOutOfRangeException>(new ZatcaClientOptions { Timeout = bad }, "Timeout must be");
+        Rejected<ArgumentOutOfRangeException>(new ZatcaClientOptions { ConnectTimeout = bad }, "ConnectTimeout must be");
+    }
+    foreach (var bad in new[] { 0, -1, uint.MaxValue + 1L })
+    {
+        Rejected<ArgumentOutOfRangeException>(new ZatcaClientOptions { MaxResponseBytes = bad }, "MaxResponseBytes must be");
+    }
+    Rejected<InvalidInputException>(
+        new ZatcaClientOptions { Endpoint = new Uri("gateway.example", UriKind.Relative) }, "\"invalid_endpoint\"");
+    Rejected<InvalidInputException>(
+        new ZatcaClientOptions { Endpoint = new Uri("https://user:hidden@gateway.example") }, "\"invalid_endpoint\"");
+    Rejected<InvalidInputException>(new ZatcaClientOptions { Proxy = new Uri("ftp://proxy.example") }, "\"invalid_proxy\"");
+    using var live = Config.Create(ZatcaEnvironment.Production);
+    ZatcaClient.Create(live, new ZatcaClientOptions { Endpoint = new Uri("https://gateway.example") }).Dispose();
+    try
+    {
+        ZatcaClient.Create(live, new ZatcaClientOptions { Endpoint = new Uri("http://gateway.example") }).Dispose();
+        throw new Exception("An insecure endpoint was accepted");
+    }
+    catch (InvalidInputException error)
+    {
+        Check(error.DetailsJson.Contains("\"insecure_endpoint\""), "Insecure endpoint");
+    }
+    ZatcaClient.Create(config, new ZatcaClientOptions()).Dispose();
+    Throws<ArgumentNullException>(() => ZatcaClient.Create(null!, new ZatcaClientOptions()));
+    Throws<ArgumentNullException>(() => ZatcaClient.Create(config, null!));
+    Check(typeof(ZatcaClient).Assembly.GetExportedTypes().All(t => t.Name != "ZatcaClientBuilder"), "The builder is internal");
 }
 using var credentials = ProductionCsid.Create(ZatcaEnvironment.NonProduction, null, "token", "secret");
 foreach (var kind in new[] { "simplified", "standard" })

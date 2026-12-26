@@ -57,6 +57,29 @@ export class ZatcaClientBuilder {
     }
 
     /**
+     * Limit each whole request, from connecting until the response is read, in
+     * milliseconds. After a timeout ZATCA may still have processed the request.
+     */
+    setTimeout(timeoutMs) {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_ZatcaClientBuilder_set_timeout(diplomatReceive.buffer, this.ffiValue, timeoutMs);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+        }
+    }
+
+    /**
      * Limit the size of a response, in bytes. Reading stops at the limit, and the
      * request fails with a network error.
      */

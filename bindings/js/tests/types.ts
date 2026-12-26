@@ -6,13 +6,17 @@ import {
   type Csr, type EnvironmentValue, type ProductionCsid, type RenewalOutcome, type SeverityValue, type SignedInvoice,
   type ValidationResponse, type ZatcaFinding, type ZatcaStageReport, type ZatcaValidationReport,
 } from 'fatoority';
+// @ts-expect-error only in `fatoority/raw`: this module takes options instead
+import type { ZatcaClientBuilder } from 'fatoority';
 import { ZatcaClient as RawClient, Config as RawConfig } from 'fatoority/raw';
 
 const config = Config.create(Environment.NonProduction);
 const rawConfig: Config = RawConfig.create(Environment.NonProduction); // raw instances are root instances
 const credentials = ComplianceCsid.create(Environment.NonProduction, '1', 'token', 'secret');
 const client = new ZatcaClient(config, {fetch});
-new ZatcaClient(config, {endpoint: 'http://localhost:8080', maxResponseBytes: 1024});
+new ZatcaClient(config, {endpoint: 'http://localhost:8080', timeoutMs: 30_000, maxResponseBytes: 1024});
+// @ts-expect-error fetch cannot limit the time to connect
+new ZatcaClient(config, {connectTimeoutMs: 5_000});
 const response: Promise<ProductionCsid> = client.requestProductionCsid(credentials, {signal: new AbortController().signal});
 const prepared = RawClient.create(rawConfig).prepareRequestProductionCsid(credentials);
 const sent: Promise<ProductionCsid> = sendPrepared(prepared);

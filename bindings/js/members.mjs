@@ -32,7 +32,7 @@ export const properties = {
   ValidationResults: ['status', 'statusRaw', 'infoLen', 'warningLen', 'errorLen'],
   VatBreakdown: ['hasVatRate', 'category', 'rate', 'taxableAmount', 'taxAmount'],
   VatId: ['value'],
-  ZatcaClient: ['maxResponseBytes'],
+  ZatcaClient: ['timeoutMs', 'maxResponseBytes'],
   ZatcaFinding: ['assertionSite', 'layer', 'code', 'severity', 'message', 'locationKind', 'locationPath', 'locationLine', 'locationColumn'],
   ZatcaRuleSource: ['stylesheet', 'sha256'],
   ZatcaStageReport: ['stage', 'status', 'evaluatedAssertionsLen', 'findingsLen'],

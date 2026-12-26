@@ -1248,7 +1248,7 @@ class ZatcaClient(_Owned):
             _check_text(endpoint, "endpoint")
             _call(builder.set_endpoint, endpoint)
         if proxy is False:
-            _call(builder.set_no_proxy)
+            _call(builder.disable_proxy)
         elif proxy is not None:
             _check_text(proxy, "proxy")
             _call(builder.set_proxy, proxy)
