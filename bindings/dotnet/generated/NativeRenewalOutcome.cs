@@ -63,6 +63,7 @@ internal partial class NativeRenewalOutcome: IDisposable
     /// </returns>
     public static NativeRenewalOutcome DecodeResponse(ZatcaEnvironment environment, ushort status, byte[] body)
     {
+        if (!Enum.IsDefined(environment)) throw new ArgumentOutOfRangeException(nameof(environment));
         unsafe
         {
             if (body == null) throw new ArgumentNullException(nameof(body));

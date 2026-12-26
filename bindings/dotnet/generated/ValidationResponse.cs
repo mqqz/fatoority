@@ -63,6 +63,7 @@ public partial class ValidationResponse: IDisposable
     /// </returns>
     public static ValidationResponse DecodeResponse(InvoiceOperation operation, ushort status, byte[] body)
     {
+        if (!Enum.IsDefined(operation)) throw new ArgumentOutOfRangeException(nameof(operation));
         unsafe
         {
             if (body == null) throw new ArgumentNullException(nameof(body));

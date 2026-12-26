@@ -63,6 +63,7 @@ public partial class ProductionCsid: IDisposable
     /// </returns>
     public static ProductionCsid Create(ZatcaEnvironment environment, string? requestId, string token, string secret)
     {
+        if (!Enum.IsDefined(environment)) throw new ArgumentOutOfRangeException(nameof(environment));
         unsafe
         {
             if (token == null) throw new ArgumentNullException(nameof(token));
@@ -90,6 +91,7 @@ public partial class ProductionCsid: IDisposable
     /// </returns>
     public static ProductionCsid DecodeResponse(ZatcaEnvironment environment, ushort status, byte[] body)
     {
+        if (!Enum.IsDefined(environment)) throw new ArgumentOutOfRangeException(nameof(environment));
         unsafe
         {
             if (body == null) throw new ArgumentNullException(nameof(body));

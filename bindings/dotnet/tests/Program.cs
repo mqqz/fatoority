@@ -197,6 +197,7 @@ foreach (var kind in new[] { "simplified", "standard" })
         ? client.PrepareReportSimplifiedInvoice(signed, credentials, ClearanceMode.Disabled, null)
         : client.PrepareClearStandardInvoice(signed, credentials, ClearanceMode.Enabled, "ar");
     Check(request.Method == "POST", "Prepared method");
+    Check(request.Operation == (kind == "simplified" ? InvoiceOperation.Reporting : InvoiceOperation.Clearance), "Prepared operation");
     using var headers = JsonDocument.Parse(request.HeadersJson);
     using var body = JsonDocument.Parse(Copy(request.Body()));
     Check(body.RootElement.GetProperty("invoiceHash").GetString() == signed.Hash, "Prepared hash");
@@ -277,8 +278,18 @@ compliance.Dispose(); client.Dispose();
     using var storedRequired = ((RenewalOutcome.ComplianceRequired)storedRenewal).Credentials;
     Check(storedRequired.Env == ZatcaEnvironment.Simulation, "Stored renewal");
     NativeError(() => ProductionCsid.DecodeResponse(ZatcaEnvironment.Simulation, 428, Stored("NOT_COMPLIANT")), 3);
+    // C# casts any integer to an enum. Rust must never see one it does not know.
+    foreach (var undefined in new[] { -1, 3, 9, 256 })
+    {
+        Throws<ArgumentOutOfRangeException>(() => ValidationResponse.DecodeResponse((InvoiceOperation)undefined, 200, reported));
+        Throws<ArgumentOutOfRangeException>(() => ComplianceCsid.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
+        Throws<ArgumentOutOfRangeException>(() => ProductionCsid.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
+        Throws<ArgumentOutOfRangeException>(() => RenewalOutcome.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
+        Throws<ArgumentOutOfRangeException>(() => Config.Create((ZatcaEnvironment)undefined));
+    }
 }
 Check(productionRequest.Method == "POST", "Request owns dependencies");
+Check(productionRequest.Env == ZatcaEnvironment.NonProduction, "Prepared environment");
 using var production = productionRequest.Decode(200, Encoding.UTF8.GetBytes("{\"requestID\":123,\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}"));
 Check(production.Secret == "new-secret", "Credential decode");
 Check(production.RequestId == "123", "Decoded request id");

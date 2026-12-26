@@ -21,6 +21,9 @@ internal partial struct RenewalRequest
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_RenewalRequest_body", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultBytesBindingError Body(RenewalRequest* handle);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_RenewalRequest_env", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultZatcaEnvironmentBindingError Env(RenewalRequest* handle);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_RenewalRequest_decode", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultRenewalOutcomeBindingError Decode(RenewalRequest* handle, ushort status, DiplomatSliceU8 body);
 

@@ -186,6 +186,32 @@ public partial class ComplianceRequest: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public ZatcaEnvironment Env
+    {
+        get
+        {
+            unsafe
+            {
+                BorrowLease<Raw.ComplianceRequest>? selfLease = null;
+                try
+                {
+                    selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                    var result = Raw.ComplianceRequest.Env(selfLease!.Ptr);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return result.Ok;
+                }
+                finally
+                {
+                    selfLease?.Release();
+                }
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ComplianceCsid</c> allocated on Rust side.
     /// </returns>
