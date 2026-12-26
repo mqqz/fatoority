@@ -82,6 +82,9 @@ class Python:
     def journey(self, folder):
         return execute([self.python, "main.py"], folder)
 
+    def framework(self, folder):
+        """Compile the example for this language's web framework, if there is one."""
+
 
 class JavaScript(Python):
     tools = (tool("NODE", "node"), tool("NPM", "npm"))
@@ -123,6 +126,12 @@ class CSharp(Python):
     def journey(self, folder):
         return execute([self.tools[0], "run"], folder)
 
+    def framework(self, folder):
+        execute([self.tools[0], "new", "web", "-n", "ZatcaWeb", "-o", ".", "--force"], folder)
+        execute([self.tools[0], "add", "package", "Fatoority", "-v", VERSION], folder)
+        shutil.copy(EXAMPLES / "sdk/csharp/AspNetCore.cs", folder / "Program.cs")
+        execute([self.tools[0], "build"], folder)
+
 
 class Rust(Python):
     tools = (tool("CARGO", "cargo"),)
@@ -152,6 +161,14 @@ class Rust(Python):
     def journey(self, folder):
         return execute([self.tools[0], "run", "--quiet"], folder)
 
+    def framework(self, folder):
+        execute([self.tools[0], "init", "--quiet", "--name", "zatca-web"], folder)
+        shutil.copy(EXAMPLES / "sdk/rust/axum.rs", folder / "src/main.rs")
+        for crate, *features in (("fatoora-core@=" + VERSION, "chrono,uuid"), ("axum@0.8",), ("chrono@0.4",), ("uuid@1", "v4"),
+                                 ("serde@1", "derive"), ("tokio@1", "macros,net,rt-multi-thread")):
+            execute([self.tools[0], "add", "--quiet", crate, *(["--features", *features] if features else [])], folder)
+        execute([self.tools[0], "check", "--quiet"], folder)
+
 
 class Kotlin(Python):
     tools = (tool("GRADLE", "gradle"),)
@@ -175,6 +192,13 @@ class Kotlin(Python):
     def journey(self, folder):
         return execute([self.tools[0], "run", "--console=plain", "-q"], folder)
 
+    def framework(self, folder):
+        for path in (EXAMPLES / "sdk/kotlin/spring-boot").iterdir():
+            target = folder / ("src/main/kotlin" if path.suffix == ".kt" else ".")
+            target.mkdir(parents=True, exist_ok=True)
+            shutil.copy(path, target)
+        execute([self.tools[0], "classes", "--console=plain", "-q"], folder)
+
 
 class Java(Python):
     tools = (tool("MVN", "mvn"),)
@@ -195,6 +219,13 @@ class Java(Python):
 
     def journey(self, folder):
         return execute([self.tools[0], "-q", "compile", "exec:java"], folder)
+
+    def framework(self, folder):
+        source = folder / "src/main/java/com/example/zatca"
+        source.mkdir(parents=True)
+        shutil.copy(EXAMPLES / "sdk/java/spring-boot/pom.xml", folder)
+        shutil.copy(EXAMPLES / "sdk/java/spring-boot/ZatcaApplication.java", source)
+        execute([self.tools[0], "-q", "compile"], folder)
 
 
 class Dart(Python):
@@ -246,6 +277,14 @@ class C(Python):
     def journey(self, folder):
         execute(["make", f"FATOORA={self.library}"], folder)
         return execute([folder / "journey"], folder)
+
+    def framework(self, folder):
+        shutil.copy(EXAMPLES / "sdk/c/CMakeLists.txt", folder)
+        shutil.copy(EXAMPLES / "sdk/c/quickstart.c", folder)
+        execute(["cmake", "-S", ".", "-B", "build", f"-DFATOORA_DIR={self.library}"], folder)
+        execute(["cmake", "--build", "build"], folder)
+        fixtures(folder)
+        expect("quickstart", execute([folder / "build/quickstart"], folder))
 
 
 LANGUAGES = {"python": Python, "javascript": JavaScript, "csharp": CSharp, "rust": Rust,
@@ -299,6 +338,11 @@ def check_language(name, workdir):
     shutil.copy(EXAMPLES / "journey/input.json", project)
     fixtures(project)
     example("journey", lambda: expect("journey", language.journey(project)))
+    if type(language).framework is not Python.framework:
+        web = workdir / f"{name}-framework"
+        shutil.rmtree(web, ignore_errors=True)
+        web.mkdir()
+        example("framework", lambda: language.framework(web))
     return failures
 
 
