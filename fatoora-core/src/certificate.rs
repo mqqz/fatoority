@@ -31,6 +31,23 @@ pub enum CertificateError {
     /// The key is well-formed but is not a secp256k1 EC public key.
     #[error("unsupported key: {0}")]
     UnsupportedKey(#[source] crate::Diagnostic),
+    /// A `binarySecurityToken` does not hold a certificate in the encoding ZATCA uses.
+    /// The token itself is never part of the error.
+    #[error("invalid security token: {0}")]
+    SecurityToken(SecurityTokenProblem),
+}
+
+/// Which layer of a `binarySecurityToken` could not be decoded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[non_exhaustive]
+pub enum SecurityTokenProblem {
+    /// The token is not Base64. A line break or space around it is enough to cause this.
+    #[error("the token is not Base64")]
+    InvalidBase64,
+    /// The token decodes, but not to a Base64 certificate. It may have been decoded
+    /// once already, or hold a PEM or DER certificate instead.
+    #[error("the decoded token is not a Base64 certificate")]
+    InvalidNestedBase64,
 }
 
 impl CertificateError {
@@ -119,6 +136,31 @@ impl Certificate {
             ))),
             Err(error) => Err(invalid(format!("certificate PEM: {error}"))),
         }
+    }
+
+    /// Read the certificate in a ZATCA `binarySecurityToken`.
+    ///
+    /// ZATCA encodes the DER certificate in Base64 twice, for compliance and for
+    /// production credentials. No other form is accepted. With credentials at hand, call
+    /// [`CsidCredentials::certificate`](crate::api::CsidCredentials::certificate).
+    ///
+    /// This only reads the certificate. It does not check who issued it, whether it has
+    /// expired, or whether ZATCA revoked it.
+    ///
+    /// # Errors
+    /// Returns [`CertificateError::SecurityToken`] if a Base64 layer is invalid, and
+    /// [`CertificateError::Invalid`] if the content is not a DER X.509 certificate.
+    pub fn from_security_token(token: &str) -> Result<Self, CertificateError> {
+        // Two Base64 layers grow the certificate by 16/9.
+        if token.len() > MAX_CERTIFICATE_BYTES * 2 {
+            return Err(invalid("certificate exceeds 64 KiB"));
+        }
+        let mut encoded = Base64::decode_vec(token)
+            .map_err(|_| CertificateError::SecurityToken(SecurityTokenProblem::InvalidBase64))?;
+        let der = Base64::decode_in_place(&mut encoded).map_err(|_| {
+            CertificateError::SecurityToken(SecurityTokenProblem::InvalidNestedBase64)
+        })?;
+        Self::from_der(der)
     }
 
     fn from_parts(der: Vec<u8>, inner: x509_cert::Certificate) -> Result<Self, CertificateError> {
@@ -406,6 +448,80 @@ mod tests {
             Certificate::from_pem("-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----")
                 .is_err()
         );
+    }
+
+    fn token(der: &[u8]) -> String {
+        Base64::encode_string(Base64::encode_string(der).as_bytes())
+    }
+
+    #[test]
+    fn reads_the_certificate_of_a_security_token() {
+        let cert = Certificate::from_pem(FIXTURE).unwrap();
+        assert_eq!(
+            Certificate::from_security_token(&token(cert.der())).unwrap(),
+            cert
+        );
+    }
+
+    #[test]
+    fn security_token_errors_name_the_layer_and_never_the_token() {
+        let der = Certificate::from_pem(FIXTURE).unwrap().to_der();
+        let valid = token(&der);
+        let nested = Base64::encode_string(&der);
+        let outer = SecurityTokenProblem::InvalidBase64;
+        let inner = SecurityTokenProblem::InvalidNestedBase64;
+        for (token, expected) in [
+            ("not a token".to_owned(), outer),
+            (format!("{valid}\n"), outer),
+            (valid[..valid.len() - 1].to_owned(), outer),
+            (FIXTURE.to_owned(), outer),
+            // Decoded once already, so its content is DER.
+            (nested.clone(), inner),
+            (Base64::encode_string(FIXTURE.as_bytes()), inner),
+            (
+                Base64::encode_string(format!("{nested}\n").as_bytes()),
+                inner,
+            ),
+            (Base64::encode_string(&nested.as_bytes()[1..]), inner),
+        ] {
+            let error = Certificate::from_security_token(&token).unwrap_err();
+            assert!(
+                matches!(&error, CertificateError::SecurityToken(problem) if *problem == expected),
+                "{error}"
+            );
+            assert_eq!(error.kind(), crate::ErrorKind::InvalidInput);
+            let details = crate::Error::from(error).details_json();
+            let details: serde_json::Value = serde_json::from_str(&details).unwrap();
+            let reason = match expected {
+                SecurityTokenProblem::InvalidBase64 => "invalid_base64",
+                SecurityTokenProblem::InvalidNestedBase64 => "invalid_nested_base64",
+            };
+            assert_eq!(
+                details,
+                serde_json::json!({"type": "security_token", "reason": reason})
+            );
+        }
+        let mut trailing = der.clone();
+        trailing.push(0);
+        let oversized = "A".repeat(MAX_CERTIFICATE_BYTES * 2 + 1);
+        for token in [
+            String::new(),
+            token(b"SECRET-CONTENT"),
+            token(&der[..der.len() / 2]),
+            token(&trailing),
+            token(&nested.clone().into_bytes()),
+            oversized,
+        ] {
+            let error = Certificate::from_security_token(&token).unwrap_err();
+            assert!(matches!(error, CertificateError::Invalid(_)), "{error}");
+            for rendered in [error.to_string(), format!("{error:?}")] {
+                assert!(!rendered.contains("SECRET-CONTENT"), "{rendered}");
+                assert!(
+                    token.is_empty() || !rendered.contains(&token[..16]),
+                    "{rendered}"
+                );
+            }
+        }
     }
 
     #[test]
