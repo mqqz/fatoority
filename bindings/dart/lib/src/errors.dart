@@ -64,6 +64,8 @@ class FatooraException implements Exception {
   }) => switch (ErrorKind.fromCode(code)) {
     ErrorKind.invalidInput => InvalidInputException(message, details: details),
     ErrorKind.validation => ValidationException(message, details: details),
+    ErrorKind.parse when details['type'] == 'api_cleared_invoice' =>
+      ClearedInvoiceException(message, details: details),
     ErrorKind.parse => ParseException(message, details: details),
     ErrorKind.xml => XmlException(message, details: details),
     ErrorKind.crypto => CryptoException(message, details: details),
@@ -151,6 +153,34 @@ class ParseException extends FatooraException {
 
   @override
   String get _name => 'ParseException';
+}
+
+/// The cleared invoice in a response is missing, unreadable or not the submitted
+/// one, or its signature could not be verified.
+///
+/// It does not mean that ZATCA rejected the invoice, so do not issue the invoice
+/// again. [ClearedInvoice.verifySignature] sends nothing, so its exception has no
+/// [httpStatus].
+class ClearedInvoiceException extends ParseException {
+  /// Creates an exception of kind [ErrorKind.parse].
+  ClearedInvoiceException(super.message, {super.details});
+
+  /// What is wrong, such as `missing` or `invoice_hash_mismatch`. New reasons can
+  /// appear in any version.
+  String get reason => switch (details['reason']) {
+    final String reason => reason,
+    _ => '',
+  };
+
+  /// The field that differs, such as `seller`, if [reason] is `field_mismatch`,
+  /// otherwise null.
+  String? get field => switch (details['field']) {
+    final String field => field,
+    _ => null,
+  };
+
+  @override
+  String get _name => 'ClearedInvoiceException';
 }
 
 /// XML could not be serialized, parsed or processed.

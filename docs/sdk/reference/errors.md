@@ -60,6 +60,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `ResponseEncoding` | A successful answer that is not UTF-8 text |
     | `ResponseDecode`, `RenewalResponse` | A successful answer without a usable result |
     | `Response`, `Unauthorized`, `ServerError` | An HTTP error. Look at `http_status()`: 401 and 403 for credentials, 429 for too many requests, 5xx for the server. |
+    | `ClearedInvoice` | The [cleared invoice](api-client.md#cleared-invoice) is missing, unreadable or not yours, or its signature is not verified. It does not mean that ZATCA rejected the invoice. The `problem` says why, and `http_status` is `None` if you checked the signature. |
     | `NotAccepted` | From `ensure_accepted()`: ZATCA did not accept the invoice |
 
     The error enums are `#[non_exhaustive]`, so a `match` needs a `_` arm. A `Diagnostic` inside
@@ -251,7 +252,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
 
 ## Kinds
 
-{% set kinds = [('InvalidInput', 'An argument, key, certificate or option is wrong, or the credentials belong to another environment'), ('Validation', 'An invoice field is missing or wrong, or the XML breaks the schema'), ('Parse', 'Data could not be read, such as a response body or a properties file'), ('Xml', 'The XML is malformed or could not be processed'), ('Crypto', 'Signing, hashing or reading a certificate failed'), ('Io', 'A file could not be read or written'), ('Network', 'The request failed or timed out'), ('Unauthorized', 'ZATCA rejected the credentials'), ('Internal', 'A bug in the library. Please report it. Do not reuse the objects involved'), ('Api', 'ZATCA answered with an error, or did not accept the invoice')] %}
+{% set kinds = [('InvalidInput', 'An argument, key, certificate or option is wrong, or the credentials belong to another environment'), ('Validation', 'An invoice field is missing or wrong, or the XML breaks the schema'), ('Parse', 'Data could not be read, such as a response body or a properties file, or the cleared invoice is not usable'), ('Xml', 'The XML is malformed or could not be processed'), ('Crypto', 'Signing, hashing or reading a certificate failed'), ('Io', 'A file could not be read or written'), ('Network', 'The request failed or timed out'), ('Unauthorized', 'ZATCA rejected the credentials'), ('Internal', 'A bug in the library. Please report it. Do not reuse the objects involved'), ('Api', 'ZATCA answered with an error, or did not accept the invoice')] %}
 {% if slug == "c" %}
 | Code | Status | Meaning |
 {% elif slug == "rust" %}
@@ -276,12 +277,14 @@ A failed invoice check is not always an error: ZATCA validation gives you a
 
 {% if slug in ("python", "javascript") %}
 All of them are subclasses of `FatooraError`. A code this version does not know is a plain
-`FatooraError`.
+`FatooraError`. A problem with a [cleared invoice](api-client.md#cleared-invoice) is a `ClearedInvoiceError`, a subclass
+of `ParseError` with a `reason` and a `field`.
 {% elif slug == "c" %}
 `FATOORA_OK` is zero.
 {% elif slug != "rust" %}
 All of them are subclasses of `FatooraException`. A code this version does not know is a plain
-`FatooraException`.
+`FatooraException`. A problem with a [cleared invoice](api-client.md#cleared-invoice) is a `ClearedInvoiceException`, a
+subclass of `ParseException` with a `{{ {"csharp": "Reason", "java": "getReason()"}.get(slug, "reason") }}` and a `{{ {"csharp": "Field", "java": "getField()"}.get(slug, "field") }}`.
 {% endif %}
 
 ## Details

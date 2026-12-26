@@ -77,7 +77,9 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
             when (ErrorKind.fromCode(code)) {
                 ErrorKind.InvalidInput -> InvalidInputException(message, detailsJson)
                 ErrorKind.Validation -> ValidationException(message, detailsJson)
-                ErrorKind.Parse -> ParseException(message, detailsJson)
+                ErrorKind.Parse ->
+                    if (topLevelText(detailsJson, "type") == "api_cleared_invoice") ClearedInvoiceException(message, detailsJson)
+                    else ParseException(message, detailsJson)
                 ErrorKind.Xml -> XmlException(message, detailsJson)
                 ErrorKind.Crypto -> CryptoException(message, detailsJson)
                 ErrorKind.Io -> IoException(message, detailsJson)
@@ -99,8 +101,24 @@ class ValidationException @JvmOverloads constructor(message: String, detailsJson
     FatooraException(ErrorKind.Validation.code, message, detailsJson)
 
 /** Structured input, such as a properties file or an API response body, could not be parsed (code 3). */
-class ParseException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
+open class ParseException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Parse.code, message, detailsJson)
+
+/**
+ * The cleared invoice in a response is missing, unreadable or not the submitted one, or its
+ * signature could not be verified (code 3).
+ *
+ * It does not mean that ZATCA rejected the invoice, so do not issue the invoice again.
+ * [ClearedInvoice.verifySignature] sends nothing, so its exception has no [httpStatus].
+ */
+class ClearedInvoiceException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
+    ParseException(message, detailsJson) {
+    /** What is wrong, such as `missing` or `invoice_hash_mismatch`. New reasons can appear in any version. */
+    val reason: String get() = topLevelText(detailsJson, "reason").orEmpty()
+
+    /** The field that differs, such as `seller`, if [reason] is `field_mismatch`, otherwise `null`. */
+    val field: String? get() = topLevelText(detailsJson, "field")
+}
 
 /** XML could not be serialized, parsed, or processed (code 4). */
 class XmlException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
@@ -130,8 +148,12 @@ class InternalException @JvmOverloads constructor(message: String, detailsJson: 
 class ApiException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Api.code, message, detailsJson)
 
+/** A short text without escapes, such as an error type, at the top level of a JSON object. */
+private fun topLevelText(json: String, name: String): String? =
+    topLevelValue(json, name)?.takeIf { it.startsWith('"') }?.trim('"')
+
 /**
- * The text of a number, boolean or null at the top level of a JSON object. Android and the
+ * The JSON of a number, boolean, null or short text at the top level of a JSON object. Android and the
  * JVM have no JSON parser in common, and the details can hold ZATCA's own JSON deeper down.
  */
 internal fun topLevelValue(json: String, name: String): String? {
@@ -148,7 +170,7 @@ internal fun topLevelValue(json: String, name: String): String? {
                 val text = json.substring(start, position)
                 val rest = json.substring(position + 1, minOf(json.length, position + 40)).trimStart()
                 if (depth == 1 && text == name && rest.startsWith(":")) {
-                    return rest.drop(1).trimStart().takeWhile { it.isLetterOrDigit() || it == '-' }.ifEmpty { null }
+                    return rest.drop(1).trimStart().takeWhile { it.isLetterOrDigit() || it in "-_\"" }.ifEmpty { null }
                 }
             }
         }

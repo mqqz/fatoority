@@ -32,7 +32,8 @@ The old names still work and are deprecated.
   works too. An argument whose type Rust has to infer, such as `Default::default()`,
   now needs its type.
 - `ZatcaError::ClearedInvoice` has a `ClearedInvoiceProblem` in the field `problem`,
-  instead of the text in `message`. The error also covers the new checks below.
+  instead of the text in `message`. The error also covers the new checks below. Its kind
+  is always `Parse`.
 
 - Requests for credentials report HTTP errors like requests for invoices. HTTP 401 is
   `ZatcaError::Unauthorized`, and 400, 403 and other refusals are `ZatcaError::Response`,
@@ -198,8 +199,10 @@ The old names still work and are deprecated.
 #### Added
 
 - `match_cleared_invoice` on a response and the class `ClearedInvoice`, as in Rust and in
-  each language's spelling. The error details type `api_cleared_invoice` has a `reason`,
-  and a `field` if one differs.
+  each language's spelling. Every problem with a cleared invoice is a `ClearedInvoiceError`
+  (`ClearedInvoiceException` in C#, Kotlin, Java and Dart) with a `reason`, and a `field` if
+  one differs. It extends the parse error that 0.8 gave. In C and C++ the details type
+  `api_cleared_invoice` has both.
 - The client settings of Rust. C# has `ZatcaClientOptions` for `ZatcaClient.Create`,
   Kotlin has named arguments of `ZatcaClient.create`, and Java, C and C++ have a
   `ZatcaClientBuilder`. In Python `ZatcaClient` and `AsyncZatcaClient` have the

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from fatoora import ClearedInvoice, InvoiceOperation, SignedInvoice, ValidationResponse
-from fatoora.errors import ApiError, CryptoError, FatooraError, InvalidInputError, ParseError, ValidationError, XmlError
+from fatoora.errors import ApiError, ClearedInvoiceError, ErrorKind, FatooraError, ParseError
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures/clearance"
 SUBMITTED = (FIXTURES / "submitted.xml").read_bytes().decode()
@@ -32,9 +32,11 @@ def test_cleared_invoice_matches(status, body):
     if body is SYNTHETIC:
         assert cleared.verify_signature() is None
     else:
-        with pytest.raises(CryptoError) as caught:
+        with pytest.raises(ClearedInvoiceError) as caught:
             cleared.verify_signature()
-        assert caught.value.details["reason"] == "invalid_signature"
+        assert (caught.value.reason, caught.value.field) == ("invalid_signature", None)
+        # Nothing was sent, so there is no status.
+        assert caught.value.http_status is None and not caught.value.is_unsent
     cleared.close()
 
 
@@ -42,20 +44,21 @@ def changed(**fields):
     return json.dumps({**json.loads(SYNTHETIC), **fields})
 
 
-@pytest.mark.parametrize("fields, kind, reason, field", [
-    ({"clearedInvoice": None}, ParseError, "missing", None),
-    ({"clearedInvoice": "!!!"}, ParseError, "invalid_base64", None),
-    ({"clearedInvoice": "PEludm9pY2U+"}, XmlError, "invalid_xml", None),
+@pytest.mark.parametrize("fields, reason, field", [
+    ({"clearedInvoice": None}, "missing", None),
+    ({"clearedInvoice": "!!!"}, "invalid_base64", None),
+    ({"clearedInvoice": "PEludm9pY2U+"}, "invalid_xml", None),
     ({"clearedInvoice": base64.b64encode(SUBMITTED.replace("Acme Inc", "Other").encode()).decode()},
-     ValidationError, "field_mismatch", "seller"),
-    ({"clearedInvoice": base64.b64encode(SUBMITTED.encode()).decode()}, ValidationError, "missing_signature", None),
+     "field_mismatch", "seller"),
+    ({"clearedInvoice": base64.b64encode(SUBMITTED.encode()).decode()}, "missing_signature", None),
 ])
-def test_cleared_invoice_problems(fields, kind, reason, field):
-    with pytest.raises(kind) as caught:
+def test_cleared_invoice_problems(fields, reason, field):
+    with pytest.raises(ClearedInvoiceError) as caught:
         decode(changed(**fields).encode(), 208).match_cleared_invoice(SignedInvoice.from_xml(SUBMITTED))
-    details = caught.value.details
-    assert details["type"] == "api_cleared_invoice"
-    assert (details["reason"], details["field"], details["http_status"]) == (reason, field, 208)
+    error = caught.value
+    assert isinstance(error, ParseError) and error.kind is ErrorKind.PARSE
+    assert error.details["type"] == "api_cleared_invoice"
+    assert (error.reason, error.field, error.http_status) == (reason, field, 208)
 
 
 def test_only_an_accepted_clearance_matches():
@@ -63,9 +66,9 @@ def test_only_an_accepted_clearance_matches():
     with pytest.raises(ApiError) as caught:
         decode(changed(clearanceStatus="NOT_CLEARED").encode()).match_cleared_invoice(submitted)
     assert caught.value.details["outcome"] == "rejected"
-    with pytest.raises(InvalidInputError) as caught:
+    with pytest.raises(ClearedInvoiceError) as caught:
         decode(SYNTHETIC, operation=InvoiceOperation.COMPLIANCE).match_cleared_invoice(submitted)
-    assert caught.value.details["reason"] == "not_clearance"
+    assert caught.value.reason == "not_clearance"
     with pytest.raises(TypeError, match="match_cleared_invoice"):
         ClearedInvoice()
     submitted.close()

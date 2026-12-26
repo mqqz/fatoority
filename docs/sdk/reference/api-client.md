@@ -84,8 +84,9 @@ answer and is not unsent, nobody knows.
 Only ask about errors of a request. Loading an invoice, a certificate or credentials gives errors that
 {% if slug == "rust" %}are not a `ZatcaError`{% else %}say nothing about a request: they have no status and are not unsent{% endif %}. Keep that code out of the part that handles a failed request.
 
-Reading the cleared invoice can fail after ZATCA accepted it. That error has the HTTP status of the answer, but the
-outcome of the response is what counts. Store the response before you read the cleared invoice.
+Working with the [cleared invoice](#cleared-invoice) can fail after ZATCA accepted it, and says nothing about the request
+either. If you read or match it, the error has the HTTP status of the answer. If you check its signature, there is no
+status, because nothing is sent. The outcome of the response is what counts, so store the response first.
 
 | You have | What happened | What to do |
 | --- | --- | --- |
@@ -244,7 +245,7 @@ that is for invoices with a taxpayer's signature.
 
 First store the response, so that you still have it after an error. If ZATCA did not accept the
 invoice, the error is the same as from
-`{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted") }}`. Any other error is {% if slug == "rust" %}`ZatcaError::ClearedInvoice` with a `ClearedInvoiceProblem`{% else %}of the type [`api_cleared_invoice`](errors.md#details), with a `reason`{% endif %}:
+`{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted") }}`. Any other error is {% if slug == "rust" %}`ZatcaError::ClearedInvoice` with a `ClearedInvoiceProblem`{% elif slug == "c" %}`FATOORA_PARSE` with the type [`api_cleared_invoice`](errors.md#details) and a `reason`{% else %}a `ClearedInvoice{{ "Error" if slug in ("python", "javascript") else "Exception" }}` with a `{{ {"csharp": "Reason", "java": "getReason()"}.get(slug, "reason") }}`{% endif %}:
 
 | {{ "Problem" if slug == "rust" else "Reason" }} | Meaning | What to do |
 | --- | --- | --- |
@@ -937,9 +938,9 @@ answer and repeated requests are up to your code.
     | `response.qr_seller_status` / `qr_buyer_status` | `Optional[str]` |
     | `response.match_cleared_invoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice) |
     | `cleared.xml` / `uuid` / `invoice_hash` / `qr_code` | `str` |
-    | `cleared.verify_signature()` | `None`; raises `CryptoError` if the check fails. |
+    | `cleared.verify_signature()` | `None`; raises `ClearedInvoiceError` if the check fails. |
     | `response.cleared_invoice_base64` | `Optional[str]` |
-    | `response.cleared_invoice_xml` | `Optional[str]`; raises `ParseError` for invalid content. |
+    | `response.cleared_invoice_xml` | `Optional[str]`; raises `ClearedInvoiceError` for invalid content. |
     | `results.status` | `Optional[ValidationStatus]`: `PASS`, `WARNING`, `ERROR` |
     | `results.info_messages` / `warning_messages` / `error_messages` | `list[ValidationMessage]` |
     | `message.message_type` | `Optional[MessageType]`: `INFO`, `WARNING`, `ERROR` |
@@ -1033,7 +1034,7 @@ answer and repeated requests are up to your code.
     | `response.reportingStatusRaw` / `clearanceStatusRaw` / `qrSellerStatus` / `qrBuyerStatus` | String or `null` |
     | `response.matchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice) |
     | `cleared.xml` / `uuid` / `invoiceHash` / `qrCode` | String |
-    | `cleared.verifySignature()` | `undefined`; throws `CryptoError` if the check fails. |
+    | `cleared.verifySignature()` | `undefined`; throws `ClearedInvoiceError` if the check fails. |
     | `response.clearedInvoiceBase64` / `clearedInvoiceXml` | String or `null`; reading the XML can throw. |
     | `results.status` | `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) or `null` |
     | `results.statusRaw` | String or `null` |
@@ -1231,7 +1232,7 @@ answer and repeated requests are up to your code.
     | `response.reportingStatusRaw` / `clearanceStatusRaw` / `qrSellerStatus` / `qrBuyerStatus` | `String?` |
     | `response.matchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice). Close it. |
     | `cleared.xml` / `uuid` / `invoiceHash` / `qrCode` | `String` |
-    | `cleared.verifySignature()` | No value; throws `CryptoException` if the check fails. |
+    | `cleared.verifySignature()` | No value; throws `ClearedInvoiceException` if the check fails. |
     | `response.clearedInvoiceBase64` / `clearedInvoiceXml` | `String?`; XML decoding can throw. |
     | `results.status` | Nullable `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) |
     | `results.statusRaw` | `String?` |
@@ -1325,7 +1326,7 @@ answer and repeated requests are up to your code.
     | `response.getReportingStatusRaw()` / `getClearanceStatusRaw()` / `getQrSellerStatus()` / `getQrBuyerStatus()` | Nullable `String` |
     | `response.matchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice). Close it. |
     | `cleared.getXml()` / `getUuid()` / `getInvoiceHash()` / `getQrCode()` | `String` |
-    | `cleared.verifySignature()` | No value; throws `CryptoException` if the check fails. |
+    | `cleared.verifySignature()` | No value; throws `ClearedInvoiceException` if the check fails. |
     | `response.getClearedInvoiceBase64()` / `getClearedInvoiceXml()` | Nullable `String`; XML decoding can throw. |
     | `results.getStatus()` | Nullable `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) |
     | `results.getStatusRaw()` | Nullable `String` |
@@ -1424,7 +1425,7 @@ answer and repeated requests are up to your code.
     | `reportingStatusRaw` / `clearanceStatusRaw` / `qrSellerStatus` / `qrBuyerStatus` | `String?` |
     | `matchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice) |
     | `cleared.xml` / `uuid` / `invoiceHash` / `qrCode` | `String` |
-    | `cleared.verifySignature()` | No value; throws `CryptoException` if the check fails |
+    | `cleared.verifySignature()` | No value; throws `ClearedInvoiceException` if the check fails |
     | `clearedInvoiceBase64` / `clearedInvoiceXml` | `String?`; XML decoding can throw |
     | `validationResults.status` / `statusRaw` | `ValidationStatus?` / `String?` |
     | `validationResults.infos` / `warnings` / `errors` | `List<ValidationMessage>` |

@@ -49,7 +49,8 @@ export class FatooraError extends Error {
 
   /** Create the subclass that matches `code`; `FatooraError` for an unrecognized code. */
   static fromCode(code, message, { details = {}, cause } = {}) {
-    const ErrorClass = classes.get(code) ?? FatooraError;
+    const isClearedInvoice = code === 3 && details?.type === 'api_cleared_invoice';
+    const ErrorClass = isClearedInvoice ? ClearedInvoiceError : classes.get(code) ?? FatooraError;
     return new ErrorClass(message, { code, details, cause });
   }
 }
@@ -57,6 +58,12 @@ export class FatooraError extends Error {
 export class InvalidInputError extends FatooraError {}
 export class ValidationError extends FatooraError {}
 export class ParseError extends FatooraError {}
+export class ClearedInvoiceError extends ParseError {
+  /** What is wrong, such as `missing`. */
+  get reason() { return this.details.reason ?? ''; }
+  /** The field that differs, or `null`. */
+  get field() { return this.details.field ?? null; }
+}
 export class XmlError extends FatooraError {}
 export class CryptoError extends FatooraError {}
 export class IoError extends FatooraError {}
@@ -76,6 +83,8 @@ for (const [kind, ErrorClass] of [
   // Explicit names survive bundler minification of class identifiers.
   Object.defineProperty(ErrorClass.prototype, 'name', { value: `${kind}Error`, writable: true, configurable: true });
 }
+defaultCodes.set(ClearedInvoiceError, codes.get(ErrorKind.Parse));
+Object.defineProperty(ClearedInvoiceError.prototype, 'name', { value: 'ClearedInvoiceError', writable: true, configurable: true });
 Object.defineProperty(FatooraError.prototype, 'name', { value: 'FatooraError', writable: true, configurable: true });
 
 /** Internal: convert a generated `BindingError` into its typed error, reading it eagerly. */

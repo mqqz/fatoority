@@ -24,7 +24,7 @@ export {
 } from './generated/index.mjs';
 export { HttpResponse } from './http.mjs';
 export {
-  ErrorKind, FatooraError, InvalidInputError, ValidationError, ParseError, XmlError, CryptoError,
+  ErrorKind, FatooraError, InvalidInputError, ValidationError, ParseError, ClearedInvoiceError, XmlError, CryptoError,
   IoError, NetworkError, UnauthorizedError, InternalError, ApiError,
 } from './errors.mjs';
 

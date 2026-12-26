@@ -526,11 +526,15 @@ class ContractsTest {
             }
         cleared(208, synthetic) { it.verifySignature() }
         cleared(202, File(root, "sandbox-202.json").readBytes()) {
-            assertFailsWith<CryptoException> { it.verifySignature() }
+            val error = assertFailsWith<ClearedInvoiceException> { it.verifySignature() }
+            assertEquals(listOf("invalid_signature", null, null), listOf(error.reason, error.field, error.httpStatus))
         }
-        assertFailsWith<InvalidInputException> { cleared(200, synthetic, InvoiceOperation.Compliance) {} }
+        val other = assertFailsWith<ClearedInvoiceException> { cleared(200, synthetic, InvoiceOperation.Compliance) {} }
+        assertEquals("not_clearance", other.reason)
         val missing = assertFailsWith<ParseException> { cleared(208, ByteArray(0)) {} }
-        assertTrue("\"reason\":\"missing\"" in missing.detailsJson)
+        assertTrue(missing is ClearedInvoiceException && missing.reason == "missing" && missing.httpStatus == 208)
+        val differs = FatooraException.fromCode(3, "m", "{\"field\": \"seller\", \"type\":\"api_cleared_invoice\"}")
+        assertEquals("seller", (differs as ClearedInvoiceException).field)
     }
 
     @Test fun submissionJsonRestoresTheExactInvoice() {

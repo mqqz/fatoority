@@ -100,6 +100,8 @@ class FatooraError(RuntimeError):
         """Create the subclass that matches ``code``; ``FatooraError`` for an unknown code."""
         kind = _kind(code)
         cls = _CLASSES[kind] if kind is not None else FatooraError
+        if cls is ParseError and (details or {}).get("type") == "api_cleared_invoice":
+            cls = ClearedInvoiceError
         return cls(message, code=code, details=details)
 
 
@@ -119,6 +121,25 @@ class ParseError(FatooraError):
     """Structured input, such as an API response body, could not be parsed (code 3)."""
 
     _default_kind = ErrorKind.PARSE
+
+
+class ClearedInvoiceError(ParseError):
+    """The cleared invoice in a response is missing, unreadable or not the submitted one, or
+    its signature could not be verified (code 3).
+
+    It does not mean that ZATCA rejected the invoice, so do not issue the invoice again.
+    ``ClearedInvoice.verify_signature`` sends nothing, so its error has no ``http_status``.
+    """
+
+    @property
+    def reason(self) -> str:
+        """What is wrong, such as ``"missing"`` or ``"invoice_hash_mismatch"``. New reasons can appear."""
+        return self.details.get("reason", "")
+
+    @property
+    def field(self) -> str | None:
+        """The field that differs, such as ``"seller"``, if ``reason`` is ``"field_mismatch"``."""
+        return self.details.get("field")
 
 
 class XmlError(FatooraError):
@@ -181,6 +202,7 @@ _CLASSES: dict[ErrorKind, type[FatooraError]] = {
 
 __all__ = [
     "ApiError",
+    "ClearedInvoiceError",
     "CryptoError",
     "ErrorKind",
     "FatooraError",

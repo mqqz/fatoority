@@ -86,11 +86,16 @@ public class FatooraException : Exception
         Detail("retry_after_seconds") is { ValueKind: JsonValueKind.Number } seconds
             ? TimeSpan.FromSeconds(Math.Min(seconds.GetDouble(), uint.MaxValue)) : null;
 
-    private JsonElement? Detail(string name)
+    private JsonElement? Detail(string name) => Detail(DetailsJson, name);
+
+    private protected static string? Text(string detailsJson, string name) =>
+        Detail(detailsJson, name) is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;
+
+    private static JsonElement? Detail(string detailsJson, string name)
     {
         try
         {
-            using var details = JsonDocument.Parse(DetailsJson);
+            using var details = JsonDocument.Parse(detailsJson);
             return details.RootElement.ValueKind == JsonValueKind.Object
                 && details.RootElement.TryGetProperty(name, out var value) ? value.Clone() : null;
         }
@@ -113,6 +118,8 @@ public class FatooraException : Exception
     {
         (int)ErrorKind.InvalidInput => new InvalidInputException(message, detailsJson),
         (int)ErrorKind.Validation => new ValidationException(message, detailsJson),
+        (int)ErrorKind.Parse when Text(detailsJson, "type") == "api_cleared_invoice" =>
+            new ClearedInvoiceException(message, detailsJson),
         (int)ErrorKind.Parse => new ParseException(message, detailsJson),
         (int)ErrorKind.Xml => new XmlException(message, detailsJson),
         (int)ErrorKind.Crypto => new CryptoException(message, detailsJson),
@@ -141,6 +148,30 @@ public class ValidationException : FatooraException
 public class ParseException : FatooraException
 {
     public ParseException(string message, string detailsJson = "{}") : base(message, (int)ErrorKind.Parse, detailsJson) { }
+}
+
+/// <summary>
+/// The cleared invoice in a response is missing, unreadable or not the submitted one, or its
+/// signature could not be verified (code 3).
+/// </summary>
+/// <remarks>
+/// It does not mean that ZATCA rejected the invoice, so do not issue the invoice again.
+/// <see cref="ClearedInvoice.VerifySignature"/> sends nothing, so its exception has no
+/// <see cref="FatooraException.HttpStatus"/>.
+/// </remarks>
+public class ClearedInvoiceException : ParseException
+{
+    public ClearedInvoiceException(string message, string detailsJson = "{}") : base(message, detailsJson) { }
+
+    /// <summary>
+    /// What is wrong, such as <c>missing</c> or <c>invoice_hash_mismatch</c>. New reasons can appear in any version.
+    /// </summary>
+    public string Reason => Text(DetailsJson, "reason") ?? "";
+
+    /// <summary>
+    /// The field that differs, such as <c>seller</c>, if <see cref="Reason"/> is <c>field_mismatch</c>, otherwise <c>null</c>.
+    /// </summary>
+    public string? Field => Text(DetailsJson, "field");
 }
 
 /// <summary>XML could not be serialized, parsed, or processed (code 4).</summary>

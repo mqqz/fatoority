@@ -191,6 +191,7 @@
     "verify_signature": [],
     "xml": "property"
   },
+  "ClearedInvoiceError": {},
   "ComplianceCsid": {
     "__init__": [
       "env",

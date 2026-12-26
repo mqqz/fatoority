@@ -177,6 +177,9 @@ impl ZatcaError {
     /// `false` does **not** mean that ZATCA received it. If
     /// [`http_status`](Self::http_status) is `Some`, it was answered. Otherwise nobody
     /// knows, as after a timeout.
+    ///
+    /// An error of [`ClearedInvoice::verify_signature`] is not about a request: it has no
+    /// status, and this is `false`.
     pub fn is_unsent(&self) -> bool {
         matches!(
             self,

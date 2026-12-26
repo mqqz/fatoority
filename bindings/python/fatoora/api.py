@@ -892,7 +892,7 @@ class ClearedInvoice(_Owned):
         """Verify the new signature with the certificate inside the XML.
 
         Success does not mean that the certificate is from ZATCA: its issuer, expiry and
-        revocation are not checked. Raises ``CryptoError`` if the signature is wrong
+        revocation are not checked. Raises ``ClearedInvoiceError`` if the signature is wrong
         (``invalid_signature``) or of a kind that cannot be checked
         (``unsupported_signature``). This always fails for an invoice from the developer
         sandbox, whose sample certificate does not belong to the signature.

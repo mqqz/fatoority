@@ -400,12 +400,12 @@ void main() {
           status,
           body,
         );
-    Matcher problem<T>(String reason) => throwsA(
-      isA<T>().having(
-        (error) => (error as FatooraException).details['reason'],
-        'reason',
-        reason,
-      ),
+    Matcher problem(String reason, {String? field, int? status}) => throwsA(
+      isA<ClearedInvoiceException>()
+          .having((error) => error, 'as before', isA<ParseException>())
+          .having((error) => error.reason, 'reason', reason)
+          .having((error) => error.field, 'field', field)
+          .having((error) => error.httpStatus, 'httpStatus', status),
     );
     for (final (status, body) in [
       (202, sandboxClearance),
@@ -430,16 +430,16 @@ void main() {
         202,
         sandboxClearance,
       ).matchClearedInvoice(submitted).verifySignature,
-      problem<CryptoException>('invalid_signature'),
+      problem('invalid_signature'),
     );
     expect(
       () => decode(208, const []).matchClearedInvoice(submitted),
-      problem<ParseException>('missing'),
+      problem('missing', status: 208),
     );
     expect(
       () =>
           decode(200, syntheticClearance).matchClearedInvoice(signedInvoice()),
-      problem<ValidationException>('field_mismatch'),
+      problem('field_mismatch', field: 'id', status: 200),
     );
     // A response is plain data, which can go to another isolate and back.
     final moved = await Isolate.run(
