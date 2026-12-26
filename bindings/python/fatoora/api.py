@@ -1584,13 +1584,20 @@ class _RequestPreparation:
     def prepare_clear_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
                                        clearance: ClearanceMode,
                                        accept_language: Optional[str] = None) -> InvoiceRequest:
-        """Prepare ``clear_standard_invoice`` for ``send`` or your own HTTP client."""
+        """Prepare ``clear_standard_invoice`` for ``send`` or your own HTTP client.
+
+        Leave ``accept_language`` unset, or ``en``: a ``ClearanceDisabledError`` is only
+        recognised in English.
+        """
         return InvoiceRequest._wrap(self._prepare(
             "prepare_clear_standard_invoice", invoice, pcsid, _clearance_mode(clearance), accept_language))
 
     def prepare_report_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
                                         accept_language: Optional[str] = None) -> InvoiceRequest:
-        """Prepare ``report_standard_invoice`` for ``send`` or your own HTTP client."""
+        """Prepare ``report_standard_invoice`` for ``send`` or your own HTTP client.
+
+        Use it only after the clearance of this invoice raised ``ClearanceDisabledError``.
+        """
         return InvoiceRequest._wrap(self._prepare(
             "prepare_report_standard_invoice", invoice, pcsid, accept_language))
 
@@ -1684,7 +1691,8 @@ class ZatcaClient(_RequestPreparation, _Owned):
         """Clear a standard invoice. ``clearance`` sets the ``Clearance-Status`` header.
 
         Raises ``ClearanceDisabledError`` if ZATCA says that clearance is disabled. Then pass
-        the same invoice to ``report_standard_invoice``.
+        the same invoice to ``report_standard_invoice``. Only the English message is
+        recognised, so leave ``accept_language`` unset, or ``en``.
         """
         mode = _clearance_mode(clearance)
         return ValidationResponse._wrap(self._invoke("_blocking_clear_standard_invoice", invoice, pcsid, mode, accept_language))
@@ -1696,7 +1704,8 @@ class ZatcaClient(_RequestPreparation, _Owned):
 
         Use it only after the clearance of this invoice raised ``ClearanceDisabledError``, and
         pass the same signed invoice. HTTP 409 raises ``ApiError`` here: ZATCA describes it as a
-        duplicate only for simplified invoices.
+        duplicate only for simplified invoices. The invoice may already be reported, so read
+        the message.
         """
         return ValidationResponse._wrap(self._invoke("_blocking_report_standard_invoice", invoice, pcsid, accept_language))
 

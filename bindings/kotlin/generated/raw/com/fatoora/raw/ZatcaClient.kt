@@ -201,6 +201,13 @@ class ZatcaClient internal constructor (
         }
     }
 
+    /**
+     * Clear a standard invoice, credit note or debit note.
+     *
+     * If ZATCA says that clearance is disabled, `BindingError::is_clearance_disabled` is
+     * true for the error. Then pass the same invoice to `report_standard_invoice`. Only the
+     * English message is recognised, so leave `accept_language` unset, or `en`.
+     */
     fun clearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String?): Result<ValidationResponse> {
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
@@ -227,9 +234,10 @@ class ZatcaClient internal constructor (
      * Report a standard invoice, credit note or debit note while ZATCA has disabled
      * clearance. The response has no cleared invoice.
      *
-     * Use it only after ZATCA answered the clearance of this invoice with HTTP 303 and
-     * said that clearance is disabled: the error then has the details type
-     * `api_clearance_disabled`. Pass the same signed invoice.
+     * Use it only after `clear_standard_invoice` failed for this invoice with an error for
+     * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
+     * HTTP 409 is an error here: ZATCA describes it as a duplicate only for simplified
+     * invoices. The invoice may already be reported, so read the message.
      */
     fun reportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String?): Result<ValidationResponse> {
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
@@ -439,6 +447,11 @@ class ZatcaClient internal constructor (
         }
     }
 
+    /**
+     * Prepare the clearance of a standard invoice, to send it yourself. Leave
+     * `accept_language` unset, or `en`: that clearance is disabled is only recognised in
+     * English.
+     */
     fun prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String?): Result<InvoiceRequest> {
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
@@ -463,7 +476,9 @@ class ZatcaClient internal constructor (
 
     /**
      * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
-     * it later or yourself. Use it only after the error `api_clearance_disabled`.
+     * it yourself. Use it only after the clearance of this invoice failed with an error for
+     * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
+     * HTTP 409 is an error here, although the invoice may already be reported.
      */
     fun prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String?): Result<InvoiceRequest> {
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }

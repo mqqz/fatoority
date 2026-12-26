@@ -257,7 +257,8 @@ public class ApiException : FatooraException
 /// <remarks>
 /// The invoice is neither cleared nor reported. Pass the same signed invoice to
 /// <see cref="ZatcaClient.ReportStandardInvoice"/>; the client never does that on its own.
-/// Any other HTTP 303 is an <see cref="ApiException"/>.
+/// Any other HTTP 303 is an <see cref="ApiException"/>. Only the English message is recognised,
+/// so do not ask for Arabic messages when you clear.
 /// </remarks>
 public class ClearanceDisabledException : ApiException
 {

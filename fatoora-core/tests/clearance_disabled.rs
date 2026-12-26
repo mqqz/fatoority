@@ -174,9 +174,16 @@ fn the_error_says_what_happened() {
         details(error),
         json!({
             "type": "api_clearance_disabled", "http_status": 303, "body": CLEARANCE_DISABLED,
+            "response": serde_json::from_str::<Value>(CLEARANCE_DISABLED).unwrap(),
             "transient": false, "unsent": false,
         })
     );
+    // Code that handles every refusal finds the same details as for any other one.
+    let mut other = details(decode(r#"{"message":"See other"}"#));
+    other["type"] = "api_clearance_disabled".into();
+    other["body"] = CLEARANCE_DISABLED.into();
+    other["response"] = serde_json::from_str(CLEARANCE_DISABLED).unwrap();
+    assert_eq!(details(decode(CLEARANCE_DISABLED)), other);
     // Without the spelling mistake, and with more fields.
     let corrected = CLEARANCE_DISABLED
         .replace("deactiviated", "deactivated")

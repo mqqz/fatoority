@@ -218,7 +218,8 @@ class ClearanceDisabledError(ApiError):
 
     The invoice is neither cleared nor reported. Pass the same signed invoice to
     ``ZatcaClient.report_standard_invoice``; the client never does that on its own. Any other
-    HTTP 303 is a plain ``ApiError``.
+    HTTP 303 is a plain ``ApiError``. Only the English message is recognised, so do not ask for
+    Arabic messages when you clear.
     """
 
 

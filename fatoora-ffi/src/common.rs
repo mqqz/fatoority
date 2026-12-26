@@ -381,7 +381,8 @@ pub mod ffi {
         }
         /// Whether ZATCA answered a clearance with its message that clearance is disabled. The
         /// invoice is neither cleared nor reported: pass the same signed invoice to
-        /// `report_standard_invoice`. False for any other HTTP 303.
+        /// `report_standard_invoice`. False for any other HTTP 303, and for a message that is not
+        /// in English.
         #[diplomat::attr(not(any(c, cpp)), disable)]
         pub fn is_clearance_disabled(&self) -> bool {
             self.0.request.is_clearance_disabled

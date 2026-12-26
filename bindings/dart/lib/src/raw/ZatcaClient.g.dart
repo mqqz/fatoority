@@ -143,7 +143,9 @@ final class ZatcaClient implements ffi.Finalizable {
     return InvoiceRequest._fromFfi(result.union.ok, []);
   }
 
-  ///
+  /// Prepare the clearance of a standard invoice, to send it yourself. Leave
+  /// `accept_language` unset, or `en`: that clearance is disabled is only recognised in
+  /// English.
   ///
   /// Throws [BindingError] on failure.
   InvoiceRequest prepareClearStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, [String? acceptLanguage]) {
@@ -157,7 +159,9 @@ final class ZatcaClient implements ffi.Finalizable {
   }
 
   /// Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
-  /// it later or yourself. Use it only after the error `api_clearance_disabled`.
+  /// it yourself. Use it only after the clearance of this invoice failed with an error for
+  /// which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
+  /// HTTP 409 is an error here, although the invoice may already be reported.
   ///
   /// Throws [BindingError] on failure.
   InvoiceRequest prepareReportStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, [String? acceptLanguage]) {

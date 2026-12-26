@@ -54,6 +54,8 @@ def main():
                     *native_args,
                     f"-p:PackageVersion={version}"], cwd=ROOT, check=True)
     with ZipFile(package) as archive:
+        if "lib/net8.0/Fatoora.xml" not in archive.namelist():
+            raise SystemExit("The package has no documentation file")
         assets = [name for name in archive.namelist() if name.startswith("runtimes/")]
         if not assets or any(len(name.split("/")) != 4 or name.split("/")[2] != "native" for name in assets):
             raise SystemExit(f"Invalid native package layout: {assets}")

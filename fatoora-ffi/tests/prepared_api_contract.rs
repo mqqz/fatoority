@@ -577,6 +577,8 @@ fn a_standard_invoice_is_reported_after_clearance_is_disabled() {
     assert!(!error.is_transient() && !error.is_unsent());
     let details: Value = serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
     assert_eq!(details["type"], "api_clearance_disabled");
+    let message = details["response"]["message"].as_str().unwrap();
+    assert!(message.contains("/invoices/reporting/single"));
     for (status, body) in [(303, &b"{}"[..]), (400, disabled), (503, b"")] {
         let error = clearance.decode(status, body).err().unwrap();
         assert!(!error.is_clearance_disabled(), "{status}");

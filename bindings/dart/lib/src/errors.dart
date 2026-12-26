@@ -281,7 +281,8 @@ class ApiException extends FatooraException {
 ///
 /// The invoice is neither cleared nor reported. Pass the same signed invoice to
 /// [ZatcaClient.reportStandardInvoice]; the client never does that on its own. Any
-/// other HTTP 303 is an [ApiException].
+/// other HTTP 303 is an [ApiException]. Only the English message is recognised, so
+/// do not ask for Arabic messages when you clear.
 class ClearanceDisabledException extends ApiException {
   /// Creates an exception of kind [ErrorKind.api].
   ClearanceDisabledException(super.message, {super.details});

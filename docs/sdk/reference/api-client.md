@@ -29,7 +29,7 @@ Sending the wrong kind of invoice, or credentials from another
 | --- | --- |
 | Token and secret | From the credentials. Keep them out of your logs. |
 | Clearance mode | {% if slug == "dart" %}Set for you. {% endif %}Disabled when you report, enabled when you clear. It is only sent as a header: it does not choose the operation, or switch clearance on or off at ZATCA. |
-| Language | `ar` for Arabic messages. Anything else is English. |
+| Language | `ar` for Arabic messages. Anything else is English. Do not ask for Arabic when you clear: that [clearance is disabled](#clearance-disabled) is only recognised in English. |
 
 ## The response { #interpret-an-invoice-response }
 
@@ -93,6 +93,7 @@ status, because nothing is sent. The outcome of the response is what counts, so 
 | --- | --- | --- |
 | An accepted or duplicate response | ZATCA has the invoice | Store the response, and the cleared XML if there is any. Do not send it again. The only exception is a [missing cleared invoice](#no-cleared-invoice). |
 | A rejected response, or HTTP 400 | ZATCA refused it | Correct it as a new invoice |
+| HTTP 400 whose message sends you to the other endpoint, or says that the document has the wrong type for this one | Nothing in the invoice is wrong | Do not correct or replace it. [Keep the answer](#send) and ask ZATCA. |
 | An unknown response | ZATCA answered, but not clearly | Send the same signed XML again, or look into it yourself |
 | An unsent request | Nothing reached ZATCA | If it is transient, send it later. If not, fix the cause: the settings, the credentials, the input or the kind of invoice. |
 | A network error without an HTTP status | **Not known**: ZATCA may have it | Wait, then send the same signed XML again |
@@ -102,6 +103,7 @@ status, because nothing is sent. The outcome of the response is what counts, so 
 | A successful status that cannot be read | **Not known** | [Keep the answer](#send) and send the same signed XML again |
 | HTTP 303 when you clear, and the error says that clearance is disabled | ZATCA neither cleared nor reported it | [Report the same signed invoice](#clearance-disabled) |
 | Any other HTTP 303 when you clear | Not cleared, and the status does not say why. Another server on the way can redirect too. | [Keep the answer](#send) and ask ZATCA. Do not report the invoice only because of this status, and do not make a new one. |
+| HTTP 409 when you [report a standard invoice](#clearance-disabled) | **Not known**: it may already be reported | Keep the answer and read its message. Do not make a new invoice. If the message does not say that the invoice was reported, ask ZATCA. |
 | HTTP 413 | The invoice is too large, and ZATCA did not receive it | Make it smaller, as a new invoice |
 | Any other HTTP status | ZATCA or its gateway refused the request | Fix the cause first. [Troubleshooting](../guides/troubleshooting.md#send-to-zatca) has the common ones. |
 
@@ -112,7 +114,7 @@ it again.{% endif %}{% elif slug == "python" %} `AsyncZatcaClient` with your own
 because that client may have tried before.{% endif %}
 
 **Send the exact signed XML that you stored.** ZATCA knows an invoice by its UUID and its hash, so
-the same bytes give you a duplicate at worst. If you build it again, with a new UUID or time, it has a
+the same bytes give you a duplicate at worst, or HTTP 409 when you report a standard invoice. If you build it again, with a new UUID or time, it has a
 new hash and counts as a second invoice. Signing the same XML again
 [keeps the hash](xml-and-schemas.md#the-invoice-hash), but the signature can differ, and then you no
 longer have a copy of what ZATCA received.
@@ -289,6 +291,16 @@ Matching only checks that the new signature is not made with your key. To check 
 
 ## Standard invoices while clearance is disabled { #clearance-disabled }
 
+{% set told = {
+  "rust": ["`response.reporting_status()` is `Some(&ReportingStatus::Reported)`", "`response.clearance_status()` is `Some(&ClearanceStatus::Cleared)`", "`ClearanceMode::Enabled`", "`ClearanceMode::Disabled`"],
+  "python": ["`response.reporting_status` is `ReportingStatus.REPORTED`", "`response.clearance_status` is `ClearanceStatus.CLEARED`", "`ClearanceMode.ENABLED`", "`ClearanceMode.DISABLED`"],
+  "javascript": ["`response.reportingStatus` is `ReportingStatus.Reported`", "`response.clearanceStatus` is `ClearanceStatus.Cleared`", "`ClearanceMode.Enabled`", "`ClearanceMode.Disabled`"],
+  "csharp": ["`response.ReportingStatus` is `ReportingStatus.Reported`", "`response.ClearanceStatus` is `ClearanceStatus.Cleared`", "`ClearanceMode.Enabled`", "`ClearanceMode.Disabled`"],
+  "kotlin": ["`response.reportingStatus` is `ReportingStatus.Reported`", "`response.clearanceStatus` is `ClearanceStatus.Cleared`", "`ClearanceMode.Enabled`", "`ClearanceMode.Disabled`"],
+  "java": ["`response.getReportingStatus()` is `ReportingStatus.Reported`", "`response.getClearanceStatus()` is `ClearanceStatus.Cleared`", "`ClearanceMode.Enabled`", "`ClearanceMode.Disabled`"],
+  "dart": ["`response.reportingStatus` is `ReportingStatus.reported`", "`response.clearanceStatus` is `ClearanceStatus.cleared`", "`ClearanceMode.enabled`", "`ClearanceMode.disabled`"],
+  "c": ["`fatoora_validation_response_reporting_status` gives `FATOORA_REPORTING_STATUS_REPORTED`", "`fatoora_validation_response_clearance_status` gives `FATOORA_CLEARANCE_STATUS_CLEARED`", "`FATOORA_CLEARANCE_ENABLED`", "`FATOORA_CLEARANCE_DISABLED`"],
+}[slug] %}
 ZATCA can disable clearance for a time, for example in an emergency. A standard invoice, credit note or
 debit note is then reported instead of cleared. Always ask for clearance first. If ZATCA says that
 clearance is disabled, you get {% if slug == "rust" %}`ZatcaError::ClearanceDisabled`{% elif slug in ("python", "javascript") %}a `ClearanceDisabledError`{% elif slug == "c" %}an error for which `fatoora_error_is_clearance_disabled` is true{% else %}a `ClearanceDisabledException`{% endif %}, and can
@@ -306,12 +318,21 @@ pass **the same signed invoice** to `{{ "fatoora_zatca_client_" if slug == "c" }
 
 - **It is your decision.** The library never sends the second request by itself. Both requests have the same
   document, with the same UUID, counter and hashes, so do not build or sign the invoice again.
-- **Report only after this error.** After a timeout, a server error or another redirect, ask for clearance again.
+- **Report only after this error.** If the clearance ended with a timeout, a server error or a broken answer, ask for
+  clearance again. For another redirect, [ask ZATCA](#resubmission).
+- **If the report itself gets no answer**, ZATCA may have the invoice. Report the same signed invoice again, and do
+  not go back to clearance.
 - **Ask for clearance again with the next invoice.** Only ZATCA's answer tells you that clearance is back.
 - **A reported invoice is not a cleared one.** ZATCA only answers `REPORTED`, and sends back no stamp, QR code or
-  invoice. `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("match_cleared_invoice") }}` therefore fails{% if slug != "rust" %} with the reason `not_clearance`{% endif %}. Store which of the two happened.
-- **HTTP 409 is an error here**, not a duplicate. ZATCA describes it only for simplified invoices. If you
-  sent the same invoice before and did not get the answer, the message in the 409 can still say that it was reported.
+  invoice. Store which of the two happened. {{ told[0] }} for a reported invoice, and {{ told[1] }} for a cleared one. Call
+  `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("match_cleared_invoice") }}` only for a cleared one: it fails for the other{% if slug != "rust" %} with the reason `not_clearance`{% endif %}.
+- **ZATCA's documents do not say what to give the buyer** of a reported standard invoice. Ask ZATCA before you need it.
+- **HTTP 409 is an error here**, not a duplicate, because ZATCA describes it only for simplified invoices. The invoice
+  may still be reported already, for example if you did not get the first answer. Read the message, and do not make a new invoice.
+
+The error only means something if you asked for clearance with the mode {{ told[2] }}{% if slug == "dart" %}, which is the default{% endif %}.
+Developers report that the sandbox answers in the same way if you send {{ told[3] }}, although clearance works there. That is
+the only way we know to try this in the sandbox. Do not use that mode for real invoices.
 
 An HTTP 303 alone does not prove that clearance is disabled, because a proxy can redirect too. The library also looks for
 the English message of ZATCA's API documentation. Any other 303 is an ordinary {% if slug == "rust" %}`ZatcaError::Response`{% elif slug == "c" %}`FATOORA_API` error{% elif slug in ("python", "javascript") %}`ApiError`{% else %}`ApiException`{% endif %}. So do not
@@ -323,6 +344,10 @@ you only get a `NetworkError`. Send from a server.{% endif %}
     ZATCA said in August 2025 that it had never disabled clearance. The library follows ZATCA's documents, but nobody
     could check the answer of simulation or production yet. If ZATCA uses another message there, you get the ordinary
     error. Read its text and ask ZATCA before you report the invoice.
+
+    The same goes for another status. In June 2024 a developer got this message with HTTP 400, which is an ordinary error
+    too. Nothing in the invoice is wrong then, so do not correct or replace it. Keep the answer and ask ZATCA.
+
     [What we found](https://docs.fatoority.com/development/clearance-disabled-evidence/) has all the sources.
 
 ## Reading a stored response { #stored-responses }

@@ -42,7 +42,8 @@ pub enum ZatcaError {
     /// disabled. The invoice is neither cleared nor reported. Send the same signed invoice with
     /// [`ZatcaClient::report_standard_invoice`]; the client never does that on its own.
     ///
-    /// Any other HTTP 303 is [`Self::Response`], because another server can redirect too.
+    /// Only the English message is recognised, and it only means something if the clearance was
+    /// sent with [`ClearanceMode::Enabled`]. Any other HTTP 303 is [`Self::Response`], because another server can redirect too.
     #[error("ZATCA did not clear the invoice: clearance is disabled (HTTP {0})")]
     ClearanceDisabled(Box<HttpResponseError>),
     /// A successful HTTP response whose body could not be decoded.
@@ -851,6 +852,9 @@ impl ZatcaClient {
     ///
     /// Prepare an owned request without sending it; decode through the returned request.
     ///
+    /// Leave `accept_language` unset, or `en`: [`ZatcaError::ClearanceDisabled`] is only
+    /// recognised in English.
+    ///
     /// # Errors
     /// Returns [`ZatcaError`] for invalid credentials, invoice scope, or request data.
     pub fn prepare_clear_standard_invoice(
@@ -880,8 +884,13 @@ impl ZatcaClient {
     /// clearance.
     ///
     /// Use it only after ZATCA answered the clearance of this invoice with
-    /// [`ZatcaError::ClearanceDisabled`], and pass the same signed invoice. Do not use it after
-    /// a timeout, a server error or another redirect: submit the invoice for clearance again.
+    /// [`ZatcaError::ClearanceDisabled`], and pass the same signed invoice. If the clearance
+    /// ended with a timeout, a server error or another redirect, do not use it: submit the
+    /// invoice for clearance again.
+    ///
+    /// If the report itself gets no answer, ZATCA may have the invoice. Report the same signed
+    /// invoice again. HTTP 409 is an error here and can mean that the invoice was reported the
+    /// first time: read its message, and do not make a new invoice.
     ///
     /// The invoice is then reported, not cleared: the response has no cleared invoice, and
     /// ZATCA adds no stamp or QR code. The request always has `Clearance-Status: 0`.
@@ -1195,7 +1204,8 @@ impl ZatcaClient {
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.
     /// - [`ZatcaError::ClearanceDisabled`] if ZATCA says that clearance is disabled. Send the
-    ///   same invoice with [`report_standard_invoice`](Self::report_standard_invoice).
+    ///   same invoice with [`report_standard_invoice`](Self::report_standard_invoice). Only the
+    ///   English message is recognised, so leave `accept_language` unset, or `en`.
     /// - [`ZatcaError::ResponseRead`] if the body of a 2xx, 303, 400 or 409 response is lost.
     /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
     /// - [`ZatcaError::Response`] for any other non-2xx HTTP status.
@@ -1237,8 +1247,9 @@ impl ZatcaClient {
     /// - [`ZatcaError::NetworkError`] if no response arrives.
     /// - [`ZatcaError::ResponseRead`] if the body of a 2xx, 400 or 409 response is lost.
     /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
-    /// - [`ZatcaError::Response`] for a non-2xx HTTP status. That includes HTTP 409: ZATCA
-    ///   describes it as a duplicate only for simplified invoices.
+    /// - [`ZatcaError::Response`] for a non-2xx HTTP status. That includes HTTP 409, which ZATCA
+    ///   describes as a duplicate only for simplified invoices. The invoice may already be
+    ///   reported, so read the message.
     /// - [`ZatcaError::ResponseEncoding`] or [`ZatcaError::ResponseDecode`] if a 2xx body
     ///   is not a valid validation response.
     ///

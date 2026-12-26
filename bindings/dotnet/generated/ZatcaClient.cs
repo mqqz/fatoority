@@ -290,6 +290,12 @@ public partial class ZatcaClient: IDisposable
         }
     }
 
+    /// <summary>
+    /// Clear a standard invoice, credit note or debit note. If it throws a
+    /// <see cref="ClearanceDisabledException"/>, pass the same invoice to
+    /// <see cref="ReportStandardInvoice"/>. Only the English message is recognised, so leave
+    /// <paramref name="acceptLanguage"/> null, or <c>en</c>.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ValidationResponse</c> allocated on Rust side.
@@ -329,6 +335,13 @@ public partial class ZatcaClient: IDisposable
         }
     }
 
+    /// <summary>
+    /// Report a standard invoice, credit note or debit note while ZATCA has disabled clearance.
+    /// Use it only after <see cref="ClearStandardInvoice"/> threw a
+    /// <see cref="ClearanceDisabledException"/> for this invoice, and pass the same signed invoice.
+    /// The response has no cleared invoice. HTTP 409 is an <see cref="ApiException"/> here,
+    /// although the invoice may already be reported: read the message.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ValidationResponse</c> allocated on Rust side.
@@ -666,6 +679,11 @@ public partial class ZatcaClient: IDisposable
         }
     }
 
+    /// <summary>
+    /// Prepare <see cref="ClearStandardInvoice"/> for <c>Send</c> or your own HTTP code. Leave
+    /// <paramref name="acceptLanguage"/> null, or <c>en</c>: a
+    /// <see cref="ClearanceDisabledException"/> is only recognised in English.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>InvoiceRequest</c> allocated on Rust side.
@@ -705,6 +723,10 @@ public partial class ZatcaClient: IDisposable
         }
     }
 
+    /// <summary>
+    /// Prepare <see cref="ReportStandardInvoice"/> for <c>Send</c> or your own HTTP code. Use it only
+    /// after the clearance of this invoice threw a <see cref="ClearanceDisabledException"/>.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>InvoiceRequest</c> allocated on Rust side.

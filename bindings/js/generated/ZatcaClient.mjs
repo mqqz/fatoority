@@ -234,6 +234,11 @@ export class ZatcaClient {
         }
     }
 
+    /**
+     * Prepare the clearance of a standard invoice, to send it yourself. Leave
+     * `accept_language` unset, or `en`: that clearance is disabled is only recognised in
+     * English.
+     */
     prepareClearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
@@ -260,7 +265,9 @@ export class ZatcaClient {
 
     /**
      * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
-     * it later or yourself. Use it only after the error `api_clearance_disabled`.
+     * it yourself. Use it only after the clearance of this invoice failed with an error for
+     * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
+     * HTTP 409 is an error here, although the invoice may already be reported.
      */
     prepareReportStandardInvoice(invoice, credentials, acceptLanguage) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();

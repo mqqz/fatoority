@@ -206,6 +206,31 @@ async fn an_invoice_error_status_survives_a_lost_body() {
 }
 
 #[tokio::test]
+async fn a_lost_redirect_is_only_unclear_for_a_clearance() {
+    let answer = "HTTP/1.1 303 Test\r\nContent-Length: 500\r\n\r\n{\"message\":";
+    let server = answering(answer.to_owned());
+    let client = server.client().build().unwrap();
+    let request = prepared(&client);
+    let response = client.send(&request).await.unwrap();
+    assert!(!response.is_complete());
+    for operation in [
+        InvoiceOperation::Clearance,
+        InvoiceOperation::Reporting,
+        InvoiceOperation::StandardReporting,
+        InvoiceOperation::Compliance,
+    ] {
+        let request = crate::api::InvoiceRequest::new(request.request().clone(), operation);
+        let error = request.decode_response(&response).unwrap_err();
+        // For the others it is an answer, which sending again does not change.
+        let unclear = operation == InvoiceOperation::Clearance;
+        assert_eq!(matches!(error, ZatcaError::ResponseRead { .. }), unclear);
+        assert_eq!(matches!(error, ZatcaError::Response(_)), !unclear);
+        assert_eq!(error.is_transient(), unclear, "{operation:?}");
+        assert_eq!(error.http_status(), Some(303));
+    }
+}
+
+#[tokio::test]
 async fn every_request_classifies_an_error_status_alike() {
     for (status, kind, transient) in [
         (400, ErrorKind::Api, false),

@@ -94,6 +94,11 @@ def test_the_error_and_the_stored_response():
     assert isinstance(error, ApiError) and error.kind is ErrorKind.API
     assert (error.http_status, error.is_transient, error.is_unsent) == (303, False, False)
     assert error.details["type"] == "api_clearance_disabled"
+    # The same keys as for any other refusal, for code that handles every `ApiError`.
+    with pytest.raises(ApiError) as other:
+        ValidationResponse.decode_response(InvoiceOperation.CLEARANCE, 303, b'{"message": "See other"}')
+    assert error.details.keys() == other.value.details.keys()
+    assert error.details["response"] == json.loads(DISABLED)
     # A conflict is a duplicate only for simplified invoices.
     assert ValidationResponse.decode_response(InvoiceOperation.REPORTING, 409, b"").outcome is InvoiceOutcome.DUPLICATE
     with pytest.raises(ApiError):

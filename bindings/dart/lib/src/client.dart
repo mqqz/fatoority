@@ -162,7 +162,8 @@ final class ZatcaClient {
   /// optional arguments.
   ///
   /// Throws a [ClearanceDisabledException] if ZATCA says that clearance is disabled.
-  /// Then pass the same invoice to [reportStandardInvoice].
+  /// Then pass the same invoice to [reportStandardInvoice]. Only the English message is
+  /// recognised, so leave [acceptLanguage] null, or `en`.
   Future<ValidationResponse> clearStandardInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {
@@ -182,7 +183,8 @@ final class ZatcaClient {
   ///
   /// Use it only after [clearStandardInvoice] threw a [ClearanceDisabledException] for
   /// this invoice, and pass the same signed invoice. HTTP 409 is an [ApiException]
-  /// here: ZATCA describes it as a duplicate only for simplified invoices.
+  /// here: ZATCA describes it as a duplicate only for simplified invoices. The invoice
+  /// may already be reported, so read the message.
   Future<ValidationResponse> reportStandardInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {
@@ -259,7 +261,9 @@ final class ZatcaClient {
     ),
   );
 
-  /// Prepares [clearStandardInvoice] for [send] or your own HTTP code.
+  /// Prepares [clearStandardInvoice] for [send] or your own HTTP code. Leave
+  /// [acceptLanguage] null, or `en`: a [ClearanceDisabledException] is only recognised in
+  /// English.
   PreparedRequest<ValidationResponse> prepareClearStandardInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {
@@ -277,7 +281,8 @@ final class ZatcaClient {
     ),
   );
 
-  /// Prepares [reportStandardInvoice] for [send] or your own HTTP code.
+  /// Prepares [reportStandardInvoice] for [send] or your own HTTP code. Use it only after
+  /// the clearance of this invoice threw a [ClearanceDisabledException].
   PreparedRequest<ValidationResponse> prepareReportStandardInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {

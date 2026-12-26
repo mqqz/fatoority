@@ -324,7 +324,7 @@ A missing or wrong invoice field looks like this:
 | `zatca_validation_execution` | `kind`, optional `stage`, `assertion_site`, `location`, `diagnostics`, and partial `report` |
 | `xml_serialize`, `signing_xml`, `signing_input` | `diagnostics` |
 | `api_response` | `http_status`: actual HTTP status; `body`: response text; `response`: complete parsed JSON or null |
-| `api_clearance_disabled` | `http_status`; `body`: response text. ZATCA says that [clearance is disabled](api-client.md#clearance-disabled). |
+| `api_clearance_disabled` | The same as `api_response`, with ZATCA's text in `message` of `response`. ZATCA says that [clearance is disabled](api-client.md#clearance-disabled). |
 | `api_response_decode` | `http_status`, `body`, `message` for a malformed 2xx response |
 | `api_response_encoding` | `http_status` for a 2xx response that is not UTF-8 text. An HTTP 208 for a clearance is a duplicate instead, whatever its body is. |
 | `api_response_read` | `http_status`, `message` for a failed response-body read |

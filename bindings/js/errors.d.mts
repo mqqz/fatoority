@@ -112,6 +112,7 @@ export declare class ApiError extends FatooraError { readonly code: 10; readonly
  *
  * The invoice is neither cleared nor reported. Pass the same signed invoice to
  * `ZatcaClient.reportStandardInvoice`; the client never does that on its own. Any other HTTP
- * 303 is an `ApiError`. A browser hides HTTP 303, so there you get a `NetworkError` instead.
+ * 303 is an `ApiError`. Only the English message is recognised, so do not ask for Arabic
+ * messages when you clear. A browser hides HTTP 303, so there you get a `NetworkError` instead.
  */
 export declare class ClearanceDisabledError extends ApiError {}

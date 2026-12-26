@@ -170,7 +170,8 @@ open class ApiException @JvmOverloads constructor(message: String, detailsJson: 
  *
  * The invoice is neither cleared nor reported. Pass the same signed invoice to
  * [ZatcaClient.reportStandardInvoice]; the client never does that on its own. Any other HTTP
- * 303 is an [ApiException].
+ * 303 is an [ApiException]. Only the English message is recognised, so do not ask for Arabic
+ * messages when you clear.
  */
 class ClearanceDisabledException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     ApiException(message, detailsJson)

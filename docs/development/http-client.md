@@ -67,7 +67,7 @@ allowed to choose an endpoint from choosing a bad one.
 
 An error status of a request for credentials is decoded without its body when the body is over the limit or breaks off,
 in every client. A 401 to a renewal, for example, stays an authentication error. The same goes for an invoice, except for
-HTTP 400 and 409: their body has ZATCA's messages, and the same request gives it again. The rule is in `decode_response` in
+HTTP 400 and 409, and HTTP 303 for a clearance: their body has ZATCA's messages, and the same request gives it again. The rule is in `decode_response` in
 `fatoora-core/src/api/prepared.rs`, and the clients that send through another library use it too: they turn what they
 received into a native `HttpResponse` first.
 

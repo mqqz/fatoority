@@ -78,15 +78,23 @@ public:
 
   inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
 
+  /**
+   * Clear a standard invoice, credit note or debit note.
+   *
+   * If ZATCA says that clearance is disabled, `BindingError::is_clearance_disabled` is
+   * true for the error. Then pass the same invoice to `report_standard_invoice`. Only the
+   * English message is recognised, so leave `accept_language` unset, or `en`.
+   */
   inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> clear_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
 
   /**
    * Report a standard invoice, credit note or debit note while ZATCA has disabled
    * clearance. The response has no cleared invoice.
    *
-   * Use it only after ZATCA answered the clearance of this invoice with HTTP 303 and
-   * said that clearance is disabled: the error then has the details type
-   * `api_clearance_disabled`. Pass the same signed invoice.
+   * Use it only after `clear_standard_invoice` failed for this invoice with an error for
+   * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
+   * HTTP 409 is an error here: ZATCA describes it as a duplicate only for simplified
+   * invoices. The invoice may already be reported, so read the message.
    */
   inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> report_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 
@@ -130,11 +138,18 @@ public:
 
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> prepare_report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
 
+  /**
+   * Prepare the clearance of a standard invoice, to send it yourself. Leave
+   * `accept_language` unset, or `en`: that clearance is disabled is only recognised in
+   * English.
+   */
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> prepare_clear_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
 
   /**
    * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
-   * it later or yourself. Use it only after the error `api_clearance_disabled`.
+   * it yourself. Use it only after the clearance of this invoice failed with an error for
+   * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
+   * HTTP 409 is an error here, although the invoice may already be reported.
    */
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> prepare_report_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 
