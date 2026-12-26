@@ -9,6 +9,7 @@ import '../example/api.dart' as api;
 import '../example/csr.dart' as csr;
 import '../example/example.dart' as example;
 import '../example/qr.dart' as qr;
+import '../example/recovery.dart' as recovery;
 import '../example/renewal.dart' as renewal;
 import '../example/signing.dart' as signing;
 import '../example/validation.dart' as validation;
@@ -46,6 +47,16 @@ void main() {
     final result = csr.createCsr(csrProperties, Environment.simulation);
     expect(result.csrPem, contains('CERTIFICATE REQUEST'));
     expect(result.keyPem, contains('PRIVATE KEY'));
+  });
+
+  test('a stored response is read in a second run', () {
+    addTearDown(() {
+      for (final file in [recovery.bodyFile, recovery.detailsFile]) {
+        if (file.existsSync()) file.deleteSync();
+      }
+    });
+    expect(recovery.main, prints(startsWith('Stored the answer.')));
+    expect(recovery.main, prints('Outcome: accepted\nWarning: BR-KSA-98\n'));
   });
 
   test('signing', () async {

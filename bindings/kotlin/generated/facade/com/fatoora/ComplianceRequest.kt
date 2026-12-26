@@ -28,6 +28,15 @@ class ComplianceRequest internal constructor(internal val raw: com.fatoora.raw.C
             unwrap(raw.headersJson())
         }
 
+    /**
+     * The environment of this request. Store it with the response to decode that later
+     * with `ComplianceCsid`.
+     */
+    val env: Environment
+        get() = nativeCall(listOfNotNull(this)) {
+            Environment.valueOf(unwrap(raw.env()).name)
+        }
+
     fun body(): Bytes = nativeCall(listOfNotNull(this)) {
         Bytes(unwrap(raw.body()))
     }

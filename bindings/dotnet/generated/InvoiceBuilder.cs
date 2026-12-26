@@ -204,6 +204,7 @@ public partial class InvoiceBuilder: IDisposable
     /// <exception cref="FatooraException"></exception>
     public void AddAllowance(Adjustment value, VatCategory category, decimal rate, TaxExemption exemption)
     {
+        if (!Enum.IsDefined(category)) throw new ArgumentOutOfRangeException(nameof(category));
         unsafe
         {
             if (value == null) throw new ArgumentNullException(nameof(value));
@@ -239,6 +240,7 @@ public partial class InvoiceBuilder: IDisposable
     /// <exception cref="FatooraException"></exception>
     public void AddCharge(Adjustment value, VatCategory category, decimal rate, TaxExemption exemption)
     {
+        if (!Enum.IsDefined(category)) throw new ArgumentOutOfRangeException(nameof(category));
         unsafe
         {
             if (value == null) throw new ArgumentNullException(nameof(value));
@@ -311,6 +313,8 @@ public partial class InvoiceBuilder: IDisposable
     /// </returns>
     public static InvoiceBuilder NewWithReference(InvoiceTypeKind kind, InvoiceSubType subtype, OriginalInvoiceRef reference, string reason)
     {
+        if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
+        if (!Enum.IsDefined(subtype)) throw new ArgumentOutOfRangeException(nameof(subtype));
         unsafe
         {
             if (reference == null) throw new ArgumentNullException(nameof(reference));
@@ -481,6 +485,7 @@ public partial class InvoiceBuilder: IDisposable
     /// <exception cref="FatooraException"></exception>
     public void AddTaxExemption(VatCategory category, decimal rate, TaxExemption exemption)
     {
+        if (!Enum.IsDefined(category)) throw new ArgumentOutOfRangeException(nameof(category));
         unsafe
         {
             if (exemption == null) throw new ArgumentNullException(nameof(exemption));
@@ -569,6 +574,8 @@ public partial class InvoiceBuilder: IDisposable
     /// </returns>
     public static InvoiceBuilder Create(InvoiceTypeKind kind, InvoiceSubType subtype, string? originalId, string? originalUuid, string? originalDate, string? reason)
     {
+        if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
+        if (!Enum.IsDefined(subtype)) throw new ArgumentOutOfRangeException(nameof(subtype));
         unsafe
         {
             byte[]? originalIdBytes = originalId == null ? null : Diplomat.Utf8.Clone(originalId);
@@ -839,6 +846,7 @@ public partial class InvoiceBuilder: IDisposable
     /// <exception cref="FatooraException"></exception>
     public void SetVatCategory(VatCategory value)
     {
+        if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
         unsafe
         {
             BorrowLease<Raw.InvoiceBuilder>? selfLease = null;
@@ -962,6 +970,7 @@ public partial class InvoiceBuilder: IDisposable
     /// <exception cref="FatooraException"></exception>
     public void AddLineItem(string description, decimal quantity, string unitCode, decimal unitPrice, decimal vatRate, VatCategory category)
     {
+        if (!Enum.IsDefined(category)) throw new ArgumentOutOfRangeException(nameof(category));
         unsafe
         {
             if (description == null) throw new ArgumentNullException(nameof(description));

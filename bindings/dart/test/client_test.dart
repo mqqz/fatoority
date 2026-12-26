@@ -237,6 +237,8 @@ void main() {
       expect(next.requestId, '88');
       expect(next.binarySecurityToken, 'new-token');
       final exchange = client.prepareRequestProductionCsid(next);
+      expect(exchange.operation, isNull);
+      expect(exchange.environment, next.environment);
       expect(jsonDecode(utf8.decode(exchange.body)), {
         'compliance_request_id': '88',
       });
@@ -260,6 +262,73 @@ void main() {
         ),
       );
     });
+  });
+
+  test('stored responses decode without the client', () {
+    final reported = utf8.encode(
+      jsonEncode({
+        'operation': 'Clearance',
+        'validationResults': {'status': 'PASS'},
+        'reportingStatus': 'REPORTED',
+      }),
+    );
+    for (final (operation, status, body, outcome) in [
+      (InvoiceOperation.reporting, 200, reported, InvoiceOutcome.accepted),
+      (InvoiceOperation.clearance, 200, reported, InvoiceOutcome.unknown),
+      (InvoiceOperation.reporting, 409, <int>[], InvoiceOutcome.duplicate),
+    ]) {
+      final response = ValidationResponse.decodeResponse(
+        operation,
+        status,
+        body,
+      );
+      expect(response.httpStatus, status);
+      expect(response.outcome, outcome);
+    }
+    expect(
+      () => ValidationResponse.decodeResponse(
+        InvoiceOperation.clearance,
+        409,
+        const [],
+      ),
+      throwsA(isA<ApiException>()),
+    );
+
+    List<int> stored(String disposition) => utf8.encode(
+      jsonEncode({
+        'requestID': 88,
+        'dispositionMessage': disposition,
+        'binarySecurityToken': 'new-token',
+        'secret': 'new-secret',
+      }),
+    );
+    const environment = Environment.simulation;
+    final issued = stored('ISSUED');
+    final provisional = stored('NOT_COMPLIANT');
+    expect(
+      ComplianceCsid.decodeResponse(environment, 200, issued).environment,
+      environment,
+    );
+    expect(
+      ProductionCsid.decodeResponse(environment, 200, issued).environment,
+      environment,
+    );
+    expect(
+      RenewalOutcome.decodeResponse(environment, 200, issued),
+      isA<Renewed>(),
+    );
+    expect(
+      RenewalOutcome.decodeResponse(environment, 428, provisional),
+      isA<ComplianceRequired>(),
+    );
+    expect(
+      () => ProductionCsid.decodeResponse(environment, 428, provisional),
+      throwsA(isA<ParseException>()),
+    );
+    expect(
+      () => ProductionCsid.decodeResponse(environment, -1, issued),
+      throwsArgumentError,
+    );
   });
 
   test('compressed responses are decoded', () async {
@@ -686,6 +755,8 @@ void main() {
     client.dispose();
     expect(request.method, 'POST');
     expect(request.url.scheme, 'https');
+    expect(request.operation, InvoiceOperation.reporting);
+    expect(request.environment, Environment.nonProduction);
     expect(utf8.decode(request.body), contains('invoiceHash'));
     expect(
       request.decode(200, utf8.encode(accepted)).outcome,

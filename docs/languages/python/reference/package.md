@@ -40,6 +40,7 @@ These are `IntEnum` classes:
 | `InvoiceFlag` | `THIRD_PARTY`, `NOMINAL`, `EXPORT`, `SUMMARY`, `SELF_BILLED` |
 | `InvoiceOutcome` | `ACCEPTED`, `REJECTED`, `DUPLICATE`, `UNKNOWN` |
 | `ClearanceMode` | `DISABLED`, `ENABLED` |
+| `InvoiceOperation` | `REPORTING`, `CLEARANCE`, `COMPLIANCE` |
 
 The statuses in a ZATCA response are `str` enums, so
 `response.reporting_status == "REPORTED"` works:
@@ -139,5 +140,7 @@ async def report(invoice, pcsid):
   close it yourself. It decides about proxies and connecting, so set those there. `proxy` or
   `connect_timeout` together with `http_client` raises `ValueError`. Its own timeouts count too.
 - Without `async with`, call `await client.aclose()` at the end.
+- To store ZATCA's answers, give your `httpx.AsyncClient` a
+  [response hook](api-client.md#stored-responses).
 - Redirects are never followed, even if your `httpx.AsyncClient` allows them.
 - When a request fails, `error.__cause__` is the exception from httpx.

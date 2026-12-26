@@ -14,12 +14,11 @@ pub use prepared::{
     RenewalResponseProblem,
 };
 mod response;
-use response::InvoiceOperation;
 #[cfg(test)]
 use response::read_validation_response;
 pub use response::{
-    ClearanceStatus, HttpResponseError, InvoiceOutcome, MessageType, ReportingStatus,
-    ValidationStatus,
+    ClearanceStatus, HttpResponseError, InvoiceOperation, InvoiceOutcome, MessageType,
+    ReportingStatus, ValidationStatus,
 };
 use serde::{Deserialize, Serialize};
 use std::marker::PhantomData;
@@ -86,6 +85,7 @@ pub enum ZatcaError {
         /// HTTP status code of the response.
         http_status: u16,
         /// What is wrong with the response.
+        #[source]
         problem: RenewalResponseProblem,
     },
     /// A CSID endpoint returned HTTP 401; carries the parsed (or synthesized) body.
@@ -253,6 +253,11 @@ impl std::fmt::Debug for ZatcaClient {
 }
 
 /// API validation response.
+///
+/// Serialized, it has only ZATCA's fields: not the HTTP status or the operation, so
+/// a deserialized one always has the outcome [`InvoiceOutcome::Unknown`]. To keep a
+/// response, store its status and body and decode them with
+/// [`ValidationResponse::decode_response`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ValidationResponse {
     // HTTP metadata is supplied by the client, never trusted from gateway JSON.
@@ -2274,7 +2279,7 @@ mod tests {
         });
     }
 
-    fn build_csr() -> Csr {
+    pub(super) fn build_csr() -> Csr {
         let config_path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/csr-configs/csr-config-example-EN.properties");
         let csr_props = std::fs::read_to_string(&config_path).expect("read csr config");

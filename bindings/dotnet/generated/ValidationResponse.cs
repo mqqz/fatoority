@@ -57,6 +57,28 @@ public partial class ValidationResponse: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ValidationResponse</c> allocated on Rust side.
+    /// </returns>
+    public static ValidationResponse DecodeResponse(InvoiceOperation operation, ushort status, byte[] body)
+    {
+        if (!Enum.IsDefined(operation)) throw new ArgumentOutOfRangeException(nameof(operation));
+        unsafe
+        {
+            if (body == null) throw new ArgumentNullException(nameof(body));
+            fixed (byte* bodyPtr = body)
+            {
+                var result = Raw.ValidationResponse.DecodeResponse(operation, status, new DiplomatSliceU8 { Ptr = bodyPtr, Len = (nuint)body.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ValidationResponse(result.Ok);
+            }
+        }
+    }
+
     public ushort? HttpStatus
     {
         get

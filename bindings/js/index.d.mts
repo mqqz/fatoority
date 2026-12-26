@@ -8,8 +8,8 @@ export {
   Address, Adjustment, AdjustmentKind, AllowanceCharge, BindingError, Bytes, BytesList,
   Certificate, ClearanceMode, ClearanceStatus, ComplianceCsid, ComplianceRequest, Config, Csr,
   CsrProperties, Environment, FinalizedInvoice, InvoiceBuilder, InvoiceData, InvoiceFlag,
-  InvoiceLineItem, InvoiceNote, InvoiceOutcome, InvoiceRequest, InvoiceSigner, InvoiceSubType,
-  InvoiceTotals, InvoiceTypeKind, LineItemBuilder, MessageType, OriginalInvoiceRef, OtherId,
+  InvoiceLineItem, InvoiceNote, InvoiceOperation, InvoiceOutcome, InvoiceRequest, InvoiceSigner,
+  InvoiceSubType, InvoiceTotals, InvoiceTypeKind, LineItemBuilder, MessageType, OriginalInvoiceRef, OtherId,
   Party, PaymentMeans, PendingCsrSignature, PendingInvoiceSignature, PendingXmlSignature,
   ProductionCsid, ProductionRequest, PublicKey, RenewalRequest, ReportingStatus, Severity,
   SignedInvoice, SigningKey, TaxExemption, ValidationLayer, ValidationLocationKind,
@@ -18,14 +18,14 @@ export {
 } from './raw.mjs';
 export type {
   codepoint, AdjustmentKindValue, ClearanceModeValue, ClearanceStatusValue, EnvironmentValue,
-  InvoiceFlagValue, InvoiceOutcomeValue, InvoiceSubTypeValue, InvoiceTypeKindValue,
+  InvoiceFlagValue, InvoiceOperationValue, InvoiceOutcomeValue, InvoiceSubTypeValue, InvoiceTypeKindValue,
   MessageTypeValue, ReportingStatusValue, SeverityValue, ValidationLayerValue,
   ValidationLocationKindValue, ValidationStatusValue, VatCategoryValue, ZatcaStageStatusValue,
   ZatcaStageValue,
 } from './raw.mjs';
 export * from './errors.mjs';
 import type {
-  Certificate, ClearanceMode, ComplianceCsid, ComplianceRequest, Config, Csr, InvoiceRequest,
+  Certificate, ClearanceMode, ComplianceCsid, ComplianceRequest, Config, Csr, Environment, InvoiceRequest,
   PendingXmlSignature, ProductionCsid, ProductionRequest, RenewalRequest, SeverityValue, SignedInvoice,
   ValidationLayerValue, ValidationResponse, ZatcaStageStatusValue, ZatcaStageValue,
 } from './raw.mjs';
@@ -134,6 +134,14 @@ export declare class Xml {
 export type RenewalOutcome =
   | { readonly kind: 'ComplianceRequired'; readonly credentials: ComplianceCsid }
   | { readonly kind: 'Renewed'; readonly credentials: ProductionCsid };
+
+/**
+ * Decode the response to a renewal from its HTTP status and body, for example one
+ * stored before a restart. `environment` is the one the request went to: the
+ * response does not say it. The body has the token and secret, so protect it like
+ * the credentials.
+ */
+export function decodeRenewalResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
 
 export interface RequestOptions { signal?: AbortSignal; }
 export interface TransportOptions extends RequestOptions {

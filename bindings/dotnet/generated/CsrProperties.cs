@@ -153,6 +153,7 @@ public partial class CsrProperties: IDisposable
     /// </returns>
     public Csr Build(SigningKey key, ZatcaEnvironment env)
     {
+        if (!Enum.IsDefined(env)) throw new ArgumentOutOfRangeException(nameof(env));
         unsafe
         {
             if (key == null) throw new ArgumentNullException(nameof(key));
@@ -183,6 +184,7 @@ public partial class CsrProperties: IDisposable
     /// </returns>
     public PendingCsrSignature BeginSigning(PublicKey publicKey, ZatcaEnvironment env)
     {
+        if (!Enum.IsDefined(env)) throw new ArgumentOutOfRangeException(nameof(env));
         unsafe
         {
             if (publicKey == null) throw new ArgumentNullException(nameof(publicKey));

@@ -2,9 +2,9 @@ import {
   Certificate, PublicKey, Xml as SigningXml, type PendingXmlSignature,
   Address, Adjustment, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
   InvoiceSubType, InvoiceTypeKind, LineItemBuilder, VatCategory, CsrProperties, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
-  ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared,
+  ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared, InvoiceOperation, ValidationResponse, decodeRenewalResponse,
   type Csr, type EnvironmentValue, type ProductionCsid, type RenewalOutcome, type SeverityValue, type SignedInvoice,
-  type ValidationResponse, type ZatcaFinding, type ZatcaStageReport, type ZatcaValidationReport,
+  type ZatcaFinding, type ZatcaStageReport, type ZatcaValidationReport,
 } from 'fatoority';
 // @ts-expect-error only in `fatoority/raw`: this module takes options instead
 import type { ZatcaClientBuilder } from 'fatoority';
@@ -40,6 +40,10 @@ const sentRenewal: Promise<RenewalOutcome> = sendPrepared(RawClient.create(rawCo
 client.reportSimplifiedInvoice(invoice, renewal.credentials, ClearanceMode.Disabled);
 if (renewal.kind === 'Renewed') client.reportSimplifiedInvoice(invoice, renewal.credentials, ClearanceMode.Disabled);
 else client.checkInvoiceCompliance(invoice, renewal.credentials);
+const storedRenewal: RenewalOutcome = decodeRenewalResponse(Environment.Simulation, 200, new Uint8Array());
+const stored: ValidationResponse = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, new Uint8Array());
+// @ts-expect-error an environment is not an operation
+ValidationResponse.decodeResponse(Environment.Simulation, 200, new Uint8Array());
 // @ts-expect-error enums are not interchangeable
 Config.create(VatCategory.Standard);
 // @ts-expect-error a class without public members accepts only its instances

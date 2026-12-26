@@ -9,6 +9,7 @@
 
 #include "BindingError.d.h"
 #include "Bytes.d.h"
+#include "Environment.d.h"
 #include "RenewalOutcome.d.h"
 
 #include "RenewalRequest.d.h"
@@ -29,6 +30,9 @@ fatoora_RenewalRequest_headers_json_result fatoora_RenewalRequest_headers_json(c
 
 typedef struct fatoora_RenewalRequest_body_result {union {Bytes* ok; BindingError* err;}; bool is_ok;} fatoora_RenewalRequest_body_result;
 fatoora_RenewalRequest_body_result fatoora_RenewalRequest_body(const RenewalRequest* self);
+
+typedef struct fatoora_RenewalRequest_env_result {union {Environment ok; BindingError* err;}; bool is_ok;} fatoora_RenewalRequest_env_result;
+fatoora_RenewalRequest_env_result fatoora_RenewalRequest_env(const RenewalRequest* self);
 
 typedef struct fatoora_RenewalRequest_decode_result {union {RenewalOutcome* ok; BindingError* err;}; bool is_ok;} fatoora_RenewalRequest_decode_result;
 fatoora_RenewalRequest_decode_result fatoora_RenewalRequest_decode(const RenewalRequest* self, uint16_t status, DiplomatU8View body);

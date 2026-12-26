@@ -18,6 +18,7 @@ namespace capi { struct Bytes; }
 class Bytes;
 namespace capi { struct ValidationResponse; }
 class ValidationResponse;
+class InvoiceOperation;
 } // namespace fatoora
 
 
@@ -49,6 +50,12 @@ public:
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> headers_json_write(W& writeable_output) const;
 
   inline diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>> body() const;
+
+  /**
+   * The operation of this request. Store it with the response to decode that later
+   * with `ValidationResponse`.
+   */
+  inline diplomat::result<fatoora::InvoiceOperation, std::unique_ptr<fatoora::BindingError>> operation() const;
 
   inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> decode(uint16_t status, diplomat::span<const uint8_t> body) const;
 

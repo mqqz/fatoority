@@ -102,6 +102,8 @@ export { ClearanceMode } from "./ClearanceMode.mjs"
 
 export { ClearanceStatus } from "./ClearanceStatus.mjs"
 
+export { InvoiceOperation } from "./InvoiceOperation.mjs"
+
 export { InvoiceOutcome } from "./InvoiceOutcome.mjs"
 
 export { MessageType } from "./MessageType.mjs"

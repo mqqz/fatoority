@@ -9,6 +9,17 @@ class ValidationResponse internal constructor(internal val raw: com.fatoora.raw.
         val handle = raw.handle
         attach { com.fatoora.raw.ValidationResponse.lib.fatoora_ValidationResponse_destroy(handle) }
     }
+    companion object {
+        /**
+         * Decode the response to `operation` from its HTTP status and body, for example
+         * one stored before a restart. The result is the same as from the client or the
+         * prepared request. A status or operation inside the body is ignored.
+         */
+        @JvmStatic
+        fun decodeResponse(operation: InvoiceOperation, status: Int, body: ByteArray): ValidationResponse = nativeCall(listOfNotNull()) {
+            ValidationResponse(unwrap(com.fatoora.raw.ValidationResponse.decodeResponse(com.fatoora.raw.InvoiceOperation.valueOf(operation.name), checkedUnsigned(status.toLong(), 65535).toUShort(), body.asUByteArray())))
+        }
+    }
 
     val httpStatus: Int?
         get() = nativeCall(listOfNotNull(this)) {

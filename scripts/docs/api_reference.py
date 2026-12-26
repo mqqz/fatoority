@@ -557,8 +557,8 @@ GROUPS = {
     "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml",
     "XML and validation": "Xml fatoora_xml validate_xml validate_zatca hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
                           "ZatcaFinding ZatcaRuleSource ZatcaFindingLocation ValidationLocation ZatcaStage ZatcaStageStatus Severity ValidationLayer ValidationLocationKind",
-    "ZATCA API": "ZatcaClient ZatcaClientBuilder ZatcaClientOptions AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed ValidationResponse "
-                 "ValidationResults ValidationMessage InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "
+    "ZATCA API": "ZatcaClient ZatcaClientBuilder ZatcaClientOptions AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed decode_renewal_response decodeRenewalResponse ValidationResponse "
+                 "ValidationResults ValidationMessage InvoiceOperation InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "
                  "ProductionRequest RenewalRequest InvoiceRequest RequestOptions ClientOptions TransportOptions sendPrepared",
     "Errors": "",
     "Memory": "Bytes BytesList BytesView fatoora_string_free",
@@ -623,6 +623,7 @@ SUMMARIES = {
     "ValidationResponse": "ZATCA's answer to a compliance, reporting or clearance request.",
     "ValidationResults": "The messages in a ZATCA response.",
     "ValidationMessage": "One message in a ZATCA response.",
+    "InvoiceOperation": "Which invoice request a stored response answers.",
     "InvoiceOutcome": "Whether ZATCA accepted the invoice.",
     "ReportingStatus": "Reporting status in a ZATCA response.",
     "ClearanceStatus": "Clearance status in a ZATCA response.",
