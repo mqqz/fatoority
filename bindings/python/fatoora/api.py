@@ -856,6 +856,48 @@ class ValidationResults(_Owned):
     def error_messages(self) -> list[ValidationMessage]:
         return [ValidationMessage._wrap(self._invoke("error_message", i)) for i in range(self._invoke("error_len"))]
 
+class ClearedInvoice(_Owned):
+    """The invoice that ZATCA returned for a clearance request, matched with the submitted one.
+
+    It has the same content, with a new signature and QR code. Give the buyer ``xml``, not
+    the XML you submitted. Matching does not check the new signature, and nothing here
+    proves that the invoice comes from ZATCA.
+    """
+    _repr_fields = ('uuid', 'invoice_hash')
+    _factories = "ValidationResponse.match_cleared_invoice"
+
+    @property
+    def xml(self) -> str:
+        """The exact XML that ZATCA returned. Store it without changes."""
+        return self._invoke("xml")
+
+    @property
+    def uuid(self) -> str:
+        """The UUID, the same as in the submitted invoice."""
+        return self._invoke("uuid")
+
+    @property
+    def invoice_hash(self) -> str:
+        """The invoice hash of the returned XML, the same as of the submitted invoice."""
+        return self._invoke("invoice_hash")
+
+    @property
+    def qr_code(self) -> str:
+        """The QR code to print on the invoice, in Base64."""
+        return self._invoke("qr_code")
+
+    def verify_signature(self) -> None:
+        """Verify the signature that ZATCA added, with the certificate inside the XML.
+
+        Success does not mean that the certificate is from ZATCA: its issuer, expiry and
+        revocation are not checked. Raises ``CryptoError`` if the signature is wrong
+        (``invalid_signature``) or of a kind that cannot be checked
+        (``unsupported_signature``). This always fails for an invoice from the developer
+        sandbox, whose sample certificate does not belong to the signature.
+        """
+        self._invoke("verify_signature")
+
+
 class ValidationResponse(_Owned):
     _repr_fields = ('http_status', 'outcome')
     _factories = "decode_response or the ZatcaClient methods that return it"
@@ -880,6 +922,18 @@ class ValidationResponse(_Owned):
 
     def ensure_accepted(self) -> None:
         return self._invoke("ensure_accepted")
+
+    def match_cleared_invoice(self, submitted: "SignedInvoice") -> ClearedInvoice:
+        """Get the cleared invoice, after checking that it is the ``submitted`` one.
+
+        It must have the same UUID and invoice hash, a new signature, and a QR code that
+        belongs to both. A duplicate works too, if ZATCA returned the invoice again.
+
+        Raises ``ApiError`` unless ZATCA accepted the invoice. Any other error has the
+        details type ``api_cleared_invoice``, and does not mean that ZATCA rejected the
+        invoice.
+        """
+        return ClearedInvoice._wrap(self._invoke("match_cleared_invoice", submitted))
 
     @property
     def cleared_invoice_base64(self) -> Optional[str]:

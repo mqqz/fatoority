@@ -14,9 +14,11 @@
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
 #include "ClearanceStatus.hpp"
+#include "ClearedInvoice.hpp"
 #include "InvoiceOperation.hpp"
 #include "InvoiceOutcome.hpp"
 #include "ReportingStatus.hpp"
+#include "SignedInvoice.hpp"
 #include "ValidationResults.hpp"
 
 
@@ -34,6 +36,9 @@ namespace capi {
 
     typedef struct fatoora_ValidationResponse_ensure_accepted_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_ensure_accepted_result;
     fatoora_ValidationResponse_ensure_accepted_result fatoora_ValidationResponse_ensure_accepted(const fatoora::capi::ValidationResponse* self);
+
+    typedef struct fatoora_ValidationResponse_match_cleared_invoice_result {union {fatoora::capi::ClearedInvoice* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_match_cleared_invoice_result;
+    fatoora_ValidationResponse_match_cleared_invoice_result fatoora_ValidationResponse_match_cleared_invoice(const fatoora::capi::ValidationResponse* self, const fatoora::capi::SignedInvoice* submitted);
 
     bool fatoora_ValidationResponse_cleared_invoice_xml_present(const fatoora::capi::ValidationResponse* self);
 
@@ -90,6 +95,12 @@ inline fatoora::InvoiceOutcome fatoora::ValidationResponse::outcome() const {
 inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::ValidationResponse::ensure_accepted() const {
     auto result = fatoora::capi::fatoora_ValidationResponse_ensure_accepted(this->AsFFI());
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::ClearedInvoice>, std::unique_ptr<fatoora::BindingError>> fatoora::ValidationResponse::match_cleared_invoice(const fatoora::SignedInvoice& submitted) const {
+    auto result = fatoora::capi::fatoora_ValidationResponse_match_cleared_invoice(this->AsFFI(),
+        submitted.AsFFI());
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ClearedInvoice>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ClearedInvoice>>(std::unique_ptr<fatoora::ClearedInvoice>(fatoora::ClearedInvoice::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ClearedInvoice>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline bool fatoora::ValidationResponse::cleared_invoice_xml_present() const {

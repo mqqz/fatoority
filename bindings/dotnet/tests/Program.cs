@@ -441,6 +441,28 @@ using (var renewal = client.PrepareRenewCsid(credentials, renewalCsr, "123456", 
 }
 compliance.Dispose(); client.Dispose();
 {
+    var clearance = Path.Combine(root, "fatoora-core/tests/fixtures/clearance");
+    using var submitted = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(clearance, "submitted.xml")));
+    var synthetic = File.ReadAllBytes(Path.Combine(clearance, "synthetic-200.json"));
+    using var stamped = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 208, synthetic);
+    using var cleared = stamped.MatchClearedInvoice(submitted);
+    Check(cleared.Xml == stamped.ClearedInvoiceXml, "Exact cleared XML");
+    using var submittedData = submitted.Data();
+    Check(cleared.Uuid == submittedData.Uuid && cleared.InvoiceHash == submitted.InvoiceHash, "Cleared invoice identity");
+    Check(cleared.QrCode != submitted.QrCode, "Cleared QR code");
+    cleared.VerifySignature();
+    using var sandboxResponse = ValidationResponse.DecodeResponse(
+        InvoiceOperation.Clearance, 202, File.ReadAllBytes(Path.Combine(clearance, "sandbox-202.json")));
+    using var sandboxCleared = sandboxResponse.MatchClearedInvoice(submitted);
+    NativeError(() => sandboxCleared.VerifySignature(), 5);
+    using var another = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(corpus, "cases/standard-invoice/sdk-signed.xml")));
+    NativeError(() => stamped.MatchClearedInvoice(another), 2);
+    using var checkedOnly = ValidationResponse.DecodeResponse(InvoiceOperation.Compliance, 200, synthetic);
+    NativeError(() => checkedOnly.MatchClearedInvoice(submitted), 1);
+    using var withoutInvoice = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 208, Array.Empty<byte>());
+    NativeError(() => withoutInvoice.MatchClearedInvoice(submitted), 3);
+}
+{
     var reported = Encoding.UTF8.GetBytes("{\"operation\":\"Clearance\",\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}");
     using var accepted = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, 200, reported);
     Check(accepted.Outcome == InvoiceOutcome.Accepted && accepted.HttpStatus == 200, "Stored report");

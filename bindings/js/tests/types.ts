@@ -42,6 +42,9 @@ if (renewal.kind === 'Renewed') client.reportSimplifiedInvoice(invoice, renewal.
 else client.checkInvoiceCompliance(invoice, renewal.credentials);
 const storedRenewal: RenewalOutcome = decodeRenewalResponse(Environment.Simulation, 200, new Uint8Array());
 const stored: ValidationResponse = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, new Uint8Array());
+const clearedXml: string = stored.matchClearedInvoice(invoice).xml;
+// @ts-expect-error the submitted invoice, not its XML
+stored.matchClearedInvoice(clearedXml);
 // @ts-expect-error an environment is not an operation
 ValidationResponse.decodeResponse(Environment.Simulation, 200, new Uint8Array());
 // @ts-expect-error enums are not interchangeable

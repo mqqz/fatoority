@@ -777,6 +777,41 @@ export declare class ChainPosition {
   get previousInvoiceHash(): string;
 }
 
+/**
+ * The invoice that ZATCA returned for a clearance request, matched with the submitted
+ * one: the same content, with a new signature and QR code. Give the buyer this one.
+ *
+ * It is not proven to come from ZATCA, and matching does not check the new signature.
+ */
+export declare class ClearedInvoice {
+  #private;
+  private constructor();
+  /**
+   * The exact XML that ZATCA returned. Store it without changes.
+   */
+  get xml(): string;
+  /**
+   * The UUID, the same as in the submitted invoice.
+   */
+  get uuid(): string;
+  /**
+   * The invoice hash of the returned XML, the same as of the submitted invoice.
+   */
+  get invoiceHash(): string;
+  /**
+   * The QR code to print on the invoice, in Base64.
+   */
+  get qrCode(): string;
+  /**
+   * Verify the signature that ZATCA added, with the certificate inside the XML.
+   *
+   * Success does not mean that the certificate is from ZATCA: its issuer, expiry and
+   * revocation are not checked. This always fails for an invoice from the developer
+   * sandbox, whose sample certificate does not belong to the signature.
+   */
+  verifySignature(): void;
+}
+
 export declare class ComplianceCsid {
   #private;
   private constructor();
@@ -1423,6 +1458,15 @@ export declare class ValidationResponse {
   get httpStatus(): number | null;
   get outcome(): InvoiceOutcome;
   ensureAccepted(): void;
+  /**
+   * Get the cleared invoice, after checking that it is the submitted one.
+   *
+   * Fails unless ZATCA accepted the clearance request and returned an invoice with the
+   * same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
+   * duplicate works too, if ZATCA returned the invoice again. An error of the details
+   * type `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
+   */
+  matchClearedInvoice(submitted: SignedInvoice): ClearedInvoice;
   /**
    * The decoded cleared invoice, or null when the response has none.
    * Fails when the content is not base64-encoded UTF-8 text without NUL.

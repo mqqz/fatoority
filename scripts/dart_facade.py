@@ -17,7 +17,10 @@ RESOURCES = {
     "SigningKey",
 }
 # Small immutable inputs that keep a native object, which needs no explicit release.
-HANDLES = {"ChainPosition", "ComplianceCsid", "Csr", "CsrProperties", "ProductionCsid", "PublicKey"}
+HANDLES = {
+    "ChainPosition", "ClearedInvoice", "ComplianceCsid", "Csr", "CsrProperties", "ProductionCsid",
+    "PublicKey",
+}
 # Plain Dart values that are also inputs. They keep their exact native state as JSON
 # and lend a temporary native object to each call.
 VALUES = {
@@ -89,7 +92,7 @@ RENAMED_ARGUMENTS = {
 # Zero-argument members that stay methods: conversions, actions and new native objects.
 METHODS = {
     ("Certificate", "publicKey"), ("Certificate", "toDer"), ("Certificate", "toPem"),
-    ("ComplianceCsid", "certificate"),
+    ("ClearedInvoice", "verifySignature"), ("ComplianceCsid", "certificate"),
     ("ProductionCsid", "certificate"), ("Csr", "toBase64"), ("Csr", "toDer"),
     ("Csr", "toPem"), ("Csr", "toPemBase64"),
     ("InvoiceBuilder", "build"), ("InvoiceSigner", "certificate"), ("LineItemBuilder", "build"),

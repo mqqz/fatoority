@@ -91,6 +91,18 @@ class ValidationResponse internal constructor(internal val raw: com.fatoora.raw.
         unwrap(raw.ensureAccepted())
     }
 
+    /**
+     * Get the cleared invoice, after checking that it is the submitted one.
+     *
+     * Fails unless ZATCA accepted the clearance request and returned an invoice with the
+     * same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
+     * duplicate works too, if ZATCA returned the invoice again. An error of the details
+     * type `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
+     */
+    fun matchClearedInvoice(submitted: SignedInvoice): ClearedInvoice = nativeCall(listOfNotNull(this, submitted)) {
+        ClearedInvoice(unwrap(raw.matchClearedInvoice(submitted.raw)))
+    }
+
     fun validationResults(): ValidationResults = nativeCall(listOfNotNull(this)) {
         ValidationResults(unwrap(raw.validationResults()))
     }

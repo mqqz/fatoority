@@ -310,6 +310,35 @@ final class ChainPosition {
   String get previousInvoiceHash => _native(() => _raw.previousInvoiceHash());
 }
 
+/// The invoice that ZATCA returned for a clearance request, matched with the submitted
+/// one: the same content, with a new signature and QR code. Give the buyer this one.
+///
+/// It is not proven to come from ZATCA, and matching does not check the new signature.
+final class ClearedInvoice {
+  ClearedInvoice._(this._raw);
+
+  final raw.ClearedInvoice _raw;
+
+  /// The exact XML that ZATCA returned. Store it without changes.
+  String get xml => _native(() => _raw.xml());
+
+  /// The UUID, the same as in the submitted invoice.
+  String get uuid => _native(() => _raw.uuid());
+
+  /// The invoice hash of the returned XML, the same as of the submitted invoice.
+  String get invoiceHash => _native(() => _raw.invoiceHash());
+
+  /// The QR code to print on the invoice, in Base64.
+  String get qrCode => _native(() => _raw.qrCode());
+
+  /// Verify the signature that ZATCA added, with the certificate inside the XML.
+  ///
+  /// Success does not mean that the certificate is from ZATCA: its issuer, expiry and
+  /// revocation are not checked. This always fails for an invoice from the developer
+  /// sandbox, whose sample certificate does not belong to the signature.
+  void verifySignature() => _native(() => _raw.verifySignature());
+}
+
 /// Credentials for ZATCA's compliance checks, exchanged for a [ProductionCsid].
 final class ComplianceCsid {
   ComplianceCsid._(this._raw);

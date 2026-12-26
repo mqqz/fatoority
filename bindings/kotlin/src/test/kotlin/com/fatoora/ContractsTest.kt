@@ -424,6 +424,30 @@ class ContractsTest {
         }
     }
 
+    @Test fun clearedInvoicesAreMatchedWithTheSubmittedOne() {
+        val root = File(System.getProperty("fatoora.fixtures"), "../clearance")
+        val synthetic = File(root, "synthetic-200.json").readBytes()
+        fun <T> cleared(status: Int, body: ByteArray, operation: InvoiceOperation = InvoiceOperation.Clearance, check: (ClearedInvoice) -> T) =
+            SignedInvoice.fromXml(File(root, "submitted.xml").readText()).use { submitted ->
+                ValidationResponse.decodeResponse(operation, status, body).use { response ->
+                    response.matchClearedInvoice(submitted).use { cleared ->
+                        assertEquals(response.clearedInvoiceXml, cleared.xml)
+                        submitted.data().use { assertEquals(it.uuid, cleared.uuid) }
+                        assertEquals(submitted.invoiceHash, cleared.invoiceHash)
+                        assertNotEquals(submitted.qrCode, cleared.qrCode)
+                        check(cleared)
+                    }
+                }
+            }
+        cleared(208, synthetic) { it.verifySignature() }
+        cleared(202, File(root, "sandbox-202.json").readBytes()) {
+            assertFailsWith<CryptoException> { it.verifySignature() }
+        }
+        assertFailsWith<InvalidInputException> { cleared(200, synthetic, InvoiceOperation.Compliance) {} }
+        val missing = assertFailsWith<ParseException> { cleared(208, ByteArray(0)) {} }
+        assertTrue("\"reason\":\"missing\"" in missing.detailsJson)
+    }
+
     @Test fun storedResponsesDecodeWithoutTheRequest() {
         val reported = """{"operation":"Clearance","validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}""".toByteArray()
         for ((operation, status, body, outcome) in listOf(

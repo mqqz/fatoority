@@ -4,6 +4,7 @@
 // Forward declarations for binding add functions
 namespace _native{
   
+void add_ClearedInvoice_binding(nb::module_);
 void add_ComplianceCsid_binding(nb::module_);
 void add_ComplianceRequest_binding(nb::module_);
 void add_InvoiceRequest_binding(nb::module_);
@@ -126,6 +127,7 @@ NB_MODULE(_native, mod)
         .def("__str__", [](const std::monostate &)
              { return ""; });// Module declarations
     // Add bindings
+    add_ClearedInvoice_binding(mod);
     add_ComplianceCsid_binding(mod);
     add_ComplianceRequest_binding(mod);
     add_InvoiceRequest_binding(mod);

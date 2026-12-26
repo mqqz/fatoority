@@ -496,3 +496,49 @@ fn stored_responses_decode_without_the_request() {
         assert!(!written(|out| error.message(out)).contains("new-secret"));
     }
 }
+
+#[test]
+fn a_cleared_invoice_is_matched_with_the_submitted_one() {
+    let xml = include_bytes!("../../fatoora-core/tests/fixtures/clearance/submitted.xml");
+    let synthetic =
+        include_bytes!("../../fatoora-core/tests/fixtures/clearance/synthetic-200.json");
+    let sandbox = include_bytes!("../../fatoora-core/tests/fixtures/clearance/sandbox-202.json");
+    let mut submitted = ok(SignedInvoice::from_xml(xml));
+    let decode = |status, body| {
+        ok(ValidationResponse::decode_response(
+            InvoiceOperation::Clearance,
+            status,
+            body,
+        ))
+    };
+    let response = decode(208, synthetic);
+    let cleared = ok(response.match_cleared_invoice(&submitted));
+    assert_eq!(
+        written(|out| ok(cleared.xml(out))),
+        written(|out| ok(response.cleared_invoice_xml(out)))
+    );
+    assert_eq!(
+        written(|out| ok(cleared.uuid(out))),
+        written(|out| ok(ok(submitted.data()).uuid(out)))
+    );
+    assert_eq!(
+        written(|out| ok(cleared.invoice_hash(out))),
+        written(|out| ok(submitted.invoice_hash(out)))
+    );
+    assert!(!written(|out| ok(cleared.qr_code(out))).is_empty());
+    ok(cleared.verify_signature());
+
+    let sandbox = ok(decode(202, sandbox).match_cleared_invoice(&submitted));
+    let error = sandbox.verify_signature().err().unwrap();
+    assert_eq!(error.code(), 5);
+    assert!(written(|out| error.details_json(out)).contains("invalid_signature"));
+    let error = decode(208, b"")
+        .match_cleared_invoice(&submitted)
+        .err()
+        .unwrap();
+    assert_eq!(error.code(), 3);
+
+    written(|out| ok(submitted.into_xml(out)));
+    let error = response.match_cleared_invoice(&submitted).err().unwrap();
+    assert_eq!(error.code(), 1);
+}

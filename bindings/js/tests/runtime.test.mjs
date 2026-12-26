@@ -218,6 +218,29 @@ test('all credential operations share Rust decoding; a renewal says what comes n
   assert.equal(calls[1].init.method, 'PATCH');
 });
 
+test('a cleared invoice is matched with the submitted one', () => {
+  const bytes = (value) => new TextEncoder().encode(value);
+  const submitted = sdk.SignedInvoice.fromXml(loadFixture('clearance/submitted.xml'));
+  const synthetic = loadFixture('clearance/synthetic-200.json');
+  const decode = (body, status = 200, operation = sdk.InvoiceOperation.Clearance) =>
+    sdk.ValidationResponse.decodeResponse(operation, status, bytes(body));
+  for (const [status, body] of [[202, loadFixture('clearance/sandbox-202.json')], [208, synthetic]]) {
+    const cleared = decode(body, status).matchClearedInvoice(submitted);
+    assert.equal(cleared.xml, Buffer.from(JSON.parse(body).clearedInvoice, 'base64').toString());
+    assert.equal(cleared.uuid, submitted.data().uuid);
+    assert.equal(cleared.invoiceHash, submitted.invoiceHash);
+    assert.notEqual(cleared.qrCode, submitted.qrCode);
+    if (body === synthetic) cleared.verifySignature();
+    else assert.throws(() => cleared.verifySignature(), e => e instanceof sdk.CryptoError && e.details.reason === 'invalid_signature');
+  }
+  const problem = (type, reason) => (e) => e instanceof type && e.details.type === 'api_cleared_invoice' && e.details.reason === reason;
+  const other = JSON.stringify({ ...JSON.parse(synthetic), clearedInvoice: null });
+  assert.throws(() => decode(other, 208).matchClearedInvoice(submitted), problem(sdk.ParseError, 'missing'));
+  assert.throws(() => decode(synthetic, 200, sdk.InvoiceOperation.Reporting).matchClearedInvoice(submitted), problem(sdk.InvalidInputError, 'not_clearance'));
+  assert.throws(() => decode(synthetic).matchClearedInvoice(invoice()), problem(sdk.ValidationError, 'field_mismatch'));
+  assert.throws(() => decode(synthetic).matchClearedInvoice('<Invoice/>'), { name: 'TypeError', message: 'submitted is not a SignedInvoice' });
+});
+
 test('stored responses decode without the client, the invoice or the credentials', async () => {
   const bytes = (value) => new TextEncoder().encode(JSON.stringify(value));
   const { Reporting, Clearance, Compliance } = sdk.InvoiceOperation;

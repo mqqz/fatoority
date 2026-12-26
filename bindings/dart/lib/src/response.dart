@@ -5,8 +5,11 @@ part of 'facade.dart';
 /// A response is returned whether or not ZATCA accepted the invoice. Check
 /// [outcome] or call [ensureAccepted].
 final class ValidationResponse {
-  ValidationResponse._(raw.ValidationResponse native)
-    : httpStatus = native.httpStatus(),
+  ValidationResponse._(
+    raw.ValidationResponse native,
+    this._operation,
+    this._body,
+  ) : httpStatus = native.httpStatus(),
       outcome = InvoiceOutcome.values[native.outcome().index],
       validationResults = ValidationResults._from(native.validationResults()),
       reportingStatus = switch (native.reportingStatus()) {
@@ -45,11 +48,27 @@ final class ValidationResponse {
         _unsigned(status, 0xFFFF, 'status'),
         _bytes(body),
       ),
+      operation,
+      body,
     ),
   );
 
-  static ValidationResponse _from(raw.ValidationResponse native) =>
-      _copy(native, native.dispose, ValidationResponse._);
+  /// Copies [native], which was decoded from the [body] that answers [operation].
+  static ValidationResponse _from(
+    raw.ValidationResponse native,
+    InvoiceOperation operation,
+    List<int> body,
+  ) => _copy(
+    native,
+    native.dispose,
+    (native) =>
+        ValidationResponse._(native, operation, Uint8List.fromList(body)),
+  );
+
+  // Decoded again for [matchClearedInvoice]. A native object could not be sent to
+  // another isolate.
+  final InvoiceOperation _operation;
+  final Uint8List _body;
 
   /// The HTTP status of the response.
   final int? httpStatus;
@@ -91,6 +110,29 @@ final class ValidationResponse {
     final FatooraException error => throw error,
     final value => value as String?,
   };
+
+  /// The cleared invoice, after checking that it is the [submitted] one.
+  ///
+  /// The invoice must have the same UUID and invoice hash, a new signature, and a QR
+  /// code that belongs to both. A duplicate works too, if ZATCA returned the invoice
+  /// again. See [ClearedInvoice.verifySignature] for the new signature.
+  ///
+  /// Throws an [ApiException] unless ZATCA accepted the invoice. Any other error has
+  /// the details type `api_cleared_invoice`, and does not mean that ZATCA rejected the
+  /// invoice.
+  ClearedInvoice matchClearedInvoice(SignedInvoice submitted) => _native(() {
+    final response = raw.ValidationResponse.decodeResponse(
+      raw.InvoiceOperation.values[_operation.index],
+      httpStatus!,
+      _body,
+    );
+    return _copy(
+      response,
+      response.dispose,
+      (response) =>
+          ClearedInvoice._(response.matchClearedInvoice(submitted._raw)),
+    );
+  });
 
   /// Throws an [ApiException] unless ZATCA accepted the invoice.
   void ensureAccepted() {

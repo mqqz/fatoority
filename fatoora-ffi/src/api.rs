@@ -178,6 +178,13 @@ pub mod ffi {
     #[diplomat::opaque]
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct ValidationResponse(pub(crate) fatoora_core::api::ValidationResponse);
+    /// The invoice that ZATCA returned for a clearance request, matched with the submitted
+    /// one: the same content, with a new signature and QR code. Give the buyer this one.
+    ///
+    /// It is not proven to come from ZATCA, and matching does not check the new signature.
+    #[diplomat::opaque]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct ClearedInvoice(fatoora_core::api::ClearedInvoice);
     #[diplomat::opaque]
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct ValidationResults(pub(crate) fatoora_core::api::ValidationResults);
@@ -862,6 +869,32 @@ pub mod ffi {
             })
         }
     }
+    impl ClearedInvoice {
+        /// The exact XML that ZATCA returned. Store it without changes.
+        pub fn xml(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.xml(), out))
+        }
+        /// The UUID, the same as in the submitted invoice.
+        pub fn uuid(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.uuid().as_str(), out))
+        }
+        /// The invoice hash of the returned XML, the same as of the submitted invoice.
+        pub fn invoice_hash(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.invoice_hash().as_str(), out))
+        }
+        /// The QR code to print on the invoice, in Base64.
+        pub fn qr_code(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.qr_code(), out))
+        }
+        /// Verify the signature that ZATCA added, with the certificate inside the XML.
+        ///
+        /// Success does not mean that the certificate is from ZATCA: its issuer, expiry and
+        /// revocation are not checked. This always fails for an invoice from the developer
+        /// sandbox, whose sample certificate does not belong to the signature.
+        pub fn verify_signature(&self) -> Result<(), Box<BindingError>> {
+            boundary(|| self.0.verify_signature().map_err(core_error))
+        }
+    }
     impl ValidationResponse {
         /// Decode the response to `operation` from its HTTP status and body, for example
         /// one stored before a restart. The result is the same as from the client or the
@@ -890,6 +923,27 @@ pub mod ffi {
         }
         pub fn ensure_accepted(&self) -> Result<(), Box<BindingError>> {
             boundary(|| self.0.ensure_accepted().map_err(core_error))
+        }
+        /// Get the cleared invoice, after checking that it is the submitted one.
+        ///
+        /// Fails unless ZATCA accepted the clearance request and returned an invoice with the
+        /// same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
+        /// duplicate works too, if ZATCA returned the invoice again. An error of the details
+        /// type `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
+        pub fn match_cleared_invoice(
+            &self,
+            submitted: &SignedInvoice,
+        ) -> Result<Box<ClearedInvoice>, Box<BindingError>> {
+            boundary(|| {
+                let submitted = submitted
+                    .0
+                    .as_ref()
+                    .ok_or_else(|| local_error(1, "signed invoice has been consumed"))?;
+                self.0
+                    .match_cleared_invoice(submitted)
+                    .map(|v| Box::new(ClearedInvoice(v)))
+                    .map_err(core_error)
+            })
         }
         // A fallible optional string is an `x_present`/`x` pair: Diplomat cannot
         // express `Result<Option<()>, E>`. The generated facades merge the pair
