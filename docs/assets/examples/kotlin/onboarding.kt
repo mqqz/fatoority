@@ -37,3 +37,16 @@ fun clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCs
         else response.matchClearedInvoice(invoice).use { it.xml }
     }
 // --8<-- [end:clear]
+
+// --8<-- [start:clear-or-report]
+/**
+ * Clears a standard invoice, or reports the same one if ZATCA says that clearance is disabled.
+ * Check the outcome of the response, and close it.
+ */
+fun clearOrReport(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCsid): ValidationResponse =
+    try {
+        client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en")
+    } catch (_: ClearanceDisabledException) {
+        client.reportStandardInvoice(invoice, credentials, "en")
+    }
+// --8<-- [end:clear-or-report]

@@ -236,6 +236,39 @@ that it is a duplicate. That answer normally has the cleared invoice too, but do
 the one you stored.
 **Never give the buyer the XML you sent:** it does not have ZATCA's stamp.
 
+### If ZATCA has disabled clearance { #clearance-disabled }
+
+ZATCA can disable clearance for a time. It then answers a clearance request with HTTP 303 and a message, and
+standard invoices are reported instead.
+
+{% if slug == "cli" %}
+Read the message, because a proxy can answer 303 too. ZATCA documents this one, with the spelling mistake:
+
+```json
+{ "message": "Clearance is deactiviated. Please use the /invoices/reporting/single endpoint instead." }
+```
+
+Only then send the **same** `request.json` to `/invoices/reporting/single` with `Clearance-Status: 0`. Do not
+follow the redirect with `curl -L`. The invoice is reported when the answer has `"reportingStatus": "REPORTED"`.
+There is no cleared invoice then.
+{% else %}
+The library tells you, and you decide whether to report the same signed invoice:
+
+=== "Dart"
+
+    ```dart
+    --8<-- "bindings/dart/example/api.dart:clear-or-report"
+    ```
+
+=== "Other languages"
+
+    {{ snippet("onboarding", "clear-or-report") }}
+
+A reported invoice comes back without ZATCA's stamp and QR code.
+[Standard invoices while clearance is disabled](../reference/api-client.md#clearance-disabled) explains when to
+use this, and what nobody could test yet.
+{% endif %}
+
 ## Next
 
 - [Go live](go-live.md)

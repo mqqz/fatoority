@@ -60,6 +60,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `ResponseEncoding` | A successful answer that is not UTF-8 text |
     | `ResponseDecode`, `RenewalResponse` | A successful answer without a usable result |
     | `Response`, `Unauthorized`, `ServerError` | An HTTP error. Look at `http_status()`: 401 and 403 for credentials, 429 for too many requests, 5xx for the server. |
+    | `ClearanceDisabled` | ZATCA says that clearance is disabled. You can [report the same standard invoice](api-client.md#clearance-disabled). |
     | `ClearedInvoice` | The [cleared invoice](api-client.md#cleared-invoice) is missing, unreadable or not yours, or its signature is not verified. It does not mean that ZATCA rejected the invoice. The `problem` says why, and `http_status` is `None` if you checked the signature. |
     | `NotAccepted` | From `ensure_accepted()`: ZATCA did not accept the invoice |
 
@@ -245,6 +246,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `fatoora_error_http_status(error)` | The HTTP status, or 0 if no answer came |
     | `fatoora_error_is_unsent(error)`, `fatoora_error_is_transient(error)` | [What happened to the request](api-client.md#resubmission) |
     | `fatoora_error_retry_after_seconds(error, &seconds)` | Whether the server asked to wait, and for how long |
+    | `fatoora_error_is_clearance_disabled(error)` | Whether ZATCA said that [clearance is disabled](api-client.md#clearance-disabled) |
 
     The two strings belong to the error, so copy them before `fatoora_error_free`. Pass `NULL`
     instead of `&error` when the status is enough. Free an old error before you use its variable
@@ -278,13 +280,15 @@ A failed invoice check is not always an error: ZATCA validation gives you a
 {% if slug in ("python", "javascript") %}
 All of them are subclasses of `FatooraError`. A code this version does not know is a plain
 `FatooraError`. A problem with a [cleared invoice](api-client.md#cleared-invoice) is a `ClearedInvoiceError`, a subclass
-of `ParseError` with a `reason` and a `field`.
+of `ParseError` with a `reason` and a `field`. If ZATCA says that
+[clearance is disabled](api-client.md#clearance-disabled), you get a `ClearanceDisabledError`, a subclass of `ApiError`.
 {% elif slug == "c" %}
 `FATOORA_OK` is zero.
 {% elif slug != "rust" %}
 All of them are subclasses of `FatooraException`. A code this version does not know is a plain
 `FatooraException`. A problem with a [cleared invoice](api-client.md#cleared-invoice) is a `ClearedInvoiceException`, a
-subclass of `ParseException` with a `{{ {"csharp": "Reason", "java": "getReason()"}.get(slug, "reason") }}` and a `{{ {"csharp": "Field", "java": "getField()"}.get(slug, "field") }}`.
+subclass of `ParseException` with a `{{ {"csharp": "Reason", "java": "getReason()"}.get(slug, "reason") }}` and a `{{ {"csharp": "Field", "java": "getField()"}.get(slug, "field") }}`. If ZATCA says that
+[clearance is disabled](api-client.md#clearance-disabled), you get a `ClearanceDisabledException`, a subclass of `ApiException`.
 {% endif %}
 
 ## Details
@@ -320,6 +324,7 @@ A missing or wrong invoice field looks like this:
 | `zatca_validation_execution` | `kind`, optional `stage`, `assertion_site`, `location`, `diagnostics`, and partial `report` |
 | `xml_serialize`, `signing_xml`, `signing_input` | `diagnostics` |
 | `api_response` | `http_status`: actual HTTP status; `body`: response text; `response`: complete parsed JSON or null |
+| `api_clearance_disabled` | `http_status`; `body`: response text. ZATCA says that [clearance is disabled](api-client.md#clearance-disabled). |
 | `api_response_decode` | `http_status`, `body`, `message` for a malformed 2xx response |
 | `api_response_encoding` | `http_status` for a 2xx response that is not UTF-8 text. An HTTP 208 for a clearance is a duplicate instead, whatever its body is. |
 | `api_response_read` | `http_status`, `message` for a failed response-body read |

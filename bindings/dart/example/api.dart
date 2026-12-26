@@ -79,6 +79,25 @@ Future<String?> clearInvoice(
 }
 // --8<-- [end:clear]
 
+// --8<-- [start:clear-or-report]
+/// Clears a standard invoice, or reports the same one if ZATCA says that
+/// clearance is disabled.
+Future<ValidationResponse> clearOrReport(
+  ZatcaClient client,
+  SignedInvoice invoice,
+  ProductionCsid credentials,
+) async {
+  ValidationResponse response;
+  try {
+    response = await client.clearStandardInvoice(invoice, credentials);
+  } on ClearanceDisabledException {
+    response = await client.reportStandardInvoice(invoice, credentials);
+  }
+  response.ensureAccepted();
+  return response;
+}
+// --8<-- [end:clear-or-report]
+
 Future<void> main() async {
   final token = Platform.environment['ZATCA_TOKEN'];
   final secret = Platform.environment['ZATCA_SECRET'];

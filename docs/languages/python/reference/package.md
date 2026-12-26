@@ -40,7 +40,7 @@ These are `IntEnum` classes:
 | `InvoiceFlag` | `THIRD_PARTY`, `NOMINAL`, `EXPORT`, `SUMMARY`, `SELF_BILLED` |
 | `InvoiceOutcome` | `ACCEPTED`, `REJECTED`, `DUPLICATE`, `UNKNOWN` |
 | `ClearanceMode` | `DISABLED`, `ENABLED` |
-| `InvoiceOperation` | `REPORTING`, `CLEARANCE`, `COMPLIANCE` |
+| `InvoiceOperation` | `REPORTING`, `CLEARANCE`, `COMPLIANCE`, `STANDARD_REPORTING` |
 
 The statuses in a ZATCA response are `str` enums, so
 `response.reporting_status == "REPORTED"` works:

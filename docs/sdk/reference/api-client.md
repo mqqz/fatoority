@@ -19,6 +19,7 @@ The client gets credentials from ZATCA and sends it signed invoices. For a walkt
 | Check an invoice | A signed invoice and compliance credentials | A response. The invoice is not reported or cleared. |
 | Report an invoice | A signed simplified invoice and production credentials | A response |
 | Clear an invoice | A signed standard invoice and production credentials | A response, with the cleared invoice |
+| Report a standard invoice | The same, and only [while ZATCA has disabled clearance](#clearance-disabled) | A response, without a cleared invoice |
 
 "Production credentials" is ZATCA's name for them in every environment, the sandbox included.
 Sending the wrong kind of invoice, or credentials from another
@@ -27,7 +28,7 @@ Sending the wrong kind of invoice, or credentials from another
 | Input | Value |
 | --- | --- |
 | Token and secret | From the credentials. Keep them out of your logs. |
-| Clearance mode | {% if slug == "dart" %}Set for you. {% endif %}Disabled when you report, enabled when you clear. It is only sent as a header: it does not choose the operation. |
+| Clearance mode | {% if slug == "dart" %}Set for you. {% endif %}Disabled when you report, enabled when you clear. It is only sent as a header: it does not choose the operation, or switch clearance on or off at ZATCA. |
 | Language | `ar` for Arabic messages. Anything else is English. |
 
 ## The response { #interpret-an-invoice-response }
@@ -43,7 +44,7 @@ passes for accepted and duplicate invoices, and fails for the others.
 | Duplicate | ZATCA already has an invoice with this hash | |
 | Unknown | The status is missing or not known, or it is good but there are errors | The same |
 
-A duplicate is HTTP 409 when you report and HTTP 208 when you clear. Treat it as accepted,
+A duplicate is HTTP 409 when you report a simplified invoice and HTTP 208 when you clear. Treat it as accepted,
 whatever the other statuses say. A 208 normally contains the cleared invoice. If it does not,
 look for it in an earlier response. See [no usable invoice](#no-cleared-invoice).
 
@@ -99,7 +100,8 @@ status, because nothing is sent. The outcome of the response is what counts, so 
 | HTTP 401 or 403 | The credentials were refused | Fix them, then send the same signed XML |
 | HTTP 429 or 5xx | ZATCA or its gateway has a problem now. Treat it as **not known**. | Wait for `{{ asks[3] }}` if it is there, then send the same signed XML again |
 | A successful status that cannot be read | **Not known** | [Keep the answer](#send) and send the same signed XML again |
-| HTTP 303 when you clear | Not cleared, and the status does not say why. ZATCA describes a 303 for the time when clearance is switched off, but another server on the way can redirect too. | [Keep the answer](#send) and find out from ZATCA whether clearance is off. Do not report the invoice only because of this status, and do not make a new one. |
+| HTTP 303 when you clear, and the error says that clearance is disabled | ZATCA neither cleared nor reported it | [Report the same signed invoice](#clearance-disabled) |
+| Any other HTTP 303 when you clear | Not cleared, and the status does not say why. Another server on the way can redirect too. | [Keep the answer](#send) and ask ZATCA. Do not report the invoice only because of this status, and do not make a new one. |
 | HTTP 413 | The invoice is too large, and ZATCA did not receive it | Make it smaller, as a new invoice |
 | Any other HTTP status | ZATCA or its gateway refused the request | Fix the cause first. [Troubleshooting](../guides/troubleshooting.md#send-to-zatca) has the common ones. |
 
@@ -285,6 +287,44 @@ Matching only checks that the new signature is not made with your key. To check 
 - **That production signs in the same way.** We checked this with answers from the sandbox and the
   simulation environment. [What we found](https://docs.fatoority.com/development/cleared-invoice-evidence/) has all the sources.
 
+## Standard invoices while clearance is disabled { #clearance-disabled }
+
+ZATCA can disable clearance for a time, for example in an emergency. A standard invoice, credit note or
+debit note is then reported instead of cleared. Always ask for clearance first. If ZATCA says that
+clearance is disabled, you get {% if slug == "rust" %}`ZatcaError::ClearanceDisabled`{% elif slug in ("python", "javascript") %}a `ClearanceDisabledError`{% elif slug == "c" %}an error for which `fatoora_error_is_clearance_disabled` is true{% else %}a `ClearanceDisabledException`{% endif %}, and can
+pass **the same signed invoice** to `{{ "fatoora_zatca_client_" if slug == "c" }}{{ name("report_standard_invoice") }}`:
+
+=== "Dart"
+
+    ```dart
+    --8<-- "bindings/dart/example/api.dart:clear-or-report"
+    ```
+
+=== "Other languages"
+
+    {{ snippet("onboarding", "clear-or-report") }}
+
+- **It is your decision.** The library never sends the second request by itself. Both requests have the same
+  document, with the same UUID, counter and hashes, so do not build or sign the invoice again.
+- **Report only after this error.** After a timeout, a server error or another redirect, ask for clearance again.
+- **Ask for clearance again with the next invoice.** Only ZATCA's answer tells you that clearance is back.
+- **A reported invoice is not a cleared one.** ZATCA only answers `REPORTED`, and sends back no stamp, QR code or
+  invoice. `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("match_cleared_invoice") }}` therefore fails{% if slug != "rust" %} with the reason `not_clearance`{% endif %}. Store which of the two happened.
+- **HTTP 409 is an error here**, not a duplicate. ZATCA describes it only for simplified invoices. If you
+  sent the same invoice before and did not get the answer, the message in the 409 can still say that it was reported.
+
+An HTTP 303 alone does not prove that clearance is disabled, because a proxy can redirect too. The library also looks for
+the English message of ZATCA's API documentation. Any other 303 is an ordinary {% if slug == "rust" %}`ZatcaError::Response`{% elif slug == "c" %}`FATOORA_API` error{% elif slug in ("python", "javascript") %}`ApiError`{% else %}`ApiException`{% endif %}. So do not
+ask for Arabic messages when you clear: we do not know that text.{% if slug == "javascript" %} A browser hides every 303, so there
+you only get a `NetworkError`. Send from a server.{% endif %}
+
+!!! warning "Not tested against real ZATCA servers"
+
+    ZATCA said in August 2025 that it had never disabled clearance. The library follows ZATCA's documents, but nobody
+    could check the answer of simulation or production yet. If ZATCA uses another message there, you get the ordinary
+    error. Read its text and ask ZATCA before you report the invoice.
+    [What we found](https://docs.fatoority.com/development/clearance-disabled-evidence/) has all the sources.
+
 ## Reading a stored response { #stored-responses }
 
 If your program stops after ZATCA answered, it does not have to send the invoice again to know the
@@ -292,7 +332,7 @@ result. Store the answer, and read it again whenever you need it:
 
 | Store | Why |
 | --- | --- |
-| The operation: reporting, clearance or compliance check | The body does not say which request it answers, and the same body can mean different things |
+| The operation: reporting, clearance, compliance check or standard reporting | The body does not say which request it answers, and the same body can mean different things |
 | The HTTP status | A duplicate, for example, only shows in the status. Its body can be empty. |
 | The body, byte for byte | It has everything else |
 
@@ -808,6 +848,7 @@ answer and repeated requests are up to your code.
     | `check_invoice_compliance(invoice: &SignedInvoice, credentials: &CsidCredentials<Compliance>)` | `Result<ValidationResponse, ZatcaError>` |
     | `report_simplified_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, clearance_mode: ClearanceMode, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
     | `clear_standard_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, clearance_mode: ClearanceMode, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
+    | `report_standard_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, accept_language: Option<&str>)`: only [while clearance is disabled](#clearance-disabled) | `Result<ValidationResponse, ZatcaError>` |
 
     `ClearanceMode::Enabled` / `ClearanceMode::Disabled` send the `Clearance-Status`
     header as `1` / `0`. `ClearanceMode::from(flag)` converts a `bool`.
@@ -908,6 +949,7 @@ answer and repeated requests are up to your code.
     | `check_invoice_compliance(invoice: SignedInvoice, ccsid: ComplianceCsid)` | `ValidationResponse` |
     | `report_simplified_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, clearance: ClearanceMode, accept_language: Optional[str] = None)` | `ValidationResponse` |
     | `clear_standard_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, clearance: ClearanceMode, accept_language: Optional[str] = None)` | `ValidationResponse` |
+    | `report_standard_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, accept_language: Optional[str] = None)`: only [while clearance is disabled](#clearance-disabled) | `ValidationResponse` |
 
     `clearance` (required) and `accept_language` are keyword-only.
     `ClearanceMode.DISABLED` sends `Clearance-Status: 0` and `ClearanceMode.ENABLED`
@@ -1002,6 +1044,7 @@ answer and repeated requests are up to your code.
     | `checkInvoiceCompliance(invoice, credentials, options = {})` | `ValidationResponse` |
     | `reportSimplifiedInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {})` | `ValidationResponse` |
     | `clearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {})` | `ValidationResponse` |
+    | `reportStandardInvoice(invoice, credentials, acceptLanguage = null, options = {})`: only [while clearance is disabled](#clearance-disabled) | `ValidationResponse` |
 
     `clearanceMode` is `ClearanceMode.Disabled` or `ClearanceMode.Enabled`. Anything else, including
     a boolean, is a `TypeError`. Every `options` takes `{ signal: AbortSignal }`, which you can use to
@@ -1069,8 +1112,8 @@ answer and repeated requests are up to your code.
 
     Each method above has a `prepare` counterpart with the same arguments, without `options`:
     `prepareRequestComplianceCsid`, `prepareRequestProductionCsid`, `prepareRenewCsid`,
-    `prepareCheckInvoiceCompliance`, `prepareReportSimplifiedInvoice`, and
-    `prepareClearStandardInvoice`. They send nothing, and are not promises. They return
+    `prepareCheckInvoiceCompliance`, `prepareReportSimplifiedInvoice`,
+    `prepareClearStandardInvoice` and `prepareReportStandardInvoice`. They send nothing, and are not promises. They return
     `ComplianceRequest`, `ProductionRequest`, `RenewalRequest`, or `InvoiceRequest`
     according to the operation.
 
@@ -1104,6 +1147,7 @@ answer and repeated requests are up to your code.
     | `CheckInvoiceCompliance` | `SignedInvoice invoice`, `ComplianceCsid credentials` | `ValidationResponse` |
     | `ReportSimplifiedInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `string? acceptLanguage` | `ValidationResponse` |
     | `ClearStandardInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `string? acceptLanguage` | `ValidationResponse` |
+    | `ReportStandardInvoice`, only [while clearance is disabled](#clearance-disabled) | `SignedInvoice invoice`, `ProductionCsid credentials`, `string? acceptLanguage` | `ValidationResponse` |
 
     Pass `null` for the default language.
 
@@ -1166,10 +1210,10 @@ answer and repeated requests are up to your code.
 
     ### Prepared requests
 
-    Use the six methods `PrepareRequestComplianceCsid`,
+    Use the seven methods `PrepareRequestComplianceCsid`,
     `PrepareRequestProductionCsid`, `PrepareRenewCsid`,
     `PrepareCheckInvoiceCompliance`, `PrepareReportSimplifiedInvoice`,
-    and `PrepareClearStandardInvoice` with the same inputs as their HTTP
+    `PrepareClearStandardInvoice` and `PrepareReportStandardInvoice` with the same inputs as their HTTP
     counterparts. They return `ComplianceRequest` for compliance credentials,
     `ProductionRequest` for production credentials, `RenewalRequest` for renewal, and
     `InvoiceRequest` for invoice operations, without sending HTTP.
@@ -1201,6 +1245,7 @@ answer and repeated requests are up to your code.
     | `checkInvoiceCompliance` | `invoice: SignedInvoice`, `credentials: ComplianceCsid` | `ValidationResponse` |
     | `reportSimplifiedInvoice` | `invoice: SignedInvoice`, `credentials: ProductionCsid`, `clearanceMode: ClearanceMode`, `acceptLanguage: String?` | `ValidationResponse` |
     | `clearStandardInvoice` | `invoice: SignedInvoice`, `credentials: ProductionCsid`, `clearanceMode: ClearanceMode`, `acceptLanguage: String?` | `ValidationResponse` |
+    | `reportStandardInvoice`, only [while clearance is disabled](#clearance-disabled) | `invoice: SignedInvoice`, `credentials: ProductionCsid`, `acceptLanguage: String?` | `ValidationResponse` |
 
     You can leave out the language.
 
@@ -1263,10 +1308,10 @@ answer and repeated requests are up to your code.
 
     ### Prepared requests
 
-    Use the six methods `prepareRequestComplianceCsid`,
+    Use the seven methods `prepareRequestComplianceCsid`,
     `prepareRequestProductionCsid`, `prepareRenewCsid`,
     `prepareCheckInvoiceCompliance`, `prepareReportSimplifiedInvoice`,
-    and `prepareClearStandardInvoice` with the same inputs as their HTTP
+    `prepareClearStandardInvoice` and `prepareReportStandardInvoice` with the same inputs as their HTTP
     counterparts. They return `ComplianceRequest` for compliance credentials,
     `ProductionRequest` for production credentials, `RenewalRequest` for renewal, and
     `InvoiceRequest` for invoice operations, without sending HTTP.
@@ -1299,6 +1344,7 @@ answer and repeated requests are up to your code.
     | `checkInvoiceCompliance` | `SignedInvoice invoice`, `ComplianceCsid credentials` | `ValidationResponse` |
     | `reportSimplifiedInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `String acceptLanguage` | `ValidationResponse` |
     | `clearStandardInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `String acceptLanguage` | `ValidationResponse` |
+    | `reportStandardInvoice`, only [while clearance is disabled](#clearance-disabled) | `SignedInvoice invoice`, `ProductionCsid credentials`, `String acceptLanguage` | `ValidationResponse` |
 
     You can leave out the language.
 
@@ -1357,10 +1403,10 @@ answer and repeated requests are up to your code.
 
     ### Prepared requests
 
-    Use the six methods `prepareRequestComplianceCsid`,
+    Use the seven methods `prepareRequestComplianceCsid`,
     `prepareRequestProductionCsid`, `prepareRenewCsid`,
     `prepareCheckInvoiceCompliance`, `prepareReportSimplifiedInvoice`,
-    and `prepareClearStandardInvoice` with the same inputs as their HTTP
+    `prepareClearStandardInvoice` and `prepareReportStandardInvoice` with the same inputs as their HTTP
     counterparts. They return `ComplianceRequest` for compliance credentials,
     `ProductionRequest` for production credentials, `RenewalRequest` for renewal, and
     `InvoiceRequest` for invoice operations, without sending HTTP.
@@ -1395,6 +1441,7 @@ answer and repeated requests are up to your code.
     | `checkInvoiceCompliance` | `SignedInvoice`, `ComplianceCsid` | `ValidationResponse` |
     | `reportSimplifiedInvoice` | `SignedInvoice`, `ProductionCsid`, `clearanceMode:`, `acceptLanguage:` | `ValidationResponse` |
     | `clearStandardInvoice` | `SignedInvoice`, `ProductionCsid`, `clearanceMode:`, `acceptLanguage:` | `ValidationResponse` |
+    | `reportStandardInvoice`, only [while clearance is disabled](#clearance-disabled) | `SignedInvoice`, `ProductionCsid`, `acceptLanguage:` | `ValidationResponse` |
 
     Arguments with a colon are optional and named. `clearanceMode` is
     `ClearanceMode.disabled` for reporting and `ClearanceMode.enabled` for clearance
@@ -1496,6 +1543,10 @@ answer and repeated requests are up to your code.
         const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice,
         const FatooraProductionCsid *credentials, FatooraClearanceMode clearance_mode,
         const char *accept_language, FatooraValidationResponse **out, FatooraError **error);
+    FatooraStatus fatoora_zatca_client_report_standard_invoice(
+        const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice,
+        const FatooraProductionCsid *credentials, const char *accept_language,
+        FatooraValidationResponse **out, FatooraError **error);
     FatooraStatus fatoora_compliance_csid_new(
         FatooraEnvironment environment, const char *request_id, const char *token,
         const char *secret, FatooraComplianceCsid **out, FatooraError **error);
@@ -1593,7 +1644,7 @@ answer and repeated requests are up to your code.
 
     ### Prepared requests
 
-    Add `prepare_` after `fatoora_zatca_client_` in the six HTTP function names above.
+    Add `prepare_` after `fatoora_zatca_client_` in the seven HTTP function names above.
     Inputs are identical; the output changes to `FatooraComplianceRequest **` for CSR
     issuance, `FatooraProductionRequest **` for production issuance,
     `FatooraRenewalRequest **` for renewal, or `FatooraInvoiceRequest **` for invoice operations.

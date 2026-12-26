@@ -70,3 +70,22 @@ FatooraStatus clear_invoice(const FatooraZatcaClient *client, const FatooraSigne
     return status;
 }
 // --8<-- [end:clear]
+
+// --8<-- [start:clear-or-report]
+/* Clears a standard invoice, or reports the same one if ZATCA says that clearance is disabled.
+   Check the outcome of *out, and free it with fatoora_validation_response_free. */
+FatooraStatus clear_or_report(const FatooraZatcaClient *client, const FatooraSignedInvoice *invoice,
+                              const FatooraProductionCsid *credentials, FatooraValidationResponse **out,
+                              FatooraError **error) {
+    FatooraError *refused = NULL;
+    FatooraStatus status = fatoora_zatca_client_clear_standard_invoice(
+        client, invoice, credentials, FATOORA_CLEARANCE_ENABLED, "en", out, &refused);
+    if (fatoora_error_is_clearance_disabled(refused)) {
+        fatoora_error_free(refused);
+        return fatoora_zatca_client_report_standard_invoice(client, invoice, credentials, "en", out, error);
+    }
+    if (error) *error = refused;
+    else fatoora_error_free(refused);
+    return status;
+}
+// --8<-- [end:clear-or-report]
