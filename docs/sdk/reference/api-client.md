@@ -81,8 +81,11 @@ still have received the invoice. A program that sends invoices from a queue need
 **None of them says "ZATCA has the invoice".** Only the outcome of a response does. If a request has no
 answer and is not unsent, nobody knows.
 
-Only ask about errors of a request. Loading an invoice or credentials, or reading an answer, gives errors that
+Only ask about errors of a request. Loading an invoice, a certificate or credentials gives errors that
 {% if slug == "rust" %}are not a `ZatcaError`{% else %}say nothing about a request: they have no status and are not unsent{% endif %}. Keep that code out of the part that handles a failed request.
+
+Reading the cleared invoice can fail after ZATCA accepted it. That error has the HTTP status of the answer, but the
+outcome of the response is what counts. Store the response before you read the cleared invoice.
 
 | You have | What happened | What to do |
 | --- | --- | --- |
