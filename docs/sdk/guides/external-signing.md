@@ -12,7 +12,8 @@ Every signature takes three steps:
 2. **Sign.** Your HSM or KMS signs those bytes.
 3. **Finish.** You pass the signature back. fatoority checks it and gives you the signed invoice.
 
-You do this for the CSR once, and then for every invoice.
+You do this for the CSR once, and then for every invoice. The certificate comes from
+[your credentials](api.md#use-the-certificate); nothing here needs the private key.
 
 You need [{{ "the command line installed" if slug == "cli" else "a project with the package installed" }}](../index.md#set-up-a-project) and
 these practice files:

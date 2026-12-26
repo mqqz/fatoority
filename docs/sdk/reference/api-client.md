@@ -88,7 +88,8 @@ two kinds of credentials:
 Expect compliance credentials, because the new certificate has to pass the same checks as the
 first one did. **You cannot report or clear invoices with these credentials.** The
 [sandbox](configuration.md) skips the checks and renews at once, so your own tests there never
-reach the first case.
+reach the first case. The certificate it renews to is a sample that does not match your key, so
+you cannot sign with it.
 
 === "Dart"
 
@@ -100,8 +101,8 @@ reach the first case.
 
     {{ snippet("renewal", "renew") }}
 
-Sign the samples with the new certificate, which is in the compliance credentials, and the key of
-the new CSR. Send the same documents as when you
+Sign the samples with [the certificate in the compliance credentials](../guides/api.md#use-the-certificate)
+and the key of the new CSR. Send the same documents as when you
 [got your first credentials](../guides/api.md#get-credentials).
 
 Keep the old credentials and use them until you have the new production credentials. Then store

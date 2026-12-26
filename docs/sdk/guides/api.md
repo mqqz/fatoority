@@ -21,8 +21,8 @@ You do this once per device.
 1. [Create a CSR and private key](csr.md).
 2. Get a one-time password (OTP) from the Fatoora portal. In the sandbox, use the
    one in the [developer portal](https://sandbox.zatca.gov.sa/IntegrationSandbox).
-3. Exchange both for temporary credentials, send your sample invoices, and ask for
-   the final credentials:
+3. Exchange both for temporary credentials. Sign your sample invoices with the
+   certificate in them, send the samples, and ask for the final credentials:
 
 === "CLI"
 
@@ -35,8 +35,12 @@ You do this once per device.
     curl -s $API/compliance -H 'Accept-Version: V2' -H "OTP: $ZATCA_OTP" \
       --json "{\"csr\": \"$(base64 < csr.pem | tr -d '\n')\"}" > compliance.json
 
-    # 2. Send each sample invoice
-    fatoora invoice-request --invoice sample.xml --api-request request.json
+    # 2. Sign each sample invoice with the temporary certificate, and send it
+    { echo '-----BEGIN CERTIFICATE-----'
+      jq -r .binarySecurityToken compliance.json | base64 -d | fold -w 64
+      echo; echo '-----END CERTIFICATE-----'; } > compliance.pem
+    fatoora sign --invoice sample.xml --cert compliance.pem --key key.pem --signed-invoice sample-signed.xml
+    fatoora invoice-request --invoice sample-signed.xml --api-request request.json
     curl -s $API/compliance/invoices -H 'Accept-Version: V2' \
       -u "$(jq -r '.binarySecurityToken + ":" + .secret' compliance.json)" --json @request.json
 
@@ -57,8 +61,43 @@ You do this once per device.
     {{ snippet("onboarding", "onboard") }}
 
 Send one sample of each document your CSR allows: invoice, credit note and debit
-note, for simplified and for standard invoices. Keep the final token, secret and
-certificate in a secret store.
+note, for simplified and for standard invoices. Keep the key and the final token and
+secret in a secret store.
+
+## Sign with your certificate { #use-the-certificate }
+
+The token of your credentials holds your certificate, so you do not need to store it
+separately. Real invoices need the certificate of the **final** credentials:
+
+=== "CLI"
+
+    ```sh
+    { echo '-----BEGIN CERTIFICATE-----'
+      jq -r .binarySecurityToken credentials.json | base64 -d | fold -w 64
+      echo; echo '-----END CERTIFICATE-----'; } > certificate.pem
+    fatoora cert-info --cert certificate.pem
+    fatoora sign --invoice invoice.xml --cert certificate.pem --key key.pem --signed-invoice signed.xml
+    ```
+
+=== "Dart"
+
+    ```dart
+    --8<-- "bindings/dart/example/api.dart:signer"
+    ```
+
+=== "Other languages"
+
+    {{ snippet("onboarding", "signer") }}
+
+A key that does not belong to the certificate is an error. If the key is in an HSM or KMS,
+[use the certificate to sign there](external-signing.md) instead of creating a signer.
+
+!!! note "The sandbox gives everyone the same final certificate"
+
+    The final certificate in the sandbox is ZATCA's public sample, not one for your key. Sign
+    with the [practice certificate and key](invoice-signing.md), which are that sample, and send
+    the invoice with the token and secret you got. In simulation and production, the
+    certificate belongs to your own key.
 
 {% if exists("guides/sandbox-walkthrough.md") %}
 The [first sandbox invoice](sandbox-walkthrough.md) walks through this step by step.

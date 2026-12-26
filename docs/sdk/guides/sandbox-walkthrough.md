@@ -163,26 +163,19 @@ Follow [get credentials](api.md#get-credentials) with the sandbox. You end up wi
 
 | You need | Where it comes from |
 | --- | --- |
-| `private-key.pem` | The key you created with your CSR |
-| `certificate.pem` | The certificate in the final answer from ZATCA |
 | Token | `binarySecurityToken` in the final answer |
 | Secret | `secret` in the final answer |
 
 ZATCA's [Developer Portal manual](https://www.zatca.gov.sa/en/E-Invoicing/SystemsDevelopers/ComplianceEnablementToolbox/Documents/Developer%20Portal%20User%20Manual.pdf)
 (PDF) shows the portal's screens.
 
-The token is the certificate, encoded twice. To get `certificate.pem` from it:
-
-```sh
-{ echo '-----BEGIN CERTIFICATE-----'; echo "$ZATCA_TOKEN" | base64 -d | fold -w 64; echo; echo '-----END CERTIFICATE-----'; } > certificate.pem
-```
-
-Then change the seller to the one in your CSR,
-{{ "at the top of `main.c`, and run `make` again" if slug == "c" else "in `input.json`" }}.
+Keep the practice certificate and key. The sandbox does not issue a final certificate for your own
+key: everyone gets this sample, so only its key can sign. In simulation and production you
+[sign with the certificate in your credentials](api.md#use-the-certificate).
 
 ## 4. Send it to ZATCA
 
-Replace the two practice files with yours, and set the token and secret:
+Set the token and secret:
 
 === "Linux, macOS"
 

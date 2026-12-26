@@ -40,6 +40,22 @@ A certificate gives you its subject, issuer, serial number, dates, VAT number, a
 types it allows, such as `1100`. The VAT number and invoice types can be missing. Then the
 checks for standard and simplified invoices are both false.
 
+### Certificates from a security token { #security-token }
+
+The `binarySecurityToken` of compliance and production credentials holds the certificate. ZATCA
+encodes the DER bytes in Base64 twice, and that is the only form accepted: a token that you
+decoded once, a PEM text, or a line break at the end is an error.
+
+| The token | Error |
+| --- | --- |
+| Is not Base64 | [`security_token`](errors.md#details), `invalid_base64` |
+| Decodes to something that is not Base64 | [`security_token`](errors.md#details), `invalid_nested_base64` |
+| Does not hold an X.509 certificate | [`certificate`](errors.md#details) |
+
+The error never shows the token. Reading a certificate does not check who issued it, whether it has
+expired, or whether ZATCA revoked it. The key is checked when you create a signer or finish an
+external signature.
+
 ## Calls
 
 === "Rust"
@@ -78,6 +94,8 @@ checks for standard and simplified invoices are both false.
     ```rust
     Certificate::from_pem(pem: &str) -> Result<Certificate, CertificateError>
     Certificate::from_der(der: &[u8]) -> Result<Certificate, CertificateError>
+    Certificate::from_security_token(token: &str) -> Result<Certificate, CertificateError>
+    credentials.certificate() -> Result<Certificate, CertificateError> // compliance or production
     cert.to_pem() -> String
     cert.to_der() -> Vec<u8>
     cert.subject() / issuer() / serial_number() -> &str
@@ -109,6 +127,7 @@ checks for standard and simplified invoices are both false.
     | `pending.prehash` | `bytes` (property), the 32 bytes to sign |
     | `pending.finish_der(signature: bytes)` / `finish_raw(signature: bytes)` | `SignedInvoice` / `str`; works once |
     | `Certificate.from_pem(pem: str)` / `from_der(der: bytes)` | `Certificate` |
+    | `credentials.certificate` / `Certificate.from_security_token(token: str)` | `Certificate` (property) / `Certificate` |
 
     `Certificate` properties: `subject`, `issuer`, `serial_number` (`str`), `not_before` and `not_after` (aware UTC `datetime`), `vat_number` and `invoice_types` (`str | None`), `permits_standard_invoices` and `permits_simplified_invoices` (`bool`); `to_pem()` and `to_der()` are methods.
 
@@ -129,6 +148,7 @@ checks for standard and simplified invoices are both false.
     | `pending.prehash()` | `Uint8Array`, the 32 bytes to sign |
     | `pending.finishDer(signature)` / `finishRaw(signature)` | `SignedInvoice` / `string`; works once |
     | `Certificate.fromPem(pem: string)` / `fromDer(der: Uint8Array)` | `Certificate` |
+    | `credentials.certificate()` / `Certificate.fromSecurityToken(token: string)` | `Certificate` |
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (RFC 3339 `string`), `vatNumber` and `invoiceTypes` (`string | null`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`boolean`); `toPem()` and `toDer()` are methods. Signing and `beginSigning` use the host clock for the certificate validity check.
 
@@ -151,6 +171,7 @@ checks for standard and simplified invoices are both false.
     | `pending.Prehash()` | `byte[]`, the 32 bytes to sign |
     | `pending.FinishDer(byte[] signature)` / `FinishRaw(byte[] signature)` | `SignedInvoice` / `string`; works once |
     | `Certificate.FromPem(string pem)` / `FromDer(byte[] der)` | `Certificate` |
+    | `credentials.Certificate()` / `Certificate.FromSecurityToken(string token)` | `Certificate` |
 
     `Certificate` properties: `Subject`, `Issuer`, `SerialNumber`, `NotBefore`, `NotAfter` (RFC 3339 `string`), `VatNumber` and `InvoiceTypes` (`string?`), `PermitsStandardInvoices` and `PermitsSimplifiedInvoices` (`bool`); `ToPem()` and `ToDer()` are methods.
 
@@ -174,6 +195,7 @@ checks for standard and simplified invoices are both false.
     | `pending.prehash()` | `ByteArray`, the 32 bytes to sign |
     | `pending.finishDer(signature: ByteArray)` / `finishRaw(...)` | `SignedInvoice` / `String`; works once |
     | `Certificate.fromPem(pem: String)` / `fromDer(der: ByteArray)` | `Certificate` |
+    | `credentials.certificate()` / `Certificate.fromSecurityToken(token: String)` | `Certificate` |
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (RFC 3339 `String`), `vatNumber` and `invoiceTypes` (`String?`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`Boolean`); `toPem()` and `toDer()` are methods.
 
@@ -197,6 +219,7 @@ checks for standard and simplified invoices are both false.
     | `pending.prehash()` | `byte[]`, the 32 bytes to sign |
     | `pending.finishDer(byte[])` / `finishRaw(byte[])` | `SignedInvoice` / `String`; works once |
     | `Certificate.fromPem(String)` / `fromDer(byte[])` | `Certificate`; getters such as `getVatNumber()` and `getPermitsSimplifiedInvoices()` |
+    | `credentials.certificate()` / `Certificate.fromSecurityToken(String token)` | `Certificate` |
 
     `SignedInvoice` text getters: `getXml()`, `toXmlBase64()`, `getQrCode()`, `getInvoiceHash()`, `getHash()`, `getSignature()`, `getPublicKey()`, `getIssuer()`, `getSerial()`, `getCertHash()`, `getSignedPropsHash()`, `getSigningTime()`. Each returns `String`. `getZatcaKeySignature()` returns a nullable `String`.
 
@@ -218,6 +241,7 @@ checks for standard and simplified invoices are both false.
     | `pending.prehash` | `Uint8List`, the 32 bytes to sign |
     | `pending.finishDer(signature)` / `finishRaw(signature)` | `SignedInvoice` / `String`; works once |
     | `Certificate.fromPem(String pem)` / `fromDer(List<int> der)` | `Certificate` |
+    | `credentials.certificate()` / `Certificate.fromSecurityToken(String token)` | `Certificate` |
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (UTC `DateTime`), `vatNumber` and `invoiceTypes` (`String?`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`bool`); `toPem()` and `toDer()` are methods.
 
@@ -241,6 +265,12 @@ checks for standard and simplified invoices are both false.
         const FatooraInvoiceSigner *self, FatooraCertificate **out, FatooraError **error);
     FatooraStatus fatoora_certificate_from_der(
         const uint8_t *der, size_t der_len, FatooraCertificate **out, FatooraError **error);
+    FatooraStatus fatoora_certificate_from_security_token(
+        const char *token, FatooraCertificate **out, FatooraError **error);
+    FatooraStatus fatoora_compliance_csid_certificate(
+        const FatooraComplianceCsid *self, FatooraCertificate **out, FatooraError **error);
+    FatooraStatus fatoora_production_csid_certificate(
+        const FatooraProductionCsid *self, FatooraCertificate **out, FatooraError **error);
     FatooraStatus fatoora_certificate_vat_number(
         const FatooraCertificate *self, char **out, FatooraError **error);
     FatooraStatus fatoora_xml_begin_signing(

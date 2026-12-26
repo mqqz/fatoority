@@ -8,6 +8,14 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
 ### Rust (`fatoora-core`)
 
+#### Added
+
+- `CsidCredentials::certificate` reads the certificate in the credentials, so you no
+  longer decode the `binarySecurityToken` yourself:
+  `InvoiceSigner::new(credentials.certificate()?, key)`. For a stored token there is
+  `Certificate::from_security_token`. A token in another form is the new
+  `CertificateError::SecurityToken`, with a `SecurityTokenProblem` and without the token.
+
 #### Changed (breaking)
 
 - `ZatcaClient::renew_csid` returns a `RenewalOutcome` instead of production
@@ -47,6 +55,12 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
   packages are updated past their known advisories.
 
 ### Bindings (Python, JavaScript, C#, Kotlin/Java, Dart, C/C++)
+
+#### Added
+
+- Compliance and production credentials have `certificate`, and `Certificate` has
+  `from_security_token`, in each language's naming. A token in another form is an
+  invalid-input error of the type `security_token`.
 
 #### Changed (breaking)
 
