@@ -270,7 +270,7 @@ The library tells you, and you decide whether to report the same signed invoice:
 When you report an invoice, no invoice comes back, only a status. ZATCA's documents do not say what to give the buyer
 then, so ask ZATCA.
 [Standard invoices while clearance is disabled](../reference/api-client.md#clearance-disabled) explains when to
-use this, and what nobody could test yet.
+use this, and what nobody could test in simulation or production yet.
 {% endif %}
 
 ## Next

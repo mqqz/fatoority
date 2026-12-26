@@ -93,7 +93,8 @@ status, because nothing is sent. The outcome of the response is what counts, so 
 | --- | --- | --- |
 | An accepted or duplicate response | ZATCA has the invoice | Store the response, and the cleared XML if there is any. Do not send it again. The only exception is a [missing cleared invoice](#no-cleared-invoice). |
 | A rejected response, or HTTP 400 | ZATCA refused it | Correct it as a new invoice |
-| HTTP 400 whose message sends you to the other endpoint, or says that the document has the wrong type for this one | Nothing in the invoice is wrong | Do not correct or replace it. [Keep the answer](#send) and ask ZATCA. |
+| HTTP 400 when you clear, and the message sends you to the other endpoint or says that the document has the wrong type | Nothing in the invoice is wrong | Do not correct or replace it. [Keep the answer](#send) and ask ZATCA. |
+| HTTP 400 when you [report a standard invoice](#clearance-disabled), and the message says that it is not a simplified document | Not reported. Clearance is probably on again. Developers report this answer, but ZATCA does not document it. | Ask for clearance with the same signed invoice. If an earlier report of it got no answer, ask ZATCA first. |
 | An unknown response | ZATCA answered, but not clearly | Send the same signed XML again, or look into it yourself |
 | An unsent request | Nothing reached ZATCA | If it is transient, send it later. If not, fix the cause: the settings, the credentials, the input or the kind of invoice. |
 | A network error without an HTTP status | **Not known**: ZATCA may have it | Wait, then send the same signed XML again |
@@ -322,6 +323,8 @@ pass **the same signed invoice** to `{{ "fatoora_zatca_client_" if slug == "c" }
   clearance again. For another redirect, [ask ZATCA](#resubmission).
 - **If the report itself gets no answer**, ZATCA may have the invoice. Report the same signed invoice again, and do
   not go back to clearance.
+- **If the report is refused with HTTP 400 because the invoice is not a simplified document**, clearance is probably on
+  again. Ask for clearance with the same signed invoice, unless an [earlier report got no answer](#resubmission).
 - **Ask for clearance again with the next invoice.** Only ZATCA's answer tells you that clearance is back.
 - **A reported invoice is not a cleared one.** ZATCA only answers `REPORTED`, and sends back no stamp, QR code or
   invoice. Store which of the two happened. {{ told[0] }} for a reported invoice, and {{ told[1] }} for a cleared one. Call
@@ -331,19 +334,20 @@ pass **the same signed invoice** to `{{ "fatoora_zatca_client_" if slug == "c" }
   may still be reported already, for example if you did not get the first answer. Read the message, and do not make a new invoice.
 
 The error only means something if you asked for clearance with the mode {{ told[2] }}{% if slug == "dart" %}, which is the default{% endif %}.
-Developers report that the sandbox answers in the same way if you send {{ told[3] }}, although clearance works there. That is
-the only way we know to try this in the sandbox. Do not use that mode for real invoices.
+The sandbox answers in the same way if you send {{ told[3] }}, although clearance works there. That is
+the only way we know to try this. The sandbox then accepts the report of the same signed invoice. Do not use that mode for real invoices.
 
 An HTTP 303 alone does not prove that clearance is disabled, because a proxy can redirect too. The library also looks for
 the English message of ZATCA's API documentation. Any other 303 is an ordinary {% if slug == "rust" %}`ZatcaError::Response`{% elif slug == "c" %}`FATOORA_API` error{% elif slug in ("python", "javascript") %}`ApiError`{% else %}`ApiException`{% endif %}. So do not
-ask for Arabic messages when you clear: we do not know that text.{% if slug == "javascript" %} A browser hides every 303, so there
+ask for Arabic messages when you clear. The sandbox answers in English even then, but we do not know what simulation and
+production do.{% if slug == "javascript" %} A browser hides every 303, so there
 you only get a `NetworkError`. Send from a server.{% endif %}
 
-!!! warning "Not tested against real ZATCA servers"
+!!! warning "Not confirmed in simulation or production"
 
-    ZATCA said in August 2025 that it had never disabled clearance. The library follows ZATCA's documents, but nobody
-    could check the answer of simulation or production yet. If ZATCA uses another message there, you get the ordinary
-    error. Read its text and ask ZATCA before you report the invoice.
+    ZATCA said in August 2025 that it had never disabled clearance. The library follows ZATCA's documents, and the
+    sandbox answers as they say, but nobody could check simulation or production yet. If ZATCA uses another
+    message there, you get the ordinary error. Read its text and ask ZATCA before you report the invoice.
 
     The same goes for another status. In June 2024 a developer got this message with HTTP 400, which is an ordinary error
     too. Nothing in the invoice is wrong then, so do not correct or replace it. Keep the answer and ask ZATCA.

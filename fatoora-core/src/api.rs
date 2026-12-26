@@ -885,8 +885,9 @@ impl ZatcaClient {
     ///
     /// Use it only after ZATCA answered the clearance of this invoice with
     /// [`ZatcaError::ClearanceDisabled`], and pass the same signed invoice. If the clearance
-    /// ended with a timeout, a server error or another redirect, do not use it: submit the
-    /// invoice for clearance again.
+    /// ended with a timeout, a server error or a broken answer, do not use it: submit the
+    /// invoice for clearance again. Another redirect does not allow a report either: keep the
+    /// answer and ask ZATCA.
     ///
     /// If the report itself gets no answer, ZATCA may have the invoice. Report the same signed
     /// invoice again. HTTP 409 is an error here and can mean that the invoice was reported the

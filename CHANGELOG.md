@@ -67,8 +67,8 @@ The old names still work and are deprecated.
   standard invoice, credit note or debit note after `ZatcaError::ClearanceDisabled`. The
   client never does that by itself: pass the same signed invoice. The new
   `InvoiceOperation::StandardReporting` reads the response, for which HTTP 409 is an error.
-  This follows ZATCA's documents. No answer from simulation or production could be checked,
-  see [the evidence](https://docs.fatoority.com/development/clearance-disabled-evidence/).
+  This follows ZATCA's documents and the answers of the sandbox. Simulation and production
+  could not be checked, see [the evidence](https://docs.fatoority.com/development/clearance-disabled-evidence/).
 - `ZatcaClient::builder` with `timeout`, `connect_timeout`, `max_response_bytes`,
   `endpoint`, `proxy` and `no_proxy`. The client has getters for the first four.
   `Config` implements `From<Environment>`.
