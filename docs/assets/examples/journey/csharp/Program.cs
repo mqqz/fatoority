@@ -22,7 +22,7 @@ public static class Program
         }
         return result.ToArray();
     }
-    // Check the invoice strictly and keep the report, whatever it says.
+    // Check the invoice strictly and keep the report, or every finding if a check fails.
     private static void Validate(SignedInvoice signed, ChainPosition position, string output)
     {
         string path = Path.Combine(output, "validation.json");
@@ -34,7 +34,7 @@ public static class Program
         }
         catch (IssuanceValidationException error)
         {
-            File.WriteAllText(path, error.Report.ToJson());
+            File.WriteAllText(path, error.DetailsJson);
             throw;
         }
     }
@@ -77,7 +77,8 @@ public static class Program
         Save(Path.Combine(output, "state.json"), state);
         try
         {
-            var last = data.GetProperty("last_invoice");
+            if (!data.TryGetProperty("last_invoice", out var last)) // null: there is none.
+                throw new InvalidOperationException("Missing input field: last_invoice");
             using var position = last.ValueKind == JsonValueKind.Null
                 ? ChainPosition.First()
                 : ChainPosition.After(ulong.Parse(Field(last, "counter")), Field(last, "hash"));

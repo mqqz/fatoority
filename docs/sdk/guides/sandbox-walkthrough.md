@@ -157,6 +157,9 @@ Local run complete. No reporting request sent. Use --submit with sandbox credent
 
 The invoice is in `runs/<uuid>/signed.xml`.
 
+If a check fails, for example because the VAT number is not the one in the certificate, the program stops. The
+`findings` in `runs/<uuid>/validation.json` say what is wrong.
+
 ## 3. Get sandbox credentials
 
 Follow [get credentials](api.md#get-credentials) with the sandbox. You end up with:

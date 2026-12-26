@@ -46,7 +46,7 @@ export function handleResponse(response: ValidationResponse, output: string): vo
   console.log('Sandbox reporting accepted. Keep any warnings in response.json.');
 }
 
-/** Check the invoice strictly and keep the report, whatever it says. */
+/** Check the invoice strictly and keep the report, or every finding if a check fails. */
 function validate(signed: SignedInvoice, position: ChainPosition, output: string): void {
   try {
     const validated = signed.validateForIssuance(position);
@@ -54,7 +54,7 @@ function validate(signed: SignedInvoice, position: ChainPosition, output: string
     for (const warning of validated.warnings()) console.log(`Warning ${warning.code}: ${warning.message}`);
   } catch (error) {
     if (error instanceof IssuanceValidationError) {
-      saveJson(`${output}/validation.json`, error.report);
+      saveJson(`${output}/validation.json`, error.details);
       for (const finding of error.findings) console.log(`${finding.severity} ${finding.code}: ${finding.message}`);
     }
     throw error;
@@ -78,8 +78,9 @@ export async function run(inputPath: string, submit: boolean, transport?: typeof
   };
   saveJson(`${output}/state.json`, state);
   try {
-    const last = data.last_invoice;
-    const position = last ? ChainPosition.after(BigInt(last.counter), last.hash) : ChainPosition.first();
+    const last = data.last_invoice; // null: there is none.
+    if (last === undefined) throw new Error('Missing input field: last_invoice');
+    const position = last === null ? ChainPosition.first() : ChainPosition.after(BigInt(last.counter), last.hash);
     state.invoice_counter = String(position.invoiceCounter);
     const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
     builder.setId(data.invoice_id);

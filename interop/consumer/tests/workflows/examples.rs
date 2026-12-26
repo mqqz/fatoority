@@ -1,8 +1,9 @@
 //! Runs the programs of the guides that send nothing, each in a folder with the files that its
 //! page tells the reader to download. `api` and `axum` are only built.
 use crate::support::{Result, asset};
+use serde_json::Value;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
 
 const DOWNLOADS: [&str; 6] = [
     "certificate.pem",
@@ -13,12 +14,16 @@ const DOWNLOADS: [&str; 6] = [
     "public-key.pem",
 ];
 
-fn run(program: &str, folder: &Path, expected: &str) -> Result<()> {
-    let output = Command::new(program)
+fn start(program: &str, folder: &Path) -> Result<Output> {
+    Ok(Command::new(program)
         .current_dir(folder)
         .env("ZATCA_CERT_PATH", "certificate.pem")
         .env("ZATCA_KEY_PATH", "private-key.pem")
-        .output()?;
+        .output()?)
+}
+
+fn run(program: &str, folder: &Path, expected: &str) -> Result<()> {
+    let output = start(program, folder)?;
     let text = String::from_utf8(output.stdout)?;
     let errors = String::from_utf8(output.stderr)?;
     assert!(output.status.success(), "{program}: {text}{errors}");
@@ -54,5 +59,55 @@ fn the_programs_of_the_guides_run() -> Result<()> {
     ] {
         run(program, folder.path(), expected)?;
     }
+    Ok(())
+}
+
+/// Runs the sandbox walkthrough with a changed input, which must stop it. Returns what it wrote
+/// to standard error, and `validation.json` if there is one.
+fn stopped_journey(change: impl FnOnce(&mut Value)) -> Result<(String, Option<Value>)> {
+    let folder = tempfile::tempdir()?;
+    for name in ["certificate.pem", "private-key.pem"] {
+        std::fs::copy(asset(name), folder.path().join(name))?;
+    }
+    let mut input = serde_json::from_slice(&std::fs::read(asset("journey/input.json"))?)?;
+    change(&mut input);
+    std::fs::write(folder.path().join("input.json"), input.to_string())?;
+    let output = start(env!("CARGO_BIN_EXE_journey"), folder.path())?;
+    assert!(!output.status.success());
+    let run = std::fs::read_dir(folder.path().join("runs"))?
+        .next()
+        .ok_or("no artifacts")??;
+    let saved = std::fs::read(run.path().join("validation.json")).ok();
+    let saved = saved
+        .map(|text| serde_json::from_slice(&text))
+        .transpose()?;
+    Ok((String::from_utf8(output.stderr)?, saved))
+}
+
+#[test]
+fn the_walkthrough_saves_the_findings_that_are_not_in_the_report() -> Result<()> {
+    let (errors, saved) = stopped_journey(|input| {
+        input["seller"]["vat_id"] = "310122393500003".into();
+    })?;
+    assert!(errors.contains("inspect validation.json"), "{errors}");
+    let saved = saved.ok_or("no validation.json")?;
+    assert!(
+        saved["findings"]
+            .to_string()
+            .contains("CERTIFICATE_VAT_MISMATCH"),
+        "{saved}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_walkthrough_does_not_guess_a_missing_last_invoice() -> Result<()> {
+    let (errors, _) = stopped_journey(|input| {
+        input.as_object_mut().unwrap().remove("last_invoice");
+    })?;
+    assert!(
+        errors.contains("Missing input field: last_invoice"),
+        "{errors}"
+    );
     Ok(())
 }

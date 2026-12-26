@@ -27,8 +27,8 @@ def save_json(path, value):
 
 
 def position_after(last):
-    """The place after the last invoice of this device."""
-    return ChainPosition.after(int(last["counter"]), last["hash"]) if last else ChainPosition.first()
+    """The place after the last invoice of this device. `last` is None if there is none."""
+    return ChainPosition.first() if last is None else ChainPosition.after(int(last["counter"]), last["hash"])
 
 
 def messages(items):
@@ -70,6 +70,8 @@ def run(input_path, submit):
     state = {"uuid": str(invoice_uuid), "invoice_id": data["invoice_id"], "stage": "create", "submitted": False}
     save_json(output / "state.json", state)
     try:
+        if "last_invoice" not in data:
+            raise ValueError("Missing input field: last_invoice")
         position = position_after(data["last_invoice"])
         state["invoice_counter"] = str(position.invoice_counter)
         address = Address(
@@ -102,7 +104,7 @@ def run(input_path, submit):
                     try:
                         report = signed.validate_for_issuance(position).report
                     except IssuanceValidationError as error:
-                        save_json(output / "validation.json", error.report.to_dict())
+                        save_json(output / "validation.json", error.details)  # Every finding, and the report.
                         raise ValueError(f"{error.message}; inspect validation.json. Nothing was submitted.") from error
                     save_json(output / "validation.json", report.to_dict())
                     print("Local validation passed; inspect validation.json for warnings")

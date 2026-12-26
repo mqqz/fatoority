@@ -39,7 +39,7 @@ fn field<'a>(data: &'a Value, name: &str) -> Result<&'a str> {
         .ok_or_else(|| format!("Missing input field: {name}").into())
 }
 
-/// The place after the last invoice of this device.
+/// The place after the last invoice of this device. `last` is null if there is none.
 fn position_after(last: &Value) -> Result<ChainPosition> {
     if last.is_null() {
         return Ok(ChainPosition::first());
@@ -103,7 +103,8 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
     )
     .with_additional_number(field(seller, "additional_number")?)
     .with_district(field(seller, "district")?);
-    let position = position_after(&data["last_invoice"])?;
+    let last = data.get("last_invoice");
+    let position = position_after(last.ok_or("Missing input field: last_invoice")?)?;
     state["invoice_counter"] = position.invoice_counter().to_string().into();
     let invoice = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .id(field(data, "invoice_id")?)
@@ -139,14 +140,14 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
     state["stage"] = "validate".into();
     let now = Utc::now().into();
     let checked = Validator::new().validate_for_issuance(&signed, &position, now);
-    let report = match &checked {
-        Ok(validated) => validated.report(),
-        Err(error) => error.report(),
+    let result = match &checked {
+        Ok(validated) => json!(validated.report()),
+        Err(error) => json!({
+            "findings": error.findings().collect::<Vec<_>>(),
+            "report": error.report(),
+        }),
     };
-    save_json(
-        output.join("validation.json"),
-        &serde_json::to_value(report)?,
-    )?;
+    save_json(output.join("validation.json"), &result)?;
     if let Err(error) = checked {
         return Err(format!("{error}; inspect validation.json. Nothing was submitted.").into());
     }

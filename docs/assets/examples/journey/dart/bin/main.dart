@@ -40,7 +40,7 @@ void handleResponse(ValidationResponse response, String output) {
   print('Sandbox reporting accepted. Keep any warnings in response.json.');
 }
 
-/// The place after the last invoice of this device.
+/// The place after the last invoice of this device. [last] is null if there is none.
 ChainPosition positionAfter(Map<String, dynamic>? last) => last == null
     ? ChainPosition.first()
     : ChainPosition.after(
@@ -48,14 +48,14 @@ ChainPosition positionAfter(Map<String, dynamic>? last) => last == null
         last['hash'] as String,
       );
 
-/// Checks the invoice strictly and keeps the report, whatever it says.
+/// Checks the invoice strictly and keeps the report, or every finding if a check fails.
 void validate(SignedInvoice signed, ChainPosition position, String path) {
   try {
     final validated = signed.validateForIssuance(position);
     saveJson(path, validated.report.toJson());
     validated.dispose();
   } on IssuanceValidationException catch (error) {
-    saveJson(path, error.report.toJson());
+    saveJson(path, error.details);
     rethrow;
   }
 }
@@ -125,6 +125,9 @@ Future<void> run(String inputPath, {required bool submit}) async {
   };
   saveJson('$output/state.json', state);
   try {
+    if (!data.containsKey('last_invoice')) {
+      throw StateError('Missing input field: last_invoice');
+    }
     final position = positionAfter(
       data['last_invoice'] as Map<String, dynamic>?,
     );

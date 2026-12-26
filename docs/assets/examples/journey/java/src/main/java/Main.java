@@ -63,20 +63,21 @@ public class Main {
         System.out.println("Sandbox reporting accepted. Keep any warnings in response.json.");
     }
 
-    /** The place after the last invoice of this device. */
+    /** The place after the last invoice of this device. The input has null if there is none. */
     static ChainPosition positionAfter(JsonElement last) {
-        if (last == null || last.isJsonNull()) return ChainPosition.first();
+        if (last == null) throw new IllegalStateException("Missing input field: last_invoice");
+        if (last.isJsonNull()) return ChainPosition.first();
         JsonObject invoice = last.getAsJsonObject();
         return ChainPosition.after(new BigInteger(text(invoice, "counter")), text(invoice, "hash"));
     }
 
-    /** Check the invoice strictly and keep the report, whatever it says. */
+    /** Check the invoice strictly and keep the report, or every finding if a check fails. */
     static void validate(SignedInvoice signed, ChainPosition position, Path file) throws java.io.IOException {
         try (LocallyValidatedInvoice validated = signed.validateForIssuance(position);
              ZatcaValidationReport report = validated.report()) {
             write(file, report.toJson());
         } catch (IssuanceValidationException error) {
-            write(file, error.getReport().toJson());
+            write(file, error.getDetailsJson());
             throw error;
         }
     }

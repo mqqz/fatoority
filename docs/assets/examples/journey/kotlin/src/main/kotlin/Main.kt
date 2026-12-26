@@ -50,12 +50,14 @@ fun handleResponse(response: ValidationResponse, output: File) {
     println("Sandbox reporting accepted. Keep any warnings in response.json.")
 }
 
-/** The place after the last invoice of this device. */
+/** The place after the last invoice of this device. The input has null if there is none. */
 fun positionAfter(last: JsonElement?): ChainPosition =
-    if (last is JsonObject) ChainPosition.after(BigInteger(last.text("counter")), last.text("hash"))
-    else ChainPosition.first()
+    when (requireNotNull(last) { "Missing input field: last_invoice" }) {
+        JsonNull -> ChainPosition.first()
+        else -> last.jsonObject.let { ChainPosition.after(BigInteger(it.text("counter")), it.text("hash")) }
+    }
 
-/** Check the invoice strictly and keep the report, whatever it says. */
+/** Check the invoice strictly and keep the report, or every finding if a check fails. */
 fun validate(signed: SignedInvoice, position: ChainPosition, output: File) {
     val file = File(output, "validation.json")
     try {
@@ -63,7 +65,7 @@ fun validate(signed: SignedInvoice, position: ChainPosition, output: File) {
             validated.report().use { file.writeText(it.toJson()) }
         }
     } catch (error: IssuanceValidationException) {
-        file.writeText(error.report.toJson())
+        file.writeText(error.detailsJson)
         throw error
     }
 }
