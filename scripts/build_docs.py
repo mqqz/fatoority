@@ -97,7 +97,23 @@ def write_redirects():
         path.write_text(text, encoding="utf-8")
 
 
+def trim_sitemap(slug):
+    """Leave out type pages, which are not indexed, and pages whose canonical is another language's."""
+    path = SITE / slug / "sitemap.xml"
+    keep = []
+    for entry in re.findall(r"\s*<url>.*?</url>", path.read_text(encoding="utf-8"), re.S):
+        address = re.search(r"<loc>(.*?)</loc>", entry)[1]
+        page = (SITE / address.removeprefix(f"{BASE}/") / "index.html").read_text(encoding="utf-8")
+        if f'<link rel="canonical" href="{address}">' in page and 'content="noindex"' not in page:
+            keep.append(entry)
+    path.write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                    + "".join(keep) + "\n</urlset>\n", encoding="utf-8")
+    path.with_suffix(".xml.gz").unlink(missing_ok=True)
+
+
 def write_sitemap():
+    for slug in LANGUAGES:
+        trim_sitemap(slug)
     (SITE / "sitemap.xml").replace(SITE / "sitemap-root.xml")
     (SITE / "sitemap.xml.gz").unlink(missing_ok=True)
     entries = [f"{BASE}/sitemap-root.xml"] + [f"{BASE}/{slug}/sitemap.xml" for slug in LANGUAGES]

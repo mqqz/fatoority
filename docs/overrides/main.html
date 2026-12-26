@@ -2,6 +2,10 @@
 
 {% block extrahead %}
   {{ super() }}
+  {# Pages for a single type are too short to be useful search results. Their list, "All types", is indexed. #}
+  {% if page and page.file.src_uri.startswith("reference/api/") and page.file.src_uri != "reference/api/index.md" %}
+    <meta name="robots" content="noindex">
+  {% endif %}
   {% if page %}
     {% set title = (page.meta.title or page.title) ~ ' - ' ~ config.site_name %}
     {% set description = page.meta.description or config.site_description %}
