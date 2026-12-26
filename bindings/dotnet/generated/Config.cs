@@ -63,6 +63,7 @@ public partial class Config: IDisposable
     /// </returns>
     public static Config Create(ZatcaEnvironment env)
     {
+        if (!Enum.IsDefined(env)) throw new ArgumentOutOfRangeException(nameof(env));
         unsafe
         {
             var result = Raw.Config.New(env);

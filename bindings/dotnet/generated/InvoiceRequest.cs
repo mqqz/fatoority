@@ -186,6 +186,32 @@ public partial class InvoiceRequest: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public InvoiceOperation Operation
+    {
+        get
+        {
+            unsafe
+            {
+                BorrowLease<Raw.InvoiceRequest>? selfLease = null;
+                try
+                {
+                    selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                    var result = Raw.InvoiceRequest.Operation(selfLease!.Ptr);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return result.Ok;
+                }
+                finally
+                {
+                    selfLease?.Release();
+                }
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ValidationResponse</c> allocated on Rust side.
     /// </returns>

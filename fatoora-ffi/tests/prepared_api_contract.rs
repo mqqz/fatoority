@@ -108,6 +108,13 @@ fn prepared_invoices_own_wire_data_and_decode_operation_specific_outcomes() {
     for (request, xml, path, language, clearance, field, accepted, rejected) in requests {
         assert_eq!(written(|out| ok(request.method(out))), "POST");
         assert!(written(|out| ok(request.url(out))).ends_with(path));
+        let operation = ok(request.operation());
+        let expected = match field {
+            "reportingStatus" => InvoiceOperation::Reporting,
+            "clearanceStatus" => InvoiceOperation::Clearance,
+            _ => InvoiceOperation::Compliance,
+        };
+        assert_eq!(operation, expected);
         let values = headers(written(|out| ok(request.headers_json(out))));
         header(&values, "Authorization", "Basic dG9rZW46c2VjcmV0");
         header(&values, "Accept-Version", "V2");
@@ -206,6 +213,7 @@ fn prepared_credentials_retain_environment_payload_and_renewal_semantics() {
         drop((client, csr, compliance, production));
         assert_eq!(written(|out| ok(issuance.method(out))), "POST");
         assert!(written(|out| ok(issuance.url(out))).ends_with("/compliance"));
+        assert_eq!(ok(issuance.env()), environment);
         let values = headers(written(|out| ok(issuance.headers_json(out))));
         header(&values, "OTP", "123456");
         header(&values, "Accept-Version", "V2");
@@ -234,6 +242,7 @@ fn prepared_credentials_retain_environment_payload_and_renewal_semantics() {
                 let (request, method, otp): (_, &str, Option<&str>) = ($request, $method, $otp);
                 assert_eq!(written(|out| ok(request.method(out))), method);
                 assert!(written(|out| ok(request.url(out))).ends_with("/production/csids"));
+                assert_eq!(ok(request.env()), environment);
                 let values = headers(written(|out| ok(request.headers_json(out))));
                 header(&values, "Authorization", "Basic dG9rZW46c2VjcmV0");
                 header(&values, "Accept-Version", "V2");
@@ -427,4 +436,63 @@ fn prepare_rejects_bad_inputs_and_consumed_owners_without_transport() {
             .is_err()
     );
     assert!(!ok(prepared.body()).as_slice().is_empty());
+}
+
+#[test]
+fn stored_responses_decode_without_the_request() {
+    let reported = br#"{"http_status":409,"operation":"Clearance","validationResults":{"status":"PASS"},"reportingStatus":"REPORTED","clearanceStatus":"NOT_CLEARED"}"#;
+    for (operation, status, body, outcome) in [
+        (InvoiceOperation::Reporting, 200, &reported[..], 1),
+        (InvoiceOperation::Clearance, 200, &reported[..], 2),
+        (InvoiceOperation::Compliance, 200, &reported[..], 1),
+        (InvoiceOperation::Reporting, 409, b"", 3),
+        (InvoiceOperation::Clearance, 208, b"", 3),
+    ] {
+        let response = ok(ValidationResponse::decode_response(operation, status, body));
+        assert_eq!(response.http_status(), Some(status));
+        assert_eq!(response.outcome() as u8, outcome);
+    }
+    for (operation, status, body, code) in [
+        (InvoiceOperation::Compliance, 409, &b""[..], 10),
+        (InvoiceOperation::Reporting, 200, b"", 3),
+        (InvoiceOperation::Reporting, 0, reported, 3),
+    ] {
+        let error = ValidationResponse::decode_response(operation, status, body)
+            .err()
+            .unwrap();
+        assert_eq!(error.code(), code);
+    }
+
+    let environment = Environment::Simulation;
+    let compliance = ok(ComplianceCsid::decode_response(
+        environment,
+        200,
+        CREDENTIALS,
+    ));
+    assert_eq!(ok(compliance.env()), environment);
+    let production = ok(ProductionCsid::decode_response(
+        environment,
+        200,
+        CREDENTIALS,
+    ));
+    assert_eq!(ok(production.env()), environment);
+    let outcome = ok(RenewalOutcome::decode_response(
+        environment,
+        200,
+        CREDENTIALS,
+    ));
+    assert!(ok(outcome.compliance_csid()).is_none());
+    let renewed = ok(outcome.production_csid()).unwrap();
+    assert_eq!(ok(renewed.env()), environment);
+    assert_eq!(written(|out| ok(renewed.secret(out))), "new-secret");
+    // HTTP 428 only has credentials for a renewal.
+    for error in [
+        ComplianceCsid::decode_response(environment, 428, CREDENTIALS).err(),
+        ProductionCsid::decode_response(environment, 428, CREDENTIALS).err(),
+        RenewalOutcome::decode_response(environment, 428, CREDENTIALS).err(),
+    ] {
+        let error = error.unwrap();
+        assert_eq!(error.code(), 3);
+        assert!(!written(|out| error.message(out)).contains("new-secret"));
+    }
 }

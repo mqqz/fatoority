@@ -34,6 +34,7 @@ part 'InvoiceData.g.dart';
 part 'InvoiceFlag.g.dart';
 part 'InvoiceLineItem.g.dart';
 part 'InvoiceNote.g.dart';
+part 'InvoiceOperation.g.dart';
 part 'InvoiceOutcome.g.dart';
 part 'InvoiceRequest.g.dart';
 part 'InvoiceSigner.g.dart';

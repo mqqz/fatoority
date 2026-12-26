@@ -47,6 +47,22 @@ final class RenewalOutcome implements ffi.Finalizable {
 
   static final _finalizer = ffi.NativeFinalizer(ffi.Native.addressOf(_internal_fatoora_RenewalOutcome_destroy));
 
+  /// Decode the response to a renewal from its HTTP status and body, for example
+  /// one stored before a restart. `environment` is the one the request went to:
+  /// the response does not say it. The body has the token and secret, so protect
+  /// it like the credentials.
+  ///
+  /// Throws [BindingError] on failure.
+  static RenewalOutcome decodeResponse(Environment environment, int status, core.List<int> body) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_RenewalOutcome_decode_response(environment.index, status, body._uint8AllocIn(temp.arena));
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return RenewalOutcome._fromFfi(result.union.ok, []);
+  }
+
   /// The credentials for the compliance checks, to exchange for production
   /// credentials afterwards. Absent when the renewal is complete.
   ///
@@ -77,6 +93,12 @@ final class RenewalOutcome implements ffi.Finalizable {
 @ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>)>(isLeaf: true, symbol: 'fatoora_RenewalOutcome_destroy')
 // ignore: non_constant_identifier_names
 external void _internal_fatoora_RenewalOutcome_destroy(ffi.Pointer<ffi.Void> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Int32, ffi.Uint16, _SliceUint8)>(isLeaf: false, symbol: 'fatoora_RenewalOutcome_decode_response')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_RenewalOutcome_decode_response(int environment, int status, _SliceUint8 body);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

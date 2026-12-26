@@ -17,6 +17,7 @@ namespace capi { struct Bytes; }
 class Bytes;
 namespace capi { struct ProductionCsid; }
 class ProductionCsid;
+class Environment;
 } // namespace _native
 
 
@@ -47,6 +48,12 @@ public:
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> headers_json_write(W& writeable_output) const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>> body() const;
+
+  /**
+   * The environment of this request. Store it with the response to decode that later
+   * with `ProductionCsid`.
+   */
+  inline _native::diplomat::result<_native::Environment, std::unique_ptr<_native::BindingError>> env() const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>> decode(uint16_t status, _native::diplomat::span<const uint8_t> body) const;
 

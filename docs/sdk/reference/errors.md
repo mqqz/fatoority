@@ -106,7 +106,8 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `error.cause` | The error underneath, such as the one `fetch` threw |
 
     A wrong argument can throw an ordinary `TypeError`, or a `RangeError` for an invoice counter
-    below 0 or above 2^64 - 1. Neither is a `FatooraError`. In tests,
+    below 0 or above 2^64 - 1, or a number that cannot be an HTTP status. Neither is a
+    `FatooraError`. In tests,
     `FatooraError.fromCode(code, message, { details })` creates the matching error.
 
     When `fetch` fails or is cancelled, you get a `NetworkError`. `details.transient` is true,

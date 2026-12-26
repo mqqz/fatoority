@@ -11,7 +11,7 @@ export {
   Address, Adjustment, AdjustmentKind, AllowanceCharge, BindingError, Bytes, BytesList,
   Certificate, ChainPosition, ClearanceMode, ClearanceStatus, ComplianceCsid, ComplianceRequest, Config, Csr, CsrProperties,
   Environment, FinalizedInvoice, InvoiceBuilder, InvoiceData, InvoiceFlag, InvoiceLineItem,
-  InvoiceNote, InvoiceOutcome, InvoiceRequest, InvoiceSigner, InvoiceSubType, InvoiceTotals,
+  InvoiceNote, InvoiceOperation, InvoiceOutcome, InvoiceRequest, InvoiceSigner, InvoiceSubType, InvoiceTotals,
   InvoiceTypeKind, LineItemBuilder, MessageType, OriginalInvoiceRef, OtherId, Party, PaymentMeans,
   PendingCsrSignature, PendingInvoiceSignature, PendingXmlSignature, ProductionCsid,
   ProductionRequest, PublicKey, RenewalRequest, ReportingStatus, Severity, SignedInvoice, SigningKey,
@@ -58,6 +58,11 @@ export async function sendPrepared(request, { fetch: fetchImpl = globalThis.fetc
   // Non-2xx statuses must reach Rust; HTTP success is not invoice acceptance.
   const result = request.decode(response.status, body);
   return result instanceof NativeRenewalOutcome ? renewalOutcome(result) : result;
+}
+
+/** Decode the response to a renewal, for example one stored before a restart. */
+export function decodeRenewalResponse(environment, status, body) {
+  return renewalOutcome(NativeRenewalOutcome.decodeResponse(environment, status, body));
 }
 
 /** The native renewal outcome as a union discriminated by `kind`. */

@@ -27,6 +27,27 @@ final class ValidationResponse {
           : null,
       _accepted = _attempt(native.ensureAccepted);
 
+  /// Decodes the response to [operation] from its HTTP [status] and [body], for
+  /// example one stored before a restart.
+  ///
+  /// The result is the same as from the client or the prepared request. A status
+  /// or operation inside the body is ignored.
+  ///
+  /// Throws the [FatooraException] that describes an unsuccessful response.
+  factory ValidationResponse.decodeResponse(
+    InvoiceOperation operation,
+    int status,
+    List<int> body,
+  ) => _native(
+    () => ValidationResponse._from(
+      raw.ValidationResponse.decodeResponse(
+        raw.InvoiceOperation.values[operation.index],
+        _unsigned(status, 0xFFFF, 'status'),
+        _bytes(body),
+      ),
+    ),
+  );
+
   static ValidationResponse _from(raw.ValidationResponse native) =>
       _copy(native, native.dispose, ValidationResponse._);
 

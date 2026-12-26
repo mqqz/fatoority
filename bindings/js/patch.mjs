@@ -7,7 +7,7 @@
 // share one prototype.
 import * as generated from './generated/index.mjs';
 import { FatooraError, fromBindingError } from './errors.mjs';
-import { byteResults, hostTimeMethods, optionalResults, properties, u64Parameters } from './members.mjs';
+import { byteResults, checkedArguments, hostTimeMethods, optionalResults, properties } from './members.mjs';
 
 const { BindingError } = generated;
 const wrapped = Symbol('fatoority.wrapped');
@@ -42,15 +42,6 @@ function adapt(name, fn, convert) {
 
 // WASM returns an unsigned 64-bit integer as a signed bigint.
 const unsigned = (value) => (typeof value === 'bigint' ? BigInt.asUintN(64, value) : value);
-
-/** Throw unless WASM passes `value` on unchanged: it wraps integers modulo 2^64. */
-function requireU64(value) {
-  // Like WASM, `asUintN` throws a TypeError for a number and reads a decimal string,
-  // so the comparison is loose.
-  if (BigInt.asUintN(64, value) != value) {
-    throw new RangeError(`${value} is not between 0 and ${2n ** 64n - 1n}`);
-  }
-}
 
 function adaptMembers(target, skip, shape = {}) {
   const { properties = [], optionals = {}, booleans = [] } = shape;
@@ -91,6 +82,43 @@ export const integerBooleanMethods = {
   ZatcaValidationReport: ['isComplete', 'hasErrors', 'isValid'],
 };
 
+const argumentChecks = {
+  // WASM wraps integers modulo 2^64. Like WASM, `asUintN` throws a TypeError for a number
+  // and reads a decimal string, so the comparison is loose.
+  u64(value) {
+    if (BigInt.asUintN(64, value) != value) {
+      throw new RangeError(`${value} is not between 0 and ${2n ** 64n - 1n}`);
+    }
+  },
+  // WASM keeps the low 16 bits, which would read an impossible status as another one.
+  status(value) {
+    if (typeof value !== 'number') throw new TypeError('status must be a number');
+    if (!Number.isInteger(value) || value < 0 || value > 0xffff) throw new RangeError(`status must be an HTTP status, got ${value}`);
+  },
+  // Anything else without a `length`, such as an `ArrayBuffer`, would be read as empty.
+  bytes(value) {
+    // By tag: a `Uint8Array` of another realm is not an instance of this one's.
+    if (!Array.isArray(value) && Object.prototype.toString.call(value) !== '[object Uint8Array]') {
+      throw new TypeError('expected a Uint8Array or an array of byte values');
+    }
+  },
+};
+
+/** Check the arguments of the methods in `checkedArguments` before WASM converts them. */
+function checkArguments(className, value) {
+  for (const [key, checks] of Object.entries(checkedArguments[className] ?? {})) {
+    const target = key.startsWith('static ') ? value : value.prototype;
+    const name = key.replace('static ', '');
+    const method = target[name];
+    if (typeof method !== 'function') throw new Error(`${className}.${name} is missing`);
+    const checked = { [name](...args) {
+      for (const [index, kind] of Object.entries(checks)) argumentChecks[kind](args[index]);
+      return method.apply(this, args);
+    } }[name];
+    Object.defineProperty(target, name, { value: checked, writable: true, configurable: true });
+  }
+}
+
 const staticSkip = new Set(['length', 'name', 'prototype']);
 const prototypeSkip = new Set(['constructor']);
 
@@ -100,6 +128,7 @@ for (const [className, value] of Object.entries(generated)) {
     adaptMembers(value.prototype, prototypeSkip, { properties: properties[className] ?? [] });
     continue;
   }
+  checkArguments(className, value);
   // Diplomat names a Rust `new` constructor `new_`; the public name is `create`.
   // Rename it before adapting so `create` reports errors at the caller.
   const generatedNew = value.new_;
@@ -117,17 +146,6 @@ for (const [className, value] of Object.entries(generated)) {
     const copy = { [name]() { return Uint8Array.from(slice.call(this)); } }[name];
     if (name !== generatedName) delete value.prototype[generatedName];
     Object.defineProperty(value.prototype, name, { value: copy, writable: true, configurable: true });
-  }
-  for (const [key, positions] of Object.entries(u64Parameters[className] ?? {})) {
-    const target = key.startsWith('static ') ? value : value.prototype;
-    const name = key.replace('static ', '');
-    const unchecked = target[name];
-    if (typeof unchecked !== 'function') throw new Error(`${className}.${name} is missing`);
-    const checked = { [name](...args) {
-      for (const position of positions) requireU64(args[position]);
-      return unchecked.apply(this, args);
-    } }[name];
-    Object.defineProperty(target, name, { value: checked, writable: true, configurable: true });
   }
   // WASM has no clock: `xAt(..., hostTime)` becomes `x(...)`, supplying the
   // host's current time for the pre-sign certificate validity check.

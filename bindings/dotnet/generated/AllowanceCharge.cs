@@ -207,6 +207,8 @@ public partial class AllowanceCharge: IDisposable
     /// </returns>
     public static AllowanceCharge Create(AdjustmentKind kind, decimal amount, string? reason, string? reasonCode, VatCategory category, decimal rate, TaxExemption exemption)
     {
+        if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
+        if (!Enum.IsDefined(category)) throw new ArgumentOutOfRangeException(nameof(category));
         unsafe
         {
             if (exemption == null) throw new ArgumentNullException(nameof(exemption));

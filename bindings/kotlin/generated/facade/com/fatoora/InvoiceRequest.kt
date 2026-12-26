@@ -28,6 +28,15 @@ class InvoiceRequest internal constructor(internal val raw: com.fatoora.raw.Invo
             unwrap(raw.headersJson())
         }
 
+    /**
+     * The operation of this request. Store it with the response to decode that later
+     * with `ValidationResponse`.
+     */
+    val operation: InvoiceOperation
+        get() = nativeCall(listOfNotNull(this)) {
+            InvoiceOperation.valueOf(unwrap(raw.operation()).name)
+        }
+
     fun body(): Bytes = nativeCall(listOfNotNull(this)) {
         Bytes(unwrap(raw.body()))
     }

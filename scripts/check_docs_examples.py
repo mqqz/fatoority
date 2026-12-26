@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "docs/assets/examples"
 VERSION = "0.8.0"
 # Examples that need a later release than VERSION are skipped until it catches up.
-SINCE = {"renewal": "0.9.0", "rust framework": "0.9.0"}
+SINCE = {"recovery": "0.9.0", "renewal": "0.9.0", "rust framework": "0.9.0"}
 # Examples without an entry point.
 FUNCTIONS_ONLY = ("onboarding", "renewal")
 SAVED = ("Saved signed.xml",)
@@ -34,6 +34,8 @@ EXPECTED = {
     "validation": ("XSD valid",),
     "validation --zatca": ("BR-KSA-",),
     "qr": ("AQ",),
+    "recovery": ("Stored the answer.",),
+    "recovery after a restart": ("Outcome: ",),
     "external-signing": ("Saved csr.pem", *SAVED),
     "journey": ("Artifacts: runs", "Created: SAR 100 net + SAR 15 VAT = SAR 115 payable",
                 "Local validation passed; inspect validation.json for warnings",
@@ -344,6 +346,9 @@ def check_language(name, workdir):
     run("quickstart", EXAMPLES / language.quickstart)
     for stem in ("creation", "recipes", "csr", "signing", "qr", "validation", *getattr(language, "extra", ())):
         run(stem, source / f"{stem}.{language.suffix}")
+    if released("recovery"):
+        for label in ("recovery", "recovery after a restart"):
+            run(label, source / f"recovery.{language.suffix}")
     # The sample is unsigned, so the full profile reports findings and exits 1.
     run("validation --zatca", source / f"validation.{language.suffix}", "--zatca", ok=(1,))
     for path in (p for stem in ("api*", *FUNCTIONS_ONLY) for p in sorted(source.glob(f"{stem}.{language.suffix}"))):

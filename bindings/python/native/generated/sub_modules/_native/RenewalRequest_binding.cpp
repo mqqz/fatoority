@@ -14,6 +14,7 @@ void add_RenewalRequest_binding(nb::module_ mod) {
     opaque
         .def("body", std::move(maybe_op_unwrap(&_native::RenewalRequest::body)))
         .def("decode", std::move(maybe_op_unwrap(&_native::RenewalRequest::decode)), "status"_a, "body"_a)
+        .def("env", std::move(maybe_op_unwrap(&_native::RenewalRequest::env)), "The environment of this request. Store it with the response to decode that later\nwith `RenewalOutcome`.")
         .def("headers_json", std::move(maybe_op_unwrap(&_native::RenewalRequest::headers_json)))
         .def("method", std::move(maybe_op_unwrap(&_native::RenewalRequest::method)))
         .def("url", std::move(maybe_op_unwrap(&_native::RenewalRequest::url)));

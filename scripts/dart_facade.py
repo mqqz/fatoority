@@ -96,7 +96,9 @@ METHODS = {
 INTEGERS = {
     ("AllowanceCharge", "withTaxCategoryCount", "count"): None,
     ("ChainPosition", "after", "previousCounter"): None,
+    ("ComplianceCsid", "decodeResponse", "status"): 0xFFFF,
     ("InvoiceBuilder", "setInvoiceCounter", "value"): None,
+    ("ProductionCsid", "decodeResponse", "status"): 0xFFFF,
 }
 FLAGS = {("InvoiceBuilder", "setFlags", "value"), ("InvoiceData", "flags")}
 DATE_TIMES = {
