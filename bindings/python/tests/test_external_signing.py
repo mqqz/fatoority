@@ -180,3 +180,26 @@ def test_public_key_encodings():
         PublicKey.from_sec1(point[:10])
     with pytest.raises(InvalidInputError):
         PublicKey.from_spki_der(b"junk")
+
+
+def test_certificate_public_key_reads_in_every_encoding():
+    certificate = Certificate.from_der(CERT)
+    key = certificate.public_key
+    certificate.close()
+    assert key.to_sec1() == KEY[-65:]
+    assert key.to_spki_pem() == _spki_pem()
+    der = key.to_spki_der()
+    for read_back in (PublicKey.from_spki_der(der), PublicKey.from_spki_pem(key.to_spki_pem()),
+                      PublicKey.from_sec1(key.to_sec1())):
+        assert read_back.to_spki_der() == der
+    # A signed invoice states the same key as Base64 text.
+    signed = FinalizedInvoice.from_xml(XML).sign(InvoiceSigner.from_der(CERT, KEY))
+    assert signed.public_key == base64.b64encode(der).decode()
+
+
+def test_certificate_with_another_kind_of_key_still_parses():
+    certificate = Certificate.from_pem((ROOT / "certs/synthetic_p256.pem").read_text())
+    assert certificate.subject == "CN=Synthetic P-256"
+    with pytest.raises(InvalidInputError) as caught:
+        certificate.public_key
+    assert caught.value.details["type"] == "unsupported_key"

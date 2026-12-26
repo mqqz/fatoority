@@ -123,6 +123,10 @@ const vat: string | null = certificate.vatNumber;
 const issuedCertificate: Certificate = credentials.certificate();
 const storedCertificate: Certificate = Certificate.fromSecurityToken('token');
 const permitsSimplified: boolean = certificate.permitsSimplifiedInvoices;
+const certificateKey: PublicKey = certificate.publicKey();
+const encodedKey: [Uint8Array, string, Uint8Array] = [
+  certificateKey.toSpkiDer().toUint8Array(), certificateKey.toSpkiPem(), certificateKey.toSec1().toUint8Array(),
+];
 const pendingXml: PendingXmlSignature = SigningXml.beginSigning('<Invoice/>', certificate);
 const prehash: Uint8Array = pendingXml.prehash();
 const signedXml: string = pendingXml.finishDer(prehash);
@@ -135,6 +139,6 @@ const csr: import('fatoority').Csr = csrProperties
 SigningXml.beginSigningAt('<Invoice/>', certificate, '2026-01-01T00:00:00Z');
 
 void [vatLabel, typo];
-void [vat, permitsSimplified, signedXml, signedInvoice, csr];
+void [vat, permitsSimplified, encodedKey, signedXml, signedInvoice, csr];
 void [response, sent, reported, cleared, line, legacy, valid, bogus, severity, environment, crypto,
   percentage, amount, city, district, environmentProperty, status, statusText, httpStatus, results, xml, counter, url];

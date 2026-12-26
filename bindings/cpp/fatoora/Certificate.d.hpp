@@ -18,6 +18,8 @@ namespace capi { struct Bytes; }
 class Bytes;
 namespace capi { struct Certificate; }
 class Certificate;
+namespace capi { struct PublicKey; }
+class PublicKey;
 } // namespace fatoora
 
 
@@ -104,6 +106,11 @@ public:
   inline bool permits_standard_invoices() const;
 
   inline bool permits_simplified_invoices() const;
+
+  /**
+   * The public key. An error if it is not a secp256k1 key.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>> public_key() const;
 
     inline const fatoora::capi::Certificate* AsFFI() const;
     inline fatoora::capi::Certificate* AsFFI();

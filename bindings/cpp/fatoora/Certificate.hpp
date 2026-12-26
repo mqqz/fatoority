@@ -14,6 +14,7 @@
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
 #include "Bytes.hpp"
+#include "PublicKey.hpp"
 
 
 namespace fatoora {
@@ -58,6 +59,9 @@ namespace capi {
     bool fatoora_Certificate_permits_standard_invoices(const fatoora::capi::Certificate* self);
 
     bool fatoora_Certificate_permits_simplified_invoices(const fatoora::capi::Certificate* self);
+
+    typedef struct fatoora_Certificate_public_key_result {union {fatoora::capi::PublicKey* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Certificate_public_key_result;
+    fatoora_Certificate_public_key_result fatoora_Certificate_public_key(const fatoora::capi::Certificate* self);
 
     void fatoora_Certificate_destroy(Certificate* self);
 
@@ -213,6 +217,11 @@ inline bool fatoora::Certificate::permits_standard_invoices() const {
 inline bool fatoora::Certificate::permits_simplified_invoices() const {
     auto result = fatoora::capi::fatoora_Certificate_permits_simplified_invoices(this->AsFFI());
     return result;
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>> fatoora::Certificate::public_key() const {
+    auto result = fatoora::capi::fatoora_Certificate_public_key(this->AsFFI());
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::PublicKey>>(std::unique_ptr<fatoora::PublicKey>(fatoora::PublicKey::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline const fatoora::capi::Certificate* fatoora::Certificate::AsFFI() const {

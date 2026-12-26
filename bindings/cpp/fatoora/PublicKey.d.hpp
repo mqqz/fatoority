@@ -14,6 +14,8 @@
 namespace fatoora {
 namespace capi { struct BindingError; }
 class BindingError;
+namespace capi { struct Bytes; }
+class Bytes;
 namespace capi { struct PublicKey; }
 class PublicKey;
 } // namespace fatoora
@@ -29,7 +31,7 @@ namespace capi {
 
 namespace fatoora {
 /**
- * A secp256k1 public key, for building a CSR for an external key.
+ * A secp256k1 public key, from a certificate or for building a CSR for an external key.
  */
 class PublicKey {
 public:
@@ -48,6 +50,23 @@ public:
    * SEC1 point, uncompressed (65 bytes) or compressed (33 bytes).
    */
   inline static diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>> from_sec1(diplomat::span<const uint8_t> point);
+
+  /**
+   * DER `SubjectPublicKeyInfo`.
+   */
+  inline std::unique_ptr<fatoora::Bytes> to_spki_der() const;
+
+  /**
+   * PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+   */
+  inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> to_spki_pem() const;
+  template<typename W>
+  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> to_spki_pem_write(W& writeable_output) const;
+
+  /**
+   * Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).
+   */
+  inline std::unique_ptr<fatoora::Bytes> to_sec1() const;
 
     inline const fatoora::capi::PublicKey* AsFFI() const;
     inline fatoora::capi::PublicKey* AsFFI();

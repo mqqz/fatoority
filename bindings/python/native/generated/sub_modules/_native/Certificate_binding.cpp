@@ -21,6 +21,7 @@ void add_Certificate_binding(nb::module_ mod) {
         .def("not_before", std::move(maybe_op_unwrap(&_native::Certificate::not_before)), "Start of the validity period, RFC 3339 in UTC.")
         .def("permits_simplified_invoices", &_native::Certificate::permits_simplified_invoices)
         .def("permits_standard_invoices", &_native::Certificate::permits_standard_invoices)
+        .def("public_key", std::move(maybe_op_unwrap(&_native::Certificate::public_key)), "The public key. An error if it is not a secp256k1 key.")
         .def("serial_number", std::move(maybe_op_unwrap(&_native::Certificate::serial_number)), "Serial number in decimal.")
         .def("subject", std::move(maybe_op_unwrap(&_native::Certificate::subject)), "Subject distinguished name (RFC 4514).")
         .def("to_der", std::move(maybe_op_unwrap(&_native::Certificate::to_der)))

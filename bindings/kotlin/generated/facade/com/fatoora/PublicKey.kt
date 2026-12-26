@@ -3,7 +3,7 @@
 package com.fatoora
 
 /**
- * A secp256k1 public key, for building a CSR for an external key.
+ * A secp256k1 public key, from a certificate or for building a CSR for an external key.
  */
 class PublicKey internal constructor(internal val raw: com.fatoora.raw.PublicKey) : NativeResource() {
     init {
@@ -36,5 +36,26 @@ class PublicKey internal constructor(internal val raw: com.fatoora.raw.PublicKey
         fun fromSec1(point: ByteArray): PublicKey = nativeCall(listOfNotNull()) {
             PublicKey(unwrap(com.fatoora.raw.PublicKey.fromSec1(point.asUByteArray())))
         }
+    }
+
+    /**
+     * DER `SubjectPublicKeyInfo`.
+     */
+    fun toSpkiDer(): Bytes = nativeCall(listOfNotNull(this)) {
+        Bytes(raw.toSpkiDer())
+    }
+
+    /**
+     * PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+     */
+    fun toSpkiPem(): String = nativeCall(listOfNotNull(this)) {
+        unwrap(raw.toSpkiPem())
+    }
+
+    /**
+     * Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).
+     */
+    fun toSec1(): Bytes = nativeCall(listOfNotNull(this)) {
+        Bytes(raw.toSec1())
     }
 }

@@ -106,4 +106,11 @@ class Certificate internal constructor(internal val raw: com.fatoora.raw.Certifi
     fun toPem(): String = nativeCall(listOfNotNull(this)) {
         unwrap(raw.toPem())
     }
+
+    /**
+     * The public key. An error if it is not a secp256k1 key.
+     */
+    fun publicKey(): PublicKey = nativeCall(listOfNotNull(this)) {
+        PublicKey(unwrap(raw.publicKey()))
+    }
 }

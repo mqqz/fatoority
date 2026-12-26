@@ -698,6 +698,10 @@ export declare class Certificate {
   get invoiceTypes(): string | null;
   get permitsStandardInvoices(): boolean;
   get permitsSimplifiedInvoices(): boolean;
+  /**
+   * The public key. An error if it is not a secp256k1 key.
+   */
+  publicKey(): PublicKey;
 }
 
 export declare class ComplianceCsid {
@@ -1118,7 +1122,7 @@ export declare class ProductionRequest {
 }
 
 /**
- * A secp256k1 public key, for building a CSR for an external key.
+ * A secp256k1 public key, from a certificate or for building a CSR for an external key.
  */
 export declare class PublicKey {
   #private;
@@ -1135,6 +1139,18 @@ export declare class PublicKey {
    * SEC1 point, uncompressed (65 bytes) or compressed (33 bytes).
    */
   static fromSec1(point: Uint8Array | readonly number[]): PublicKey;
+  /**
+   * DER `SubjectPublicKeyInfo`.
+   */
+  toSpkiDer(): Bytes;
+  /**
+   * PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+   */
+  toSpkiPem(): string;
+  /**
+   * Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).
+   */
+  toSec1(): Bytes;
 }
 
 /**

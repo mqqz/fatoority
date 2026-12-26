@@ -484,9 +484,15 @@ class Certificate(_Owned):
     def permits_simplified_invoices(self) -> bool:
         return self._invoke("permits_simplified_invoices")
 
+    @property
+    def public_key(self) -> 'PublicKey':
+        """The public key. Raises ``InvalidInputError`` when it is not a secp256k1 key."""
+        return PublicKey._wrap(self._invoke("public_key"))
+
 
 class PublicKey(_Owned):
-    """A secp256k1 public key, for building a CSR for a key held in an HSM or KMS."""
+    """A secp256k1 public key, from a certificate or for building a CSR for a key held in
+    an HSM or KMS."""
     _factories = "PublicKey.from_spki_der(der), PublicKey.from_spki_pem(pem) or PublicKey.from_sec1(point)"
 
     @classmethod
@@ -503,6 +509,18 @@ class PublicKey(_Owned):
     def from_sec1(cls, point: bytes) -> 'PublicKey':
         """SEC1 point: uncompressed (65 bytes) or compressed (33 bytes)."""
         return cls._wrap(_call(_native.PublicKey.from_sec1, point))
+
+    def to_spki_der(self) -> bytes:
+        """DER ``SubjectPublicKeyInfo``."""
+        return self._invoke("to_spki_der")
+
+    def to_spki_pem(self) -> str:
+        """PEM ``SubjectPublicKeyInfo`` (``BEGIN PUBLIC KEY``)."""
+        return self._invoke("to_spki_pem")
+
+    def to_sec1(self) -> bytes:
+        """Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes)."""
+        return self._invoke("to_sec1")
 
 
 class _PendingSignature(_Owned):

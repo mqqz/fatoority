@@ -121,6 +121,79 @@ public partial class PublicKey: IDisposable
         }
     }
 
+    /// <returns>
+    /// A <c>Bytes</c> allocated on Rust side.
+    /// </returns>
+    public Bytes ToSpkiDer()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.PublicKey>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                Raw.Bytes* result = Raw.PublicKey.ToSpkiDer(selfLease!.Ptr);
+                return new Bytes(result);
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    public string ToSpkiPem()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.PublicKey>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    var result = Raw.PublicKey.ToSpkiPem(selfLease!.Ptr, &writeable);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <returns>
+    /// A <c>Bytes</c> allocated on Rust side.
+    /// </returns>
+    public Bytes ToSec1()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.PublicKey>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                Raw.Bytes* result = Raw.PublicKey.ToSec1(selfLease!.Ptr);
+                return new Bytes(result);
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
     private void Cleanup()
     {
         unsafe

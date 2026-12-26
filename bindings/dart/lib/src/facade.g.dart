@@ -262,6 +262,9 @@ final class Certificate {
   /// Whether the certificate may sign simplified invoices. False when it does not say.
   bool get permitsSimplifiedInvoices => _native(() => _raw.permitsSimplifiedInvoices());
 
+  /// The public key. An error if it is not a secp256k1 key.
+  PublicKey publicKey() => _native(() => PublicKey._(_raw.publicKey()));
+
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
   void dispose() => _raw.dispose();
@@ -1320,7 +1323,7 @@ final class ProductionCsid {
   Certificate certificate() => _native(() => Certificate._(_raw.certificate()));
 }
 
-/// A secp256k1 public key, for building a CSR for an external key.
+/// A secp256k1 public key, from a certificate or for building a CSR for an external key.
 final class PublicKey {
   PublicKey._(this._raw);
 
@@ -1334,6 +1337,15 @@ final class PublicKey {
 
   /// SEC1 point, uncompressed (65 bytes) or compressed (33 bytes).
   factory PublicKey.fromSec1(List<int> point) => PublicKey._(_native(() => raw.PublicKey.fromSec1(_bytes(point))));
+
+  /// DER `SubjectPublicKeyInfo`.
+  Uint8List toSpkiDer() => _native(() => _takeBytes(_raw.toSpkiDer()));
+
+  /// PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+  String toSpkiPem() => _native(() => _raw.toSpkiPem());
+
+  /// Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).
+  Uint8List toSec1() => _native(() => _takeBytes(_raw.toSec1()));
 }
 
 /// A signed invoice, ready to report or clear.

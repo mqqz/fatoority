@@ -383,9 +383,16 @@ pub mod ffi {
         pub fn permits_simplified_invoices(&self) -> bool {
             self.0.permits_simplified_invoices()
         }
+        /// The public key. An error if it is not a secp256k1 key.
+        pub fn public_key(&self) -> Result<Box<PublicKey>, Box<BindingError>> {
+            boundary(|| {
+                let key = self.0.public_key().map_err(core_error)?;
+                Ok(Box::new(PublicKey(key)))
+            })
+        }
     }
 
-    /// A secp256k1 public key, for building a CSR for an external key.
+    /// A secp256k1 public key, from a certificate or for building a CSR for an external key.
     #[diplomat::opaque]
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct PublicKey(pub(crate) fatoora_core::certificate::PublicKey);
@@ -411,6 +418,18 @@ pub mod ffi {
                 let key = fatoora_core::certificate::PublicKey::from_sec1(point);
                 Ok(Box::new(Self(key.map_err(core_error)?)))
             })
+        }
+        /// DER `SubjectPublicKeyInfo`.
+        pub fn to_spki_der(&self) -> Box<Bytes> {
+            Box::new(Bytes(self.0.to_spki_der()))
+        }
+        /// PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+        pub fn to_spki_pem(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.to_spki_pem(), out))
+        }
+        /// Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).
+        pub fn to_sec1(&self) -> Box<Bytes> {
+            Box::new(Bytes(self.0.to_sec1()))
         }
     }
 

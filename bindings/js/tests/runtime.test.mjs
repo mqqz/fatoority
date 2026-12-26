@@ -478,6 +478,19 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
   assert.throws(() => pcsid().certificate(), e => e instanceof sdk.InvalidInputError
     && e.details.type === 'security_token' && e.details.reason === 'invalid_base64');
 
+  const issuedKey = sdk.Certificate.fromSecurityToken(token).publicKey();
+  const spki = issuedKey.toSpkiDer().toUint8Array();
+  const nodeKey = createPublicKey(privateKey);
+  assert.deepEqual(Buffer.from(spki), nodeKey.export({ type: 'spki', format: 'der' }));
+  assert.equal(issuedKey.toSpkiPem(), nodeKey.export({ type: 'spki', format: 'pem' }));
+  const point = issuedKey.toSec1().toUint8Array();
+  assert.deepEqual([point.length, point[0]], [65, 4]);
+  for (const readBack of [
+    sdk.PublicKey.fromSpkiDer(spki), sdk.PublicKey.fromSpkiPem(issuedKey.toSpkiPem()), sdk.PublicKey.fromSec1(point),
+  ]) assert.deepEqual(readBack.toSpkiDer().toUint8Array(), spki);
+  const p256 = sdk.Certificate.fromPem(loadFixture('certs/synthetic_p256.pem'));
+  assert.throws(() => p256.publicKey(), e => e instanceof sdk.InvalidInputError && e.details.type === 'unsupported_key');
+
   const signer = sdk.InvoiceSigner.create(certificate, sdk.SigningKey.fromDer(keyDer));
   assert.throws(() => sdk.InvoiceSigner.create(certificate, sdk.SigningKey.generate()), sdk.InvalidInputError);
   const software = signer.sign(sdk.FinalizedInvoice.fromXml(xml));

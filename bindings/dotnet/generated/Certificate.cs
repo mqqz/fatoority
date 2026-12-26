@@ -450,6 +450,32 @@ public partial class Certificate: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>PublicKey</c> allocated on Rust side.
+    /// </returns>
+    public PublicKey PublicKey()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.Certificate>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.Certificate.PublicKey(selfLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new PublicKey(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
     private void Cleanup()
     {
         unsafe

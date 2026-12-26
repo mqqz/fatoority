@@ -17,6 +17,8 @@ namespace capi { struct Bytes; }
 class Bytes;
 namespace capi { struct Certificate; }
 class Certificate;
+namespace capi { struct PublicKey; }
+class PublicKey;
 } // namespace _native
 
 
@@ -102,6 +104,11 @@ public:
   inline bool permits_standard_invoices() const;
 
   inline bool permits_simplified_invoices() const;
+
+  /**
+   * The public key. An error if it is not a secp256k1 key.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>> public_key() const;
 
     inline const _native::capi::Certificate* AsFFI() const;
     inline _native::capi::Certificate* AsFFI();

@@ -1018,6 +1018,19 @@ FatooraStatus fatoora_certificate_permits_simplified_invoices(const FatooraCerti
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_certificate_public_key(const FatooraCertificate *self, FatooraPublicKey **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_Certificate_public_key_result result = fatoora_Certificate_public_key(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 void fatoora_certificate_free(FatooraCertificate *self) {
     if (self) fatoora_Certificate_destroy(self);
 }
@@ -4225,6 +4238,42 @@ FatooraStatus fatoora_public_key_from_sec1(const uint8_t *point, size_t point_le
         return fatoora_private_error(result.err, error);
     }
     *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_public_key_to_spki_der(const FatooraPublicKey *self, FatooraBytes **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    Bytes* value = fatoora_PublicKey_to_spki_der(self);
+    *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_public_key_to_spki_pem(const FatooraPublicKey *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_PublicKey_to_spki_pem_result result = fatoora_PublicKey_to_spki_pem(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_public_key_to_sec1(const FatooraPublicKey *self, FatooraBytes **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    Bytes* value = fatoora_PublicKey_to_sec1(self);
+    *out = value;
     return FATOORA_OK;
 }
 

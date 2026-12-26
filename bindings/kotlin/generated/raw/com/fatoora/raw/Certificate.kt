@@ -21,6 +21,7 @@ internal interface CertificateLib: Library {
     fun fatoora_Certificate_invoice_types(handle: Pointer, write: Pointer): OptionUnit
     fun fatoora_Certificate_permits_standard_invoices(handle: Pointer): Byte
     fun fatoora_Certificate_permits_simplified_invoices(handle: Pointer): Byte
+    fun fatoora_Certificate_public_key(handle: Pointer): ResultPointerPointer
 }
 /**
  * One X.509 certificate, such as a ZATCA CSID.
@@ -298,6 +299,26 @@ class Certificate internal constructor (
 
         val returnVal = lib.fatoora_Certificate_permits_simplified_invoices(handle);
         return (returnVal > 0)
+    }
+
+    /**
+     * The public key. An error if it is not a secp256k1 key.
+     */
+    fun publicKey(): Result<PublicKey> {
+
+        val returnVal = lib.fatoora_Certificate_public_key(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = PublicKey(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
     }
 
 }

@@ -3,7 +3,7 @@
 
 part of 'lib.g.dart';
 
-/// A secp256k1 public key, for building a CSR for an external key.
+/// A secp256k1 public key, from a certificate or for building a CSR for an external key.
 final class PublicKey implements ffi.Finalizable {
   final ffi.Pointer<ffi.Opaque> _raw;
   bool _disposed = false;
@@ -83,6 +83,31 @@ final class PublicKey implements ffi.Finalizable {
     return PublicKey._fromFfi(result.union.ok, []);
   }
 
+  /// DER `SubjectPublicKeyInfo`.
+  Bytes toSpkiDer() {
+    final result = _fatoora_PublicKey_to_spki_der(_ffi);
+    return Bytes._fromFfi(result, []);
+  }
+
+  /// PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+  ///
+  /// Throws [BindingError] on failure.
+  String toSpkiPem() {
+    final write = _Write();
+    final result = _fatoora_PublicKey_to_spki_pem(_ffi, write._ffi);
+    if (!result.isOk) {
+      write.discard();
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return write.finalize();
+  }
+
+  /// Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).
+  Bytes toSec1() {
+    final result = _fatoora_PublicKey_to_sec1(_ffi);
+    return Bytes._fromFfi(result, []);
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -108,5 +133,23 @@ external _ResultOpaqueOpaque _fatoora_PublicKey_from_spki_pem(_SliceUtf8 pem);
 @ffi.Native<_ResultOpaqueOpaque Function(_SliceUint8)>(isLeaf: false, symbol: 'fatoora_PublicKey_from_sec1')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_PublicKey_from_sec1(_SliceUint8 point);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<ffi.Pointer<ffi.Opaque> Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_PublicKey_to_spki_der')
+// ignore: non_constant_identifier_names
+external ffi.Pointer<ffi.Opaque> _fatoora_PublicKey_to_spki_der(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_PublicKey_to_spki_pem')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_PublicKey_to_spki_pem(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<ffi.Pointer<ffi.Opaque> Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_PublicKey_to_sec1')
+// ignore: non_constant_identifier_names
+external ffi.Pointer<ffi.Opaque> _fatoora_PublicKey_to_sec1(ffi.Pointer<ffi.Opaque> self);
 
 // dart format on

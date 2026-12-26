@@ -83,8 +83,10 @@ public class JavaContractsTest {
         try (ProductionCsid credentials = ProductionCsid.create(Environment.NonProduction, null, token, "secret");
              SigningKey key = SigningKey.fromDer(Files.readAllBytes(fixtures.resolve("credentials/private-key.der")));
              Certificate certificate = credentials.certificate();
+             PublicKey publicKey = certificate.publicKey();
              InvoiceSigner signer = InvoiceSigner.create(certificate, key)) {
             assertNotNull(signer);
+            assertTrue(publicKey.toSpkiPem().startsWith("-----BEGIN PUBLIC KEY-----"));
             assertEquals("399999999900003", certificate.getVatNumber());
         }
     }

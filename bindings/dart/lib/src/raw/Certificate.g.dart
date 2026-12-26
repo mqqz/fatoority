@@ -199,6 +199,17 @@ final class Certificate implements ffi.Finalizable {
     return result;
   }
 
+  /// The public key. An error if it is not a secp256k1 key.
+  ///
+  /// Throws [BindingError] on failure.
+  PublicKey publicKey() {
+    final result = _fatoora_Certificate_public_key(_ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return PublicKey._fromFfi(result.union.ok, []);
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -290,5 +301,11 @@ external bool _fatoora_Certificate_permits_standard_invoices(ffi.Pointer<ffi.Opa
 @ffi.Native<ffi.Bool Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_Certificate_permits_simplified_invoices')
 // ignore: non_constant_identifier_names
 external bool _fatoora_Certificate_permits_simplified_invoices(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_Certificate_public_key')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_Certificate_public_key(ffi.Pointer<ffi.Opaque> self);
 
 // dart format on

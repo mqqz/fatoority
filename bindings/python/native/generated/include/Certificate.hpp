@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include "BindingError.hpp"
 #include "Bytes.hpp"
+#include "PublicKey.hpp"
 #include "diplomat_runtime.hpp"
 
 
@@ -58,6 +59,9 @@ namespace capi {
     bool fatoora_Certificate_permits_standard_invoices(const _native::capi::Certificate* self);
 
     bool fatoora_Certificate_permits_simplified_invoices(const _native::capi::Certificate* self);
+
+    typedef struct fatoora_Certificate_public_key_result {union {_native::capi::PublicKey* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Certificate_public_key_result;
+    fatoora_Certificate_public_key_result fatoora_Certificate_public_key(const _native::capi::Certificate* self);
 
     void fatoora_Certificate_destroy(Certificate* self);
 
@@ -213,6 +217,11 @@ inline bool _native::Certificate::permits_standard_invoices() const {
 inline bool _native::Certificate::permits_simplified_invoices() const {
     auto result = _native::capi::fatoora_Certificate_permits_simplified_invoices(this->AsFFI());
     return result;
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>> _native::Certificate::public_key() const {
+    auto result = _native::capi::fatoora_Certificate_public_key(this->AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::PublicKey>>(std::unique_ptr<_native::PublicKey>(_native::PublicKey::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
 inline const _native::capi::Certificate* _native::Certificate::AsFFI() const {

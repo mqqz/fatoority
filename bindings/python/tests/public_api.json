@@ -117,6 +117,7 @@
     "not_before": "property",
     "permits_simplified_invoices": "property",
     "permits_standard_invoices": "property",
+    "public_key": "property",
     "serial_number": "property",
     "subject": "property",
     "to_der": [],
@@ -761,7 +762,10 @@
     ],
     "from_spki_pem": [
       "pem"
-    ]
+    ],
+    "to_sec1": [],
+    "to_spki_der": [],
+    "to_spki_pem": []
   },
   "RenewalOutcome": [
     "ComplianceRequired",
