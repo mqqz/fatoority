@@ -67,8 +67,8 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
   `from_binary_security_token`, in each language's naming. A token in another form is an
   invalid-input error of the type `binary_security_token`.
 - `Certificate` has `public_key`, and `PublicKey` has `to_spki_der`, `to_spki_pem` and
-  `to_sec1`, in each language's naming. In Python, two `PublicKey` objects with the same key are
-  equal. The public key of a signed invoice is still Base64 DER text.
+  `to_sec1`, in each language's naming. The public key of a signed invoice is still Base64
+  DER text.
 
 #### Changed (breaking)
 
@@ -82,6 +82,8 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
   `api_renewal_response`, and credential errors never contain the token or secret.
 - In JavaScript, reading `secret` and the other 0.8 properties from the outcome
   throws an error that has the outcome, instead of giving `undefined`.
+- In Python, two `PublicKey` objects with the same key are equal and have the same hash.
+  Before, each object was equal only to itself. A set or a dict now keeps one of them.
 
 ### CLI and C/C++ archives
 

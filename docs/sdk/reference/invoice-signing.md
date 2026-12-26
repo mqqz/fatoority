@@ -78,7 +78,9 @@ If the certificate has a key that is not secp256k1, the kind that signs invoices
 error [`unsupported_key`](errors.md#details). You can still read the rest of that certificate.
 
 A [signed invoice](#signed-invoice-values) also has a public key. That one is not a `PublicKey` but
-text: the DER form in Base64.
+text: the DER form in Base64, copied from the certificate. The same key can be written in more than
+one way there, so do not compare the text. Decode it, load it with `{{ name("from_spki_der") }}`, and
+compare the keys.
 
 ## Calls
 
