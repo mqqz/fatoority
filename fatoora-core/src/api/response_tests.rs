@@ -417,7 +417,7 @@ async fn response_contract_all_invoice_endpoints_reject_http_400() {
 async fn unbuildable_requests_are_not_transient() {
     let mut client = ZatcaClient::new(Config::default()).unwrap();
     client.base_url = "localhost:8080/".into();
-    let request = HttpRequest::new("POST", "localhost:8080/invoices".into());
+    let request = client.new_request("POST", "invoices");
     let err = client.send(&request).await.unwrap_err();
     assert!(matches!(err, ZatcaError::Http(_)), "{err:?}");
     assert!(!err.is_transient());

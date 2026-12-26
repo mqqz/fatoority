@@ -623,6 +623,14 @@ test('send keeps the response as it arrived, and the request decodes it', async 
   // A request for another address is not sent.
   const other = new sdk.ZatcaClient(config, { fetch, endpoint: 'http://mock:8080' });
   await assert.rejects(other.send(request), (e) => e instanceof sdk.InvalidInputError && e.details.reason === 'endpoint_mismatch' && e.isUnsent && e.httpStatus === null);
+  // Nor when one address is below the other.
+  const [outer, inner] = ['http://127.0.0.1:9/api', 'http://127.0.0.1:9/api/simulation'].map(endpoint =>
+    new sdk.ZatcaClient(config, { endpoint, fetch: async () => new Response('{}', { status: 500 }) }));
+  for (const [from, to] of [[outer, inner], [inner, outer]]) {
+    const nested = from.prepareRequestProductionCsid(ccsid());
+    await assert.rejects(to.send(nested), (e) => e.details.reason === 'endpoint_mismatch');
+    assert.equal((await from.send(nested)).status, 500);
+  }
   assert.equal(seen.length, 1);
 });
 

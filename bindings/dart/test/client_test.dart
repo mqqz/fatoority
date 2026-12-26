@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:fatoority/fatoority.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
 import 'fixtures.dart';
@@ -795,6 +796,35 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('an address below another is not the same address', () async {
+      ZatcaClient at(String path) {
+        final client = ZatcaClient(
+          Environment.nonProduction,
+          endpoint: Uri.parse('http://127.0.0.1:9$path'),
+          httpClient: MockClient((_) async => http.Response('{}', 500)),
+        );
+        addTearDown(client.dispose);
+        return client;
+      }
+
+      final (outer, inner) = (at('/api'), at('/api/simulation'));
+      for (final (from, to) in [(outer, inner), (inner, outer)]) {
+        final request = from.prepareRequestProductionCsid(compliance);
+        await expectLater(
+          to.send(request),
+          throwsA(
+            isA<InvalidInputException>().having(
+              (e) => e.details['reason'],
+              'reason',
+              'endpoint_mismatch',
+            ),
+          ),
+        );
+        expect((await from.send(request)).status, 500);
+        request.dispose();
+      }
     });
 
     test('does not send a request that was prepared for another address', () {

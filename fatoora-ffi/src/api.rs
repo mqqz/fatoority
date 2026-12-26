@@ -172,7 +172,7 @@ pub mod ffi {
     };
     use crate::common::ffi::{BindingError, Environment};
     use crate::common::write_optional;
-    use crate::common::{environment_to_ffi, optional_text};
+    use crate::common::{environment_to_ffi, optional_text, write_json};
     use crate::crypto::ffi::{Bytes, Certificate, Config, Csr};
     use crate::invoice::ffi::SignedInvoice;
     use diplomat_runtime::{DiplomatStr, DiplomatWrite};
@@ -346,11 +346,7 @@ pub mod ffi {
         }
         /// Every header, as a JSON list of name and value pairs.
         pub fn headers_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| {
-                let json = serde_json::to_string(self.0.headers())
-                    .map_err(|e| local_error(9, &e.to_string()))?;
-                write(json, out)
-            })
+            boundary(|| write_json(&self.0.headers(), out))
         }
         /// The first header with this name, in any case, or null when there is none.
         pub fn header(&self, name: &DiplomatStr, out: &mut DiplomatWrite) -> Option<()> {
@@ -385,12 +381,13 @@ pub mod ffi {
             pub fn url(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
                 boundary(|| write(self.0.request().url(), out))
             }
+            /// For `ZatcaClient::ensure_endpoint`.
+            #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
+            pub fn endpoint(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+                boundary(|| write(self.0.request().endpoint(), out))
+            }
             pub fn headers_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-                boundary(|| {
-                    let json = serde_json::to_string(self.0.request().headers())
-                        .map_err(|e| local_error(9, &e.to_string()))?;
-                    write(json, out)
-                })
+                boundary(|| write_json(&self.0.request().headers(), out))
             }
             pub fn body(&self) -> Result<Box<Bytes>, Box<BindingError>> {
                 boundary(|| Ok(Box::new(Bytes(self.0.request().body().to_vec()))))
@@ -946,10 +943,10 @@ pub mod ffi {
         /// Refuse a request that a client with another endpoint prepared, for the languages
         /// that send the requests themselves.
         #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
-        pub fn ensure_endpoint(&self, url: &DiplomatStr) -> Result<(), Box<BindingError>> {
+        pub fn ensure_endpoint(&self, endpoint: &DiplomatStr) -> Result<(), Box<BindingError>> {
             boundary(|| {
                 self.0
-                    .ensure_endpoint(request_text(url)?)
+                    .ensure_endpoint(request_text(endpoint)?)
                     .map_err(core_error)
             })
         }

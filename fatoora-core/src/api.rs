@@ -812,8 +812,8 @@ impl ZatcaClient {
             ));
         }
 
-        let url = self.build_endpoint("invoices/reporting/single");
-        let mut request = HttpRequest::new("POST", url)
+        let mut request = self
+            .new_request("POST", "invoices/reporting/single")
             .header("Accept", "application/json")
             .header("Accept-Version", "V2")
             .header("Content-Type", "application/json")
@@ -856,8 +856,8 @@ impl ZatcaClient {
             ));
         }
 
-        let url = self.build_endpoint("invoices/clearance/single");
-        let mut request = HttpRequest::new("POST", url)
+        let mut request = self
+            .new_request("POST", "invoices/clearance/single")
             .header("Accept", "application/json")
             .header("Accept-Version", "V2")
             .header("Content-Type", "application/json")
@@ -892,9 +892,8 @@ impl ZatcaClient {
         credentials: &CsidCredentials<Compliance>,
     ) -> Result<InvoiceRequest, ZatcaError> {
         self.ensure_env(credentials)?;
-        let url = self.build_endpoint("compliance/invoices");
-
-        let request = HttpRequest::new("POST", url)
+        let request = self
+            .new_request("POST", "compliance/invoices")
             .header("Accept", "application/json")
             .header("Accept-Language", "en")
             .header("Accept-Version", "V2")
@@ -920,12 +919,10 @@ impl ZatcaClient {
         csr: &Csr,
         otp: &str,
     ) -> Result<ComplianceRequest, ZatcaError> {
-        let encoded_csr = csr
-            .to_pem_base64()
-            .map_err(|e| ZatcaError::Http(e.to_string()))?;
+        let encoded_csr = csr.to_pem_base64().map_err(not_built)?;
         let csr_payload = serde_json::json!({ "csr": encoded_csr });
-        let url = self.build_endpoint("compliance");
-        let request = HttpRequest::new("POST", url)
+        let request = self
+            .new_request("POST", "compliance")
             .header("Accept", "application/json")
             .header("OTP", otp)
             .header("Accept-Version", "V2")
@@ -954,8 +951,8 @@ impl ZatcaClient {
             "compliance_request_id": request_id,
         });
 
-        let url = self.build_endpoint("production/csids");
-        let request = HttpRequest::new("POST", url)
+        let request = self
+            .new_request("POST", "production/csids")
             .header("Accept", "application/json")
             .header("Accept-Version", "V2")
             .header("Content-Type", "application/json")
@@ -983,12 +980,10 @@ impl ZatcaClient {
         accept_language: Option<&str>,
     ) -> Result<RenewalRequest, ZatcaError> {
         self.ensure_env(pcsid)?;
-        let encoded_csr = csr
-            .to_pem_base64()
-            .map_err(|e| ZatcaError::Http(e.to_string()))?;
+        let encoded_csr = csr.to_pem_base64().map_err(not_built)?;
         let csr_payload = serde_json::json!({ "csr": encoded_csr });
-        let url = self.build_endpoint("production/csids");
-        let mut request = HttpRequest::new("PATCH", url)
+        let mut request = self
+            .new_request("PATCH", "production/csids")
             .header("Accept", "application/json")
             .header("OTP", otp)
             .header("Accept-Version", "V2")
@@ -1006,6 +1001,10 @@ impl ZatcaClient {
 
         Ok(RenewalRequest::new(request.finish()?, self.config.env()))
     }
+}
+
+fn not_built(error: impl std::fmt::Display) -> ZatcaError {
+    ZatcaError::Http(error.to_string())
 }
 
 /// Appends the parts of a response body to `body` until it is larger than `limit`, and
@@ -1034,9 +1033,9 @@ async fn read_body(
 
 /// The error with its causes, such as "connection refused", which reqwest leaves out.
 #[cfg(not(target_arch = "wasm32"))]
-fn with_causes(error: &reqwest::Error) -> String {
+fn with_causes(error: &dyn std::error::Error) -> String {
     let mut text = error.to_string();
-    let mut cause = std::error::Error::source(error);
+    let mut cause = error.source();
     while let Some(error) = cause {
         let part = error.to_string();
         if !text.ends_with(&part) {
@@ -1069,9 +1068,8 @@ impl ZatcaClient {
         request: &impl AsRef<HttpRequest>,
     ) -> Result<HttpResponse, ZatcaError> {
         let request = request.as_ref();
-        self.ensure_endpoint(request.url())?;
-        let method = reqwest::Method::from_bytes(request.method().as_bytes())
-            .map_err(|e| ZatcaError::Http(e.to_string()))?;
+        self.ensure_endpoint(request.endpoint())?;
+        let method = reqwest::Method::from_bytes(request.method().as_bytes()).map_err(not_built)?;
         let mut builder = self._client.request(method, request.url());
         for (name, value) in request.headers() {
             builder = builder.header(name, value);
@@ -1303,11 +1301,17 @@ impl ZatcaClient {
         format!("{}{}", self.base_url, path.trim_start_matches('/'))
     }
 
-    /// Refuses a request that another client prepared, before it reaches that client's
-    /// address with this client's settings. Public for the bindings that send it themselves.
+    fn new_request(&self, method: &'static str, path: &str) -> HttpRequest {
+        HttpRequest::new(method, self.build_endpoint(path), self.base_url.clone())
+    }
+
+    /// Refuses a request that a client with another [endpoint](HttpRequest::endpoint)
+    /// prepared, before it goes there with this client's settings. The address of the
+    /// request does not tell, because one endpoint can be a folder of another. Public for
+    /// the bindings that send it themselves.
     #[doc(hidden)]
-    pub fn ensure_endpoint(&self, url: &str) -> Result<(), ZatcaError> {
-        if url.starts_with(&self.base_url) {
+    pub fn ensure_endpoint(&self, endpoint: &str) -> Result<(), ZatcaError> {
+        if endpoint == self.base_url {
             return Ok(());
         }
         Err(ZatcaError::ClientState(

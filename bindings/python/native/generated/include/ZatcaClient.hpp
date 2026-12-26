@@ -75,7 +75,7 @@ namespace capi {
     fatoora_ZatcaClient_send_renewal_request_result fatoora_ZatcaClient_send_renewal_request(const _native::capi::ZatcaClient* self, const _native::capi::RenewalRequest* request);
 
     typedef struct fatoora_ZatcaClient_ensure_endpoint_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_ensure_endpoint_result;
-    fatoora_ZatcaClient_ensure_endpoint_result fatoora_ZatcaClient_ensure_endpoint(const _native::capi::ZatcaClient* self, _native::diplomat::capi::DiplomatStringView url);
+    fatoora_ZatcaClient_ensure_endpoint_result fatoora_ZatcaClient_ensure_endpoint(const _native::capi::ZatcaClient* self, _native::diplomat::capi::DiplomatStringView endpoint);
 
     typedef struct fatoora_ZatcaClient_prepare_request_compliance_csid_result {union {_native::capi::ComplianceRequest* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_request_compliance_csid_result;
     fatoora_ZatcaClient_prepare_request_compliance_csid_result fatoora_ZatcaClient_prepare_request_compliance_csid(const _native::capi::ZatcaClient* self, const _native::capi::Csr* csr, _native::diplomat::capi::DiplomatStringView otp);
@@ -198,9 +198,9 @@ inline _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::un
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::HttpResponse>>(std::unique_ptr<_native::HttpResponse>(_native::HttpResponse::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
-inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::ensure_endpoint(std::string_view url) const {
+inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::ensure_endpoint(std::string_view endpoint) const {
     auto result = _native::capi::fatoora_ZatcaClient_ensure_endpoint(this->AsFFI(),
-        {url.data(), url.size()});
+        {endpoint.data(), endpoint.size()});
     return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 

@@ -25,7 +25,7 @@ void add_ZatcaClient_binding(nb::module_ mod) {
         .def("check_invoice_compliance", std::move(maybe_op_unwrap(&_native::ZatcaClient::check_invoice_compliance)), "invoice"_a, "credentials"_a)
         .def("clear_standard_invoice", std::move(maybe_op_unwrap(&_native::ZatcaClient::clear_standard_invoice)), "invoice"_a, "credentials"_a, "clearance_mode"_a, "accept_language"_a= nb::none())
         .def("connect_timeout_ms", &_native::ZatcaClient::connect_timeout_ms)
-        .def("ensure_endpoint", std::move(maybe_op_unwrap(&_native::ZatcaClient::ensure_endpoint)), "url"_a, "Refuse a request that a client with another endpoint prepared, for the languages\nthat send the requests themselves.")
+        .def("ensure_endpoint", std::move(maybe_op_unwrap(&_native::ZatcaClient::ensure_endpoint)), "endpoint"_a, "Refuse a request that a client with another endpoint prepared, for the languages\nthat send the requests themselves.")
         .def("max_response_bytes", &_native::ZatcaClient::max_response_bytes)
         .def_static("new", std::move(maybe_op_unwrap(&_native::ZatcaClient::new_)), "config"_a)
         .def("prepare_check_invoice_compliance", std::move(maybe_op_unwrap(&_native::ZatcaClient::prepare_check_invoice_compliance)), "invoice"_a, "credentials"_a)

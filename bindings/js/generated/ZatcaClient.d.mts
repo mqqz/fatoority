@@ -31,7 +31,7 @@ export class ZatcaClient {
      * Refuse a request that a client with another endpoint prepared, for the languages
      * that send the requests themselves.
      */
-    ensureEndpoint(url: string): void;
+    ensureEndpoint(endpoint: string): void;
 
     prepareRequestComplianceCsid(csr: Csr, otp: string): ComplianceRequest;
 

@@ -246,7 +246,7 @@ export class ZatcaClient {
     return this.#native.prepareClearStandardInvoice(invoice, credentials, requireClearanceMode(clearanceMode), acceptLanguage);
   }
   async send(request, options = {}) {
-    this.#native.ensureEndpoint(request.url);
+    this.#native.ensureEndpoint(request.endpoint());
     const { timeoutMs, maxResponseBytes } = this.#native;
     return exchange(request, { timeoutMs, maxResponseBytes, ...options, fetch: this.#fetch });
   }

@@ -194,6 +194,23 @@ def test_a_request_goes_only_where_it_was_prepared_for(client):
     assert caught.value.is_unsent
 
 
+@pytest.mark.parametrize("below", [True, False])
+@both
+def test_an_endpoint_below_another_is_not_the_same(client, below):
+    with ZatcaClient(Config(ENV), endpoint="http://127.0.0.1:9/api" + "/simulation" * below) as other:
+        request = other.prepare_request_production_csid(ccsid())
+    target = "http://127.0.0.1:9/api" + "/simulation" * (not below)
+    with pytest.raises(InvalidInputError) as caught:
+        if client is Blocking:
+            ZatcaClient(Config(ENV), endpoint=target).send(request)
+        else:
+            async def main():
+                async with AsyncZatcaClient(Config(ENV), endpoint=target) as other:
+                    await other.send(request)
+            asyncio.run(main())
+    assert caught.value.details["reason"] == "endpoint_mismatch"
+
+
 def test_wrong_environment_and_encoding_are_told_apart():
     with ZatcaClient(Config(ENV)) as client, SignedInvoice.from_file(SIMPLIFIED) as invoice:
         with pytest.raises(InvalidInputError) as caught:

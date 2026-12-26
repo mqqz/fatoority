@@ -45,6 +45,13 @@ public:
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> url_write(W& writeable_output) const;
 
+  /**
+   * For `ZatcaClient::ensure_endpoint`.
+   */
+  inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> endpoint() const;
+  template<typename W>
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> endpoint_write(W& writeable_output) const;
+
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> headers_json() const;
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> headers_json_write(W& writeable_output) const;

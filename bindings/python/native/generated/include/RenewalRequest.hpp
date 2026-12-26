@@ -29,6 +29,9 @@ namespace capi {
     typedef struct fatoora_RenewalRequest_url_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_RenewalRequest_url_result;
     fatoora_RenewalRequest_url_result fatoora_RenewalRequest_url(const _native::capi::RenewalRequest* self, _native::diplomat::capi::DiplomatWrite* write);
 
+    typedef struct fatoora_RenewalRequest_endpoint_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_RenewalRequest_endpoint_result;
+    fatoora_RenewalRequest_endpoint_result fatoora_RenewalRequest_endpoint(const _native::capi::RenewalRequest* self, _native::diplomat::capi::DiplomatWrite* write);
+
     typedef struct fatoora_RenewalRequest_headers_json_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_RenewalRequest_headers_json_result;
     fatoora_RenewalRequest_headers_json_result fatoora_RenewalRequest_headers_json(const _native::capi::RenewalRequest* self, _native::diplomat::capi::DiplomatWrite* write);
 
@@ -76,6 +79,21 @@ template<typename W>
 inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::RenewalRequest::url_write(W& writeable) const {
     _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteTrait<W>::Construct(writeable);
     auto result = _native::capi::fatoora_RenewalRequest_url(this->AsFFI(),
+        &write);
+    return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> _native::RenewalRequest::endpoint() const {
+    std::string output;
+    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteFromString(output);
+    auto result = _native::capi::fatoora_RenewalRequest_endpoint(this->AsFFI(),
+        &write);
+    return result.is_ok ? _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::string>(std::move(output))) : _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+template<typename W>
+inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::RenewalRequest::endpoint_write(W& writeable) const {
+    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteTrait<W>::Construct(writeable);
+    auto result = _native::capi::fatoora_RenewalRequest_endpoint(this->AsFFI(),
         &write);
     return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
