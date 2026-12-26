@@ -64,6 +64,38 @@ export class SignedInvoice {
         }
     }
 
+    /**
+     * Read a signed invoice from its submission JSON, as version 0.5.0 or later wrote it,
+     * here or with `fatoora invoice-request`. The invoice keeps the exact XML and passes the
+     * same checks as signed XML. The UUID and the hash in the JSON must be those of the XML.
+     * Changes that the invoice hash leaves out, such as other line endings or comments, are
+     * not noticed.
+     */
+    static fromSubmissionJson(json) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const jsonSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, json)));
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_SignedInvoice_from_submission_json(diplomatReceive.buffer, jsonSlice.ptr);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new SignedInvoice(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
+            diplomatReceive.free();
+        }
+    }
+
     data() {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
@@ -311,6 +343,35 @@ export class SignedInvoice {
 
 
         const result = wasm.fatoora_SignedInvoice_to_xml_base64(diplomatReceive.buffer, this.ffiValue, write.buffer);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return write.readString8();
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+            write.free();
+        }
+    }
+
+    /**
+     * The JSON body that ZATCA receives when the invoice is reported, cleared or checked for
+     * compliance: the invoice hash, the UUID and the exact signed XML in Base64. It has no
+     * credentials, but it does contain the whole invoice, so do not log it. The order of the
+     * fields and the spacing may change between versions of this library.
+     */
+    toSubmissionJson() {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+        const write = new diplomatRuntime.DiplomatWriteBuf(wasm);
+
+
+        const result = wasm.fatoora_SignedInvoice_to_submission_json(diplomatReceive.buffer, this.ffiValue, write.buffer);
 
         try {
             if (!diplomatReceive.resultFlag) {

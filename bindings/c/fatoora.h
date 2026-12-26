@@ -1328,6 +1328,9 @@ FatooraStatus fatoora_signed_invoice_from_xml(const char *value,
 FatooraStatus fatoora_signed_invoice_from_file(const char *value,
     FatooraSignedInvoice **out,
     FatooraError **error);
+FatooraStatus fatoora_signed_invoice_from_submission_json(const char *json,
+    FatooraSignedInvoice **out,
+    FatooraError **error);
 FatooraStatus fatoora_signed_invoice_data(const FatooraSignedInvoice *self,
     FatooraInvoiceData **out,
     FatooraError **error);
@@ -1360,6 +1363,9 @@ FatooraStatus fatoora_signed_invoice_invoice_hash(const FatooraSignedInvoice *se
     char **out,
     FatooraError **error);
 FatooraStatus fatoora_signed_invoice_to_xml_base64(const FatooraSignedInvoice *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_signed_invoice_to_submission_json(const FatooraSignedInvoice *self,
     char **out,
     FatooraError **error);
 FatooraStatus fatoora_signed_invoice_issuer(const FatooraSignedInvoice *self,

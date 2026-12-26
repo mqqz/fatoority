@@ -1433,6 +1433,11 @@ final class SignedInvoice {
   /// Reads signed invoice XML from a local file, with the same checks as [SignedInvoice.fromXml].
   factory SignedInvoice.fromFile(String path) => SignedInvoice._(_native(() => raw.SignedInvoice.fromFile(_text(path))));
 
+  /// Reads a signed invoice from the JSON that [toSubmissionJson] or the `fatoora invoice-request` command wrote, in version 0.5.0 or later.
+  ///
+  /// The invoice keeps the exact XML and passes the same checks as in [SignedInvoice.fromXml]. Throws an error unless the UUID and the hash in the JSON are those of the XML. Changes that the invoice hash leaves out, such as other line endings or comments, are not noticed.
+  factory SignedInvoice.fromSubmissionJson(String json) => SignedInvoice._(_native(() => raw.SignedInvoice.fromSubmissionJson(_text(json))));
+
   /// The invoice's contents.
   late final InvoiceData data = _native(() => InvoiceData._from(_raw.data()));
 
@@ -1475,6 +1480,11 @@ final class SignedInvoice {
 
   /// The signed XML as Base64.
   String toXmlBase64() => _native(() => _raw.toXmlBase64());
+
+  /// The JSON body that ZATCA receives when the invoice is reported, cleared or checked for compliance: the invoice hash, the UUID and the exact signed XML in Base64.
+  ///
+  /// It has no credentials, but it does contain the whole invoice, so do not log it. The order of the fields and the spacing may change between versions of this package.
+  String toSubmissionJson() => _native(() => _raw.toSubmissionJson());
 
   /// The issuer of the signing certificate.
   String get issuer => _native(() => _raw.issuer());

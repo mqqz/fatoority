@@ -69,6 +69,23 @@ final class SignedInvoice implements ffi.Finalizable {
     return SignedInvoice._fromFfi(result.union.ok, []);
   }
 
+  /// Read a signed invoice from its submission JSON, as version 0.5.0 or later wrote it,
+  /// here or with `fatoora invoice-request`. The invoice keeps the exact XML and passes the
+  /// same checks as signed XML. The UUID and the hash in the JSON must be those of the XML.
+  /// Changes that the invoice hash leaves out, such as other line endings or comments, are
+  /// not noticed.
+  ///
+  /// Throws [BindingError] on failure.
+  static SignedInvoice fromSubmissionJson(String json) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_SignedInvoice_from_submission_json(json._utf8AllocIn(temp.arena));
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return SignedInvoice._fromFfi(result.union.ok, []);
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -210,6 +227,22 @@ final class SignedInvoice implements ffi.Finalizable {
     return write.finalize();
   }
 
+  /// The JSON body that ZATCA receives when the invoice is reported, cleared or checked for
+  /// compliance: the invoice hash, the UUID and the exact signed XML in Base64. It has no
+  /// credentials, but it does contain the whole invoice, so do not log it. The order of the
+  /// fields and the spacing may change between versions of this library.
+  ///
+  /// Throws [BindingError] on failure.
+  String toSubmissionJson() {
+    final write = _Write();
+    final result = _fatoora_SignedInvoice_to_submission_json(_ffi, write._ffi);
+    if (!result.isOk) {
+      write.discard();
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return write.finalize();
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -334,6 +367,12 @@ external _ResultOpaqueOpaque _fatoora_SignedInvoice_from_file(_SliceUtf8 value);
 
 // ignore: experimental_member_use
 @meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(_SliceUtf8)>(isLeaf: false, symbol: 'fatoora_SignedInvoice_from_submission_json')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_SignedInvoice_from_submission_json(_SliceUtf8 json);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_SignedInvoice_data')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_SignedInvoice_data(ffi.Pointer<ffi.Opaque> self);
@@ -397,6 +436,12 @@ external _ResultVoidOpaque _fatoora_SignedInvoice_invoice_hash(ffi.Pointer<ffi.O
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_SignedInvoice_to_xml_base64')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_SignedInvoice_to_xml_base64(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_SignedInvoice_to_submission_json')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_SignedInvoice_to_submission_json(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

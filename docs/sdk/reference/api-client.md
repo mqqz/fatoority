@@ -77,6 +77,99 @@ new hash and counts as a second invoice. Signing the same XML again
 [keeps the hash](xml-and-schemas.md#the-invoice-hash), but the signature can differ, and then you no
 longer have a copy of what ZATCA received.
 
+## Storing an invoice until you send it { #store-and-send }
+
+Store the signed XML as soon as you have it, before you send anything. After a restart, read it and
+send it. This needs credentials, but not the signing key, and ZATCA gets the exact bytes that you stored:
+
+=== "Rust"
+
+    ```rust
+    let invoice = parse_signed_invoice_xml(&stored_xml)?;
+    let response = client
+        .report_simplified_invoice(&invoice, &credentials, ClearanceMode::Disabled, None)
+        .await?;
+    ```
+
+=== "Python"
+
+    ```python
+    invoice = SignedInvoice.from_xml(stored_xml)
+    response = client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    const invoice = SignedInvoice.fromXml(storedXml);
+    const response = await client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+    ```
+
+=== "C#"
+
+    ```csharp
+    using var invoice = SignedInvoice.FromXml(storedXml);
+    using var response = client.ReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, null);
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    val invoice = SignedInvoice.fromXml(storedXml)
+    val response = client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled)
+    ```
+
+=== "Java"
+
+    ```java
+    SignedInvoice invoice = SignedInvoice.fromXml(storedXml);
+    ValidationResponse response = client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+    ```
+
+=== "Dart"
+
+    ```dart
+    final invoice = SignedInvoice.fromXml(storedXml);
+    final response = await client.reportSimplifiedInvoice(invoice, credentials);
+    ```
+
+=== "C"
+
+    ```c
+    FatooraSignedInvoice *invoice = NULL;
+    FatooraValidationResponse *response = NULL;
+    if (fatoora_signed_invoice_from_xml(stored_xml, &invoice, &error) == FATOORA_OK) {
+        fatoora_zatca_client_report_simplified_invoice(client, invoice, credentials,
+            FATOORA_CLEARANCE_DISABLED, NULL, &response, &error);
+    }
+    ```
+
+Do not store {% if slug == "python" %}the credentials with the invoice{% else %}prepared requests: they contain your credentials{% endif %}.
+
+The credentials are only added when you send, so a new secret needs no new invoice. The library does not
+check whether the credentials belong to the certificate that signed the invoice. We do not know whether
+ZATCA accepts an invoice that was signed before you [renewed](#renewal), so send what is waiting before
+you renew.
+
+If another program sends your invoices, give it the
+[JSON that ZATCA receives](xml.md#submission-json). It has no credentials either.
+
+### Keep the file unchanged { #stored-file }
+
+Reading fails if the signature, the hash or the QR code does not match the content of the invoice. That
+is not a check of the whole file. The hash [leaves some parts out](xml-and-schemas.md#the-invoice-hash), so
+you get no error for other line endings, an added comment, or a change in the unsigned parts around the
+signature. The changed file is then what ZATCA gets.
+
+- Store the XML as UTF-8 bytes, and do not let anything convert the line endings.
+{% if slug == "python" %}
+  Write it with `Path("signed.xml").write_bytes(signed.xml.encode())`, because `write_text` changes the
+  line endings on Windows. Read it with `SignedInvoice.from_file("signed.xml")`.
+{% elif slug == "c" %}
+  Open the file with `"wb"` and `"rb"`, because `"w"` changes the line endings on Windows.
+{% endif %}
+- To notice every change, store your own SHA-256 of the file and compare it before you send.
+
 ## Reading a stored response { #stored-responses }
 
 If your program stops after ZATCA answered, it does not have to send the invoice again to know the

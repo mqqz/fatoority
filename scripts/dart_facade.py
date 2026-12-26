@@ -96,7 +96,8 @@ METHODS = {
     ("AllowanceCharge", "omitVatRate"), ("VatBreakdown", "omitVatRate"),
     ("FinalizedInvoice", "computeInvoiceHash"), ("SignedInvoice", "computeInvoiceHash"),
     ("PublicKey", "toSec1"), ("PublicKey", "toSpkiDer"), ("PublicKey", "toSpkiPem"),
-    ("SignedInvoice", "toXmlBase64"), ("SigningKey", "toDer"), ("SigningKey", "toPem"),
+    ("SignedInvoice", "toSubmissionJson"), ("SignedInvoice", "toXmlBase64"),
+    ("SigningKey", "toDer"), ("SigningKey", "toPem"),
 }
 # Every integer argument, with its largest accepted value (None: 2^63 - 1).
 INTEGERS = {

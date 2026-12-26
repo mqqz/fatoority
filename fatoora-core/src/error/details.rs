@@ -6,7 +6,9 @@ use crate::csr::CsrError;
 use crate::invoice::sign::SigningError;
 use crate::invoice::validation::{XmlValidationError, ZatcaValidationError};
 use crate::invoice::xml::{InvoiceXmlError, parse::ParseError};
-use crate::invoice::{InvoiceError, InvoiceField, QrCodeError, ValidationKind};
+use crate::invoice::{
+    InvoiceError, InvoiceField, QrCodeError, SubmissionJsonProblem, ValidationKind,
+};
 use serde_json::{Value, json};
 
 impl Error {
@@ -149,6 +151,15 @@ impl ParseError {
             }
             Self::XmlParse(message) => message_details("xml_parse", message),
             Self::XPath(message) => message_details("xpath", message),
+            Self::SubmissionJson(problem) => {
+                let reason = match problem {
+                    SubmissionJsonProblem::Malformed => "malformed",
+                    SubmissionJsonProblem::InvalidInvoiceEncoding => "invalid_invoice_encoding",
+                    SubmissionJsonProblem::UuidMismatch => "uuid_mismatch",
+                    SubmissionJsonProblem::InvoiceHashMismatch => "invoice_hash_mismatch",
+                };
+                json!({"type": "submission_json", "reason": reason})
+            }
         }
     }
 }

@@ -701,11 +701,6 @@ impl ZatcaClient {
             ));
         }
 
-        let payload = serde_json::json!({
-            "invoiceHash": invoice.invoice_hash(),
-            "uuid": invoice.uuid(),
-            "invoice": invoice.to_xml_base64()
-        });
         let url = self.build_endpoint("invoices/reporting/single");
         let mut request = HttpRequest::new("POST", url)
             .header("Accept", "application/json")
@@ -716,7 +711,7 @@ impl ZatcaClient {
                 credentials.binary_security_token().to_string(),
                 Some(credentials.secret().to_string()),
             )
-            .json(&payload);
+            .json_text(invoice.to_submission_json());
 
         match accept_language {
             Some("ar") => request = request.header("accept-language", "ar"),
@@ -750,11 +745,6 @@ impl ZatcaClient {
             ));
         }
 
-        let payload = serde_json::json!({
-            "invoiceHash": invoice.invoice_hash(),
-            "uuid": invoice.uuid(),
-            "invoice": invoice.to_xml_base64()
-        });
         let url = self.build_endpoint("invoices/clearance/single");
         let mut request = HttpRequest::new("POST", url)
             .header("Accept", "application/json")
@@ -765,7 +755,7 @@ impl ZatcaClient {
                 credentials.binary_security_token().to_string(),
                 Some(credentials.secret().to_string()),
             )
-            .json(&payload);
+            .json_text(invoice.to_submission_json());
 
         match accept_language {
             Some("ar") => request = request.header("accept-language", "ar"),
@@ -791,12 +781,6 @@ impl ZatcaClient {
         credentials: &CsidCredentials<Compliance>,
     ) -> Result<InvoiceRequest, ZatcaError> {
         self.ensure_env(credentials)?;
-        let payload = serde_json::json!({
-            "invoiceHash": invoice.invoice_hash(),
-            "uuid": invoice.uuid(),
-            "invoice": invoice.to_xml_base64()
-        });
-
         let url = self.build_endpoint("compliance/invoices");
 
         let request = HttpRequest::new("POST", url)
@@ -808,7 +792,7 @@ impl ZatcaClient {
                 credentials.binary_security_token().to_string(),
                 Some(credentials.secret().to_string()),
             )
-            .json(&payload)
+            .json_text(invoice.to_submission_json())
             .finish()?;
         Ok(InvoiceRequest::new(request, InvoiceOperation::Compliance))
     }

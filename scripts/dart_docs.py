@@ -258,6 +258,7 @@ withInstructionNote: Returns a copy with another note.""",
 certificateHash: The hash of the signing certificate, as embedded in the signature.
 data: The invoice's contents.
 fromFile: Reads signed invoice XML from a local file, with the same checks as [SignedInvoice.fromXml].
+fromSubmissionJson: Reads a signed invoice from the JSON that [toSubmissionJson] or the `fatoora invoice-request` command wrote, in version 0.5.0 or later.\\n\\nThe invoice keeps the exact XML and passes the same checks as in [SignedInvoice.fromXml]. Throws an error unless the UUID and the hash in the JSON are those of the XML. Changes that the invoice hash leaves out, such as other line endings or comments, are not noticed.
 fromXml: Reads signed invoice XML.\\n\\nThrows an error unless the signature, the invoice hash and the QR code match the content. It does not check that the signing certificate is trusted.
 issuer: The issuer of the signing certificate.
 publicKey: The public key of the signing certificate as Base64 DER text, not a [PublicKey].
@@ -266,6 +267,7 @@ serialNumber: The serial number of the signing certificate, in decimal.
 signature: The signature, as Base64 DER.
 signedPropertiesHash: The hash of the signature's signed properties.
 signingTime: The signing time exactly as in the signature.\\n\\nIt is text because ZATCA's format has no time zone. This library states the issue time as the invoice gives it.
+toSubmissionJson: The JSON body that ZATCA receives when the invoice is reported, cleared or checked for compliance: the invoice hash, the UUID and the exact signed XML in Base64.\\n\\nIt has no credentials, but it does contain the whole invoice, so do not log it. The order of the fields and the spacing may change between versions of this package.
 toXmlBase64: The signed XML as Base64.
 totals: The invoice's totals.
 xml: The exact signed XML. Store and send it unchanged.""",

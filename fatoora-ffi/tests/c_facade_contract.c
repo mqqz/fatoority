@@ -496,6 +496,35 @@ static void invoice_hashes(const char *path) {
     free(xml);
 }
 
+/* The stored JSON restores the same invoice, and nothing else. */
+static void submission_json(const char *path) {
+    size_t len = 0;
+    char *stored = (char *)read_fixture(path, "../submissions/simplified-invoice-0.8.0.json", &len);
+    char *json = NULL, *again = NULL, *xml = NULL, *restored_xml = NULL;
+    FatooraError *error = NULL;
+    FatooraSignedInvoice *invoice = NULL, *restored = NULL;
+    assert(fatoora_signed_invoice_from_submission_json(stored, &invoice, NULL) == FATOORA_OK);
+    assert(fatoora_signed_invoice_to_submission_json(invoice, &json, NULL) == FATOORA_OK);
+    assert(fatoora_signed_invoice_from_submission_json(json, &restored, NULL) == FATOORA_OK);
+    owned_equals(fatoora_signed_invoice_to_submission_json(restored, &again, NULL), &again, json);
+    assert(fatoora_signed_invoice_xml(invoice, &xml, NULL) == FATOORA_OK);
+    owned_equals(fatoora_signed_invoice_xml(restored, &restored_xml, NULL), &restored_xml, xml);
+    fatoora_string_free(xml);
+    fatoora_string_free(json);
+    fatoora_signed_invoice_free(restored);
+    fatoora_signed_invoice_free(invoice);
+
+    char *hash = strstr(stored, "\"invoiceHash\": \"");
+    assert(hash);
+    hash[strlen("\"invoiceHash\": \"")] ^= 1;
+    FatooraSignedInvoice *invalid = NULL;
+    FatooraStatus status = fatoora_signed_invoice_from_submission_json(stored, &invalid, &error);
+    assert(status == FATOORA_INVALID_INPUT && !invalid);
+    assert(strstr(fatoora_error_details_json(error), "\"invoice_hash_mismatch\""));
+    failure(status, &error);
+    free(stored);
+}
+
 static void external_signing(const char *fixture) {
     FatooraError *error = NULL;
     size_t cert_len = 0, key_len = 0, xml_len = 0;
@@ -747,6 +776,7 @@ int main(int argc, char **argv) {
     line_builder();
     external_signing(argv[1]);
     invoice_hashes(argv[1]);
+    submission_json(argv[1]);
     credential_certificate(argv[1]);
     certificate_public_key(argv[1]);
     puts("C API contract passed");

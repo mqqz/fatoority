@@ -19,6 +19,18 @@ class SignedInvoice internal constructor(internal val raw: com.fatoora.raw.Signe
         fun fromFile(value: String): SignedInvoice = nativeCall(listOfNotNull()) {
             SignedInvoice(unwrap(com.fatoora.raw.SignedInvoice.fromFile(checkedText(value))))
         }
+
+        /**
+         * Read a signed invoice from its submission JSON, as version 0.5.0 or later wrote it,
+         * here or with `fatoora invoice-request`. The invoice keeps the exact XML and passes the
+         * same checks as signed XML. The UUID and the hash in the JSON must be those of the XML.
+         * Changes that the invoice hash leaves out, such as other line endings or comments, are
+         * not noticed.
+         */
+        @JvmStatic
+        fun fromSubmissionJson(json: String): SignedInvoice = nativeCall(listOfNotNull()) {
+            SignedInvoice(unwrap(com.fatoora.raw.SignedInvoice.fromSubmissionJson(checkedText(json))))
+        }
     }
 
     /** The former name of [computeInvoiceHash]. */
@@ -121,6 +133,16 @@ class SignedInvoice internal constructor(internal val raw: com.fatoora.raw.Signe
 
     fun toXmlBase64(): String = nativeCall(listOfNotNull(this)) {
         unwrap(raw.toXmlBase64())
+    }
+
+    /**
+     * The JSON body that ZATCA receives when the invoice is reported, cleared or checked for
+     * compliance: the invoice hash, the UUID and the exact signed XML in Base64. It has no
+     * credentials, but it does contain the whole invoice, so do not log it. The order of the
+     * fields and the spacing may change between versions of this library.
+     */
+    fun toSubmissionJson(): String = nativeCall(listOfNotNull(this)) {
+        unwrap(raw.toSubmissionJson())
     }
 
     fun intoXml(): String = nativeCall(listOfNotNull(this)) {

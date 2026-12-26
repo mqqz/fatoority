@@ -39,6 +39,15 @@ public:
 
   inline static _native::diplomat::result<std::unique_ptr<_native::SignedInvoice>, std::unique_ptr<_native::BindingError>> from_file(std::string_view value);
 
+  /**
+   * Read a signed invoice from its submission JSON, as version 0.5.0 or later wrote it,
+   * here or with `fatoora invoice-request`. The invoice keeps the exact XML and passes the
+   * same checks as signed XML. The UUID and the hash in the JSON must be those of the XML.
+   * Changes that the invoice hash leaves out, such as other line endings or comments, are
+   * not noticed.
+   */
+  inline static _native::diplomat::result<std::unique_ptr<_native::SignedInvoice>, std::unique_ptr<_native::BindingError>> from_submission_json(std::string_view json);
+
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceData>, std::unique_ptr<_native::BindingError>> data() const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceTotals>, std::unique_ptr<_native::BindingError>> totals() const;
@@ -96,6 +105,16 @@ public:
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> to_xml_base64() const;
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> to_xml_base64_write(W& writeable_output) const;
+
+  /**
+   * The JSON body that ZATCA receives when the invoice is reported, cleared or checked for
+   * compliance: the invoice hash, the UUID and the exact signed XML in Base64. It has no
+   * credentials, but it does contain the whole invoice, so do not log it. The order of the
+   * fields and the spacing may change between versions of this library.
+   */
+  inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> to_submission_json() const;
+  template<typename W>
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> to_submission_json_write(W& writeable_output) const;
 
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> issuer() const;
   template<typename W>
