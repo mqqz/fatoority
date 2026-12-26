@@ -330,15 +330,8 @@ const CLEARED: &str = r#"{"validationResults":{"status":"PASS"},"clearanceStatus
 
 #[tokio::test]
 async fn a_failed_connection_is_a_transient_network_error() {
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let client = builder()
-        .endpoint(format!("http://127.0.0.1:{port}"))
-        .build()
-        .unwrap();
+    // Nothing listens on port 1. A port that was just free could go to another test.
+    let client = builder().endpoint("http://127.0.0.1:1").build().unwrap();
     let error = clear(&client).await.unwrap_err();
     assert!(matches!(error, ZatcaError::ConnectFailed(_)), "{error:?}");
     assert!(error.is_transient());
