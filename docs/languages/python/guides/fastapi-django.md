@@ -35,6 +35,9 @@ curl -X POST localhost:8000/invoices -H 'content-type: application/json' \
   -d '{"invoice_id": "INV-1", "lines": [{"description": "Notebook", "quantity": "2", "unit_price": "50"}]}'
 ```
 
+The answer has the hash, the QR code, the total of 115 and the signed XML. Wrong data gets
+status 422 and a message that names the field.
+
 The endpoint is a plain `def`, because signing is CPU work. FastAPI runs it in a
 thread, so other requests are not held up. To call ZATCA from `async` code, use the
 [asynchronous client](../reference/package.md#asynchronous-client).

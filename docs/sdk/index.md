@@ -159,8 +159,8 @@ Nothing was sent to ZATCA.
 
 === "JavaScript"
 
-    There is a complete example for [NestJS](guides/nestjs.md), and the same service works in
-    Express and Fastify.
+    There are complete examples for [NestJS and Express](guides/nestjs.md). In Fastify or any
+    other server the code is the same.
 
 === "C#"
 
@@ -169,17 +169,20 @@ Nothing was sent to ZATCA.
 
 === "Kotlin, Java"
 
-    On a server or a desktop, use the code above. [Android](guides/android.md) has its own
-    package and a complete example.
+    There are complete examples for [Spring Boot](guides/spring-boot.md) and
+    [Android](guides/android.md). Android has its own package.
 
 === "Dart"
 
     There is a complete checkout screen for [Flutter](guides/flutter.md).
 
-=== "Other languages"
+=== "Rust"
 
-    The code above is all you need to issue an invoice. [The package reference](reference/package.md)
-    explains how the library behaves.
+    There is a complete example for [Axum](guides/axum.md), which also fits Actix Web and Rocket.
+
+=== "C"
+
+    There is a complete [CMake project](guides/cmake.md) for C and C++ applications.
 
 Wherever it runs, four things matter:
 
@@ -208,7 +211,8 @@ Wherever it runs, four things matter:
 {{ common_errors() }}
 
 [Fix common errors](guides/troubleshooting.md) has the rest, with the errors from building,
-validating and sending.
+validating and sending. For a ZATCA code such as `BR-KSA-98`, see
+[ZATCA errors explained](https://fatoority.com/errors/).
 
 ## Questions
 

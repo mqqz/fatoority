@@ -29,7 +29,7 @@ three files. These are public samples, for practice only:
 
     {{ example("signing", output="Saved signed.xml") }}
 
-{% if slug not in ("cli", "javascript", "python") %}
+{% if slug != "cli" %}
 {% if slug == "c" %}
 Signing uses up the unsigned invoice, so read what you need from it first. You
 still have to free its handle.

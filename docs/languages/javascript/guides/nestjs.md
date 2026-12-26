@@ -1,17 +1,18 @@
 ---
-title: ZATCA E-Invoicing in NestJS
-description: Issue signed ZATCA Phase 2 invoices from a NestJS service, and load fatoority correctly in a CommonJS project.
+title: ZATCA E-Invoicing in NestJS and Express
+description: Issue signed ZATCA Phase 2 invoices from a Node.js server, with complete NestJS and Express examples in TypeScript and JavaScript.
 ---
 
-# NestJS
+# NestJS and Express
 
-Issue a signed invoice from a NestJS service. The same approach works in Express
-and Fastify.
+Issue a signed invoice from a web request. In both frameworks, one service holds the signer,
+so the certificate and key load once.
 
-## Set up TypeScript
+## NestJS
 
-`fatoority` is an ES module, and a new NestJS project is not. Set this in
-`tsconfig.json`, so that `import()` keeps working:
+New NestJS projects work as they are. Older ones compile to CommonJS, while `fatoority` is an ES
+module. If your `package.json` does not have `"type": "module"`, check that `tsconfig.json` has
+this, so that `import()` keeps working:
 
 ```json
 {
@@ -23,8 +24,6 @@ and Fastify.
 ```
 
 Without it, the application stops at startup with `ERR_REQUIRE_ASYNC_MODULE`.
-
-## Add the service
 
 Install the package with `npm install fatoority`, and put the
 [two practice files](../index.md#set-up-a-project) in the project folder. Save this as
@@ -42,6 +41,30 @@ issue(@Body() sale: { invoiceId: string; lines: SaleLine[] }) {
   return this.invoices.issue(sale.invoiceId, sale.lines);
 }
 ```
+
+## Express
+
+```sh
+npm install fatoority express
+```
+
+Save this as `server.mjs` ([download](/assets/examples/sdk/typescript/express.mjs)):
+
+```js
+--8<-- "docs/assets/examples/sdk/typescript/express.mjs"
+```
+
+## Create an invoice
+
+Start the server, then:
+
+```sh
+curl -X POST localhost:3000/invoices -H 'content-type: application/json' \
+  -d '{"invoiceId": "INV-1", "lines": [{"description": "Notebook", "quantity": "2", "unitPrice": "50"}]}'
+```
+
+The answer has the hash, the QR code, the total of 115 and the signed XML. Wrong data gets
+status 422 and a message that names the field.
 
 ## Before production
 

@@ -20,7 +20,7 @@ languages:
   javascript:
     name: JavaScript / TypeScript
     title: "ZATCA Phase 2 Node.js and TypeScript SDK"
-    description: "ZATCA Phase 2 e-invoicing for Node.js, TypeScript and NestJS. Install with npm, then build, sign, validate and report Saudi invoices."
+    description: "ZATCA Phase 2 e-invoicing for Node.js, TypeScript, NestJS and Express. Install with npm, then build, sign, validate and report Saudi invoices."
     card: "Node.js, NestJS, browsers"
     icon: simple/typescript
     short: JavaScript
@@ -50,8 +50,8 @@ languages:
   kotlin:
     name: Kotlin
     title: "ZATCA Phase 2 Kotlin SDK"
-    description: "ZATCA Phase 2 e-invoicing for Kotlin on Android and the JVM. Build, sign, validate and report Saudi invoices."
-    card: "Android and servers"
+    description: "ZATCA Phase 2 e-invoicing for Kotlin on Android and Spring Boot. Build, sign, validate and report Saudi invoices."
+    card: "Android, Spring Boot"
     icon: simple/kotlin
     tabs: [Kotlin]
     overlays: [jvm, kotlin]
@@ -64,8 +64,8 @@ languages:
   java:
     name: Java
     title: "ZATCA Phase 2 Java SDK"
-    description: "ZATCA Phase 2 e-invoicing for Java on servers, desktops and Android. Build, sign, validate and report Saudi invoices."
-    card: "Android and servers"
+    description: "ZATCA Phase 2 e-invoicing for Java, Spring Boot and Android. Build, sign, validate and report Saudi invoices."
+    card: "Spring Boot, Android"
     icon: material/language-java
     tabs: [Java]
     overlays: [jvm, java]
@@ -94,8 +94,8 @@ languages:
   rust:
     name: Rust
     title: "ZATCA Phase 2 Rust SDK"
-    description: "ZATCA Phase 2 e-invoicing for Rust. Build, sign, validate and report Saudi invoices with the fatoora-core crate."
-    card: "The core library"
+    description: "ZATCA Phase 2 e-invoicing for Rust and Axum. Build, sign, validate and report Saudi invoices with the fatoora-core crate."
+    card: "Axum, the core library"
     icon: simple/rust
     tabs: [Rust]
     overlays: [rust]
@@ -110,7 +110,7 @@ languages:
     name: C / C++
     title: "ZATCA Phase 2 SDK for C and C++"
     description: "ZATCA Phase 2 e-invoicing for C and C++. Link one shared library, then build, sign, validate and report Saudi invoices."
-    card: "One shared library"
+    card: "CMake, one shared library"
     icon: simple/cplusplus
     short: C
     tabs: [C, C++]

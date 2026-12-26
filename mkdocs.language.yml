@@ -18,8 +18,11 @@ nav:
       - Report and clear invoices: guides/api.md
       - Sign with an HSM or KMS: guides/external-signing.md
       - FastAPI and Django: guides/fastapi-django.md
-      - NestJS: guides/nestjs.md
+      - NestJS and Express: guides/nestjs.md
       - ASP.NET Core: guides/aspnet-core.md
+      - Spring Boot: guides/spring-boot.md
+      - Axum: guides/axum.md
+      - CMake: guides/cmake.md
       - Android: guides/android.md
       - Flutter: guides/flutter.md
       - Go live: guides/go-live.md

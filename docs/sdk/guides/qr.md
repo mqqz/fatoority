@@ -63,11 +63,55 @@ decode it or encode it again.
 
 === "C#"
 
-    Common choices are the `QRCoder` and `ZXing.Net` packages.
+    ```sh
+    dotnet add package QRCoder
+    ```
 
-=== "Kotlin, Java"
+    ```csharp
+    using QRCoder;
 
-    A common choice is ZXing (`com.google.zxing:core`).
+    byte[] png = PngByteQRCodeHelper.GetQRCode(File.ReadAllText("qr.txt").Trim(), QRCodeGenerator.ECCLevel.M, 10);
+    File.WriteAllBytes("qr.png", png);
+    ```
+
+=== "Kotlin"
+
+    With [ZXing](https://github.com/zxing/zxing), add `com.google.zxing:javase:3.5.3`:
+
+    ```kotlin
+    import com.google.zxing.BarcodeFormat
+    import com.google.zxing.client.j2se.MatrixToImageWriter
+    import com.google.zxing.qrcode.QRCodeWriter
+    import java.io.File
+
+    fun main() {
+        val image = QRCodeWriter().encode(File("qr.txt").readText().trim(), BarcodeFormat.QR_CODE, 400, 400)
+        MatrixToImageWriter.writeToPath(image, "PNG", File("qr.png").toPath())
+    }
+    ```
+
+    On Android, use `com.google.zxing:core` and draw the matrix on a `Bitmap`.
+
+=== "Java"
+
+    With [ZXing](https://github.com/zxing/zxing), add `com.google.zxing:javase:3.5.3`:
+
+    ```java
+    import com.google.zxing.BarcodeFormat;
+    import com.google.zxing.client.j2se.MatrixToImageWriter;
+    import com.google.zxing.qrcode.QRCodeWriter;
+    import java.nio.file.*;
+
+    public class Main {
+        public static void main(String[] args) throws Exception {
+            String text = new String(Files.readAllBytes(Paths.get("qr.txt"))).trim();
+            MatrixToImageWriter.writeToPath(
+                new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 400, 400), "PNG", Paths.get("qr.png"));
+        }
+    }
+    ```
+
+    On Android, use `com.google.zxing:core` and draw the matrix on a `Bitmap`.
 
 === "Dart"
 
@@ -76,11 +120,27 @@ decode it or encode it again.
 
 === "Rust"
 
-    Common choices are the `qrcode` and `fast_qr` crates.
+    ```sh
+    cargo add fast_qr --features svg
+    ```
+
+    ```rust
+    use fast_qr::QRBuilder;
+    use fast_qr::convert::svg::SvgBuilder;
+
+    fn main() -> Result<(), Box<dyn std::error::Error>> {
+        let text = std::fs::read_to_string("qr.txt")?;
+        let code = QRBuilder::new(text.trim()).build()?;
+        std::fs::write("qr.svg", SvgBuilder::default().to_str(&code))?;
+        Ok(())
+    }
+    ```
 
 === "C"
 
-    A common choice is `libqrencode`.
+    A common choice is [libqrencode](https://fukuchi.org/works/qrencode/). Its
+    `QRcode_encodeString` takes the text and gives you the modules to print. To make an image
+    from the command line: `qrencode -o qr.png < qr.txt`.
 
 === "CLI"
 
@@ -89,6 +149,9 @@ decode it or encode it again.
     ```sh
     qrencode -o qr.png < qr.txt
     ```
+
+To see what is inside a code, paste the text into the
+[QR code decoder](https://fatoority.com/tools/). It runs in your browser and uploads nothing.
 
 {% if slug == "cli" %}
 ## Make a QR code without signing
