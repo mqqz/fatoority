@@ -176,6 +176,10 @@ jobs:
           EOF
           echo 'pub use fatoora_core::*;' > "$consumer/src/lib.rs"
           cargo build --manifest-path "$consumer/Cargo.toml"
+      - name: Run the workflows of an application
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/fresh-consumer-target
+        run: cargo test --manifest-path interop/consumer/Cargo.toml
 
   pkcs11-interop:
     # Two-phase signing end to end with a secp256k1 key that stays in SoftHSM2:
