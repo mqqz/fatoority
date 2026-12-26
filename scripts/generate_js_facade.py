@@ -28,6 +28,10 @@ The shape matches the Kotlin and .NET facades:
   pending signatures' ``prehash()`` keeps its name, each returning an
   independent copy, and ``&[u8]`` parameters accept a ``Uint8Array`` or an
   array of byte values;
+* arguments that WASM would silently change are checked at run time: it wraps a
+  ``bigint`` (an unsigned 64-bit integer) modulo 2^64 and a ``status`` (a ``u16``)
+  to 16 bits, and reads an ``ArrayBuffer`` as empty. A ``bigint`` result, which
+  WASM returns signed, is converted back;
 * every class declares ``#private``, as the generated classes really have
   private fields. Without it TypeScript compares classes by shape, so any enum
   passes for any other and a ``ComplianceCsid`` for a ``ProductionCsid``;
@@ -61,6 +65,8 @@ BYTE_RESULTS = {
         "PendingCsrSignature", "PendingInvoiceSignature", "PendingXmlSignature")},
 }
 BYTE_RESULT_DOC = "  /** Copy the bytes into a new `Uint8Array`, independent of this object. */\n"
+# Diplomat declares `u64` and `i64` alike; the FFI has no `i64`.
+U64 = "bigint"
 HOST_TIME = ", hostTime: string"
 HOST_TIME_DOC = "  /** Uses the host's current time for the certificate validity check. */\n"
 MEMBER = re.compile(r"^    (?P<static>static )?(?P<name>\w+)\((?P<params>[^)]*)\): (?P<ret>[^;]+);$")
@@ -91,6 +97,16 @@ def is_property(name, static, params, ret, enums):
             and name not in VERB_PREFIXES
             and not re.match(rf"(?:{'|'.join(VERB_PREFIXES)})[A-Z]", name)
             and ret.removesuffix(" | null") in SCALARS | enums)
+
+
+def argument_check(param):
+    """Return the check in patch.mjs for a declared parameter, or None."""
+    declared = param.partition(": ")[2]
+    if declared == U64:
+        return "u64"
+    if param == "status: number":
+        return "status"
+    return "bytes" if declared == BYTE_SLICE else None
 
 
 def facade():
@@ -130,7 +146,7 @@ def facade():
         for rust_type in re.findall(r'DiplomatBuf\.slice\(wasm, \w+, "(\w+)"\)', path.read_text()):
             if rust_type != "u8":
                 raise SystemExit(f"{path.name}: unexpected {rust_type} slice parameter")
-    optionals, declarations, host_clock = {}, [], {}
+    optionals, declarations, host_clock, checks = {}, [], {}, {}
     for name, (class_doc, members) in classes.items():
         body = ["  #private;", "  private constructor();"]
         getters = {m: r for _, static, m, params, r in members if not static and not params}
@@ -145,6 +161,11 @@ def facade():
                 continue
             shown = ret + " | null" if method in pairs else ret
             prefix = "  " + doc.replace("\n    ", "\n  ").strip() + "\n" if doc else ""
+            checked = {index: kind for index, param in enumerate(params.split(", "))
+                       if (kind := argument_check(param))}
+            if checked:
+                key = f"static {method}" if static else method
+                checks.setdefault(name, {})[key] = checked
             params = params.replace(BYTE_SLICE, BYTE_INPUT)
             if method.endswith("At") and params.endswith(HOST_TIME):
                 public = method.removesuffix("At")
@@ -177,6 +198,13 @@ def facade():
             f"  {name}: {{ {', '.join(f'{m if m.isidentifier() else repr(m)}: {h!r}' for m, h in sorted(pairs.items()))} }},\n"
             for name, pairs in sorted(entries.items())) + "}"
 
+    def checks_table(entries):
+        return "{\n" + "".join(
+            f"  {name}: {{ " + ", ".join(
+                f"{m if m.isidentifier() else repr(m)}: {{ {', '.join(f'{i}: {kind!r}' for i, kind in arguments.items())} }}"
+                for m, arguments in sorted(methods.items())) + " },\n"
+            for name, methods in sorted(entries.items())) + "}"
+
     members_mjs = (
         HEADER
         + "// Read by patch.mjs; see scripts/generate_js_facade.py for the rules.\n\n"
@@ -190,7 +218,9 @@ def facade():
         + "/** `&[u8]` results by generated name: the public name returns a `Uint8Array` copy. */\n"
         + f"export const byteResults = {pairs_table(BYTE_RESULTS)};\n\n"
         + "/** Methods taking the host's current time last, by generated name: the public name supplies it. */\n"
-        + f"export const hostTimeMethods = {pairs_table(host_clock)};\n"
+        + f"export const hostTimeMethods = {pairs_table(host_clock)};\n\n"
+        + "/** Arguments to check before the call, by their index: an unsigned 64-bit integer, an HTTP status or bytes. */\n"
+        + f"export const checkedArguments = {checks_table(checks)};\n"
     )
     raw_dts = (
         HEADER

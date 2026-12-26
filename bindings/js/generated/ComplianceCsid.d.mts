@@ -15,6 +15,14 @@ export class ComplianceCsid {
 
     static new_(environment: Environment, requestId: string | null, token: string, secret: string): ComplianceCsid;
 
+    /**
+     * Decode the response to a compliance credential request from its HTTP status and
+     * body, for example one stored before a restart. `environment` is the one the
+     * request went to: the response does not say it. The body has the token and
+     * secret, so protect it like the credentials.
+     */
+    static decodeResponse(environment: Environment, status: number, body: Array<number>): ComplianceCsid;
+
     env(): Environment;
 
     requestId(): string | null;

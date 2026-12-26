@@ -146,6 +146,38 @@ export declare class InvoiceFlag {
   constructor(value: InvoiceFlag | string );
 }
 
+/** Variant names of `InvoiceOperation`, as returned by its `value`. */
+export type InvoiceOperationValue = 'Reporting' | 'Clearance' | 'Compliance';
+
+/**
+ * The kind of invoice request a response answers, which decides how to read it.
+ */
+export declare class InvoiceOperation {
+  #private;
+  /** @internal */
+  static fromValue(value: InvoiceOperation | string): InvoiceOperation;
+
+  get value(): InvoiceOperationValue;
+
+  /** @internal */
+  get ffiValue(): number;
+
+  /**
+   * Reporting of a simplified invoice.
+   */
+  static Reporting : InvoiceOperation;
+  /**
+   * Clearance of a standard invoice.
+   */
+  static Clearance : InvoiceOperation;
+  /**
+   * A compliance check.
+   */
+  static Compliance : InvoiceOperation;
+
+  constructor(value: InvoiceOperation | string );
+}
+
 /** Variant names of `InvoiceOutcome`, as returned by its `value`. */
 export type InvoiceOutcomeValue = 'Unknown' | 'Accepted' | 'Rejected' | 'Duplicate';
 
@@ -704,10 +736,58 @@ export declare class Certificate {
   publicKey(): PublicKey;
 }
 
+/**
+ * The invoice counter and previous invoice hash that an invoice must have.
+ *
+ * Each device numbers its invoices from 1 and puts the hash of the invoice before
+ * into every new one. All its documents share this chain, credit and debit notes
+ * too, and a rejected document keeps its place.
+ *
+ * Nothing is stored here: save the counter and hash of each invoice you issue,
+ * and lock them while you issue the next one.
+ */
+export declare class ChainPosition {
+  #private;
+  private constructor();
+  /**
+   * The position of a device's first invoice: counter 1 and the fixed initial hash.
+   */
+  static first(): ChainPosition;
+  /**
+   * The position after the invoice with this counter and hash.
+   *
+   * Pass the last invoice the device issued, even if it was rejected. Fails if
+   * the counter is zero or has no successor, or if the hash is not the Base64 of
+   * a 32-byte SHA-256 digest.
+   */
+  static after(previousCounter: bigint, previousHash: string): ChainPosition;
+  /**
+   * The position after a signed invoice.
+   *
+   * Fails if its counter is zero or has no successor.
+   */
+  static afterInvoice(previous: SignedInvoice): ChainPosition;
+  /**
+   * The invoice counter value (ICV) of the invoice at this position.
+   */
+  get invoiceCounter(): bigint;
+  /**
+   * The previous invoice hash (PIH) of the invoice at this position.
+   */
+  get previousInvoiceHash(): string;
+}
+
 export declare class ComplianceCsid {
   #private;
   private constructor();
   static create(environment: Environment, requestId: string | null, token: string, secret: string): ComplianceCsid;
+  /**
+   * Decode the response to a compliance credential request from its HTTP status and
+   * body, for example one stored before a restart. `environment` is the one the
+   * request went to: the response does not say it. The body has the token and
+   * secret, so protect it like the credentials.
+   */
+  static decodeResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): ComplianceCsid;
   get env(): Environment;
   get requestId(): string | null;
   get binarySecurityToken(): string;
@@ -728,6 +808,11 @@ export declare class ComplianceRequest {
   get url(): string;
   get headersJson(): string;
   body(): Bytes;
+  /**
+   * The environment of this request. Store it with the response to decode that later
+   * with `ComplianceCsid`.
+   */
+  get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): ComplianceCsid;
 }
 
@@ -771,6 +856,12 @@ export declare class FinalizedInvoice {
   static fromXml(value: string): FinalizedInvoice;
   data(): InvoiceData;
   totals(): InvoiceTotals;
+  /**
+   * Fail unless the invoice has the position's counter and previous hash.
+   *
+   * The error has an issue for each value that differs. Nothing else is checked.
+   */
+  ensureChainPosition(position: ChainPosition): void;
   get hash(): string;
   get xml(): string;
   /** Uses the host's current time for the certificate validity check. */
@@ -816,6 +907,12 @@ export declare class InvoiceBuilder {
   setCurrency(value: string): void;
   setPreviousInvoiceHash(value: string): void;
   setInvoiceCounter(value: bigint): void;
+  /**
+   * Set the invoice counter and the previous invoice hash together.
+   *
+   * Building fails if either was also set on its own to another value.
+   */
+  setChainPosition(value: ChainPosition): void;
   setVatCategory(value: VatCategory): void;
   setFlags(value: number): void;
   setSeller(name: string, address: Address, vatId: string, otherId: string | null, scheme: string | null): void;
@@ -921,6 +1018,11 @@ export declare class InvoiceRequest {
   get url(): string;
   get headersJson(): string;
   body(): Bytes;
+  /**
+   * The operation of this request. Store it with the response to decode that later
+   * with `ValidationResponse`.
+   */
+  get operation(): InvoiceOperation;
   decode(status: number, body: Uint8Array | readonly number[]): ValidationResponse;
 }
 
@@ -1098,6 +1200,14 @@ export declare class ProductionCsid {
   #private;
   private constructor();
   static create(environment: Environment, requestId: string | null, token: string, secret: string): ProductionCsid;
+  /**
+   * Decode the response to a first production credential request from its HTTP
+   * status and body, for example one stored before a restart. Decode a renewal
+   * with `RenewalOutcome` instead. `environment` is the one the request went to:
+   * the response does not say it. The body has the token and secret, so protect
+   * it like the credentials.
+   */
+  static decodeResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): ProductionCsid;
   get env(): Environment;
   get requestId(): string | null;
   get binarySecurityToken(): string;
@@ -1118,6 +1228,11 @@ export declare class ProductionRequest {
   get url(): string;
   get headersJson(): string;
   body(): Bytes;
+  /**
+   * The environment of this request. Store it with the response to decode that later
+   * with `ProductionCsid`.
+   */
+  get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): ProductionCsid;
 }
 
@@ -1163,6 +1278,13 @@ export declare class RenewalOutcome {
   #private;
   private constructor();
   /**
+   * Decode the response to a renewal from its HTTP status and body, for example
+   * one stored before a restart. `environment` is the one the request went to:
+   * the response does not say it. The body has the token and secret, so protect
+   * it like the credentials.
+   */
+  static decodeResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
+  /**
    * The credentials for the compliance checks, to exchange for production
    * credentials afterwards. Absent when the renewal is complete.
    */
@@ -1183,6 +1305,11 @@ export declare class RenewalRequest {
   get url(): string;
   get headersJson(): string;
   body(): Bytes;
+  /**
+   * The environment of this request. Store it with the response to decode that later
+   * with `RenewalOutcome`.
+   */
+  get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
 }
 
@@ -1192,6 +1319,12 @@ export declare class SignedInvoice {
   static fromXml(value: string): SignedInvoice;
   data(): InvoiceData;
   totals(): InvoiceTotals;
+  /**
+   * Fail unless the invoice has the position's counter and previous hash.
+   *
+   * The error has an issue for each value that differs. Nothing else is checked.
+   */
+  ensureChainPosition(position: ChainPosition): void;
   get hash(): string;
   get xml(): string;
   get qrCode(): string;
@@ -1259,6 +1392,12 @@ export declare class ValidationMessage {
 export declare class ValidationResponse {
   #private;
   private constructor();
+  /**
+   * Decode the response to `operation` from its HTTP status and body, for example
+   * one stored before a restart. The result is the same as from the client or the
+   * prepared request. A status or operation inside the body is ignored.
+   */
+  static decodeResponse(operation: InvoiceOperation, status: number, body: Uint8Array | readonly number[]): ValidationResponse;
   get httpStatus(): number | null;
   get outcome(): InvoiceOutcome;
   ensureAccepted(): void;

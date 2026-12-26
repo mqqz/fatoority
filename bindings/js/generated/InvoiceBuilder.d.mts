@@ -3,6 +3,7 @@ import type { Address } from "./Address.mjs"
 import type { Adjustment } from "./Adjustment.mjs"
 import type { AllowanceCharge } from "./AllowanceCharge.mjs"
 import type { BindingError } from "./BindingError.mjs"
+import type { ChainPosition } from "./ChainPosition.mjs"
 import type { FinalizedInvoice } from "./FinalizedInvoice.mjs"
 import type { InvoiceLineItem } from "./InvoiceLineItem.mjs"
 import type { InvoiceSubType } from "./InvoiceSubType.mjs"
@@ -85,6 +86,13 @@ export class InvoiceBuilder {
     setPreviousInvoiceHash(value: string): void;
 
     setInvoiceCounter(value: bigint): void;
+
+    /**
+     * Set the invoice counter and the previous invoice hash together.
+     *
+     * Building fails if either was also set on its own to another value.
+     */
+    setChainPosition(value: ChainPosition): void;
 
     setVatCategory(value: VatCategory): void;
 

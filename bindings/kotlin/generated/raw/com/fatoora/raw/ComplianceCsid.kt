@@ -8,6 +8,7 @@ import com.sun.jna.Structure
 internal interface ComplianceCsidLib: Library {
     fun fatoora_ComplianceCsid_destroy(handle: Pointer)
     fun fatoora_ComplianceCsid_new(environment: Int, requestId: OptionSlice, token: Slice, secret: Slice): ResultPointerPointer
+    fun fatoora_ComplianceCsid_decode_response(environment: Int, status: FFIUint16, body: Slice): ResultPointerPointer
     fun fatoora_ComplianceCsid_env(handle: Pointer): ResultIntPointer
     fun fatoora_ComplianceCsid_request_id(handle: Pointer, write: Pointer): OptionUnit
     fun fatoora_ComplianceCsid_binary_security_token(handle: Pointer, write: Pointer): ResultUnitPointer
@@ -68,6 +69,35 @@ class ComplianceCsid internal constructor (
                 requestIdSliceMemory?.close()
                 tokenSliceMemory.close()
                 secretSliceMemory.close()
+            }
+        }
+        @JvmStatic
+
+        /**
+         * Decode the response to a compliance credential request from its HTTP status and
+         * body, for example one stored before a restart. `environment` is the one the
+         * request went to: the response does not say it. The body has the token and
+         * secret, so protect it like the credentials.
+         */
+        fun decodeResponse(environment: Environment, status: UShort, body: UByteArray): Result<ComplianceCsid> {
+            val bodySliceMemory = PrimitiveArrayTools.borrow(body)
+
+            val returnVal = lib.fatoora_ComplianceCsid_decode_response(environment.toNative(), FFIUint16(status), bodySliceMemory.slice);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = ComplianceCsid(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                bodySliceMemory.close()
             }
         }
     }

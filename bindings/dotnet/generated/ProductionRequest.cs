@@ -186,6 +186,32 @@ public partial class ProductionRequest: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public ZatcaEnvironment Env
+    {
+        get
+        {
+            unsafe
+            {
+                BorrowLease<Raw.ProductionRequest>? selfLease = null;
+                try
+                {
+                    selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                    var result = Raw.ProductionRequest.Env(selfLease!.Ptr);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return result.Ok;
+                }
+                finally
+                {
+                    selfLease?.Release();
+                }
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ProductionCsid</c> allocated on Rust side.
     /// </returns>

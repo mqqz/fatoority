@@ -14,9 +14,12 @@
 namespace fatoora {
 namespace capi { struct BindingError; }
 class BindingError;
+namespace capi { struct ValidationResponse; }
+class ValidationResponse;
 namespace capi { struct ValidationResults; }
 class ValidationResults;
 class ClearanceStatus;
+class InvoiceOperation;
 class InvoiceOutcome;
 class ReportingStatus;
 } // namespace fatoora
@@ -33,6 +36,13 @@ namespace capi {
 namespace fatoora {
 class ValidationResponse {
 public:
+
+  /**
+   * Decode the response to `operation` from its HTTP status and body, for example
+   * one stored before a restart. The result is the same as from the client or the
+   * prepared request. A status or operation inside the body is ignored.
+   */
+  inline static diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> decode_response(fatoora::InvoiceOperation operation, uint16_t status, diplomat::span<const uint8_t> body);
 
   inline std::optional<uint16_t> http_status() const;
 

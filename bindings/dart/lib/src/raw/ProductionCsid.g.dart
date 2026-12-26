@@ -56,6 +56,23 @@ final class ProductionCsid implements ffi.Finalizable {
     return ProductionCsid._fromFfi(result.union.ok, []);
   }
 
+  /// Decode the response to a first production credential request from its HTTP
+  /// status and body, for example one stored before a restart. Decode a renewal
+  /// with `RenewalOutcome` instead. `environment` is the one the request went to:
+  /// the response does not say it. The body has the token and secret, so protect
+  /// it like the credentials.
+  ///
+  /// Throws [BindingError] on failure.
+  static ProductionCsid decodeResponse(Environment environment, int status, core.List<int> body) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_ProductionCsid_decode_response(environment.index, status, body._uint8AllocIn(temp.arena));
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return ProductionCsid._fromFfi(result.union.ok, []);
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -127,6 +144,12 @@ external void _internal_fatoora_ProductionCsid_destroy(ffi.Pointer<ffi.Void> sel
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Int32, _ResultSliceUtf8Void, _SliceUtf8, _SliceUtf8)>(isLeaf: false, symbol: 'fatoora_ProductionCsid_new')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_ProductionCsid_new(int environment, _ResultSliceUtf8Void requestId, _SliceUtf8 token, _SliceUtf8 secret);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Int32, ffi.Uint16, _SliceUint8)>(isLeaf: false, symbol: 'fatoora_ProductionCsid_decode_response')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_ProductionCsid_decode_response(int environment, int status, _SliceUint8 body);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

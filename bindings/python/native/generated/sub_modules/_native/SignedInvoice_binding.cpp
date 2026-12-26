@@ -1,6 +1,7 @@
 #include "diplomat_nanobind_common.hpp"
 
 
+#include "ChainPosition.hpp"
 #include "SignedInvoice.hpp"
 
 namespace _native {
@@ -14,6 +15,7 @@ void add_SignedInvoice_binding(nb::module_ mod) {
     opaque
         .def("cert_hash", std::move(maybe_op_unwrap(&_native::SignedInvoice::cert_hash)))
         .def("data", std::move(maybe_op_unwrap(&_native::SignedInvoice::data)))
+        .def("ensure_chain_position", std::move(maybe_op_unwrap(&_native::SignedInvoice::ensure_chain_position)), "position"_a, "Fail unless the invoice has the position's counter and previous hash.\n\nThe error has an issue for each value that differs. Nothing else is checked.")
         .def_static("from_file", std::move(maybe_op_unwrap(&_native::SignedInvoice::from_file)), "value"_a)
         .def_static("from_xml", std::move(maybe_op_unwrap(&_native::SignedInvoice::from_xml)), "value"_a)
         .def("hash", std::move(maybe_op_unwrap(&_native::SignedInvoice::hash)))

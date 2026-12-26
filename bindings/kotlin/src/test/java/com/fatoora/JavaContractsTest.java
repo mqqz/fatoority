@@ -41,12 +41,34 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void chainPositionIsJavaCallable() throws Exception {
+        try (ChainPosition first = ChainPosition.first();
+             ChainPosition next = ChainPosition.after(java.math.BigInteger.ONE, "2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o=")) {
+            assertEquals(java.math.BigInteger.ONE, first.getInvoiceCounter());
+            assertEquals(java.math.BigInteger.valueOf(2), next.getInvoiceCounter());
+            assertEquals("2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o=", next.getPreviousInvoiceHash());
+        }
+    }
+
     @Test public void renewalOutcomeIsJavaCallable() throws Exception {
         assertEquals(RenewalOutcome.class, RenewalRequest.class.getMethod("decode", int.class, byte[].class).getReturnType());
         try (ComplianceCsid compliance = ComplianceCsid.create(Environment.NonProduction, "88", "token", "secret")) {
             RenewalOutcome outcome = new RenewalOutcome.ComplianceRequired(compliance);
             assertFalse(outcome instanceof RenewalOutcome.Renewed);
             assertEquals("88", ((RenewalOutcome.ComplianceRequired) outcome).getCredentials().getRequestId());
+        }
+    }
+
+    @Test public void storedResponsesAreJavaCallable() {
+        byte[] body = "{\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}".getBytes(StandardCharsets.UTF_8);
+        try (ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.valueOf("Reporting"), 200, body)) {
+            assertEquals(InvoiceOutcome.Accepted, response.getOutcome());
+        }
+        byte[] answer = ("{\"requestID\":88,\"dispositionMessage\":\"ISSUED\",\"binarySecurityToken\":\"token\","
+            + "\"secret\":\"secret\"}").getBytes(StandardCharsets.UTF_8);
+        RenewalOutcome outcome = RenewalOutcome.decodeResponse(Environment.Simulation, 200, answer);
+        try (ProductionCsid credentials = ((RenewalOutcome.Renewed) outcome).getCredentials()) {
+            assertEquals(Environment.Simulation, credentials.getEnv());
         }
     }
 

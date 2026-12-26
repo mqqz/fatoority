@@ -538,7 +538,7 @@ def c_api():
 # ---------------------------------------------------------------- Grouping and shared descriptions
 
 GROUPS = {
-    "Building invoices": "InvoiceBuilder LineItemBuilder Address Party Identifier OtherId VatId InvoiceNote OriginalInvoiceRef "
+    "Building invoices": "InvoiceBuilder ChainPosition LineItemBuilder Address Party Identifier OtherId VatId InvoiceNote OriginalInvoiceRef "
                          "PaymentMeans Adjustment AllowanceCharge TaxExemption VatBreakdown InvoiceOptions AddressOptions PartyOptions LineItemOptions",
     "Reading invoices": "FinalizedInvoice SignedInvoice InvoiceData InvoiceLineItem InvoiceTotals",
     "Invoice codes": "InvoiceTypeKind InvoiceSubType InvoiceFlag VatCategory AdjustmentKind",
@@ -546,8 +546,8 @@ GROUPS = {
     "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml",
     "XML and validation": "Xml fatoora_xml validate_xml validate_zatca hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
                           "ZatcaFinding ZatcaRuleSource ZatcaFindingLocation ValidationLocation ZatcaStage ZatcaStageStatus Severity ValidationLayer ValidationLocationKind",
-    "ZATCA API": "ZatcaClient AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed ValidationResponse "
-                 "ValidationResults ValidationMessage InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "
+    "ZATCA API": "ZatcaClient AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed decode_renewal_response decodeRenewalResponse ValidationResponse "
+                 "ValidationResults ValidationMessage InvoiceOperation InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "
                  "ProductionRequest RenewalRequest InvoiceRequest RequestOptions TransportOptions sendPrepared",
     "Errors": "",
     "Memory": "Bytes BytesList BytesView fatoora_string_free",
@@ -580,6 +580,7 @@ SUMMARIES = {
     "VatCategory": "VAT category of a line or adjustment.",
     "SigningKey": "A secp256k1 private key.",
     "PublicKey": "A secp256k1 public key, from a certificate or for a key held in an HSM or KMS.",
+    "ChainPosition": "The invoice counter and previous invoice hash that an invoice must have.",
     "Certificate": "An X.509 certificate, such as the one ZATCA issues to a device.",
     "CsrProperties": "The device and organization details that go into a certificate request.",
     "Csr": "A certificate signing request.",
@@ -610,6 +611,7 @@ SUMMARIES = {
     "ValidationResponse": "ZATCA's answer to a compliance, reporting or clearance request.",
     "ValidationResults": "The messages in a ZATCA response.",
     "ValidationMessage": "One message in a ZATCA response.",
+    "InvoiceOperation": "Which invoice request a stored response answers.",
     "InvoiceOutcome": "Whether ZATCA accepted the invoice.",
     "ReportingStatus": "Reporting status in a ZATCA response.",
     "ClearanceStatus": "Clearance status in a ZATCA response.",

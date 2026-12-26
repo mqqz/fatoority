@@ -52,6 +52,29 @@ fn optional_input(value: Option<&DiplomatStr>) -> Result<Option<&str>, Box<Bindi
     value.map(text).transpose()
 }
 
+impl From<ffi::InvoiceOperation> for core_api::InvoiceOperation {
+    fn from(value: ffi::InvoiceOperation) -> Self {
+        match value {
+            ffi::InvoiceOperation::Reporting => Self::Reporting,
+            ffi::InvoiceOperation::Clearance => Self::Clearance,
+            ffi::InvoiceOperation::Compliance => Self::Compliance,
+        }
+    }
+}
+
+/// The core enum is `#[non_exhaustive]`: an operation these bindings do not know
+/// yet is an error, not another operation.
+fn operation_to_ffi(
+    value: core_api::InvoiceOperation,
+) -> Result<ffi::InvoiceOperation, Box<BindingError>> {
+    match value {
+        core_api::InvoiceOperation::Reporting => Ok(ffi::InvoiceOperation::Reporting),
+        core_api::InvoiceOperation::Clearance => Ok(ffi::InvoiceOperation::Clearance),
+        core_api::InvoiceOperation::Compliance => Ok(ffi::InvoiceOperation::Compliance),
+        _ => Err(local_error(9, "unsupported invoice operation")),
+    }
+}
+
 impl From<&core_api::ReportingStatus> for ffi::ReportingStatus {
     fn from(value: &core_api::ReportingStatus) -> Self {
         match value {
@@ -100,7 +123,9 @@ impl From<&core_api::MessageType> for ffi::MessageType {
 pub mod ffi {
     #[cfg(not(target_arch = "wasm32"))]
     use super::run;
-    use super::{boundary, core_api, core_error, local_error, optional_input, text, write};
+    use super::{
+        boundary, core_api, core_error, local_error, operation_to_ffi, optional_input, text, write,
+    };
     use crate::common::environment_to_ffi;
     use crate::common::ffi::{BindingError, Environment};
     use crate::common::write_optional;
@@ -143,6 +168,17 @@ pub mod ffi {
         Accepted = 1,
         Rejected = 2,
         Duplicate = 3,
+    }
+
+    /// The kind of invoice request a response answers, which decides how to read it.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum InvoiceOperation {
+        /// Reporting of a simplified invoice.
+        Reporting = 0,
+        /// Clearance of a standard invoice.
+        Clearance = 1,
+        /// A compliance check.
+        Compliance = 2,
     }
 
     /// Value of the `Clearance-Status` header sent with reporting and clearance requests.
@@ -240,6 +276,11 @@ pub mod ffi {
     pub struct InvoiceRequest(pub(crate) fatoora_core::api::InvoiceRequest);
     impl InvoiceRequest {
         request_accessors!();
+        /// The operation of this request. Store it with the response to decode that later
+        /// with `ValidationResponse`.
+        pub fn operation(&self) -> Result<InvoiceOperation, Box<BindingError>> {
+            boundary(|| operation_to_ffi(self.0.operation()))
+        }
         pub fn decode(
             &self,
             status: u16,
@@ -259,6 +300,11 @@ pub mod ffi {
     pub struct ComplianceRequest(pub(crate) fatoora_core::api::ComplianceRequest);
     impl ComplianceRequest {
         request_accessors!();
+        /// The environment of this request. Store it with the response to decode that later
+        /// with `ComplianceCsid`.
+        pub fn env(&self) -> Result<Environment, Box<BindingError>> {
+            boundary(|| environment_to_ffi(self.0.env()))
+        }
         pub fn decode(
             &self,
             status: u16,
@@ -278,6 +324,11 @@ pub mod ffi {
     pub struct ProductionRequest(pub(crate) fatoora_core::api::ProductionRequest);
     impl ProductionRequest {
         request_accessors!();
+        /// The environment of this request. Store it with the response to decode that later
+        /// with `ProductionCsid`.
+        pub fn env(&self) -> Result<Environment, Box<BindingError>> {
+            boundary(|| environment_to_ffi(self.0.env()))
+        }
         pub fn decode(
             &self,
             status: u16,
@@ -297,6 +348,11 @@ pub mod ffi {
     pub struct RenewalRequest(pub(crate) fatoora_core::api::RenewalRequest);
     impl RenewalRequest {
         request_accessors!();
+        /// The environment of this request. Store it with the response to decode that later
+        /// with `RenewalOutcome`.
+        pub fn env(&self) -> Result<Environment, Box<BindingError>> {
+            boundary(|| environment_to_ffi(self.0.env()))
+        }
         pub fn decode(
             &self,
             status: u16,
@@ -319,6 +375,21 @@ pub mod ffi {
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct RenewalOutcome(pub(crate) core_api::RenewalOutcome);
     impl RenewalOutcome {
+        /// Decode the response to a renewal from its HTTP status and body, for example
+        /// one stored before a restart. `environment` is the one the request went to:
+        /// the response does not say it. The body has the token and secret, so protect
+        /// it like the credentials.
+        pub fn decode_response(
+            environment: Environment,
+            status: u16,
+            body: &[u8],
+        ) -> Result<Box<RenewalOutcome>, Box<BindingError>> {
+            boundary(|| {
+                core_api::RenewalOutcome::decode_response(environment.into(), status, body)
+                    .map(|v| Box::new(RenewalOutcome(v)))
+                    .map_err(core_error)
+            })
+        }
         /// The credentials for the compliance checks, to exchange for production
         /// credentials afterwards. Absent when the renewal is complete.
         pub fn compliance_csid(&self) -> Result<Option<Box<ComplianceCsid>>, Box<BindingError>> {
@@ -361,6 +432,21 @@ pub mod ffi {
                 ))))
             })
         }
+        /// Decode the response to a compliance credential request from its HTTP status and
+        /// body, for example one stored before a restart. `environment` is the one the
+        /// request went to: the response does not say it. The body has the token and
+        /// secret, so protect it like the credentials.
+        pub fn decode_response(
+            environment: Environment,
+            status: u16,
+            body: &[u8],
+        ) -> Result<Box<ComplianceCsid>, Box<BindingError>> {
+            boundary(|| {
+                core_api::ComplianceCsid::decode_response(environment.into(), status, body)
+                    .map(|v| Box::new(ComplianceCsid(v)))
+                    .map_err(core_error)
+            })
+        }
         pub fn env(&self) -> Result<Environment, Box<BindingError>> {
             boundary(|| environment_to_ffi(self.0.env()))
         }
@@ -401,6 +487,22 @@ pub mod ffi {
                     text(token)?,
                     text(secret)?,
                 ))))
+            })
+        }
+        /// Decode the response to a first production credential request from its HTTP
+        /// status and body, for example one stored before a restart. Decode a renewal
+        /// with `RenewalOutcome` instead. `environment` is the one the request went to:
+        /// the response does not say it. The body has the token and secret, so protect
+        /// it like the credentials.
+        pub fn decode_response(
+            environment: Environment,
+            status: u16,
+            body: &[u8],
+        ) -> Result<Box<ProductionCsid>, Box<BindingError>> {
+            boundary(|| {
+                core_api::ProductionCsid::decode_response(environment.into(), status, body)
+                    .map(|v| Box::new(ProductionCsid(v)))
+                    .map_err(core_error)
             })
         }
         pub fn env(&self) -> Result<Environment, Box<BindingError>> {
@@ -663,6 +765,20 @@ pub mod ffi {
         }
     }
     impl ValidationResponse {
+        /// Decode the response to `operation` from its HTTP status and body, for example
+        /// one stored before a restart. The result is the same as from the client or the
+        /// prepared request. A status or operation inside the body is ignored.
+        pub fn decode_response(
+            operation: InvoiceOperation,
+            status: u16,
+            body: &[u8],
+        ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
+            boundary(|| {
+                core_api::ValidationResponse::decode_response(operation.into(), status, body)
+                    .map(|v| Box::new(ValidationResponse(v)))
+                    .map_err(core_error)
+            })
+        }
         pub fn http_status(&self) -> Option<u16> {
             self.0.http_status()
         }

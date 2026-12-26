@@ -494,6 +494,7 @@ public partial class InvoiceLineItem: IDisposable
     /// </returns>
     public static InvoiceLineItem Create(string description, decimal quantity, string unitCode, decimal unitPrice, decimal rate, VatCategory category)
     {
+        if (!Enum.IsDefined(category)) throw new ArgumentOutOfRangeException(nameof(category));
         unsafe
         {
             if (description == null) throw new ArgumentNullException(nameof(description));

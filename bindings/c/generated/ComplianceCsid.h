@@ -21,6 +21,9 @@
 typedef struct fatoora_ComplianceCsid_new_result {union {ComplianceCsid* ok; BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_new_result;
 fatoora_ComplianceCsid_new_result fatoora_ComplianceCsid_new(Environment environment, OptionStringView request_id, DiplomatStringView token, DiplomatStringView secret);
 
+typedef struct fatoora_ComplianceCsid_decode_response_result {union {ComplianceCsid* ok; BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_decode_response_result;
+fatoora_ComplianceCsid_decode_response_result fatoora_ComplianceCsid_decode_response(Environment environment, uint16_t status, DiplomatU8View body);
+
 typedef struct fatoora_ComplianceCsid_env_result {union {Environment ok; BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_env_result;
 fatoora_ComplianceCsid_env_result fatoora_ComplianceCsid_env(const ComplianceCsid* self);
 

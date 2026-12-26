@@ -91,6 +91,18 @@ final class SignedInvoice implements ffi.Finalizable {
     return InvoiceTotals._fromFfi(result.union.ok, []);
   }
 
+  /// Fail unless the invoice has the position's counter and previous hash.
+  ///
+  /// The error has an issue for each value that differs. Nothing else is checked.
+  ///
+  /// Throws [BindingError] on failure.
+  void ensureChainPosition(ChainPosition position) {
+    final result = _fatoora_SignedInvoice_ensure_chain_position(_ffi, position._ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -315,6 +327,12 @@ external _ResultOpaqueOpaque _fatoora_SignedInvoice_data(ffi.Pointer<ffi.Opaque>
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_SignedInvoice_totals')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_SignedInvoice_totals(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_SignedInvoice_ensure_chain_position')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_SignedInvoice_ensure_chain_position(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> position);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

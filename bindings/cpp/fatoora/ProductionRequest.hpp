@@ -14,6 +14,7 @@
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
 #include "Bytes.hpp"
+#include "Environment.hpp"
 #include "ProductionCsid.hpp"
 
 
@@ -32,6 +33,9 @@ namespace capi {
 
     typedef struct fatoora_ProductionRequest_body_result {union {fatoora::capi::Bytes* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ProductionRequest_body_result;
     fatoora_ProductionRequest_body_result fatoora_ProductionRequest_body(const fatoora::capi::ProductionRequest* self);
+
+    typedef struct fatoora_ProductionRequest_env_result {union {fatoora::capi::Environment ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ProductionRequest_env_result;
+    fatoora_ProductionRequest_env_result fatoora_ProductionRequest_env(const fatoora::capi::ProductionRequest* self);
 
     typedef struct fatoora_ProductionRequest_decode_result {union {fatoora::capi::ProductionCsid* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ProductionRequest_decode_result;
     fatoora_ProductionRequest_decode_result fatoora_ProductionRequest_decode(const fatoora::capi::ProductionRequest* self, uint16_t status, diplomat::capi::DiplomatU8View body);
@@ -90,6 +94,11 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
 inline diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>> fatoora::ProductionRequest::body() const {
     auto result = fatoora::capi::fatoora_ProductionRequest_body(this->AsFFI());
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::Bytes>>(std::unique_ptr<fatoora::Bytes>(fatoora::Bytes::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<fatoora::Environment, std::unique_ptr<fatoora::BindingError>> fatoora::ProductionRequest::env() const {
+    auto result = fatoora::capi::fatoora_ProductionRequest_env(this->AsFFI());
+    return result.is_ok ? diplomat::result<fatoora::Environment, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<fatoora::Environment>(fatoora::Environment::FromFFI(result.ok))) : diplomat::result<fatoora::Environment, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline diplomat::result<std::unique_ptr<fatoora::ProductionCsid>, std::unique_ptr<fatoora::BindingError>> fatoora::ProductionRequest::decode(uint16_t status, diplomat::span<const uint8_t> body) const {

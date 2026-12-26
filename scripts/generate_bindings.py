@@ -40,6 +40,17 @@ def main():
                     content = content.replace("'./diplomat-runtime'", "'./diplomat-runtime.mjs'")
                     declaration.with_suffix('.mts').write_text(content)
                     declaration.unlink()
+                # diplomat-tool 0.17.0 calls `typeError` for an argument of the wrong class
+                # without importing it, and the helper throws a plain `Error`.
+                for module in Path(generated).glob("*.mjs"):
+                    content = module.read_text()
+                    fixed = content.replace(": typeError(", ": diplomatRuntime.typeError(")
+                    if module.name == "diplomat-runtime.mjs":
+                        fixed = content.replace(
+                            "throw Error(`${varr} is not a ${ty}`)",
+                            "throw new TypeError(`${varr} is not a ${ty}`)")
+                    if fixed != content:
+                        module.write_text(fixed)
             if backend in ("cpp", "nanobind"):
                 # diplomat-tool 0.17.0 returns an empty optional from the `_write`
                 # overload of an optional string; fixed in mqqz/diplomat@7161fed2.

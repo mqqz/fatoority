@@ -34,6 +34,14 @@ public:
 
   inline static _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>> new_(_native::Environment environment, std::optional<std::string_view> request_id, std::string_view token, std::string_view secret);
 
+  /**
+   * Decode the response to a compliance credential request from its HTTP status and
+   * body, for example one stored before a restart. `environment` is the one the
+   * request went to: the response does not say it. The body has the token and
+   * secret, so protect it like the credentials.
+   */
+  inline static _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>> decode_response(_native::Environment environment, uint16_t status, _native::diplomat::span<const uint8_t> body);
+
   inline _native::diplomat::result<_native::Environment, std::unique_ptr<_native::BindingError>> env() const;
 
   inline std::optional<std::string> request_id() const;

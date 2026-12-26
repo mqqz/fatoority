@@ -2,6 +2,7 @@
 import type { BindingError } from "./BindingError.mjs"
 import type { Bytes } from "./Bytes.mjs"
 import type { ComplianceCsid } from "./ComplianceCsid.mjs"
+import type { Environment } from "./Environment.mjs"
 import type { pointer, codepoint } from "./diplomat-runtime.mjs";
 
 
@@ -23,6 +24,12 @@ export class ComplianceRequest {
     headersJson(): string;
 
     body(): Bytes;
+
+    /**
+     * The environment of this request. Store it with the response to decode that later
+     * with `ComplianceCsid`.
+     */
+    env(): Environment;
 
     decode(status: number, body: Array<number>): ComplianceCsid;
 }

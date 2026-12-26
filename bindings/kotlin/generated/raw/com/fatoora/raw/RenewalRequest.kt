@@ -11,6 +11,7 @@ internal interface RenewalRequestLib: Library {
     fun fatoora_RenewalRequest_url(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_RenewalRequest_headers_json(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_RenewalRequest_body(handle: Pointer): ResultPointerPointer
+    fun fatoora_RenewalRequest_env(handle: Pointer): ResultIntPointer
     fun fatoora_RenewalRequest_decode(handle: Pointer, status: FFIUint16, body: Slice): ResultPointerPointer
 }
 /**
@@ -106,6 +107,24 @@ class RenewalRequest internal constructor (
             val handle = nativeOkVal
             val returnOpaque = Bytes(handle, selfEdges, true)
             return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * The environment of this request. Store it with the response to decode that later
+     * with `RenewalOutcome`.
+     */
+    fun env(): Result<Environment> {
+
+        val returnVal = lib.fatoora_RenewalRequest_env(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            return (Environment.fromNative(nativeOkVal)).ok()
         } else {
             val selfEdges: List<Any> = listOf()
             val handle = returnVal.getNativeErr()!!

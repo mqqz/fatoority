@@ -106,7 +106,7 @@ export class CsrProperties {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_CsrProperties_build(diplomatReceive.buffer, this.ffiValue, key instanceof SigningKey ? key.ffiValue : typeError('key', 'SigningKey'), new Environment(env).ffiValue);
+        const result = wasm.fatoora_CsrProperties_build(diplomatReceive.buffer, this.ffiValue, key instanceof SigningKey ? key.ffiValue : diplomatRuntime.typeError('key', 'SigningKey'), new Environment(env).ffiValue);
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -129,7 +129,7 @@ export class CsrProperties {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_CsrProperties_begin_signing(diplomatReceive.buffer, this.ffiValue, publicKey instanceof PublicKey ? publicKey.ffiValue : typeError('publicKey', 'PublicKey'), new Environment(env).ffiValue);
+        const result = wasm.fatoora_CsrProperties_begin_signing(diplomatReceive.buffer, this.ffiValue, publicKey instanceof PublicKey ? publicKey.ffiValue : diplomatRuntime.typeError('publicKey', 'PublicKey'), new Environment(env).ffiValue);
 
         try {
             if (!diplomatReceive.resultFlag) {

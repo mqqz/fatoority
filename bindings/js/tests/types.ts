@@ -1,10 +1,10 @@
 import {
   Certificate, PublicKey, Xml as SigningXml, type PendingXmlSignature,
-  Address, Adjustment, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
+  Address, Adjustment, ChainPosition, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
   InvoiceSubType, InvoiceTypeKind, LineItemBuilder, VatCategory, CsrProperties, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
-  ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared,
+  ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared, InvoiceOperation, ValidationResponse, decodeRenewalResponse,
   type Csr, type EnvironmentValue, type ProductionCsid, type RenewalOutcome, type SeverityValue, type SignedInvoice,
-  type ValidationResponse, type ZatcaFinding, type ZatcaStageReport, type ZatcaValidationReport,
+  type ZatcaFinding, type ZatcaStageReport, type ZatcaValidationReport,
 } from 'fatoority';
 import { ZatcaClient as RawClient, Config as RawConfig } from 'fatoority/raw';
 
@@ -35,6 +35,10 @@ const sentRenewal: Promise<RenewalOutcome> = sendPrepared(RawClient.create(rawCo
 client.reportSimplifiedInvoice(invoice, renewal.credentials, ClearanceMode.Disabled);
 if (renewal.kind === 'Renewed') client.reportSimplifiedInvoice(invoice, renewal.credentials, ClearanceMode.Disabled);
 else client.checkInvoiceCompliance(invoice, renewal.credentials);
+const storedRenewal: RenewalOutcome = decodeRenewalResponse(Environment.Simulation, 200, new Uint8Array());
+const stored: ValidationResponse = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, new Uint8Array());
+// @ts-expect-error an environment is not an operation
+ValidationResponse.decodeResponse(Environment.Simulation, 200, new Uint8Array());
 // @ts-expect-error enums are not interchangeable
 Config.create(VatCategory.Standard);
 // @ts-expect-error a class without public members accepts only its instances
@@ -43,6 +47,12 @@ CsrProperties.fromStr('').beginSigning('public key', Environment.Production);
 const builder: InvoiceBuilder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
 builder.addPaymentMeans(PaymentMeans.create('10', null));
 builder.setSeller('Seller', Address.create('SA', 'Riyadh', 'Street', '1234', '12222', null, null, null), '301121971500003', null, null);
+const position: ChainPosition = ChainPosition.after(41n, 'hash');
+const nextCounter: bigint = position.invoiceCounter;
+builder.setChainPosition(ChainPosition.afterInvoice(invoice));
+invoice.ensureChainPosition(position);
+// @ts-expect-error counters are bigint, as in setInvoiceCounter
+ChainPosition.after(41, 'hash');
 const line = LineItemBuilder.create();
 const rebate: Adjustment = Adjustment.percentOf('250', '10').suppliedAmount('25');
 const percentage: string | null = rebate.percentage; // value getters are properties

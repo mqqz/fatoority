@@ -54,6 +54,8 @@ export { Adjustment } from "./Adjustment.mjs"
 
 export { AllowanceCharge } from "./AllowanceCharge.mjs"
 
+export { ChainPosition } from "./ChainPosition.mjs"
+
 export { FinalizedInvoice } from "./FinalizedInvoice.mjs"
 
 export { InvoiceBuilder } from "./InvoiceBuilder.mjs"
@@ -97,6 +99,8 @@ export { ZatcaValidationReport } from "./ZatcaValidationReport.mjs"
 export { ClearanceMode } from "./ClearanceMode.mjs"
 
 export { ClearanceStatus } from "./ClearanceStatus.mjs"
+
+export { InvoiceOperation } from "./InvoiceOperation.mjs"
 
 export { InvoiceOutcome } from "./InvoiceOutcome.mjs"
 

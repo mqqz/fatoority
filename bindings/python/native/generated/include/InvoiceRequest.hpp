@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include "BindingError.hpp"
 #include "Bytes.hpp"
+#include "InvoiceOperation.hpp"
 #include "ValidationResponse.hpp"
 #include "diplomat_runtime.hpp"
 
@@ -32,6 +33,9 @@ namespace capi {
 
     typedef struct fatoora_InvoiceRequest_body_result {union {_native::capi::Bytes* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceRequest_body_result;
     fatoora_InvoiceRequest_body_result fatoora_InvoiceRequest_body(const _native::capi::InvoiceRequest* self);
+
+    typedef struct fatoora_InvoiceRequest_operation_result {union {_native::capi::InvoiceOperation ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceRequest_operation_result;
+    fatoora_InvoiceRequest_operation_result fatoora_InvoiceRequest_operation(const _native::capi::InvoiceRequest* self);
 
     typedef struct fatoora_InvoiceRequest_decode_result {union {_native::capi::ValidationResponse* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceRequest_decode_result;
     fatoora_InvoiceRequest_decode_result fatoora_InvoiceRequest_decode(const _native::capi::InvoiceRequest* self, uint16_t status, _native::diplomat::capi::DiplomatU8View body);
@@ -90,6 +94,11 @@ inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::Bindin
 inline _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>> _native::InvoiceRequest::body() const {
     auto result = _native::capi::fatoora_InvoiceRequest_body(this->AsFFI());
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::Bytes>>(std::unique_ptr<_native::Bytes>(_native::Bytes::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<_native::InvoiceOperation, std::unique_ptr<_native::BindingError>> _native::InvoiceRequest::operation() const {
+    auto result = _native::capi::fatoora_InvoiceRequest_operation(this->AsFFI());
+    return result.is_ok ? _native::diplomat::result<_native::InvoiceOperation, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<_native::InvoiceOperation>(_native::InvoiceOperation::FromFFI(result.ok))) : _native::diplomat::result<_native::InvoiceOperation, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
 inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> _native::InvoiceRequest::decode(uint16_t status, _native::diplomat::span<const uint8_t> body) const {

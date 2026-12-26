@@ -7,6 +7,7 @@ import com.sun.jna.Structure
 
 internal interface ValidationResponseLib: Library {
     fun fatoora_ValidationResponse_destroy(handle: Pointer)
+    fun fatoora_ValidationResponse_decode_response(operation: Int, status: FFIUint16, body: Slice): ResultPointerPointer
     fun fatoora_ValidationResponse_http_status(handle: Pointer): OptionFFIUint16
     fun fatoora_ValidationResponse_outcome(handle: Pointer): Int
     fun fatoora_ValidationResponse_ensure_accepted(handle: Pointer): ResultUnitPointer
@@ -50,6 +51,34 @@ class ValidationResponse internal constructor (
     companion object {
         internal val libClass: Class<ValidationResponseLib> = ValidationResponseLib::class.java
         internal val lib: ValidationResponseLib = Native.load("fatoora_ffi", libClass)
+        @JvmStatic
+
+        /**
+         * Decode the response to `operation` from its HTTP status and body, for example
+         * one stored before a restart. The result is the same as from the client or the
+         * prepared request. A status or operation inside the body is ignored.
+         */
+        fun decodeResponse(operation: InvoiceOperation, status: UShort, body: UByteArray): Result<ValidationResponse> {
+            val bodySliceMemory = PrimitiveArrayTools.borrow(body)
+
+            val returnVal = lib.fatoora_ValidationResponse_decode_response(operation.toNative(), FFIUint16(status), bodySliceMemory.slice);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = ValidationResponse(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                bodySliceMemory.close()
+            }
+        }
     }
 
     fun httpStatus(): UShort? {

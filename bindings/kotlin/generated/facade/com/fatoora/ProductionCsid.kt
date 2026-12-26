@@ -14,6 +14,18 @@ class ProductionCsid internal constructor(internal val raw: com.fatoora.raw.Prod
         fun create(environment: Environment, requestId: String?, token: String, secret: String): ProductionCsid = nativeCall(listOfNotNull()) {
             ProductionCsid(unwrap(com.fatoora.raw.ProductionCsid.new_(com.fatoora.raw.Environment.valueOf(environment.name), requestId?.let(::checkedText), checkedText(token), checkedText(secret))))
         }
+
+        /**
+         * Decode the response to a first production credential request from its HTTP
+         * status and body, for example one stored before a restart. Decode a renewal
+         * with `RenewalOutcome` instead. `environment` is the one the request went to:
+         * the response does not say it. The body has the token and secret, so protect
+         * it like the credentials.
+         */
+        @JvmStatic
+        fun decodeResponse(environment: Environment, status: Int, body: ByteArray): ProductionCsid = nativeCall(listOfNotNull()) {
+            ProductionCsid(unwrap(com.fatoora.raw.ProductionCsid.decodeResponse(com.fatoora.raw.Environment.valueOf(environment.name), checkedUnsigned(status.toLong(), 65535).toUShort(), body.asUByteArray())))
+        }
     }
 
     val env: Environment

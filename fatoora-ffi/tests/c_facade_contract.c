@@ -230,6 +230,8 @@ static void statuses(const char *fixture) {
         (FatooraClearanceMode)7, NULL, &request, &error), &error);
     assert(fatoora_zatca_client_prepare_clear_standard_invoice(client, invoice, credentials,
         FATOORA_CLEARANCE_ENABLED, NULL, &request, &error) == FATOORA_OK);
+    FatooraInvoiceOperation operation;
+    assert(fatoora_invoice_request_operation(request, &operation, &error) == FATOORA_OK && operation == FATOORA_OPERATION_CLEARANCE);
     const char *body = "{\"validationResults\":{\"status\":\"PARTIAL\",\"errorMessages\":[{\"type\":\"ERROR\"}]},"
         "\"clearanceStatus\":\"CLEARED\"}";
     FatooraValidationResponse *response = NULL;
@@ -285,6 +287,51 @@ static void statuses(const char *fixture) {
     fatoora_config_free(config);
 }
 
+static void stored_responses(void) {
+    FatooraError *error = NULL;
+    const char *body = "{\"operation\":\"Clearance\",\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}";
+    const uint8_t *bytes = (const uint8_t *)body;
+    FatooraValidationResponse *response = NULL;
+    FatooraInvoiceOutcome outcome;
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 200, bytes, strlen(body),
+        &response, &error) == FATOORA_OK);
+    assert(fatoora_validation_response_outcome(response, &outcome, &error) == FATOORA_OK);
+    assert(outcome == FATOORA_OUTCOME_ACCEPTED);
+    fatoora_validation_response_free(response);
+    /* A duplicate answer can have no body. */
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 409, NULL, 0,
+        &response, &error) == FATOORA_OK);
+    assert(fatoora_validation_response_outcome(response, &outcome, &error) == FATOORA_OK);
+    assert(outcome == FATOORA_OUTCOME_DUPLICATE);
+    fatoora_validation_response_free(response);
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, 409, NULL, 0,
+        &response, &error) == FATOORA_API);
+    assert(!response && error);
+    fatoora_error_free(error);
+    error = NULL;
+    assert(fatoora_validation_response_decode_response((FatooraInvoiceOperation)9, 200, bytes, strlen(body),
+        &response, &error) == FATOORA_INVALID_INPUT);
+    fatoora_error_free(error);
+    error = NULL;
+
+    body = "{\"requestID\":88,\"dispositionMessage\":\"ISSUED\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}";
+    bytes = (const uint8_t *)body;
+    FatooraComplianceCsid *compliance = NULL;
+    FatooraProductionCsid *production = NULL;
+    FatooraRenewalOutcome *renewal = NULL;
+    FatooraEnvironment environment;
+    assert(fatoora_compliance_csid_decode_response(FATOORA_SIMULATION, 200, bytes, strlen(body), &compliance, &error) == FATOORA_OK);
+    assert(fatoora_compliance_csid_env(compliance, &environment, &error) == FATOORA_OK && environment == FATOORA_SIMULATION);
+    assert(fatoora_production_csid_decode_response(FATOORA_SIMULATION, 200, bytes, strlen(body), &production, &error) == FATOORA_OK);
+    fatoora_production_csid_free(production);
+    assert(fatoora_renewal_outcome_decode_response(FATOORA_SIMULATION, 200, bytes, strlen(body), &renewal, &error) == FATOORA_OK);
+    assert(fatoora_renewal_outcome_production_csid(renewal, &production, &error) == FATOORA_OK);
+    assert(fatoora_production_csid_env(production, &environment, &error) == FATOORA_OK && environment == FATOORA_SIMULATION);
+    fatoora_renewal_outcome_free(renewal);
+    fatoora_production_csid_free(production);
+    fatoora_compliance_csid_free(compliance);
+}
+
 static void renewal(void) {
     FatooraError *error = NULL;
     FatooraConfig *config = NULL;
@@ -307,6 +354,8 @@ static void renewal(void) {
         &properties, &error) == FATOORA_OK);
     assert(fatoora_csr_properties_build(properties, key, FATOORA_SIMULATION, &csr, &error) == FATOORA_OK);
     assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "123456", NULL, &request, &error) == FATOORA_OK);
+    FatooraEnvironment environment;
+    assert(fatoora_renewal_request_env(request, &environment, &error) == FATOORA_OK && environment == FATOORA_SIMULATION);
     const char *bodies[] = {
         "{\"requestID\":88,\"dispositionMessage\":\"NOT_COMPLIANT\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}",
         "{\"requestID\":88,\"dispositionMessage\":\"ISSUED\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}"};
@@ -430,6 +479,12 @@ static void external_signing(const char *fixture) {
     fatoora_pending_invoice_signature_free(invoice_pending);
     /* begin_signing borrows: the invoice can still be signed by software. */
     assert(fatoora_invoice_signer_sign(signer, invoice, &signed_invoice, NULL) == FATOORA_OK);
+    FatooraChainPosition *position = NULL;
+    assert(fatoora_chain_position_first(&position, NULL) == FATOORA_OK);
+    FatooraStatus status = fatoora_signed_invoice_ensure_chain_position(signed_invoice, position, &error);
+    assert(status == FATOORA_VALIDATION);
+    failure(status, &error);
+    fatoora_chain_position_free(position);
     fatoora_signed_invoice_free(signed_invoice);
     fatoora_finalized_invoice_free(invoice);
 
@@ -551,11 +606,64 @@ static void certificate_public_key(const char *fixture) {
     free(cert_der);
 }
 
+/* The invoice counter and previous hash as one value. */
+static void chain_position(void) {
+    static const char *const hash = "2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o=";
+    FatooraError *error = NULL;
+    FatooraChainPosition *position = NULL;
+    uint64_t counter = 0;
+    char *previous = NULL;
+    assert(fatoora_chain_position_first(&position, NULL) == FATOORA_OK);
+    assert(fatoora_chain_position_invoice_counter(position, &counter, NULL) == FATOORA_OK && counter == 1);
+    assert(fatoora_chain_position_previous_invoice_hash(position, &previous, NULL) == FATOORA_OK);
+    assert(strncmp(previous, "NWZlY2Vi", 8) == 0 && strlen(previous) == 88);
+
+    /* The initial hash is not the hash of an invoice, and no invoice has counter 0. */
+    FatooraChainPosition *next = NULL;
+    FatooraStatus status = fatoora_chain_position_after(0, previous, &next, &error);
+    assert(status == FATOORA_VALIDATION && !next);
+    assert(strstr(fatoora_error_details_json(error), "out_of_range"));
+    assert(strstr(fatoora_error_details_json(error), "invalid_format"));
+    failure(status, &error);
+    fatoora_string_free(previous);
+    assert(fatoora_chain_position_after(1, hash, &next, NULL) == FATOORA_OK);
+
+    FatooraLineItemOptions item = {
+        .description = "Item", .quantity = "1", .unit_code = "PCE",
+        .unit_price = "100", .vat_rate = "15", .category = FATOORA_VAT_STANDARD
+    };
+    FatooraFinalizedInvoice *invoice = NULL;
+    FatooraInvoiceBuilder *b = builder(); /* Counter 1 and the previous hash "hash". */
+    assert(fatoora_invoice_builder_add_line_item(b, &item, NULL) == FATOORA_OK);
+    assert(fatoora_invoice_builder_set_chain_position(b, next, NULL) == FATOORA_OK);
+    failure(fatoora_invoice_builder_build(b, &invoice, &error), &error);
+    fatoora_invoice_builder_free(b);
+
+    b = builder();
+    assert(fatoora_invoice_builder_add_line_item(b, &item, NULL) == FATOORA_OK);
+    assert(fatoora_invoice_builder_set_invoice_counter(b, 2, NULL) == FATOORA_OK);
+    assert(fatoora_invoice_builder_set_previous_invoice_hash(b, hash, NULL) == FATOORA_OK);
+    assert(fatoora_invoice_builder_set_chain_position(b, next, NULL) == FATOORA_OK);
+    assert(fatoora_invoice_builder_build(b, &invoice, NULL) == FATOORA_OK);
+    fatoora_invoice_builder_free(b);
+    assert(fatoora_finalized_invoice_ensure_chain_position(invoice, next, NULL) == FATOORA_OK);
+    status = fatoora_finalized_invoice_ensure_chain_position(invoice, position, &error);
+    assert(status == FATOORA_VALIDATION);
+    assert(strstr(fatoora_error_details_json(error), "invoice_counter"));
+    assert(strstr(fatoora_error_details_json(error), "previous_invoice_hash"));
+    failure(status, &error);
+    fatoora_finalized_invoice_free(invoice);
+    fatoora_chain_position_free(next);
+    fatoora_chain_position_free(position);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     invoices(argv[1]);
     statuses(argv[1]);
+    stored_responses();
     renewal();
+    chain_position();
     crypto();
     optionals_and_arguments();
     line_builder();

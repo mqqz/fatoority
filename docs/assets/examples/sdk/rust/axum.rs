@@ -6,8 +6,8 @@ use chrono::Utc;
 use fatoora_core::invoice::sign::InvoiceSigner;
 use fatoora_core::invoice::validation::{Validator, ZatcaValidationOptions};
 use fatoora_core::invoice::{
-    Address, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, OtherId, Party,
-    PaymentMeans, SellerRole, VatCategory, VatId,
+    Address, ChainPosition, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem,
+    OtherId, Party, PaymentMeans, SellerRole, VatCategory, VatId,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -35,21 +35,28 @@ struct IssuedInvoice {
     xml: String,
 }
 
-/// The counter and previous hash form a chain per device. Keep them in your
-/// database and update them in the same transaction that stores the invoice.
-struct Chain {
+/// The last invoice this device issued. `ChainPosition` works out the next counter
+/// and previous hash from it, but storing it safely is up to you. Keep it in your
+/// database, lock the row while you issue an invoice, and update it in the same
+/// transaction that stores the invoice.
+struct LastInvoice {
     counter: u64,
-    previous_hash: String,
+    hash: String,
 }
 
 struct Issuer {
     signer: InvoiceSigner, // Loaded once, not per request.
-    chain: Mutex<Chain>,
+    /// Only for this example: lost on restart, and not shared between processes.
+    last: Mutex<Option<LastInvoice>>,
 }
 
 impl Issuer {
     fn issue(&self, sale: &Sale) -> Result<IssuedInvoice, Error> {
-        let mut chain = self.chain.lock().map_err(|_| "an earlier request panicked")?;
+        let mut last = self.last.lock().map_err(|_| "an earlier request panicked")?;
+        let position = match &*last {
+            Some(invoice) => ChainPosition::after(invoice.counter, invoice.hash.parse()?)?,
+            None => ChainPosition::first(),
+        };
         let address = Address::new(
             CountryCode::parse("SA")?,
             "Riyadh",
@@ -70,8 +77,7 @@ impl Issuer {
             .uuid(Uuid::new_v4().into())
             .issue_datetime(Utc::now().into())
             .currency("SAR".parse()?)
-            .previous_invoice_hash(chain.previous_hash.parse()?)
-            .invoice_counter(chain.counter + 1)
+            .chain_position(position.clone())
             .seller(seller)
             .payment_means(PaymentMeans::new("10"))
             .vat_category(VatCategory::Standard);
@@ -90,14 +96,17 @@ impl Issuer {
         let signed = invoice.sign(&self.signer)?;
 
         let options = ZatcaValidationOptions {
-            previous_invoice_hash: Some(chain.previous_hash.parse()?),
+            previous_invoice_hash: Some(position.previous_invoice_hash().clone()),
             ..Default::default()
         };
         if !Validator::new().validate_zatca(signed.xml(), &options)?.is_valid() {
             return Err("local ZATCA validation failed".into());
         }
-        chain.counter += 1;
-        chain.previous_hash = signed.invoice_hash().to_string();
+        // From here on the invoice has its place, even if ZATCA rejects it later.
+        *last = Some(LastInvoice {
+            counter: position.invoice_counter(),
+            hash: signed.invoice_hash().to_string(),
+        });
         Ok(IssuedInvoice {
             invoice_hash: signed.invoice_hash().to_string(),
             qr_code: signed.qr_code().to_string(),
@@ -126,10 +135,7 @@ async fn main() -> Result<(), Error> {
             &std::fs::read_to_string("certificate.pem")?,
             &std::fs::read_to_string("private-key.pem")?,
         )?,
-        chain: Mutex::new(Chain {
-            counter: 0,
-            previous_hash: "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==".into(),
-        }),
+        last: Mutex::new(None),
     });
     let app = Router::new().route("/invoices", post(issue_invoice)).with_state(issuer);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;

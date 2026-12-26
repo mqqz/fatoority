@@ -1,6 +1,7 @@
 #include "diplomat_nanobind_common.hpp"
 
 
+#include "InvoiceOperation.hpp"
 #include "ValidationResponse.hpp"
 
 namespace _native {
@@ -17,6 +18,7 @@ void add_ValidationResponse_binding(nb::module_ mod) {
         .def("cleared_invoice_base64", &_native::ValidationResponse::cleared_invoice_base64)
         .def("cleared_invoice_xml", std::move(maybe_op_unwrap(&_native::ValidationResponse::cleared_invoice_xml)), "The decoded cleared invoice, or null when the response has none.\nFails when the content is not base64-encoded UTF-8 text without NUL.")
         .def("cleared_invoice_xml_present", &_native::ValidationResponse::cleared_invoice_xml_present, "Whether the response carries a cleared invoice.")
+        .def_static("decode_response", std::move(maybe_op_unwrap(&_native::ValidationResponse::decode_response)), "operation"_a, "status"_a, "body"_a, "Decode the response to `operation` from its HTTP status and body, for example\none stored before a restart. The result is the same as from the client or the\nprepared request. A status or operation inside the body is ignored.")
         .def("ensure_accepted", std::move(maybe_op_unwrap(&_native::ValidationResponse::ensure_accepted)))
         .def("http_status", &_native::ValidationResponse::http_status)
         .def("outcome", &_native::ValidationResponse::outcome)

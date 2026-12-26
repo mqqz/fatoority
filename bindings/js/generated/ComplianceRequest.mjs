@@ -2,6 +2,7 @@
 import { BindingError } from "./BindingError.mjs"
 import { Bytes } from "./Bytes.mjs"
 import { ComplianceCsid } from "./ComplianceCsid.mjs"
+import { Environment } from "./Environment.mjs"
 import wasm from "./diplomat-wasm.mjs";
 import * as diplomatRuntime from "./diplomat-runtime.mjs";
 
@@ -122,6 +123,30 @@ export class ComplianceRequest {
                 throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
             }
             return new Bytes(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * The environment of this request. Store it with the response to decode that later
+     * with `ComplianceCsid`.
+     */
+    env() {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_ComplianceRequest_env(diplomatReceive.buffer, this.ffiValue);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new Environment(diplomatRuntime.internalConstructor, diplomatRuntime.enumDiscriminant(wasm, diplomatReceive.buffer));
         }
 
         finally {
