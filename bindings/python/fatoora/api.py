@@ -492,8 +492,10 @@ class Certificate(_Owned):
 
 class PublicKey(_Owned):
     """A secp256k1 public key, from a certificate or for building a CSR for a key held in
-    an HSM or KMS. Objects with the same key are equal."""
+    an HSM or KMS. Objects with the same key are equal, also after ``close``."""
     _factories = "PublicKey.from_spki_der(der), PublicKey.from_spki_pem(pem) or PublicKey.from_sec1(point)"
+    # The SEC1 point, kept when first compared or when closed, so equality and hash never change.
+    _point: Optional[bytes] = None
 
     @classmethod
     def from_spki_der(cls, der: bytes) -> 'PublicKey':
@@ -522,13 +524,24 @@ class PublicKey(_Owned):
         """Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes)."""
         return self._invoke("to_sec1")
 
+    def close(self):
+        with self._lock:
+            self._identity()
+            super().close()
+
+    def _identity(self) -> bytes:
+        with self._lock:
+            if self._point is None:
+                self._point = self.to_sec1()
+            return self._point
+
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, PublicKey):
             return NotImplemented
-        return self is other or self.to_sec1() == other.to_sec1()
+        return self is other or self._identity() == other._identity()
 
     def __hash__(self) -> int:
-        return hash(self.to_sec1())
+        return hash(self._identity())
 
 
 class _PendingSignature(_Owned):

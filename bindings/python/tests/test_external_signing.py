@@ -195,13 +195,32 @@ def test_certificate_public_key_reads_in_every_encoding():
         assert read_back == key and len({read_back, key}) == 1
     other = PublicKey.from_sec1(SigningKey.generate().to_der()[-65:])
     assert key != other and key != der
-    other.close()
-    assert other == other
-    with pytest.raises(InvalidInputError, match="closed"):
-        key == other
     # A signed invoice states the same key as Base64 text.
     signed = FinalizedInvoice.from_xml(XML).sign(InvoiceSigner.from_der(CERT, KEY))
     assert signed.public_key == base64.b64encode(der).decode()
+
+
+@pytest.mark.parametrize("create", [
+    lambda: Certificate.from_der(CERT).public_key,
+    lambda: PublicKey.from_sec1(KEY[-65:]),
+    lambda: PublicKey.from_spki_pem(_spki_pem()),
+    lambda: PublicKey.from_spki_der(Certificate.from_der(CERT).public_key.to_spki_der()),
+])
+def test_closed_public_keys_keep_their_equality_and_hash(create):
+    other = PublicKey.from_sec1(SigningKey.generate().to_der()[-65:])
+    seen, keys = {other}, [other]
+    with create() as key:  # not compared before it is closed
+        keys.append(key)
+    key.close()
+    seen.add(key)
+    with create() as hashed:
+        seen.add(hashed)
+    other.close()
+    assert seen == {key, other} and len(seen) == 2
+    assert create() in seen and create() in keys and keys.index(create()) == 1
+    assert key == create() and key != other and hash(key) == hash(create())
+    with pytest.raises(InvalidInputError, match="closed"):
+        key.to_sec1()
 
 
 def test_certificate_with_another_kind_of_key_still_parses():
