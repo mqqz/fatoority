@@ -734,18 +734,6 @@ export declare class ChainPosition {
    * The previous invoice hash (PIH) of the invoice at this position.
    */
   get previousInvoiceHash(): string;
-  /**
-   * Check that an unsigned invoice has this counter and this previous hash.
-   *
-   * Fails with an issue for each value that differs. Nothing else is checked.
-   */
-  checkFinalized(invoice: FinalizedInvoice): void;
-  /**
-   * Check that a signed invoice has this counter and this previous hash.
-   *
-   * Fails with an issue for each value that differs. Nothing else is checked.
-   */
-  checkSigned(invoice: SignedInvoice): void;
 }
 
 export declare class ComplianceCsid {
@@ -811,6 +799,12 @@ export declare class FinalizedInvoice {
   static fromXml(value: string): FinalizedInvoice;
   data(): InvoiceData;
   totals(): InvoiceTotals;
+  /**
+   * Fail unless the invoice has the position's counter and previous hash.
+   *
+   * The error has an issue for each value that differs. Nothing else is checked.
+   */
+  ensureChainPosition(position: ChainPosition): void;
   get hash(): string;
   get xml(): string;
   /** Uses the host's current time for the certificate validity check. */
@@ -1222,6 +1216,12 @@ export declare class SignedInvoice {
   static fromXml(value: string): SignedInvoice;
   data(): InvoiceData;
   totals(): InvoiceTotals;
+  /**
+   * Fail unless the invoice has the position's counter and previous hash.
+   *
+   * The error has an issue for each value that differs. Nothing else is checked.
+   */
+  ensureChainPosition(position: ChainPosition): void;
   get hash(): string;
   get xml(): string;
   get qrCode(): string;

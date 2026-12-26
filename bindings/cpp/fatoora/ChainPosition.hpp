@@ -13,7 +13,6 @@
 #include <cstdlib>
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
-#include "FinalizedInvoice.hpp"
 #include "SignedInvoice.hpp"
 
 
@@ -33,12 +32,6 @@ namespace capi {
 
     typedef struct fatoora_ChainPosition_previous_invoice_hash_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ChainPosition_previous_invoice_hash_result;
     fatoora_ChainPosition_previous_invoice_hash_result fatoora_ChainPosition_previous_invoice_hash(const fatoora::capi::ChainPosition* self, diplomat::capi::DiplomatWrite* write);
-
-    typedef struct fatoora_ChainPosition_check_finalized_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ChainPosition_check_finalized_result;
-    fatoora_ChainPosition_check_finalized_result fatoora_ChainPosition_check_finalized(const fatoora::capi::ChainPosition* self, const fatoora::capi::FinalizedInvoice* invoice);
-
-    typedef struct fatoora_ChainPosition_check_signed_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ChainPosition_check_signed_result;
-    fatoora_ChainPosition_check_signed_result fatoora_ChainPosition_check_signed(const fatoora::capi::ChainPosition* self, const fatoora::capi::SignedInvoice* invoice);
 
     void fatoora_ChainPosition_destroy(ChainPosition* self);
 
@@ -79,18 +72,6 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
     diplomat::capi::DiplomatWrite write = diplomat::WriteTrait<W>::Construct(writeable);
     auto result = fatoora::capi::fatoora_ChainPosition_previous_invoice_hash(this->AsFFI(),
         &write);
-    return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
-}
-
-inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::ChainPosition::check_finalized(const fatoora::FinalizedInvoice& invoice) const {
-    auto result = fatoora::capi::fatoora_ChainPosition_check_finalized(this->AsFFI(),
-        invoice.AsFFI());
-    return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
-}
-
-inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::ChainPosition::check_signed(const fatoora::SignedInvoice& invoice) const {
-    auto result = fatoora::capi::fatoora_ChainPosition_check_signed(this->AsFFI(),
-        invoice.AsFFI());
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 

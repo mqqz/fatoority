@@ -15,8 +15,6 @@ namespace capi { struct BindingError; }
 class BindingError;
 namespace capi { struct ChainPosition; }
 class ChainPosition;
-namespace capi { struct FinalizedInvoice; }
-class FinalizedInvoice;
 namespace capi { struct SignedInvoice; }
 class SignedInvoice;
 } // namespace _native
@@ -75,20 +73,6 @@ public:
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> previous_invoice_hash() const;
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> previous_invoice_hash_write(W& writeable_output) const;
-
-  /**
-   * Check that an unsigned invoice has this counter and this previous hash.
-   *
-   * Fails with an issue for each value that differs. Nothing else is checked.
-   */
-  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> check_finalized(const _native::FinalizedInvoice& invoice) const;
-
-  /**
-   * Check that a signed invoice has this counter and this previous hash.
-   *
-   * Fails with an issue for each value that differs. Nothing else is checked.
-   */
-  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> check_signed(const _native::SignedInvoice& invoice) const;
 
     inline const _native::capi::ChainPosition* AsFFI() const;
     inline _native::capi::ChainPosition* AsFFI();

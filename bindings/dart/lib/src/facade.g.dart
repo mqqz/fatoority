@@ -301,16 +301,6 @@ final class ChainPosition {
 
   /// The previous invoice hash (PIH) of the invoice at this position.
   String get previousInvoiceHash => _native(() => _raw.previousInvoiceHash());
-
-  /// Check that an unsigned invoice has this counter and this previous hash.
-  ///
-  /// Fails with an issue for each value that differs. Nothing else is checked.
-  void checkFinalized(FinalizedInvoice invoice) => _native(() => _raw.checkFinalized(invoice._raw));
-
-  /// Check that a signed invoice has this counter and this previous hash.
-  ///
-  /// Fails with an issue for each value that differs. Nothing else is checked.
-  void checkSigned(SignedInvoice invoice) => _native(() => _raw.checkSigned(invoice._raw));
 }
 
 /// Credentials for ZATCA's compliance checks, exchanged for a [ProductionCsid].
@@ -420,6 +410,11 @@ final class FinalizedInvoice {
 
   /// The calculated totals.
   late final InvoiceTotals totals = _native(() => InvoiceTotals._from(_raw.totals()));
+
+  /// Fail unless the invoice has the position's counter and previous hash.
+  ///
+  /// The error has an issue for each value that differs. Nothing else is checked.
+  void ensureChainPosition(ChainPosition position) => _native(() => _raw.ensureChainPosition(position._raw));
 
   /// The invoice hash in Base64. The next invoice needs it as its previous invoice hash.
   String get hash => _native(() => _raw.hash());
@@ -1398,6 +1393,11 @@ final class SignedInvoice {
 
   /// The invoice's totals.
   late final InvoiceTotals totals = _native(() => InvoiceTotals._from(_raw.totals()));
+
+  /// Fail unless the invoice has the position's counter and previous hash.
+  ///
+  /// The error has an issue for each value that differs. Nothing else is checked.
+  void ensureChainPosition(ChainPosition position) => _native(() => _raw.ensureChainPosition(position._raw));
 
   /// The invoice hash in Base64, calculated from [xml]. The next invoice needs it as its previous invoice hash.
   String get hash => _native(() => _raw.hash());

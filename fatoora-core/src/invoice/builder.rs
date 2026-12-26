@@ -924,6 +924,26 @@ impl FinalizedInvoice {
         &self.totals
     }
 
+    /// Return an error unless the invoice has the counter and previous hash of `position`.
+    ///
+    /// Compares the two values only. It does not validate the invoice, and it cannot tell
+    /// whether another invoice already took this position.
+    ///
+    /// # Errors
+    /// Returns [`InvoiceError::Validation`] with a [`ValidationKind::Mismatch`] issue for
+    /// [`InvoiceField::InvoiceCounter`], [`InvoiceField::PreviousInvoiceHash`], or both.
+    pub fn ensure_chain_position(&self, position: &ChainPosition) -> Result<(), InvoiceError> {
+        let issues = position.mismatches(
+            Some(self.data.invoice_counter()),
+            Some(self.data.previous_invoice_hash()),
+        );
+        if issues.is_empty() {
+            Ok(())
+        } else {
+            Err(ValidationError::new(issues).into())
+        }
+    }
+
     /// Hash the XML serialization of this finalized model.
     ///
     /// This is the value the next invoice in the chain passes to
@@ -989,6 +1009,18 @@ impl SignedInvoice {
     /// Totals of the underlying finalized invoice.
     pub fn totals(&self) -> &InvoiceTotals {
         self.finalized.totals()
+    }
+
+    /// Return an error unless the invoice has the counter and previous hash of `position`.
+    ///
+    /// Compares the two values only. It does not validate the invoice or its signature,
+    /// and it cannot tell whether another invoice already took this position.
+    ///
+    /// # Errors
+    /// Returns [`InvoiceError::Validation`] with a [`ValidationKind::Mismatch`] issue for
+    /// [`InvoiceField::InvoiceCounter`], [`InvoiceField::PreviousInvoiceHash`], or both.
+    pub fn ensure_chain_position(&self, position: &ChainPosition) -> Result<(), InvoiceError> {
+        self.finalized.ensure_chain_position(position)
     }
 
     /// Signature metadata (hashes, certificate details and signing time).

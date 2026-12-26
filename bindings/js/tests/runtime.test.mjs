@@ -97,8 +97,8 @@ test('a chain position holds the invoice counter and the previous hash', () => {
   assert.throws(() => sdk.ChainPosition.after(0n, first.previousInvoiceHash),
     issues('invoice_counter out_of_range', 'previous_invoice_hash invalid_format'));
   assert.throws(() => sdk.ChainPosition.afterInvoice(invoice()), issues('invoice_counter out_of_range')); // Counter 0.
-  assert.throws(() => first.checkSigned(signed), issues('invoice_counter mismatch'));
-  assert.throws(() => next.checkSigned(signed), issues('invoice_counter mismatch', 'previous_invoice_hash mismatch'));
+  assert.throws(() => signed.ensureChainPosition(first), issues('invoice_counter mismatch'));
+  assert.throws(() => signed.ensureChainPosition(next), issues('invoice_counter mismatch', 'previous_invoice_hash mismatch'));
 
   const build = (counter) => {
     const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified, null, null, null, null);
@@ -110,8 +110,8 @@ test('a chain position holds the invoice counter and the previous hash', () => {
     if (counter !== undefined) b.setInvoiceCounter(counter);
     return b.build();
   };
-  next.checkFinalized(build());
-  next.checkFinalized(build(8n));
+  build().ensureChainPosition(next);
+  build(8n).ensureChainPosition(next);
   assert.throws(() => build(7n), issues('invoice_counter mismatch'));
 });
 

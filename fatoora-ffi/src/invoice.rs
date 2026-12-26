@@ -962,18 +962,6 @@ pub mod ffi {
         ) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.0.previous_invoice_hash(), out))
         }
-        /// Check that an unsigned invoice has this counter and this previous hash.
-        ///
-        /// Fails with an issue for each value that differs. Nothing else is checked.
-        pub fn check_finalized(&self, invoice: &FinalizedInvoice) -> Result<(), Box<BindingError>> {
-            boundary(|| self.0.check(invoice.get()?.data()).map_err(core_error))
-        }
-        /// Check that a signed invoice has this counter and this previous hash.
-        ///
-        /// Fails with an issue for each value that differs. Nothing else is checked.
-        pub fn check_signed(&self, invoice: &SignedInvoice) -> Result<(), Box<BindingError>> {
-            boundary(|| self.0.check(invoice.get()?.data()).map_err(core_error))
-        }
     }
     #[diplomat::opaque_mut]
     #[diplomat::attr(dotnet, manually_disposable)]
@@ -1425,6 +1413,19 @@ pub mod ffi {
         pub fn totals(&self) -> Result<Box<InvoiceTotals>, Box<BindingError>> {
             boundary(|| Ok(Box::new(InvoiceTotals(self.get()?.totals().clone()))))
         }
+        /// Fail unless the invoice has the position's counter and previous hash.
+        ///
+        /// The error has an issue for each value that differs. Nothing else is checked.
+        pub fn ensure_chain_position(
+            &self,
+            position: &ChainPosition,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                self.get()?
+                    .ensure_chain_position(&position.0)
+                    .map_err(core_error)
+            })
+        }
         pub fn hash(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.get()?.hash().map_err(core_error)?, out))
         }
@@ -1481,6 +1482,19 @@ pub mod ffi {
         }
         pub fn totals(&self) -> Result<Box<InvoiceTotals>, Box<BindingError>> {
             boundary(|| Ok(Box::new(InvoiceTotals(self.get()?.totals().clone()))))
+        }
+        /// Fail unless the invoice has the position's counter and previous hash.
+        ///
+        /// The error has an issue for each value that differs. Nothing else is checked.
+        pub fn ensure_chain_position(
+            &self,
+            position: &ChainPosition,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                self.get()?
+                    .ensure_chain_position(&position.0)
+                    .map_err(core_error)
+            })
         }
         pub fn hash(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.get()?.hash().map_err(core_error)?, out))

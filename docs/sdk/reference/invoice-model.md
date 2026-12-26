@@ -123,28 +123,26 @@ out both values, so you do not add up counters or look up the fixed hash of the 
     ```
 
 {% if slug == "rust" %}
-{% set after_invoice, check, counter, previous = "ChainPosition::after_invoice(&signed)", "position.check(invoice.data())", "invoice_counter()", "previous_invoice_hash()" %}
+{% set after_invoice, ensure, counter, previous = "ChainPosition::after_invoice(&signed)", "signed.ensure_chain_position(&position)", "invoice_counter()", "previous_invoice_hash()" %}
 {% elif slug == "c" %}
-{% set after_invoice, check, counter, previous = "fatoora_chain_position_after_invoice", "fatoora_chain_position_check_signed", "fatoora_chain_position_invoice_counter", "fatoora_chain_position_previous_invoice_hash" %}
+{% set after_invoice, ensure, counter, previous = "fatoora_chain_position_after_invoice", "fatoora_signed_invoice_ensure_chain_position", "fatoora_chain_position_invoice_counter", "fatoora_chain_position_previous_invoice_hash" %}
 {% elif slug == "python" %}
-{% set after_invoice, check, counter, previous = "ChainPosition.after_invoice(signed)", "position.check(signed)", "invoice_counter", "previous_invoice_hash" %}
+{% set after_invoice, ensure, counter, previous = "ChainPosition.after_invoice(signed)", "signed.ensure_chain_position(position)", "invoice_counter", "previous_invoice_hash" %}
 {% elif slug == "java" %}
-{% set after_invoice, check, counter, previous = "ChainPosition.afterInvoice(signed)", "position.checkSigned(signed)", "getInvoiceCounter()", "getPreviousInvoiceHash()" %}
+{% set after_invoice, ensure, counter, previous = "ChainPosition.afterInvoice(signed)", "signed.ensureChainPosition(position)", "getInvoiceCounter()", "getPreviousInvoiceHash()" %}
 {% elif slug == "csharp" %}
-{% set after_invoice, check, counter, previous = "ChainPosition.AfterInvoice(signed)", "position.CheckSigned(signed)", "InvoiceCounter", "PreviousInvoiceHash" %}
+{% set after_invoice, ensure, counter, previous = "ChainPosition.AfterInvoice(signed)", "signed.EnsureChainPosition(position)", "InvoiceCounter", "PreviousInvoiceHash" %}
 {% else %}
-{% set after_invoice, check, counter, previous = "ChainPosition.afterInvoice(signed)", "position.checkSigned(signed)", "invoiceCounter", "previousInvoiceHash" %}
+{% set after_invoice, ensure, counter, previous = "ChainPosition.afterInvoice(signed)", "signed.ensureChainPosition(position)", "invoiceCounter", "previousInvoiceHash" %}
 {% endif %}
 | To | Use |
 | --- | --- |
 | Follow a signed invoice you still have | `{{ after_invoice }}` |
 | Read the two values | `{{ counter }}`, `{{ previous }}` |
-{% if slug in ("rust", "python") %}
-| Check that a finished invoice has them | `{{ check }}` |
-{% elif slug == "c" %}
-| Check that a finished invoice has them | `{{ check }}`, or `fatoora_chain_position_check_finalized` before signing |
+{% if slug == "c" %}
+| Make sure that a finished invoice has them | `{{ ensure }}`, or `fatoora_finalized_invoice_ensure_chain_position` before signing |
 {% else %}
-| Check that a finished invoice has them | `{{ check }}`, or `{{ name("check_finalized") }}` before signing |
+| Make sure that a finished invoice has them | `{{ ensure }}`, before or after signing |
 {% endif %}
 
 **You store the last invoice.** The position is only a calculation: it saves nothing and locks nothing.
@@ -162,7 +160,7 @@ These are [validation errors](errors.md#details). `field` and `kind` say what is
 | --- | --- | --- |
 | `invoice_counter` | `out_of_range` | The last counter is 0, or so large that no number follows it |
 | `previous_invoice_hash` | `invalid_format` | The last hash is not the Base64 of a 32-byte SHA-256 digest. Hexadecimal text and the fixed hash of the first invoice are refused too. |
-| `invoice_counter`, `previous_invoice_hash` | `mismatch` | A checked invoice has another value, or you also set the field on the builder to another value |
+| `invoice_counter`, `previous_invoice_hash` | `mismatch` | The invoice has another value, or you also set the field on the builder to another value |
 
 {% if slug == "javascript" %}
 A counter below 0 or above 2^64 - 1 throws a `RangeError` instead, which is not a `FatooraError`.

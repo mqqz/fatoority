@@ -172,60 +172,6 @@ public partial class ChainPosition: IDisposable
         }
     }
 
-    /// <exception cref="FatooraException"></exception>
-    public void CheckFinalized(FinalizedInvoice invoice)
-    {
-        unsafe
-        {
-            if (invoice == null) throw new ArgumentNullException(nameof(invoice));
-            BorrowLease<Raw.ChainPosition>? selfLease = null;
-            BorrowLease<Raw.FinalizedInvoice>? invoiceLease = null;
-            try
-            {
-                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
-                invoiceLease = invoice._diplomatHandle.Lease(BorrowKind.Shared);
-                var result = Raw.ChainPosition.CheckFinalized(selfLease!.Ptr, invoiceLease!.Ptr);
-                if (!result.IsOk)
-                {
-                    throw FatooraException.FromNative(new BindingError(result.Err));
-                }
-                return;
-            }
-            finally
-            {
-                selfLease?.Release();
-                invoiceLease?.Release();
-            }
-        }
-    }
-
-    /// <exception cref="FatooraException"></exception>
-    public void CheckSigned(SignedInvoice invoice)
-    {
-        unsafe
-        {
-            if (invoice == null) throw new ArgumentNullException(nameof(invoice));
-            BorrowLease<Raw.ChainPosition>? selfLease = null;
-            BorrowLease<Raw.SignedInvoice>? invoiceLease = null;
-            try
-            {
-                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
-                invoiceLease = invoice._diplomatHandle.Lease(BorrowKind.Shared);
-                var result = Raw.ChainPosition.CheckSigned(selfLease!.Ptr, invoiceLease!.Ptr);
-                if (!result.IsOk)
-                {
-                    throw FatooraException.FromNative(new BindingError(result.Err));
-                }
-                return;
-            }
-            finally
-            {
-                selfLease?.Release();
-                invoiceLease?.Release();
-            }
-        }
-    }
-
     private void Cleanup()
     {
         unsafe

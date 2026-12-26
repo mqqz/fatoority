@@ -12,8 +12,6 @@ internal interface ChainPositionLib: Library {
     fun fatoora_ChainPosition_after_invoice(previous: Pointer): ResultPointerPointer
     fun fatoora_ChainPosition_invoice_counter(handle: Pointer): FFIUint64
     fun fatoora_ChainPosition_previous_invoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
-    fun fatoora_ChainPosition_check_finalized(handle: Pointer, invoice: Pointer): ResultUnitPointer
-    fun fatoora_ChainPosition_check_signed(handle: Pointer, invoice: Pointer): ResultUnitPointer
 }
 /**
  * The invoice counter and previous invoice hash that an invoice must have.
@@ -143,44 +141,6 @@ class ChainPosition internal constructor (
             return returnString.ok()
         } else {
             DW.lib.diplomat_buffer_write_destroy(write)
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal.getNativeErr()!!
-            val returnOpaque = BindingError(handle, selfEdges, true)
-            return returnOpaque.err()
-        }
-    }
-
-    /**
-     * Check that an unsigned invoice has this counter and this previous hash.
-     *
-     * Fails with an issue for each value that differs. Nothing else is checked.
-     */
-    fun checkFinalized(invoice: FinalizedInvoice): Result<Unit> {
-
-        val returnVal = lib.fatoora_ChainPosition_check_finalized(handle, invoice.handle);
-        val nativeOkVal = returnVal.getNativeOk();
-        if (nativeOkVal != null) {
-            return Unit.ok()
-        } else {
-            val selfEdges: List<Any> = listOf()
-            val handle = returnVal.getNativeErr()!!
-            val returnOpaque = BindingError(handle, selfEdges, true)
-            return returnOpaque.err()
-        }
-    }
-
-    /**
-     * Check that a signed invoice has this counter and this previous hash.
-     *
-     * Fails with an issue for each value that differs. Nothing else is checked.
-     */
-    fun checkSigned(invoice: SignedInvoice): Result<Unit> {
-
-        val returnVal = lib.fatoora_ChainPosition_check_signed(handle, invoice.handle);
-        val nativeOkVal = returnVal.getNativeOk();
-        if (nativeOkVal != null) {
-            return Unit.ok()
-        } else {
             val selfEdges: List<Any> = listOf()
             val handle = returnVal.getNativeErr()!!
             val returnOpaque = BindingError(handle, selfEdges, true)

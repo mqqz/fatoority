@@ -46,7 +46,7 @@ builder.setSeller('Seller', Address.create('SA', 'Riyadh', 'Street', '1234', '12
 const position: ChainPosition = ChainPosition.after(41n, 'hash');
 const nextCounter: bigint = position.invoiceCounter;
 builder.setChainPosition(ChainPosition.afterInvoice(invoice));
-position.checkSigned(invoice);
+invoice.ensureChainPosition(position);
 // @ts-expect-error counters are bigint, as in setInvoiceCounter
 ChainPosition.after(41, 'hash');
 const line = LineItemBuilder.create();

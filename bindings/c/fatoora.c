@@ -1073,28 +1073,6 @@ FatooraStatus fatoora_chain_position_previous_invoice_hash(const FatooraChainPos
     return fatoora_private_finish(&write, out, error);
 }
 
-FatooraStatus fatoora_chain_position_check_finalized(const FatooraChainPosition *self, const FatooraFinalizedInvoice *invoice, FatooraError **error) {
-    if (error) *error = NULL;
-    if (!self || !invoice)
-        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
-    fatoora_ChainPosition_check_finalized_result result = fatoora_ChainPosition_check_finalized(self, invoice);
-    if (!result.is_ok) {
-        return fatoora_private_error(result.err, error);
-    }
-    return FATOORA_OK;
-}
-
-FatooraStatus fatoora_chain_position_check_signed(const FatooraChainPosition *self, const FatooraSignedInvoice *invoice, FatooraError **error) {
-    if (error) *error = NULL;
-    if (!self || !invoice)
-        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
-    fatoora_ChainPosition_check_signed_result result = fatoora_ChainPosition_check_signed(self, invoice);
-    if (!result.is_ok) {
-        return fatoora_private_error(result.err, error);
-    }
-    return FATOORA_OK;
-}
-
 void fatoora_chain_position_free(FatooraChainPosition *self) {
     if (self) fatoora_ChainPosition_destroy(self);
 }
@@ -1521,6 +1499,17 @@ FatooraStatus fatoora_finalized_invoice_totals(const FatooraFinalizedInvoice *se
         return fatoora_private_error(result.err, error);
     }
     *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_finalized_invoice_ensure_chain_position(const FatooraFinalizedInvoice *self, const FatooraChainPosition *position, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self || !position)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_FinalizedInvoice_ensure_chain_position_result result = fatoora_FinalizedInvoice_ensure_chain_position(self, position);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
     return FATOORA_OK;
 }
 
@@ -4451,6 +4440,17 @@ FatooraStatus fatoora_signed_invoice_totals(const FatooraSignedInvoice *self, Fa
         return fatoora_private_error(result.err, error);
     }
     *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_signed_invoice_ensure_chain_position(const FatooraSignedInvoice *self, const FatooraChainPosition *position, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self || !position)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_SignedInvoice_ensure_chain_position_result result = fatoora_SignedInvoice_ensure_chain_position(self, position);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
     return FATOORA_OK;
 }
 

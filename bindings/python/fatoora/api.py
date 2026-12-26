@@ -1541,6 +1541,14 @@ class _Invoice(_Owned):
         """Compute the base64 invoice hash (the next invoice's ``previous_invoice_hash``)."""
         return self._invoke("hash")
 
+    def ensure_chain_position(self, position: ChainPosition) -> None:
+        """Raise ``ValidationError`` unless the invoice has the position's counter and previous hash.
+
+        The error has an issue for each value that differs. Nothing else about the
+        invoice is checked.
+        """
+        self._invoke("ensure_chain_position", position)
+
 class FinalizedInvoice(_Invoice):
     _native_type = _native.FinalizedInvoice
     _factories = "InvoiceBuilder.build(), FinalizedInvoice.from_xml(xml) or FinalizedInvoice.from_file(path)"
@@ -1669,14 +1677,6 @@ class ChainPosition(_Owned):
     def previous_invoice_hash(self) -> str:
         """The previous invoice hash (PIH) of the invoice at this position."""
         return self._invoke("previous_invoice_hash")
-
-    def check(self, invoice: Union[FinalizedInvoice, SignedInvoice]) -> None:
-        """Check that an invoice has this counter and this previous hash.
-
-        Raises ``ValidationError`` with an issue for each value that differs.
-        Nothing else about the invoice is checked.
-        """
-        self._invoke("check_signed" if isinstance(invoice, SignedInvoice) else "check_finalized", invoice)
 
 
 class LineItemBuilder(_Owned):

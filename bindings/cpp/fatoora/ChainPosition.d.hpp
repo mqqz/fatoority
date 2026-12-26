@@ -16,8 +16,6 @@ namespace capi { struct BindingError; }
 class BindingError;
 namespace capi { struct ChainPosition; }
 class ChainPosition;
-namespace capi { struct FinalizedInvoice; }
-class FinalizedInvoice;
 namespace capi { struct SignedInvoice; }
 class SignedInvoice;
 } // namespace fatoora
@@ -77,20 +75,6 @@ public:
   inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> previous_invoice_hash() const;
   template<typename W>
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> previous_invoice_hash_write(W& writeable_output) const;
-
-  /**
-   * Check that an unsigned invoice has this counter and this previous hash.
-   *
-   * Fails with an issue for each value that differs. Nothing else is checked.
-   */
-  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> check_finalized(const fatoora::FinalizedInvoice& invoice) const;
-
-  /**
-   * Check that a signed invoice has this counter and this previous hash.
-   *
-   * Fails with an issue for each value that differs. Nothing else is checked.
-   */
-  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> check_signed(const fatoora::SignedInvoice& invoice) const;
 
     inline const fatoora::capi::ChainPosition* AsFFI() const;
     inline fatoora::capi::ChainPosition* AsFFI();

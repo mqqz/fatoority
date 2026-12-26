@@ -49,7 +49,7 @@ class ContractsTest {
             ChainPosition.first().use { first ->
                 assertEquals(number(1), first.invoiceCounter)
                 invoice.data().use { assertEquals(it.previousInvoiceHash, first.previousInvoiceHash) }
-                val error = assertFailsWith<ValidationException> { first.checkSigned(invoice) }
+                val error = assertFailsWith<ValidationException> { invoice.ensureChainPosition(first) }
                 assertTrue(error.detailsJson.contains("invoice_counter"))
                 assertFalse(error.detailsJson.contains("previous_invoice_hash"))
                 assertFailsWith<ValidationException> { ChainPosition.after(number(7), first.previousInvoiceHash) }

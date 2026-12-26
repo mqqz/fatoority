@@ -106,30 +106,6 @@ final class ChainPosition implements ffi.Finalizable {
     return write.finalize();
   }
 
-  /// Check that an unsigned invoice has this counter and this previous hash.
-  ///
-  /// Fails with an issue for each value that differs. Nothing else is checked.
-  ///
-  /// Throws [BindingError] on failure.
-  void checkFinalized(FinalizedInvoice invoice) {
-    final result = _fatoora_ChainPosition_check_finalized(_ffi, invoice._ffi);
-    if (!result.isOk) {
-      throw BindingError._fromFfi(result.union.err, []);
-    }
-  }
-
-  /// Check that a signed invoice has this counter and this previous hash.
-  ///
-  /// Fails with an issue for each value that differs. Nothing else is checked.
-  ///
-  /// Throws [BindingError] on failure.
-  void checkSigned(SignedInvoice invoice) {
-    final result = _fatoora_ChainPosition_check_signed(_ffi, invoice._ffi);
-    if (!result.isOk) {
-      throw BindingError._fromFfi(result.union.err, []);
-    }
-  }
-
 }
 
 // ignore: experimental_member_use
@@ -167,17 +143,5 @@ external int _fatoora_ChainPosition_invoice_counter(ffi.Pointer<ffi.Opaque> self
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ChainPosition_previous_invoice_hash')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_ChainPosition_previous_invoice_hash(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
-
-// ignore: experimental_member_use
-@meta.RecordUse()
-@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ChainPosition_check_finalized')
-// ignore: non_constant_identifier_names
-external _ResultVoidOpaque _fatoora_ChainPosition_check_finalized(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> invoice);
-
-// ignore: experimental_member_use
-@meta.RecordUse()
-@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ChainPosition_check_signed')
-// ignore: non_constant_identifier_names
-external _ResultVoidOpaque _fatoora_ChainPosition_check_signed(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> invoice);
 
 // dart format on

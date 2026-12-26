@@ -162,11 +162,11 @@ fn builder_takes_both_values_from_the_position() {
         .unwrap();
     assert_eq!(invoice.data().invoice_counter(), 42);
     assert_eq!(invoice.data().previous_invoice_hash(), &hash(HASH));
-    position.check(invoice.data()).unwrap();
+    invoice.ensure_chain_position(&position).unwrap();
 
     // The XML carries them too.
     let parsed = parse_finalized_invoice_xml(&invoice.to_xml().unwrap()).unwrap();
-    position.check(parsed.data()).unwrap();
+    parsed.ensure_chain_position(&position).unwrap();
 
     // The last position wins, as for every other setter.
     let invoice = simplified()
@@ -174,7 +174,9 @@ fn builder_takes_both_values_from_the_position() {
         .chain_position(ChainPosition::first())
         .build()
         .unwrap();
-    ChainPosition::first().check(invoice.data()).unwrap();
+    invoice
+        .ensure_chain_position(&ChainPosition::first())
+        .unwrap();
 }
 
 #[test]
@@ -219,7 +221,7 @@ fn builder_rejects_separate_values_that_differ_from_the_position() {
 }
 
 #[test]
-fn check_reports_counter_and_hash_independently() {
+fn a_mismatch_reports_counter_and_hash_independently() {
     let position = ChainPosition::after(41, hash(HASH)).unwrap();
     let other = hash(&Base64::encode_string(&[7; 32]));
     let check = |counter, previous: &InvoiceHash| {
@@ -228,7 +230,7 @@ fn check_reports_counter_and_hash_independently() {
             .previous_invoice_hash(previous.clone())
             .build()
             .unwrap();
-        position.check(invoice.data())
+        invoice.ensure_chain_position(&position)
     };
     check(42, &hash(HASH)).unwrap();
     assert_eq!(issues(check(42, &other).unwrap_err()), [OTHER_HASH]);
@@ -272,7 +274,7 @@ fn one_chain_spans_every_kind_of_document() {
                 .unwrap(),
         );
         assert_eq!(signed.data().invoice_counter(), index as u64 + 1);
-        position.check(signed.data()).unwrap();
+        signed.ensure_chain_position(&position).unwrap();
 
         // The library's own PIH stage agrees with the position.
         let options = ZatcaValidationOptions {
@@ -296,13 +298,13 @@ fn one_chain_spans_every_kind_of_document() {
         let next = ChainPosition::after_invoice(&signed).unwrap();
         let parsed = parse_signed_invoice_xml(signed.xml()).unwrap();
         assert_eq!(ChainPosition::after_invoice(&parsed).unwrap(), next);
-        let stored = signed.hash().unwrap();
+        let stored = signed.invoice_hash().clone();
         assert_eq!(
             ChainPosition::after(signed.data().invoice_counter(), stored).unwrap(),
             next
         );
         assert_eq!(
-            issues(next.check(signed.data()).unwrap_err()),
+            issues(signed.ensure_chain_position(&next).unwrap_err()),
             [OTHER_COUNTER, OTHER_HASH]
         );
         position = next;

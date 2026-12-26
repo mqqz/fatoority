@@ -128,9 +128,6 @@
     "after_invoice": [
       "previous"
     ],
-    "check": [
-      "invoice"
-    ],
     "close": [],
     "first": [],
     "invoice_counter": "property",
@@ -232,6 +229,9 @@
     "close": [],
     "contract_id": "property",
     "currency": "property",
+    "ensure_chain_position": [
+      "position"
+    ],
     "flags": "property",
     "flags_raw": "property",
     "from_file": [
@@ -806,6 +806,9 @@
     "close": [],
     "contract_id": "property",
     "currency": "property",
+    "ensure_chain_position": [
+      "position"
+    ],
     "flags": "property",
     "flags_raw": "property",
     "from_file": [

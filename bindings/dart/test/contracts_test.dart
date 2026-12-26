@@ -230,7 +230,7 @@ void main() {
       final stored = ChainPosition.after(counter, signed.signedHash);
       expect(stored.invoiceCounter, next.invoiceCounter);
       expect(
-        () => first.checkSigned(signed),
+        () => signed.ensureChainPosition(first),
         throwsNative<ValidationException>('InvoiceCounter'),
       );
       expect(
@@ -259,7 +259,7 @@ void main() {
                 ..setPreviousInvoiceHash(next.previousInvoiceHash)
                 ..setChainPosition(next))
               .build();
-      next.checkFinalized(same);
+      same.ensureChainPosition(next);
       same.dispose();
       signed.dispose();
       signer.dispose();

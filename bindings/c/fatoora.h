@@ -422,12 +422,6 @@ FatooraStatus fatoora_chain_position_invoice_counter(const FatooraChainPosition 
 FatooraStatus fatoora_chain_position_previous_invoice_hash(const FatooraChainPosition *self,
     char **out,
     FatooraError **error);
-FatooraStatus fatoora_chain_position_check_finalized(const FatooraChainPosition *self,
-    const FatooraFinalizedInvoice *invoice,
-    FatooraError **error);
-FatooraStatus fatoora_chain_position_check_signed(const FatooraChainPosition *self,
-    const FatooraSignedInvoice *invoice,
-    FatooraError **error);
 void fatoora_chain_position_free(FatooraChainPosition *self);
 FatooraStatus fatoora_compliance_csid_new(FatooraEnvironment environment,
     const char *request_id,
@@ -528,6 +522,9 @@ FatooraStatus fatoora_finalized_invoice_data(const FatooraFinalizedInvoice *self
     FatooraError **error);
 FatooraStatus fatoora_finalized_invoice_totals(const FatooraFinalizedInvoice *self,
     FatooraInvoiceTotals **out,
+    FatooraError **error);
+FatooraStatus fatoora_finalized_invoice_ensure_chain_position(const FatooraFinalizedInvoice *self,
+    const FatooraChainPosition *position,
     FatooraError **error);
 FatooraStatus fatoora_finalized_invoice_hash(const FatooraFinalizedInvoice *self,
     char **out,
@@ -1275,6 +1272,9 @@ FatooraStatus fatoora_signed_invoice_data(const FatooraSignedInvoice *self,
     FatooraError **error);
 FatooraStatus fatoora_signed_invoice_totals(const FatooraSignedInvoice *self,
     FatooraInvoiceTotals **out,
+    FatooraError **error);
+FatooraStatus fatoora_signed_invoice_ensure_chain_position(const FatooraSignedInvoice *self,
+    const FatooraChainPosition *position,
     FatooraError **error);
 FatooraStatus fatoora_signed_invoice_hash(const FatooraSignedInvoice *self,
     char **out,

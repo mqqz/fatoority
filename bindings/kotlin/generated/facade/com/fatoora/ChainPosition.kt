@@ -66,22 +66,4 @@ class ChainPosition internal constructor(internal val raw: com.fatoora.raw.Chain
         get() = nativeCall(listOfNotNull(this)) {
             unwrap(raw.previousInvoiceHash())
         }
-
-    /**
-     * Check that an unsigned invoice has this counter and this previous hash.
-     *
-     * Fails with an issue for each value that differs. Nothing else is checked.
-     */
-    fun checkFinalized(invoice: FinalizedInvoice): Unit = nativeCall(listOfNotNull(this, invoice)) {
-        unwrap(raw.checkFinalized(invoice.raw))
-    }
-
-    /**
-     * Check that a signed invoice has this counter and this previous hash.
-     *
-     * Fails with an issue for each value that differs. Nothing else is checked.
-     */
-    fun checkSigned(invoice: SignedInvoice): Unit = nativeCall(listOfNotNull(this, invoice)) {
-        unwrap(raw.checkSigned(invoice.raw))
-    }
 }

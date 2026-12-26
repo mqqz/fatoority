@@ -17,8 +17,9 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
   You still store and lock the last invoice's values yourself.
 - `InvoiceBuilder::chain_position` sets both values. `build` fails if
   `invoice_counter` or `previous_invoice_hash` was also set to another value.
-  `ChainPosition::check` compares an invoice with a position, and reports the counter
-  and the hash separately. The existing setters work as before.
+  The existing setters work as before.
+- `ensure_chain_position(&position)` on `FinalizedInvoice` and `SignedInvoice` fails
+  unless the invoice has both values, and reports the counter and the hash separately.
 
 #### Changed (breaking)
 
@@ -62,9 +63,9 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
 #### Added
 
-- `ChainPosition` and a builder setter for it, as in Rust. The check is
-  `check_signed` and `check_finalized` in each language's spelling, and one `check`
-  in Python, where `InvoiceBuilder` also takes `chain_position=`.
+- `ChainPosition`, a builder setter for it, and `ensure_chain_position` on finalized
+  and signed invoices, as in Rust and in each language's spelling. In Python,
+  `InvoiceBuilder` also takes `chain_position=`.
 
 #### Changed (breaking)
 

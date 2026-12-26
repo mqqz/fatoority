@@ -430,6 +430,12 @@ static void external_signing(const char *fixture) {
     fatoora_pending_invoice_signature_free(invoice_pending);
     /* begin_signing borrows: the invoice can still be signed by software. */
     assert(fatoora_invoice_signer_sign(signer, invoice, &signed_invoice, NULL) == FATOORA_OK);
+    FatooraChainPosition *position = NULL;
+    assert(fatoora_chain_position_first(&position, NULL) == FATOORA_OK);
+    FatooraStatus status = fatoora_signed_invoice_ensure_chain_position(signed_invoice, position, &error);
+    assert(status == FATOORA_VALIDATION);
+    failure(status, &error);
+    fatoora_chain_position_free(position);
     fatoora_signed_invoice_free(signed_invoice);
     fatoora_finalized_invoice_free(invoice);
 
@@ -502,8 +508,8 @@ static void chain_position(void) {
     assert(fatoora_invoice_builder_set_chain_position(b, next, NULL) == FATOORA_OK);
     assert(fatoora_invoice_builder_build(b, &invoice, NULL) == FATOORA_OK);
     fatoora_invoice_builder_free(b);
-    assert(fatoora_chain_position_check_finalized(next, invoice, NULL) == FATOORA_OK);
-    status = fatoora_chain_position_check_finalized(position, invoice, &error);
+    assert(fatoora_finalized_invoice_ensure_chain_position(invoice, next, NULL) == FATOORA_OK);
+    status = fatoora_finalized_invoice_ensure_chain_position(invoice, position, &error);
     assert(status == FATOORA_VALIDATION);
     assert(strstr(fatoora_error_details_json(error), "invoice_counter"));
     assert(strstr(fatoora_error_details_json(error), "previous_invoice_hash"));

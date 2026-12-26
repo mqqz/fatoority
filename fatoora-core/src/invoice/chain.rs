@@ -1,7 +1,7 @@
 //! Position of an invoice in its device's chain.
 use super::{
-    InvoiceData, InvoiceError, InvoiceField, InvoiceHash, Result, SignedInvoice, ValidationError,
-    ValidationIssue, ValidationKind,
+    InvoiceField, InvoiceHash, Result, SignedInvoice, ValidationError, ValidationIssue,
+    ValidationKind,
 };
 use crate::Decimal;
 use base64ct::{Base64, Encoding};
@@ -38,6 +38,7 @@ const INITIAL_PREVIOUS_HASH: &str =
 /// ```
 ///
 /// Pass it to [`InvoiceBuilder::chain_position`](super::InvoiceBuilder::chain_position).
+/// [`SignedInvoice::ensure_chain_position`] compares a finished invoice with it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ChainPosition {
     invoice_counter: u64,
@@ -59,7 +60,8 @@ impl ChainPosition {
     /// answered yet. Whether it really is the last one is for the caller to know.
     ///
     /// # Errors
-    /// Returns [`InvoiceError::Validation`] with an issue for each unusable value:
+    /// Returns [`InvoiceError::Validation`](super::InvoiceError::Validation) with an issue
+    /// for each unusable value:
     /// - [`InvoiceField::InvoiceCounter`] / [`ValidationKind::OutOfRange`] if the counter
     ///   is zero or has no successor.
     /// - [`InvoiceField::PreviousInvoiceHash`] / [`ValidationKind::InvalidFormat`] if the
@@ -98,9 +100,9 @@ impl ChainPosition {
     /// Uses the hash that was checked against the document when it was signed or parsed.
     ///
     /// # Errors
-    /// Returns [`InvoiceError::Validation`] with an [`InvoiceField::InvoiceCounter`] /
-    /// [`ValidationKind::OutOfRange`] issue if the invoice's counter is zero or has no
-    /// successor.
+    /// Returns [`InvoiceError::Validation`](super::InvoiceError::Validation) with an
+    /// [`InvoiceField::InvoiceCounter`] / [`ValidationKind::OutOfRange`] issue if the
+    /// invoice's counter is zero or has no successor.
     pub fn after_invoice(previous: &SignedInvoice) -> Result<Self> {
         Self::after(
             previous.data().invoice_counter(),
@@ -116,26 +118,6 @@ impl ChainPosition {
     /// The previous invoice hash (PIH) of the invoice at this position.
     pub fn previous_invoice_hash(&self) -> &InvoiceHash {
         &self.previous_invoice_hash
-    }
-
-    /// Check that an invoice has this counter and this previous hash.
-    ///
-    /// Compares the two values only. It does not validate the invoice or its signature,
-    /// and it cannot tell whether another invoice already took this position.
-    ///
-    /// # Errors
-    /// Returns [`InvoiceError::Validation`] with a [`ValidationKind::Mismatch`] issue for
-    /// [`InvoiceField::InvoiceCounter`], [`InvoiceField::PreviousInvoiceHash`], or both.
-    pub fn check(&self, invoice: &InvoiceData) -> Result<()> {
-        let issues = self.mismatches(
-            Some(invoice.invoice_counter()),
-            Some(invoice.previous_invoice_hash()),
-        );
-        if issues.is_empty() {
-            Ok(())
-        } else {
-            Err(InvoiceError::from(ValidationError::new(issues)))
-        }
     }
 
     /// One issue for each given value that differs from this position.

@@ -42,14 +42,14 @@ def test_positions_follow_each_other():
                                     (CREDENTIALS / "private-key.der").read_bytes())
     for counter in (1, 2, 3):
         invoice = build(chain_position=position)
-        position.check(invoice)
+        invoice.ensure_chain_position(position)
         signed = invoice.sign(signer)
-        position.check(signed)
+        signed.ensure_chain_position(position)
         assert signed.invoice_counter == counter
         position = ChainPosition.after_invoice(signed)
         stored = ChainPosition.after(counter, signed.invoice_hash)
         assert position.invoice_counter == stored.invoice_counter == counter + 1
-        assert position.previous_invoice_hash == stored.previous_invoice_hash == signed.hash()
+        assert position.previous_invoice_hash == stored.previous_invoice_hash == signed.invoice_hash
 
 
 def test_unusable_predecessors_are_refused():
@@ -67,9 +67,9 @@ def test_unusable_predecessors_are_refused():
 def test_mismatches_are_reported_separately():
     position = ChainPosition.after(41, HASH)
     counter, hash_ = ("invoice_counter", "mismatch"), ("previous_invoice_hash", "mismatch")
-    assert issues(position.check, build(invoice_counter=41, previous_invoice_hash=HASH)) == [counter]
-    assert issues(position.check, build(invoice_counter=42, previous_invoice_hash=INITIAL)) == [hash_]
-    assert issues(position.check, SignedInvoice.from_file(SIGNED_XML)) == [counter, hash_]
+    assert issues(build(invoice_counter=41, previous_invoice_hash=HASH).ensure_chain_position, position) == [counter]
+    assert issues(build(invoice_counter=42, previous_invoice_hash=INITIAL).ensure_chain_position, position) == [hash_]
+    assert issues(SignedInvoice.from_file(SIGNED_XML).ensure_chain_position, position) == [counter, hash_]
     # The builder refuses separate values that contradict the position.
     assert issues(build, chain_position=position, invoice_counter=41) == [counter]
     assert issues(build, chain_position=position, previous_invoice_hash=INITIAL) == [hash_]

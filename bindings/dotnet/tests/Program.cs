@@ -116,7 +116,7 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
     NativeError(() => ChainPosition.After(0, invoice.InvoiceHash), 2);
     NativeError(() => ChainPosition.After(ulong.MaxValue, invoice.InvoiceHash), 2);
     NativeError(() => ChainPosition.After(1, first.PreviousInvoiceHash), 2);
-    NativeError(() => first.CheckSigned(invoice), 2, "InvoiceCounter");
+    NativeError(() => invoice.EnsureChainPosition(first), 2, "InvoiceCounter");
     using var conflicting = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Standard, null, null, null, null);
     conflicting.SetChainPosition(next);
     conflicting.SetInvoiceCounter(7);

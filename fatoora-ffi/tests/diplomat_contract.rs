@@ -72,7 +72,7 @@ fn chain_position_flows_into_and_checks_invoices() {
         assert_eq!(written(|out| ok(position.previous_invoice_hash(out))), hash);
     }
     // The sample carries counter 7 and the initial hash.
-    let mismatch = details(first.check_signed(&signed));
+    let mismatch = details(signed.ensure_chain_position(&first));
     assert!(mismatch.contains("invoice_counter") && !mismatch.contains("previous_invoice_hash"));
 
     let mut b = builder(); // Counter 1 and the previous hash "hash".
@@ -86,8 +86,8 @@ fn chain_position_flows_into_and_checks_invoices() {
     ok(b.set_previous_invoice_hash(hash.as_bytes()));
     ok(b.set_chain_position(&next));
     let invoice = ok(b.build());
-    ok(next.check_finalized(&invoice));
-    details(first.check_finalized(&invoice));
+    ok(invoice.ensure_chain_position(&next));
+    details(invoice.ensure_chain_position(&first));
 
     for (counter, value) in [(0, &hash), (u64::MAX, &hash), (1, &initial)] {
         details(ChainPosition::after(counter, value.as_bytes()).map(drop));
@@ -103,7 +103,7 @@ fn chain_position_flows_into_and_checks_invoices() {
         ChainPosition::after_invoice(&signed).err().unwrap().code(),
         1
     );
-    assert_eq!(next.check_signed(&signed).err().unwrap().code(), 1);
+    assert_eq!(signed.ensure_chain_position(&next).err().unwrap().code(), 1);
 }
 
 #[test]

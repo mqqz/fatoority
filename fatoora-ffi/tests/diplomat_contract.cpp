@@ -105,7 +105,7 @@ static void signed_contract(const char *path) {
     auto next = fatoora::ChainPosition::after_invoice(*invoice).ok().value();
     assert(next->invoice_counter() == counter + 1);
     assert(next->previous_invoice_hash().ok().value() == invoice->invoice_hash().ok().value());
-    assert(next->check_signed(*invoice).err().value()->code() == 2);
+    assert(invoice->ensure_chain_position(*next).err().value()->code() == 2);
     auto copied = invoice->xml().ok().value();
     auto data = invoice->data().ok().value();
     auto owned = invoice->into_xml().ok().value();
