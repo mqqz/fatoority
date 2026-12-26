@@ -1,15 +1,15 @@
 //! X.509 certificates and secp256k1 public keys.
 //!
 //! [`Certificate`] represents one X.509 certificate: a ZATCA CSID used for
-//! signing, or any other certificate. [`PublicKey`] is the secp256k1 key needed
-//! to build a CSR for a key held outside this library (an HSM or KMS) before a
-//! certificate exists.
+//! signing, or any other certificate. [`PublicKey`] is a secp256k1 key: the one in a
+//! certificate, or the one needed to build a CSR for a key held outside this library
+//! (an HSM or KMS) before a certificate exists.
 use crate::invoice::VatId;
 use base64ct::{Base64, Encoding};
 use chrono::{DateTime, FixedOffset};
 use const_oid::ObjectIdentifier;
 use k256::ecdsa::VerifyingKey;
-use k256::pkcs8::DecodePublicKey;
+use k256::pkcs8::{DecodePublicKey, EncodePublicKey};
 use thiserror::Error;
 use x509_cert::der::asn1::{Ia5StringRef, PrintableStringRef, TeletexStringRef, Utf8StringRef};
 use x509_cert::der::referenced::OwnedToRef as _;
@@ -73,8 +73,10 @@ fn invoice_type_flags(value: &str) -> Option<String> {
 
 /// One X.509 certificate.
 ///
-/// The certificate's metadata is read once at construction. Getters never fail;
-/// ZATCA-specific fields are `None` when absent or not in the expected form.
+/// The certificate's metadata is read once at construction, so its getters never fail;
+/// ZATCA-specific fields are `None` when absent or not in the expected form. Only
+/// [`public_key`](Self::public_key) can fail, because a certificate may hold another
+/// kind of key.
 ///
 /// # Examples
 /// ```rust,no_run
@@ -189,18 +191,7 @@ impl Certificate {
 
     /// The PEM encoding (`BEGIN CERTIFICATE`) with LF line endings.
     pub fn to_pem(&self) -> String {
-        let body = Base64::encode_string(&self.der);
-        let mut pem = String::with_capacity(body.len() + body.len() / 64 + 64);
-        pem.push_str("-----BEGIN CERTIFICATE-----\n");
-        for (index, character) in body.chars().enumerate() {
-            if index > 0 && index % 64 == 0 {
-                pem.push('\n');
-            }
-            pem.push(character);
-        }
-        pem.push('\n');
-        pem.push_str("-----END CERTIFICATE-----\n");
-        pem
+        pem("CERTIFICATE", &self.der)
     }
 
     /// Subject distinguished name (RFC 4514).
@@ -262,8 +253,16 @@ impl Certificate {
             .is_some_and(|flags| flags.as_bytes()[1] == b'1')
     }
 
-    /// The certificate's public key, if it is secp256k1.
-    pub(crate) fn public_key(&self) -> Result<PublicKey, CertificateError> {
+    /// The certificate's public key.
+    ///
+    /// [`SignedProperties::public_key`](crate::invoice::sign::SignedProperties::public_key)
+    /// is the same key of a signed invoice, but as Base64 DER text.
+    ///
+    /// # Errors
+    /// Returns [`CertificateError::UnsupportedKey`] if the key is not secp256k1, such as RSA
+    /// or P-256, and [`CertificateError::Invalid`] if it is malformed. Such a certificate can
+    /// still be parsed and read.
+    pub fn public_key(&self) -> Result<PublicKey, CertificateError> {
         let spki = self.inner.tbs_certificate().subject_public_key_info();
         VerifyingKey::try_from(spki.owned_to_ref())
             .map(PublicKey::from_verifying_key)
@@ -296,6 +295,22 @@ impl Certificate {
             )),
         ))
     }
+}
+
+/// PEM with 64-character lines and LF line endings.
+fn pem(label: &str, der: &[u8]) -> String {
+    let body = Base64::encode_string(der);
+    let mut pem = String::with_capacity(body.len() + body.len() / 64 + 64);
+    pem.push_str(&format!("-----BEGIN {label}-----\n"));
+    for (index, character) in body.chars().enumerate() {
+        if index > 0 && index % 64 == 0 {
+            pem.push('\n');
+        }
+        pem.push(character);
+    }
+    pem.push('\n');
+    pem.push_str(&format!("-----END {label}-----\n"));
+    pem
 }
 
 fn to_datetime(time: x509_cert::time::Time) -> Result<DateTime<FixedOffset>, CertificateError> {
@@ -351,9 +366,9 @@ fn zatca_identity(certificate: &x509_cert::Certificate) -> (Option<VatId>, Optio
 
 /// A secp256k1 public key.
 ///
-/// Used to build a CSR for a key held outside this library. Encodings are
-/// explicit; provider-specific formats (a PKCS#11 `CKA_EC_POINT` OCTET STRING,
-/// JWK coordinates) must be converted to one of these first.
+/// Read it from a [`Certificate`], or load it to build a CSR for a key held outside
+/// this library. Encodings are explicit; provider-specific formats (a PKCS#11
+/// `CKA_EC_POINT` OCTET STRING, JWK coordinates) must be converted to one of these first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicKey {
     inner: VerifyingKey,
@@ -394,6 +409,25 @@ impl PublicKey {
         VerifyingKey::from_sec1_bytes(point)
             .map(|inner| Self { inner })
             .map_err(|_| invalid("not a secp256k1 SEC1 point"))
+    }
+
+    /// The DER `SubjectPublicKeyInfo`, with the point uncompressed.
+    #[allow(clippy::missing_panics_doc)] // The encoding of a valid key has a fixed size.
+    pub fn to_spki_der(&self) -> Vec<u8> {
+        self.inner
+            .to_public_key_der()
+            .expect("a valid key has an encoding")
+            .into_vec()
+    }
+
+    /// The PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`) with LF line endings.
+    pub fn to_spki_pem(&self) -> String {
+        pem("PUBLIC KEY", &self.to_spki_der())
+    }
+
+    /// The uncompressed SEC1 point: `0x04 ‖ X ‖ Y`, 65 bytes.
+    pub fn to_sec1(&self) -> Vec<u8> {
+        self.inner.to_sec1_point(false).as_bytes().to_vec()
     }
 
     pub(crate) fn from_verifying_key(inner: VerifyingKey) -> Self {
@@ -652,10 +686,23 @@ mod tests {
     }
 
     #[test]
+    fn a_certificate_with_another_kind_of_key_parses_without_a_public_key() {
+        // Synthetic and self-signed, with a P-256 key.
+        let pem = include_str!("../tests/fixtures/certs/synthetic_p256.pem");
+        let certificate = Certificate::from_pem(pem).unwrap();
+        assert_eq!(certificate.subject(), "CN=Synthetic P-256");
+        let error = certificate.public_key().unwrap_err();
+        assert!(
+            matches!(error, CertificateError::UnsupportedKey(_)),
+            "{error}"
+        );
+        assert_eq!(error.kind(), crate::ErrorKind::InvalidInput);
+    }
+
+    #[test]
     fn public_key_encodings_agree() {
         let key = k256::ecdsa::SigningKey::from_bytes((&[0x42; 32]).into()).unwrap();
         let verifying = *key.verifying_key();
-        use k256::pkcs8::EncodePublicKey;
         let der = verifying.to_public_key_der().unwrap();
         let pem = verifying
             .to_public_key_pem(k256::pkcs8::LineEnding::LF)
@@ -667,10 +714,23 @@ mod tests {
             PublicKey::from_sec1(&verifying.to_sec1_bytes()).unwrap(),
             expected
         );
+        assert_eq!(expected.to_spki_der(), der.as_bytes());
+        assert_eq!(expected.to_spki_pem(), pem);
+        let point = expected.to_sec1();
+        assert_eq!((point.len(), point[0]), (65, 4), "uncompressed");
+        assert_eq!(PublicKey::from_sec1(&point).unwrap(), expected);
+        assert!(expected.to_spki_der().ends_with(&point));
+
         let compressed = verifying.to_sec1_point(true);
         assert_eq!(
             PublicKey::from_sec1(compressed.as_bytes()).unwrap(),
             expected
+        );
+        assert_eq!(
+            PublicKey::from_sec1(compressed.as_bytes())
+                .unwrap()
+                .to_sec1(),
+            point
         );
         assert!(PublicKey::from_sec1(&[4; 64]).is_err());
         assert!(PublicKey::from_sec1(&[4; 65]).is_err());

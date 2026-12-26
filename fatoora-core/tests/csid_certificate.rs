@@ -4,12 +4,13 @@ mod common;
 use base64ct::{Base64, Encoding};
 use fatoora_core::Error;
 use fatoora_core::api::{ComplianceCsid, CsidCredentials, ProductionCsid};
-use fatoora_core::certificate::{Certificate, CertificateError, SecurityTokenProblem};
+use fatoora_core::certificate::{Certificate, CertificateError, PublicKey, SecurityTokenProblem};
 use fatoora_core::config::Environment;
 use fatoora_core::csr::SigningKey;
 use fatoora_core::invoice::sign::{InvoiceSigner, SigningError};
 use k256::ecdsa::Signature;
 use k256::ecdsa::signature::hazmat::PrehashSigner;
+use k256::pkcs8::DecodePrivateKey;
 
 /// The public sample certificate of the ZATCA SDK, encoded like a `binarySecurityToken`.
 const TOKEN: &str = include_str!("fixtures/certs/zatca_cert_b64.txt");
@@ -50,6 +51,34 @@ fn both_kinds_of_credentials_give_the_certificate() {
         "2029-01-09T09:19:30+00:00"
     );
     assert!(!certificate.serial_number().is_empty());
+}
+
+#[test]
+fn the_certificate_gives_the_public_key_of_the_signing_key() {
+    let signing_key = k256::ecdsa::SigningKey::from_pkcs8_der(KEY).unwrap();
+    let expected = signing_key.verifying_key().to_sec1_point(false);
+
+    let compliance: ComplianceCsid = credentials(TOKEN.trim());
+    let production: ProductionCsid = credentials(TOKEN.trim());
+    let from_token = compliance.certificate().unwrap();
+    let from_pem = Certificate::from_pem(&from_token.to_pem()).unwrap();
+    for certificate in [&from_token, &production.certificate().unwrap(), &from_pem] {
+        let public_key = certificate.public_key().unwrap();
+        assert_eq!(public_key.to_sec1(), expected.as_bytes());
+        for read_back in [
+            PublicKey::from_spki_der(&public_key.to_spki_der()),
+            PublicKey::from_spki_pem(&public_key.to_spki_pem()),
+            PublicKey::from_sec1(&public_key.to_sec1()),
+        ] {
+            assert_eq!(read_back.unwrap(), public_key);
+        }
+    }
+
+    // A signed invoice states the same key as Base64 DER.
+    let signer = InvoiceSigner::new(from_token.clone(), key()).unwrap();
+    let signed = common::dummy_finalized_invoice().sign(&signer).unwrap();
+    let der = from_token.public_key().unwrap().to_spki_der();
+    assert_eq!(signed.public_key(), Base64::encode_string(&der));
 }
 
 #[test]
