@@ -51,8 +51,9 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
          * @param useProxy Set this to `false` to always connect directly: neither [proxy] nor
          *   the proxy of the system is used.
          * @throws IllegalArgumentException if a timeout is zero, negative, or longer than
-         *   4294967.295 seconds. Timeouts are rounded up to whole milliseconds.
-         * @throws InvalidInputException if the endpoint or another setting cannot be used.
+         *   4294967.295 seconds, or [maxResponseBytes] is not from 1 to 4294967295. Timeouts are
+         *   rounded up to whole milliseconds.
+         * @throws InvalidInputException if the endpoint or the proxy cannot be used.
          */
         @JvmSynthetic
         fun create(
@@ -64,8 +65,9 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
             proxy: String? = null,
             useProxy: Boolean = true,
         ): ZatcaClient = createClient(
-            config, timeout?.let { timeoutMillis(javaDuration(it)) }, connectTimeout?.let { timeoutMillis(javaDuration(it)) },
-            maxResponseBytes, endpoint, proxy, useProxy,
+            config, timeout?.let { timeoutMillis(javaDuration(it)) },
+            connectTimeout?.let { timeoutMillis(javaDuration(it), "connectTimeout") },
+            maxResponseBytes?.let { responseLimit(it) }, endpoint, proxy, useProxy,
         )
     }
 

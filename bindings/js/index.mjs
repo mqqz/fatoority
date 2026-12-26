@@ -120,12 +120,13 @@ function deadline(timeoutMs, callerSignal) {
   });
   aborted.catch(() => {}); // Nothing may be waiting when it aborts.
   const abort = () => controller.abort(callerSignal.reason);
+  // Before the timer starts: this throws if the caller passed something else.
+  if (callerSignal?.aborted) abort();
+  else callerSignal?.addEventListener('abort', abort, { once: true });
   // The error of `AbortSignal.timeout`, whose timer cannot be cleared.
   const timer = setTimeout(() => {
     controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
   }, timeoutMs);
-  if (callerSignal?.aborted) abort();
-  else callerSignal?.addEventListener('abort', abort, { once: true });
   return {
     signal,
     race: (work) => Promise.race([work, aborted]),

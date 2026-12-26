@@ -12,7 +12,7 @@ import java.time.Duration
 class ZatcaClientBuilder private constructor(private val config: Config) {
     private var timeoutMs: UInt? = null
     private var connectTimeoutMs: UInt? = null
-    private var maxResponseBytes: Long? = null
+    private var maxResponseBytes: UInt? = null
     private var endpoint: String? = null
     private var proxy: String? = null
     private var useProxy = true
@@ -44,13 +44,15 @@ class ZatcaClientBuilder private constructor(private val config: Config) {
      * @throws IllegalArgumentException if [timeout] is zero, negative, or longer
      *   than 4294967.295 seconds.
      */
-    fun setConnectTimeout(timeout: Duration): ZatcaClientBuilder = apply { connectTimeoutMs = timeoutMillis(timeout) }
+    fun setConnectTimeout(timeout: Duration): ZatcaClientBuilder = apply { connectTimeoutMs = timeoutMillis(timeout, "connectTimeout") }
 
     /**
      * Limit the size of a response. Reading stops at the limit, and the request throws a
      * [NetworkException]. The default is 16 MiB.
+     *
+     * @throws IllegalArgumentException if [bytes] is not from 1 to 4294967295.
      */
-    fun setMaxResponseBytes(bytes: Long): ZatcaClientBuilder = apply { maxResponseBytes = bytes }
+    fun setMaxResponseBytes(bytes: Long): ZatcaClientBuilder = apply { maxResponseBytes = responseLimit(bytes) }
 
     /**
      * Send the requests, with the credentials and invoices in them, to another address: a
@@ -75,7 +77,7 @@ class ZatcaClientBuilder private constructor(private val config: Config) {
     /**
      * Create the client. The builder can be used again.
      *
-     * @throws InvalidInputException if the endpoint or another setting cannot be used.
+     * @throws InvalidInputException if the endpoint or the proxy cannot be used.
      */
     fun build(): ZatcaClient =
         createClient(config, timeoutMs, connectTimeoutMs, maxResponseBytes, endpoint, proxy, useProxy)
@@ -86,7 +88,7 @@ internal fun createClient(
     config: Config,
     timeoutMs: UInt?,
     connectTimeoutMs: UInt?,
-    maxResponseBytes: Long?,
+    maxResponseBytes: UInt?,
     endpoint: String?,
     proxy: String?,
     useProxy: Boolean,
@@ -96,7 +98,7 @@ internal fun createClient(
     try {
         timeoutMs?.let { unwrap(builder.setTimeout(it)) }
         connectTimeoutMs?.let { unwrap(builder.setConnectTimeout(it)) }
-        maxResponseBytes?.let { unwrap(builder.setMaxResponseBytes(checkedUnsigned(it, 4294967295L).toUInt())) }
+        maxResponseBytes?.let { unwrap(builder.setMaxResponseBytes(it)) }
         endpoint?.let { unwrap(builder.setEndpoint(checkedText(it))) }
         if (!useProxy) unwrap(builder.disableProxy())
         else proxy?.let { unwrap(builder.setProxy(checkedText(it))) }

@@ -196,6 +196,8 @@ test('a request that takes too long is the transient error of AbortSignal.timeou
     assert.deepEqual(await describe(new sdk.ZatcaClient(config, { fetch, timeoutMs: 5 }).requestProductionCsid(ccsid())), expected);
     assert.deepEqual(await describe(sdk.sendPrepared(request(), { fetch, timeoutMs: 5 })), expected);
   }
+  // A controller instead of its signal.
+  await assert.rejects(sdk.sendPrepared(request(), { fetch: hang(true), signal: new AbortController() }), TypeError);
   assert.equal(activeTimers(), timers);
 });
 

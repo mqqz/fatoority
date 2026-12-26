@@ -240,6 +240,17 @@ using (var gateway = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loo
     request = Answer();
     using (var local = ZatcaClient.Create(config, new ZatcaClientOptions
     {
+        Endpoint = new Uri("http://بوابة.invalid:8080/zatca"),
+        Proxy = new Uri(address),
+    }))
+    {
+        local.RequestProductionCsid(checkCsid).Dispose();
+        Check(request.Result.StartsWith("POST http://xn--mgbbbe6m.invalid:8080/zatca/production/csids "),
+            "International host: " + request.Result);
+    }
+    request = Answer();
+    using (var local = ZatcaClient.Create(config, new ZatcaClientOptions
+    {
         Endpoint = new Uri("http://gateway.invalid"),
         Proxy = new Uri(address),
     }))

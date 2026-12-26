@@ -123,7 +123,11 @@ public class JavaContractsTest {
             try { builder.setTimeout(bad); fail("Expected IllegalArgumentException"); }
             catch (IllegalArgumentException expected) { }
             try { builder.setConnectTimeout(bad); fail("Expected IllegalArgumentException"); }
-            catch (IllegalArgumentException expected) { }
+            catch (IllegalArgumentException e) { assertTrue(e.getMessage().startsWith("connectTimeout must be ")); }
+        }
+        for (long bad : new long[] {0, -1, 4294967296L}) {
+            try { builder.setMaxResponseBytes(bad); fail("Expected IllegalArgumentException"); }
+            catch (IllegalArgumentException e) { assertTrue(e.getMessage().startsWith("maxResponseBytes must be ")); }
         }
         builder.setEndpoint("http://gateway.example");
         try { builder.build(); fail("Expected InvalidInputException"); }

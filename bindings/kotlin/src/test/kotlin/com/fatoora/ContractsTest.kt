@@ -240,11 +240,16 @@ class ContractsTest {
             rejected("invalid_endpoint") { ZatcaClient.create(config, endpoint = "gateway.example") }
             rejected("insecure_endpoint") { ZatcaClient.create(config, endpoint = "http://gateway.example") }
             rejected("invalid_proxy") { ZatcaClient.create(config, proxy = "gateway.example:8080") }
-            rejected("invalid_max_response_bytes") { ZatcaClient.create(config, maxResponseBytes = 0) }
-            assertFailsWith<IllegalArgumentException> { ZatcaClient.create(config, maxResponseBytes = -1) }
+            fun named(setting: String, create: () -> ZatcaClient) {
+                val message = assertFailsWith<IllegalArgumentException> { create() }.message!!
+                assertTrue(message.startsWith("$setting must be "), message)
+            }
+            for (bad in listOf(0, -1, 4294967296L)) {
+                named("maxResponseBytes") { ZatcaClient.create(config, maxResponseBytes = bad) }
+            }
             for (bad in listOf(kotlin.time.Duration.ZERO, (-1).seconds, kotlin.time.Duration.INFINITE)) {
-                assertFailsWith<IllegalArgumentException> { ZatcaClient.create(config, timeout = bad) }
-                assertFailsWith<IllegalArgumentException> { ZatcaClient.create(config, connectTimeout = bad) }
+                named("timeout") { ZatcaClient.create(config, timeout = bad) }
+                named("connectTimeout") { ZatcaClient.create(config, timeout = 30.seconds, connectTimeout = bad) }
             }
         }
     }

@@ -58,8 +58,16 @@ public partial class ZatcaClient
         return builder.Build();
     }
 
-    /// <summary>The escaped address. A relative one has none, and is refused by the library.</summary>
-    private static string Text(Uri address) => address.IsAbsoluteUri ? address.AbsoluteUri : address.OriginalString;
+    /// <summary>
+    /// The address in ASCII: escaped, with an international host as punycode. A relative one
+    /// is refused by the library.
+    /// </summary>
+    private static string Text(Uri address)
+    {
+        if (!address.IsAbsoluteUri) return address.OriginalString;
+        if (System.Text.Ascii.IsValid(address.Host)) return address.AbsoluteUri;
+        return new UriBuilder(address) { Host = address.IdnHost }.Uri.AbsoluteUri;
+    }
 
     /// <summary>
     /// Create a client whose requests fail with a network error once they take

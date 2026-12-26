@@ -110,14 +110,20 @@ internal fun checkedCounter(value: BigInteger): ULong {
 
 private const val MAX_TIMEOUT_MILLIS = 4294967295L
 
-/** A positive timeout in whole milliseconds, rounded up, that fits the native u32. */
-internal fun timeoutMillis(timeout: java.time.Duration): UInt {
-    require(!timeout.isNegative && !timeout.isZero) { "timeout must be positive: $timeout" }
-    val tooLong = "timeout must be at most 4294967.295 seconds: $timeout"
+/** A positive timeout in whole milliseconds, rounded up, that fits the native u32. Errors name the [setting]. */
+internal fun timeoutMillis(timeout: java.time.Duration, setting: String = "timeout"): UInt {
+    require(!timeout.isNegative && !timeout.isZero) { "$setting must be positive: $timeout" }
+    val tooLong = "$setting must be at most 4294967.295 seconds: $timeout"
     require(timeout.seconds <= MAX_TIMEOUT_MILLIS / 1000) { tooLong }
     val millis = timeout.seconds * 1000 + (timeout.nano + 999_999) / 1_000_000
     require(millis <= MAX_TIMEOUT_MILLIS) { tooLong }
     return millis.toUInt()
+}
+
+/** A response limit that fits the native u32. */
+internal fun responseLimit(maxResponseBytes: Long): UInt {
+    require(maxResponseBytes in 1..4294967295L) { "maxResponseBytes must be from 1 to 4294967295: $maxResponseBytes" }
+    return maxResponseBytes.toUInt()
 }
 
 /** The exact java.time form; infinite durations saturate and are rejected as too long. */
