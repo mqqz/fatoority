@@ -86,6 +86,10 @@
 
 #include "generated/PublicKey.h"
 
+#include "generated/RenewalOutcome.h"
+
+#include "generated/RenewalRequest.h"
+
 #include "generated/ReportingStatus.h"
 
 #include "generated/Severity.h"
@@ -4189,6 +4193,114 @@ void fatoora_public_key_free(FatooraPublicKey *self) {
     if (self) fatoora_PublicKey_destroy(self);
 }
 
+FatooraStatus fatoora_renewal_outcome_compliance_csid(const FatooraRenewalOutcome *self, FatooraComplianceCsid **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_RenewalOutcome_compliance_csid_result result = fatoora_RenewalOutcome_compliance_csid(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_renewal_outcome_production_csid(const FatooraRenewalOutcome *self, FatooraProductionCsid **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_RenewalOutcome_production_csid_result result = fatoora_RenewalOutcome_production_csid(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+void fatoora_renewal_outcome_free(FatooraRenewalOutcome *self) {
+    if (self) fatoora_RenewalOutcome_destroy(self);
+}
+
+FatooraStatus fatoora_renewal_request_method(const FatooraRenewalRequest *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_RenewalRequest_method_result result = fatoora_RenewalRequest_method(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_renewal_request_url(const FatooraRenewalRequest *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_RenewalRequest_url_result result = fatoora_RenewalRequest_url(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_renewal_request_headers_json(const FatooraRenewalRequest *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_RenewalRequest_headers_json_result result = fatoora_RenewalRequest_headers_json(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_renewal_request_body(const FatooraRenewalRequest *self, FatooraBytes **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_RenewalRequest_body_result result = fatoora_RenewalRequest_body(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_renewal_request_decode(const FatooraRenewalRequest *self, uint16_t status, const uint8_t *body, size_t body_len, FatooraRenewalOutcome **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || ((!body && body_len) || body_len > PTRDIFF_MAX) || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_RenewalRequest_decode_result result = fatoora_RenewalRequest_decode(self, status, (DiplomatU8View){body ? body : (const uint8_t *)"", body_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+void fatoora_renewal_request_free(FatooraRenewalRequest *self) {
+    if (self) fatoora_RenewalRequest_destroy(self);
+}
+
 FatooraStatus fatoora_signed_invoice_from_xml(const char *value, FatooraSignedInvoice **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -5214,7 +5326,7 @@ FatooraStatus fatoora_zatca_client_request_production_csid(const FatooraZatcaCli
     return FATOORA_OK;
 }
 
-FatooraStatus fatoora_zatca_client_renew_csid(const FatooraZatcaClient *self, const FatooraProductionCsid *credentials, const FatooraCsr *csr, const char *otp, const char *accept_language, FatooraProductionCsid **out, FatooraError **error) {
+FatooraStatus fatoora_zatca_client_renew_csid(const FatooraZatcaClient *self, const FatooraProductionCsid *credentials, const FatooraCsr *csr, const char *otp, const char *accept_language, FatooraRenewalOutcome **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
     if (!self || !credentials || !csr || !otp || !out)
@@ -5292,7 +5404,7 @@ FatooraStatus fatoora_zatca_client_prepare_request_production_csid(const Fatoora
     return FATOORA_OK;
 }
 
-FatooraStatus fatoora_zatca_client_prepare_renew_csid(const FatooraZatcaClient *self, const FatooraProductionCsid *credentials, const FatooraCsr *csr, const char *otp, const char *accept_language, FatooraProductionRequest **out, FatooraError **error) {
+FatooraStatus fatoora_zatca_client_prepare_renew_csid(const FatooraZatcaClient *self, const FatooraProductionCsid *credentials, const FatooraCsr *csr, const char *otp, const char *accept_language, FatooraRenewalRequest **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
     if (!self || !credentials || !csr || !otp || !out)

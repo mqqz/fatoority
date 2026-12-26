@@ -188,7 +188,16 @@ void main() {
       final production = await client.requestProductionCsid(compliance);
       expect(production.secret, 'new-secret');
       final renewed = await client.renewCsid(credentials, csr, '123345');
-      expect(renewed.environment, Environment.nonProduction);
+      expect(
+        renewed,
+        isA<Renewed>()
+            .having((r) => r.credentials.secret, 'secret', 'new-secret')
+            .having(
+              (r) => r.credentials.environment,
+              'environment',
+              Environment.nonProduction,
+            ),
+      );
       expect(received.map((r) => r.method), ['POST', 'POST', 'PATCH']);
       answer(200, accepted);
       expect(
@@ -198,6 +207,34 @@ void main() {
         )).httpStatus,
         200,
       );
+    });
+  });
+
+  test('a renewal says when compliance checks come first', () async {
+    answer(
+      428,
+      jsonEncode({
+        'requestID': 88,
+        'dispositionMessage': 'NOT_COMPLIANT',
+        'binarySecurityToken': 'new-token',
+        'secret': 'new-secret',
+      }),
+    );
+    await withClient((client) async {
+      final csr = CsrProperties.parse(
+        csrProperties,
+      ).build(SigningKey.generate(), Environment.nonProduction);
+      final next = switch (await client.renewCsid(credentials, csr, '123345')) {
+        ComplianceRequired(:final credentials) => credentials,
+        Renewed() => fail('HTTP 428 credentials need compliance checks'),
+      };
+      expect(next.requestId, '88');
+      expect(next.binarySecurityToken, 'new-token');
+      final exchange = client.prepareRequestProductionCsid(next);
+      expect(jsonDecode(utf8.decode(exchange.body)), {
+        'compliance_request_id': '88',
+      });
+      exchange.dispose();
     });
   });
 

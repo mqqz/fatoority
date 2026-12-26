@@ -285,6 +285,62 @@ static void statuses(const char *fixture) {
     fatoora_config_free(config);
 }
 
+static void renewal(void) {
+    FatooraError *error = NULL;
+    FatooraConfig *config = NULL;
+    FatooraZatcaClient *client = NULL;
+    FatooraProductionCsid *current = NULL;
+    FatooraSigningKey *key = NULL;
+    FatooraCsrProperties *properties = NULL;
+    FatooraCsr *csr = NULL;
+    FatooraRenewalRequest *request = NULL;
+    assert(fatoora_config_new(FATOORA_SIMULATION, &config, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_new(config, &client, &error) == FATOORA_OK);
+    assert(fatoora_production_csid_new(FATOORA_SIMULATION, NULL, "token", "secret", &current, &error) == FATOORA_OK);
+    assert(fatoora_signing_key_generate(&key, &error) == FATOORA_OK);
+    assert(fatoora_csr_properties_from_str(
+        "csr.common.name=TST-886431145-399999999900003\n"
+        "csr.serial.number=1-TST|2-TST|3-ed22f1d8-e6a2-1118-9b58-d9a8f11e445f\n"
+        "csr.organization.identifier=399999999900003\ncsr.organization.unit.name=Riyadh Branch\n"
+        "csr.organization.name=Maximum Speed Tech Supply LTD\ncsr.country.name=SA\ncsr.invoice.type=1100\n"
+        "csr.location.address=RRRD2929\ncsr.industry.business.category=Supply activities\n",
+        &properties, &error) == FATOORA_OK);
+    assert(fatoora_csr_properties_build(properties, key, FATOORA_SIMULATION, &csr, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "123456", NULL, &request, &error) == FATOORA_OK);
+    const char *body = "{\"requestID\":88,\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}";
+    const uint16_t statuses[] = {428, 200};
+    for (size_t i = 0; i < 2; i++) {
+        FatooraRenewalOutcome *outcome = NULL;
+        FatooraComplianceCsid *compliance = NULL;
+        FatooraProductionCsid *renewed = NULL;
+        assert(fatoora_renewal_request_decode(request, statuses[i], (const uint8_t *)body, strlen(body),
+            &outcome, &error) == FATOORA_OK);
+        assert(fatoora_renewal_outcome_compliance_csid(outcome, &compliance, &error) == FATOORA_OK);
+        assert(fatoora_renewal_outcome_production_csid(outcome, &renewed, &error) == FATOORA_OK);
+        /* The credentials outlive the outcome. */
+        fatoora_renewal_outcome_free(outcome);
+        char *token = NULL;
+        if (statuses[i] == 428) {
+            assert(compliance && !renewed);
+            assert(fatoora_compliance_csid_binary_security_token(compliance, &token, &error) == FATOORA_OK);
+        } else {
+            assert(renewed && !compliance);
+            assert(fatoora_production_csid_binary_security_token(renewed, &token, &error) == FATOORA_OK);
+        }
+        assert(strcmp(token, "new-token") == 0);
+        fatoora_string_free(token);
+        fatoora_compliance_csid_free(compliance);
+        fatoora_production_csid_free(renewed);
+    }
+    fatoora_renewal_request_free(request);
+    fatoora_csr_free(csr);
+    fatoora_csr_properties_free(properties);
+    fatoora_signing_key_free(key);
+    fatoora_production_csid_free(current);
+    fatoora_zatca_client_free(client);
+    fatoora_config_free(config);
+}
+
 static unsigned char *read_fixture(const char *fixture, const char *relative, size_t *len) {
     /* fixture is .../sdk-parity/cases/<case>/<file>; credentials live beside cases/. */
     const char *cases = strstr(fixture, "cases/");
@@ -401,6 +457,7 @@ int main(int argc, char **argv) {
     assert(argc == 2);
     invoices(argv[1]);
     statuses(argv[1]);
+    renewal();
     crypto();
     optionals_and_arguments();
     line_builder();

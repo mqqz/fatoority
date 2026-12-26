@@ -154,17 +154,42 @@ fn exercise_client() {
         }
     }
     for otp in [b"direct".as_slice(), b"wrapped"] {
-        let renewed = ok(client.renew_csid(&production, &csr, otp, Some(b"ar")));
-        assert_eq!(renewed.env().ok(), Some(Environment::Simulation));
-        assert_eq!(
-            optional_written(|out| renewed.request_id(out)).unwrap(),
-            "88"
-        );
-        assert_eq!(
-            written(|out| ok(renewed.binary_security_token(out))),
-            "new-token"
-        );
-        assert_eq!(written(|out| ok(renewed.secret(out))), "new-secret");
+        // HTTP 428 credentials still need compliance checks; HTTP 200 ones are final.
+        let outcome = ok(client.renew_csid(&production, &csr, otp, Some(b"ar")));
+        let compliance = ok(outcome.compliance_csid());
+        let renewed = ok(outcome.production_csid());
+        drop(outcome);
+        assert_eq!(compliance.is_some(), otp == b"wrapped");
+        assert_eq!(renewed.is_some(), otp == b"direct");
+        if let Some(credentials) = compliance {
+            assert_eq!(credentials.env().ok(), Some(Environment::Simulation));
+            assert_eq!(
+                optional_written(|out| credentials.request_id(out)).unwrap(),
+                "88"
+            );
+            assert_eq!(
+                written(|out| ok(credentials.binary_security_token(out))),
+                "new-token"
+            );
+            assert_eq!(written(|out| ok(credentials.secret(out))), "new-secret");
+            let promotion = ok(client.prepare_request_production_csid(&credentials));
+            assert_eq!(
+                ok(promotion.body()).as_slice(),
+                br#"{"compliance_request_id":"88"}"#
+            );
+        }
+        if let Some(credentials) = renewed {
+            assert_eq!(credentials.env().ok(), Some(Environment::Simulation));
+            assert_eq!(
+                optional_written(|out| credentials.request_id(out)).unwrap(),
+                "88"
+            );
+            assert_eq!(
+                written(|out| ok(credentials.binary_security_token(out))),
+                "new-token"
+            );
+            assert_eq!(written(|out| ok(credentials.secret(out))), "new-secret");
+        }
     }
     // Renewal returns a new credential; neither errors nor success mutate its input.
     assert_eq!(

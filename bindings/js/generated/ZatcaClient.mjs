@@ -8,6 +8,7 @@ import { Csr } from "./Csr.mjs"
 import { InvoiceRequest } from "./InvoiceRequest.mjs"
 import { ProductionCsid } from "./ProductionCsid.mjs"
 import { ProductionRequest } from "./ProductionRequest.mjs"
+import { RenewalRequest } from "./RenewalRequest.mjs"
 import { SignedInvoice } from "./SignedInvoice.mjs"
 import wasm from "./diplomat-wasm.mjs";
 import * as diplomatRuntime from "./diplomat-runtime.mjs";
@@ -124,7 +125,7 @@ export class ZatcaClient {
                 const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
                 throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
             }
-            return new ProductionRequest(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+            return new RenewalRequest(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
         }
 
         finally {

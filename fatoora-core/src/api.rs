@@ -7,7 +7,9 @@ use crate::{
 #[cfg(not(target_arch = "wasm32"))]
 use reqwest::Client;
 mod prepared;
-pub use prepared::{ComplianceRequest, HttpRequest, InvoiceRequest, ProductionRequest};
+pub use prepared::{
+    ComplianceRequest, HttpRequest, InvoiceRequest, ProductionRequest, RenewalRequest,
+};
 mod response;
 use response::InvoiceOperation;
 #[cfg(test)]
@@ -467,16 +469,54 @@ impl<T> CsidCredentials<T> {
 }
 
 /// Compliance CSID (CCSID) credentials, as returned by
-/// [`ZatcaClient::request_compliance_csid`].
+/// [`ZatcaClient::request_compliance_csid`] and, for most renewals,
+/// [`ZatcaClient::renew_csid`].
 ///
 /// Used to run compliance checks and to request a production CSID.
 pub type ComplianceCsid = CsidCredentials<Compliance>;
 
 /// Production CSID (PCSID) credentials, as returned by
-/// [`ZatcaClient::request_production_csid`] and [`ZatcaClient::renew_csid`].
+/// [`ZatcaClient::request_production_csid`].
 ///
 /// Used to report and clear invoices.
 pub type ProductionCsid = CsidCredentials<Production>;
+
+/// What ZATCA returned for a renewal, from [`ZatcaClient::renew_csid`].
+///
+/// Keep the current production credentials until you have the new ones.
+///
+/// # Examples
+/// ```rust
+/// use fatoora_core::api::{ProductionCsid, RenewalOutcome, ZatcaClient, ZatcaError};
+/// use fatoora_core::invoice::SignedInvoice;
+///
+/// async fn finish(
+///     client: &ZatcaClient,
+///     outcome: RenewalOutcome,
+///     samples: &[SignedInvoice], // signed with the new certificate
+/// ) -> Result<ProductionCsid, ZatcaError> {
+///     let compliance = match outcome {
+///         RenewalOutcome::Renewed(credentials) => return Ok(credentials),
+///         RenewalOutcome::ComplianceRequired(credentials) => credentials,
+///     };
+///     for invoice in samples {
+///         client.check_invoice_compliance(invoice, &compliance).await?.ensure_accepted()?;
+///     }
+///     client.request_production_csid(&compliance).await
+/// }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[must_use = "the renewal is not finished while compliance checks are required"]
+pub enum RenewalOutcome {
+    /// The new certificate must pass the compliance checks first (HTTP 428).
+    /// Send sample invoices with these credentials, then exchange them through
+    /// [`ZatcaClient::request_production_csid`]. They cannot report or clear
+    /// invoices.
+    ComplianceRequired(ComplianceCsid),
+    /// The new production credentials, ready to use. The developer portal sandbox
+    /// skips the compliance checks and returns these.
+    Renewed(ProductionCsid),
+}
 
 /// Placeholder printed in place of credential material in `Debug` output.
 const REDACTED: &str = "<redacted>";
@@ -504,9 +544,19 @@ struct CsidResponseBody {
     #[allow(dead_code)]
     #[serde(rename = "tokenType")]
     token_type: Option<String>,
-    #[allow(dead_code)]
     #[serde(rename = "dispositionMessage")]
     disposition_message: Option<String>,
+}
+
+impl CsidResponseBody {
+    fn into_credentials<T>(self, env: Environment) -> CsidCredentials<T> {
+        CsidCredentials::new(
+            env,
+            self.request_id,
+            self.binary_security_token,
+            self.secret,
+        )
+    }
 }
 
 // Manual impl: a derived `Debug` would print the binary security token and secret.
@@ -823,7 +873,7 @@ impl ZatcaClient {
             )
             .json(&payload)
             .finish()?;
-        Ok(ProductionRequest::new(request, self.config.env(), false))
+        Ok(ProductionRequest::new(request, self.config.env()))
     }
 
     /// Renew a production CSID by submitting a new CSR.
@@ -839,7 +889,7 @@ impl ZatcaClient {
         csr: &Csr,
         otp: &str,
         accept_language: Option<&str>,
-    ) -> Result<ProductionRequest, ZatcaError> {
+    ) -> Result<RenewalRequest, ZatcaError> {
         self.ensure_env(pcsid)?;
         let encoded_csr = csr
             .to_pem_base64()
@@ -862,11 +912,7 @@ impl ZatcaClient {
             _ => request = request.header("accept-language", "en"),
         }
 
-        Ok(ProductionRequest::new(
-            request.finish()?,
-            self.config.env(),
-            true,
-        ))
+        Ok(RenewalRequest::new(request.finish()?, self.config.env()))
     }
 }
 
@@ -1080,6 +1126,9 @@ impl ZatcaClient {
     #[cfg(not(target_arch = "wasm32"))]
     /// Prepare, send through the native HTTP client, and decode the response.
     ///
+    /// ZATCA normally answers with compliance credentials, so the renewal is not
+    /// finished yet: see [`RenewalOutcome`].
+    ///
     /// # Errors
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
     ///   the client's.
@@ -1088,15 +1137,14 @@ impl ZatcaClient {
     /// - [`ZatcaError::Unauthorized`] for HTTP 401 and [`ZatcaError::ServerError`]
     ///   for HTTP 5xx.
     /// - [`ZatcaError::InvalidResponse`] for any other unexpected status or an
-    ///   undecodable body. An HTTP 428 body carrying credentials is treated as
-    ///   success.
+    ///   undecodable body.
     pub async fn renew_csid(
         &self,
         pcsid: &CsidCredentials<Production>,
         csr: &Csr,
         otp: &str,
         accept_language: Option<&str>,
-    ) -> Result<CsidCredentials<Production>, ZatcaError> {
+    ) -> Result<RenewalOutcome, ZatcaError> {
         let prepared = self.prepare_renew_csid(pcsid, csr, otp, accept_language)?;
         let (status, body) = self
             .send(prepared.request(), BodyReadPolicy::Renewal)
@@ -1734,10 +1782,31 @@ mod tests {
                 .body(ccsid_body);
         });
         let pcsid_mock = server.mock(|when, then| {
-            when.method(POST).path("/production/csids");
+            when.method(POST)
+                .path("/production/csids")
+                .json_body(serde_json::json!({"compliance_request_id": "42"}));
             then.status(200)
                 .header("content-type", "application/json")
                 .body(pcsid_body);
+        });
+        // The renewal's own credentials authenticate the checks and the exchange.
+        let renewed_auth = "Basic cnRva2VuOnJzZWNyZXQ=";
+        let check_mock = server.mock(|when, then| {
+            when.method(POST)
+                .path("/compliance/invoices")
+                .header("Authorization", renewed_auth);
+            then.status(200)
+                .header("content-type", "application/json")
+                .body(r#"{"validationResults":{"status":"PASS"}}"#);
+        });
+        let final_mock = server.mock(|when, then| {
+            when.method(POST)
+                .path("/production/csids")
+                .header("Authorization", renewed_auth)
+                .json_body(serde_json::json!({"compliance_request_id": "88"}));
+            then.status(200)
+                .header("content-type", "application/json")
+                .body(r#"{"requestID": 99, "binarySecurityToken": "ntoken", "secret": "nsecret"}"#);
         });
         let renew_mock = server.mock(|when, then| {
             when.method(PATCH)
@@ -1765,11 +1834,32 @@ mod tests {
                 .renew_csid(&pcsid, &csr, "123456", Some("ar"))
                 .await
                 .expect("renew");
-            assert_eq!(renewed.request_id(), Some("88"));
+            let compliance =
+                ComplianceCsid::new(ccsid.env(), Some("88".into()), "rtoken", "rsecret");
+            assert_eq!(
+                renewed,
+                RenewalOutcome::ComplianceRequired(compliance.clone())
+            );
+
+            // The checks and the final exchange take them as they are.
+            let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+            client
+                .check_invoice_compliance(&simplified, &compliance)
+                .await
+                .expect("compliance check")
+                .ensure_accepted()
+                .expect("compliant");
+            let production = client
+                .request_production_csid(&compliance)
+                .await
+                .expect("renewed pcsid");
+            assert_eq!(production.request_id(), Some("99"));
 
             csr_mock.assert();
             pcsid_mock.assert();
             renew_mock.assert();
+            check_mock.assert();
+            final_mock.assert();
         });
     }
 

@@ -229,57 +229,64 @@ fn prepared_credentials_retain_environment_payload_and_renewal_semantics() {
             "new-token"
         );
         assert_eq!(written(|out| ok(decoded.secret(out))), "new-secret");
-        for (request, method, otp) in [
-            (&promotion, "POST", None),
-            (&renewal, "PATCH", Some("654321")),
-        ] {
-            assert_eq!(written(|out| ok(request.method(out))), method);
-            assert!(written(|out| ok(request.url(out))).ends_with("/production/csids"));
-            let values = headers(written(|out| ok(request.headers_json(out))));
-            header(&values, "Authorization", "Basic dG9rZW46c2VjcmV0");
-            header(&values, "Accept-Version", "V2");
-            let expected = if let Some(otp) = otp {
-                header(&values, "OTP", otp);
-                header(&values, "Accept-Language", "ar");
-                json!({"csr":expected_csr})
-            } else {
-                json!({"compliance_request_id":"456"})
-            };
-            assert_eq!(
-                serde_json::from_slice::<Value>(ok(request.body()).as_slice()).unwrap(),
-                expected
-            );
-            let decoded = ok(request.decode(200, CREDENTIALS));
-            assert_eq!(decoded.env().ok(), Some(environment));
-            assert_eq!(
-                optional_written(|out| decoded.request_id(out)).unwrap(),
-                "123"
-            );
-            assert_eq!(
-                written(|out| ok(decoded.binary_security_token(out))),
-                "new-token"
-            );
-            assert_eq!(written(|out| ok(decoded.secret(out))), "new-secret");
-            for (status, body) in [
-                (0, CREDENTIALS),
-                (200, b"bad".as_slice()),
-                (401, b"bad"),
-                (500, b"bad"),
-                (400, b"{}"),
-                (200, b"{}"),
-            ] {
-                assert!(request.decode(status, body).is_err());
-                assert!(issuance.decode(status, body).is_err());
-            }
+        macro_rules! check_request {
+            ($request:expr, $method:expr, $otp:expr, $credentials:expr) => {{
+                let (request, method, otp): (_, &str, Option<&str>) = ($request, $method, $otp);
+                assert_eq!(written(|out| ok(request.method(out))), method);
+                assert!(written(|out| ok(request.url(out))).ends_with("/production/csids"));
+                let values = headers(written(|out| ok(request.headers_json(out))));
+                header(&values, "Authorization", "Basic dG9rZW46c2VjcmV0");
+                header(&values, "Accept-Version", "V2");
+                let expected = if let Some(otp) = otp {
+                    header(&values, "OTP", otp);
+                    header(&values, "Accept-Language", "ar");
+                    json!({"csr":expected_csr})
+                } else {
+                    json!({"compliance_request_id":"456"})
+                };
+                assert_eq!(
+                    serde_json::from_slice::<Value>(ok(request.body()).as_slice()).unwrap(),
+                    expected
+                );
+                let decoded = $credentials(ok(request.decode(200, CREDENTIALS)));
+                assert_eq!(decoded.env().ok(), Some(environment));
+                assert_eq!(
+                    optional_written(|out| decoded.request_id(out)).unwrap(),
+                    "123"
+                );
+                assert_eq!(
+                    written(|out| ok(decoded.binary_security_token(out))),
+                    "new-token"
+                );
+                assert_eq!(written(|out| ok(decoded.secret(out))), "new-secret");
+                for (status, body) in [
+                    (0, CREDENTIALS),
+                    (200, b"bad".as_slice()),
+                    (401, b"bad"),
+                    (500, b"bad"),
+                    (400, b"{}"),
+                    (200, b"{}"),
+                ] {
+                    assert!(request.decode(status, body).is_err());
+                    assert!(issuance.decode(status, body).is_err());
+                }
+            }};
         }
+        check_request!(&promotion, "POST", None, |credentials| credentials);
+        check_request!(&renewal, "PATCH", Some("654321"), |outcome: Box<
+            RenewalOutcome,
+        >| {
+            assert!(ok(outcome.compliance_csid()).is_none());
+            ok(outcome.production_csid()).unwrap()
+        });
         let wrapped = serde_json::to_vec(
             &json!({"value":serde_json::from_slice::<Value>(CREDENTIALS).unwrap()}),
         )
         .unwrap();
-        assert_eq!(
-            ok(renewal.decode(428, &wrapped)).env().ok(),
-            Some(environment)
-        );
+        let outcome = ok(renewal.decode(428, &wrapped));
+        assert!(ok(outcome.production_csid()).is_none());
+        let required = ok(outcome.compliance_csid()).unwrap();
+        assert_eq!(required.env().ok(), Some(environment));
         assert!(promotion.decode(428, &wrapped).is_err());
         assert!(issuance.decode(428, &wrapped).is_err());
     }

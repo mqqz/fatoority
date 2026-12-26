@@ -3,7 +3,7 @@ import {
   Address, Adjustment, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
   InvoiceSubType, InvoiceTypeKind, LineItemBuilder, VatCategory, CsrProperties, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
   ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared,
-  type EnvironmentValue, type ProductionCsid, type SeverityValue, type SignedInvoice,
+  type Csr, type EnvironmentValue, type ProductionCsid, type RenewalOutcome, type SeverityValue, type SignedInvoice,
   type ValidationResponse, type ZatcaFinding, type ZatcaStageReport, type ZatcaValidationReport,
 } from 'fatoority';
 import { ZatcaClient as RawClient, Config as RawConfig } from 'fatoority/raw';
@@ -28,6 +28,13 @@ client.reportSimplifiedInvoice(invoice, production);
 client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
 // @ts-expect-error nor can production credentials check compliance
 client.checkInvoiceCompliance(invoice, production);
+declare const renewalCsr: Csr;
+const renewal: RenewalOutcome = await client.renewCsid(production, renewalCsr, '123456');
+const sentRenewal: Promise<RenewalOutcome> = sendPrepared(RawClient.create(rawConfig).prepareRenewCsid(production, renewalCsr, '123456', null));
+// @ts-expect-error a renewal may still need compliance checks
+client.reportSimplifiedInvoice(invoice, renewal.credentials, ClearanceMode.Disabled);
+if (renewal.kind === 'Renewed') client.reportSimplifiedInvoice(invoice, renewal.credentials, ClearanceMode.Disabled);
+else client.checkInvoiceCompliance(invoice, renewal.credentials);
 // @ts-expect-error enums are not interchangeable
 Config.create(VatCategory.Standard);
 // @ts-expect-error a class without public members accepts only its instances

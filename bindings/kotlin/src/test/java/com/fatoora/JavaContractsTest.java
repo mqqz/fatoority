@@ -41,6 +41,15 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void renewalOutcomeIsJavaCallable() throws Exception {
+        assertEquals(RenewalOutcome.class, RenewalRequest.class.getMethod("decode", int.class, byte[].class).getReturnType());
+        try (ComplianceCsid compliance = ComplianceCsid.create(Environment.NonProduction, "88", "token", "secret")) {
+            RenewalOutcome outcome = new RenewalOutcome.ComplianceRequired(compliance);
+            assertFalse(outcome instanceof RenewalOutcome.Renewed);
+            assertEquals("88", ((RenewalOutcome.ComplianceRequired) outcome).getCredentials().getRequestId());
+        }
+    }
+
     @Test public void javaSignsWithAnExternalKey() throws Exception {
         Path fixtures = Paths.get(System.getProperty("fatoora.fixtures"));
         String xml = new String(Files.readAllBytes(fixtures.resolve("cases/simplified-invoice/input.xml")), StandardCharsets.UTF_8);

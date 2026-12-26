@@ -243,6 +243,32 @@ class ContractsTest {
         }
     }
 
+    @Test fun renewalSaysWhetherComplianceChecksComeFirst() {
+        val body = """{"requestID":88,"binarySecurityToken":"new-token","secret":"new-secret"}""".toByteArray()
+        val properties = File(System.getProperty("fatoora.fixtures"), "../csr-configs/csr-config-example-EN.properties").readText()
+        Config.create(Environment.NonProduction).use { config -> ZatcaClient.create(config).use { client ->
+            val request = SigningKey.generate().use { key ->
+                CsrProperties.fromStr(properties).use { it.build(key, Environment.NonProduction) }.use { csr ->
+                    ProductionCsid.create(Environment.NonProduction, null, "token", "secret").use { current ->
+                        client.prepareRenewCsid(current, csr, "123456")
+                    }
+                }
+            }
+            request.use {
+                when (val outcome = it.decode(428, body)) {
+                    is RenewalOutcome.ComplianceRequired -> outcome.credentials.use { credentials ->
+                        assertEquals("88", credentials.requestId)
+                        assertFalse("new-" in outcome.toString())
+                        client.prepareRequestProductionCsid(credentials).use { exchange -> assertEquals("POST", exchange.method) }
+                    }
+                    is RenewalOutcome.Renewed -> error("HTTP 428 credentials need compliance checks")
+                }
+                val (credentials) = it.decode(200, body) as RenewalOutcome.Renewed
+                credentials.use { renewed -> assertEquals("new-token", renewed.binarySecurityToken) }
+            }
+        } }
+    }
+
     @Test fun sdkHashSigningAndPreparedRequests() {
         val root = File(System.getProperty("fatoora.fixtures"))
         val xml = File(root, "cases/simplified-invoice/input.xml").readText()

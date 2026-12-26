@@ -12,8 +12,9 @@ from datetime import timedelta
 import json
 from typing import TYPE_CHECKING, Any, Optional, Union
 
-from .api import (ClearanceMode, ComplianceCsid, Config, Csr, ProductionCsid, SignedInvoice,
-                  ValidationResponse, ZatcaClient, _call, _clearance_mode, _timeout_ms)
+from .api import (ClearanceMode, ComplianceCsid, Config, Csr, ProductionCsid, RenewalOutcome,
+                  SignedInvoice, ValidationResponse, ZatcaClient, _call, _clearance_mode, _renewal_outcome,
+                  _timeout_ms)
 from .errors import InvalidInputError, NetworkError
 
 if TYPE_CHECKING:
@@ -119,9 +120,11 @@ class AsyncZatcaClient:
         return ProductionCsid._wrap(await self._send(request, invoice=False))
 
     async def renew_csid(self, pcsid: ProductionCsid, csr: Csr, otp: str,
-                         accept_language: Optional[str] = None) -> ProductionCsid:
+                         accept_language: Optional[str] = None) -> RenewalOutcome:
+        """Renew production credentials with a new CSR and OTP. ZATCA normally returns
+        ``ComplianceRequired``: the new certificate must pass the compliance checks first."""
         request = self._prepare("prepare_renew_csid", pcsid, csr, otp, accept_language)
-        return ProductionCsid._wrap(await self._send(request, invoice=False))
+        return _renewal_outcome(await self._send(request, invoice=False))
 
     async def check_invoice_compliance(self, invoice: SignedInvoice, ccsid: ComplianceCsid) -> ValidationResponse:
         request = self._prepare("prepare_check_invoice_compliance", invoice, ccsid)

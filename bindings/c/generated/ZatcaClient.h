@@ -16,6 +16,8 @@
 #include "InvoiceRequest.d.h"
 #include "ProductionCsid.d.h"
 #include "ProductionRequest.d.h"
+#include "RenewalOutcome.d.h"
+#include "RenewalRequest.d.h"
 #include "SignedInvoice.d.h"
 #include "ValidationResponse.d.h"
 
@@ -38,7 +40,7 @@ fatoora_ZatcaClient_request_compliance_csid_result fatoora_ZatcaClient_request_c
 typedef struct fatoora_ZatcaClient_request_production_csid_result {union {ProductionCsid* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_request_production_csid_result;
 fatoora_ZatcaClient_request_production_csid_result fatoora_ZatcaClient_request_production_csid(const ZatcaClient* self, const ComplianceCsid* credentials);
 
-typedef struct fatoora_ZatcaClient_renew_csid_result {union {ProductionCsid* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_renew_csid_result;
+typedef struct fatoora_ZatcaClient_renew_csid_result {union {RenewalOutcome* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_renew_csid_result;
 fatoora_ZatcaClient_renew_csid_result fatoora_ZatcaClient_renew_csid(const ZatcaClient* self, const ProductionCsid* credentials, const Csr* csr, DiplomatStringView otp, OptionStringView accept_language);
 
 typedef struct fatoora_ZatcaClient_check_invoice_compliance_result {union {ValidationResponse* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_check_invoice_compliance_result;
@@ -56,7 +58,7 @@ fatoora_ZatcaClient_prepare_request_compliance_csid_result fatoora_ZatcaClient_p
 typedef struct fatoora_ZatcaClient_prepare_request_production_csid_result {union {ProductionRequest* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_request_production_csid_result;
 fatoora_ZatcaClient_prepare_request_production_csid_result fatoora_ZatcaClient_prepare_request_production_csid(const ZatcaClient* self, const ComplianceCsid* credentials);
 
-typedef struct fatoora_ZatcaClient_prepare_renew_csid_result {union {ProductionRequest* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_renew_csid_result;
+typedef struct fatoora_ZatcaClient_prepare_renew_csid_result {union {RenewalRequest* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_renew_csid_result;
 fatoora_ZatcaClient_prepare_renew_csid_result fatoora_ZatcaClient_prepare_renew_csid(const ZatcaClient* self, const ProductionCsid* credentials, const Csr* csr, DiplomatStringView otp, OptionStringView accept_language);
 
 typedef struct fatoora_ZatcaClient_prepare_check_invoice_compliance_result {union {InvoiceRequest* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_check_invoice_compliance_result;

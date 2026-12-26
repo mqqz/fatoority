@@ -164,6 +164,8 @@ typedef struct PendingXmlSignature FatooraPendingXmlSignature;
 typedef struct ProductionCsid FatooraProductionCsid;
 typedef struct ProductionRequest FatooraProductionRequest;
 typedef struct PublicKey FatooraPublicKey;
+typedef struct RenewalOutcome FatooraRenewalOutcome;
+typedef struct RenewalRequest FatooraRenewalRequest;
 typedef struct SignedInvoice FatooraSignedInvoice;
 typedef struct SigningKey FatooraSigningKey;
 typedef struct TaxExemption FatooraTaxExemption;
@@ -1210,6 +1212,32 @@ FatooraStatus fatoora_public_key_from_sec1(const uint8_t *point,
     FatooraPublicKey **out,
     FatooraError **error);
 void fatoora_public_key_free(FatooraPublicKey *self);
+FatooraStatus fatoora_renewal_outcome_compliance_csid(const FatooraRenewalOutcome *self,
+    FatooraComplianceCsid **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_outcome_production_csid(const FatooraRenewalOutcome *self,
+    FatooraProductionCsid **out,
+    FatooraError **error);
+void fatoora_renewal_outcome_free(FatooraRenewalOutcome *self);
+FatooraStatus fatoora_renewal_request_method(const FatooraRenewalRequest *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_request_url(const FatooraRenewalRequest *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_request_headers_json(const FatooraRenewalRequest *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_request_body(const FatooraRenewalRequest *self,
+    FatooraBytes **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_request_decode(const FatooraRenewalRequest *self,
+    uint16_t status,
+    const uint8_t *body,
+    size_t body_len,
+    FatooraRenewalOutcome **out,
+    FatooraError **error);
+void fatoora_renewal_request_free(FatooraRenewalRequest *self);
 FatooraStatus fatoora_signed_invoice_from_xml(const char *value,
     FatooraSignedInvoice **out,
     FatooraError **error);
@@ -1452,7 +1480,7 @@ FatooraStatus fatoora_zatca_client_renew_csid(const FatooraZatcaClient *self,
     const FatooraCsr *csr,
     const char *otp,
     const char *accept_language,
-    FatooraProductionCsid **out,
+    FatooraRenewalOutcome **out,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_check_invoice_compliance(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
@@ -1487,7 +1515,7 @@ FatooraStatus fatoora_zatca_client_prepare_renew_csid(const FatooraZatcaClient *
     const FatooraCsr *csr,
     const char *otp,
     const char *accept_language,
-    FatooraProductionRequest **out,
+    FatooraRenewalRequest **out,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_prepare_check_invoice_compliance(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,

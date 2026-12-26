@@ -178,9 +178,9 @@ public partial class ZatcaClient: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
-    /// A <c>ProductionCsid</c> allocated on Rust side.
+    /// A <c>RenewalOutcome</c> allocated on Rust side.
     /// </returns>
-    public ProductionCsid RenewCsid(ProductionCsid credentials, Csr csr, string otp, string? acceptLanguage)
+    public RenewalOutcome RenewCsid(ProductionCsid credentials, Csr csr, string otp, string? acceptLanguage)
     {
         unsafe
         {
@@ -205,7 +205,7 @@ public partial class ZatcaClient: IDisposable
                     {
                         throw FatooraException.FromNative(new BindingError(result.Err));
                     }
-                    return new ProductionCsid(result.Ok);
+                    return RenewalOutcome.FromNative(new NativeRenewalOutcome(result.Ok));
                 }
             }
             finally
@@ -394,9 +394,9 @@ public partial class ZatcaClient: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
-    /// A <c>ProductionRequest</c> allocated on Rust side.
+    /// A <c>RenewalRequest</c> allocated on Rust side.
     /// </returns>
-    public ProductionRequest PrepareRenewCsid(ProductionCsid credentials, Csr csr, string otp, string? acceptLanguage)
+    public RenewalRequest PrepareRenewCsid(ProductionCsid credentials, Csr csr, string otp, string? acceptLanguage)
     {
         unsafe
         {
@@ -421,7 +421,7 @@ public partial class ZatcaClient: IDisposable
                     {
                         throw FatooraException.FromNative(new BindingError(result.Err));
                     }
-                    return new ProductionRequest(result.Ok);
+                    return new RenewalRequest(result.Ok);
                 }
             }
             finally

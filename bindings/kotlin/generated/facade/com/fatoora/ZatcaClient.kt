@@ -42,8 +42,8 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
     }
 
     @JvmOverloads
-    fun renewCsid(credentials: ProductionCsid, csr: Csr, otp: String, acceptLanguage: String? = null): ProductionCsid = nativeCall(listOfNotNull(this, credentials, csr)) {
-        ProductionCsid(unwrap(raw.renewCsid(credentials.raw, csr.raw, checkedText(otp), acceptLanguage?.let(::checkedText))))
+    fun renewCsid(credentials: ProductionCsid, csr: Csr, otp: String, acceptLanguage: String? = null): RenewalOutcome = nativeCall(listOfNotNull(this, credentials, csr)) {
+        RenewalOutcome(unwrap(raw.renewCsid(credentials.raw, csr.raw, checkedText(otp), acceptLanguage?.let(::checkedText))))
     }
 
     fun checkInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid): ValidationResponse = nativeCall(listOfNotNull(this, invoice, credentials)) {
@@ -69,8 +69,8 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
     }
 
     @JvmOverloads
-    fun prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: String, acceptLanguage: String? = null): ProductionRequest = nativeCall(listOfNotNull(this, credentials, csr)) {
-        ProductionRequest(unwrap(raw.prepareRenewCsid(credentials.raw, csr.raw, checkedText(otp), acceptLanguage?.let(::checkedText))))
+    fun prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: String, acceptLanguage: String? = null): RenewalRequest = nativeCall(listOfNotNull(this, credentials, csr)) {
+        RenewalRequest(unwrap(raw.prepareRenewCsid(credentials.raw, csr.raw, checkedText(otp), acceptLanguage?.let(::checkedText))))
     }
 
     fun prepareCheckInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid): InvoiceRequest = nativeCall(listOfNotNull(this, invoice, credentials)) {

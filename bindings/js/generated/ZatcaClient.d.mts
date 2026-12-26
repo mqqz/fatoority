@@ -8,6 +8,7 @@ import type { Csr } from "./Csr.mjs"
 import type { InvoiceRequest } from "./InvoiceRequest.mjs"
 import type { ProductionCsid } from "./ProductionCsid.mjs"
 import type { ProductionRequest } from "./ProductionRequest.mjs"
+import type { RenewalRequest } from "./RenewalRequest.mjs"
 import type { SignedInvoice } from "./SignedInvoice.mjs"
 import type { pointer, codepoint } from "./diplomat-runtime.mjs";
 
@@ -26,7 +27,7 @@ export class ZatcaClient {
 
     prepareRequestProductionCsid(credentials: ComplianceCsid): ProductionRequest;
 
-    prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage: string | null): ProductionRequest;
+    prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage: string | null): RenewalRequest;
 
     prepareCheckInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid): InvoiceRequest;
 

@@ -27,6 +27,10 @@ namespace capi { struct ProductionCsid; }
 class ProductionCsid;
 namespace capi { struct ProductionRequest; }
 class ProductionRequest;
+namespace capi { struct RenewalOutcome; }
+class RenewalOutcome;
+namespace capi { struct RenewalRequest; }
+class RenewalRequest;
 namespace capi { struct SignedInvoice; }
 class SignedInvoice;
 namespace capi { struct ValidationResponse; }
@@ -60,7 +64,7 @@ public:
 
   inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>> request_production_csid(const _native::ComplianceCsid& credentials) const;
 
-  inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>> renew_csid(const _native::ProductionCsid& credentials, const _native::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const;
+  inline _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>> renew_csid(const _native::ProductionCsid& credentials, const _native::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> check_invoice_compliance(const _native::SignedInvoice& invoice, const _native::ComplianceCsid& credentials) const;
 
@@ -72,7 +76,7 @@ public:
 
   inline _native::diplomat::result<std::unique_ptr<_native::ProductionRequest>, std::unique_ptr<_native::BindingError>> prepare_request_production_csid(const _native::ComplianceCsid& credentials) const;
 
-  inline _native::diplomat::result<std::unique_ptr<_native::ProductionRequest>, std::unique_ptr<_native::BindingError>> prepare_renew_csid(const _native::ProductionCsid& credentials, const _native::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const;
+  inline _native::diplomat::result<std::unique_ptr<_native::RenewalRequest>, std::unique_ptr<_native::BindingError>> prepare_renew_csid(const _native::ProductionCsid& credentials, const _native::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> prepare_check_invoice_compliance(const _native::SignedInvoice& invoice, const _native::ComplianceCsid& credentials) const;
 

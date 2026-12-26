@@ -98,15 +98,31 @@ test('fetch sees Rust headers and body; concurrent requests decode independently
   assert.equal((await a).httpStatus, 200);
 });
 
-test('all credential operations, including renewal 428, share Rust decoding', async () => {
+test('all credential operations share Rust decoding; a renewal says what comes next', async () => {
   const csr = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties')).build(sdk.SigningKey.generate(), sdk.Environment.NonProduction);
   const calls = [];
   const client = new sdk.ZatcaClient(config, { fetch: async (url, init) => {
     calls.push({url, init});
-    return init.method === 'PATCH' ? json({value: credentialsBody}, 428) : json(credentialsBody);
+    return json(credentialsBody, init.method === 'PATCH' ? renewalStatus : 200);
   }});
+  let renewalStatus = 428;
   assert.equal((await client.requestComplianceCsid(csr, '123456')).env, sdk.Environment.NonProduction);
-  assert.equal((await client.renewCsid(pcsid(), csr, '123456')).requestId, '123');
+  const required = await client.renewCsid(pcsid(), csr, '123456');
+  assert.equal(required.kind, 'ComplianceRequired');
+  assert.ok(required.credentials instanceof sdk.ComplianceCsid);
+  assert.equal(required.credentials.requestId, '123');
+  assert.equal((await client.requestProductionCsid(required.credentials)).binarySecurityToken, 'new-token');
+  renewalStatus = 200;
+  const request = raw.ZatcaClient.create(config).prepareRenewCsid(pcsid(), csr, '123456', null);
+  for (const renewed of [
+    await client.renewCsid(pcsid(), csr, '123456'),
+    await sdk.sendPrepared(request, { fetch: async () => json(credentialsBody) }),
+  ]) {
+    assert.equal(renewed.kind, 'Renewed');
+    assert.ok(renewed.credentials instanceof sdk.ProductionCsid);
+    assert.equal(renewed.credentials.secret, 'new-secret');
+  }
+  assert.equal(request.decode(428, new TextEncoder().encode(JSON.stringify(credentialsBody))).productionCsid(), null);
   assert.equal(new Headers(calls[0].init.headers).get('otp'), '123456');
   assert.equal(calls[1].init.method, 'PATCH');
 });
@@ -374,8 +390,10 @@ test('create replaces new_ and the package root exports a deliberate API', () =>
   assert.ok(sdk.Config.create(sdk.Environment.Simulation) instanceof sdk.Config);
   assert.equal(sdk.Config.create('Production').env, sdk.Environment.Production);
   const replaced = ['Xml', 'ZatcaClient', 'ZatcaValidationReport', 'ZatcaStageReport', 'ZatcaFinding', 'ZatcaRuleSource'];
+  const typesOnly = ['RenewalOutcome']; // A union of plain objects in the root, so it has no runtime value.
   for (const [name, value] of Object.entries(generated)) {
-    if (replaced.includes(name)) assert.notEqual(sdk[name], value, name);
+    if (typesOnly.includes(name)) assert.equal(name in sdk, false, name);
+    else if (replaced.includes(name)) assert.notEqual(sdk[name], value, name);
     else assert.equal(sdk[name], value, name);
   }
   assert.deepEqual(Object.keys(raw).sort(), Object.keys(generated).sort());

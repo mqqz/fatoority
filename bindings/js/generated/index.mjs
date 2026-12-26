@@ -10,6 +10,10 @@ export { ProductionCsid } from "./ProductionCsid.mjs"
 
 export { ProductionRequest } from "./ProductionRequest.mjs"
 
+export { RenewalOutcome } from "./RenewalOutcome.mjs"
+
+export { RenewalRequest } from "./RenewalRequest.mjs"
+
 export { ValidationMessage } from "./ValidationMessage.mjs"
 
 export { ValidationResponse } from "./ValidationResponse.mjs"

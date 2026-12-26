@@ -51,6 +51,8 @@ part 'PendingXmlSignature.g.dart';
 part 'ProductionCsid.g.dart';
 part 'ProductionRequest.g.dart';
 part 'PublicKey.g.dart';
+part 'RenewalOutcome.g.dart';
+part 'RenewalRequest.g.dart';
 part 'ReportingStatus.g.dart';
 part 'Severity.g.dart';
 part 'SignedInvoice.g.dart';

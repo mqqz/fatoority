@@ -100,7 +100,7 @@ impl From<&core_api::MessageType> for ffi::MessageType {
 pub mod ffi {
     #[cfg(not(target_arch = "wasm32"))]
     use super::run;
-    use super::{boundary, core_error, local_error, optional_input, text, write};
+    use super::{boundary, core_api, core_error, local_error, optional_input, text, write};
     use crate::common::environment_to_ffi;
     use crate::common::ffi::{BindingError, Environment};
     use crate::common::write_optional;
@@ -291,6 +291,58 @@ pub mod ffi {
             })
         }
     }
+    /// Owned request and decoding context; contains credentials.
+    #[diplomat::opaque]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct RenewalRequest(pub(crate) fatoora_core::api::RenewalRequest);
+    impl RenewalRequest {
+        request_accessors!();
+        pub fn decode(
+            &self,
+            status: u16,
+            body: &[u8],
+        ) -> Result<Box<RenewalOutcome>, Box<BindingError>> {
+            boundary(|| {
+                self.0
+                    .decode(status, body)
+                    .map(|v| Box::new(RenewalOutcome(v)))
+                    .map_err(core_error)
+            })
+        }
+    }
+
+    /// What ZATCA returned for a renewal. Exactly one of the two credentials is
+    /// present: compliance credentials that must pass the compliance checks first, or
+    /// the new production credentials. Keep the current production credentials until
+    /// you have the new ones.
+    #[diplomat::opaque]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct RenewalOutcome(pub(crate) core_api::RenewalOutcome);
+    impl RenewalOutcome {
+        /// The credentials for the compliance checks, to exchange for production
+        /// credentials afterwards. Absent when the renewal is complete.
+        pub fn compliance_csid(&self) -> Result<Option<Box<ComplianceCsid>>, Box<BindingError>> {
+            boundary(|| {
+                Ok(match &self.0 {
+                    core_api::RenewalOutcome::ComplianceRequired(credentials) => {
+                        Some(Box::new(ComplianceCsid(credentials.clone())))
+                    }
+                    core_api::RenewalOutcome::Renewed(_) => None,
+                })
+            })
+        }
+        /// The new production credentials. Absent while compliance checks are required.
+        pub fn production_csid(&self) -> Result<Option<Box<ProductionCsid>>, Box<BindingError>> {
+            boundary(|| {
+                Ok(match &self.0 {
+                    core_api::RenewalOutcome::Renewed(credentials) => {
+                        Some(Box::new(ProductionCsid(credentials.clone())))
+                    }
+                    core_api::RenewalOutcome::ComplianceRequired(_) => None,
+                })
+            })
+        }
+    }
     impl ComplianceCsid {
         pub fn new(
             environment: Environment,
@@ -416,7 +468,7 @@ pub mod ffi {
             csr: &Csr,
             otp: &DiplomatStr,
             accept_language: Option<&DiplomatStr>,
-        ) -> Result<Box<ProductionCsid>, Box<BindingError>> {
+        ) -> Result<Box<RenewalOutcome>, Box<BindingError>> {
             boundary(|| {
                 run(self.0.renew_csid(
                     &credentials.0,
@@ -424,7 +476,7 @@ pub mod ffi {
                     text(otp)?,
                     optional_input(accept_language)?,
                 ))
-                .map(|value| Box::new(ProductionCsid(value)))
+                .map(|value| Box::new(RenewalOutcome(value)))
             })
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -520,7 +572,7 @@ pub mod ffi {
             csr: &Csr,
             otp: &DiplomatStr,
             accept_language: Option<&DiplomatStr>,
-        ) -> Result<Box<ProductionRequest>, Box<BindingError>> {
+        ) -> Result<Box<RenewalRequest>, Box<BindingError>> {
             boundary(|| {
                 self.0
                     .prepare_renew_csid(
@@ -529,7 +581,7 @@ pub mod ffi {
                         text(otp)?,
                         optional_input(accept_language)?,
                     )
-                    .map(|value| Box::new(ProductionRequest(value)))
+                    .map(|value| Box::new(RenewalRequest(value)))
                     .map_err(core_error)
             })
         }

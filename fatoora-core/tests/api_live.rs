@@ -1,7 +1,9 @@
 mod common;
 
 use base64ct::{Base64, Encoding};
-use fatoora_core::api::{ClearanceMode, ClearanceStatus, ReportingStatus, ZatcaClient};
+use fatoora_core::api::{
+    ClearanceMode, ClearanceStatus, RenewalOutcome, ReportingStatus, ZatcaClient,
+};
 use fatoora_core::config::{Config, Environment};
 use fatoora_core::csr::Csr;
 use fatoora_core::csr::{CsrProperties, SigningKey};
@@ -186,7 +188,7 @@ async fn report_invoice_with_live_pcsid() {
 }
 
 #[tokio::test]
-async fn renew_csid_returns_request_id() {
+async fn renew_csid_sandbox_skips_compliance_checks() {
     if should_skip_network_tests() {
         return;
     }
@@ -217,10 +219,13 @@ async fn renew_csid_returns_request_id() {
         .renew_csid(&pcsid_response, &csr, otp, None)
         .await
         .expect("renew csid succeeds");
+    // The sandbox answers 200 `ISSUED`; simulation and production answer 428.
+    let RenewalOutcome::Renewed(renewed) = response else {
+        panic!("sandbox renewal required compliance checks: {response:?}");
+    };
     assert!(
-        response.request_id().is_some(),
-        "missing request_id. response: {:?}",
-        response
+        renewed.request_id().is_some(),
+        "missing request_id. response: {renewed:?}"
     );
 }
 

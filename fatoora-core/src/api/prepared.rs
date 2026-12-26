@@ -126,30 +126,19 @@ impl ComplianceRequest {
         status: u16,
         body: &[u8],
     ) -> Result<CsidCredentials<Compliance>, ZatcaError> {
-        let payload = decode_csid(status, body, false)?;
-        Ok(CsidCredentials::new(
-            self.env,
-            payload.request_id,
-            payload.binary_security_token,
-            payload.secret,
-        ))
+        Ok(decode_csid(status, body, false)?.into_credentials(self.env))
     }
 }
 
-/// A production credential request retaining its environment and renewal semantics.
+/// A production credential request retaining the issuing environment.
 #[derive(Debug, Clone)]
 pub struct ProductionRequest {
     request: HttpRequest,
     env: Environment,
-    renewal: bool,
 }
 impl ProductionRequest {
-    pub(super) fn new(request: HttpRequest, env: Environment, renewal: bool) -> Self {
-        Self {
-            request,
-            env,
-            renewal,
-        }
+    pub(super) fn new(request: HttpRequest, env: Environment) -> Self {
+        Self { request, env }
     }
     /// Returns the HTTP request to send.
     pub fn request(&self) -> &HttpRequest {
@@ -158,23 +147,54 @@ impl ProductionRequest {
     /// Decodes the response into production credentials for the request's environment.
     ///
     /// # Errors
-    /// - [`ZatcaError::Unauthorized`] for HTTP 401 (renewal only).
-    /// - [`ZatcaError::ServerError`] for HTTP 5xx (renewal only).
+    /// - [`ZatcaError::Response`] for HTTP 429.
+    /// - [`ZatcaError::ServerError`] for HTTP 5xx.
     /// - [`ZatcaError::InvalidResponse`] if `status` is invalid or otherwise
-    ///   unexpected, or the body is not a valid CSID response. Renewal also
-    ///   accepts an HTTP 428 body carrying credentials.
+    ///   unexpected, or the body is not a valid CSID response.
     pub fn decode(
         &self,
         status: u16,
         body: &[u8],
     ) -> Result<CsidCredentials<Production>, ZatcaError> {
-        let payload = decode_csid(status, body, self.renewal)?;
-        Ok(CsidCredentials::new(
-            self.env,
-            payload.request_id,
-            payload.binary_security_token,
-            payload.secret,
-        ))
+        Ok(decode_csid(status, body, false)?.into_credentials(self.env))
+    }
+}
+
+/// A production credential renewal request retaining the issuing environment.
+#[derive(Debug, Clone)]
+pub struct RenewalRequest {
+    request: HttpRequest,
+    env: Environment,
+}
+impl RenewalRequest {
+    pub(super) fn new(request: HttpRequest, env: Environment) -> Self {
+        Self { request, env }
+    }
+    /// Returns the HTTP request to send.
+    pub fn request(&self) -> &HttpRequest {
+        &self.request
+    }
+    /// Decodes the response into credentials for the request's environment.
+    ///
+    /// HTTP 428, or a success whose `dispositionMessage` is `NOT_COMPLIANT`, is
+    /// [`RenewalOutcome::ComplianceRequired`]. Any other success is
+    /// [`RenewalOutcome::Renewed`].
+    ///
+    /// # Errors
+    /// - [`ZatcaError::Unauthorized`] for HTTP 401.
+    /// - [`ZatcaError::Response`] for HTTP 429.
+    /// - [`ZatcaError::ServerError`] for HTTP 5xx.
+    /// - [`ZatcaError::InvalidResponse`] if `status` is invalid or otherwise
+    ///   unexpected, or the body is not a valid CSID response.
+    pub fn decode(&self, status: u16, body: &[u8]) -> Result<RenewalOutcome, ZatcaError> {
+        let payload = decode_csid(status, body, true)?;
+        let compliance_required =
+            status == 428 || payload.disposition_message.as_deref() == Some("NOT_COMPLIANT");
+        Ok(if compliance_required {
+            RenewalOutcome::ComplianceRequired(payload.into_credentials(self.env))
+        } else {
+            RenewalOutcome::Renewed(payload.into_credentials(self.env))
+        })
     }
 }
 
@@ -323,7 +343,8 @@ mod tests {
         let encoded = authorization.trim_start_matches("Basic ").to_owned();
         let http = invoice_request.request().clone();
         let compliance = ComplianceRequest::new(http.clone(), Environment::Simulation);
-        let production = ProductionRequest::new(http.clone(), Environment::Simulation, true);
+        let production = ProductionRequest::new(http.clone(), Environment::Simulation);
+        let renewal = RenewalRequest::new(http.clone(), Environment::Simulation);
         let rendered = [
             format!("{http:?}"),
             format!("{http:#?}"),
@@ -333,6 +354,8 @@ mod tests {
             format!("{compliance:#?}"),
             format!("{production:?}"),
             format!("{production:#?}"),
+            format!("{renewal:?}"),
+            format!("{renewal:#?}"),
         ];
         for rendered in rendered {
             for needle in [TOKEN, SECRET, authorization.as_str(), encoded.as_str()] {
@@ -419,12 +442,18 @@ mod tests {
     #[test]
     fn credential_decoding_retains_environment_and_renewal_contract() {
         let request = HttpRequest::new("PATCH", "https://example.test/".into());
-        let renewal = ProductionRequest::new(request.clone(), Environment::Simulation, true);
+        let renewal = RenewalRequest::new(request.clone(), Environment::Simulation);
         let body =
             br#"{"value":{"requestID":123,"binarySecurityToken":"token","secret":"secret"}}"#;
-        let credentials = renewal.decode(428, body).unwrap();
-        assert_eq!(credentials.env(), Environment::Simulation);
-        assert_eq!(credentials.request_id(), Some("123"));
+        assert_eq!(
+            renewal.decode(428, body).unwrap(),
+            RenewalOutcome::ComplianceRequired(CsidCredentials::new(
+                Environment::Simulation,
+                Some("123".into()),
+                "token",
+                "secret",
+            ))
+        );
         assert!(matches!(
             renewal.decode(401, b"bad"),
             Err(ZatcaError::Unauthorized(_))
@@ -433,21 +462,69 @@ mod tests {
             renewal.decode(500, b"bad"),
             Err(ZatcaError::ServerError(_))
         ));
-        let issuance = ProductionRequest::new(request, Environment::Simulation, false);
+        let issuance = ProductionRequest::new(request, Environment::Simulation);
         assert!(issuance.decode(428, body).is_err());
         // Throttling and outages stay transient on every credential endpoint.
-        for prepared in [&renewal, &issuance] {
-            let throttled = prepared
-                .decode(429, br#"{"message":"slow down"}"#)
-                .unwrap_err();
+        let slow = br#"{"message":"slow down"}"#;
+        for (throttled, outage) in [
+            (
+                renewal.decode(429, slow).unwrap_err(),
+                renewal.decode(503, b"down").unwrap_err(),
+            ),
+            (
+                issuance.decode(429, slow).unwrap_err(),
+                issuance.decode(503, b"down").unwrap_err(),
+            ),
+        ] {
             assert_eq!(throttled.http_status(), Some(429));
             assert!(throttled.is_transient());
-            let outage = prepared.decode(503, b"down").unwrap_err();
             assert!(matches!(outage, ZatcaError::ServerError(_)), "{outage:?}");
             assert!(outage.is_transient());
         }
         let rejected = issuance.decode(400, b"bad").unwrap_err();
         assert!(matches!(rejected, ZatcaError::InvalidResponse(_)));
         assert!(!rejected.is_transient());
+    }
+
+    #[test]
+    fn renewal_outcome_follows_status_and_disposition() {
+        let request = HttpRequest::new("PATCH", "https://example.test/".into());
+        let renewal = RenewalRequest::new(request, Environment::Simulation);
+        let body = |disposition: serde_json::Value| {
+            serde_json::json!({
+                "requestID": 123,
+                "dispositionMessage": disposition,
+                "binarySecurityToken": "token",
+                "secret": "secret",
+            })
+        };
+        for (status, disposition, compliance_required) in [
+            (428, serde_json::json!("NOT_COMPLIANT"), true),
+            (428, serde_json::json!("ISSUED"), true),
+            (428, serde_json::Value::Null, true),
+            (200, serde_json::json!("NOT_COMPLIANT"), true),
+            (200, serde_json::json!("ISSUED"), false),
+            (200, serde_json::Value::Null, false),
+        ] {
+            let direct = body(disposition.clone());
+            let wrapped = serde_json::json!({ "value": direct });
+            for body in [direct, wrapped] {
+                let outcome = renewal
+                    .decode(status, &serde_json::to_vec(&body).unwrap())
+                    .unwrap();
+                assert_eq!(
+                    matches!(outcome, RenewalOutcome::ComplianceRequired(_)),
+                    compliance_required,
+                    "{status} {disposition}"
+                );
+                assert!(!format!("{outcome:?}").contains("\"token\""));
+            }
+        }
+        // A refused CSR has no credentials to continue with.
+        let refused = br#"{"requestID":-2,"dispositionMessage":"NOT_COMPLIANT","binarySecurityToken":null,"secret":null}"#;
+        assert!(matches!(
+            renewal.decode(428, refused),
+            Err(ZatcaError::InvalidResponse(_))
+        ));
     }
 }

@@ -32,7 +32,8 @@ SNAPSHOTS = {
 # Written by hand in lib/src, or converted to a Dart type.
 HANDWRITTEN = {
     "BindingError", "Bytes", "BytesList", "ComplianceRequest", "Config", "InvoiceRequest",
-    "ProductionRequest", "ValidationResponse", "VatId", "Xml", "ZatcaClient",
+    "ProductionRequest", "RenewalOutcome", "RenewalRequest", "ValidationResponse",
+    "VatId", "Xml", "ZatcaClient",
 }
 HANDWRITTEN_SNAPSHOTS = {"ValidationResponse"}
 

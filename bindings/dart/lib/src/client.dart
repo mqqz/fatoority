@@ -71,8 +71,12 @@ final class ZatcaClient {
     ComplianceCsid credentials,
   ) async => _send(prepareRequestProductionCsid(credentials));
 
-  /// Renews a production CSID.
-  Future<ProductionCsid> renewCsid(
+  /// Renews a production CSID with a new [csr] and one-time password.
+  ///
+  /// ZATCA normally returns a compliance CSID, which must pass the compliance
+  /// checks first: see [RenewalOutcome]. Keep [credentials] until you have the
+  /// new production CSID.
+  Future<RenewalOutcome> renewCsid(
     ProductionCsid credentials,
     Csr csr,
     String otp, {
@@ -140,12 +144,12 @@ final class ZatcaClient {
   );
 
   /// Prepares [renewCsid] for another transport.
-  PreparedRequest<ProductionCsid> prepareRenewCsid(
+  PreparedRequest<RenewalOutcome> prepareRenewCsid(
     ProductionCsid credentials,
     Csr csr,
     String otp, {
     String? acceptLanguage,
-  }) => PreparedRequest._production(
+  }) => PreparedRequest._renewal(
     _native(
       () => _raw.prepareRenewCsid(
         credentials._raw,
@@ -288,6 +292,18 @@ final class PreparedRequest<T> {
       native.dispose,
     ),
   );
+
+  static PreparedRequest<RenewalOutcome> _renewal(raw.RenewalRequest native) =>
+      _native(
+        () => PreparedRequest._(
+          native.method(),
+          native.url(),
+          native.headersJson(),
+          native.body(),
+          (status, body) => RenewalOutcome._from(native.decode(status, body)),
+          native.dispose,
+        ),
+      );
 
   static PreparedRequest<ValidationResponse> _invoice(
     raw.InvoiceRequest native,
