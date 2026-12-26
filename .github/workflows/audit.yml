@@ -1,0 +1,28 @@
+name: audit
+on:
+  pull_request:
+    # Every dependency change changes the lockfile.
+    paths:
+      - '.github/workflows/audit.yml'
+      - 'Cargo.lock'
+      - 'deny.toml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/audit.yml'
+      - 'Cargo.lock'
+      - 'deny.toml'
+  schedule:
+    # New advisories appear without a change here.
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cargo-deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Check advisories, licenses and sources
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5

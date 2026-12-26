@@ -177,8 +177,8 @@ presence is not a separate relicensing of all project code. The SDK's CEN
 stylesheet claims LGPL v3 through EUPL compatibility; the exact upstream revision
 and conversion basis remain unverified, as recorded in the existing native notices.
 
-The npm `license` field points to [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-Read that file and [licenses/zatca/NOTICE.md](licenses/zatca/NOTICE.md), alongside
+The npm `license` field covers the original project code only. For the rest, read
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [licenses/zatca/NOTICE.md](licenses/zatca/NOTICE.md), alongside
 [LGPL v3](licenses/zatca/LICENSE-LGPL-3.0.txt) and
 [GPL v3](licenses/zatca/LICENSE-GPL-3.0.txt). Copying notices alone does not resolve
 all distribution obligations; downstream distribution must account for the

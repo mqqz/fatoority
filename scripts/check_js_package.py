@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix='fatoora-js-package-') as temporary:
         for required in ('fatoora_ffi.wasm', 'index.mjs', 'index.d.mts', 'errors.mjs', 'errors.d.mts', 'patch.mjs', 'members.mjs', 'raw.mjs', 'raw.d.mts', 'generated/index.mjs', 'generated/index.d.mts', 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD_PARTY_NOTICES.md', 'licenses/zatca/LICENSE-LGPL-3.0.txt', 'licenses/zatca/LICENSE-GPL-3.0.txt', 'licenses/zatca/NOTICE.md'):
             assert f'package/{required}' in names, required
         manifest = json.load(archive.extractfile('package/package.json'))
-        assert manifest['license'] == 'SEE LICENSE IN THIRD_PARTY_NOTICES.md'
+        assert manifest['license'] == 'MIT OR Apache-2.0'
         for export in manifest['exports'].values():
             assert export['default'] == export['import']
         notices = archive.extractfile('package/THIRD_PARTY_NOTICES.md').read()

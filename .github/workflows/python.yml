@@ -36,6 +36,8 @@ on:
         required: false
         default: "false"
 
+permissions:
+  contents: read
 concurrency:
   # Only pull requests cancel: a run on main, a schedule or a tag must finish.
   group: python-${{ github.event_name }}-${{ github.ref }}

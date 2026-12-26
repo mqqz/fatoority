@@ -316,6 +316,11 @@ class WorkflowPaths(unittest.TestCase):
                 if match := re.match(r'\s*(?:- )?uses: (.+)', line):
                     self.assertRegex(match[1], r'^(\./\S+|\S+@[0-9a-f]{40} # \S+)$', path.name)
 
+    def test_default_token_is_read_only(self):
+        # A job that needs more asks for it itself.
+        for name, workflow in WORKFLOWS.items():
+            self.assertEqual(workflow.get('permissions'), {'contents': 'read'}, name)
+
     def test_caches_are_saved_from_main_only(self):
         # Caches saved elsewhere are invisible to other branches and evict
         # shared ones. These two never run on main, so they keep their own.

@@ -78,6 +78,14 @@ git push origin v0.8.0
 
 Check each registry and native release asset independently. Verify installation in fresh consumers and the docs.rs build, then publish the curated release notes and date. An uploaded artifact or one green workflow is not proof that every package was published.
 
+The native archives and the npm package carry signed build provenance. Check both:
+
+```sh
+gh release download v0.8.0 --pattern 'fatoora-*' --dir release
+for file in release/*; do gh attestation verify "$file" --repo mqqz/fatoority; done
+npm view fatoority dist.attestations
+```
+
 ## Recover a partial release
 
 Keep the tag fixed. Check which versions exist and whether a registry deployment is still pending before retrying. Resume only missing publications from that same commit.
