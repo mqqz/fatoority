@@ -524,8 +524,8 @@ static void cleared_invoice(const char *fixture) {
     fatoora_validation_response_free(response);
     assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 409, NULL, 0,
         &response, &error) == FATOORA_OK);
-    assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_INVALID_INPUT);
-    assert(!cleared && error);
+    assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_PARSE);
+    assert(!cleared && error && strstr(fatoora_error_details_json(error), "not_clearance"));
     fatoora_error_free(error);
     fatoora_validation_response_free(response);
     fatoora_signed_invoice_free(submitted);
