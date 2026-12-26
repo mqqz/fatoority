@@ -2269,7 +2269,7 @@ impl LineItem {
 /// load into equivalent [`AllowanceCharge`] entries, which render the same XML.
 /// Human-readable formats no longer write those fields; compact formats such as
 /// bincode keep their positions so the layout stays readable by 0.6.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct InvoiceData {
     issue_date_override: Option<InvoiceDate>,
     issue_time_override: Option<InvoiceTime>,
@@ -2295,6 +2295,15 @@ pub struct InvoiceData {
     vat_category: VatCategory,
     flags: InvoiceFlags,
     adjustments: Vec<AllowanceCharge>,
+}
+
+// Manual impl: the derived one would print the whole invoice into a log.
+impl std::fmt::Debug for InvoiceData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InvoiceData")
+            .field("uuid", &self.uuid)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Serialized shape of [`InvoiceData`]. The legacy aggregate fields are

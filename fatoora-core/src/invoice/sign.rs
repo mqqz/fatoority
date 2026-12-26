@@ -279,10 +279,19 @@ impl InvoiceSigner {
 /// let signed = pending.finish_der(&signature)?;
 /// # let _ = signed; Ok(()) }
 /// ```
-#[derive(Debug)]
 pub struct PendingInvoiceSignature {
     invoice: FinalizedInvoice,
     prepared: Prepared,
+}
+
+// Manual impls: the derived ones would print the whole invoice into a log.
+impl std::fmt::Debug for PendingInvoiceSignature {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingInvoiceSignature")
+            .field("uuid", self.invoice.data().uuid())
+            .field("invoice_hash", &self.prepared.invoice_hash)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PendingInvoiceSignature {
@@ -333,9 +342,16 @@ impl PendingInvoiceSignature {
 ///
 /// Created by [`crate::invoice::xml::begin_signing`]. Works like
 /// [`PendingInvoiceSignature`] but returns the signed XML string.
-#[derive(Debug)]
 pub struct PendingXmlSignature {
     prepared: Prepared,
+}
+
+impl std::fmt::Debug for PendingXmlSignature {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingXmlSignature")
+            .field("invoice_hash", &self.prepared.invoice_hash)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PendingXmlSignature {
@@ -406,7 +422,6 @@ pub(crate) fn verify_prehash(
 }
 
 // Everything except the signature value, captured before the external signer runs.
-#[derive(Debug)]
 struct Prepared {
     xml: String,
     certificate: Certificate,
@@ -699,6 +714,34 @@ mod tests {
         let expected = Base64::encode_string(hex_hash.as_bytes());
         let actual = signed_properties_hash_base64(&xml).expect("signed props hash");
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn debug_output_leaves_the_invoice_out() {
+        let signer = test_signer(&SigningKey::from_bytes((&[0x55; 32]).into()).unwrap());
+        let xml =
+            include_str!("../../tests/fixtures/sdk-parity/cases/simplified-invoice/input.xml");
+        let invoice = super::super::xml::parse::parse_finalized_invoice_xml(xml).unwrap();
+        let (uuid, name) = (invoice.data().uuid(), invoice.data().seller().name());
+        let pending = invoice.clone().begin_signing(signer.certificate()).unwrap();
+        let pending_xml = PendingXmlSignature::prepare(xml, signer.certificate()).unwrap();
+        for (shown, expected) in [
+            (format!("{invoice:?}"), vec![uuid.as_str()]),
+            (format!("{:?}", invoice.data()), vec![uuid.as_str()]),
+            (
+                format!("{pending:?}"),
+                vec![uuid.as_str(), pending.prepared.invoice_hash.as_str()],
+            ),
+            (
+                format!("{pending_xml:?}"),
+                vec![pending_xml.prepared.invoice_hash.as_str()],
+            ),
+        ] {
+            for value in expected {
+                assert!(shown.contains(value), "{value}: {shown}");
+            }
+            assert!(!shown.contains(name) && !shown.contains("<"), "{shown}");
+        }
     }
 
     #[test]
