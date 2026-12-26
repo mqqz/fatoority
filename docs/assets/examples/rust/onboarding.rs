@@ -1,21 +1,33 @@
 use fatoora_core::api::{ClearanceMode, ProductionCsid, ZatcaClient, ZatcaError};
-use fatoora_core::csr::Csr;
-use fatoora_core::invoice::SignedInvoice;
+use fatoora_core::csr::{Csr, SigningKey};
+use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice, sign::InvoiceSigner};
 
 // --8<-- [start:onboard]
 pub async fn onboard(
     client: &ZatcaClient,
     csr: &Csr,
+    key: &SigningKey,
     otp: &str,
-    samples: &[SignedInvoice],
-) -> Result<ProductionCsid, ZatcaError> {
+    samples: Vec<FinalizedInvoice>,
+) -> Result<ProductionCsid, fatoora_core::Error> {
     let compliance = client.request_compliance_csid(csr, otp).await?;
-    for invoice in samples {
-        client.check_invoice_compliance(invoice, &compliance).await?.ensure_accepted()?;
+    let signer = InvoiceSigner::new(compliance.certificate()?, key.clone())?;
+    for sample in samples {
+        let invoice = sample.sign(&signer)?;
+        client.check_invoice_compliance(&invoice, &compliance).await?.ensure_accepted()?;
     }
-    client.request_production_csid(&compliance).await
+    Ok(client.request_production_csid(&compliance).await?)
 }
 // --8<-- [end:onboard]
+
+// --8<-- [start:signer]
+/// Signs real invoices with the certificate in the final credentials.
+pub fn signer(credentials: &ProductionCsid, key: SigningKey) -> Result<InvoiceSigner, fatoora_core::Error> {
+    let certificate = credentials.certificate()?;
+    println!("Renew before {}", certificate.not_after());
+    Ok(InvoiceSigner::new(certificate, key)?)
+}
+// --8<-- [end:signer]
 
 // --8<-- [start:clear]
 /// Returns the cleared XML, which is the invoice to give the buyer.

@@ -251,6 +251,9 @@ class SignedInvoice internal constructor (
         }
     }
 
+    /**
+     * The public key of the signing certificate as Base64 DER text, not a `PublicKey`.
+     */
     fun publicKey(): Result<String> {
         val write = DW.lib.diplomat_buffer_write_create(0)
         val returnVal = lib.fatoora_SignedInvoice_public_key(handle, write);

@@ -237,6 +237,31 @@ class ContractsTest {
             assertEquals("2029-01-09T09:19:30+00:00", certificate.notAfter)
             assertTrue(certificate.permitsStandardInvoices && certificate.permitsSimplifiedInvoices)
             assertFailsWith<InvalidInputException> { Certificate.fromDer(byteArrayOf(1, 2, 3)) }
+            val token = File(root, "../certs/zatca_cert_b64.txt").readText().trim()
+            val issued = listOf(
+                ComplianceCsid.create(Environment.NonProduction, null, token, "secret").use { it.certificate() },
+                ProductionCsid.create(Environment.NonProduction, null, token, "secret").use { it.certificate() },
+                Certificate.fromBinarySecurityToken(token),
+            )
+            for (own in issued) own.use { assertEquals(certificate.toPem(), it.toPem()) }
+            ProductionCsid.create(Environment.NonProduction, null, "opaque-token", "secret").use { opaque ->
+                val error = assertFailsWith<InvalidInputException> { opaque.certificate() }
+                assertTrue("invalid_base64" in error.detailsJson && "opaque-token" !in error.detailsJson)
+            }
+            // The key outlives its certificate. PKCS#8 for secp256k1 ends with the same point.
+            Certificate.fromDer(certDer).use { it.publicKey() }.use { key ->
+                val spki = key.toSpkiDer().use { it.toByteArray() }
+                val point = key.toSec1().use { it.toByteArray() }
+                assertContentEquals(keyDer.copyOfRange(keyDer.size - 65, keyDer.size), point)
+                val readBack = listOf(
+                    PublicKey.fromSpkiDer(spki), PublicKey.fromSpkiPem(key.toSpkiPem()), PublicKey.fromSec1(point),
+                )
+                for (own in readBack) own.use { assertContentEquals(spki, it.toSpkiDer().use { der -> der.toByteArray() }) }
+            }
+            Certificate.fromPem(File(root, "../certs/synthetic_p256.pem").readText()).use { p256 ->
+                val error = assertFailsWith<InvalidInputException> { p256.publicKey() }
+                assertTrue("unsupported_key" in error.detailsJson)
+            }
             SigningKey.generate().use { other ->
                 assertFailsWith<InvalidInputException> { InvoiceSigner.create(certificate, other) }
             }

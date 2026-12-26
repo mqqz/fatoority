@@ -260,7 +260,7 @@ data: The invoice's contents.
 fromFile: Reads signed invoice XML from a local file, with the same checks as [SignedInvoice.fromXml].
 fromXml: Reads signed invoice XML.\\n\\nThrows an error unless the signature, the invoice hash and the QR code match the content. It does not check that the signing certificate is trusted.
 issuer: The issuer of the signing certificate.
-publicKey: The public key of the signing certificate, as Base64 DER.
+publicKey: The public key of the signing certificate as Base64 DER text, not a [PublicKey].
 qrCode: The QR code's content in Base64. Draw it with any QR package.
 serialNumber: The serial number of the signing certificate, in decimal.
 signature: The signature, as Base64 DER.

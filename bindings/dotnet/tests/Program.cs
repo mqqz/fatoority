@@ -136,6 +136,32 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
     Check(certificate.VatNumber == "399999999900003" && certificate.InvoiceTypes == "1100", "Certificate ZATCA fields");
     Check(certificate.PermitsStandardInvoices && certificate.PermitsSimplifiedInvoices, "Certificate permissions");
     NativeError(() => Certificate.FromDer(new byte[] { 1, 2, 3 }).Dispose(), 1);
+    var token = File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/certs/zatca_cert_b64.txt")).Trim();
+    using (var issuedCompliance = ComplianceCsid.Create(ZatcaEnvironment.NonProduction, null, token, "secret"))
+    using (var issuedProduction = ProductionCsid.Create(ZatcaEnvironment.NonProduction, null, token, "secret"))
+    using (var fromCompliance = issuedCompliance.Certificate())
+    using (var fromProduction = issuedProduction.Certificate())
+    using (var fromToken = Certificate.FromBinarySecurityToken(token))
+        foreach (var issued in new[] { fromCompliance, fromProduction, fromToken })
+            Check(Copy(issued.ToDer()).SequenceEqual(certDer), "Certificate of the credentials");
+    using (var opaque = ProductionCsid.Create(ZatcaEnvironment.NonProduction, null, "opaque-token", "secret"))
+        NativeError(() => opaque.Certificate().Dispose(), 1, "binary security token");
+    PublicKey certificateKey;
+    using (var closing = Certificate.FromDer(certDer))
+        certificateKey = closing.PublicKey();
+    using (certificateKey)
+    {
+        // The key outlives its certificate. PKCS#8 for secp256k1 ends with the same point.
+        var spki = Copy(certificateKey.ToSpkiDer());
+        Check(Copy(certificateKey.ToSec1()).SequenceEqual(keyDer[^65..]), "Public key of the certificate");
+        using var fromSpkiDer = PublicKey.FromSpkiDer(spki);
+        using var fromSpkiPem = PublicKey.FromSpkiPem(certificateKey.ToSpkiPem());
+        using var fromSec1 = PublicKey.FromSec1(Copy(certificateKey.ToSec1()));
+        foreach (var readBack in new[] { fromSpkiDer, fromSpkiPem, fromSec1 })
+            Check(Copy(readBack.ToSpkiDer()).SequenceEqual(spki), "Public key round trip");
+    }
+    using (var p256 = Certificate.FromPem(File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/certs/synthetic_p256.pem"))))
+        NativeError(() => p256.PublicKey().Dispose(), 1, "secp256k1");
     using (var signingKey = SigningKey.FromDer(keyDer))
     using (var created = InvoiceSigner.Create(certificate, signingKey))
         Check(created.SignXml(unsigned) == signer.SignXml(unsigned), "InvoiceSigner.Create signs");

@@ -851,6 +851,19 @@ FatooraStatus fatoora_certificate_from_der(const uint8_t *der, size_t der_len, F
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_certificate_from_binary_security_token(const char *token, FatooraCertificate **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!token || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_Certificate_from_binary_security_token_result result = fatoora_Certificate_from_binary_security_token(fatoora_private_string(token));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_certificate_to_der(const FatooraCertificate *self, FatooraBytes **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -1009,6 +1022,19 @@ FatooraStatus fatoora_certificate_permits_simplified_invoices(const FatooraCerti
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_certificate_public_key(const FatooraCertificate *self, FatooraPublicKey **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_Certificate_public_key_result result = fatoora_Certificate_public_key(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 void fatoora_certificate_free(FatooraCertificate *self) {
     if (self) fatoora_Certificate_destroy(self);
 }
@@ -1164,6 +1190,19 @@ FatooraStatus fatoora_compliance_csid_secret(const FatooraComplianceCsid *self, 
         return fatoora_private_error(result.err, error);
     }
     return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_compliance_csid_certificate(const FatooraComplianceCsid *self, FatooraCertificate **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ComplianceCsid_certificate_result result = fatoora_ComplianceCsid_certificate(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
 }
 
 void fatoora_compliance_csid_free(FatooraComplianceCsid *self) {
@@ -4228,6 +4267,19 @@ FatooraStatus fatoora_production_csid_secret(const FatooraProductionCsid *self, 
     return fatoora_private_finish(&write, out, error);
 }
 
+FatooraStatus fatoora_production_csid_certificate(const FatooraProductionCsid *self, FatooraCertificate **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ProductionCsid_certificate_result result = fatoora_ProductionCsid_certificate(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 void fatoora_production_csid_free(FatooraProductionCsid *self) {
     if (self) fatoora_ProductionCsid_destroy(self);
 }
@@ -4359,6 +4411,42 @@ FatooraStatus fatoora_public_key_from_sec1(const uint8_t *point, size_t point_le
         return fatoora_private_error(result.err, error);
     }
     *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_public_key_to_spki_der(const FatooraPublicKey *self, FatooraBytes **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    Bytes* value = fatoora_PublicKey_to_spki_der(self);
+    *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_public_key_to_spki_pem(const FatooraPublicKey *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_PublicKey_to_spki_pem_result result = fatoora_PublicKey_to_spki_pem(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_public_key_to_sec1(const FatooraPublicKey *self, FatooraBytes **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    Bytes* value = fatoora_PublicKey_to_sec1(self);
+    *out = value;
     return FATOORA_OK;
 }
 

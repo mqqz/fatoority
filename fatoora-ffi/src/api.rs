@@ -129,7 +129,7 @@ pub mod ffi {
     use crate::common::environment_to_ffi;
     use crate::common::ffi::{BindingError, Environment};
     use crate::common::write_optional;
-    use crate::crypto::ffi::{Bytes, Config, Csr};
+    use crate::crypto::ffi::{Bytes, Certificate, Config, Csr};
     use crate::invoice::ffi::SignedInvoice;
     use diplomat_runtime::{DiplomatStr, DiplomatWrite};
 
@@ -462,6 +462,13 @@ pub mod ffi {
         pub fn secret(&self, output: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.0.secret(), output))
         }
+        /// The certificate in the binary security token, to sign invoices with or to check its expiry.
+        pub fn certificate(&self) -> Result<Box<Certificate>, Box<BindingError>> {
+            boundary(|| {
+                let certificate = self.0.certificate().map_err(core_error)?;
+                Ok(Box::new(Certificate(certificate)))
+            })
+        }
     }
 
     impl ProductionCsid {
@@ -512,6 +519,13 @@ pub mod ffi {
         }
         pub fn secret(&self, output: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.0.secret(), output))
+        }
+        /// The certificate in the binary security token, to sign invoices with or to check its expiry.
+        pub fn certificate(&self) -> Result<Box<Certificate>, Box<BindingError>> {
+            boundary(|| {
+                let certificate = self.0.certificate().map_err(core_error)?;
+                Ok(Box::new(Certificate(certificate)))
+            })
         }
     }
 

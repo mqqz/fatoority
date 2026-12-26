@@ -496,6 +496,56 @@ void main() {
       expect(prehash, pendingXml.prehash);
     });
 
+    test('credentials give the certificate of their token', () {
+      const environment = Environment.nonProduction;
+      for (final certificate in [
+        ComplianceCsid(
+          environment: environment,
+          binarySecurityToken: securityToken,
+          secret: 'secret',
+        ).certificate(),
+        ProductionCsid(
+          environment: environment,
+          binarySecurityToken: securityToken,
+          secret: 'secret',
+        ).certificate(),
+        Certificate.fromBinarySecurityToken(securityToken),
+      ]) {
+        expect(certificate.toDer(), certificateDer);
+      }
+      expect(
+        ProductionCsid(
+          environment: environment,
+          binarySecurityToken: 'opaque',
+          secret: 'secret',
+        ).certificate,
+        throwsA(
+          isA<InvalidInputException>()
+              .having((e) => e.details['reason'], 'reason', 'invalid_base64')
+              .having((e) => e.message, 'message', isNot(contains('opaque'))),
+        ),
+      );
+    });
+
+    test('a certificate gives a public key that outlives it', () {
+      final certificate = Certificate.fromDer(certificateDer);
+      final key = certificate.publicKey();
+      certificate.dispose();
+      expect(key.toSec1(), uncompressedPublicKey());
+      for (final readBack in [
+        PublicKey.fromSpkiDer(key.toSpkiDer()),
+        PublicKey.fromSpkiPem(key.toSpkiPem()),
+        PublicKey.fromSec1(key.toSec1()),
+      ]) {
+        expect(readBack.toSpkiDer(), key.toSpkiDer());
+      }
+      expect(signedInvoice().publicKey, base64.encode(key.toSpkiDer()));
+      expect(
+        Certificate.fromPem(p256CertificatePem).publicKey,
+        throwsNative<InvalidInputException>('secp256k1'),
+      );
+    });
+
     test('a failed finish consumes the pending signature', () {
       final pending = FinalizedInvoice.fromXml(
         invoiceXml,

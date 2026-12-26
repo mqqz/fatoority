@@ -8,6 +8,7 @@ import pytest
 
 from fatoora import (
     Certificate,
+    ComplianceCsid,
     CsrProperties,
     Environment,
     FinalizedInvoice,
@@ -16,6 +17,7 @@ from fatoora import (
     PendingCsrSignature,
     PendingInvoiceSignature,
     PendingXmlSignature,
+    ProductionCsid,
     PublicKey,
     SigningKey,
     begin_signing_xml,
@@ -25,6 +27,7 @@ from fatoora import (
 ROOT = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures"
 CERT = (ROOT / "sdk-parity/credentials/certificate.der").read_bytes()
 KEY = (ROOT / "sdk-parity/credentials/private-key.der").read_bytes()
+TOKEN = (ROOT / "certs/zatca_cert_b64.txt").read_text().strip()
 XML = (ROOT / "sdk-parity/cases/simplified-invoice/input.xml").read_text()
 PROPERTIES = (ROOT / "csr-configs/csr-config-example-EN.properties").read_text()
 
@@ -67,6 +70,31 @@ def test_signer_construction_validates_the_key_pair():
     assert signer.certificate.to_der() == CERT
     with pytest.raises(InvalidInputError, match="does not match"):
         InvoiceSigner(certificate, SigningKey.generate())
+
+
+@pytest.mark.parametrize("cls", [ComplianceCsid, ProductionCsid])
+def test_credentials_give_the_signing_certificate(cls):
+    credentials = cls(Environment.NON_PRODUCTION, token=TOKEN, secret="secret")
+    certificate = credentials.certificate
+    credentials.close()
+    assert certificate.to_der() == CERT == Certificate.from_binary_security_token(TOKEN).to_der()
+    invoice = FinalizedInvoice.from_xml(XML).sign(InvoiceSigner(certificate, SigningKey.from_der(KEY)))
+    assert invoice.serial == certificate.serial_number
+    with pytest.raises(InvalidInputError, match="does not match"):
+        InvoiceSigner(certificate, SigningKey.generate())
+
+
+@pytest.mark.parametrize("token,details", [
+    ("opaque-token", {"type": "binary_security_token", "reason": "invalid_base64"}),
+    (base64.b64encode(CERT).decode(), {"type": "binary_security_token", "reason": "invalid_nested_base64"}),
+])
+def test_bad_tokens_are_errors_without_the_token(token, details):
+    credentials = ProductionCsid(Environment.NON_PRODUCTION, token=token, secret="test-secret")
+    for read in (lambda: credentials.certificate, lambda: Certificate.from_binary_security_token(token)):
+        with pytest.raises(InvalidInputError) as caught:
+            read()
+        assert caught.value.details == details
+        assert token not in str(caught.value) and "test-secret" not in str(caught.value)
 
 
 def test_xml_two_phase_matches_software_signing_and_consumes():
@@ -152,3 +180,52 @@ def test_public_key_encodings():
         PublicKey.from_sec1(point[:10])
     with pytest.raises(InvalidInputError):
         PublicKey.from_spki_der(b"junk")
+
+
+def test_certificate_public_key_reads_in_every_encoding():
+    certificate = Certificate.from_der(CERT)
+    key = certificate.public_key
+    certificate.close()
+    assert key.to_sec1() == KEY[-65:]
+    assert key.to_spki_pem() == _spki_pem()
+    der = key.to_spki_der()
+    for read_back in (PublicKey.from_spki_der(der), PublicKey.from_spki_pem(key.to_spki_pem()),
+                      PublicKey.from_sec1(key.to_sec1())):
+        assert read_back.to_spki_der() == der
+        assert read_back == key and len({read_back, key}) == 1
+    other = PublicKey.from_sec1(SigningKey.generate().to_der()[-65:])
+    assert key != other and key != der
+    # A signed invoice states the same key as Base64 text.
+    signed = FinalizedInvoice.from_xml(XML).sign(InvoiceSigner.from_der(CERT, KEY))
+    assert signed.public_key == base64.b64encode(der).decode()
+
+
+@pytest.mark.parametrize("create", [
+    lambda: Certificate.from_der(CERT).public_key,
+    lambda: PublicKey.from_sec1(KEY[-65:]),
+    lambda: PublicKey.from_spki_pem(_spki_pem()),
+    lambda: PublicKey.from_spki_der(Certificate.from_der(CERT).public_key.to_spki_der()),
+])
+def test_closed_public_keys_keep_their_equality_and_hash(create):
+    other = PublicKey.from_sec1(SigningKey.generate().to_der()[-65:])
+    seen, keys = {other}, [other]
+    with create() as key:  # not compared before it is closed
+        keys.append(key)
+    key.close()
+    seen.add(key)
+    with create() as hashed:
+        seen.add(hashed)
+    other.close()
+    assert seen == {key, other} and len(seen) == 2
+    assert create() in seen and create() in keys and keys.index(create()) == 1
+    assert key == create() and key != other and hash(key) == hash(create())
+    with pytest.raises(InvalidInputError, match="closed"):
+        key.to_sec1()
+
+
+def test_certificate_with_another_kind_of_key_still_parses():
+    certificate = Certificate.from_pem((ROOT / "certs/synthetic_p256.pem").read_text())
+    assert certificate.subject == "CN=Synthetic P-256"
+    with pytest.raises(InvalidInputError) as caught:
+        certificate.public_key
+    assert caught.value.details["type"] == "unsupported_key"

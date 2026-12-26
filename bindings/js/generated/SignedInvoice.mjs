@@ -250,6 +250,9 @@ export class SignedInvoice {
         }
     }
 
+    /**
+     * The public key of the signing certificate as Base64 DER text, not a `PublicKey`.
+     */
     publicKey() {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 

@@ -169,7 +169,7 @@ final class SignedInvoice implements ffi.Finalizable {
     return write.finalize();
   }
 
-  ///
+  /// The public key of the signing certificate as Base64 DER text, not a `PublicKey`.
   ///
   /// Throws [BindingError] on failure.
   String publicKey() {

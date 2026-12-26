@@ -561,6 +561,95 @@ static void external_signing(const char *fixture) {
     free(cert_der);
 }
 
+static void credential_certificate(const char *fixture) {
+    FatooraError *error = NULL;
+    size_t token_len = 0, cert_len = 0;
+    char *token = (char *)read_fixture(fixture, "../certs/zatca_cert_b64.txt", &token_len);
+    token[strcspn(token, "\r\n")] = 0;
+    unsigned char *cert_der = read_fixture(fixture, "credentials/certificate.der", &cert_len);
+
+    FatooraComplianceCsid *compliance = NULL;
+    FatooraProductionCsid *production = NULL;
+    FatooraCertificate *certificates[3] = {NULL, NULL, NULL};
+    assert(fatoora_compliance_csid_new(FATOORA_NON_PRODUCTION, NULL, token, "secret", &compliance, NULL) == FATOORA_OK);
+    assert(fatoora_production_csid_new(FATOORA_NON_PRODUCTION, NULL, token, "secret", &production, NULL) == FATOORA_OK);
+    assert(fatoora_compliance_csid_certificate(compliance, &certificates[0], NULL) == FATOORA_OK);
+    assert(fatoora_production_csid_certificate(production, &certificates[1], NULL) == FATOORA_OK);
+    assert(fatoora_certificate_from_binary_security_token(token, &certificates[2], NULL) == FATOORA_OK);
+    fatoora_compliance_csid_free(compliance);
+    fatoora_production_csid_free(production);
+    for (size_t i = 0; i < 3; i++) {
+        /* The certificate outlives the credentials. */
+        FatooraBytes *der = NULL;
+        FatooraBytesView view = {0};
+        assert(fatoora_certificate_to_der(certificates[i], &der, NULL) == FATOORA_OK);
+        assert(fatoora_bytes_as_slice(der, &view, NULL) == FATOORA_OK);
+        assert(view.len == cert_len && memcmp(view.data, cert_der, cert_len) == 0);
+        fatoora_bytes_free(der);
+        fatoora_certificate_free(certificates[i]);
+    }
+
+    FatooraCertificate *invalid = NULL;
+    assert(fatoora_certificate_from_binary_security_token("opaque-token", &invalid, &error) == FATOORA_INVALID_INPUT);
+    assert(!invalid && strstr(fatoora_error_details_json(error), "\"invalid_base64\""));
+    assert(!strstr(fatoora_error_message(error), "opaque-token"));
+    fatoora_error_free(error);
+    free(cert_der);
+    free(token);
+}
+
+static void certificate_public_key(const char *fixture) {
+    FatooraError *error = NULL;
+    size_t cert_len = 0, key_len = 0, pem_len = 0;
+    unsigned char *cert_der = read_fixture(fixture, "credentials/certificate.der", &cert_len);
+    unsigned char *key_der = read_fixture(fixture, "credentials/private-key.der", &key_len);
+    char *p256_pem = (char *)read_fixture(fixture, "../certs/synthetic_p256.pem", &pem_len);
+
+    FatooraCertificate *certificate = NULL;
+    FatooraPublicKey *keys[4] = {NULL, NULL, NULL, NULL};
+    assert(fatoora_certificate_from_der(cert_der, cert_len, &certificate, NULL) == FATOORA_OK);
+    assert(fatoora_certificate_public_key(certificate, &keys[0], NULL) == FATOORA_OK);
+    /* The key outlives the certificate. */
+    fatoora_certificate_free(certificate);
+
+    FatooraBytes *spki = NULL, *point = NULL;
+    FatooraBytesView spki_view = {0}, point_view = {0};
+    char *pem = NULL;
+    assert(fatoora_public_key_to_spki_der(keys[0], &spki, NULL) == FATOORA_OK);
+    assert(fatoora_public_key_to_spki_pem(keys[0], &pem, NULL) == FATOORA_OK);
+    assert(fatoora_public_key_to_sec1(keys[0], &point, NULL) == FATOORA_OK);
+    assert(fatoora_bytes_as_slice(spki, &spki_view, NULL) == FATOORA_OK);
+    assert(fatoora_bytes_as_slice(point, &point_view, NULL) == FATOORA_OK);
+    /* PKCS#8 for secp256k1 ends with the same uncompressed point. */
+    assert(point_view.len == 65 && memcmp(point_view.data, key_der + key_len - 65, 65) == 0);
+
+    assert(fatoora_public_key_from_spki_der(spki_view.data, spki_view.len, &keys[1], NULL) == FATOORA_OK);
+    assert(fatoora_public_key_from_spki_pem(pem, &keys[2], NULL) == FATOORA_OK);
+    assert(fatoora_public_key_from_sec1(point_view.data, point_view.len, &keys[3], NULL) == FATOORA_OK);
+    for (size_t i = 0; i < 4; i++) {
+        FatooraBytes *again = NULL;
+        FatooraBytesView view = {0};
+        assert(fatoora_public_key_to_spki_der(keys[i], &again, NULL) == FATOORA_OK);
+        assert(fatoora_bytes_as_slice(again, &view, NULL) == FATOORA_OK);
+        assert(view.len == spki_view.len && memcmp(view.data, spki_view.data, view.len) == 0);
+        fatoora_bytes_free(again);
+        fatoora_public_key_free(keys[i]);
+    }
+    fatoora_string_free(pem);
+    fatoora_bytes_free(point);
+    fatoora_bytes_free(spki);
+
+    FatooraPublicKey *unsupported = NULL;
+    assert(fatoora_certificate_from_pem(p256_pem, &certificate, NULL) == FATOORA_OK);
+    assert(fatoora_certificate_public_key(certificate, &unsupported, &error) == FATOORA_INVALID_INPUT);
+    assert(!unsupported && strstr(fatoora_error_details_json(error), "\"unsupported_key\""));
+    fatoora_error_free(error);
+    fatoora_certificate_free(certificate);
+    free(p256_pem);
+    free(key_der);
+    free(cert_der);
+}
+
 /* The invoice counter and previous hash as one value. */
 static void chain_position(void) {
     static const char *const hash = "2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o=";
@@ -624,6 +713,8 @@ int main(int argc, char **argv) {
     line_builder();
     external_signing(argv[1]);
     invoice_hashes(argv[1]);
+    credential_certificate(argv[1]);
+    certificate_public_key(argv[1]);
     puts("C API contract passed");
     return 0;
 }

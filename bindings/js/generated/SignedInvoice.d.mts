@@ -44,6 +44,9 @@ export class SignedInvoice {
 
     signature(): string;
 
+    /**
+     * The public key of the signing certificate as Base64 DER text, not a `PublicKey`.
+     */
     publicKey(): string;
 
     /**

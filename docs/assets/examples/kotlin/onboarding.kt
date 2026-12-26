@@ -1,14 +1,27 @@
 import com.fatoora.*
 
 // --8<-- [start:onboard]
-fun onboard(client: ZatcaClient, csr: Csr, otp: String, samples: List<SignedInvoice>): ProductionCsid =
+fun onboard(client: ZatcaClient, csr: Csr, key: SigningKey, otp: String, samples: List<FinalizedInvoice>): ProductionCsid =
     client.requestComplianceCsid(csr, otp).use { compliance ->
-        for (invoice in samples) {
-            client.checkInvoiceCompliance(invoice, compliance).use { it.ensureAccepted() }
+        compliance.certificate().use { InvoiceSigner.create(it, key) }.use { signer ->
+            for (sample in samples) {
+                signer.sign(sample).use { invoice ->
+                    client.checkInvoiceCompliance(invoice, compliance).use { it.ensureAccepted() }
+                }
+            }
         }
         client.requestProductionCsid(compliance)
     }
 // --8<-- [end:onboard]
+
+// --8<-- [start:signer]
+/** Signs real invoices with the certificate in the final credentials. */
+fun createSigner(credentials: ProductionCsid, key: SigningKey): InvoiceSigner =
+    credentials.certificate().use { certificate ->
+        println("Renew before ${certificate.notAfter}")
+        InvoiceSigner.create(certificate, key)
+    }
+// --8<-- [end:signer]
 
 // --8<-- [start:clear]
 /** Returns the cleared XML, which is the invoice to give the buyer. */

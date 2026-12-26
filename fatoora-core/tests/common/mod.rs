@@ -1,5 +1,3 @@
-use base64ct::{Base64, Encoding};
-use fatoora_core::csr::SigningKey;
 use fatoora_core::invoice::{
     Address, Adjustment, DocumentAdjustment, FinalizedInvoice, InvoiceBuilder, InvoiceFlags,
     InvoiceNote, InvoiceSubType, InvoiceType, LineItem, OriginalInvoiceRef, OtherId, Party,
@@ -573,19 +571,6 @@ pub fn foreign_currency_standard_invoice() -> FinalizedInvoice {
     );
 
     builder.build().expect("build foreign currency invoice")
-}
-
-#[allow(dead_code)]
-pub fn signer_from_csid(
-    binary_security_token: &str,
-    key: &SigningKey,
-) -> fatoora_core::invoice::sign::InvoiceSigner {
-    // The token is base64-encoded DER bytes, which themselves are base64-encoded.
-    let b64_der_bytes = Base64::decode_vec(binary_security_token).expect("decode token");
-    let b64_der = String::from_utf8(b64_der_bytes).expect("token utf-8");
-    let der = Base64::decode_vec(&b64_der).expect("decode DER");
-    let key_der = key.to_der().expect("key der");
-    fatoora_core::invoice::sign::InvoiceSigner::from_der(&der, &key_der).expect("signer")
 }
 
 #[allow(dead_code)]

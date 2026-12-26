@@ -7,17 +7,31 @@ import 'package:fatoority/fatoority.dart';
 Future<ProductionCsid> onboard(
   ZatcaClient client,
   Csr csr,
+  SigningKey key,
   String otp,
-  Iterable<SignedInvoice> complianceInvoices,
+  Iterable<FinalizedInvoice> samples,
 ) async {
   final compliance = await client.requestComplianceCsid(csr, otp);
-  for (final invoice in complianceInvoices) {
-    final response = await client.checkInvoiceCompliance(invoice, compliance);
+  final signer = InvoiceSigner(compliance.certificate(), key);
+  for (final sample in samples) {
+    final response = await client.checkInvoiceCompliance(
+      signer.sign(sample),
+      compliance,
+    );
     response.ensureAccepted();
   }
   return client.requestProductionCsid(compliance);
 }
 // --8<-- [end:onboard]
+
+// --8<-- [start:signer]
+/// Signs real invoices with the certificate in the final credentials.
+InvoiceSigner createSigner(ProductionCsid credentials, SigningKey key) {
+  final certificate = credentials.certificate();
+  print('Renew before ${certificate.notAfter}');
+  return InvoiceSigner(certificate, key);
+}
+// --8<-- [end:signer]
 
 // --8<-- [start:report]
 /// Returns whether the invoice is settled. If not, send the same signed XML

@@ -17,6 +17,8 @@ namespace capi { struct Bytes; }
 class Bytes;
 namespace capi { struct Certificate; }
 class Certificate;
+namespace capi { struct PublicKey; }
+class PublicKey;
 } // namespace _native
 
 
@@ -37,6 +39,12 @@ public:
   inline static _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>> from_pem(std::string_view pem);
 
   inline static _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>> from_der(_native::diplomat::span<const uint8_t> der);
+
+  /**
+   * Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+   * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+   */
+  inline static _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>> from_binary_security_token(std::string_view token);
 
   inline std::unique_ptr<_native::Bytes> to_der() const;
 
@@ -96,6 +104,11 @@ public:
   inline bool permits_standard_invoices() const;
 
   inline bool permits_simplified_invoices() const;
+
+  /**
+   * The public key. An error if it is not a secp256k1 key.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>> public_key() const;
 
     inline const _native::capi::Certificate* AsFFI() const;
     inline _native::capi::Certificate* AsFFI();

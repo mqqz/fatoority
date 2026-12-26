@@ -9,6 +9,7 @@
 
 #include "BindingError.d.h"
 #include "Bytes.d.h"
+#include "PublicKey.d.h"
 
 #include "Certificate.d.h"
 
@@ -22,6 +23,9 @@ fatoora_Certificate_from_pem_result fatoora_Certificate_from_pem(DiplomatStringV
 
 typedef struct fatoora_Certificate_from_der_result {union {Certificate* ok; BindingError* err;}; bool is_ok;} fatoora_Certificate_from_der_result;
 fatoora_Certificate_from_der_result fatoora_Certificate_from_der(DiplomatU8View der);
+
+typedef struct fatoora_Certificate_from_binary_security_token_result {union {Certificate* ok; BindingError* err;}; bool is_ok;} fatoora_Certificate_from_binary_security_token_result;
+fatoora_Certificate_from_binary_security_token_result fatoora_Certificate_from_binary_security_token(DiplomatStringView token);
 
 Bytes* fatoora_Certificate_to_der(const Certificate* self);
 
@@ -52,6 +56,9 @@ fatoora_Certificate_invoice_types_result fatoora_Certificate_invoice_types(const
 bool fatoora_Certificate_permits_standard_invoices(const Certificate* self);
 
 bool fatoora_Certificate_permits_simplified_invoices(const Certificate* self);
+
+typedef struct fatoora_Certificate_public_key_result {union {PublicKey* ok; BindingError* err;}; bool is_ok;} fatoora_Certificate_public_key_result;
+fatoora_Certificate_public_key_result fatoora_Certificate_public_key(const Certificate* self);
 
 void fatoora_Certificate_destroy(Certificate* self);
 
