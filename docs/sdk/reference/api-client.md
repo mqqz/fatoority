@@ -232,6 +232,7 @@ The defaults are made for real use, so set only what you need:
     | `endpoint` / `proxy` | `String` |
     | `useProxy` | `false` for no proxy, not even the one in `proxy` |
 
+    A time or a size that is out of range throws an `IllegalArgumentException` that names the setting.
     `ZatcaClientBuilder` is for Java, which has no named arguments.
 
 === "Java"
@@ -250,6 +251,7 @@ The defaults are made for real use, so set only what you need:
     | `setEndpoint` / `setProxy` | `String` |
     | `disableProxy` | Nothing |
 
+    A time or a size that is out of range throws an `IllegalArgumentException` that names the setting.
     Close the `Config` after `build()`, not before. The builder needs no closing.
 
 === "Dart"

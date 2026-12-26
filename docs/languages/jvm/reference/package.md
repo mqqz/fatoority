@@ -98,8 +98,8 @@ Closing twice is safe. Using an object after that throws `IllegalStateException`
 from an object stays valid when you close the object itself. Closing a key does not wipe the
 copies you made of it, and does not promise to wipe the key itself from memory.
 
-`builder.build()`, `signer.sign(invoice)` and `signed.intoXml()` use up the object, even when
-they fail. To try again, start with a new one.
+`signer.sign(invoice)`, `signed.intoXml()` and the `build()` of an `InvoiceBuilder` or a
+`LineItemBuilder` use up the object, even when they fail. To try again, start with a new one.
 
 You can share an object between threads. Calls on the same object wait for each other, and
 `close()` waits for the calls that are running.

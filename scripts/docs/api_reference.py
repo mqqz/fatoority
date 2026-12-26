@@ -338,7 +338,8 @@ def csharp_api():
                 kind = "constructor" if text.startswith(name + "(") else "static" if text.startswith("static ") else "method"
             else:
                 name = text.split()[-1]
-                kind, text = "property", text + " { get; }"
+                accessors = re.search(r"\{ get; (?:init|set); \}", line)
+                kind, text = "property", text + " " + (accessors[0] if accessors else "{ get; }")
             doc = _xml_doc(lines, index)
             if name == "Dispose":
                 doc = "Release the native object. Safe to call twice; `using` calls it for you."
