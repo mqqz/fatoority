@@ -52,10 +52,14 @@ the previous invoice hash of the chain position.
 | The VAT number of the seller must be the one in the certificate. Otherwise ZATCA answers with the error `certificate-permissions`. | ZATCA staff, for [clearance](https://zatca1.discourse.group/t/2505/2) and for [third-party invoices](https://zatca1.discourse.group/t/690/2) |
 | For a self-billed invoice, it is the VAT number of the buyer | [ZATCA staff](https://zatca1.discourse.group/t/self-billing-errors/4491/2). The answer from ZATCA in the same thread has the error `SELF_BILLED_VALIDATION`, "Buyer vat number in the provided certificate is not equal the vat number in the XML". |
 | Devices of a VAT group get a certificate for the VAT number of the group, not of the member | The Detailed Technical Guideline, section 4.2. A certificate with the member's number is revoked. |
-| The buyer submits a self-billed invoice | The Detailed Technical Guideline, sections 4.1 and 4.2 |
+| The buyer submits a self-billed invoice | The Detailed Technical Guideline, sections 4.1 and 4.3.2 |
 
 ## Not confirmed
 
+- **The seller's VAT number of a third-party invoice.** In the thread cited above, ZATCA staff say that
+  it must be the one in the certificate. A user [answered later](https://zatca1.discourse.group/t/690/5)
+  that the simulation portal gave them an error exactly when the two were the same. Nobody replied to
+  that. We follow the staff's answer, so another VAT number is an error.
 - **Which certificate ZATCA compares.** The error speaks of the *authentication* certificate, which is
   the one in the credentials of the request. We check the *signing* certificate, because it is in the
   invoice. They are the same if you sign with the certificate of your credentials.
