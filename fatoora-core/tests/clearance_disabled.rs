@@ -194,6 +194,32 @@ fn the_error_says_what_happened() {
     assert_eq!(response.body(), corrected);
 }
 
+/// The answers that the live test recorded.
+#[test]
+fn the_answers_of_the_sandbox_are_understood() {
+    let error = ValidationResponse::decode_response(
+        InvoiceOperation::Clearance,
+        303,
+        include_bytes!("fixtures/clearance/sandbox-303.json"),
+    )
+    .unwrap_err();
+    assert!(matches!(error, ZatcaError::ClearanceDisabled(_)));
+
+    let response = ValidationResponse::decode_response(
+        InvoiceOperation::StandardReporting,
+        202,
+        include_bytes!("fixtures/clearance/sandbox-reported-202.json"),
+    )
+    .unwrap();
+    assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
+    assert_eq!(
+        response.reporting_status(),
+        Some(&ReportingStatus::Reported)
+    );
+    assert_eq!(response.clearance_status(), None);
+    assert_eq!(response.cleared_invoice_base64(), None);
+}
+
 #[tokio::test]
 async fn the_time_to_wait_is_kept() {
     let server = MockServer::start_async().await;
