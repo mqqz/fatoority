@@ -37,12 +37,31 @@ still accept both forms.
 
 - **The first counter in a published standard.** None of the documents above names it. We only have
   the staff answers.
-- **The counter after a renewal.** [One staff answer](https://zatca1.discourse.group/t/invoice-counter-value-reset/659)
-  says that it starts at 1 again with each new CSID. The resolution says that it cannot be reset,
-  and a request to confirm the answer got no reply. The library does not decide: the application
-  chooses between `first` and `after`.
+- **The counter after a renewal.** The sources disagree, see [below](#the-counter-after-a-renewal).
 - **What ZATCA does about a gap.** The guideline says that the sequence is checked later and not when
   an invoice arrives. We have not tested it.
+
+### The counter after a renewal
+
+ZATCA staff tie the chain to the CSID in all three threads. Only the first one is about renewals:
+
+| Source | What it says |
+| --- | --- |
+| [Staff, May 2024](https://zatca1.discourse.group/t/invoice-counter-value-reset/659/3), the accepted answer | "Yes ICV sequence is per CSID", and it is reset "Upon revocation of CSID" |
+| [The same person, November 2024](https://zatca1.discourse.group/t/invoice-counter-value-reset/659/5) | "yes every time CSID is revoked or renewed, Invoice Counter Value (ICV) should start from 1 again on the new CSID" |
+| [Staff, June 2024](https://zatca1.discourse.group/t/icv-pih-for-two-type-invoices-standard-simplified-in-same-device/1799/2) | "This sequence is associated with each device/PCISID onboarded" |
+| [Staff, June 2025](https://zatca1.discourse.group/t/new-software-icv-egs/7201/7) | The first invoice "from a new EGS (new PCSID)" has the initial previous hash |
+
+Against a restart:
+
+| Source | What it says |
+| --- | --- |
+| The Implementation Resolution, linked above | The counter cannot be reset |
+| [Staff, August 2023](https://zatca1.discourse.group/t/invoice-counter-value-reset/659/2) | "There is no rule that the ICV must be reset in the same active EGS unit, by the way you shouldn't" |
+
+A user then asked staff to confirm the restart after a renewal, and got no reply. So the library
+does not decide: the application chooses between `first` and `after`, and
+the production guide tells it to ask ZATCA.
 
 ## What the library cannot know
 

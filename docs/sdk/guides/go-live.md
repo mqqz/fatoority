@@ -89,6 +89,18 @@ A renewal is much like the first time:
    [got your first credentials](api.md#get-credentials).
 4. Get the new production credentials. Only now replace the old ones.
 
+**Ask ZATCA whether the invoice counter restarts with the new credentials.**{ #chain-after-renewal }
+Its staff [say that it starts at 1 again](https://zatca1.discourse.group/t/invoice-counter-value-reset/659),
+but its [E-Invoicing Implementation Resolution](https://zatca.gov.sa/en/E-Invoicing/Introduction/LawsAndRegulations/Documents/E-Invoicing%20Implementation%20Resolution_EN.pdf)
+says that the counter cannot be reset. {% if slug != "cli" %}The library does not choose for you:
+
+{% set first = {"rust": "ChainPosition::first()", "csharp": "ChainPosition.First()", "c": "fatoora_chain_position_first"}.get(slug, "ChainPosition.first()") %}
+{% set after = {"rust": "ChainPosition::after", "csharp": "ChainPosition.After", "c": "fatoora_chain_position_after"}.get(slug, "ChainPosition.after") %}
+- If it restarts, use `{{ first }}` for the first invoice with the new credentials.
+- If it goes on, use `{{ after }}` with the last invoice you issued.
+
+{% endif %}[What we found](https://docs.fatoority.com/development/chain-evidence/#the-counter-after-a-renewal) has all the sources.
+
 Rehearse this in simulation. The sandbox gives you the production credentials in step 2, without
 the checks.
 

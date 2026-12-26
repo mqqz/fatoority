@@ -152,6 +152,10 @@ Lock the device's last counter and hash while you issue an invoice, and save the
 [in the same transaction](../guides/go-live.md#3-keep-the-invoice-chain-safe). Pass the last invoice
 you issued, whatever its type, and even if ZATCA rejected it.
 
+**After a renewal, you decide where the chain goes on.** ZATCA's sources disagree on whether the
+counter restarts at 1 with new production credentials, so [ask ZATCA](../guides/go-live.md#chain-after-renewal)
+before you renew.
+
 These are [validation errors](errors.md#details). `field` and `kind` say what is wrong:
 
 | `field` | `kind` | Reason |
