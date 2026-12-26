@@ -393,8 +393,10 @@ void main() {
         () => SignedInvoice.fromXml(changed),
         throwsA(isA<FatooraException>()),
       );
-      // The former names keep working.
+      // The former names keep working. Dart 3.10 also reports them here.
+      // ignore: deprecated_member_use_from_same_package
       expect([signed.hash, signed.signedHash], [unsignedHash, unsignedHash]);
+      // ignore: deprecated_member_use_from_same_package
       expect(Xml.hash(xml), unsignedHash);
     });
 
