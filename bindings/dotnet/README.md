@@ -13,7 +13,7 @@ validate and submit ZATCA invoices without installing Java or the official SDK.
 The native core is written in Rust and ships inside the package. In the project's
 [recorded benchmarks](https://docs.fatoority.com/benchmarks/) it ran validation at
 over 200× and signing at 11–15× the speed of the official .NET SDK on the tested fixtures.
-[Documentation](https://docs.fatoority.com) ·
+[Documentation](https://docs.fatoority.com/csharp/) ·
 [Source](https://github.com/mqqz/fatoority) ·
 [Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)
 

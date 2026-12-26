@@ -10,7 +10,7 @@
     <Title>Fatoority: ZATCA Phase 2 SDK for .NET</Title>
     <Description>ZATCA Phase 2 e-invoicing SDK for C# and .NET. Generate, sign, validate and submit Saudi Arabian (Fatoora) invoices: UBL XML, offline XSD and business-rule validation, ECDSA signing, QR codes, CSR onboarding, clearance and reporting. No Java or official SDK needed.</Description>
     <PackageTags>zatca zatca-sdk zatca-phase-2 zatca-integration zatca-api fatoora saudi-arabia ksa e-invoicing einvoicing e-invoice invoice invoice-signing ubl xades qr-code csr vat</PackageTags>
-    <PackageProjectUrl>https://docs.fatoority.com</PackageProjectUrl>
+    <PackageProjectUrl>https://docs.fatoority.com/csharp/</PackageProjectUrl>
     <PackageLicenseFile>THIRD_PARTY_NOTICES.md</PackageLicenseFile>
     <RepositoryUrl>https://github.com/mqqz/fatoority</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

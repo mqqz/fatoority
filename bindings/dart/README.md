@@ -13,7 +13,7 @@ server-side SDK, then report or clear them through the ZATCA API.
 
 Works in Flutter apps on Android, iOS, macOS, Windows and Linux, and in plain
 Dart. The native core is written in Rust and ships with the package.
-[Documentation](https://docs.fatoority.com) ·
+[Documentation](https://docs.fatoority.com/dart/) ·
 [Source](https://github.com/mqqz/fatoority) ·
 [Examples](https://github.com/mqqz/fatoority/tree/main/bindings/dart/example)
 

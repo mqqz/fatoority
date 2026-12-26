@@ -24,7 +24,7 @@
     "typescript",
     "wasm"
   ],
-  "homepage": "https://docs.fatoority.com",
+  "homepage": "https://docs.fatoority.com/javascript/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mqqz/fatoority.git",

@@ -12,7 +12,7 @@ Java or the official SDK.
 - Clearance and reporting APIs over `fetch`, or your own HTTP transport
 
 One WebAssembly module (about 1.5 MB gzipped), ES modules, bundled TypeScript
-types and no runtime dependencies. [Documentation](https://docs.fatoority.com) ·
+types and no runtime dependencies. [Documentation](https://docs.fatoority.com/javascript/) ·
 [Source](https://github.com/mqqz/fatoority) ·
 [Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)
 

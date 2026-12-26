@@ -11,7 +11,7 @@ sign, validate and submit ZATCA invoices without installing Java or the official
 - Clearance and reporting APIs, synchronous or `async`
 
 The native core is written in Rust and ships inside the wheel. Typed, with no
-runtime dependencies. [Documentation](https://docs.fatoority.com) ·
+runtime dependencies. [Documentation](https://docs.fatoority.com/python/) ·
 [Source](https://github.com/mqqz/fatoority) ·
 [Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)
 

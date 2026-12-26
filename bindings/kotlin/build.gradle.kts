@@ -72,7 +72,7 @@ publishing.publications.withType<MavenPublication>().configureEach {
     pom {
         name.set("Fatoority: ZATCA Phase 2 SDK for Kotlin and Java")
         description.set("ZATCA Phase 2 e-invoicing SDK for Kotlin and Java: generate, sign, validate and submit Saudi Arabian (Fatoora) invoices without the official SDK")
-        url.set("https://github.com/mqqz/fatoority")
+        url.set("https://docs.fatoority.com/kotlin/")
         developers { developer {
             id.set("mqqz")
             name.set("mqqz")
