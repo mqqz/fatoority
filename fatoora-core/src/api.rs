@@ -66,7 +66,7 @@ pub enum ZatcaError {
     NotAccepted(Box<ValidationResponse>),
     /// The cleared invoice in a response cannot be read, or is not the submitted one. It does
     /// not mean that ZATCA rejected the invoice.
-    #[error("Cleared invoice is not usable: {problem}")]
+    #[error("Cleared invoice check failed: {problem}")]
     ClearedInvoice {
         /// HTTP status code of the response, when known.
         http_status: Option<u16>,

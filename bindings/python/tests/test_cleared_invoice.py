@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from fatoora import ClearedInvoice, InvoiceOperation, SignedInvoice, ValidationResponse
-from fatoora.errors import ApiError, CryptoError, FatooraError, InvalidInputError, ParseError, ValidationError
+from fatoora.errors import ApiError, CryptoError, FatooraError, InvalidInputError, ParseError, ValidationError, XmlError
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures/clearance"
 SUBMITTED = (FIXTURES / "submitted.xml").read_bytes().decode()
@@ -45,7 +45,7 @@ def changed(**fields):
 @pytest.mark.parametrize("fields, kind, reason, field", [
     ({"clearedInvoice": None}, ParseError, "missing", None),
     ({"clearedInvoice": "!!!"}, ParseError, "invalid_base64", None),
-    ({"clearedInvoice": "PEludm9pY2U+"}, ParseError, "invalid_xml", None),
+    ({"clearedInvoice": "PEludm9pY2U+"}, XmlError, "invalid_xml", None),
     ({"clearedInvoice": base64.b64encode(SUBMITTED.replace("Acme Inc", "Other").encode()).decode()},
      ValidationError, "field_mismatch", "seller"),
     ({"clearedInvoice": base64.b64encode(SUBMITTED.encode()).decode()}, ValidationError, "missing_signature", None),

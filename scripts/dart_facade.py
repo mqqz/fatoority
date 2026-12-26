@@ -12,15 +12,12 @@ import generate_kotlin
 
 # Objects the caller releases with dispose().
 RESOURCES = {
-    "Certificate", "FinalizedInvoice", "InvoiceBuilder", "InvoiceSigner", "LineItemBuilder",
-    "PendingCsrSignature", "PendingInvoiceSignature", "PendingXmlSignature", "SignedInvoice",
-    "SigningKey",
+    "Certificate", "ClearedInvoice", "FinalizedInvoice", "InvoiceBuilder", "InvoiceSigner",
+    "LineItemBuilder", "PendingCsrSignature", "PendingInvoiceSignature", "PendingXmlSignature",
+    "SignedInvoice", "SigningKey",
 }
 # Small immutable inputs that keep a native object, which needs no explicit release.
-HANDLES = {
-    "ChainPosition", "ClearedInvoice", "ComplianceCsid", "Csr", "CsrProperties", "ProductionCsid",
-    "PublicKey",
-}
+HANDLES = {"ChainPosition", "ComplianceCsid", "Csr", "CsrProperties", "ProductionCsid", "PublicKey"}
 # Plain Dart values that are also inputs. They keep their exact native state as JSON
 # and lend a temporary native object to each call.
 VALUES = {

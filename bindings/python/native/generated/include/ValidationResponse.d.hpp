@@ -57,8 +57,9 @@ public:
    *
    * Fails unless ZATCA accepted the clearance request and returned an invoice with the
    * same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
-   * duplicate works too, if ZATCA returned the invoice again. An error of the details
-   * type `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
+   * duplicate works too, if ZATCA returned the invoice again. If it did not, the cleared
+   * invoice in Base64 is absent: check that first. An error of the details type
+   * `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
    */
   inline _native::diplomat::result<std::unique_ptr<_native::ClearedInvoice>, std::unique_ptr<_native::BindingError>> match_cleared_invoice(const _native::SignedInvoice& submitted) const;
 

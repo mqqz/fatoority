@@ -416,6 +416,9 @@ void main() {
       expect(cleared.uuid, submitted.data.uuid);
       expect(cleared.invoiceHash, submitted.invoiceHash);
       expect(cleared.qrCode, isNot(submitted.qrCode));
+      cleared.dispose();
+      cleared.dispose();
+      expect(() => cleared.xml, throwsStateError);
     }
     decode(
       200,

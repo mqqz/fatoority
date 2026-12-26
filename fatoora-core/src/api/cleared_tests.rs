@@ -297,6 +297,28 @@ fn any_other_change_of_the_content_is_a_hash_mismatch() {
     }
 }
 
+/// Two more signatures over the submitted invoice, made with the key that signed it.
+fn signatures_by_the_taxpayer() -> [String; 2] {
+    use k256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
+    use k256::pkcs8::DecodePrivateKey;
+    let der =
+        include_bytes!("../../tests/fixtures/sdk-parity/credentials/private-key.der").as_slice();
+    let key = k256::SecretKey::from_pkcs8_der(der).unwrap();
+    let hash = Base64::decode_vec(submitted().invoice_hash().as_str()).unwrap();
+    let (first, _) = ecdsa::hazmat::sign_prehashed_rfc6979::<k256::Secp256k1, k256::sha2::Sha256>(
+        &key.to_nonzero_scalar(),
+        &Sha256::digest(&hash),
+        b"another nonce",
+    );
+    let first: Signature = first.normalize_s();
+    VerifyingKey::from(key.public_key())
+        .verify(&hash, &first)
+        .unwrap();
+    let (r, s) = first.split_scalars();
+    let second = Signature::from_scalars(r, -s).unwrap();
+    [first, second].map(|signature| Base64::encode_string(signature.to_der().as_bytes()))
+}
+
 #[test]
 fn a_new_signature_is_required() {
     let submitted = submitted();
@@ -311,6 +333,14 @@ fn a_new_signature_is_required() {
         Problem::MissingSignature
     );
 
+    // A second signature of the same key, with another nonce or in its other form, is not new.
+    for signature in signatures_by_the_taxpayer() {
+        assert_ne!(signature, submitted.signature());
+        let signed_again = with_text(submitted.xml(), "<ds:SignatureValue>", 0, &signature);
+        let signed_again = with_qr(&signed_again, &[(7, signature.as_bytes())]);
+        assert_eq!(mismatch(&signed_again), Problem::MissingSignature);
+    }
+
     // The guideline speaks of an additional signature. Both are allowed, but not checked.
     let start = xml.find("<sac:SignatureInformation>").unwrap();
     let end = "</sac:SignatureInformation>";
@@ -321,8 +351,32 @@ fn a_new_signature_is_required() {
 }
 
 #[test]
+fn a_wrapped_signature_is_the_same_signature() {
+    let wrap = |xml: &str| {
+        let value = text_of(xml, "<ds:SignatureValue>");
+        let wrapped = format!("\n{}\r\n  {}\n", &value[..40], &value[40..]);
+        with_text(xml, "<ds:SignatureValue>", 0, &wrapped)
+    };
+    returning(200, &wrap(&stamped()))
+        .match_cleared_invoice(&submitted())
+        .unwrap()
+        .verify_signature()
+        .unwrap();
+    assert_eq!(mismatch(&wrap(SUBMITTED)), Problem::MissingSignature);
+}
+
+#[test]
 fn a_signature_that_does_not_belong_is_invalid() {
     let xml = stamped();
+    // Real P-256 signatures, by another key and over another hash.
+    let hash = Base64::decode_vec(submitted().invoice_hash().as_str()).unwrap();
+    for (key, message) in [([8; 32], hash.as_slice()), ([7; 32], &[0; 32])] {
+        let signature: Signature = SigningKey::from_slice(&key).unwrap().sign(message);
+        let signature = Base64::encode_string(signature.to_der().as_bytes());
+        let forged = with_text(&xml, "<ds:SignatureValue>", 0, &signature);
+        let forged = with_qr(&forged, &[(7, signature.as_bytes())]);
+        assert_eq!(signature_problem(&forged), Problem::InvalidSignature);
+    }
     let other = Base64::encode_string("0".repeat(64).as_bytes());
     for (open, index, text) in [
         // Another invoice hash, signed properties hash, certificate hash and serial number.
@@ -414,14 +468,14 @@ fn the_qr_code_belongs_to_the_invoice_and_signature() {
     assert_eq!(mismatch(&empty), Problem::InvalidQrCode);
     // Another key in the QR code only shows when the signature is verified.
     let changed = with_qr(&xml, &[(8, b"key")]);
-    assert_eq!(signature_problem(&changed), Problem::InvalidQrCode);
+    assert_eq!(signature_problem(&changed), Problem::InvalidSignature);
 }
 
 #[test]
 fn the_qr_code_may_differ_from_ours() {
     let xml = stamped();
     let hash = submitted().invoice_hash().as_str().to_owned();
-    let check = |xml: &str| qr_code(xml, &hash, "");
+    let check = |xml: &str| qr_code(xml, &hash, "", "");
     // The same time, as UTC or as Riyadh time without an offset.
     for time in [
         "2024-01-01T12:30:00Z",
@@ -463,6 +517,10 @@ fn errors_name_the_problem_and_never_show_the_invoice() {
             problem,
         });
         assert!(std::error::Error::source(&error).is_some());
+        assert_eq!(
+            error.to_string(),
+            format!("Cleared invoice check failed: {problem}")
+        );
         serde_json::from_str(&error.details_json()).unwrap()
     };
     for (problem, reason, kind) in [
@@ -474,7 +532,7 @@ fn errors_name_the_problem_and_never_show_the_invoice() {
         (Problem::Missing, "missing", ErrorKind::Parse),
         (Problem::InvalidBase64, "invalid_base64", ErrorKind::Parse),
         (Problem::InvalidText, "invalid_text", ErrorKind::Parse),
-        (Problem::InvalidXml, "invalid_xml", ErrorKind::Parse),
+        (Problem::InvalidXml, "invalid_xml", ErrorKind::Xml),
         (
             Problem::HashMismatch,
             "hash_mismatch",

@@ -331,12 +331,16 @@ final class ClearedInvoice {
   /// The QR code to print on the invoice, in Base64.
   String get qrCode => _native(() => _raw.qrCode());
 
-  /// Verify the signature that ZATCA added, with the certificate inside the XML.
+  /// Verify the new signature with the certificate inside the XML.
   ///
   /// Success does not mean that the certificate is from ZATCA: its issuer, expiry and
   /// revocation are not checked. This always fails for an invoice from the developer
   /// sandbox, whose sample certificate does not belong to the signature.
   void verifySignature() => _native(() => _raw.verifySignature());
+
+  /// Releases the native object. Calling this again does nothing; any other
+  /// use afterwards throws a [StateError].
+  void dispose() => _raw.dispose();
 }
 
 /// Credentials for ZATCA's compliance checks, exchanged for a [ProductionCsid].

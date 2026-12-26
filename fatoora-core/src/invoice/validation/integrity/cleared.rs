@@ -4,19 +4,29 @@ use super::*;
 use crate::api::ClearedInvoiceProblem as Problem;
 
 /// Returns the QR code, if it repeats the content of the invoice with this `hash` and
-/// belongs to a signature other than `submitted_signature`. Verifies no signature.
+/// belongs to a signature that the taxpayer did not make. Does not verify that signature.
+///
+/// `signature` and `public_key` are those of the submitted invoice, in Base64. The key
+/// matters because signing the same invoice twice can give two signatures.
 pub(crate) fn qr_code(
     input: &str,
     hash: &str,
-    submitted_signature: &str,
+    signature: &str,
+    public_key: &str,
 ) -> Result<String, Problem> {
     let xml = Xml::parse(input).map_err(|_| Problem::InvalidXml)?;
-    let signatures: Vec<String> = xml
+    // An RSA signature has at most 1024 bytes, and an EC key far less.
+    let decode = |value: &str| lexical::decode_base64(value, 1024).unwrap_or_default();
+    let (submitted, key, digest) = (decode(signature), decode(public_key), decode(hash));
+    // Ask which key made the signature, not which certificate is next to it: the sandbox
+    // returns the public sample certificate, which taxpayers also sign with there.
+    let ours = |value: &[u8]| value == submitted || verify_secp256k1(&key, &digest, value).is_ok();
+    let signatures: Vec<Vec<u8>> = xml
         .all(DS, "SignatureValue")
         .0
         .into_iter()
-        .map(|node| nav::content(node).trim().to_owned())
-        .filter(|value| !value.is_empty() && value != submitted_signature)
+        .map(|node| decode(&nav::content(node)))
+        .filter(|value| !value.is_empty() && !ours(value))
         .collect();
     if signatures.is_empty() {
         return Err(Problem::MissingSignature);
@@ -27,7 +37,10 @@ pub(crate) fn qr_code(
     }
     let tags =
         qr_invoice_values(&xml, hash, QrProfile::Cleared).map_err(|_| Problem::InvalidQrCode)?;
-    if !signatures.iter().any(|value| tags[&7] == value.as_bytes()) {
+    if !signatures
+        .iter()
+        .any(|value| tags[&7] == Base64::encode_string(value).as_bytes())
+    {
         return Err(Problem::InvalidQrCode);
     }
     xml.text(&qr).map_err(|_| Problem::InvalidQrCode)
@@ -50,7 +63,8 @@ pub(crate) fn verify_signature(input: &str) -> Result<(), Problem> {
             // Another structure, algorithm or key is not proof of a wrong signature.
             _ => Problem::UnsupportedSignature,
         })?;
-    qr_for_profile(&xml, &verified, QrProfile::Cleared).map_err(|_| Problem::InvalidQrCode)
+    // Matching has checked the other values of the QR code, so only the key is left.
+    qr_for_profile(&xml, &verified, QrProfile::Cleared).map_err(|_| Problem::InvalidSignature)
 }
 
 /// ZATCA's simulation signs with a P-256 key, unlike the certificates it gives to taxpayers.

@@ -64,7 +64,7 @@ public:
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> qr_code_write(W& writeable_output) const;
 
   /**
-   * Verify the signature that ZATCA added, with the certificate inside the XML.
+   * Verify the new signature with the certificate inside the XML.
    *
    * Success does not mean that the certificate is from ZATCA: its issuer, expiry and
    * revocation are not checked. This always fails for an invoice from the developer

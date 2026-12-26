@@ -887,7 +887,7 @@ class ClearedInvoice(_Owned):
         return self._invoke("qr_code")
 
     def verify_signature(self) -> None:
-        """Verify the signature that ZATCA added, with the certificate inside the XML.
+        """Verify the new signature with the certificate inside the XML.
 
         Success does not mean that the certificate is from ZATCA: its issuer, expiry and
         revocation are not checked. Raises ``CryptoError`` if the signature is wrong
@@ -927,7 +927,8 @@ class ValidationResponse(_Owned):
         """Get the cleared invoice, after checking that it is the ``submitted`` one.
 
         It must have the same UUID and invoice hash, a new signature, and a QR code that
-        belongs to both. A duplicate works too, if ZATCA returned the invoice again.
+        belongs to both. A duplicate works too, if ZATCA returned the invoice again. If it
+        did not, ``cleared_invoice_base64`` is ``None``: check that first.
 
         Raises ``ApiError`` unless ZATCA accepted the invoice. Any other error has the
         details type ``api_cleared_invoice``, and does not mean that ZATCA rejected the

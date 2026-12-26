@@ -115,7 +115,8 @@ final class ValidationResponse {
   ///
   /// The invoice must have the same UUID and invoice hash, a new signature, and a QR
   /// code that belongs to both. A duplicate works too, if ZATCA returned the invoice
-  /// again. See [ClearedInvoice.verifySignature] for the new signature.
+  /// again. If it did not, [clearedInvoiceBase64] is null: check that first. See
+  /// [ClearedInvoice.verifySignature] for the new signature.
   ///
   /// Throws an [ApiException] unless ZATCA accepted the invoice. Any other error has
   /// the details type `api_cleared_invoice`, and does not mean that ZATCA rejected the

@@ -236,6 +236,8 @@ test('a cleared invoice is matched with the submitted one', () => {
   const problem = (type, reason) => (e) => e instanceof type && e.details.type === 'api_cleared_invoice' && e.details.reason === reason;
   const other = JSON.stringify({ ...JSON.parse(synthetic), clearedInvoice: null });
   assert.throws(() => decode(other, 208).matchClearedInvoice(submitted), problem(sdk.ParseError, 'missing'));
+  const malformed = JSON.stringify({ ...JSON.parse(synthetic), clearedInvoice: 'PEludm9pY2U+' });
+  assert.throws(() => decode(malformed).matchClearedInvoice(submitted), problem(sdk.XmlError, 'invalid_xml'));
   assert.throws(() => decode(synthetic, 200, sdk.InvoiceOperation.Reporting).matchClearedInvoice(submitted), problem(sdk.InvalidInputError, 'not_clearance'));
   assert.throws(() => decode(synthetic).matchClearedInvoice(invoice()), problem(sdk.ValidationError, 'field_mismatch'));
   assert.throws(() => decode(synthetic).matchClearedInvoice('<Invoice/>'), { name: 'TypeError', message: 'submitted is not a SignedInvoice' });

@@ -886,7 +886,7 @@ pub mod ffi {
         pub fn qr_code(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.0.qr_code(), out))
         }
-        /// Verify the signature that ZATCA added, with the certificate inside the XML.
+        /// Verify the new signature with the certificate inside the XML.
         ///
         /// Success does not mean that the certificate is from ZATCA: its issuer, expiry and
         /// revocation are not checked. This always fails for an invoice from the developer
@@ -928,8 +928,9 @@ pub mod ffi {
         ///
         /// Fails unless ZATCA accepted the clearance request and returned an invoice with the
         /// same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
-        /// duplicate works too, if ZATCA returned the invoice again. An error of the details
-        /// type `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
+        /// duplicate works too, if ZATCA returned the invoice again. If it did not, the cleared
+        /// invoice in Base64 is absent: check that first. An error of the details type
+        /// `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
         pub fn match_cleared_invoice(
             &self,
             submitted: &SignedInvoice,
