@@ -30,12 +30,22 @@ pub struct FinalizedInvoice {
 ///     invoice.to_xml_with_format(XmlFormat::Compact);
 /// }
 /// ```
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct SignedInvoice {
     finalized: FinalizedInvoice,
     signed_properties: SignedProperties,
     qr_code: String,
     signed_xml: String,
+}
+
+// Manual impl: the derived one would print the whole invoice into a log.
+impl std::fmt::Debug for SignedInvoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SignedInvoice")
+            .field("uuid", self.uuid())
+            .field("invoice_hash", self.invoice_hash())
+            .finish_non_exhaustive()
+    }
 }
 
 /// Builder that checks selected fields and computes invoice totals.
