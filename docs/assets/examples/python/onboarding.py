@@ -26,8 +26,9 @@ def signer(credentials: ProductionCsid, key: SigningKey) -> InvoiceSigner:
 def clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCsid) -> str | None:
     """Return the cleared XML, which is the invoice to give the buyer.
 
-    ``None`` means that ZATCA accepted the invoice, but did not return it: use the one you
-    stored the first time. Any other problem raises an error.
+    ``None`` means that ZATCA accepted the invoice, but did not return it. Look for the
+    cleared invoice in an earlier response. Do not give the buyer the XML you sent.
+    Any other problem raises an error.
     """
     response = client.clear_standard_invoice(invoice, credentials, clearance=ClearanceMode.ENABLED)
     response.ensure_accepted()

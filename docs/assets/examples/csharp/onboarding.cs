@@ -30,8 +30,9 @@ static class Onboarding
 
     // --8<-- [start:clear]
     // Returns the cleared XML, which is the invoice to give the buyer.
-    // Null means that ZATCA accepted the invoice, but did not return it: use the one you
-    // stored the first time. Any other problem throws.
+    // Null means that ZATCA accepted the invoice, but did not return it. Look for the cleared
+    // invoice in an earlier response. Do not give the buyer the XML you sent.
+    // Any other problem throws.
     static string? Clear(ZatcaClient client, SignedInvoice invoice, ProductionCsid credentials)
     {
         using var response = client.ClearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en");

@@ -47,7 +47,8 @@ FatooraStatus create_signer(const FatooraProductionCsid *credentials, const Fato
 
 // --8<-- [start:clear]
 /* Sets *xml to the cleared XML, which is the invoice to give the buyer. NULL means that ZATCA
-   accepted the invoice, but did not return it: use the one you stored the first time.
+   accepted the invoice, but did not return it. Look for the cleared invoice in an earlier
+   response. Do not give the buyer the XML you sent.
    Free *xml with fatoora_string_free. */
 FatooraStatus clear_invoice(const FatooraZatcaClient *client, const FatooraSignedInvoice *invoice,
                             const FatooraProductionCsid *credentials, char **xml, FatooraError **error) {

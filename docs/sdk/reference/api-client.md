@@ -45,7 +45,7 @@ passes for accepted and duplicate invoices, and fails for the others.
 
 A duplicate is HTTP 409 when you report and HTTP 208 when you clear. Treat it as accepted,
 whatever the other statuses say. A 208 normally contains the cleared invoice. If it does not,
-use the one you stored the first time.
+look for it in an earlier response. See [no usable invoice](#no-cleared-invoice).
 
 | Value | Content |
 | --- | --- |

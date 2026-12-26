@@ -31,8 +31,8 @@ pub fn signer(credentials: &ProductionCsid, key: SigningKey) -> Result<InvoiceSi
 
 // --8<-- [start:clear]
 /// Returns the cleared XML, which is the invoice to give the buyer.
-/// `None` means that ZATCA accepted the invoice, but did not return it: use the one you
-/// stored the first time.
+/// `None` means that ZATCA accepted the invoice, but did not return it. Look for the cleared
+/// invoice in an earlier response. Do not give the buyer the XML you sent.
 pub async fn clear(
     client: &ZatcaClient,
     invoice: &SignedInvoice,
