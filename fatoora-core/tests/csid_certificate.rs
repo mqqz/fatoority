@@ -8,6 +8,8 @@ use fatoora_core::certificate::{Certificate, CertificateError, SecurityTokenProb
 use fatoora_core::config::Environment;
 use fatoora_core::csr::SigningKey;
 use fatoora_core::invoice::sign::{InvoiceSigner, SigningError};
+use k256::ecdsa::Signature;
+use k256::ecdsa::signature::hazmat::PrehashSigner;
 
 /// The public sample certificate of the ZATCA SDK, encoded like a `binarySecurityToken`.
 const TOKEN: &str = include_str!("fixtures/certs/zatca_cert_b64.txt");
@@ -88,11 +90,10 @@ fn an_external_key_needs_no_private_key_here() {
 
     // A signature by another key is still refused.
     let pending = invoice.begin_signing(&certificate).unwrap();
-    assert!(
-        pending
-            .finish_der(&signature[..signature.len() - 1])
-            .is_err()
-    );
+    let other = k256::ecdsa::SigningKey::from_bytes((&[0x42; 32]).into()).unwrap();
+    let foreign: Signature = other.sign_prehash(pending.prehash()).unwrap();
+    let error = pending.finish_der(foreign.to_der().as_bytes()).unwrap_err();
+    assert!(matches!(error, SigningError::InvalidInput(_)), "{error}");
 }
 
 #[test]
