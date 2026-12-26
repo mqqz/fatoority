@@ -184,6 +184,10 @@ back. **Give the buyer that version.**
 
     {{ snippet("onboarding", "clear") }}
 
+Store the cleared invoice as soon as you get it. If you send the same invoice again, ZATCA may
+answer that it is a duplicate and leave the cleared version out. Then use the one you stored.
+**Never give the buyer the XML you sent:** it does not have ZATCA's stamp.
+
 ## Next
 
 - [Go live](go-live.md)

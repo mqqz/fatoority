@@ -21,7 +21,8 @@ static class Onboarding
     {
         using var response = client.ClearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en");
         response.EnsureAccepted();
-        return response.ClearedInvoiceXml ?? invoice.Xml;
+        return response.ClearedInvoiceXml
+            ?? throw new InvalidOperationException("ZATCA returned no cleared invoice: use the one stored the first time");
     }
     // --8<-- [end:clear]
 }

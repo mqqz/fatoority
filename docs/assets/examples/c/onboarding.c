@@ -20,7 +20,8 @@ FatooraStatus onboard(const FatooraZatcaClient *client, const FatooraCsr *csr, c
 
 // --8<-- [start:clear]
 /* Sets *xml to the cleared XML, which is the invoice to give the buyer, or to NULL
-   if ZATCA returned none. Free it with fatoora_string_free. */
+   if ZATCA returned none: then use the one stored the first time, not the XML you sent.
+   Free it with fatoora_string_free. */
 FatooraStatus clear_invoice(const FatooraZatcaClient *client, const FatooraSignedInvoice *invoice,
                             const FatooraProductionCsid *credentials, char **xml, FatooraError **error) {
     FatooraValidationResponse *response = NULL;

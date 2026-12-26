@@ -28,6 +28,9 @@ pub async fn clear(
         .clear_standard_invoice(invoice, credentials, ClearanceMode::Enabled, Some("en"))
         .await?;
     response.ensure_accepted()?;
-    Ok(response.cleared_invoice_xml()?.unwrap_or_else(|| invoice.xml().to_owned()))
+    response.cleared_invoice_xml()?.ok_or_else(|| ZatcaError::ClearedInvoice {
+        http_status: response.http_status(),
+        message: "ZATCA returned no cleared invoice: use the one stored the first time".into(),
+    })
 }
 // --8<-- [end:clear]

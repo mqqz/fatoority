@@ -15,5 +15,8 @@ def clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCs
     """Return the cleared XML, which is the invoice to give the buyer."""
     response = client.clear_standard_invoice(invoice, credentials, clearance=ClearanceMode.ENABLED)
     response.ensure_accepted()
-    return response.cleared_invoice_xml or invoice.xml
+    cleared = response.cleared_invoice_xml
+    if cleared is None:
+        raise RuntimeError("ZATCA returned no cleared invoice: use the one stored the first time")
+    return cleared
 # --8<-- [end:clear]

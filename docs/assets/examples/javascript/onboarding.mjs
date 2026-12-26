@@ -16,6 +16,8 @@ export async function onboard(client, csr, otp, samples) {
 export async function clear(client, invoice, credentials) {
   const response = await client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, 'en');
   response.ensureAccepted();
-  return response.clearedInvoiceXml ?? invoice.xml;
+  const cleared = response.clearedInvoiceXml;
+  if (cleared === null) throw new Error('ZATCA returned no cleared invoice: use the one stored the first time');
+  return cleared;
 }
 // --8<-- [end:clear]

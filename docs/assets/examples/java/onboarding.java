@@ -22,7 +22,10 @@ class Onboarding {
                  client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en")) {
             response.ensureAccepted();
             String cleared = response.getClearedInvoiceXml();
-            return cleared != null ? cleared : invoice.getXml();
+            if (cleared == null) {
+                throw new IllegalStateException("ZATCA returned no cleared invoice: use the one stored the first time");
+            }
+            return cleared;
         }
     }
     // --8<-- [end:clear]

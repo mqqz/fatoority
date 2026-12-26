@@ -15,6 +15,8 @@ fun onboard(client: ZatcaClient, csr: Csr, otp: String, samples: List<SignedInvo
 fun clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCsid): String =
     client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en").use { response ->
         response.ensureAccepted()
-        response.clearedInvoiceXml ?: invoice.xml
+        checkNotNull(response.clearedInvoiceXml) {
+            "ZATCA returned no cleared invoice: use the one stored the first time"
+        }
     }
 // --8<-- [end:clear]
