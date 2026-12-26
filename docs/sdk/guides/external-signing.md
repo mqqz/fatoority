@@ -200,6 +200,9 @@ The CSR needs the public half of your key.
     PKCS#11 wraps the point in an extra DER layer (an OCTET STRING); remove it first.
     For an Azure JWK, join the byte `04`, `x` and `y`.
 
+    To check that a certificate belongs to your key,
+    [read its public key](../reference/invoice-signing.md#public-key) and compare the two.
+
 ## Next
 
 - [Validate the signed invoice](validation.md)

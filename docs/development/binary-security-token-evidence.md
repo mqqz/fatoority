@@ -1,11 +1,11 @@
 ---
-title: Security token evidence and open questions
+title: Binary security token evidence and open questions
 description: How ZATCA encodes the certificate in a binarySecurityToken, where that comes from, and what is still uncertain.
 ---
 
-# Security token evidence
+# Binary security token evidence
 
-`Certificate::from_security_token` in `fatoora-core/src/certificate.rs` accepts one form of
+`Certificate::from_binary_security_token` in `fatoora-core/src/certificate.rs` accepts one form of
 `binarySecurityToken`: the DER certificate in Base64, encoded in Base64 again. Anything else is an
 error. It does not try other forms.
 

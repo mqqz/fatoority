@@ -289,7 +289,7 @@ A missing or wrong invoice field looks like this:
 | `api_unauthorized` | `response`: timestamp, status, error, message |
 | `api_server` | `response`: category, code, message |
 | `api_renewal_response` | `http_status`; `reason`: `malformed_body`, `invalid_field` or `unexpected_disposition`; `field` or null. See [renewing credentials](api-client.md#renewal). |
-| `security_token` | `reason`: `invalid_base64` for the token, or `invalid_nested_base64` for the text inside it. See [certificates from a token](invoice-signing.md#security-token). |
+| `binary_security_token` | `reason`: `invalid_base64` for the token, or `invalid_nested_base64` for the text inside it. See [certificates from a token](invoice-signing.md#binary-security-token). |
 | `missing_property` | `path`, `key` |
 | `properties_parse` | `path`, `diagnostics` |
 | `io` | `path`, `diagnostics` |

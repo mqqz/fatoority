@@ -13,8 +13,13 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 - `CsidCredentials::certificate` reads the certificate in the credentials, so you no
   longer decode the `binarySecurityToken` yourself:
   `InvoiceSigner::new(credentials.certificate()?, key)`. For a stored token there is
-  `Certificate::from_security_token`. A token in another form is the new
-  `CertificateError::SecurityToken`, with a `SecurityTokenProblem` and without the token.
+  `Certificate::from_binary_security_token`. A token in another form is the new
+  `CertificateError::BinarySecurityToken`, with a `BinarySecurityTokenProblem` and
+  without the token.
+- `Certificate::public_key` gives the public key as a `PublicKey`, or
+  `CertificateError::UnsupportedKey` if it is not a secp256k1 key.
+  `PublicKey::to_spki_der`, `to_spki_pem` and `to_sec1` (the uncompressed point) write
+  the forms that its constructors read.
 
 #### Changed (breaking)
 
@@ -59,8 +64,11 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 #### Added
 
 - Compliance and production credentials have `certificate`, and `Certificate` has
-  `from_security_token`, in each language's naming. A token in another form is an
-  invalid-input error of the type `security_token`.
+  `from_binary_security_token`, in each language's naming. A token in another form is an
+  invalid-input error of the type `binary_security_token`.
+- `Certificate` has `public_key`, and `PublicKey` has `to_spki_der`, `to_spki_pem` and
+  `to_sec1`, in each language's naming. In Python, two `PublicKey` objects with the same key are
+  equal. The public key of a signed invoice is still Base64 DER text.
 
 #### Changed (breaking)
 

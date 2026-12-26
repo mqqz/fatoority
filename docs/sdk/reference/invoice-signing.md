@@ -30,7 +30,7 @@ certificate is trusted, and it does not check the invoice against the business r
 | QR code | The text to put in the QR image. See [QR codes](qr.md). |
 | Invoice hash | The hash stored in the signature |
 | Calculated hash | The same hash, calculated again from the XML |
-| Signature, public key | In Base64 |
+| Signature, public key | DER, as Base64 text |
 | ZATCA key signature | ZATCA's signature of the public key. Not in every certificate. |
 | Issuer, serial number | Who issued the certificate, and its number |
 | Certificate hash, signed properties hash | Hashes inside the XAdES signature |
@@ -40,7 +40,7 @@ A certificate gives you its subject, issuer, serial number, dates, VAT number, a
 types it allows, such as `1100`. The VAT number and invoice types can be missing. Then the
 checks for standard and simplified invoices are both false.
 
-### Certificates from a security token { #security-token }
+### Certificates from a binary security token { #binary-security-token }
 
 The `binarySecurityToken` of compliance and production credentials holds the certificate. ZATCA
 encodes the DER bytes in Base64 twice, and that is the only form accepted: a token that you
@@ -48,13 +48,37 @@ decoded once, a PEM text, or a line break at the end is an error.
 
 | The token | Error |
 | --- | --- |
-| Is not Base64 | [`security_token`](errors.md#details), `invalid_base64` |
-| Decodes to something that is not Base64 | [`security_token`](errors.md#details), `invalid_nested_base64` |
+| Is not Base64 | [`binary_security_token`](errors.md#details), `invalid_base64` |
+| Decodes to something that is not Base64 | [`binary_security_token`](errors.md#details), `invalid_nested_base64` |
 | Does not hold an X.509 certificate | [`certificate`](errors.md#details) |
 
 The error never shows the token. Reading a certificate does not check who issued it, whether it has
 expired, or whether ZATCA revoked it. The key is checked when you create a signer or finish an
 external signature.
+
+### The public key of a certificate { #public-key }
+
+Read it with `{{ name("public_key") }}` on the certificate. Use it to compare the certificate with the
+key in your HSM or KMS, or to check signatures in another program. You get a `PublicKey`, which
+writes three forms:
+
+| Call | Form |
+| --- | --- |
+| `{{ name("to_spki_der") }}` | DER bytes (`SubjectPublicKeyInfo`) |
+| `{{ name("to_spki_pem") }}` | The same as PEM text (`BEGIN PUBLIC KEY`) |
+| `{{ name("to_sec1") }}` | The uncompressed point: the byte `04`, then X and Y. 65 bytes. |
+
+{% if slug in ("rust", "python") %}Two `PublicKey` values with the same key are equal, so compare them with `==`.
+{% elif slug == "c" %}To compare it with another key, load that one as a public key too, and compare their DER bytes.
+{% else %}To compare it with another key, load that one as a `PublicKey` too, and compare the bytes of
+`{{ name("to_spki_der") }}`. Two `PublicKey` objects are not equal, even when they hold the same key.
+{% endif %}
+
+If the certificate has a key that is not secp256k1, the kind that signs invoices, you get the
+error [`unsupported_key`](errors.md#details). You can still read the rest of that certificate.
+
+A [signed invoice](#signed-invoice-values) also has a public key. That one is not a `PublicKey` but
+text: the DER form in Base64.
 
 ## Calls
 
@@ -94,8 +118,9 @@ external signature.
     ```rust
     Certificate::from_pem(pem: &str) -> Result<Certificate, CertificateError>
     Certificate::from_der(der: &[u8]) -> Result<Certificate, CertificateError>
-    Certificate::from_security_token(token: &str) -> Result<Certificate, CertificateError>
+    Certificate::from_binary_security_token(token: &str) -> Result<Certificate, CertificateError>
     credentials.certificate() -> Result<Certificate, CertificateError> // compliance or production
+    cert.public_key() -> Result<PublicKey, CertificateError>
     cert.to_pem() -> String
     cert.to_der() -> Vec<u8>
     cert.subject() / issuer() / serial_number() -> &str
@@ -127,7 +152,8 @@ external signature.
     | `pending.prehash` | `bytes` (property), the 32 bytes to sign |
     | `pending.finish_der(signature: bytes)` / `finish_raw(signature: bytes)` | `SignedInvoice` / `str`; works once |
     | `Certificate.from_pem(pem: str)` / `from_der(der: bytes)` | `Certificate` |
-    | `credentials.certificate` / `Certificate.from_security_token(token: str)` | `Certificate` (property) / `Certificate` |
+    | `credentials.certificate` / `Certificate.from_binary_security_token(token: str)` | `Certificate` (property) / `Certificate` |
+    | `certificate.public_key` | [`PublicKey`](#public-key) (property) |
 
     `Certificate` properties: `subject`, `issuer`, `serial_number` (`str`), `not_before` and `not_after` (aware UTC `datetime`), `vat_number` and `invoice_types` (`str | None`), `permits_standard_invoices` and `permits_simplified_invoices` (`bool`); `to_pem()` and `to_der()` are methods.
 
@@ -148,7 +174,8 @@ external signature.
     | `pending.prehash()` | `Uint8Array`, the 32 bytes to sign |
     | `pending.finishDer(signature)` / `finishRaw(signature)` | `SignedInvoice` / `string`; works once |
     | `Certificate.fromPem(pem: string)` / `fromDer(der: Uint8Array)` | `Certificate` |
-    | `credentials.certificate()` / `Certificate.fromSecurityToken(token: string)` | `Certificate` |
+    | `credentials.certificate()` / `Certificate.fromBinarySecurityToken(token: string)` | `Certificate` |
+    | `certificate.publicKey()` | [`PublicKey`](#public-key) |
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (RFC 3339 `string`), `vatNumber` and `invoiceTypes` (`string | null`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`boolean`); `toPem()` and `toDer()` are methods. Signing and `beginSigning` use the host clock for the certificate validity check.
 
@@ -171,7 +198,8 @@ external signature.
     | `pending.Prehash()` | `byte[]`, the 32 bytes to sign |
     | `pending.FinishDer(byte[] signature)` / `FinishRaw(byte[] signature)` | `SignedInvoice` / `string`; works once |
     | `Certificate.FromPem(string pem)` / `FromDer(byte[] der)` | `Certificate` |
-    | `credentials.Certificate()` / `Certificate.FromSecurityToken(string token)` | `Certificate` |
+    | `credentials.Certificate()` / `Certificate.FromBinarySecurityToken(string token)` | `Certificate` |
+    | `certificate.PublicKey()` | [`PublicKey`](#public-key). Dispose it. |
 
     `Certificate` properties: `Subject`, `Issuer`, `SerialNumber`, `NotBefore`, `NotAfter` (RFC 3339 `string`), `VatNumber` and `InvoiceTypes` (`string?`), `PermitsStandardInvoices` and `PermitsSimplifiedInvoices` (`bool`); `ToPem()` and `ToDer()` are methods.
 
@@ -195,7 +223,8 @@ external signature.
     | `pending.prehash()` | `ByteArray`, the 32 bytes to sign |
     | `pending.finishDer(signature: ByteArray)` / `finishRaw(...)` | `SignedInvoice` / `String`; works once |
     | `Certificate.fromPem(pem: String)` / `fromDer(der: ByteArray)` | `Certificate` |
-    | `credentials.certificate()` / `Certificate.fromSecurityToken(token: String)` | `Certificate` |
+    | `credentials.certificate()` / `Certificate.fromBinarySecurityToken(token: String)` | `Certificate` |
+    | `certificate.publicKey()` | [`PublicKey`](#public-key). Close it. |
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (RFC 3339 `String`), `vatNumber` and `invoiceTypes` (`String?`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`Boolean`); `toPem()` and `toDer()` are methods.
 
@@ -219,7 +248,8 @@ external signature.
     | `pending.prehash()` | `byte[]`, the 32 bytes to sign |
     | `pending.finishDer(byte[])` / `finishRaw(byte[])` | `SignedInvoice` / `String`; works once |
     | `Certificate.fromPem(String)` / `fromDer(byte[])` | `Certificate`; getters such as `getVatNumber()` and `getPermitsSimplifiedInvoices()` |
-    | `credentials.certificate()` / `Certificate.fromSecurityToken(String token)` | `Certificate` |
+    | `credentials.certificate()` / `Certificate.fromBinarySecurityToken(String token)` | `Certificate` |
+    | `certificate.publicKey()` | [`PublicKey`](#public-key). Close it. |
 
     `SignedInvoice` text getters: `getXml()`, `toXmlBase64()`, `getQrCode()`, `getInvoiceHash()`, `getHash()`, `getSignature()`, `getPublicKey()`, `getIssuer()`, `getSerial()`, `getCertHash()`, `getSignedPropsHash()`, `getSigningTime()`. Each returns `String`. `getZatcaKeySignature()` returns a nullable `String`.
 
@@ -241,7 +271,8 @@ external signature.
     | `pending.prehash` | `Uint8List`, the 32 bytes to sign |
     | `pending.finishDer(signature)` / `finishRaw(signature)` | `SignedInvoice` / `String`; works once |
     | `Certificate.fromPem(String pem)` / `fromDer(List<int> der)` | `Certificate` |
-    | `credentials.certificate()` / `Certificate.fromSecurityToken(String token)` | `Certificate` |
+    | `credentials.certificate()` / `Certificate.fromBinarySecurityToken(String token)` | `Certificate` |
+    | `certificate.publicKey()` | [`PublicKey`](#public-key) |
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (UTC `DateTime`), `vatNumber` and `invoiceTypes` (`String?`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`bool`); `toPem()` and `toDer()` are methods.
 
@@ -265,12 +296,14 @@ external signature.
         const FatooraInvoiceSigner *self, FatooraCertificate **out, FatooraError **error);
     FatooraStatus fatoora_certificate_from_der(
         const uint8_t *der, size_t der_len, FatooraCertificate **out, FatooraError **error);
-    FatooraStatus fatoora_certificate_from_security_token(
+    FatooraStatus fatoora_certificate_from_binary_security_token(
         const char *token, FatooraCertificate **out, FatooraError **error);
     FatooraStatus fatoora_compliance_csid_certificate(
         const FatooraComplianceCsid *self, FatooraCertificate **out, FatooraError **error);
     FatooraStatus fatoora_production_csid_certificate(
         const FatooraProductionCsid *self, FatooraCertificate **out, FatooraError **error);
+    FatooraStatus fatoora_certificate_public_key(
+        const FatooraCertificate *self, FatooraPublicKey **out, FatooraError **error);
     FatooraStatus fatoora_certificate_vat_number(
         const FatooraCertificate *self, char **out, FatooraError **error);
     FatooraStatus fatoora_xml_begin_signing(
