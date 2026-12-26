@@ -242,7 +242,7 @@ impl ZatcaError {
                     ClearedInvoiceProblem::FieldMismatch(field) => {
                         ("field_mismatch", Some(field_name(*field)))
                     }
-                    ClearedInvoiceProblem::HashMismatch => ("hash_mismatch", None),
+                    ClearedInvoiceProblem::InvoiceHashMismatch => ("invoice_hash_mismatch", None),
                     ClearedInvoiceProblem::MissingSignature => ("missing_signature", None),
                     ClearedInvoiceProblem::InvalidSignature => ("invalid_signature", None),
                     ClearedInvoiceProblem::UnsupportedSignature => ("unsupported_signature", None),

@@ -155,8 +155,7 @@ impl ZatcaError {
                 crate::ErrorKind::Unauthorized
             }
             Self::Response(_) | Self::NotAccepted(_) => crate::ErrorKind::Api,
-            Self::ResponseDecode { .. } => crate::ErrorKind::Parse,
-            Self::ClearedInvoice { problem, .. } => problem.kind(),
+            Self::ResponseDecode { .. } | Self::ClearedInvoice { .. } => crate::ErrorKind::Parse,
             Self::ResponseRead { .. } | Self::ResponseTooLarge { .. } => crate::ErrorKind::Network,
             Self::NetworkError(_) => crate::ErrorKind::Network,
             Self::InvalidResponse(_) | Self::RenewalResponse { .. } => crate::ErrorKind::Parse,

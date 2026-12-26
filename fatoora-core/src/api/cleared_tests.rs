@@ -172,7 +172,7 @@ fn the_sandbox_answer_matches_the_submitted_invoice() {
     // The certificate in it does not belong to the signature.
     let error = cleared.verify_signature().unwrap_err();
     assert_eq!(problem(&error), Problem::InvalidSignature);
-    assert_eq!(error.kind(), ErrorKind::Crypto);
+    assert_eq!(error.kind(), ErrorKind::Parse);
     assert_eq!(cleared.clone().into_xml().as_bytes(), bytes);
 }
 
@@ -215,7 +215,7 @@ fn only_an_accepted_clearance_has_a_cleared_invoice() {
             ValidationResponse::decode_response(operation, 200, encoded.as_bytes()).unwrap();
         let error = response.match_cleared_invoice(&submitted).unwrap_err();
         assert_eq!(problem(&error), Problem::NotClearance);
-        assert_eq!(error.kind(), ErrorKind::InvalidInput);
+        assert_eq!(error.kind(), ErrorKind::Parse);
     }
     let detached: ValidationResponse = serde_json::from_str(&encoded).unwrap();
     let error = detached.match_cleared_invoice(&submitted).unwrap_err();
@@ -284,7 +284,7 @@ fn another_document_is_named_by_its_first_different_field() {
 }
 
 #[test]
-fn any_other_change_of_the_content_is_a_hash_mismatch() {
+fn any_other_change_of_the_content_is_an_invoice_hash_mismatch() {
     let xml = stamped();
     for (old, new) in [
         ("<cbc:Name>Item", "<cbc:Name>Other"),
@@ -293,7 +293,7 @@ fn any_other_change_of_the_content_is_a_hash_mismatch() {
     ] {
         let changed = xml.replacen(old, new, 1);
         assert_ne!(changed, xml, "{old}");
-        assert_eq!(mismatch(&changed), Problem::HashMismatch, "{old}");
+        assert_eq!(mismatch(&changed), Problem::InvoiceHashMismatch, "{old}");
     }
 }
 
@@ -516,6 +516,7 @@ fn errors_name_the_problem_and_never_show_the_invoice() {
             http_status,
             problem,
         });
+        assert_eq!(error.kind(), ErrorKind::Parse);
         assert!(std::error::Error::source(&error).is_some());
         assert_eq!(
             error.to_string(),
@@ -523,48 +524,19 @@ fn errors_name_the_problem_and_never_show_the_invoice() {
         );
         serde_json::from_str(&error.details_json()).unwrap()
     };
-    for (problem, reason, kind) in [
-        (
-            Problem::NotClearance,
-            "not_clearance",
-            ErrorKind::InvalidInput,
-        ),
-        (Problem::Missing, "missing", ErrorKind::Parse),
-        (Problem::InvalidBase64, "invalid_base64", ErrorKind::Parse),
-        (Problem::InvalidText, "invalid_text", ErrorKind::Parse),
-        (Problem::InvalidXml, "invalid_xml", ErrorKind::Xml),
-        (
-            Problem::HashMismatch,
-            "hash_mismatch",
-            ErrorKind::Validation,
-        ),
-        (
-            Problem::MissingSignature,
-            "missing_signature",
-            ErrorKind::Validation,
-        ),
-        (
-            Problem::InvalidSignature,
-            "invalid_signature",
-            ErrorKind::Crypto,
-        ),
-        (
-            Problem::UnsupportedSignature,
-            "unsupported_signature",
-            ErrorKind::Crypto,
-        ),
-        (
-            Problem::MissingQrCode,
-            "missing_qr_code",
-            ErrorKind::Validation,
-        ),
-        (
-            Problem::InvalidQrCode,
-            "invalid_qr_code",
-            ErrorKind::Validation,
-        ),
+    for (problem, reason) in [
+        (Problem::NotClearance, "not_clearance"),
+        (Problem::Missing, "missing"),
+        (Problem::InvalidBase64, "invalid_base64"),
+        (Problem::InvalidText, "invalid_text"),
+        (Problem::InvalidXml, "invalid_xml"),
+        (Problem::InvoiceHashMismatch, "invoice_hash_mismatch"),
+        (Problem::MissingSignature, "missing_signature"),
+        (Problem::InvalidSignature, "invalid_signature"),
+        (Problem::UnsupportedSignature, "unsupported_signature"),
+        (Problem::MissingQrCode, "missing_qr_code"),
+        (Problem::InvalidQrCode, "invalid_qr_code"),
     ] {
-        assert_eq!(problem.kind(), kind);
         assert_eq!(
             details(problem),
             json!({"type": "api_cleared_invoice", "transient": false, "http_status": 200, "reason": reason,
@@ -572,7 +544,6 @@ fn errors_name_the_problem_and_never_show_the_invoice() {
         );
     }
     let field = Problem::FieldMismatch(InvoiceField::Seller);
-    assert_eq!(field.kind(), ErrorKind::Validation);
     assert_eq!(details(field)["reason"], "field_mismatch");
     assert_eq!(details(field)["field"], "seller");
     assert_eq!(

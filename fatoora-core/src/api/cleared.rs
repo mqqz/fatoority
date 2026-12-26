@@ -113,7 +113,7 @@ pub enum ClearedInvoiceProblem {
     /// This field differs from the submitted invoice, so it is another document.
     FieldMismatch(InvoiceField),
     /// The invoice hash differs, so something else in the content changed.
-    HashMismatch,
+    InvoiceHashMismatch,
     /// There is no new signature: every signature in it was made with the key that signed the
     /// submitted invoice.
     MissingSignature,
@@ -127,23 +127,6 @@ pub enum ClearedInvoiceProblem {
     InvalidQrCode,
 }
 
-impl ClearedInvoiceProblem {
-    pub(super) fn kind(self) -> crate::ErrorKind {
-        use crate::ErrorKind;
-        match self {
-            Self::NotClearance => ErrorKind::InvalidInput,
-            Self::Missing | Self::InvalidBase64 | Self::InvalidText => ErrorKind::Parse,
-            Self::InvalidXml => ErrorKind::Xml,
-            Self::FieldMismatch(_)
-            | Self::HashMismatch
-            | Self::MissingSignature
-            | Self::MissingQrCode
-            | Self::InvalidQrCode => ErrorKind::Validation,
-            Self::InvalidSignature | Self::UnsupportedSignature => ErrorKind::Crypto,
-        }
-    }
-}
-
 impl fmt::Display for ClearedInvoiceProblem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
@@ -155,7 +138,7 @@ impl fmt::Display for ClearedInvoiceProblem {
             Self::FieldMismatch(field) => {
                 return write!(f, "{field:?} differs from the submitted invoice");
             }
-            Self::HashMismatch => "the invoice hash differs from the submitted invoice",
+            Self::InvoiceHashMismatch => "the invoice hash differs from the submitted invoice",
             Self::MissingSignature => "it has no signature other than your own",
             Self::InvalidSignature => {
                 "the signature does not match the invoice, certificate or QR code"
@@ -249,7 +232,7 @@ fn match_xml(
     }
     let invoice_hash = compute_invoice_hash(&xml).map_err(|_| ClearedInvoiceProblem::InvalidXml)?;
     if invoice_hash != *submitted.invoice_hash() {
-        return Err(ClearedInvoiceProblem::HashMismatch);
+        return Err(ClearedInvoiceProblem::InvoiceHashMismatch);
     }
     let qr_code = cleared::qr_code(
         &xml,
