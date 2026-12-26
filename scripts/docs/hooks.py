@@ -85,7 +85,7 @@ def on_page_markdown(markdown, page, config, files):
     environment.globals.update(recipe=_recipe, run=_run, quickstart=_quickstart, snippet=_snippet,
         language=LANGUAGE["short"], in_language=f" in {LANGUAGE['short']}" if SLUG != "cli" else " from the Command Line", lang=LANGUAGE, slug=SLUG,
         journey=LANGUAGE.get("journey", {}).get("run"), journey_submit=LANGUAGE.get("journey", {}).get("submit"), version=VERSION, repo=config.repo_url,
-        example=_example, files=_files, api=_api, name=lambda value: spell(value, LANGUAGE["methods"]),
+        example=_example, common_errors=_common_errors, files=_files, api=_api, name=lambda value: spell(value, LANGUAGE["methods"]),
         exists=lambda target: target in sources(SLUG))
     try:
         for key in ("title", "description"):
@@ -133,6 +133,15 @@ def _select(lines, where):
             raise PluginError(f"{where}: no {LANGUAGE['short']} tab in the group {[t[0] for t in tabs]}")
         result += [*_select([line[4:] if line.strip() else line for line in chosen], where), ""]
     return result
+
+
+def _common_errors():
+    """The first rows of the troubleshooting page's setup table, with links that work from the home page."""
+    where = "guides/troubleshooting.md"
+    text = (sources(SLUG)[where] / where).read_text(encoding="utf-8")
+    section = text.split("## Install and setup\n", 1)[1].split("\n## ", 1)[0]
+    table = [line for line in _select(section.split("\n"), where) if line.startswith("|")]
+    return re.sub(r"\]\((?!https?:)(\.\./)?", lambda m: "](" if m[1] else "](guides/", "\n".join(table[:6]))
 
 
 def _tab_languages(label):

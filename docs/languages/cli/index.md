@@ -80,3 +80,17 @@ fatoora qr-read --invoice signed.xml
 - [Create a CSR for your device](guides/csr.md)
 - [Send an invoice to ZATCA](guides/api.md)
 - [All commands](reference/commands.md)
+
+## Questions
+
+**Do I need Java or ZATCA's own SDK?** No. The rules and schemas are built in.
+
+**Does it work offline?** Yes. The command line never sends anything. To send an invoice, it
+prepares the request and you send it with `curl`. See [the ZATCA API](guides/api.md).
+
+**Can I use it in scripts and CI?** Yes. `fatoora validate --profile zatca` has
+[different exit codes](reference/exit-codes.md) for valid, not valid and incomplete.
+
+**Which systems does it run on?** Linux on x86-64, macOS on Apple silicon, and Windows.
+
+**What does it cost?** Nothing. It is open source under the MIT or Apache 2.0 license.

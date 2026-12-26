@@ -79,6 +79,18 @@ Two platforms need permission to use the network:
 - Validate with `Xml.validateZatcaAsync`, so the screen stays responsive.
 - Try it on your own hardware. So far we have tested emulators and simulators only.
 
+## Questions
+
+**Can I sell while the device is offline?** Yes. Creating, signing and validating need no
+connection. Report the invoices within 24 hours.
+
+**Do I need a server, or ZATCA's own SDK?** No. The package has the schemas and all 257 business
+rules inside.
+
+**Does it work in a Flutter web app?** No. The package uses a native library.
+
+**Which QR code package do I need?** Any that draws text. The example uses `qr_flutter`.
+
 ## Next
 
 - [Get credentials and report](api.md)

@@ -905,6 +905,14 @@ html .md-footer-meta.md-typeset a:is(:focus, :hover) {
   white-space: nowrap;
 }
 
+/* On a phone it may wrap, so the next column stays in view. */
+@media screen and (max-width: 44.9844em) {
+  .md-typeset table:not([class]) td:first-child > code:only-child {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
 .md-typeset h3 > code,
 .md-typeset h4 > code {
   padding: 0;

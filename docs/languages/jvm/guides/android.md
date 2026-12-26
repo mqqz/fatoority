@@ -124,6 +124,18 @@ installed on the device, so a debugging proxy or a company proxy blocks it. Ther
 - Create the key on the device, encrypt it with the Android Keystore, and never ship it in the APK.
 - Save the counter and the last hash with each invoice, in one database transaction.
 
+## Questions
+
+**Can I sell while the device is offline?** Yes. Creating, signing and validating need no
+connection. Report the invoices within 24 hours.
+
+**Do I need a server, or ZATCA's own SDK?** No. The library in the app has the schemas and all
+257 business rules inside.
+
+**Does it support 16 KB memory pages?** Yes. The native libraries are aligned for them.
+
+**Does it run on 32-bit devices?** No, only on `arm64-v8a` and `x86_64`.
+
 ## Next
 
 - [Get credentials](api.md#get-credentials)

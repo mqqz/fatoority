@@ -150,29 +150,65 @@ Nothing was sent to ZATCA.
 - [Send your first invoice to the ZATCA sandbox](guides/sandbox-walkthrough.md)
 - [Add discounts, credit notes and other VAT rates](guides/invoice-recipes.md)
 
+## Add it to your application
+
 === "Python"
 
-    - [Use it in FastAPI or Django](guides/fastapi-django.md)
+    There are complete examples for [FastAPI and Django](guides/fastapi-django.md). In any
+    other framework the code is the same.
 
 === "JavaScript"
 
-    - [Use it in NestJS](guides/nestjs.md)
+    There is a complete example for [NestJS](guides/nestjs.md), and the same service works in
+    Express and Fastify.
 
 === "C#"
 
-    - [Use it in ASP.NET Core](guides/aspnet-core.md)
+    There is a complete example for [ASP.NET Core](guides/aspnet-core.md). In a worker service
+    or a desktop app the code is the same.
 
 === "Kotlin, Java"
 
-    - [Use it in an Android app](guides/android.md)
+    On a server or a desktop, use the code above. [Android](guides/android.md) has its own
+    package and a complete example.
 
 === "Dart"
 
-    - [Use it in a Flutter app](guides/flutter.md)
+    There is a complete checkout screen for [Flutter](guides/flutter.md).
 
 === "Other languages"
 
-    - [What the package contains](reference/package.md)
+    The code above is all you need to issue an invoice. [The package reference](reference/package.md)
+    explains how the library behaves.
+
+Wherever it runs, four things matter:
+
+- **Load the certificate and key once**, when the application starts, and reuse the signer.
+- **Keep the counter and the last hash in your database.** Every invoice contains the hash of
+  the one before it. Lock the device while you issue an invoice, and save everything in one
+  transaction.
+- **Store the signed XML exactly as you got it.** Even formatting it breaks the signature.
+- **Know when to send it.** ZATCA must clear a standard (B2B) invoice before you give it to the
+  buyer. You can hand over a simplified (B2C) invoice right away, and report it within 24 hours.
+
+## Common tasks
+
+| You want to | Read |
+| --- | --- |
+| Register a device with ZATCA | [Create a CSR and private key](guides/csr.md) |
+| Report or clear invoices | [Use the ZATCA API](guides/api.md) |
+| Issue a credit note, a discount or a prepayment | [Discounts, VAT and credit notes](guides/invoice-recipes.md) |
+| Check invoices from another system | [Validate an invoice](guides/validation.md) |
+| Print the QR code on a receipt | [Read the QR code](guides/qr.md) |
+| Keep the key in an HSM or cloud KMS | [Sign with an HSM or KMS](guides/external-signing.md) |
+| Move from the sandbox to production | [Go live](guides/go-live.md) |
+
+## Common errors
+
+{{ common_errors() }}
+
+[Fix common errors](guides/troubleshooting.md) has the rest, with the errors from building,
+validating and sending.
 
 ## Questions
 
@@ -180,5 +216,77 @@ Nothing was sent to ZATCA.
 
 **Does it work offline?** Yes. Only getting credentials and sending invoices use the network.
 
-**If it passes here, will ZATCA accept it?** Usually, but ZATCA has the final word.
-See [what local validation proves](concepts/validation.md).
+**If it passes here, will ZATCA accept it?** Usually. It checks the schema and all 257 business
+rules of ZATCA's SDK, but ZATCA has the final word. See
+[what local validation proves](concepts/validation.md).
+
+**Which invoices can it create?** Standard (B2B) and simplified (B2C) tax invoices, credit notes,
+debit notes and prepayments.
+
+=== "Python"
+
+    **Does it run in Docker?** Yes, on a Debian or Ubuntu image for x86-64, such as
+    `python:3.13-slim`. Alpine is not supported.
+
+    **Does it work with `asyncio`?** Yes. `AsyncZatcaClient` sends the requests. See
+    [the asynchronous client](reference/package.md#asynchronous-client).
+
+=== "JavaScript"
+
+    **Does it run in the browser?** Yes, for creating and validating invoices. Keep signing keys
+    and ZATCA credentials on your server. See [browsers](reference/package.md#browsers).
+
+    **Does it run on Deno, Bun or serverless platforms?** We have not tested them. They need
+    WebAssembly, Web Crypto, `FinalizationRegistry` and top-level await. Node.js 22 and modern
+    browsers are tested.
+
+    **Why are amounts strings?** A JavaScript `number` cannot hold most decimal amounts exactly.
+    See [amounts and rounding](reference/numbers.md).
+
+=== "C#"
+
+    **Does it support .NET Framework?** No. You need .NET 8 or later.
+
+    **Does it run in Docker?** Yes, on a Debian image for x86-64, such as
+    `mcr.microsoft.com/dotnet/aspnet:8.0`. Alpine is not supported.
+
+    **How fast is it?** In [our benchmarks](/benchmarks/), validation was over 200 times as fast
+    as ZATCA's own .NET SDK, and signing 11 to 15 times.
+
+=== "Kotlin, Java"
+
+    **Which Java versions work?** Java 8 and later on servers and desktops, and Android 8.0
+    (API 26) and later.
+
+    **Does it run in Docker?** Yes, on an x86-64 image with glibc, such as Debian or Ubuntu. Alpine
+    is not supported.
+
+    **How fast is it?** In [our benchmarks](/benchmarks/), validation was over 70 times as fast
+    as ZATCA's own Java SDK, and signing 3 to 4 times.
+
+=== "Dart"
+
+    **Which platforms work?** Android, iOS, macOS, Windows and Linux. Flutter Web does not. See
+    [the package reference](reference/package.md).
+
+    **Do I need a server?** No. The app can create, sign and report invoices by itself.
+
+    **Has it been tested on real devices?** So far on emulators and simulators only. Please
+    [tell us]({{ repo }}/issues) how it works on yours.
+
+=== "Rust"
+
+    **Do I need Tokio?** Only for API requests. Building, signing and validating are not `async`.
+
+    **Does it compile to WebAssembly?** Yes, with some limits. See
+    [the package reference](reference/package.md).
+
+=== "C"
+
+    **Can I use it from C++?** Yes. There are [C++ headers](reference/cpp.md) that free objects
+    for you.
+
+    **Can I call it from another language?** Yes, from any language that can call a C library.
+
+**What does it cost?** Nothing. It is open source under the MIT or Apache 2.0 license. The ZATCA
+rules inside it [keep their own terms](reference/xml-and-schemas.md#licenses).
