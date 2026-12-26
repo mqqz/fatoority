@@ -95,11 +95,10 @@ class AsyncZatcaClient:
         self._limit: int = native._invoke("max_response_bytes")
         self._owns_http = http_client is None
         if http_client is None:
-            # Like the native client: no compression, which could hide the size of a
-            # response, and no ambient proxy for a plain-text endpoint.
+            # Like the native client: no ambient proxy for a plain-text endpoint.
             http_client = httpx.AsyncClient(
                 timeout=httpx.Timeout(None, connect=native._invoke("connect_timeout_ms") / 1000),
-                follow_redirects=False, headers={"Accept-Encoding": "identity"},
+                follow_redirects=False,
                 trust_env=endpoint is None or not endpoint.lower().startswith("http:"))
         self._http: "httpx.AsyncClient" = http_client
 
@@ -180,9 +179,11 @@ class AsyncZatcaClient:
         """
         httpx = self._httpx
         http = self._http
-        # Read the native request completely before awaiting.
+        # Read the native request completely before awaiting. Like the native client,
+        # it asks for no compression, whatever an injected client does by default.
+        headers = [tuple(pair) for pair in json.loads(_call(request.headers_json))]
         built = http.build_request(_call(request.method), _call(request.url),
-                                   headers=[tuple(pair) for pair in json.loads(_call(request.headers_json))],
+                                   headers=[*headers, ("Accept-Encoding", "identity")],
                                    content=_call(request.body))
         status: Optional[int] = None
 
@@ -195,7 +196,11 @@ class AsyncZatcaClient:
                 if length.isdecimal() and int(length) > self._limit:
                     raise _TooLarge
                 body = bytearray()
-                async for chunk in response.aiter_bytes():
+                # Unlike aiter_bytes, aiter_raw does not decompress, which could
+                # allocate far more than the limit before a chunk is checked. An event
+                # hook or a mock transport may have read the whole body already.
+                chunks = response.aiter_bytes if response.is_stream_consumed else response.aiter_raw
+                async for chunk in chunks():
                     if len(chunk) > self._limit - len(body):
                         raise _TooLarge
                     body += chunk

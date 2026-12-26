@@ -19,7 +19,7 @@ void add_ZatcaClientBuilder_binding(nb::module_ mod) {
         .def("set_endpoint", std::move(maybe_op_unwrap(&_native::ZatcaClientBuilder::set_endpoint)), "url"_a, "Send the requests, with the credentials and invoices in them, to another\naddress: a test server, or a gateway that you are allowed to use. A\nproduction client only takes an https address, or http to this machine.")
         .def("set_max_response_bytes", std::move(maybe_op_unwrap(&_native::ZatcaClientBuilder::set_max_response_bytes)), "bytes"_a, "Limit the size of a response, in bytes. Reading stops at the limit, and the\nrequest fails with a network error.")
         .def("set_no_proxy", std::move(maybe_op_unwrap(&_native::ZatcaClientBuilder::set_no_proxy)), "Connect directly, and ignore the proxy settings of the system.")
-        .def("set_proxy", std::move(maybe_op_unwrap(&_native::ZatcaClientBuilder::set_proxy)), "url"_a, "Send every request through this HTTP proxy, whatever the proxy settings of\nthe system are. The URL can have a user name and password.")
+        .def("set_proxy", std::move(maybe_op_unwrap(&_native::ZatcaClientBuilder::set_proxy)), "url"_a, "Send every request through this HTTP proxy, whatever the proxy settings of\nthe system are. The URL can have a user name and password. A production\nclient does not take a proxy together with an http endpoint.")
         .def("set_timeout", std::move(maybe_op_unwrap(&_native::ZatcaClientBuilder::set_timeout)), "timeout_ms"_a, "Limit each whole request, from connecting until the response is read, in\nmilliseconds. After a timeout ZATCA may still have processed the request.");
 }
 

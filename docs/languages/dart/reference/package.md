@@ -100,7 +100,7 @@ still running. ZATCA may already have received them.
 ### Your own HTTP client
 
 The client uses `dart:io`, and the certificates that Dart trusts on the device. Android's network
-security configuration does not change that. For a proxy or your own certificates, pass any
+security configuration does not change that. For a [proxy](api-client.md#proxies) or your own certificates, pass any
 [`package:http`](https://pub.dev/packages/http) client as `httpClient`. You close it yourself.
 It should not send requests again by itself, or log the headers: they contain your credentials.
 

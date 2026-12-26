@@ -69,7 +69,8 @@ public:
 
   /**
    * Send every request through this HTTP proxy, whatever the proxy settings of
-   * the system are. The URL can have a user name and password.
+   * the system are. The URL can have a user name and password. A production
+   * client does not take a proxy together with an http endpoint.
    */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_proxy(std::string_view url);
 

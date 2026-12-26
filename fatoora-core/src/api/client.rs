@@ -19,7 +19,8 @@ pub enum ClientConfigProblem {
     /// The endpoint is not an absolute `http` or `https` URL, or it has user
     /// information, a query or a fragment.
     InvalidEndpoint,
-    /// A production client was given a plain `http` endpoint on another machine.
+    /// A production client was given a plain `http` endpoint on another machine, or
+    /// a plain `http` endpoint together with a proxy, which would see the credentials.
     InsecureEndpoint,
     /// The proxy is not an absolute `http` or `https` URL.
     InvalidProxy,
@@ -38,7 +39,7 @@ impl std::fmt::Display for ClientConfigProblem {
                 "the endpoint must be an http or https URL without user information, query or fragment"
             }
             Self::InsecureEndpoint => {
-                "a production endpoint must use https, except on this machine"
+                "a production endpoint must use https, except on this machine and without a proxy"
             }
             Self::InvalidProxy => "the proxy must be an http or https URL",
             Self::EndpointVariable => {
@@ -162,7 +163,8 @@ impl ZatcaClientBuilder {
     ///
     /// The operation is added to the end of the path. The environment still decides
     /// which credentials the client takes. A production client only takes an `https`
-    /// address, or `http` to this machine (`localhost`, `127.0.0.1`, `[::1]`).
+    /// address, or `http` to this machine (`localhost`, `127.0.0.1`, `[::1]`) if you
+    /// set no [`proxy`](Self::proxy).
     pub fn endpoint(mut self, url: impl Into<String>) -> Self {
         self.endpoint = Some(url.into());
         self
@@ -215,7 +217,10 @@ impl ZatcaClientBuilder {
             return Err(invalid(ClientConfigProblem::InvalidProxy));
         }
         let base_url = match &self.endpoint {
-            Some(url) => custom_endpoint(url, self.config.env())?,
+            Some(url) => {
+                let proxied = matches!(self.proxy, ProxyChoice::Url(_));
+                custom_endpoint(url, self.config.env(), proxied)?
+            }
             // A program that still sets the variable expects its own server. Sending
             // its invoices to ZATCA instead would be worse than not starting.
             None if retired.is_some_and(|value| !value.is_empty()) => {
@@ -272,34 +277,52 @@ impl ZatcaClientBuilder {
     }
 }
 
-/// The scheme and authority of an absolute `http` or `https` URL.
+/// Parses an absolute `http` or `https` URL that the client can connect to.
 fn parse_http_url(url: &str) -> Option<http::Uri> {
     let uri: http::Uri = url.parse().ok()?;
     let authority = uri.authority()?;
-    // `port_u16` is also `None` when a port is there but out of range.
-    let host = authority.as_str().rsplit('@').next().unwrap_or_default();
-    let valid = matches!(uri.scheme_str(), Some("http" | "https"))
-        && !authority.host().is_empty()
-        && (host == authority.host() || authority.port_u16().is_some());
-    valid.then_some(uri)
+    let host = authority.host();
+    // `http::Uri` accepts any text after a bracketed host, and any port.
+    let host_and_port = authority.as_str().rsplit('@').next()?;
+    let valid_port = match host_and_port.strip_prefix(host)? {
+        "" => true,
+        rest => rest.strip_prefix(':').is_some_and(|port| {
+            port.bytes().all(|byte| byte.is_ascii_digit()) && port.parse::<u16>().is_ok()
+        }),
+    };
+    let valid_host = match host.strip_prefix('[') {
+        Some(rest) => rest
+            .strip_suffix(']')
+            .is_some_and(|address| address.parse::<std::net::Ipv6Addr>().is_ok()),
+        None => !host.is_empty(),
+    };
+    // reqwest sends with a stricter parser. What it refuses must fail here, not on
+    // the first request.
+    #[cfg(not(target_arch = "wasm32"))]
+    let valid_host = valid_host && reqwest::Url::parse(url).is_ok();
+    (matches!(uri.scheme_str(), Some("http" | "https")) && valid_host && valid_port).then_some(uri)
 }
 
 fn is_proxy_url(url: &str) -> bool {
     parse_http_url(url).is_some()
 }
 
-/// Checks a custom endpoint and returns it with a trailing slash.
-fn custom_endpoint(url: &str, env: Environment) -> Result<String, ZatcaError> {
+/// Checks a custom endpoint and returns it with a trailing slash. `proxied` tells
+/// whether the caller chose a proxy, which can be another machine and reads plain `http`.
+fn custom_endpoint(url: &str, env: Environment, proxied: bool) -> Result<String, ZatcaError> {
     let problem = ClientConfigProblem::InvalidEndpoint;
     let uri = parse_http_url(url).ok_or_else(|| invalid(problem))?;
     if uri.query().is_some() || url.contains(['#', '@']) {
         return Err(invalid(problem));
     }
     let host = uri.host().unwrap_or_default();
-    if env == Environment::Production && uri.scheme_str() == Some("http") && !is_loopback(host) {
+    if env == Environment::Production
+        && uri.scheme_str() == Some("http")
+        && (proxied || !is_loopback(host))
+    {
         return Err(invalid(ClientConfigProblem::InsecureEndpoint));
     }
-    // Rendered from the parsed URL: the scheme and host are in lower case.
+    // Rendered from the parsed URL: the scheme is in lower case, the host as given.
     let base = uri.to_string();
     Ok(if base.ends_with('/') {
         base

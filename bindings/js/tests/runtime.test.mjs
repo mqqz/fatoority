@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
 import * as sdk from '../index.mjs';
 import * as raw from '../raw.mjs';
 import * as generated from '../generated/index.mjs';
@@ -203,18 +204,18 @@ test('responses are read up to the limit', async () => {
   let cancelled = 0;
   const endless = () => new Response(new ReadableStream({
     pull(controller) { controller.enqueue(new Uint8Array(1024)); }, cancel() { cancelled += 1; },
-  }), { status: 503 });
+  }));
   const announced = () => new Response(new ReadableStream({ cancel() { cancelled += 1; } }), { headers: { 'content-length': '999999' } });
   const unstreamed = () => ({ status: 200, arrayBuffer: async () => new TextEncoder().encode(text).buffer });
   for (const response of [() => new Response(text), unstreamed]) {
     for (const credentials of await send(response, size)) assert.equal(credentials.secret, 'new-secret');
   }
   for (const [response, limit, status] of [
-    [() => new Response(text), size - 1, 200], [unstreamed, size - 1, 200], [announced, 5000, 200], [endless, 5000, 503],
+    [() => new Response(text), size - 1, 200], [unstreamed, size - 1, 200], [announced, 5000, 200], [endless, 5000, 200],
   ]) {
     await assert.rejects(send(response, limit), (e) => {
       assert.ok(e instanceof sdk.NetworkError);
-      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit, transient: status === 503 });
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit, transient: false });
       return true;
     });
   }
@@ -223,6 +224,41 @@ test('responses are read up to the limit', async () => {
   for (const maxResponseBytes of [0, -1, 1.5, 2 ** 32, '1']) {
     assert.throws(() => new sdk.ZatcaClient(config, { maxResponseBytes }), RangeError);
     await assert.rejects(sdk.sendPrepared(request(), { maxResponseBytes }), RangeError);
+  }
+});
+
+test('an oversized body of a custom fetch is refused even if it cannot be cancelled', async () => {
+  const node = Readable.from([new Uint8Array(5000)]);
+  const failing = { cancel() { throw new Error('locked'); } };
+  for (const body of [node, failing, {}, null]) {
+    const response = { status: 200, headers: new Headers({ 'content-length': '5000' }), body, arrayBuffer: async () => new ArrayBuffer(5000) };
+    const client = new sdk.ZatcaClient(config, { fetch: async () => response, maxResponseBytes: 1000 });
+    await assert.rejects(client.requestProductionCsid(ccsid()), (e) => {
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: 200, limit: 1000, transient: false });
+      return true;
+    });
+  }
+  assert.ok(node.destroyed);
+});
+
+test('an oversized credential error is decoded from its status', async () => {
+  const client = (status) => new sdk.ZatcaClient(config, {
+    fetch: async () => new Response(new Uint8Array(5000), { status }), maxResponseBytes: 1000,
+  });
+  const csr = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'))
+    .build(sdk.SigningKey.generate(), sdk.Environment.NonProduction);
+  await assert.rejects(client(401).renewCsid(pcsid(), csr, '123345'), sdk.UnauthorizedError);
+  await assert.rejects(client(401).requestProductionCsid(ccsid()), (e) => e instanceof sdk.ParseError && e.message.includes('401'));
+  for (const [status, send] of [
+    [200, (c) => c.requestProductionCsid(ccsid())],
+    [428, (c) => c.renewCsid(pcsid(), csr, '123345')],
+    [401, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
+    [503, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
+  ]) {
+    await assert.rejects(send(client(status)), (e) => {
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: status === 503 });
+      return true;
+    });
   }
 });
 

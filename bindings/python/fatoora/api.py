@@ -1229,7 +1229,8 @@ class ZatcaClient(_Owned):
     production client only takes an ``https`` address, or ``http`` to this machine.
 
     ``proxy`` is the URL of an HTTP proxy for every request, or ``False`` to
-    connect directly. By default, ``https`` requests use the proxy of the system.
+    connect directly. By default, ``https`` requests use the proxy of the system. A
+    production client does not take a proxy together with an ``http`` endpoint.
     """
 
     def __init__(self, config: Config, *, timeout: Optional[Union[float, timedelta]] = None,

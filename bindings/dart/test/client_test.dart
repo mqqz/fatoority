@@ -468,18 +468,23 @@ void main() {
   });
 
   group('response limit', () {
-    Future<ValidationResponse> limited(int limit) async {
+    Future<T> limitedTo<T>(
+      int limit,
+      Future<T> Function(ZatcaClient) call,
+    ) async {
       final client = ZatcaClient(
         Environment.nonProduction,
         maxResponseBytes: limit,
         endpoint: Uri.parse('http://127.0.0.1:${server.port}'),
       );
       try {
-        return await report(client);
+        return await call(client);
       } finally {
         client.dispose();
       }
     }
+
+    Future<ValidationResponse> limited(int limit) => limitedTo(limit, report);
 
     Matcher tooLarge(int limit, {int status = 200, bool transient = false}) =>
         throwsA(
@@ -518,6 +523,38 @@ void main() {
       respond = (response) =>
           response.addStream(Stream.periodic(Duration.zero, (_) => [32, 32]));
       await expectLater(limited(2000), tooLarge(2000));
+    });
+
+    test('keeps the meaning of a credential error', () async {
+      Future<Object> exchange(ZatcaClient client) =>
+          client.requestProductionCsid(compliance);
+      Future<Object> renew(ZatcaClient client) => client.renewCsid(
+        credentials,
+        CsrProperties.parse(
+          csrProperties,
+        ).build(SigningKey.generate(), Environment.nonProduction),
+        '123345',
+      );
+      answer(401, 'x' * 5000);
+      await expectLater(
+        limitedTo(1000, renew),
+        throwsA(isA<UnauthorizedException>()),
+      );
+      await expectLater(
+        limitedTo(1000, exchange),
+        throwsA(
+          isA<ParseException>().having(
+            (e) => e.message,
+            'text',
+            contains('401'),
+          ),
+        ),
+      );
+      await expectLater(limited(1000), tooLarge(1000, status: 401));
+      answer(200, 'x' * 5000);
+      await expectLater(limitedTo(1000, exchange), tooLarge(1000));
+      answer(428, 'x' * 5000);
+      await expectLater(limitedTo(1000, renew), tooLarge(1000, status: 428));
     });
   });
 

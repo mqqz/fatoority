@@ -137,7 +137,9 @@ The defaults are made for real use, so set only what you need:
 | Connect timeout | 10 seconds | Limits the DNS lookup, the connection and the TLS handshake. It is part of the timeout. |
 | Largest response | 16 MiB | Stops reading a response that is larger |
 | Endpoint | The address of the [environment](configuration.md) | Sends the requests to another address |
-{% if slug != "dart" %}
+{% if slug == "dart" %}
+| Proxy | The one in the environment variables | Set it on your own `httpClient` |
+{% else %}
 | Proxy | The one of the system | Sends the requests through a proxy, or never through one |
 {% endif %}
 {% endif %}
@@ -262,6 +264,8 @@ The defaults are made for real use, so set only what you need:
     | `endpoint` | `Uri` |
     | `httpClient` | Your own `http.Client`, for example with a proxy. Set the connect timeout there. |
 
+    The client can open a compressed response: the limit counts the bytes after that.
+
 === "C"
 
     ```c
@@ -307,6 +311,8 @@ not know whether ZATCA has the invoice. Then [send the same XML again](#resubmis
 ZATCA accepts invoices of about 10 MB, and a cleared invoice comes back in Base64, which is a third
 larger. That fits in 16 MiB. A larger response is a network error of the type
 `api_response_too_large`. ZATCA did receive the request, so raise the limit and send the same XML again.
+When a request for credentials is refused, the error comes from the HTTP status instead, as if the
+answer was empty.
 
 ### Another address { #endpoint }
 
@@ -316,7 +322,7 @@ use. **That server gets your credentials and invoices.** The operation is added 
 
 - The environment still decides which credentials the client takes.
 - The address cannot have a user name, a query or a fragment.
-- A production client needs `https`. Only `localhost` and the other addresses of the same machine can use `http`.
+- A production client needs `https`. Only `localhost` and the other addresses of the same machine can use `http`{% if slug not in ("javascript", "dart") %}, and not together with a [proxy that you set](#proxies){% endif %}.
 {% if slug != "javascript" %}
 
 The address only ever comes from your code. Until 0.8 the environment variable
@@ -325,14 +331,36 @@ unless you set the endpoint: [how to change this](../upgrading/0.9.md#base-url).
 {% endif %}
 {% if slug not in ("javascript", "dart") %}
 
-### Proxies
+### Proxies { #proxies }
 
 A request to an `https` address uses the proxy of the system: `HTTPS_PROXY`, `ALL_PROXY` and
 `NO_PROXY`, and on Windows and macOS also the system settings. The proxy only passes the encrypted
 connection on, so it cannot read your credentials. A request to a plain `http` address never uses it.
 
 A proxy that you set yourself gets every request, whatever `NO_PROXY` says. With a plain `http` endpoint
-it can read them.
+it can read them, so a production client does not accept the two together.
+{% elif slug == "dart" %}
+
+### Proxies { #proxies }
+
+A request to an `https` address uses the proxy in the environment variable `HTTPS_PROXY`, except for the
+hosts in `NO_PROXY`. The proxy only passes the encrypted connection on, so it cannot read your
+credentials. `ALL_PROXY` and the proxy settings of the device are not used. A request to a plain `http`
+address always connects directly.
+
+To choose a proxy yourself, or to never use one, pass your own `httpClient`:
+
+```dart
+import 'dart:io';
+import 'package:http/io_client.dart';
+
+final http = HttpClient()
+  ..connectionTimeout = const Duration(seconds: 10)
+  ..findProxy = (_) => 'PROXY proxy.example:3128'; // or 'DIRECT' for no proxy
+final client = ZatcaClient(Environment.production, httpClient: IOClient(http));
+```
+
+Your `httpClient` then decides about proxies for every address, also a plain `http` one.
 {% endif %}
 
 ### What is sent, and how often

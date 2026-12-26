@@ -474,7 +474,8 @@ pub mod ffi {
             })
         }
         /// Send every request through this HTTP proxy, whatever the proxy settings of
-        /// the system are. The URL can have a user name and password.
+        /// the system are. The URL can have a user name and password. A production
+        /// client does not take a proxy together with an http endpoint.
         #[diplomat::attr(any(js, dart), disable)]
         pub fn set_proxy(&mut self, url: &DiplomatStr) -> Result<(), Box<BindingError>> {
             boundary(|| {

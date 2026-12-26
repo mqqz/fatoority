@@ -1,6 +1,7 @@
 """``AsyncZatcaClient`` against the loopback gateway of the blocking client's tests."""
 import asyncio
 import base64
+import gzip
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -10,6 +11,7 @@ import socket
 import sys
 from threading import Thread
 import time
+import tracemalloc
 
 import httpx
 import pytest
@@ -471,6 +473,52 @@ def test_oversized_response_is_a_network_error(monkeypatch, kind):
         report(max_response_bytes=2000)
     assert caught.value.details == {"type": "api_response_too_large", "http_status": 200, "limit": 2000,
                                     "transient": False}
+
+
+@pytest.mark.parametrize("injected", [False, True])
+def test_compressed_responses_are_not_expanded(monkeypatch, injected):
+    seen = {}
+    bomb = gzip.compress(b" " * 50_000_000)
+
+    def answer(handler):
+        seen.update(handler.headers.items())
+        handler.send_response(200)
+        handler.send_header("Content-Encoding", "gzip")
+        handler.send_header("Content-Length", str(len(bomb)))
+        handler.end_headers()
+        handler.wfile.write(bomb)
+
+    async def main():
+        if injected:
+            async with httpx.AsyncClient(headers={"Accept-Encoding": "gzip"}) as http:
+                return await report_with(http, max_response_bytes=1_000_000)
+        with SignedInvoice.from_file(SIMPLIFIED) as invoice, pcsid() as credentials:
+            async with AsyncZatcaClient(Config(ENV), endpoint=Gateway.endpoint, max_response_bytes=1_000_000) as client:
+                return await client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+
+    with server(monkeypatch, answer):
+        tracemalloc.start()
+        try:
+            # The compressed bytes reach the decoder, as in the blocking client.
+            with pytest.raises(ParseError):
+                run(main())
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+    assert seen["Accept-Encoding"] == "identity"
+    assert peak < 10_000_000
+
+
+def test_a_body_that_a_hook_already_read_is_used():
+    async def read(response):
+        await response.aread()
+
+    async def main():
+        transport = httpx.MockTransport(lambda _: httpx.Response(200, text=INVOICE_BODY))
+        async with httpx.AsyncClient(transport=transport, event_hooks={"response": [read]}) as http:
+            return await report_with(http)
+
+    assert run(main()).outcome is InvoiceOutcome.ACCEPTED
 
 
 def test_oversized_credential_error_decodes_from_its_status(monkeypatch):

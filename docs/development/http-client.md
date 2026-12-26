@@ -50,7 +50,8 @@ set a variable of a production process could receive its credentials and invoice
 set an endpoint. The variable is an error instead of being ignored: a test setup that still relies on
 it would otherwise send its invoices to ZATCA.
 
-A production endpoint needs `https`, except on the same machine. The rule does not stop code that is
+A production endpoint needs `https`, except on the same machine. That exception ends when the caller sets
+a proxy: the proxy can be another machine, and it would read the credentials. The rule does not stop code that is
 allowed to choose an endpoint from choosing a bad one.
 
 ## Where this applies
@@ -62,6 +63,17 @@ allowed to choose an endpoint from choosing a bad one.
 | Dart | Yes | Yes, through `dart:io` | Up to `dart:io` or your client |
 | JavaScript | Yes | Only with an `AbortSignal` | Up to `fetch` |
 | A prepared request that you send | Only the endpoint | No | No |
+
+An error status of a credential request is decoded without its body when the body is over the limit, in
+every client. A 401 to a renewal, for example, stays an authentication error.
+
+The native client and `AsyncZatcaClient` do not ask for a compressed answer and do not open one, so
+their limit counts the bytes that arrive. `fetch` in JavaScript and `dart:io` open it first, so there the
+limit counts the bytes after that.
+
+`AsyncZatcaClient` and Dart use a proxy only for `https`, as the native client does. Dart reads
+`HTTPS_PROXY` and `NO_PROXY`, but not `ALL_PROXY` or the settings of the system. A client that the
+caller passes in decides for itself.
 
 The clients that send through another library read their limits from the core, so there is one set of
 defaults. JavaScript has a constant for `sendPrepared`, and a test compares it with the core.

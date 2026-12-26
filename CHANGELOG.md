@@ -29,7 +29,7 @@ are breaking changes. Before-and-after code for each language: [0.8 to 0.9](http
   `Config` implements `From<Environment>`.
 - `ZatcaError::ClientConfig` with a `ClientConfigProblem`, for a setting that cannot
   be used. A production client only takes an `https` endpoint, or `http` to the same
-  machine.
+  machine without a proxy.
 - `ZatcaError::ResponseTooLarge`. The limit is enforced while the body is read, also
   without a `Content-Length`.
 

@@ -1,6 +1,6 @@
 import './patch.mjs';
 import {
-  ClearanceMode, RenewalOutcome as NativeRenewalOutcome,
+  ClearanceMode, InvoiceRequest, RenewalOutcome as NativeRenewalOutcome,
   ZatcaClientBuilder as NativeClientBuilder, Xml as NativeXml,
 } from './generated/index.mjs';
 import { NetworkError } from './errors.mjs';
@@ -52,11 +52,16 @@ function tooLarge(status, limit) {
   });
 }
 
+/** Close a body that is not needed. Nothing waits for it, and a failure does not matter. */
+async function discard(body) {
+  // A custom fetch can return a Node stream, which has `destroy` instead of `cancel`.
+  try { await (body?.cancel ? body.cancel() : body?.destroy?.()); } catch { /* Nothing to do. */ }
+}
+
 /** Read a body, or return `null` as soon as it is larger than `limit`. */
 async function readBody(response, limit) {
   if (Number(response.headers?.get('content-length')) > limit) {
-    // Close the connection, but do not wait for it.
-    response.body?.cancel().catch(() => {});
+    discard(response.body);
     return null;
   }
   if (!response.body?.getReader) {
@@ -107,7 +112,12 @@ export async function sendPrepared(request, { fetch: fetchImpl = globalThis.fetc
     const message = 'Could not read ZATCA response';
     throw new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: response.status, transient: transientFailure(signal), message: String(cause?.message ?? cause) } });
   }
-  if (body === null) throw tooLarge(response.status, limit);
+  if (body === null) {
+    // As in the core: an error status of a credential request says enough by itself.
+    const { status } = response;
+    if (request instanceof InvoiceRequest || (status >= 200 && status < 300) || status === 428) throw tooLarge(status, limit);
+    body = new Uint8Array();
+  }
   // Non-2xx statuses must reach Rust; HTTP success is not invoice acceptance.
   const result = request.decode(response.status, body);
   return result instanceof NativeRenewalOutcome ? renewalOutcome(result) : result;

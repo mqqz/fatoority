@@ -94,6 +94,8 @@ fn endpoints_are_checked() {
             "https://gateway.example:8443/",
         ),
         ("http://mock:8080", "http://mock:8080/"),
+        ("http://LOCALHOST:80/x", "http://LOCALHOST:80/x/"),
+        ("https://[2001:db8::1]:8443", "https://[2001:db8::1]:8443/"),
     ] {
         assert_eq!(
             builder().endpoint(url).build().unwrap().endpoint(),
@@ -114,6 +116,12 @@ fn endpoints_are_checked() {
         "https://gateway.example/?key=hidden",
         "https://gateway.example/#part",
         "https://gateway example",
+        "http://[::1]evil.com:80",
+        "http://[::1]evil.com",
+        "https://[zz]/",
+        "https://[127.0.0.1]/",
+        "https://1.2.3.999/",
+        "https://gateway.example:+443",
     ] {
         rejected(
             builder().endpoint(url),
@@ -147,6 +155,20 @@ fn production_does_not_send_credentials_in_the_clear() {
     ] {
         assert!(production().endpoint(url).build().is_ok(), "{url}");
     }
+    // A proxy can be another machine, and it reads what goes to an http endpoint.
+    let proxied = |url| {
+        production()
+            .endpoint(url)
+            .proxy("http://proxy.example:3128")
+    };
+    rejected(
+        proxied("http://localhost:8080"),
+        ClientConfigProblem::InsecureEndpoint,
+        "insecure_endpoint",
+    );
+    assert!(proxied("https://gateway.example").build().is_ok());
+    let direct = proxied("http://localhost:8080").no_proxy();
+    assert!(direct.build().is_ok());
 }
 
 #[test]

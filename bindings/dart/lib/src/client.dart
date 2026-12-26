@@ -466,6 +466,12 @@ final class _Exchange {
     }
     if (body != null) return (response.statusCode, body);
     final status = response.statusCode;
+    // As in the core: an error status of a credential request says enough by itself.
+    if (request is! PreparedRequest<ValidationResponse> &&
+        (status < 200 || status >= 300) &&
+        status != 428) {
+      return (status, Uint8List(0));
+    }
     throw NetworkException(
       'ZATCA response (HTTP $status) is larger than $maxResponseBytes bytes',
       details: {
