@@ -171,6 +171,40 @@ test('stored responses decode without the client, the invoice or the credentials
   assert.throws(() => sdk.ProductionCsid.decodeResponse(env, 428, provisional), sdk.ParseError);
 });
 
+test('an impossible status and other byte containers are errors, not other values', () => {
+  const body = new TextEncoder().encode(JSON.stringify(validationBody));
+  const { Reporting } = sdk.InvoiceOperation;
+  const env = sdk.Environment.Simulation;
+  const request = raw.ZatcaClient.create(config).prepareReportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled, null);
+  const decoders = [
+    (status, bytes) => sdk.ValidationResponse.decodeResponse(Reporting, status, bytes),
+    (status, bytes) => sdk.ComplianceCsid.decodeResponse(env, status, bytes),
+    (status, bytes) => sdk.ProductionCsid.decodeResponse(env, status, bytes),
+    (status, bytes) => sdk.decodeRenewalResponse(env, status, bytes),
+    (status, bytes) => request.decode(status, bytes),
+  ];
+  for (const decode of decoders) {
+    // As 16 bits these are 200 or 409.
+    for (const status of [65736, -65336, 4294967496, 65945, 200.7, NaN]) assert.throws(() => decode(status, body), RangeError);
+    for (const status of ['200', undefined, null]) assert.throws(() => decode(status, body), TypeError);
+    for (const bytes of [body.buffer, new DataView(body.buffer), '{}', undefined, null]) assert.throws(() => decode(200, bytes), TypeError);
+  }
+  assert.throws(() => sdk.Certificate.fromDer(new ArrayBuffer(8)), TypeError);
+  assert.equal(decoders[0](200, Buffer.from(body)).outcome, sdk.InvoiceOutcome.Accepted);
+  assert.equal(decoders[0](200, [...body]).outcome, sdk.InvoiceOutcome.Accepted);
+  assert.throws(() => decoders[0](0, body), sdk.ParseError);
+});
+
+test('prepared requests name what to store with their response', () => {
+  const client = raw.ZatcaClient.create(config);
+  const standard = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml'));
+  const { Reporting, Clearance, Compliance } = sdk.InvoiceOperation;
+  assert.equal(client.prepareReportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled, null).operation, Reporting);
+  assert.equal(client.prepareClearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled, null).operation, Clearance);
+  assert.equal(client.prepareCheckInvoiceCompliance(invoice(), ccsid()).operation, Compliance);
+  assert.equal(client.prepareRequestProductionCsid(ccsid()).env, sdk.Environment.NonProduction);
+});
+
 test('HTTP failures decode in Rust; network, body-read and cancellation failures stay transport errors', async () => {
   for (const status of [400, 401, 429, 500]) {
     const client = new sdk.ZatcaClient(config, { fetch: async () => json(validationBody, status) });
