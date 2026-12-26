@@ -181,7 +181,7 @@ send it. This needs credentials, but not the signing key, and ZATCA gets the exa
     }
     ```
 
-Do not store {% if slug == "python" %}the credentials with the invoice{% else %}prepared requests: they contain your credentials{% endif %}.
+Do not store prepared requests: they contain your credentials.
 
 The credentials are only added when you send, so a new secret needs no new invoice. The library does not
 check whether the credentials belong to the certificate that signed the invoice. We do not know whether
@@ -372,8 +372,8 @@ it with its status and body.
 {% endif %}
 
 You can store the answer to a request for credentials too, with the
-[environment](configuration.md) instead of the operation. ZATCA's answer does not name it{% if slug == "python" %}.{% else %}, but the
-prepared request does.{% endif %} The body has the token and the secret, so **store it as carefully as a password**.
+[environment](configuration.md) instead of the operation. ZATCA's answer does not name it, but the
+prepared request does. The body has the token and the secret, so **store it as carefully as a password**.
 
 Reading a stored answer does not prove that it came from ZATCA. Protect your storage from changes.
 
