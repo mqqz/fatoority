@@ -24,11 +24,10 @@ def signer(credentials: ProductionCsid, key: SigningKey) -> InvoiceSigner:
 
 # --8<-- [start:clear]
 def clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCsid) -> str:
-    """Return the cleared XML, which is the invoice to give the buyer."""
+    """Return the cleared XML, which is the invoice to give the buyer.
+
+    Raises an error if ZATCA did not accept the invoice, or did not return it.
+    """
     response = client.clear_standard_invoice(invoice, credentials, clearance=ClearanceMode.ENABLED)
-    response.ensure_accepted()
-    cleared = response.cleared_invoice_xml
-    if cleared is None:
-        raise RuntimeError("ZATCA returned no cleared invoice: use the one stored the first time")
-    return cleared
+    return response.match_cleared_invoice(invoice).xml
 # --8<-- [end:clear]

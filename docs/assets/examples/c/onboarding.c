@@ -46,16 +46,18 @@ FatooraStatus create_signer(const FatooraProductionCsid *credentials, const Fato
 // --8<-- [end:signer]
 
 // --8<-- [start:clear]
-/* Sets *xml to the cleared XML, which is the invoice to give the buyer, or to NULL
-   if ZATCA returned none: then use the one stored the first time, not the XML you sent.
-   Free it with fatoora_string_free. */
+/* Sets *xml to the cleared XML, which is the invoice to give the buyer. Fails if ZATCA did
+   not accept the invoice, or did not return it. Free *xml with fatoora_string_free. */
 FatooraStatus clear_invoice(const FatooraZatcaClient *client, const FatooraSignedInvoice *invoice,
                             const FatooraProductionCsid *credentials, char **xml, FatooraError **error) {
     FatooraValidationResponse *response = NULL;
     FatooraStatus status = fatoora_zatca_client_clear_standard_invoice(
         client, invoice, credentials, FATOORA_CLEARANCE_ENABLED, "en", &response, error);
-    if (status == FATOORA_OK) status = fatoora_validation_response_ensure_accepted(response, error);
-    if (status == FATOORA_OK) status = fatoora_validation_response_cleared_invoice_xml(response, xml, error);
+    FatooraClearedInvoice *cleared = NULL;
+    if (status == FATOORA_OK)
+        status = fatoora_validation_response_match_cleared_invoice(response, invoice, &cleared, error);
+    if (status == FATOORA_OK) status = fatoora_cleared_invoice_xml(cleared, xml, error);
+    fatoora_cleared_invoice_free(cleared);
     fatoora_validation_response_free(response);
     return status;
 }

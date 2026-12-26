@@ -67,7 +67,7 @@ never print their contents.
 | Objects | What to do |
 | --- | --- |
 | `SigningKey`, `InvoiceSigner`, `Certificate`, `InvoiceBuilder`, `LineItemBuilder`, `FinalizedInvoice`, `SignedInvoice`, `PreparedRequest`, `ZatcaClient` and pending signatures | Call `dispose()`, usually in `finally` |
-| `Csr`, `CsrProperties`, `PublicKey`, `ComplianceCsid`, `ProductionCsid` | Nothing. They are small. |
+| `Csr`, `CsrProperties`, `PublicKey`, `ClearedInvoice`, `ComplianceCsid`, `ProductionCsid` | Nothing. They are small. |
 | Values, reports, responses and exceptions | Nothing. They are plain Dart data. |
 
 If you forget `dispose()`, Dart frees the memory later. That can take long in a loop, because

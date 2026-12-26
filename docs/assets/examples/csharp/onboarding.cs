@@ -30,12 +30,12 @@ static class Onboarding
 
     // --8<-- [start:clear]
     // Returns the cleared XML, which is the invoice to give the buyer.
+    // Throws if ZATCA did not accept the invoice, or did not return it.
     static string Clear(ZatcaClient client, SignedInvoice invoice, ProductionCsid credentials)
     {
         using var response = client.ClearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en");
-        response.EnsureAccepted();
-        return response.ClearedInvoiceXml
-            ?? throw new InvalidOperationException("ZATCA returned no cleared invoice: use the one stored the first time");
+        using var cleared = response.MatchClearedInvoice(invoice);
+        return cleared.Xml;
     }
     // --8<-- [end:clear]
 }
