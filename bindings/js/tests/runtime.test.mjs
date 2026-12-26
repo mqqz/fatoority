@@ -735,7 +735,7 @@ test('clearance and compliance use their own acceptance fields', async () => {
   const standard = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml'));
   assert.equal((await client.clearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled)).outcome.value, 'Accepted');
   assert.equal((await client.checkInvoiceCompliance(invoice(), ccsid())).outcome.value, 'Accepted');
-  await assert.rejects(client.clearStandardInvoice(invoice(), pcsid(), sdk.ClearanceMode.Enabled), code(9));
+  await assert.rejects(client.clearStandardInvoice(invoice(), pcsid(), sdk.ClearanceMode.Enabled), code(1));
   assert.equal((await client.clearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled)).clearanceStatus, sdk.ClearanceStatus.Cleared);
   for (const mode of [true, false, 'Enabled', 'Disabled', 1, undefined]) {
     await assert.rejects(client.clearStandardInvoice(standard, pcsid(), mode), TypeError);

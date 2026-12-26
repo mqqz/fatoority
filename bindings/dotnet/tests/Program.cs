@@ -530,7 +530,7 @@ compliance.Dispose(); client.Dispose();
     try { SignedInvoice.FromXml("<nope/>").Dispose(); throw new Exception("Expected an error"); }
     catch (FatooraException error) { Check(!error.IsUnsent, "Loading an invoice is not a request"); }
     using var elsewhere = ZatcaClient.Create(local);
-    NativeError(() => elsewhere.Send(prepared), 9, "another endpoint");
+    NativeError(() => elsewhere.Send(prepared), 1, "another endpoint");
     var manual = FatooraException.FromCode(10, "m", "not json");
     Check(manual.HttpStatus == null && !manual.IsTransient && !manual.IsUnsent && manual.RetryAfter == null, "Details that are not JSON");
 }
