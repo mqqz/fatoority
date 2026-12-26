@@ -1,5 +1,5 @@
 ---
-title: Send Your First Invoice to the ZATCA Sandbox
+title: "Send an Invoice to the ZATCA Sandbox{{ in_language }}"
 description: A complete {{ language }} program that creates, signs, validates and reports a Saudi e-invoice to ZATCA's Integration Sandbox.
 languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
 ---

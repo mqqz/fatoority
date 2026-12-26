@@ -1,5 +1,16 @@
 {% extends "base.html" %}
 
+{#- "fatoority for Python", or only "fatoority" when the title already names the language. -#}
+{% macro full_title() -%}
+  {%- set title = page.meta.title or page.title -%}
+  {%- set named = docs_language and (title == docs_language.title or "Command Line" in title or title.endswith(" in " ~ docs_language.short)) -%}
+  {{ title }} - {{ "fatoority" if named else config.site_name }}
+{%- endmacro %}
+
+{% block htmltitle %}
+  <title>{{ full_title() if page else config.site_name }}</title>
+{% endblock %}
+
 {% block extrahead %}
   {{ super() }}
   {# Pages for a single type are too short to be useful search results. Their list, "All types", is indexed. #}
@@ -7,17 +18,17 @@
     <meta name="robots" content="noindex">
   {% endif %}
   {% if page %}
-    {% set title = (page.meta.title or page.title) ~ ' - ' ~ config.site_name %}
+    {% set title = full_title() %}
     {% set description = page.meta.description or config.site_description %}
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="{{ config.site_name | e }}">
-    <meta property="og:title" content="{{ title | e }}">
+    <meta property="og:title" content="{{ title }}">
     <meta property="og:description" content="{{ description | e }}">
     <meta property="og:url" content="{{ page.canonical_url | e }}">
     <meta property="og:image" content="https://docs.fatoority.com/assets/images/crab-logo.png">
     <meta property="og:image:alt" content="fatoority crab logo">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="{{ title | e }}">
+    <meta name="twitter:title" content="{{ title }}">
     <meta name="twitter:description" content="{{ description | e }}">
     <meta name="twitter:image" content="https://docs.fatoority.com/assets/images/crab-logo.png">
     <meta name="twitter:image:alt" content="fatoority crab logo">

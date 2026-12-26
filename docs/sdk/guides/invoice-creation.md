@@ -1,5 +1,5 @@
 ---
-title: Create an Invoice
+title: "Create a ZATCA Invoice{{ in_language }}"
 description: Build a Saudi e-invoice from your own data in {{ language }}. fatoority calculates VAT and totals and writes the UBL XML.
 languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
 ---

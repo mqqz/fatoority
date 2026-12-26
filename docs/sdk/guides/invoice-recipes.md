@@ -1,5 +1,5 @@
 ---
-title: Discounts, VAT Rates, Credit Notes and Prepayments
+title: "ZATCA Credit Notes, Discounts and VAT{{ in_language }}"
 description: Short {{ language }} recipes for pack prices, invoice discounts, mixed VAT, credit notes and prepayments on Saudi e-invoices.
 languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
 ---

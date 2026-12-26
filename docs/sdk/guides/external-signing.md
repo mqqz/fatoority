@@ -1,5 +1,5 @@
 ---
-title: Sign with an HSM or KMS
+title: "Sign ZATCA Invoices with an HSM or KMS{{ in_language }}"
 description: Create the CSR and sign ZATCA invoices with a key that never leaves your HSM or cloud KMS, in {{ language }}.
 ---
 

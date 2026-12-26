@@ -1,5 +1,5 @@
 ---
-title: Validate an Invoice
+title: "Validate a ZATCA Invoice{{ in_language }}"
 description: Check an invoice against ZATCA's schema and business rules in {{ language }}, offline, and read the report.
 ---
 

@@ -83,7 +83,7 @@ def on_page_markdown(markdown, page, config, files):
     text = "\n".join(_select(markdown.split("\n"), where))
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined, trim_blocks=True, lstrip_blocks=True)
     environment.globals.update(recipe=_recipe, run=_run, quickstart=_quickstart, snippet=_snippet,
-        language=LANGUAGE["short"], lang=LANGUAGE, slug=SLUG,
+        language=LANGUAGE["short"], in_language=f" in {LANGUAGE['short']}" if SLUG != "cli" else " from the Command Line", lang=LANGUAGE, slug=SLUG,
         journey=LANGUAGE.get("journey", {}).get("run"), journey_submit=LANGUAGE.get("journey", {}).get("submit"), version=VERSION, repo=config.repo_url,
         example=_example, files=_files, api=_api, name=lambda value: spell(value, LANGUAGE["methods"]),
         exists=lambda target: target in sources(SLUG))

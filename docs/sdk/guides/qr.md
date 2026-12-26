@@ -1,5 +1,5 @@
 ---
-title: Read the QR Code
+title: "ZATCA Invoice QR Code{{ in_language }}"
 description: Get the ZATCA QR code from a signed invoice in {{ language }} and draw it on a receipt.
 ---
 

@@ -1,5 +1,5 @@
 ---
-title: What Local Validation Proves
+title: What Local ZATCA Validation Proves
 description: What fatoority's local ZATCA checks cover, what only ZATCA can decide, and which SDK version the rules come from.
 canonical: python
 ---

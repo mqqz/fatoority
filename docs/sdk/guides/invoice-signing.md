@@ -1,5 +1,5 @@
 ---
-title: Sign an Invoice
+title: "Sign a ZATCA Invoice{{ in_language }}"
 description: Sign ZATCA invoice XML in {{ language }} with a certificate and private key, and get the signed XML with its hash and QR code.
 ---
 

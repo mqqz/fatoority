@@ -1,5 +1,5 @@
 ---
-title: Create a CSR and Private Key
+title: "Create a ZATCA CSR and Private Key{{ in_language }}"
 description: Create the private key and certificate request (CSR) that ZATCA needs to register your device, in {{ language }}.
 ---
 

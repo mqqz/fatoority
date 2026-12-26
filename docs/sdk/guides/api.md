@@ -1,5 +1,5 @@
 ---
-title: Report and Clear Invoices with the ZATCA API
+title: "ZATCA API - Report and Clear Invoices{{ in_language }}"
 description: Send signed invoices to ZATCA in {{ language }}. Get credentials, report simplified invoices, clear standard ones and handle every answer.
 ---
 

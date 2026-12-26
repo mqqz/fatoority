@@ -1,5 +1,5 @@
 ---
-title: Go Live with ZATCA E-Invoicing
+title: "Go Live with ZATCA E-Invoicing{{ in_language }}"
 description: A short checklist for moving a {{ language }} integration from the ZATCA sandbox to production.
 ---
 
