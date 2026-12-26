@@ -148,7 +148,7 @@ static void certificate_contract(const std::string &path) {
     const auto certs = path.substr(0, path.find("sdk-parity/")) + "certs/";
     auto token = read_file(certs + "zatca_cert_b64.txt");
     token.erase(token.find_last_not_of("\r\n") + 1);
-    auto certificate = fatoora::Certificate::from_security_token(token).ok().value();
+    auto certificate = fatoora::Certificate::from_binary_security_token(token).ok().value();
     auto key = certificate->public_key().ok().value();
     // The key outlives the certificate.
     certificate.reset();

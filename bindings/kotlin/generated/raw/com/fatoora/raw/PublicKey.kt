@@ -126,7 +126,7 @@ class PublicKey internal constructor (
     }
 
     /**
-     * DER `SubjectPublicKeyInfo`.
+     * DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
      */
     fun toSpkiDer(): Bytes {
 

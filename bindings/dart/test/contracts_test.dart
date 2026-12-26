@@ -430,7 +430,7 @@ void main() {
           binarySecurityToken: securityToken,
           secret: 'secret',
         ).certificate(),
-        Certificate.fromSecurityToken(securityToken),
+        Certificate.fromBinarySecurityToken(securityToken),
       ]) {
         expect(certificate.toDer(), certificateDer);
       }

@@ -147,7 +147,7 @@ export class ComplianceCsid {
     }
 
     /**
-     * The certificate in the security token, to sign invoices with or to check its expiry.
+     * The certificate in the binary security token, to sign invoices with or to check its expiry.
      */
     certificate() {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);

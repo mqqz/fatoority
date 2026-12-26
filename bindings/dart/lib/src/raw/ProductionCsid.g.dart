@@ -103,7 +103,7 @@ final class ProductionCsid implements ffi.Finalizable {
     return write.finalize();
   }
 
-  /// The certificate in the security token, to sign invoices with or to check its expiry.
+  /// The certificate in the binary security token, to sign invoices with or to check its expiry.
   ///
   /// Throws [BindingError] on failure.
   Certificate certificate() {

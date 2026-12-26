@@ -52,7 +52,7 @@ public:
   inline static diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>> from_sec1(diplomat::span<const uint8_t> point);
 
   /**
-   * DER `SubjectPublicKeyInfo`.
+   * DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
    */
   inline std::unique_ptr<fatoora::Bytes> to_spki_der() const;
 

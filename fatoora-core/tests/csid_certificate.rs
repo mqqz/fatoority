@@ -4,7 +4,9 @@ mod common;
 use base64ct::{Base64, Encoding};
 use fatoora_core::Error;
 use fatoora_core::api::{ComplianceCsid, CsidCredentials, ProductionCsid};
-use fatoora_core::certificate::{Certificate, CertificateError, PublicKey, SecurityTokenProblem};
+use fatoora_core::certificate::{
+    BinarySecurityTokenProblem, Certificate, CertificateError, PublicKey,
+};
 use fatoora_core::config::Environment;
 use fatoora_core::csr::SigningKey;
 use fatoora_core::invoice::sign::{InvoiceSigner, SigningError};
@@ -33,7 +35,7 @@ fn both_kinds_of_credentials_give_the_certificate() {
     assert_eq!(certificate, production.certificate().unwrap());
     assert_eq!(
         certificate,
-        Certificate::from_security_token(TOKEN.trim()).unwrap()
+        Certificate::from_binary_security_token(TOKEN.trim()).unwrap()
     );
 
     assert_eq!(
@@ -130,8 +132,8 @@ fn a_bad_token_is_an_error_without_the_token_or_secret() {
     let once = String::from_utf8(Base64::decode_vec(TOKEN.trim()).unwrap()).unwrap();
     let not_a_certificate = Base64::encode_string(Base64::encode_string(b"private").as_bytes());
     for (token, details_type) in [
-        ("opaque-token", "security_token"),
-        (once.as_str(), "security_token"),
+        ("opaque-token", "binary_security_token"),
+        (once.as_str(), "binary_security_token"),
         (not_a_certificate.as_str(), "certificate"),
     ] {
         let credentials: ProductionCsid = credentials(token);
@@ -139,7 +141,9 @@ fn a_bad_token_is_an_error_without_the_token_or_secret() {
         if token == once {
             assert!(matches!(
                 error,
-                CertificateError::SecurityToken(SecurityTokenProblem::InvalidNestedBase64)
+                CertificateError::BinarySecurityToken(
+                    BinarySecurityTokenProblem::InvalidNestedBase64
+                )
             ));
         }
         let error = Error::from(error);

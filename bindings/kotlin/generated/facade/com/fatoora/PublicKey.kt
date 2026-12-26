@@ -39,7 +39,7 @@ class PublicKey internal constructor(internal val raw: com.fatoora.raw.PublicKey
     }
 
     /**
-     * DER `SubjectPublicKeyInfo`.
+     * DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
      */
     fun toSpkiDer(): Bytes = nativeCall(listOfNotNull(this)) {
         Bytes(raw.toSpkiDer())

@@ -83,7 +83,7 @@ async fn post_production_csid_sandbox() {
     let sample = include_str!("fixtures/certs/zatca_cert_b64.txt");
     assert_eq!(
         production_response.certificate().expect("certificate"),
-        Certificate::from_security_token(sample.trim()).expect("sample certificate")
+        Certificate::from_binary_security_token(sample.trim()).expect("sample certificate")
     );
     assert!(
         !production_response.binary_security_token().is_empty(),

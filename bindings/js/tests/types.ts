@@ -121,7 +121,7 @@ declare const finalizedInvoice: import('fatoority').FinalizedInvoice;
 const certificate = Certificate.fromDer(certificateDer);
 const vat: string | null = certificate.vatNumber;
 const issuedCertificate: Certificate = credentials.certificate();
-const storedCertificate: Certificate = Certificate.fromSecurityToken('token');
+const storedCertificate: Certificate = Certificate.fromBinarySecurityToken('token');
 const permitsSimplified: boolean = certificate.permitsSimplifiedInvoices;
 const certificateKey: PublicKey = certificate.publicKey();
 const encodedKey: [Uint8Array, string, Uint8Array] = [

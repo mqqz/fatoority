@@ -46,7 +46,7 @@ public:
    * Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
    * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
    */
-  inline static diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>> from_security_token(std::string_view token);
+  inline static diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>> from_binary_security_token(std::string_view token);
 
   inline std::unique_ptr<fatoora::Bytes> to_der() const;
 

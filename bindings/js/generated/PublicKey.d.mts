@@ -31,7 +31,7 @@ export class PublicKey {
     static fromSec1(point: Array<number>): PublicKey;
 
     /**
-     * DER `SubjectPublicKeyInfo`.
+     * DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
      */
     toSpkiDer(): Bytes;
 

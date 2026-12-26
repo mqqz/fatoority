@@ -334,12 +334,14 @@ pub mod ffi {
         }
         /// Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
         /// Base64 twice. Any other form is an error. With credentials, use their `certificate`.
-        pub fn from_security_token(
+        pub fn from_binary_security_token(
             token: &DiplomatStr,
         ) -> Result<Box<Certificate>, Box<BindingError>> {
             boundary(|| {
                 let certificate =
-                    fatoora_core::certificate::Certificate::from_security_token(text(token)?);
+                    fatoora_core::certificate::Certificate::from_binary_security_token(text(
+                        token,
+                    )?);
                 Ok(Box::new(Self(certificate.map_err(core_error)?)))
             })
         }
@@ -419,7 +421,7 @@ pub mod ffi {
                 Ok(Box::new(Self(key.map_err(core_error)?)))
             })
         }
-        /// DER `SubjectPublicKeyInfo`.
+        /// DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
         pub fn to_spki_der(&self) -> Box<Bytes> {
             Box::new(Bytes(self.0.to_spki_der()))
         }

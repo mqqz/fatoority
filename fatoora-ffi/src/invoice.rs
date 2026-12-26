@@ -1416,6 +1416,7 @@ pub mod ffi {
         pub fn signature(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.get()?.signature(), out))
         }
+        /// The public key of the signing certificate as Base64 DER text, not a `PublicKey`.
         pub fn public_key(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.get()?.public_key(), out))
         }

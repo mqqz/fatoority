@@ -847,12 +847,12 @@ FatooraStatus fatoora_certificate_from_der(const uint8_t *der, size_t der_len, F
     return FATOORA_OK;
 }
 
-FatooraStatus fatoora_certificate_from_security_token(const char *token, FatooraCertificate **out, FatooraError **error) {
+FatooraStatus fatoora_certificate_from_binary_security_token(const char *token, FatooraCertificate **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
     if (!token || !out)
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
-    fatoora_Certificate_from_security_token_result result = fatoora_Certificate_from_security_token(fatoora_private_string(token));
+    fatoora_Certificate_from_binary_security_token_result result = fatoora_Certificate_from_binary_security_token(fatoora_private_string(token));
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }

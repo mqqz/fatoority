@@ -16,7 +16,7 @@ void add_PublicKey_binding(nb::module_ mod) {
         .def_static("from_spki_der", std::move(maybe_op_unwrap(&_native::PublicKey::from_spki_der)), "der"_a, "DER `SubjectPublicKeyInfo`, as returned by AWS KMS.")
         .def_static("from_spki_pem", std::move(maybe_op_unwrap(&_native::PublicKey::from_spki_pem)), "pem"_a, "PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).")
         .def("to_sec1", std::move(maybe_op_unwrap(&_native::PublicKey::to_sec1)), "Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).")
-        .def("to_spki_der", std::move(maybe_op_unwrap(&_native::PublicKey::to_spki_der)), "DER `SubjectPublicKeyInfo`.")
+        .def("to_spki_der", std::move(maybe_op_unwrap(&_native::PublicKey::to_spki_der)), "DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.")
         .def("to_spki_pem", std::move(maybe_op_unwrap(&_native::PublicKey::to_spki_pem)), "PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).");
 }
 

@@ -51,7 +51,7 @@ public:
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> secret_write(W& writeable_output) const;
 
   /**
-   * The certificate in the security token, to sign invoices with or to check its expiry.
+   * The certificate in the binary security token, to sign invoices with or to check its expiry.
    */
   inline diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>> certificate() const;
 

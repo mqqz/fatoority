@@ -50,7 +50,7 @@ public:
   inline static _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>> from_sec1(_native::diplomat::span<const uint8_t> point);
 
   /**
-   * DER `SubjectPublicKeyInfo`.
+   * DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
    */
   inline std::unique_ptr<_native::Bytes> to_spki_der() const;
 

@@ -474,11 +474,11 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
     const issued = Csid.create(sdk.Environment.NonProduction, null, token, 'secret');
     assert.deepEqual(issued.certificate().toDer().toUint8Array(), new Uint8Array(certDer));
   }
-  assert.equal(sdk.Certificate.fromSecurityToken(token).toPem(), certificate.toPem());
+  assert.equal(sdk.Certificate.fromBinarySecurityToken(token).toPem(), certificate.toPem());
   assert.throws(() => pcsid().certificate(), e => e instanceof sdk.InvalidInputError
-    && e.details.type === 'security_token' && e.details.reason === 'invalid_base64');
+    && e.details.type === 'binary_security_token' && e.details.reason === 'invalid_base64');
 
-  const issuedKey = sdk.Certificate.fromSecurityToken(token).publicKey();
+  const issuedKey = sdk.Certificate.fromBinarySecurityToken(token).publicKey();
   const spki = issuedKey.toSpkiDer().toUint8Array();
   const nodeKey = createPublicKey(privateKey);
   assert.deepEqual(Buffer.from(spki), nodeKey.export({ type: 'spki', format: 'der' }));

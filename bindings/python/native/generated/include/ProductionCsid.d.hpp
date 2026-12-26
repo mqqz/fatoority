@@ -49,7 +49,7 @@ public:
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> secret_write(W& writeable_output) const;
 
   /**
-   * The certificate in the security token, to sign invoices with or to check its expiry.
+   * The certificate in the binary security token, to sign invoices with or to check its expiry.
    */
   inline _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>> certificate() const;
 

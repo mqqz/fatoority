@@ -429,11 +429,11 @@ class Certificate(_Owned):
         return cls._wrap(_call(_native.Certificate.from_der, der))
 
     @classmethod
-    def from_security_token(cls, token: str) -> 'Certificate':
+    def from_binary_security_token(cls, token: str) -> 'Certificate':
         """Read the certificate in a stored ``binary_security_token``, which ZATCA encodes
         in Base64 twice. Any other form is an ``InvalidInputError``. With credentials, use
         their ``certificate``."""
-        return cls._wrap(_call(_native.Certificate.from_security_token, token))
+        return cls._wrap(_call(_native.Certificate.from_binary_security_token, token))
 
     def to_pem(self) -> str:
         return self._invoke("to_pem")
@@ -699,7 +699,7 @@ class _Csid(_Owned):
 
     @property
     def certificate(self) -> Certificate:
-        """The certificate in the security token, to sign invoices with or to check its
+        """The certificate in ``binary_security_token``, to sign invoices with or to check its
         expiry. Raises ``InvalidInputError`` when the token does not hold one."""
         return Certificate._wrap(self._invoke("certificate"))
 
@@ -1630,6 +1630,7 @@ class SignedInvoice(_Invoice):
 
     @property
     def public_key(self) -> str:
+        """The public key of the signing certificate as Base64 DER text, not a ``PublicKey``."""
         return self._invoke("public_key")
 
     @property

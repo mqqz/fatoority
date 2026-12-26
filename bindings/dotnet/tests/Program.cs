@@ -123,11 +123,11 @@ using (var signerCertificate = signer.Certificate())
     using (var issuedProduction = ProductionCsid.Create(ZatcaEnvironment.NonProduction, null, token, "secret"))
     using (var fromCompliance = issuedCompliance.Certificate())
     using (var fromProduction = issuedProduction.Certificate())
-    using (var fromToken = Certificate.FromSecurityToken(token))
+    using (var fromToken = Certificate.FromBinarySecurityToken(token))
         foreach (var issued in new[] { fromCompliance, fromProduction, fromToken })
             Check(Copy(issued.ToDer()).SequenceEqual(certDer), "Certificate of the credentials");
     using (var opaque = ProductionCsid.Create(ZatcaEnvironment.NonProduction, null, "opaque-token", "secret"))
-        NativeError(() => opaque.Certificate().Dispose(), 1, "security token");
+        NativeError(() => opaque.Certificate().Dispose(), 1, "binary security token");
     PublicKey certificateKey;
     using (var closing = Certificate.FromDer(certDer))
         certificateKey = closing.PublicKey();

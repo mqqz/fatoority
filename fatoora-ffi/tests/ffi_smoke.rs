@@ -467,7 +467,7 @@ fn credentials_give_the_certificate_of_their_token() {
     for certificate in [
         ok(compliance.certificate()),
         ok(production.certificate()),
-        ok(FfiCertificate::from_security_token(token)),
+        ok(FfiCertificate::from_binary_security_token(token)),
     ] {
         assert_eq!(certificate.to_der().as_slice(), CERT);
         ok(InvoiceSigner::new(&certificate, &key));
@@ -482,17 +482,19 @@ fn credentials_give_the_certificate_of_their_token() {
         ok(ProductionCsid::new(env(), None, bad, b"secret"))
             .certificate()
             .err(),
-        FfiCertificate::from_security_token(bad).err(),
+        FfiCertificate::from_binary_security_token(bad).err(),
     ] {
         let error = error.unwrap();
         assert_eq!(error.code(), 1);
         assert_eq!(
             written(|out| error.details_json(out)),
-            r#"{"reason":"invalid_base64","type":"security_token"}"#
+            r#"{"reason":"invalid_base64","type":"binary_security_token"}"#
         );
         assert!(!written(|out| error.message(out)).contains("opaque-token"));
     }
-    let not_text = FfiCertificate::from_security_token(&[0xff]).err().unwrap();
+    let not_text = FfiCertificate::from_binary_security_token(&[0xff])
+        .err()
+        .unwrap();
     assert_eq!(not_text.code(), 1);
 }
 

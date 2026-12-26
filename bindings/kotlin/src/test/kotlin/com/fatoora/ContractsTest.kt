@@ -209,7 +209,7 @@ class ContractsTest {
             val issued = listOf(
                 ComplianceCsid.create(Environment.NonProduction, null, token, "secret").use { it.certificate() },
                 ProductionCsid.create(Environment.NonProduction, null, token, "secret").use { it.certificate() },
-                Certificate.fromSecurityToken(token),
+                Certificate.fromBinarySecurityToken(token),
             )
             for (own in issued) own.use { assertEquals(certificate.toPem(), it.toPem()) }
             ProductionCsid.create(Environment.NonProduction, null, "opaque-token", "secret").use { opaque ->

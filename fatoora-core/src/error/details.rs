@@ -1,7 +1,7 @@
 //! Explicit binding schema: independent of Rust enum names and backend formats.
 use super::{Diagnostic, DiagnosticSeverity, Error};
 use crate::api::{RenewalResponseProblem, ZatcaError};
-use crate::certificate::SecurityTokenProblem;
+use crate::certificate::BinarySecurityTokenProblem;
 use crate::csr::CsrError;
 use crate::invoice::sign::SigningError;
 use crate::invoice::validation::{XmlValidationError, ZatcaValidationError};
@@ -108,12 +108,12 @@ impl crate::certificate::CertificateError {
             Self::UnsupportedKey(source) => {
                 diagnostics("unsupported_key", std::slice::from_ref(source))
             }
-            Self::SecurityToken(problem) => {
+            Self::BinarySecurityToken(problem) => {
                 let reason = match problem {
-                    SecurityTokenProblem::InvalidBase64 => "invalid_base64",
-                    SecurityTokenProblem::InvalidNestedBase64 => "invalid_nested_base64",
+                    BinarySecurityTokenProblem::InvalidBase64 => "invalid_base64",
+                    BinarySecurityTokenProblem::InvalidNestedBase64 => "invalid_nested_base64",
                 };
-                json!({"type": "security_token", "reason": reason})
+                json!({"type": "binary_security_token", "reason": reason})
             }
         }
     }

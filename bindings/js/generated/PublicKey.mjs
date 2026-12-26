@@ -125,7 +125,7 @@ export class PublicKey {
     }
 
     /**
-     * DER `SubjectPublicKeyInfo`.
+     * DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
      */
     toSpkiDer() {
 

@@ -83,7 +83,7 @@ final class PublicKey implements ffi.Finalizable {
     return PublicKey._fromFfi(result.union.ok, []);
   }
 
-  /// DER `SubjectPublicKeyInfo`.
+  /// DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
   Bytes toSpkiDer() {
     final result = _fatoora_PublicKey_to_spki_der(_ffi);
     return Bytes._fromFfi(result, []);

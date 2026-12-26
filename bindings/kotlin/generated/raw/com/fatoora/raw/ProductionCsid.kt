@@ -135,7 +135,7 @@ class ProductionCsid internal constructor (
     }
 
     /**
-     * The certificate in the security token, to sign invoices with or to check its expiry.
+     * The certificate in the binary security token, to sign invoices with or to check its expiry.
      */
     fun certificate(): Result<Certificate> {
 

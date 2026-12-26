@@ -372,7 +372,7 @@ FatooraStatus fatoora_certificate_from_der(const uint8_t *der,
     size_t der_len,
     FatooraCertificate **out,
     FatooraError **error);
-FatooraStatus fatoora_certificate_from_security_token(const char *token,
+FatooraStatus fatoora_certificate_from_binary_security_token(const char *token,
     FatooraCertificate **out,
     FatooraError **error);
 FatooraStatus fatoora_certificate_to_der(const FatooraCertificate *self,

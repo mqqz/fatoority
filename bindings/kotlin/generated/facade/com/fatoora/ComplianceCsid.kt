@@ -37,7 +37,7 @@ class ComplianceCsid internal constructor(internal val raw: com.fatoora.raw.Comp
         }
 
     /**
-     * The certificate in the security token, to sign invoices with or to check its expiry.
+     * The certificate in the binary security token, to sign invoices with or to check its expiry.
      */
     fun certificate(): Certificate = nativeCall(listOfNotNull(this)) {
         Certificate(unwrap(raw.certificate()))

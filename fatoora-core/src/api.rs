@@ -488,7 +488,7 @@ impl<T> CsidCredentials<T> {
     /// in an HSM or KMS. Both reject a key that does not match.
     ///
     /// # Errors
-    /// See [`Certificate::from_security_token`].
+    /// See [`Certificate::from_binary_security_token`].
     ///
     /// # Examples
     /// ```rust,no_run
@@ -500,7 +500,7 @@ impl<T> CsidCredentials<T> {
     /// }
     /// ```
     pub fn certificate(&self) -> Result<Certificate, CertificateError> {
-        Certificate::from_security_token(&self.binary_security_token)
+        Certificate::from_binary_security_token(&self.binary_security_token)
     }
 
     /// Returns the API secret, used as the basic-auth password.

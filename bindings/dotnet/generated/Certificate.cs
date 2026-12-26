@@ -104,7 +104,7 @@ public partial class Certificate: IDisposable
     /// <returns>
     /// A <c>Certificate</c> allocated on Rust side.
     /// </returns>
-    public static Certificate FromSecurityToken(string token)
+    public static Certificate FromBinarySecurityToken(string token)
     {
         unsafe
         {
@@ -112,7 +112,7 @@ public partial class Certificate: IDisposable
             byte[] tokenBytes = Diplomat.Utf8.Clone(token);
             fixed (byte* tokenPtr = tokenBytes)
             {
-                var result = Raw.Certificate.FromSecurityToken(new DiplomatSliceU8 { Ptr = tokenPtr, Len = (nuint)tokenBytes.Length });
+                var result = Raw.Certificate.FromBinarySecurityToken(new DiplomatSliceU8 { Ptr = tokenPtr, Len = (nuint)tokenBytes.Length });
                 if (!result.IsOk)
                 {
                     throw FatooraException.FromNative(new BindingError(result.Err));

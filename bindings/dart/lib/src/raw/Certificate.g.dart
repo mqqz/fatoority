@@ -74,9 +74,9 @@ final class Certificate implements ffi.Finalizable {
   /// Base64 twice. Any other form is an error. With credentials, use their `certificate`.
   ///
   /// Throws [BindingError] on failure.
-  static Certificate fromSecurityToken(String token) {
+  static Certificate fromBinarySecurityToken(String token) {
     final temp = _FinalizedArena();
-    final result = _fatoora_Certificate_from_security_token(token._utf8AllocIn(temp.arena));
+    final result = _fatoora_Certificate_from_binary_security_token(token._utf8AllocIn(temp.arena));
     temp.release();
     if (!result.isOk) {
       throw BindingError._fromFfi(result.union.err, []);
@@ -232,9 +232,9 @@ external _ResultOpaqueOpaque _fatoora_Certificate_from_der(_SliceUint8 der);
 
 // ignore: experimental_member_use
 @meta.RecordUse()
-@ffi.Native<_ResultOpaqueOpaque Function(_SliceUtf8)>(isLeaf: false, symbol: 'fatoora_Certificate_from_security_token')
+@ffi.Native<_ResultOpaqueOpaque Function(_SliceUtf8)>(isLeaf: false, symbol: 'fatoora_Certificate_from_binary_security_token')
 // ignore: non_constant_identifier_names
-external _ResultOpaqueOpaque _fatoora_Certificate_from_security_token(_SliceUtf8 token);
+external _ResultOpaqueOpaque _fatoora_Certificate_from_binary_security_token(_SliceUtf8 token);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

@@ -27,8 +27,8 @@ namespace capi {
     typedef struct fatoora_Certificate_from_der_result {union {_native::capi::Certificate* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Certificate_from_der_result;
     fatoora_Certificate_from_der_result fatoora_Certificate_from_der(_native::diplomat::capi::DiplomatU8View der);
 
-    typedef struct fatoora_Certificate_from_security_token_result {union {_native::capi::Certificate* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Certificate_from_security_token_result;
-    fatoora_Certificate_from_security_token_result fatoora_Certificate_from_security_token(_native::diplomat::capi::DiplomatStringView token);
+    typedef struct fatoora_Certificate_from_binary_security_token_result {union {_native::capi::Certificate* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Certificate_from_binary_security_token_result;
+    fatoora_Certificate_from_binary_security_token_result fatoora_Certificate_from_binary_security_token(_native::diplomat::capi::DiplomatStringView token);
 
     _native::capi::Bytes* fatoora_Certificate_to_der(const _native::capi::Certificate* self);
 
@@ -79,8 +79,8 @@ inline _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::uni
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::Certificate>>(std::unique_ptr<_native::Certificate>(_native::Certificate::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
-inline _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>> _native::Certificate::from_security_token(std::string_view token) {
-    auto result = _native::capi::fatoora_Certificate_from_security_token({token.data(), token.size()});
+inline _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>> _native::Certificate::from_binary_security_token(std::string_view token) {
+    auto result = _native::capi::fatoora_Certificate_from_binary_security_token({token.data(), token.size()});
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::Certificate>>(std::unique_ptr<_native::Certificate>(_native::Certificate::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::Certificate>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 

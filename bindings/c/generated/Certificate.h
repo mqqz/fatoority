@@ -24,8 +24,8 @@ fatoora_Certificate_from_pem_result fatoora_Certificate_from_pem(DiplomatStringV
 typedef struct fatoora_Certificate_from_der_result {union {Certificate* ok; BindingError* err;}; bool is_ok;} fatoora_Certificate_from_der_result;
 fatoora_Certificate_from_der_result fatoora_Certificate_from_der(DiplomatU8View der);
 
-typedef struct fatoora_Certificate_from_security_token_result {union {Certificate* ok; BindingError* err;}; bool is_ok;} fatoora_Certificate_from_security_token_result;
-fatoora_Certificate_from_security_token_result fatoora_Certificate_from_security_token(DiplomatStringView token);
+typedef struct fatoora_Certificate_from_binary_security_token_result {union {Certificate* ok; BindingError* err;}; bool is_ok;} fatoora_Certificate_from_binary_security_token_result;
+fatoora_Certificate_from_binary_security_token_result fatoora_Certificate_from_binary_security_token(DiplomatStringView token);
 
 Bytes* fatoora_Certificate_to_der(const Certificate* self);
 

@@ -665,7 +665,7 @@ export declare class Certificate {
    * Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
    * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
    */
-  static fromSecurityToken(token: string): Certificate;
+  static fromBinarySecurityToken(token: string): Certificate;
   toDer(): Bytes;
   toPem(): string;
   /**
@@ -713,7 +713,7 @@ export declare class ComplianceCsid {
   get binarySecurityToken(): string;
   get secret(): string;
   /**
-   * The certificate in the security token, to sign invoices with or to check its expiry.
+   * The certificate in the binary security token, to sign invoices with or to check its expiry.
    */
   certificate(): Certificate;
 }
@@ -1103,7 +1103,7 @@ export declare class ProductionCsid {
   get binarySecurityToken(): string;
   get secret(): string;
   /**
-   * The certificate in the security token, to sign invoices with or to check its expiry.
+   * The certificate in the binary security token, to sign invoices with or to check its expiry.
    */
   certificate(): Certificate;
 }
@@ -1140,7 +1140,7 @@ export declare class PublicKey {
    */
   static fromSec1(point: Uint8Array | readonly number[]): PublicKey;
   /**
-   * DER `SubjectPublicKeyInfo`.
+   * DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
    */
   toSpkiDer(): Bytes;
   /**
@@ -1196,6 +1196,9 @@ export declare class SignedInvoice {
   get xml(): string;
   get qrCode(): string;
   get signature(): string;
+  /**
+   * The public key of the signing certificate as Base64 DER text, not a `PublicKey`.
+   */
   get publicKey(): string;
   get invoiceHash(): string;
   toXmlBase64(): string;

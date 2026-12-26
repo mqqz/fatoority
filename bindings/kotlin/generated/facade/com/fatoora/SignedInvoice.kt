@@ -41,6 +41,9 @@ class SignedInvoice internal constructor(internal val raw: com.fatoora.raw.Signe
             unwrap(raw.signature())
         }
 
+    /**
+     * The public key of the signing certificate as Base64 DER text, not a `PublicKey`.
+     */
     val publicKey: String
         get() = nativeCall(listOfNotNull(this)) {
             unwrap(raw.publicKey())

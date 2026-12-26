@@ -227,7 +227,7 @@ final class Certificate {
 
   /// Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
   /// Base64 twice. Any other form is an error. With credentials, use their `certificate`.
-  factory Certificate.fromSecurityToken(String token) => Certificate._(_native(() => raw.Certificate.fromSecurityToken(_text(token))));
+  factory Certificate.fromBinarySecurityToken(String token) => Certificate._(_native(() => raw.Certificate.fromBinarySecurityToken(_text(token))));
 
   /// The certificate as DER.
   Uint8List toDer() => _native(() => _takeBytes(_raw.toDer()));
@@ -291,7 +291,7 @@ final class ComplianceCsid {
   /// The API secret. Store it as carefully as a password.
   String get secret => _native(() => _raw.secret());
 
-  /// The certificate in the security token, to sign invoices with or to check its expiry.
+  /// The certificate in the binary security token, to sign invoices with or to check its expiry.
   Certificate certificate() => _native(() => Certificate._(_raw.certificate()));
 }
 
@@ -1319,7 +1319,7 @@ final class ProductionCsid {
   /// The API secret. Store it as carefully as a password.
   String get secret => _native(() => _raw.secret());
 
-  /// The certificate in the security token, to sign invoices with or to check its expiry.
+  /// The certificate in the binary security token, to sign invoices with or to check its expiry.
   Certificate certificate() => _native(() => Certificate._(_raw.certificate()));
 }
 
@@ -1338,7 +1338,7 @@ final class PublicKey {
   /// SEC1 point, uncompressed (65 bytes) or compressed (33 bytes).
   factory PublicKey.fromSec1(List<int> point) => PublicKey._(_native(() => raw.PublicKey.fromSec1(_bytes(point))));
 
-  /// DER `SubjectPublicKeyInfo`.
+  /// DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
   Uint8List toSpkiDer() => _native(() => _takeBytes(_raw.toSpkiDer()));
 
   /// PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
@@ -1378,7 +1378,7 @@ final class SignedInvoice {
   /// The signature, as Base64 DER.
   String get signature => _native(() => _raw.signature());
 
-  /// The public key of the signing certificate, as Base64 DER.
+  /// The public key of the signing certificate as Base64 DER text, not a [PublicKey].
   String get publicKey => _native(() => _raw.publicKey());
 
   /// The invoice hash stated in the signature.

@@ -476,7 +476,7 @@ static void credential_certificate(const char *fixture) {
     assert(fatoora_production_csid_new(FATOORA_NON_PRODUCTION, NULL, token, "secret", &production, NULL) == FATOORA_OK);
     assert(fatoora_compliance_csid_certificate(compliance, &certificates[0], NULL) == FATOORA_OK);
     assert(fatoora_production_csid_certificate(production, &certificates[1], NULL) == FATOORA_OK);
-    assert(fatoora_certificate_from_security_token(token, &certificates[2], NULL) == FATOORA_OK);
+    assert(fatoora_certificate_from_binary_security_token(token, &certificates[2], NULL) == FATOORA_OK);
     fatoora_compliance_csid_free(compliance);
     fatoora_production_csid_free(production);
     for (size_t i = 0; i < 3; i++) {
@@ -491,7 +491,7 @@ static void credential_certificate(const char *fixture) {
     }
 
     FatooraCertificate *invalid = NULL;
-    assert(fatoora_certificate_from_security_token("opaque-token", &invalid, &error) == FATOORA_INVALID_INPUT);
+    assert(fatoora_certificate_from_binary_security_token("opaque-token", &invalid, &error) == FATOORA_INVALID_INPUT);
     assert(!invalid && strstr(fatoora_error_details_json(error), "\"invalid_base64\""));
     assert(!strstr(fatoora_error_message(error), "opaque-token"));
     fatoora_error_free(error);

@@ -77,7 +77,7 @@ def test_credentials_give_the_signing_certificate(cls):
     credentials = cls(Environment.NON_PRODUCTION, token=TOKEN, secret="secret")
     certificate = credentials.certificate
     credentials.close()
-    assert certificate.to_der() == CERT == Certificate.from_security_token(TOKEN).to_der()
+    assert certificate.to_der() == CERT == Certificate.from_binary_security_token(TOKEN).to_der()
     invoice = FinalizedInvoice.from_xml(XML).sign(InvoiceSigner(certificate, SigningKey.from_der(KEY)))
     assert invoice.serial == certificate.serial_number
     with pytest.raises(InvalidInputError, match="does not match"):
@@ -85,12 +85,12 @@ def test_credentials_give_the_signing_certificate(cls):
 
 
 @pytest.mark.parametrize("token,details", [
-    ("opaque-token", {"type": "security_token", "reason": "invalid_base64"}),
-    (base64.b64encode(CERT).decode(), {"type": "security_token", "reason": "invalid_nested_base64"}),
+    ("opaque-token", {"type": "binary_security_token", "reason": "invalid_base64"}),
+    (base64.b64encode(CERT).decode(), {"type": "binary_security_token", "reason": "invalid_nested_base64"}),
 ])
 def test_bad_tokens_are_errors_without_the_token(token, details):
     credentials = ProductionCsid(Environment.NON_PRODUCTION, token=token, secret="test-secret")
-    for read in (lambda: credentials.certificate, lambda: Certificate.from_security_token(token)):
+    for read in (lambda: credentials.certificate, lambda: Certificate.from_binary_security_token(token)):
         with pytest.raises(InvalidInputError) as caught:
             read()
         assert caught.value.details == details

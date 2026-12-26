@@ -28,8 +28,8 @@ class Certificate internal constructor(internal val raw: com.fatoora.raw.Certifi
          * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
          */
         @JvmStatic
-        fun fromSecurityToken(token: String): Certificate = nativeCall(listOfNotNull()) {
-            Certificate(unwrap(com.fatoora.raw.Certificate.fromSecurityToken(checkedText(token))))
+        fun fromBinarySecurityToken(token: String): Certificate = nativeCall(listOfNotNull()) {
+            Certificate(unwrap(com.fatoora.raw.Certificate.fromBinarySecurityToken(checkedText(token))))
         }
     }
 

@@ -59,6 +59,9 @@ public:
   template<typename W>
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> signature_write(W& writeable_output) const;
 
+  /**
+   * The public key of the signing certificate as Base64 DER text, not a `PublicKey`.
+   */
   inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> public_key() const;
   template<typename W>
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> public_key_write(W& writeable_output) const;
