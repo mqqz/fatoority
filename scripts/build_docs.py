@@ -8,6 +8,7 @@
 """
 import argparse
 import html
+import json
 import os
 import re
 import subprocess
@@ -59,36 +60,38 @@ MOVED = """<!doctype html>
 <meta http-equiv="refresh" content="0; url={target}">
 <p>This page moved to <a href="{target}">{target}</a>.</p>
 """
-SPLIT = """<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Choose your language - fatoority docs</title>
-<link rel="canonical" href="{base}{first}">
-<link rel="stylesheet" href="/assets/stylesheets/chooser.css">
+SPLIT_HEAD = """<link rel="canonical" href="{base}{first}">
 <script>
   var pages = {pages};
   try {{
     var page = pages[localStorage.getItem("fatoority-docs-language")];
     if (page) location.replace(page + location.hash);
   }} catch (error) {{}}
-</script>
-<main>
-<h1>Choose your language</h1>
-<p>This page now has a version for each language.</p>
-<ul>
-{links}
-</ul>
-</main>
-"""
+</script>"""
+
+
+def split_page(template, targets):
+    """Point the language links of docs/overrides/300.html at one page's versions."""
+    marker = "<!-- split page head -->"
+    if marker not in template:
+        raise SystemExit("300.html has no place for the split page's head")
+    text = template.replace(marker, SPLIT_HEAD.format(base=BASE, first=next(iter(targets.values())), pages=json.dumps(targets)))
+    for slug in LANGUAGES:
+        if slug in targets:
+            text = text.replace(f'href="/{slug}/"', f'href="{targets[slug]}"')
+        else:
+            text = re.sub(rf'<a href="/{slug}/"><svg.*?</a>', "", text, flags=re.S)
+    return text
 
 
 def write_redirects():
     redirects = yaml.safe_load((ROOT / "docs/redirects.yml").read_text(encoding="utf-8"))
     pages = {old: MOVED.format(base=BASE, target=new) for old, new in redirects["moved"].items()}
+    template = (SITE / "300.html").read_text(encoding="utf-8")
+    (SITE / "300.html").unlink()
     for old, new in redirects["split"].items():
         targets = {slug: f"/{slug}/{new}" for slug in LANGUAGES if new in map(url, sources(slug))}
-        links = "\n".join(f'<li><a href="{target}">{html.escape(LANGUAGES[slug]["name"])}</a></li>'
-                          for slug, target in targets.items())
-        pages[old] = SPLIT.format(base=BASE, first=next(iter(targets.values())), pages=targets, links=links)
+        pages[old] = split_page(template, targets)
     for old, text in pages.items():
         path = SITE / old / "index.html"
         if path.exists():

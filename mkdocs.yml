@@ -9,6 +9,7 @@ repo_url: https://github.com/mqqz/fatoority
 theme:
   name: material
   custom_dir: docs/overrides
+  static_templates: [300.html]
   features:
     - content.code.copy
     - content.tabs.link
