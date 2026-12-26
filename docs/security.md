@@ -1,3 +1,8 @@
+---
+title: Security Policy
+description: Which fatoority versions get security updates, and how to report a vulnerability in private.
+---
+
 # Security Policy
 
 ## Supported Versions
