@@ -1,0 +1,160 @@
+//! The HTTP response to a request, before it is decoded.
+use super::ZatcaError;
+use std::time::Duration;
+
+/// An HTTP response as it arrived, from [`ZatcaClient::send`](super::ZatcaClient::send).
+///
+/// Store the [status](Self::status) and [body](Self::body) before you decode them. With
+/// the operation of the request (or the environment, for credentials), they give the same
+/// result again later: see
+/// [`ValidationResponse::decode_response`](super::ValidationResponse::decode_response).
+///
+/// The body of a response with credentials has the token and secret, and the body of a
+/// clearance has the invoice. `Debug` shows neither the body nor the headers.
+///
+/// # Examples
+/// ```rust
+/// use fatoora_core::api::{InvoiceRequest, ValidationResponse, ZatcaClient, ZatcaError};
+/// # fn store(_: fatoora_core::api::InvoiceOperation, _: u16, _: &[u8]) {}
+///
+/// async fn submit(
+///     client: &ZatcaClient,
+///     request: &InvoiceRequest, // from client.prepare_report_simplified_invoice(...)
+/// ) -> Result<ValidationResponse, ZatcaError> {
+///     let response = client.send(request.request()).await?;
+///     if response.is_complete() {
+///         store(request.operation(), response.status(), response.body());
+///     }
+///     request.decode_response(&response)
+/// }
+/// ```
+#[derive(Clone, PartialEq, Eq)]
+pub struct HttpResponse {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+    unread: Option<Unread>,
+}
+
+/// Why the rest of a body is missing.
+#[derive(Clone, PartialEq, Eq)]
+enum Unread {
+    Interrupted(String),
+    TooLarge(usize),
+}
+
+// Manual impl: the body can have credentials or an invoice, and a header a cookie.
+impl std::fmt::Debug for HttpResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HttpResponse")
+            .field("status", &self.status)
+            .field("body_bytes", &self.body.len())
+            .field("is_complete", &self.is_complete())
+            .finish_non_exhaustive()
+    }
+}
+
+impl HttpResponse {
+    /// A complete response that you received yourself, for example with your own HTTP
+    /// client or in a test.
+    pub fn new(
+        status: u16,
+        headers: impl IntoIterator<Item = (String, String)>,
+        body: impl Into<Vec<u8>>,
+    ) -> Self {
+        Self {
+            status,
+            headers: headers.into_iter().collect(),
+            body: body.into(),
+            unread: None,
+        }
+    }
+
+    /// For the bindings that send requests themselves: the body stopped early.
+    #[doc(hidden)]
+    pub fn interrupted(mut self, message: impl Into<String>) -> Self {
+        self.unread = Some(Unread::Interrupted(message.into()));
+        self
+    }
+
+    /// For the bindings that send requests themselves: the body is larger than `limit`.
+    #[doc(hidden)]
+    pub fn too_large(mut self, limit: usize) -> Self {
+        self.unread = Some(Unread::TooLarge(limit));
+        self
+    }
+
+    /// The HTTP status code.
+    pub fn status(&self) -> u16 {
+        self.status
+    }
+
+    /// Every response header as a `(name, value)` pair, in the order received. The
+    /// client gives the names in lower case. Bytes outside ASCII are read as Latin-1.
+    pub fn headers(&self) -> &[(String, String)] {
+        &self.headers
+    }
+
+    /// The first header with this name, in any case. Use it for a request ID that the
+    /// gateway sends, for example.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(found, _)| found.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// The exact bytes of the body, or those that arrived if it is not
+    /// [complete](Self::is_complete).
+    pub fn body(&self) -> &[u8] {
+        &self.body
+    }
+
+    /// Whether the whole body was read. It is not if the connection broke, the request
+    /// timed out or the body is larger than the limit of the client.
+    ///
+    /// Do not store an incomplete response as ZATCA's answer.
+    pub fn is_complete(&self) -> bool {
+        self.unread.is_none()
+    }
+
+    /// How long the server asks you to wait, from the `Retry-After` header: a number of
+    /// seconds, or a date, which is compared with the `Date` header of the response.
+    /// `None` if there is no such header or it cannot be read.
+    pub fn retry_after(&self) -> Option<Duration> {
+        let value = self.header("retry-after")?.trim();
+        if value.bytes().all(|byte| byte.is_ascii_digit()) {
+            return value.parse().ok().map(Duration::from_secs);
+        }
+        let date = |text: &str| chrono::DateTime::parse_from_rfc2822(text.trim()).ok();
+        let wait = date(value)? - date(self.header("date")?)?;
+        Some(wait.to_std().unwrap_or_default())
+    }
+
+    /// Runs `decode` on the status and body. `status_suffices` says for which statuses an
+    /// unreadable body does not matter.
+    pub(super) fn decode_with<T>(
+        &self,
+        status_suffices: impl FnOnce(u16) -> bool,
+        decode: impl FnOnce(u16, &[u8]) -> Result<T, ZatcaError>,
+    ) -> Result<T, ZatcaError> {
+        let http_status = self.status;
+        let body = match &self.unread {
+            None => self.body.as_slice(),
+            Some(_) if status_suffices(http_status) => &[],
+            Some(Unread::Interrupted(message)) => {
+                return Err(ZatcaError::ResponseRead {
+                    http_status,
+                    message: message.clone(),
+                });
+            }
+            Some(Unread::TooLarge(limit)) => {
+                return Err(ZatcaError::ResponseTooLarge {
+                    http_status,
+                    limit: *limit,
+                });
+            }
+        };
+        decode(http_status, body).map_err(|error| error.with_retry_after(self.retry_after()))
+    }
+}

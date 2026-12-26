@@ -389,17 +389,17 @@ fn binding_error_schema_preserves_nested_failures_and_stable_classifications() {
             }
             .into(),
             ErrorKind::Network,
-            json!({"type":"api_response_read","http_status":502,"message":message,"transient":true}),
+            json!({"type":"api_response_read","http_status":502,"message":message,"transient":true,"unsent":false}),
         ),
         (
             ZatcaError::NetworkError(message.into()).into(),
             ErrorKind::Network,
-            json!({"type":"network","diagnostics":[{"message":message}],"transient":true}),
+            json!({"type":"network","diagnostics":[{"message":message}],"transient":true,"unsent":false}),
         ),
         (
             ZatcaError::Http(message.into()).into(),
             ErrorKind::Network,
-            json!({"type":"http","diagnostics":[{"message":message}],"transient":false}),
+            json!({"type":"http","diagnostics":[{"message":message}],"transient":false,"unsent":true}),
         ),
     ];
     for (error, kind, expected) in cases {
