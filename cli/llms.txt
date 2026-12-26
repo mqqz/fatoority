@@ -1,0 +1,21 @@
+# ZATCA E-Invoicing Command Line
+
+> fatoority is an open-source SDK and command-line tool for ZATCA Phase 2 (Fatoora) e-invoicing in Saudi Arabia. It creates, signs, validates and submits invoices, and is not affiliated with ZATCA.
+
+## Pages
+
+- [ZATCA API - Report and Clear Invoices from the Command Line](https://docs.fatoority.com/cli/guides/api/): Send signed invoices to ZATCA in CLI. Get credentials, report simplified invoices, clear standard ones and handle every answer.
+- [Create a ZATCA CSR and Private Key from the Command Line](https://docs.fatoority.com/cli/guides/csr/): Create the private key and certificate request (CSR) that ZATCA needs to register your device, in CLI.
+- [Sign ZATCA Invoices with an HSM or KMS from the Command Line](https://docs.fatoority.com/cli/guides/external-signing/): Create the CSR and sign ZATCA invoices with a key that never leaves your HSM or cloud KMS, in CLI.
+- [Go Live with ZATCA E-Invoicing from the Command Line](https://docs.fatoority.com/cli/guides/go-live/): A short checklist for moving a CLI integration from the ZATCA sandbox to production.
+- [Sign a ZATCA Invoice from the Command Line](https://docs.fatoority.com/cli/guides/invoice-signing/): Sign ZATCA invoice XML in CLI with a certificate and private key, and get the signed XML with its hash and QR code.
+- [ZATCA Invoice QR Code from the Command Line](https://docs.fatoority.com/cli/guides/qr/): Get the ZATCA QR code from a signed invoice in CLI and draw it on a receipt.
+- [Fix ZATCA E-Invoicing Errors from the Command Line](https://docs.fatoority.com/cli/guides/troubleshooting/): Causes and fixes for the errors you meet most often when you build, sign, validate and send Saudi e-invoices with CLI.
+- [Validate a ZATCA Invoice from the Command Line](https://docs.fatoority.com/cli/guides/validation/): Check an invoice against ZATCA's schema and business rules in CLI, offline, and read the report.
+- [ZATCA API Environments and URLs](https://docs.fatoority.com/cli/reference/configuration/): The ZATCA sandbox, simulation and production environments, their addresses, and how to choose one in CLI.
+- [ZATCA Invoice Validation Reference](https://docs.fatoority.com/cli/reference/invoice-validation/): Check ZATCA invoices with fatoority for CLI. The schema check, the local ZATCA check, its options, and every field of the report.
+- [ZATCA QR Code Tags (TLV)](https://docs.fatoority.com/cli/reference/qr/): What the ZATCA QR code contains, tag by tag, its size limits, and how to read it in CLI.
+- [ZATCA E-Invoicing Command Line](https://docs.fatoority.com/cli/): Validate, sign and inspect Saudi e-invoices from the terminal, and create a CSR for ZATCA, without writing code.
+- [fatoora Command Reference](https://docs.fatoority.com/cli/reference/commands/): Every fatoora command and option - validate, sign, csr, prehash, cert-info, qr, qr-read, generate-hash and invoice-request.
+- [fatoora Exit Codes](https://docs.fatoority.com/cli/reference/exit-codes/): What the exit codes of fatoora validate mean, for scripts and CI jobs.
+- [Upgrade the fatoora Command Line to 0.8](https://docs.fatoority.com/cli/upgrading/0.8/): What changed in the fatoora command line between 0.7 and 0.8.

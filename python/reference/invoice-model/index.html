@@ -1,0 +1,2288 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Every field you can set on a Saudi e-invoice in Python, which ones are required, and the data and totals you get back.">
+      
+      
+      
+        <link rel="canonical" href="https://docs.fatoority.com/python/reference/invoice-model/">
+      
+      
+        <link rel="prev" href="../api/">
+      
+      
+        <link rel="next" href="../numbers/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="/assets/images/crab-logo.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+  <title>ZATCA Invoice Fields Reference - fatoority for Python</title>
+
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="/assets/stylesheets/theme.css">
+    
+      <link rel="stylesheet" href="/assets/stylesheets/home.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  
+  
+  
+    
+    
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="fatoority for Python">
+    <meta property="og:title" content="ZATCA Invoice Fields Reference - fatoority for Python">
+    <meta property="og:description" content="Every field you can set on a Saudi e-invoice in Python, which ones are required, and the data and totals you get back.">
+    <meta property="og:url" content="https://docs.fatoority.com/python/reference/invoice-model/">
+    <meta property="og:image" content="https://docs.fatoority.com/assets/images/social-card.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="fatoority: Saudi e-invoices, from your own code">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="ZATCA Invoice Fields Reference - fatoority for Python">
+    <meta name="twitter:description" content="Every field you can set on a Saudi e-invoice in Python, which ones are required, and the data and totals you get back.">
+    <meta name="twitter:image" content="https://docs.fatoority.com/assets/images/social-card.png">
+    <meta name="twitter:image:alt" content="fatoority: Saudi e-invoices, from your own code">
+    
+      <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "item": "https://docs.fatoority.com/", "name": "fatoority docs", "position": 1}, {"@type": "ListItem", "item": "https://docs.fatoority.com/python/", "name": "Python", "position": 2}, {"@type": "ListItem", "item": "https://docs.fatoority.com/python/reference/invoice-model/", "name": "ZATCA Invoice Fields Reference", "position": 3}]}</script>
+    
+    
+  
+
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#invoice-model" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+  <div class="shemagh" aria-hidden="true"></div>
+  
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="/" title="fatoority docs" class="md-header__button md-logo" aria-label="fatoority docs" data-md-component="logo">
+      
+  <img src="/assets/images/crab-logo.webp" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            fatoority
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              ZATCA Invoice Fields Reference
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      <div class="md-header__option fy-language">
+  <div class="md-select">
+    <button class="md-header__button fy-language__button" aria-label="Documentation language">
+      <span class="fy-language__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.25.18.9.2.73.26.59.3.45.32.34.34.25.34.16.33.1.3.04.26.02.2-.01.13V8.5l-.05.63-.13.55-.21.46-.26.38-.3.31-.33.25-.35.19-.35.14-.33.1-.3.07-.26.04-.21.02H8.77l-.69.05-.59.14-.5.22-.41.27-.33.32-.27.35-.2.36-.15.37-.1.35-.07.32-.04.27-.02.21v3.06H3.17l-.21-.03-.28-.07-.32-.12-.35-.18-.36-.26-.36-.36-.35-.46-.32-.59-.28-.73-.21-.88-.14-1.05-.05-1.23.06-1.22.16-1.04.24-.87.32-.71.36-.57.4-.44.42-.33.42-.24.4-.16.36-.1.32-.05.24-.01h.16l.06.01h8.16v-.83H6.18l-.01-2.75-.02-.37.05-.34.11-.31.17-.28.25-.26.31-.23.38-.2.44-.18.51-.15.58-.12.64-.1.71-.06.77-.04.84-.02 1.27.05zm-6.3 1.98-.23.33-.08.41.08.41.23.34.33.22.41.09.41-.09.33-.22.23-.34.08-.41-.08-.41-.23-.33-.33-.22-.41-.09-.41.09zm13.09 3.95.28.06.32.12.35.18.36.27.36.35.35.47.32.59.28.73.21.88.14 1.04.05 1.23-.06 1.23-.16 1.04-.24.86-.32.71-.36.57-.4.45-.42.33-.42.24-.4.16-.36.09-.32.05-.24.02-.16-.01h-8.22v.82h5.84l.01 2.76.02.36-.05.34-.11.31-.17.29-.25.25-.31.24-.38.2-.44.17-.51.15-.58.13-.64.09-.71.07-.77.04-.84.01-1.27-.04-1.07-.14-.9-.2-.73-.25-.59-.3-.45-.33-.34-.34-.25-.34-.16-.33-.1-.3-.04-.25-.02-.2.01-.13v-5.34l.05-.64.13-.54.21-.46.26-.38.3-.32.33-.24.35-.2.35-.14.33-.1.3-.06.26-.04.21-.02.13-.01h5.84l.69-.05.59-.14.5-.21.41-.28.33-.32.27-.35.2-.36.15-.36.1-.35.07-.32.04-.28.02-.21V6.07h2.09l.14.01zm-6.47 14.25-.23.33-.08.41.08.41.23.33.33.23.41.08.41-.08.33-.23.23-.33.08-.41-.08-.41-.23-.33-.33-.23-.41-.08-.41.08z"/></svg></span>
+      <span class="fy-language__name">Python</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="/python/reference/invoice-model/" class="md-select__link" data-docs-language="python" aria-current="true"><span class="fy-language__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.25.18.9.2.73.26.59.3.45.32.34.34.25.34.16.33.1.3.04.26.02.2-.01.13V8.5l-.05.63-.13.55-.21.46-.26.38-.3.31-.33.25-.35.19-.35.14-.33.1-.3.07-.26.04-.21.02H8.77l-.69.05-.59.14-.5.22-.41.27-.33.32-.27.35-.2.36-.15.37-.1.35-.07.32-.04.27-.02.21v3.06H3.17l-.21-.03-.28-.07-.32-.12-.35-.18-.36-.26-.36-.36-.35-.46-.32-.59-.28-.73-.21-.88-.14-1.05-.05-1.23.06-1.22.16-1.04.24-.87.32-.71.36-.57.4-.44.42-.33.42-.24.4-.16.36-.1.32-.05.24-.01h.16l.06.01h8.16v-.83H6.18l-.01-2.75-.02-.37.05-.34.11-.31.17-.28.25-.26.31-.23.38-.2.44-.18.51-.15.58-.12.64-.1.71-.06.77-.04.84-.02 1.27.05zm-6.3 1.98-.23.33-.08.41.08.41.23.34.33.22.41.09.41-.09.33-.22.23-.34.08-.41-.08-.41-.23-.33-.33-.22-.41-.09-.41.09zm13.09 3.95.28.06.32.12.35.18.36.27.36.35.35.47.32.59.28.73.21.88.14 1.04.05 1.23-.06 1.23-.16 1.04-.24.86-.32.71-.36.57-.4.45-.42.33-.42.24-.4.16-.36.09-.32.05-.24.02-.16-.01h-8.22v.82h5.84l.01 2.76.02.36-.05.34-.11.31-.17.29-.25.25-.31.24-.38.2-.44.17-.51.15-.58.13-.64.09-.71.07-.77.04-.84.01-1.27-.04-1.07-.14-.9-.2-.73-.25-.59-.3-.45-.33-.34-.34-.25-.34-.16-.33-.1-.3-.04-.25-.02-.2.01-.13v-5.34l.05-.64.13-.54.21-.46.26-.38.3-.32.33-.24.35-.2.35-.14.33-.1.3-.06.26-.04.21-.02.13-.01h5.84l.69-.05.59-.14.5-.21.41-.28.33-.32.27-.35.2-.36.15-.36.1-.35.07-.32.04-.28.02-.21V6.07h2.09l.14.01zm-6.47 14.25-.23.33-.08.41.08.41.23.33.33.23.41.08.41-.08.33-.23.23-.33.08-.41-.08-.41-.23-.33-.33-.23-.41-.08-.41.08z"/></svg></span>Python</a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="/javascript/reference/invoice-model/" class="md-select__link" data-docs-language="javascript"><span class="fy-language__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M1.125 0C.502 0 0 .502 0 1.125v21.75C0 23.498.502 24 1.125 24h21.75c.623 0 1.125-.502 1.125-1.125V1.125C24 .502 23.498 0 22.875 0zm17.363 9.75q.918 0 1.627.111a6.4 6.4 0 0 1 1.306.34v2.458a4 4 0 0 0-.643-.361 5 5 0 0 0-.717-.26 5.5 5.5 0 0 0-1.426-.2q-.45 0-.819.086a2.1 2.1 0 0 0-.623.242q-.254.156-.393.374a.9.9 0 0 0-.14.49q0 .294.156.529.156.234.443.444c.287.21.423.276.696.41q.41.203.926.416.705.296 1.266.628.561.333.963.753.402.418.614.957.213.538.214 1.253 0 .986-.373 1.656a3.03 3.03 0 0 1-1.012 1.085 4.4 4.4 0 0 1-1.487.596q-.85.18-1.79.18a10 10 0 0 1-1.84-.164 5.5 5.5 0 0 1-1.512-.493v-2.63a5.03 5.03 0 0 0 3.237 1.2q.5 0 .872-.09.373-.09.623-.25.249-.162.373-.38a1.02 1.02 0 0 0-.074-1.089 2.1 2.1 0 0 0-.537-.5 5.6 5.6 0 0 0-.807-.444 28 28 0 0 0-1.007-.436q-1.377-.575-2.053-1.405t-.676-2.005q0-.92.369-1.582.368-.662 1.004-1.089a4.5 4.5 0 0 1 1.47-.629 7.5 7.5 0 0 1 1.77-.201m-15.113.188h9.563v2.166H9.506v9.646H6.789v-9.646H3.375z"/></svg></span>JavaScript / TypeScript</a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="/csharp/reference/invoice-model/" class="md-select__link" data-docs-language="csharp"><span class="fy-language__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M24 8.77h-2.468v7.565h-1.425V8.77h-2.462V7.53H24zm-6.852 7.565h-4.821V7.53h4.63v1.24h-3.205v2.494h2.953v1.234h-2.953v2.604h3.396zm-6.708 0H8.882L4.78 9.863a3 3 0 0 1-.258-.51h-.036q.048.283.048 1.21v5.772H3.157V7.53h1.659l3.965 6.32q.25.392.323.54h.024q-.06-.35-.06-1.185V7.529h1.372zm-8.703-.693a.868.829 0 0 1-.869.829.868.829 0 0 1-.868-.83.868.829 0 0 1 .868-.828.868.829 0 0 1 .869.829"/></svg></span>C# / .NET</a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="/kotlin/reference/invoice-model/" class="md-select__link" data-docs-language="kotlin"><span class="fy-language__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M24 24H0V0h24L12 12Z"/></svg></span>Kotlin</a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="/java/reference/invoice-model/" class="md-select__link" data-docs-language="java"><span class="fy-language__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M277.8 312.9c9.8-6.7 23.4-12.5 23.4-12.5s-38.7 7-77.2 10.2c-47.1 3.9-97.7 4.7-123.1 1.3-60.1-8 33-30.1 33-30.1s-36.1-2.4-80.6 19c-52.5 25.4 130 37 224.5 12.1m-85.4-32.1c-19-42.7-83.1-80.2 0-145.8C296.1 53.2 242.9 0 242.9 0c21.5 84.5-75.6 110.1-110.7 162.6-23.9 35.9 11.7 74.4 60.2 118.2M307 104.6c.1 0-175.2 43.8-91.5 140.2 24.7 28.4-6.5 54-6.5 54s62.7-32.4 33.9-72.9c-26.9-37.8-47.5-56.6 64.1-121.3m-6.1 270.5c-.5 1-1.2 1.8-2 2.6 128.3-33.7 81.1-118.9 19.8-97.3-3.3 1.2-6.2 3.4-8.2 6.3 3.6-1.3 7.3-2.3 11-3 31-6.5 75.5 41.5-20.6 91.4m47.1 62.3s14.5 11.9-15.9 21.2c-57.9 17.5-240.8 22.8-291.6.7-18.3-7.9 16-19 26.8-21.3 11.2-2.4 17.7-2 17.7-2-20.3-14.3-131.3 28.1-56.4 40.2C232.8 509.4 401 461.3 348 437.4M124.5 396c-78.7 22 47.9 67.4 148.1 24.5q-14.7-5.7-28.2-13.8c-44.7 8.5-65.4 9.1-106 4.5-33.5-3.8-13.9-15.2-13.9-15.2m179.8 97.2C225.6 508 128.5 506.3 71 496.8c0-.1 11.8 9.7 72.4 13.6 92.2 5.9 233.8-3.3 237.1-46.9 0 0-6.4 16.5-76.2 29.7M260.7 353c-59.2 11.4-93.5 11.1-136.8 6.6-33.5-3.5-11.6-19.7-11.6-19.7-86.8 28.8 48.2 61.4 169.5 25.9-7.8-2.8-15-7.1-21.1-12.8"/></svg></span>Java</a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="/dart/reference/invoice-model/" class="md-select__link" data-docs-language="dart"><span class="fy-language__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M14.314 0 2.3 12 6 15.7 21.684.013h-7.357zm.014 11.072L7.857 17.53l6.47 6.47H21.7l-6.46-6.468 6.46-6.46h-7.37z"/></svg></span>Dart / Flutter</a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="/rust/reference/invoice-model/" class="md-select__link" data-docs-language="rust"><span class="fy-language__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m23.835 11.703-1.008-.623-.028-.294.866-.807a.348.348 0 0 0-.116-.578l-1.106-.414a9 9 0 0 0-.087-.285l.69-.96a.346.346 0 0 0-.226-.544l-1.166-.19a9 9 0 0 0-.14-.261l.49-1.076a.34.34 0 0 0-.028-.336.35.35 0 0 0-.3-.154l-1.185.041a7 7 0 0 0-.188-.227l.273-1.153a.347.347 0 0 0-.417-.417l-1.153.273-.228-.188.041-1.184a.344.344 0 0 0-.49-.328l-1.076.49-.262-.14-.19-1.167a.348.348 0 0 0-.545-.226l-.96.69a9 9 0 0 0-.285-.086L14.597.453a.348.348 0 0 0-.578-.116l-.807.867a9 9 0 0 0-.294-.028L12.295.168a.346.346 0 0 0-.59 0l-.623 1.008-.294.028L9.98.337a.346.346 0 0 0-.578.116l-.414 1.106-.285.086-.959-.69a.348.348 0 0 0-.545.226l-.19 1.167a9 9 0 0 0-.262.14l-1.076-.49a.346.346 0 0 0-.49.328l.041 1.184a8 8 0 0 0-.228.187l-1.153-.272a.347.347 0 0 0-.417.417l.271 1.153-.186.227-1.184-.042a.346.346 0 0 0-.328.49l.49 1.077a9 9 0 0 0-.14.262l-1.166.19a.348.348 0 0 0-.226.544l.69.958-.087.286-1.106.414a.348.348 0 0 0-.116.578l.866.807a9 9 0 0 0-.028.294l-1.008.623a.344.344 0 0 0 0 .59l1.008.623q.012.147.028.294l-.866.807a.346.346 0 0 0 .116.578l1.106.415q.042.144.087.285l-.69.959a.345.345 0 0 0 .227.544l1.166.19q.069.132.14.262l-.49 1.076a.346.346 0 0 0 .328.49l1.183-.041q.093.115.187.227l-.27 1.154a.346.346 0 0 0 .416.417l1.153-.272q.113.096.228.187l-.041 1.184a.344.344 0 0 0 .49.327l1.076-.49q.13.073.262.14l.19 1.167a.348.348 0 0 0 .545.227l.959-.69a9 9 0 0 0 .285.086l.414 1.107a.345.345 0 0 0 .578.115l.808-.865.294.03.623 1.006a.347.347 0 0 0 .59 0l.623-1.007q.148-.013.294-.03l.807.866a.348.348 0 0 0 .578-.115l.414-1.107a9 9 0 0 0 .285-.087l.959.69a.345.345 0 0 0 .545-.226l.19-1.166.262-.14 1.076.49a.347.347 0 0 0 .49-.328l-.041-1.184a7 7 0 0 0 .227-.187l1.153.272a.347.347 0 0 0 .417-.416l-.272-1.155q.095-.112.187-.227l1.184.041a.344.344 0 0 0 .328-.49l-.49-1.076q.072-.13.141-.262l1.166-.19a.348.348 0 0 0 .226-.544l-.69-.959.087-.285 1.106-.414a.346.346 0 0 0 .116-.579l-.866-.807q.016-.147.028-.294l1.008-.624a.344.344 0 0 0 0-.589zm-6.742 8.355a.714.714 0 0 1 .299-1.396.714.714 0 1 1-.3 1.396zm-.342-2.314a.65.65 0 0 0-.771.5l-.358 1.669a8.7 8.7 0 0 1-3.619.78 8.7 8.7 0 0 1-3.695-.815L7.95 18.21a.65.65 0 0 0-.772-.5l-1.473.317a9 9 0 0 1-.761-.898h7.167c.081 0 .136-.014.136-.088v-2.536c0-.074-.054-.088-.136-.088h-2.096v-1.608h2.268c.206 0 1.106.059 1.393 1.209.09.353.288 1.504.424 1.873.134.413.683 1.238 1.268 1.238h3.572a1 1 0 0 0 .13-.013 9 9 0 0 1-.813.952zm-9.914 2.28a.714.714 0 1 1-.3-1.396.714.714 0 0 1 .3 1.396M4.117 8.997a.714.714 0 1 1-1.303.58.714.714 0 0 1 1.304-.58m-.834 1.981 1.534-.682a.65.65 0 0 0 .33-.858l-.316-.715h1.244v5.602H3.567a8.8 8.8 0 0 1-.284-3.348zm6.734-.543V8.784h2.96c.153 0 1.08.177 1.08.87 0 .574-.712.78-1.296.78zm10.757 1.486q0 .329-.024.651h-.9c-.09 0-.127.059-.127.148v.413c0 .973-.548 1.184-1.03 1.238-.457.052-.964-.191-1.027-.472-.27-1.518-.72-1.843-1.43-2.403.882-.56 1.799-1.386 1.799-2.492 0-1.193-.82-1.945-1.377-2.315-.783-.516-1.65-.62-1.883-.62H5.468a8.77 8.77 0 0 1 4.907-2.77l1.098 1.152a.65.65 0 0 0 .918.02l1.227-1.173a8.78 8.78 0 0 1 6.004 4.276l-.84 1.898a.65.65 0 0 0 .33.859l1.618.718q.042.43.042.872zm-9.3-9.6a.713.713 0 1 1 .984 1.032.714.714 0 0 1-.984-1.031m8.339 6.71a.71.71 0 0 1 .939-.362.714.714 0 1 1-.94.364z"/></svg></span>Rust</a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="/c/reference/invoice-model/" class="md-select__link" data-docs-language="c"><span class="fy-language__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M22.394 6c-.167-.29-.398-.543-.652-.69L12.926.22c-.509-.294-1.34-.294-1.848 0L2.26 5.31c-.508.293-.923 1.013-.923 1.6v10.18c0 .294.104.62.271.91s.398.543.652.69l8.816 5.09c.508.293 1.34.293 1.848 0l8.816-5.09c.254-.147.485-.4.652-.69s.27-.616.27-.91V6.91c.003-.294-.1-.62-.268-.91M12 19.11c-3.92 0-7.109-3.19-7.109-7.11s3.19-7.11 7.11-7.11a7.13 7.13 0 0 1 6.156 3.553l-3.076 1.78a3.57 3.57 0 0 0-3.08-1.78A3.56 3.56 0 0 0 8.444 12 3.56 3.56 0 0 0 12 15.555a3.57 3.57 0 0 0 3.08-1.778l3.078 1.78A7.14 7.14 0 0 1 12 19.11m7.11-6.715h-.79v.79h-.79v-.79h-.79v-.79h.79v-.79h.79v.79h.79zm2.962 0h-.79v.79h-.79v-.79h-.79v-.79h.79v-.79h.79v.79h.79z"/></svg></span>C / C++</a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="/cli/" class="md-select__link" data-docs-language="cli"><span class="fy-language__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 19V7H4v12zm0-16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm-7 14v-2h5v2zm-3.42-4L5.57 9H8.4l3.3 3.3c.39.39.39 1.03 0 1.42L8.42 17H5.59z"/></svg></span>Command line</a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+    
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mqqz/fatoority" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mqqz/fatoority
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="fatoority for Python" class="md-nav__button md-logo" aria-label="fatoority for Python" data-md-component="logo">
+      
+  <img src="/assets/images/crab-logo.webp" alt="logo">
+
+    </a>
+    fatoority for Python
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mqqz/fatoority" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mqqz/fatoority
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Get started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Get started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/e-invoicing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How e-invoicing works
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/sandbox-walkthrough/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    First sandbox invoice
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/invoice-creation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Create an invoice
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/invoice-recipes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Discounts, VAT and credit notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/invoice-signing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sign an invoice
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validate an invoice
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/qr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read the QR code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/csr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Create a CSR
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Report and clear invoices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/external-signing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sign with an HSM or KMS
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/fastapi-django/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FastAPI and Django
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/go-live/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Go live
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fix common errors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../package/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    All types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Invoice model
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Invoice model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+  
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#required-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Required fields
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#optional-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional fields
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#build-an-item-in-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build an item in steps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#types-and-signatures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Types and signatures
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Types and signatures">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#create-an-invoice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Create an invoice
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-invoice-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read invoice data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#value-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value models
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-an-invoice-contains" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What an invoice contains
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Amounts and rounding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../xml/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    XML
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../invoice-signing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Signing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../invoice-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What validation proves
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    QR payload
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../csr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CSR and keys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Environments
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-client/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API client
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Errors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../xml-and-schemas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Schemas and licenses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrading
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Upgrading
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../upgrading/0.8/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.7 to 0.8
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../upgrading/0.7/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.6 to 0.7
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../upgrading/0.6/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.5 to 0.6
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+  
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#required-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Required fields
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#optional-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional fields
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#build-an-item-in-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build an item in steps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#types-and-signatures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Types and signatures
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Types and signatures">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#create-an-invoice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Create an invoice
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-invoice-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read invoice data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#value-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value models
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-an-invoice-contains" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What an invoice contains
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="invoice-model">Invoice model<a class="headerlink" href="#invoice-model" title="Permanent link">&para;</a></h1>
+<p>A builder takes your invoice data and calculates the VAT and totals. For a first
+invoice, follow <a href="../../guides/invoice-creation/">the guide</a>. This page lists every field.</p>
+<p>Building checks formats and amounts. It does not run ZATCA's business rules; use
+<a href="../invoice-validation/">validation</a> for those.</p>
+<h2 id="required-fields">Required fields<a class="headerlink" href="#required-fields" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Set with</th>
+<th>Expected value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Type and subtype</td>
+<td>The constructor</td>
+<td>Tax invoice, prepayment, credit note or debit note; standard or simplified. Credit and debit notes also need the original invoice and a reason.</td>
+</tr>
+<tr>
+<td>ID</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_id">InvoiceBuilder.set_id</a></code></td>
+<td>Your invoice number, such as <code>INV-1001</code>. Not blank.</td>
+</tr>
+<tr>
+<td>UUID</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_uuid">InvoiceBuilder.set_uuid</a></code></td>
+<td>A new UUID for each invoice. Only checked for blank text.</td>
+</tr>
+<tr>
+<td>Issue time</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_issue_datetime">InvoiceBuilder.set_issue_datetime</a></code></td>
+<td>UTC, such as <code>2026-10-15T09:30:00Z</code>.</td>
+</tr>
+<tr>
+<td>Currency</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_currency">InvoiceBuilder.set_currency</a></code></td>
+<td>An ISO code, such as <code>SAR</code>.</td>
+</tr>
+<tr>
+<td>Previous invoice hash</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_previous_invoice_hash">InvoiceBuilder.set_previous_invoice_hash</a></code></td>
+<td>The hash of this device's previous invoice. The builder does not check the chain.</td>
+</tr>
+<tr>
+<td>Invoice counter</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_invoice_counter">InvoiceBuilder.set_invoice_counter</a></code></td>
+<td>A whole number that goes up by one per invoice.</td>
+</tr>
+<tr>
+<td>Seller</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_seller">InvoiceBuilder.set_seller</a></code></td>
+<td>Name, address and VAT number. Another ID, such as a CRN, is optional.</td>
+</tr>
+<tr>
+<td>Payment means</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_payment_means">InvoiceBuilder.add_payment_means</a></code></td>
+<td>A payment code, such as <code>10</code> for cash. The code list is not checked.</td>
+</tr>
+<tr>
+<td>VAT category</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_vat_category">InvoiceBuilder.set_vat_category</a></code></td>
+<td>Standard, zero-rated, exempt or out of scope. Each line also has its own.</td>
+</tr>
+<tr>
+<td>Items</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_line_item">InvoiceBuilder.add_line_item</a></code></td>
+<td>At least one, with a description, quantity, unit price before VAT, and VAT rate.</td>
+</tr>
+</tbody>
+</table>
+<p>A VAT rate is a percentage from 0 to 100 with at most two decimal places. Only the
+standard category can have a rate above zero. Quantities and prices cannot be
+negative, on credit notes either.</p>
+<p>An address needs a country (<code>SA</code> or <code>SAU</code>), city, street, building number and postal
+code. It can also have an additional street, additional number and district. A VAT
+number is only checked for blank text here; validation checks its format.</p>
+<h2 id="optional-fields">Optional fields<a class="headerlink" href="#optional-fields" title="Permanent link">&para;</a></h2>
+<p>Methods that start with <code>set</code> replace the earlier value. Methods that start with
+<code>add</code> add one more entry.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Set with</th>
+<th>Expected value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Buyer</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_buyer">InvoiceBuilder.set_buyer</a></code></td>
+<td>Name, address and IDs. Needed for standard invoices; validation checks which IDs.</td>
+</tr>
+<tr>
+<td>More seller or buyer IDs</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_seller_identifier">InvoiceBuilder.add_seller_identifier</a></code>, <code><a class="api-link" href="../api/InvoiceBuilder/#add_buyer_identifier">InvoiceBuilder.add_buyer_identifier</a></code></td>
+<td>A value and its scheme, such as <code>CRN</code>.</td>
+</tr>
+<tr>
+<td>Note</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_note">InvoiceBuilder.add_note</a></code></td>
+<td>Text with an optional language.</td>
+</tr>
+<tr>
+<td>Discount on the invoice</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_allowance">InvoiceBuilder.add_allowance</a></code></td>
+<td>An amount or percentage, with its own VAT category and rate.</td>
+</tr>
+<tr>
+<td>Charge on the invoice</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_charge">InvoiceBuilder.add_charge</a></code></td>
+<td>The same, for delivery fees and other surcharges.</td>
+</tr>
+<tr>
+<td>Exemption reason</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_tax_exemption">InvoiceBuilder.add_tax_exemption</a></code></td>
+<td>Reason code and text for a zero-rated, exempt or out-of-scope group.</td>
+</tr>
+<tr>
+<td>Prepaid amount</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_prepaid_amount">InvoiceBuilder.set_prepaid_amount</a></code></td>
+<td>Subtracted from the amount to pay.</td>
+</tr>
+<tr>
+<td>Payable rounding</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_payable_rounding_amount">InvoiceBuilder.set_payable_rounding_amount</a></code></td>
+<td>Can be negative.</td>
+</tr>
+<tr>
+<td>Billing reference</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_billing_reference">InvoiceBuilder.add_billing_reference</a></code></td>
+<td>Another invoice this one refers to.</td>
+</tr>
+<tr>
+<td>Purchase order, contract</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_purchase_order_id">InvoiceBuilder.set_purchase_order_id</a></code>, <code><a class="api-link" href="../api/InvoiceBuilder/#set_contract_id">InvoiceBuilder.set_contract_id</a></code></td>
+<td>Their IDs.</td>
+</tr>
+<tr>
+<td>Delivery dates</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_delivery">InvoiceBuilder.set_delivery</a></code></td>
+<td>The actual and the latest date.</td>
+</tr>
+<tr>
+<td>VAT in another currency</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_tax_currency">InvoiceBuilder.set_tax_currency</a></code></td>
+<td>A currency and the VAT amount in it.</td>
+</tr>
+<tr>
+<td>VAT per category</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_vat_breakdown">InvoiceBuilder.add_vat_breakdown</a></code></td>
+<td>Only when you must supply the totals yourself. They are checked.</td>
+</tr>
+<tr>
+<td>Flags</td>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_flags">InvoiceBuilder.set_flags</a></code></td>
+<td>Third party, nominal, export, summary and self-billed.</td>
+</tr>
+</tbody>
+</table>
+<p><code>None</code> means "not given". An empty string is still a value.</p>
+<h2 id="build-an-item-in-steps">Build an item in steps<a class="headerlink" href="#build-an-item-in-steps" title="Permanent link">&para;</a></h2>
+<p><code><a class="api-link" href="../api/InvoiceBuilder/#add_line_item">InvoiceBuilder.add_line_item</a></code> covers an item with a quantity and a price. For more, use
+<code><a class="api-link" href="../api/LineItemBuilder/">LineItemBuilder</a></code> and add the result with <code><a class="api-link" href="../api/InvoiceBuilder/#add_item">InvoiceBuilder.add_item</a></code>.</p>
+<table>
+<thead>
+<tr>
+<th>To</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Name the item</td>
+<td><code><a class="api-link" href="../api/LineItemBuilder/#set_item_name">LineItemBuilder.set_item_name</a></code></td>
+</tr>
+<tr>
+<td>Set the quantity and unit</td>
+<td><code><a class="api-link" href="../api/LineItemBuilder/#set_invoiced_quantity">LineItemBuilder.set_invoiced_quantity</a></code>, <code><a class="api-link" href="../api/LineItemBuilder/#set_invoiced_quantity_unit_code">LineItemBuilder.set_invoiced_quantity_unit_code</a></code></td>
+</tr>
+<tr>
+<td>Set the price before VAT</td>
+<td><code><a class="api-link" href="../api/LineItemBuilder/#set_item_net_price">LineItemBuilder.set_item_net_price</a></code></td>
+</tr>
+<tr>
+<td>Price a pack of several units</td>
+<td><code><a class="api-link" href="../api/LineItemBuilder/#set_item_price_base_quantity">LineItemBuilder.set_item_price_base_quantity</a></code></td>
+</tr>
+<tr>
+<td>Show a price before discount</td>
+<td><code><a class="api-link" href="../api/LineItemBuilder/#set_item_gross_price">LineItemBuilder.set_item_gross_price</a></code>, <code><a class="api-link" href="../api/LineItemBuilder/#set_item_price_discount">LineItemBuilder.set_item_price_discount</a></code></td>
+</tr>
+<tr>
+<td>Discount or charge the line</td>
+<td><code><a class="api-link" href="../api/LineItemBuilder/#add_allowance">LineItemBuilder.add_allowance</a></code>, <code><a class="api-link" href="../api/LineItemBuilder/#add_charge">LineItemBuilder.add_charge</a></code></td>
+</tr>
+<tr>
+<td>Set the VAT</td>
+<td><code><a class="api-link" href="../api/LineItemBuilder/#set_vat_category">LineItemBuilder.set_vat_category</a></code>, <code><a class="api-link" href="../api/LineItemBuilder/#set_vat_rate">LineItemBuilder.set_vat_rate</a></code>, <code><a class="api-link" href="../api/LineItemBuilder/#set_exemption">LineItemBuilder.set_exemption</a></code></td>
+</tr>
+<tr>
+<td>Add your own, the buyer's or a standard item ID</td>
+<td><code><a class="api-link" href="../api/LineItemBuilder/#set_item_seller_identifier">LineItemBuilder.set_item_seller_identifier</a></code>, <code><a class="api-link" href="../api/LineItemBuilder/#set_item_buyer_identifier">LineItemBuilder.set_item_buyer_identifier</a></code>, <code><a class="api-link" href="../api/LineItemBuilder/#set_item_standard_identifier">LineItemBuilder.set_item_standard_identifier</a></code></td>
+</tr>
+<tr>
+<td>Refer to a prepayment invoice</td>
+<td><code><a class="api-link" href="../api/LineItemBuilder/#add_document_reference">LineItemBuilder.add_document_reference</a></code>, <code><a class="api-link" href="../api/LineItemBuilder/#add_tax_subtotal">LineItemBuilder.add_tax_subtotal</a></code></td>
+</tr>
+<tr>
+<td>Supply line amounts yourself</td>
+<td><code><a class="api-link" href="../api/LineItemBuilder/#set_line_net_amount">LineItemBuilder.set_line_net_amount</a></code>, <code><a class="api-link" href="../api/LineItemBuilder/#set_line_vat_amount">LineItemBuilder.set_line_vat_amount</a></code>, <code><a class="api-link" href="../api/LineItemBuilder/#set_line_amount_with_vat">LineItemBuilder.set_line_amount_with_vat</a></code></td>
+</tr>
+</tbody>
+</table>
+<p><a href="../../guides/invoice-recipes/">The recipes</a> show these at work. Amounts you supply
+yourself are <a href="../numbers/#calculated-and-supplied-values">checked against the calculation</a>.</p>
+<h2 id="types-and-signatures">Types and signatures<a class="headerlink" href="#types-and-signatures" title="Permanent link">&para;</a></h2>
+<h3 id="create-an-invoice">Create an invoice<a class="headerlink" href="#create-an-invoice" title="Permanent link">&para;</a></h3>
+<p>Import from <code>fatoora</code>. Enum values are <code><a class="api-link" href="../api/InvoiceTypeKind/#TAX">InvoiceTypeKind.TAX</a></code>, <code>PREPAYMENT</code>, <code>CREDIT_NOTE</code>, <code>DEBIT_NOTE</code>; <code><a class="api-link" href="../api/InvoiceSubType/#STANDARD">InvoiceSubType.STANDARD</a></code> / <code>SIMPLIFIED</code>; and <code><a class="api-link" href="../api/VatCategory/#EXEMPT">VatCategory.EXEMPT</a></code>, <code>STANDARD</code>, <code>ZERO</code>, <code>OUT_OF_SCOPE</code>. Decimal inputs accept <code>decimal.Decimal</code>, a decimal string, or an integer; binary floats are rejected. Timestamps accept a timezone-aware <code>datetime</code> (converted to UTC) or <code>"YYYY-MM-DDTHH:MM:SSZ"</code> text; dates accept <code>datetime.date</code> or <code>"YYYY-MM-DD"</code>; UUIDs accept <code>uuid.UUID</code> or text.</p>
+<div class="language-python highlight"><pre><span></span><code><span class="n"><a class="api-link" href="../api/InvoiceBuilder/">InvoiceBuilder</a></span><span class="p">(</span>
+    <span class="n">invoice_type</span><span class="p">:</span> <span class="n"><a class="api-link" href="../api/InvoiceTypeKind/">InvoiceTypeKind</a></span><span class="p">,</span> <span class="n">invoice_subtype</span><span class="p">:</span> <span class="n"><a class="api-link" href="../api/InvoiceSubType/">InvoiceSubType</a></span><span class="p">,</span> <span class="o">*</span><span class="p">,</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">uuid</span><span class="p">:</span> <span class="n">UUID</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">issue_datetime</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">currency</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">previous_invoice_hash</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">invoice_counter</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">vat_category</span><span class="p">:</span> <span class="n"><a class="api-link" href="../api/VatCategory/">VatCategory</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">flags</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="n"><a class="api-link" href="../api/InvoiceFlag/">InvoiceFlag</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">original_invoice</span><span class="p">:</span> <span class="n"><a class="api-link" href="../api/OriginalInvoiceRef/">OriginalInvoiceRef</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">original_invoice_reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">seller</span><span class="p">:</span> <span class="n"><a class="api-link" href="../api/Party/">Party</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">buyer</span><span class="p">:</span> <span class="n"><a class="api-link" href="../api/Party/">Party</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+<p>Pass the header fields as keyword arguments, call the setters, or mix both. Every setter returns the builder, so calls chain: <code><a class="api-link" href="../api/InvoiceBuilder/">InvoiceBuilder</a>(...).<a class="api-link" href="../api/InvoiceBuilder/#set_seller">set_seller</a>(...).<a class="api-link" href="../api/InvoiceBuilder/#add_line_item">add_line_item</a>(...).build()</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>set_id(invoice_id: str)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_uuid">set_uuid</a>(uuid: UUID | str)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_issue_datetime">set_issue_datetime</a>(issue_datetime: datetime | str)</code></td>
+<td>Naive <code>datetime</code> raises <code>ValueError</code>.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_currency">set_currency</a>(currency_code: str)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_previous_invoice_hash">set_previous_invoice_hash</a>(previous_invoice_hash: str)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_invoice_counter">set_invoice_counter</a>(invoice_counter: int)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>set_vat_category(vat_category: <a class="api-link" href="../api/VatCategory/">VatCategory</a>)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_flags">set_flags</a>(flags: int | <a class="api-link" href="../api/InvoiceFlag/">InvoiceFlag</a>)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_seller">set_seller</a>(party: <a class="api-link" href="../api/Party/">Party</a>)</code></td>
+<td>The seller needs an address and a VAT ID. The first of <code>party.identifiers</code> is the other ID; the rest are additional identifiers.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_seller">set_seller</a>(name: str, *, <a class="api-link" href="../api/Party/#vat_id">vat_id</a>: str, address: <a class="api-link" href="../api/Address/">Address</a> | None = None, <a class="api-link" href="../api/Address/#country_code">country_code</a>=..., city=..., street=..., <a class="api-link" href="../api/Address/#building_number">building_number</a>=..., <a class="api-link" href="../api/Address/#postal_code">postal_code</a>=..., <a class="api-link" href="../api/Address/#additional_street">additional_street</a>=None, <a class="api-link" href="../api/Address/#additional_number">additional_number</a>=None, district=None, province=None, <a class="api-link" href="../api/Party/#other_id">other_id</a>=None, other_id_scheme=None)</code></td>
+<td>Pass <code>address=<a class="api-link" href="../api/Address/">Address</a>(...)</code> or the address fields, not both.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_buyer">set_buyer</a>(party: <a class="api-link" href="../api/Party/">Party</a>)</code></td>
+<td>The buyer's address and VAT ID are optional.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_buyer">set_buyer</a>(name: str, *, address: <a class="api-link" href="../api/Address/">Address</a> | None = None, <a class="api-link" href="../api/Party/#vat_id">vat_id</a>=None, <a class="api-link" href="../api/Party/#other_id">other_id</a>=None, other_id_scheme=None, ...address fields...)</code></td>
+<td>As <code><a class="api-link" href="../api/InvoiceBuilder/#set_seller">set_seller</a></code>; <code><a class="api-link" href="../api/Party/#vat_id">vat_id</a></code> is optional.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_buyer_without_address">set_buyer_without_address</a>(name: str, <a class="api-link" href="../api/Party/#vat_id">vat_id</a>=None, <a class="api-link" href="../api/Party/#other_id">other_id</a>=None, scheme=None)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_line_item">add_line_item</a>(description: str, quantity, <a class="api-link" href="../api/InvoiceLineItem/#unit_code">unit_code</a>: str, <a class="api-link" href="../api/InvoiceLineItem/#unit_price">unit_price</a>, <a class="api-link" href="../api/InvoiceLineItem/#vat_rate">vat_rate</a>, vat_category: <a class="api-link" href="../api/VatCategory/">VatCategory</a>, *, id=None, exemption=<a class="api-link" href="../api/TaxExemption/">TaxExemption</a>(), <a class="api-link" href="../api/InvoiceLineItem/#document_references">document_references</a>=(), <a class="api-link" href="../api/InvoiceLineItem/#tax_subtotals">tax_subtotals</a>=())</code></td>
+<td><code><a class="api-link" href="../api/InvoiceLineItem/#document_references">document_references</a></code> holds <code><a class="api-link" href="../api/OriginalInvoiceRef/">OriginalInvoiceRef</a></code> values.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_item">add_item</a>(item: <a class="api-link" href="../api/InvoiceLineItem/">InvoiceLineItem</a>)</code></td>
+<td><code><a class="api-link" href="../api/InvoiceLineItem/#total_amount">total_amount</a></code> and <code><a class="api-link" href="../api/InvoiceLineItem/#vat_amount">vat_amount</a></code> are calculated when <code>None</code> and checked when given.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_note">add_note</a>(text: str, *, language: str | None = None)</code></td>
+<td>Appends a note.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_payment_means">add_payment_means</a>(value: <a class="api-link" href="../api/PaymentMeans/">PaymentMeans</a>)</code></td>
+<td>Appends a payment means.</td>
+</tr>
+<tr>
+<td><code>add_allowance(value: <a class="api-link" href="../api/Adjustment/">Adjustment</a>, category: <a class="api-link" href="../api/VatCategory/">VatCategory</a> | None = None, rate=None, exemption=None)</code></td>
+<td>Document-level allowance (discount). Omitted arguments come from the <code><a class="api-link" href="../api/Adjustment/">Adjustment</a></code>.</td>
+</tr>
+<tr>
+<td><code>add_charge(value: <a class="api-link" href="../api/Adjustment/">Adjustment</a>, category: <a class="api-link" href="../api/VatCategory/">VatCategory</a> | None = None, rate=None, exemption=None)</code></td>
+<td>Document-level charge.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_adjustment">add_adjustment</a>(value: <a class="api-link" href="../api/Adjustment/">Adjustment</a>)</code></td>
+<td>Allowance or charge described entirely by the value (<code>charge</code>, <code>category</code>, <code>rate</code>, tax category count, omitted rate), such as one read from <code>invoice.adjustments</code>.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#add_tax_exemption">add_tax_exemption</a>(category: <a class="api-link" href="../api/VatCategory/">VatCategory</a>, rate, exemption: <a class="api-link" href="../api/TaxExemption/">TaxExemption</a>)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceBuilder/#set_delivery">set_delivery</a>(actual: date | str | None = None, latest: date | str | None = None)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>build()</code></td>
+<td>Returns <code><a class="api-link" href="../api/FinalizedInvoice/">FinalizedInvoice</a></code>.</td>
+</tr>
+</tbody>
+</table>
+<p><code>build()</code> consumes the builder's state on success or failure. Rejected setter inputs leave it available for correction. Close owned objects with <code>close()</code> or use a <code>with</code> block; closing a consumed builder is safe.</p>
+<h3 id="read-invoice-data">Read invoice data<a class="headerlink" href="#read-invoice-data" title="Permanent link">&para;</a></h3>
+<p><code><a class="api-link" href="../api/FinalizedInvoice/">FinalizedInvoice</a></code> and <code><a class="api-link" href="../api/SignedInvoice/">SignedInvoice</a></code> expose the invoice data as read-only properties:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code>, <code>currency</code>, <code>previous_invoice_hash</code>, <code>payment_means_code</code></td>
+<td><code>str</code></td>
+</tr>
+<tr>
+<td><code>uuid</code></td>
+<td><code>str</code> (the exact text)</td>
+</tr>
+<tr>
+<td><code>issue_datetime</code></td>
+<td>timezone-aware <code>datetime</code> (UTC)</td>
+</tr>
+<tr>
+<td><code>issue_date</code></td>
+<td><code>date</code></td>
+</tr>
+<tr>
+<td><code>issue_time</code></td>
+<td><code>str</code>, <code>HH:MM:SS</code> (AST) or <code>HH:MM:SSZ</code> (UTC) as written</td>
+</tr>
+<tr>
+<td><code>invoice_counter</code>, <code>line_item_count</code>, <code>flags_raw</code></td>
+<td><code>int</code></td>
+</tr>
+<tr>
+<td><code>vat_category</code></td>
+<td><code><a class="api-link" href="../api/VatCategory/">VatCategory</a></code></td>
+</tr>
+<tr>
+<td><code>invoice_type_kind</code> / <code>invoice_sub_type</code></td>
+<td><code><a class="api-link" href="../api/InvoiceTypeKind/">InvoiceTypeKind</a></code> / <code><a class="api-link" href="../api/InvoiceSubType/">InvoiceSubType</a></code></td>
+</tr>
+<tr>
+<td><code>seller</code> / <code>buyer</code></td>
+<td><code><a class="api-link" href="../api/Party/">Party</a></code> / <code>Optional[<a class="api-link" href="../api/Party/">Party</a>]</code></td>
+</tr>
+<tr>
+<td><code>notes</code>, <code>payment_means</code>, <code>billing_references</code></td>
+<td>lists of <code><a class="api-link" href="../api/InvoiceNote/">InvoiceNote</a></code>, <code><a class="api-link" href="../api/PaymentMeans/">PaymentMeans</a></code>, <code><a class="api-link" href="../api/OriginalInvoiceRef/">OriginalInvoiceRef</a></code></td>
+</tr>
+<tr>
+<td><code>original_invoice_ref</code> / <code>original_invoice_reason</code></td>
+<td><code>Optional[<a class="api-link" href="../api/OriginalInvoiceRef/">OriginalInvoiceRef</a>]</code> / <code>Optional[str]</code></td>
+</tr>
+<tr>
+<td><code>actual_delivery_date</code> / <code>latest_delivery_date</code></td>
+<td><code>Optional[date]</code></td>
+</tr>
+<tr>
+<td><code>line_items</code></td>
+<td><code>list[<a class="api-link" href="../api/InvoiceLineItem/">InvoiceLineItem</a>]</code></td>
+</tr>
+<tr>
+<td><code>adjustments</code> / <code>vat_breakdown</code></td>
+<td><code>list[<a class="api-link" href="../api/Adjustment/">Adjustment</a>]</code> / <code>list[<a class="api-link" href="../api/VatBreakdown/">VatBreakdown</a>]</code></td>
+</tr>
+<tr>
+<td><code>totals</code></td>
+<td><code><a class="api-link" href="../api/InvoiceTotals/">InvoiceTotals</a></code></td>
+</tr>
+<tr>
+<td><code>flags</code></td>
+<td><code>set[<a class="api-link" href="../api/InvoiceFlag/">InvoiceFlag</a>]</code></td>
+</tr>
+<tr>
+<td><code>xml</code></td>
+<td><code>str</code></td>
+</tr>
+</tbody>
+</table>
+<p>Methods: <code>line_item(index: int) -&gt; <a class="api-link" href="../api/InvoiceLineItem/">InvoiceLineItem</a></code>, <code>hash() -&gt; str</code> (recomputes the base64 invoice hash), and the queries <code>is_third_party()</code>, <code>is_nominal()</code>, <code>is_export()</code>, <code>is_summary()</code>, <code>is_self_billed()</code> and <code>is_simplified()</code>.</p>
+<h3 id="value-models">Value models<a class="headerlink" href="#value-models" title="Permanent link">&para;</a></h3>
+<p>Everything read from an invoice is a frozen dataclass: compare values with <code>==</code>, copy them with <code>dataclasses.replace</code>, and pass them back to the builder. They need no <code>close()</code>. Optional fields are <code>None</code> when absent.</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code><a class="api-link" href="../api/Party/">Party</a>(name, address=None, <a class="api-link" href="../api/Party/#vat_id">vat_id</a>=None, identifiers=())</code></td>
+<td><code><a class="api-link" href="../api/Party/#vat_id">vat_id</a></code> and <code>identifiers</code> hold <code><a class="api-link" href="../api/Identifier/">Identifier</a></code> values (strings are accepted as input); <code><a class="api-link" href="../api/Party/#other_id">other_id</a></code> is the first identifier.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/Identifier/">Identifier</a>(value, scheme=None)</code></td>
+<td>An identifier and its <code>schemeID</code>, such as <code><a class="api-link" href="../api/Identifier/">Identifier</a>("7003339333", "CRN")</code>.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/Address/">Address</a>(<a class="api-link" href="../api/Address/#country_code">country_code</a>, city, street, <a class="api-link" href="../api/Address/#building_number">building_number</a>, <a class="api-link" href="../api/Address/#postal_code">postal_code</a>, <a class="api-link" href="../api/Address/#additional_street">additional_street</a>=None, <a class="api-link" href="../api/Address/#additional_number">additional_number</a>=None, district=None, province=None)</code></td>
+<td>Validated on construction; the country code becomes ISO alpha-3 (<code>"SA"</code> reads back as <code>"SAU"</code>).</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceNote/">InvoiceNote</a>(text, <a class="api-link" href="../api/InvoiceNote/#language_id">language_id</a>=None)</code></td>
+<td><code>language</code> is <code><a class="api-link" href="../api/InvoiceNote/#language_id">language_id</a></code> or <code>"en"</code>.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/OriginalInvoiceRef/">OriginalInvoiceRef</a>(id, uuid=None, issue_date=None, issue_time=None, <a class="api-link" href="../api/OriginalInvoiceRef/#document_type_code">document_type_code</a>=None)</code></td>
+<td>Billing references and line document references. <code>issue_date</code> is a <code>date</code>.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/PaymentMeans/">PaymentMeans</a>(code, <a class="api-link" href="../api/PaymentMeans/#instruction_notes">instruction_notes</a>=(), <a class="api-link" href="../api/PaymentMeans/#account_identifier">account_identifier</a>=None, <a class="api-link" href="../api/PaymentMeans/#payment_terms">payment_terms</a>=None)</code></td>
+<td><code><a class="api-link" href="../api/PaymentMeans/#with_instruction_note">with_instruction_note</a>(note)</code> and <code><a class="api-link" href="../api/PaymentMeans/#with_account">with_account</a>(id, terms)</code> return copies.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/Adjustment/">Adjustment</a>(amount, reason=None, reason_code=None, <a class="api-link" href="../api/Adjustment/#base_amount">base_amount</a>=None, percentage=None, charge=False, category=None, rate=None, exemption=<a class="api-link" href="../api/TaxExemption/">TaxExemption</a>(), <a class="api-link" href="../api/Adjustment/#tax_category_count">tax_category_count</a>=1, omitted_rate=False)</code></td>
+<td><code><a class="api-link" href="../api/Adjustment/#percent_of">Adjustment.percent_of</a>(base, percent, **fields)</code> calculates <code>amount</code>. Line adjustments read back with their line's category and rate.</td>
+</tr>
+<tr>
+<td><code><a class="api-link" href="../api/InvoiceLineItem/">InvoiceLineItem</a>(description, <a class="api-link" href="../api/InvoiceLineItem/#unit_code">unit_code</a>, quantity, <a class="api-link" href="../api/InvoiceLineItem/#unit_price">unit_price</a>, <a class="api-link" href="../api/InvoiceLineItem/#total_amount">total_amount</a>=None, <a class="api-link" href="../api/InvoiceLineItem/#vat_rate">vat_rate</a>, <a class="api-link" href="../api/InvoiceLineItem/#vat_amount">vat_amount</a>=None, vat_category, ...)</code></td>
+<td><code><a class="api-link" href="../api/InvoiceLineItem/#vat_rate">vat_rate</a></code> and <code>vat_category</code> are required; pass them by keyword when you leave out <code><a class="api-link" href="../api/InvoiceLineItem/#total_amount">total_amount</a></code>.</td>
+</tr>
+</tbody>
+</table>
+<p><code><a class="api-link" href="../api/FinalizedInvoice/#sign">FinalizedInvoice.sign</a>(signer: <a class="api-link" href="../api/InvoiceSigner/">InvoiceSigner</a>) -&gt; <a class="api-link" href="../api/SignedInvoice/">SignedInvoice</a></code> consumes the finalized invoice on success or signing failure; the signer remains reusable. See <a href="../invoice-signing/">signing</a> for metadata and <a href="../xml/">XML</a> for serialization.</p>
+<h2 id="what-an-invoice-contains">What an invoice contains<a class="headerlink" href="#what-an-invoice-contains" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Data</td>
+<td>Everything you set: identity, type, parties, notes, references, flags, items and adjustments.</td>
+</tr>
+<tr>
+<td>Item</td>
+<td>Description, quantity, unit, unit price, total, VAT rate, VAT amount and category. Positions start at zero.</td>
+</tr>
+<tr>
+<td>Totals</td>
+<td>Sum of lines, allowances, charges, taxable amount, VAT, total with VAT, prepaid amount, rounding, and amount to pay.</td>
+</tr>
+<tr>
+<td>Hash</td>
+<td>The invoice hash. The next invoice carries it as its previous hash.</td>
+</tr>
+</tbody>
+</table>
+<p>A signed invoice also has the <a href="../invoice-signing/">signature details and QR code</a>.
+Reading an invoice from <a href="../xml/">XML</a> gives you the same data.</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../api/" class="md-footer__link md-footer__link--prev" aria-label="Previous: All types">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                All types
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../numbers/" class="md-footer__link md-footer__link--next" aria-label="Next: Amounts and rounding">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Amounts and rounding
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="fy-foot">
+  <div>
+    <strong>fatoority</strong>
+    <p>An open-source SDK and CLI for Saudi e-invoicing, for Rust, Python, JavaScript, .NET, Kotlin, Java, Dart and C.</p>
+  </div>
+  <div>
+    <strong>Project</strong>
+    <ul>
+      <li><a href="https://fatoority.com/tools/">All tools</a></li>
+      <li><a href="https://fatoority.com/errors/">ZATCA errors explained</a></li>
+      <li><a href="https://fatoority.com/">fatoority.com</a></li>
+      <li><a href="https://github.com/mqqz/fatoority">Source on GitHub</a></li>
+    </ul>
+  </div>
+  <div>
+    <strong>Not affiliated with ZATCA</strong>
+    <p>fatoority is an independent project. The official Zakat, Tax and Customs Authority site is <a href="https://zatca.gov.sa">zatca.gov.sa</a>.</p>
+  </div>
+</div>
+<div class="md-copyright">
+  Made with
+  <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">Material for MkDocs</a>
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "content.tabs.link", "navigation.footer", "navigation.top", "search.highlight", "toc.follow"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="/assets/javascripts/language.js"></script>
+      
+    
+  </body>
+</html>

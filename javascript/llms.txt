@@ -1,0 +1,34 @@
+# ZATCA Phase 2 Node.js and TypeScript SDK
+
+> fatoority is an open-source SDK and command-line tool for ZATCA Phase 2 (Fatoora) e-invoicing in Saudi Arabia. It creates, signs, validates and submits invoices, and is not affiliated with ZATCA.
+
+## Pages
+
+- [ZATCA API - Report and Clear Invoices in JavaScript](https://docs.fatoority.com/javascript/guides/api/): Send signed invoices to ZATCA in JavaScript. Get credentials, report simplified invoices, clear standard ones and handle every answer.
+- [Create a ZATCA CSR and Private Key in JavaScript](https://docs.fatoority.com/javascript/guides/csr/): Create the private key and certificate request (CSR) that ZATCA needs to register your device, in JavaScript.
+- [Sign ZATCA Invoices with an HSM or KMS in JavaScript](https://docs.fatoority.com/javascript/guides/external-signing/): Create the CSR and sign ZATCA invoices with a key that never leaves your HSM or cloud KMS, in JavaScript.
+- [Go Live with ZATCA E-Invoicing in JavaScript](https://docs.fatoority.com/javascript/guides/go-live/): A short checklist for moving a JavaScript integration from the ZATCA sandbox to production.
+- [Create a ZATCA Invoice in JavaScript](https://docs.fatoority.com/javascript/guides/invoice-creation/): Build a Saudi e-invoice from your own data in JavaScript. fatoority calculates VAT and totals and writes the UBL XML.
+- [ZATCA Credit Notes, Discounts and VAT in JavaScript](https://docs.fatoority.com/javascript/guides/invoice-recipes/): Short JavaScript recipes for pack prices, invoice discounts, mixed VAT, credit notes and prepayments on Saudi e-invoices.
+- [Sign a ZATCA Invoice in JavaScript](https://docs.fatoority.com/javascript/guides/invoice-signing/): Sign ZATCA invoice XML in JavaScript with a certificate and private key, and get the signed XML with its hash and QR code.
+- [ZATCA Invoice QR Code in JavaScript](https://docs.fatoority.com/javascript/guides/qr/): Get the ZATCA QR code from a signed invoice in JavaScript and draw it on a receipt.
+- [Send an Invoice to the ZATCA Sandbox in JavaScript](https://docs.fatoority.com/javascript/guides/sandbox-walkthrough/): A complete JavaScript program that creates, signs, validates and reports a Saudi e-invoice to ZATCA's Integration Sandbox.
+- [Fix ZATCA E-Invoicing Errors in JavaScript](https://docs.fatoority.com/javascript/guides/troubleshooting/): Causes and fixes for the errors you meet most often when you build, sign, validate and send Saudi e-invoices with JavaScript.
+- [Validate a ZATCA Invoice in JavaScript](https://docs.fatoority.com/javascript/guides/validation/): Check an invoice against ZATCA's schema and business rules in JavaScript, offline, and read the report.
+- [ZATCA Phase 2 Node.js and TypeScript SDK](https://docs.fatoority.com/javascript/): ZATCA Phase 2 e-invoicing for Node.js, TypeScript, NestJS and Express. Install with npm, then build, sign, validate and report Saudi invoices.
+- [ZATCA API Client Reference](https://docs.fatoority.com/javascript/reference/api-client/): Every ZATCA API call in fatoority for JavaScript, with its inputs, the response, duplicates, errors, timeouts, and custom HTTP transport.
+- [ZATCA API Environments and URLs](https://docs.fatoority.com/javascript/reference/configuration/): The ZATCA sandbox, simulation and production environments, their addresses, and how to choose one in JavaScript.
+- [ZATCA CSR and Private Key Reference](https://docs.fatoority.com/javascript/reference/csr/): Create ZATCA certificate signing requests and secp256k1 keys with fatoority for JavaScript. Every property, key format and CSR format.
+- [Error Codes and Exceptions](https://docs.fatoority.com/javascript/reference/errors/): Handle fatoority errors in JavaScript by kind, and read the structured details of a failed validation or a rejected request.
+- [ZATCA Invoice Fields Reference](https://docs.fatoority.com/javascript/reference/invoice-model/): Every field you can set on a Saudi e-invoice in JavaScript, which ones are required, and the data and totals you get back.
+- [ZATCA Invoice Signing Reference](https://docs.fatoority.com/javascript/reference/invoice-signing/): Sign ZATCA invoices with fatoority for JavaScript. Signers, certificates, external keys, hashes, and the values of a signed invoice.
+- [ZATCA Invoice Validation Reference](https://docs.fatoority.com/javascript/reference/invoice-validation/): Check ZATCA invoices with fatoority for JavaScript. The schema check, the local ZATCA check, its options, and every field of the report.
+- [ZATCA VAT Amounts and Rounding](https://docs.fatoority.com/javascript/reference/numbers/): How JavaScript code passes invoice amounts, and how fatoority rounds VAT and totals.
+- [ZATCA QR Code Tags (TLV)](https://docs.fatoority.com/javascript/reference/qr/): What the ZATCA QR code contains, tag by tag, its size limits, and how to read it in JavaScript.
+- [ZATCA Invoice XML Reference](https://docs.fatoority.com/javascript/reference/xml/): Read ZATCA invoice XML into an invoice and write it back with fatoority for JavaScript, and keep signed XML unchanged.
+- [Upgrade from fatoority 0.7 to 0.8](https://docs.fatoority.com/javascript/upgrading/0.8/): What changed for JavaScript between fatoority 0.7 and 0.8, with the code to change and what is new.
+- [ZATCA E-Invoicing in NestJS and Express](https://docs.fatoority.com/javascript/guides/nestjs/): Issue signed ZATCA Phase 2 invoices from a Node.js server, with complete NestJS and Express examples in TypeScript and JavaScript.
+- [JavaScript and TypeScript Package Reference](https://docs.fatoority.com/javascript/reference/package/): How the fatoority npm package works. Supported runtimes, JavaScript types, browsers, your own fetch, timeouts, and prepared requests.
+- [Upgrade from fatoority 0.5 to 0.6](https://docs.fatoority.com/javascript/upgrading/0.6/): Upgrade a JavaScript or TypeScript project from fatoority 0.5 to 0.6. Every removed or renamed name, with its replacement and code to copy.
+- [Upgrade from fatoority 0.6 to 0.7](https://docs.fatoority.com/javascript/upgrading/0.7/): Upgrade a JavaScript or TypeScript project from fatoority 0.6 to 0.7. Every removed or renamed name, with its replacement.
+- [All types](https://docs.fatoority.com/javascript/reference/api/): Every public type and function in the fatoority JavaScript package.

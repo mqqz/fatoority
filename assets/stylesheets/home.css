@@ -1,0 +1,110 @@
+/* The landing page. The language cards are also on 300.html. */
+.fy-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 48px;
+  align-items: center;
+  padding: 24px 0 16px;
+}
+
+.md-typeset .fy-hero h1 {
+  font-size: clamp(34px, 4.6vw, 54px);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.md-typeset .fy-hero h1 + p {
+  color: var(--ink-soft);
+  font-size: 19px;
+}
+
+.fy-hero .md-button {
+  margin: 0.4em 0.4em 0 0;
+}
+
+@media screen and (max-width: 60em) {
+  .fy-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding-top: 0;
+  }
+}
+
+/* Language cards. */
+.fy-cards {
+  display: grid;
+  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 1.4em 0;
+}
+
+.md-typeset .fy-cards a {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1.5px solid var(--rule);
+  border-radius: 8px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.md-typeset .fy-cards a:is(:hover, :focus-visible) {
+  border-color: var(--crab);
+  background: var(--surface);
+}
+
+.fy-cards svg {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  fill: currentColor;
+}
+
+.fy-cards a:is(:hover, :focus-visible) svg {
+  fill: var(--crab);
+}
+
+.fy-cards strong,
+.md-typeset .fy-cards small {
+  display: block;
+}
+
+.md-typeset .fy-cards small {
+  color: var(--ink-soft);
+  font-size: 14.4px;
+  opacity: 1;
+}
+
+@media screen and (max-width: 60em) {
+  .fy-cards {
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  }
+}
+
+/* What it does. */
+.fy-features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px 40px;
+  margin: 1.4em 0;
+}
+
+@media screen and (max-width: 60em) {
+  .fy-features {
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  }
+}
+
+.md-typeset .fy-features p {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 2px solid var(--rule);
+  color: var(--ink-soft);
+}
+
+.md-typeset .fy-features strong {
+  color: var(--ink);
+}

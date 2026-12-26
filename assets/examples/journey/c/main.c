@@ -1,0 +1,270 @@
+/* One simplified invoice: create, sign, validate, report, inspect the result.
+   For Linux and macOS. Build with: make FATOORA=/path/to/extracted/fatoora-ffi */
+#define _POSIX_C_SOURCE 200809L
+#include "fatoora.h"
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+
+/* Edit these to match your sandbox device. Use a new ID and counter, and your
+   last invoice's hash, for every invoice after the first. */
+#define INVOICE_ID "SANDBOX-1001"
+#define INVOICE_COUNTER 1
+#define PREVIOUS_HASH "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ=="
+static const FatooraAddressOptions SELLER_ADDRESS = {
+    .country_code = "SA", .city = "Riyadh", .street = "King Fahd Road",
+    .building_number = "1234", .postal_code = "12222",
+    .additional_number = "5678", .district = "Olaya"
+};
+#define SELLER_NAME "Example Store"
+#define SELLER_VAT_ID "399999999900003"
+#define SELLER_CRN "7003339333"
+#define SANDBOX FATOORA_NON_PRODUCTION /* Integration Sandbox only. */
+
+#define TRY(call) do { status = (call); if (status != FATOORA_OK) goto cleanup; } while (0)
+
+static char output[64]; /* runs/<uuid> */
+
+static const char *required(const char *name) {
+    const char *value = getenv(name);
+    if (!value || !*value) { fprintf(stderr, "Stopped: Set %s first\n", name); exit(1); }
+    return value;
+}
+
+static void read_pem(const char *path, char *text, size_t size) {
+    FILE *file = fopen(path, "rb");
+    if (!file) { perror(path); exit(1); }
+    text[fread(text, 1, size - 1, file)] = '\0';
+    fclose(file);
+}
+
+static FILE *create_file(const char *name) {
+    char path[128];
+    snprintf(path, sizeof path, "%s/%s", output, name);
+    FILE *file = fopen(path, "wb");
+    if (!file) { perror(path); exit(1); }
+    return file;
+}
+
+static void save(const char *name, const char *text) {
+    FILE *file = create_file(name);
+    if (fputs(text, file) < 0 || fclose(file)) { perror(name); exit(1); }
+}
+
+/* Version 4 UUID from the system's random source. */
+static void new_uuid(char text[37]) {
+    unsigned char b[16];
+    FILE *file = fopen("/dev/urandom", "rb");
+    if (!file || fread(b, 1, sizeof b, file) != sizeof b) { perror("/dev/urandom"); exit(1); }
+    fclose(file);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    snprintf(text, 37, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+        b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+}
+
+static void put_json(FILE *file, const char *text) {
+    if (!text) { fputs("null", file); return; }
+    fputc('"', file);
+    for (const unsigned char *c = (const unsigned char *)text; *c; c++) {
+        if (*c == '"' || *c == '\\') fprintf(file, "\\%c", *c);
+        else if (*c < 0x20) fprintf(file, "\\u%04x", *c);
+        else fputc(*c, file);
+    }
+    fputc('"', file);
+}
+
+typedef FatooraStatus (*MessageAt)(const FatooraValidationResults *, size_t, FatooraValidationMessage **, FatooraError **);
+
+static FatooraStatus put_messages(FILE *file, const char *label, const FatooraValidationResults *results,
+                                  size_t count, MessageAt at, FatooraError **error) {
+    FatooraValidationMessage *item = NULL;
+    char *code = NULL, *message = NULL;
+    FatooraStatus status = FATOORA_OK;
+    fprintf(file, ",\n  \"%s\": [", label);
+    for (size_t i = 0; i < count; i++) {
+        TRY(at(results, i, &item, error));
+        TRY(fatoora_validation_message_code(item, &code, error));
+        TRY(fatoora_validation_message_message(item, &message, error));
+        fputs(i ? ",\n    {\"code\": " : "\n    {\"code\": ", file);
+        put_json(file, code);
+        fputs(", \"message\": ", file);
+        put_json(file, message);
+        fputs("}", file);
+        printf("%s: %s %s\n", label, code ? code : "", message ? message : "");
+        fatoora_string_free(message);
+        fatoora_string_free(code);
+        fatoora_validation_message_free(item);
+        item = NULL;
+        code = message = NULL;
+    }
+    fputs("]", file);
+cleanup:
+    fatoora_string_free(message);
+    fatoora_string_free(code);
+    fatoora_validation_message_free(item);
+    return status;
+}
+
+/* Save the response, then check whether ZATCA accepted the invoice. */
+static FatooraStatus handle_response(const FatooraValidationResponse *response, FatooraError **error) {
+    FatooraValidationResults *results = NULL;
+    char *reporting = NULL, *validation = NULL;
+    size_t infos = 0, warnings = 0, errors = 0;
+    uint16_t http_status = 0;
+    bool present = false;
+    FatooraStatus status = FATOORA_OK;
+    FILE *file = create_file("response.json");
+    TRY(fatoora_validation_response_http_status(response, &http_status, &present, error));
+    TRY(fatoora_validation_response_reporting_status_raw(response, &reporting, error));
+    TRY(fatoora_validation_response_validation_results(response, &results, error));
+    TRY(fatoora_validation_results_status_raw(results, &validation, error));
+    TRY(fatoora_validation_results_info_len(results, &infos, error));
+    TRY(fatoora_validation_results_warning_len(results, &warnings, error));
+    TRY(fatoora_validation_results_error_len(results, &errors, error));
+    printf("HTTP %d, reporting status: %s\n", http_status, reporting ? reporting : "none");
+    fprintf(file, "{\n  \"http_status\": %d,\n  \"reporting_status\": ", http_status);
+    put_json(file, reporting);
+    fputs(",\n  \"validation_status\": ", file);
+    put_json(file, validation);
+    TRY(put_messages(file, "info", results, infos, fatoora_validation_results_info_message, error));
+    TRY(put_messages(file, "warnings", results, warnings, fatoora_validation_results_warning_message, error));
+    TRY(put_messages(file, "errors", results, errors, fatoora_validation_results_error_message, error));
+    fputs("\n}\n", file);
+    fflush(file);
+    TRY(fatoora_validation_response_ensure_accepted(response, error)); /* HTTP 200 alone is insufficient. */
+    puts("Sandbox reporting accepted. Keep any warnings in response.json.");
+cleanup:
+    fclose(file);
+    fatoora_string_free(validation);
+    fatoora_string_free(reporting);
+    fatoora_validation_results_free(results);
+    return status;
+}
+
+static FatooraStatus build_invoice(const char *uuid, FatooraFinalizedInvoice **invoice, FatooraError **error) {
+    FatooraInvoiceBuilder *builder = NULL;
+    FatooraAddress *address = NULL;
+    FatooraPaymentMeans *cash = NULL;
+    FatooraStatus status = FATOORA_OK;
+    char now[32];
+    time_t seconds = time(NULL);
+    strftime(now, sizeof now, "%Y-%m-%dT%H:%M:%SZ", gmtime(&seconds));
+    FatooraInvoiceOptions options = {.kind = FATOORA_TAX, .subtype = FATOORA_SIMPLIFIED};
+    FatooraLineItemOptions item = {
+        .description = "دفتر", .quantity = "2", .unit_code = "PCE",
+        .unit_price = "50", .vat_rate = "15", .category = FATOORA_VAT_STANDARD
+    };
+    TRY(fatoora_invoice_builder_new(&options, &builder, error));
+    TRY(fatoora_invoice_builder_set_id(builder, INVOICE_ID, error));
+    TRY(fatoora_invoice_builder_set_uuid(builder, uuid, error));
+    TRY(fatoora_invoice_builder_set_issue_datetime(builder, now, error));
+    TRY(fatoora_invoice_builder_set_currency(builder, "SAR", error));
+    TRY(fatoora_invoice_builder_set_invoice_counter(builder, INVOICE_COUNTER, error));
+    TRY(fatoora_invoice_builder_set_previous_invoice_hash(builder, PREVIOUS_HASH, error));
+    TRY(fatoora_invoice_builder_set_vat_category(builder, FATOORA_VAT_STANDARD, error));
+    TRY(fatoora_address_new(&SELLER_ADDRESS, &address, error));
+    FatooraPartyOptions seller = {
+        .name = SELLER_NAME, .address = address, .vat_id = SELLER_VAT_ID,
+        .other_id = SELLER_CRN, .scheme = "CRN"
+    };
+    TRY(fatoora_invoice_builder_set_seller(builder, &seller, error));
+    TRY(fatoora_payment_means_new("10", NULL, &cash, error));
+    TRY(fatoora_invoice_builder_add_payment_means(builder, cash, error));
+    TRY(fatoora_invoice_builder_add_line_item(builder, &item, error));
+    TRY(fatoora_invoice_builder_build(builder, invoice, error));
+cleanup:
+    fatoora_payment_means_free(cash);
+    fatoora_address_free(address);
+    fatoora_invoice_builder_free(builder);
+    return status;
+}
+
+static FatooraStatus report_invoice(const FatooraSignedInvoice *invoice, const char *token,
+                                    const char *secret, FatooraError **error) {
+    FatooraConfig *config = NULL;
+    FatooraZatcaClient *client = NULL;
+    FatooraProductionCsid *credentials = NULL;
+    FatooraValidationResponse *response = NULL;
+    FatooraStatus status = FATOORA_OK;
+    TRY(fatoora_config_new(SANDBOX, &config, error));
+    TRY(fatoora_zatca_client_new(config, &client, error));
+    TRY(fatoora_production_csid_new(SANDBOX, NULL, token, secret, &credentials, error));
+    TRY(fatoora_zatca_client_report_simplified_invoice(client, invoice, credentials,
+        FATOORA_CLEARANCE_DISABLED, "en", &response, error));
+    TRY(handle_response(response, error));
+cleanup:
+    fatoora_validation_response_free(response);
+    fatoora_production_csid_free(credentials);
+    fatoora_zatca_client_free(client);
+    fatoora_config_free(config);
+    return status;
+}
+
+int main(int argc, char **argv) {
+    bool submit = argc == 2 && !strcmp(argv[1], "--submit");
+    if (argc > 1 && !submit) { fprintf(stderr, "Usage: %s [--submit]\n", argv[0]); return 1; }
+    /* Read credentials before creating an invoice; never write them into artifacts. */
+    static char certificate[16384], key[16384];
+    read_pem(required("ZATCA_CERT_PATH"), certificate, sizeof certificate);
+    read_pem(required("ZATCA_KEY_PATH"), key, sizeof key);
+    const char *token = submit ? required("ZATCA_TOKEN") : NULL;
+    const char *secret = submit ? required("ZATCA_SECRET") : NULL;
+
+    char uuid[37];
+    new_uuid(uuid);
+    snprintf(output, sizeof output, "runs/%s", uuid);
+    if ((mkdir("runs", 0777) && errno != EEXIST) || mkdir(output, 0777)) { perror(output); return 1; }
+    printf("Artifacts: %s\n", output);
+
+    FatooraError *error = NULL;
+    FatooraFinalizedInvoice *invoice = NULL;
+    FatooraInvoiceSigner *signer = NULL;
+    FatooraSignedInvoice *signed_invoice = NULL;
+    FatooraZatcaValidationReport *report = NULL;
+    char *xml = NULL, *signed_xml = NULL, *json = NULL;
+    bool valid = false;
+    FatooraStatus status = FATOORA_OK;
+    int exit_code = 1;
+
+    TRY(build_invoice(uuid, &invoice, &error));
+    TRY(fatoora_finalized_invoice_xml(invoice, &xml, &error));
+    save("invoice.xml", xml);
+    puts("Created: SAR 100 net + SAR 15 VAT = SAR 115 payable");
+
+    TRY(fatoora_invoice_signer_from_pem(certificate, key, &signer, &error));
+    TRY(fatoora_invoice_signer_sign(signer, invoice, &signed_invoice, &error));
+    TRY(fatoora_signed_invoice_xml(signed_invoice, &signed_xml, &error));
+    save("signed.xml", signed_xml);
+
+    TRY(fatoora_xml_validate_zatca(signed_xml, "{\"previous_invoice_hash\":\"" PREVIOUS_HASH "\"}", &report, &error));
+    TRY(fatoora_zatca_validation_report_to_json(report, &json, &error));
+    save("validation.json", json);
+    TRY(fatoora_zatca_validation_report_is_valid(report, &valid, &error));
+    if (!valid) {
+        fputs("Stopped: Local validation failed; inspect validation.json. Nothing was submitted.\n", stderr);
+        goto cleanup;
+    }
+    puts("Local validation passed; inspect validation.json for warnings");
+    if (submit) TRY(report_invoice(signed_invoice, token, secret, &error));
+    else puts("Local run complete. No reporting request sent. Use --submit with sandbox credentials.");
+    exit_code = 0;
+cleanup:
+    if (status != FATOORA_OK) {
+        fprintf(stderr, "Stopped: %s\n%s\n", fatoora_error_message(error), fatoora_error_details_json(error));
+        fputs("No automatic retry. Inspect saved artifacts before another run.\n", stderr);
+    }
+    fatoora_string_free(json);
+    fatoora_string_free(signed_xml);
+    fatoora_string_free(xml);
+    fatoora_zatca_validation_report_free(report);
+    fatoora_signed_invoice_free(signed_invoice);
+    fatoora_invoice_signer_free(signer);
+    fatoora_finalized_invoice_free(invoice);
+    fatoora_error_free(error);
+    return exit_code;
+}

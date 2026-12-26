@@ -1,0 +1,37 @@
+# ZATCA Phase 2 Python SDK
+
+> fatoority is an open-source SDK and command-line tool for ZATCA Phase 2 (Fatoora) e-invoicing in Saudi Arabia. It creates, signs, validates and submits invoices, and is not affiliated with ZATCA.
+
+## Pages
+
+- [How Saudi E-Invoicing Works](https://docs.fatoority.com/python/concepts/e-invoicing/): The ideas behind ZATCA Phase 2 in plain words - devices, CSRs, CSIDs, the invoice chain, and the difference between reporting and clearance.
+- [What Local ZATCA Validation Proves](https://docs.fatoority.com/python/concepts/validation/): What fatoority's local ZATCA checks cover, what only ZATCA can decide, and which SDK version the rules come from.
+- [ZATCA API - Report and Clear Invoices in Python](https://docs.fatoority.com/python/guides/api/): Send signed invoices to ZATCA in Python. Get credentials, report simplified invoices, clear standard ones and handle every answer.
+- [Create a ZATCA CSR and Private Key in Python](https://docs.fatoority.com/python/guides/csr/): Create the private key and certificate request (CSR) that ZATCA needs to register your device, in Python.
+- [Sign ZATCA Invoices with an HSM or KMS in Python](https://docs.fatoority.com/python/guides/external-signing/): Create the CSR and sign ZATCA invoices with a key that never leaves your HSM or cloud KMS, in Python.
+- [Go Live with ZATCA E-Invoicing in Python](https://docs.fatoority.com/python/guides/go-live/): A short checklist for moving a Python integration from the ZATCA sandbox to production.
+- [Create a ZATCA Invoice in Python](https://docs.fatoority.com/python/guides/invoice-creation/): Build a Saudi e-invoice from your own data in Python. fatoority calculates VAT and totals and writes the UBL XML.
+- [ZATCA Credit Notes, Discounts and VAT in Python](https://docs.fatoority.com/python/guides/invoice-recipes/): Short Python recipes for pack prices, invoice discounts, mixed VAT, credit notes and prepayments on Saudi e-invoices.
+- [Sign a ZATCA Invoice in Python](https://docs.fatoority.com/python/guides/invoice-signing/): Sign ZATCA invoice XML in Python with a certificate and private key, and get the signed XML with its hash and QR code.
+- [ZATCA Invoice QR Code in Python](https://docs.fatoority.com/python/guides/qr/): Get the ZATCA QR code from a signed invoice in Python and draw it on a receipt.
+- [Send an Invoice to the ZATCA Sandbox in Python](https://docs.fatoority.com/python/guides/sandbox-walkthrough/): A complete Python program that creates, signs, validates and reports a Saudi e-invoice to ZATCA's Integration Sandbox.
+- [Fix ZATCA E-Invoicing Errors in Python](https://docs.fatoority.com/python/guides/troubleshooting/): Causes and fixes for the errors you meet most often when you build, sign, validate and send Saudi e-invoices with Python.
+- [Validate a ZATCA Invoice in Python](https://docs.fatoority.com/python/guides/validation/): Check an invoice against ZATCA's schema and business rules in Python, offline, and read the report.
+- [ZATCA Phase 2 Python SDK](https://docs.fatoority.com/python/): Integrate ZATCA Phase 2 e-invoicing in Python, Django or FastAPI. Install with pip, then build, sign, validate and report Saudi invoices.
+- [ZATCA API Client Reference](https://docs.fatoority.com/python/reference/api-client/): Every ZATCA API call in fatoority for Python, with its inputs, the response, duplicates, errors, timeouts, and custom HTTP transport.
+- [ZATCA API Environments and URLs](https://docs.fatoority.com/python/reference/configuration/): The ZATCA sandbox, simulation and production environments, their addresses, and how to choose one in Python.
+- [ZATCA CSR and Private Key Reference](https://docs.fatoority.com/python/reference/csr/): Create ZATCA certificate signing requests and secp256k1 keys with fatoority for Python. Every property, key format and CSR format.
+- [Error Codes and Exceptions](https://docs.fatoority.com/python/reference/errors/): Handle fatoority errors in Python by kind, and read the structured details of a failed validation or a rejected request.
+- [ZATCA Invoice Fields Reference](https://docs.fatoority.com/python/reference/invoice-model/): Every field you can set on a Saudi e-invoice in Python, which ones are required, and the data and totals you get back.
+- [ZATCA Invoice Signing Reference](https://docs.fatoority.com/python/reference/invoice-signing/): Sign ZATCA invoices with fatoority for Python. Signers, certificates, external keys, hashes, and the values of a signed invoice.
+- [ZATCA Invoice Validation Reference](https://docs.fatoority.com/python/reference/invoice-validation/): Check ZATCA invoices with fatoority for Python. The schema check, the local ZATCA check, its options, and every field of the report.
+- [ZATCA VAT Amounts and Rounding](https://docs.fatoority.com/python/reference/numbers/): How Python code passes invoice amounts, and how fatoority rounds VAT and totals.
+- [ZATCA QR Code Tags (TLV)](https://docs.fatoority.com/python/reference/qr/): What the ZATCA QR code contains, tag by tag, its size limits, and how to read it in Python.
+- [ZATCA Schemas and Licenses](https://docs.fatoority.com/python/reference/xml-and-schemas/): The UBL schema and ZATCA rules that come with fatoority, how the invoice hash is made, and the license terms.
+- [ZATCA Invoice XML Reference](https://docs.fatoority.com/python/reference/xml/): Read ZATCA invoice XML into an invoice and write it back with fatoority for Python, and keep signed XML unchanged.
+- [Upgrade from fatoority 0.7 to 0.8](https://docs.fatoority.com/python/upgrading/0.8/): What changed for Python between fatoority 0.7 and 0.8, with the code to change and what is new.
+- [ZATCA E-Invoicing in FastAPI and Django](https://docs.fatoority.com/python/guides/fastapi-django/): Issue signed ZATCA Phase 2 invoices from a FastAPI endpoint or a Django view, with a safe invoice counter and hash chain.
+- [Python Package Reference](https://docs.fatoority.com/python/reference/package/): How the fatoority Python package works. Supported versions, Python types, closing objects, invoice dataclasses, and the asyncio client.
+- [Upgrade from fatoority 0.5 to 0.6](https://docs.fatoority.com/python/upgrading/0.6/): Upgrade Python code from fatoority 0.5 to 0.6. Getters become properties, invoice data becomes frozen dataclasses, and renamed 0.5 names warn until 0.7.
+- [Upgrade from fatoority 0.6 to 0.7](https://docs.fatoority.com/python/upgrading/0.7/): Upgrade a Python project from fatoority 0.6 to 0.7, covering removed names, the renamed error classes, the Python 3.10 floor and the new AsyncZatcaClient.
+- [All types](https://docs.fatoority.com/python/reference/api/): Every public type and function in the fatoority Python package.

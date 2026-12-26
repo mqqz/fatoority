@@ -1,0 +1,30 @@
+# ZATCA Flutter and Dart SDK
+
+> fatoority is an open-source SDK and command-line tool for ZATCA Phase 2 (Fatoora) e-invoicing in Saudi Arabia. It creates, signs, validates and submits invoices, and is not affiliated with ZATCA.
+
+## Pages
+
+- [ZATCA API - Report and Clear Invoices in Dart](https://docs.fatoority.com/dart/guides/api/): Send signed invoices to ZATCA in Dart. Get credentials, report simplified invoices, clear standard ones and handle every answer.
+- [Create a ZATCA CSR and Private Key in Dart](https://docs.fatoority.com/dart/guides/csr/): Create the private key and certificate request (CSR) that ZATCA needs to register your device, in Dart.
+- [Sign ZATCA Invoices with an HSM or KMS in Dart](https://docs.fatoority.com/dart/guides/external-signing/): Create the CSR and sign ZATCA invoices with a key that never leaves your HSM or cloud KMS, in Dart.
+- [Go Live with ZATCA E-Invoicing in Dart](https://docs.fatoority.com/dart/guides/go-live/): A short checklist for moving a Dart integration from the ZATCA sandbox to production.
+- [Create a ZATCA Invoice in Dart](https://docs.fatoority.com/dart/guides/invoice-creation/): Build a Saudi e-invoice from your own data in Dart. fatoority calculates VAT and totals and writes the UBL XML.
+- [ZATCA Credit Notes, Discounts and VAT in Dart](https://docs.fatoority.com/dart/guides/invoice-recipes/): Short Dart recipes for pack prices, invoice discounts, mixed VAT, credit notes and prepayments on Saudi e-invoices.
+- [Sign a ZATCA Invoice in Dart](https://docs.fatoority.com/dart/guides/invoice-signing/): Sign ZATCA invoice XML in Dart with a certificate and private key, and get the signed XML with its hash and QR code.
+- [ZATCA Invoice QR Code in Dart](https://docs.fatoority.com/dart/guides/qr/): Get the ZATCA QR code from a signed invoice in Dart and draw it on a receipt.
+- [Send an Invoice to the ZATCA Sandbox in Dart](https://docs.fatoority.com/dart/guides/sandbox-walkthrough/): A complete Dart program that creates, signs, validates and reports a Saudi e-invoice to ZATCA's Integration Sandbox.
+- [Fix ZATCA E-Invoicing Errors in Dart](https://docs.fatoority.com/dart/guides/troubleshooting/): Causes and fixes for the errors you meet most often when you build, sign, validate and send Saudi e-invoices with Dart.
+- [Validate a ZATCA Invoice in Dart](https://docs.fatoority.com/dart/guides/validation/): Check an invoice against ZATCA's schema and business rules in Dart, offline, and read the report.
+- [ZATCA Flutter and Dart SDK](https://docs.fatoority.com/dart/): ZATCA Phase 2 e-invoicing for Flutter and Dart. Build, sign and validate Saudi invoices and show the QR code on Android, iOS and desktop.
+- [ZATCA API Client Reference](https://docs.fatoority.com/dart/reference/api-client/): Every ZATCA API call in fatoority for Dart, with its inputs, the response, duplicates, errors, timeouts, and custom HTTP transport.
+- [ZATCA API Environments and URLs](https://docs.fatoority.com/dart/reference/configuration/): The ZATCA sandbox, simulation and production environments, their addresses, and how to choose one in Dart.
+- [ZATCA CSR and Private Key Reference](https://docs.fatoority.com/dart/reference/csr/): Create ZATCA certificate signing requests and secp256k1 keys with fatoority for Dart. Every property, key format and CSR format.
+- [Error Codes and Exceptions](https://docs.fatoority.com/dart/reference/errors/): Handle fatoority errors in Dart by kind, and read the structured details of a failed validation or a rejected request.
+- [ZATCA Invoice Fields Reference](https://docs.fatoority.com/dart/reference/invoice-model/): Every field you can set on a Saudi e-invoice in Dart, which ones are required, and the data and totals you get back.
+- [ZATCA Invoice Signing Reference](https://docs.fatoority.com/dart/reference/invoice-signing/): Sign ZATCA invoices with fatoority for Dart. Signers, certificates, external keys, hashes, and the values of a signed invoice.
+- [ZATCA Invoice Validation Reference](https://docs.fatoority.com/dart/reference/invoice-validation/): Check ZATCA invoices with fatoority for Dart. The schema check, the local ZATCA check, its options, and every field of the report.
+- [ZATCA VAT Amounts and Rounding](https://docs.fatoority.com/dart/reference/numbers/): How Dart code passes invoice amounts, and how fatoority rounds VAT and totals.
+- [ZATCA QR Code Tags (TLV)](https://docs.fatoority.com/dart/reference/qr/): What the ZATCA QR code contains, tag by tag, its size limits, and how to read it in Dart.
+- [ZATCA Invoice XML Reference](https://docs.fatoority.com/dart/reference/xml/): Read ZATCA invoice XML into an invoice and write it back with fatoority for Dart, and keep signed XML unchanged.
+- [ZATCA E-Invoicing in a Flutter App](https://docs.fatoority.com/dart/guides/flutter/): Build a Flutter checkout screen that signs a ZATCA invoice on the device and shows its QR code, even offline.
+- [Dart and Flutter Package Reference](https://docs.fatoority.com/dart/reference/package/): How the fatoority Dart package works. Supported platforms, app permissions, Dart types, memory, isolates, and your own HTTP client.

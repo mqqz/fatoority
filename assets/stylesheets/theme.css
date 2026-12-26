@@ -1,0 +1,1017 @@
+/*
+  The fatoority identity, shared with fatoority.com. Every colour comes from the
+  mascot: the crab's shell, the shemagh check, the agal and the invoice it holds.
+  Keep the tokens below in step with the main site's stylesheet.
+
+  Material sets the root font size to 20px, so lengths here are in px or em
+  where they have to match the main site, whose rem is 16px.
+*/
+
+@font-face {
+  font-family: "Readex Pro Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 160 700;
+  src: url("../fonts/readex-pro-arabic-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+6??, U+750-77F, U+870-88E, U+890-891, U+897-8E1, U+8E3-8FF,
+    U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74,
+    U+FE76-FEFC;
+}
+
+@font-face {
+  font-family: "Readex Pro Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 160 700;
+  src: url("../fonts/readex-pro-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304,
+    U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Readex Pro Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 160 700;
+  src: url("../fonts/readex-pro-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+??, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304,
+    U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("../fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("../fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2");
+}
+
+/* ---------- Tokens ---------- */
+
+:root {
+  --crab: #f74c00;
+  --crab-deep: #a52b00;
+  --check: #d40000;
+  --agal: #1a1a1a;
+  --cloth: #e3dedb;
+
+  --ground: #fff;
+  --ink: var(--agal);
+  --ink-soft: #5c5653;
+  --rule: var(--cloth);
+  --surface: #f6f3f1;
+  --link: var(--crab-deep);
+  --pass: #0b6e4f;
+  --bad: #d40000;
+
+  /* Code blocks are dark in both schemes, as on the main site. */
+  --code-ground: #24211f;
+  --code-bar: #1a1817;
+  --code-ink: #f4f0ed;
+  --code-rule: #3a3533;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #1a1a1a;
+    --ink: #f4f0ed;
+    --ink-soft: #b0a8a3;
+    --rule: #3a3533;
+    --surface: #24211f;
+    --link: #ff9259;
+    --pass: #5fd0a5;
+    --bad: #ff6b5e;
+  }
+}
+
+/* ---------- Material's variables, pointed at the tokens ---------- */
+
+:root,
+[data-md-color-scheme="default"] {
+  --md-text-font: "Readex Pro Variable";
+  --md-code-font: "IBM Plex Mono";
+
+  --md-default-bg-color: var(--ground);
+  --md-default-bg-color--light: color-mix(in srgb, var(--ground) 70%, transparent);
+  --md-default-bg-color--lighter: color-mix(in srgb, var(--ground) 30%, transparent);
+  --md-default-bg-color--lightest: color-mix(in srgb, var(--ground) 12%, transparent);
+
+  --md-default-fg-color: var(--ink);
+  --md-default-fg-color--light: var(--ink-soft);
+  --md-default-fg-color--lighter: color-mix(in srgb, var(--ink) 32%, transparent);
+  --md-default-fg-color--lightest: var(--rule);
+
+  --md-primary-fg-color: var(--crab);
+  --md-primary-fg-color--light: #ff6a26;
+  --md-primary-fg-color--dark: var(--crab-deep);
+  --md-primary-bg-color: #1a1a1a;
+  --md-primary-bg-color--light: #1a1a1ab3;
+
+  --md-accent-fg-color: var(--link);
+  --md-accent-fg-color--transparent: color-mix(in srgb, var(--crab) 12%, transparent);
+  --md-accent-bg-color: var(--ground);
+  --md-accent-bg-color--light: var(--ground);
+
+  --md-typeset-color: var(--ink);
+  --md-typeset-a-color: var(--link);
+  --md-typeset-mark-color: color-mix(in srgb, var(--crab) 28%, transparent);
+  --md-typeset-kbd-color: var(--surface);
+  --md-typeset-kbd-accent-color: var(--ground);
+  --md-typeset-kbd-border-color: var(--rule);
+  --md-typeset-table-color: var(--rule);
+  --md-typeset-table-color--light: var(--surface);
+
+  --md-admonition-fg-color: var(--ink);
+  --md-admonition-bg-color: var(--ground);
+
+  --md-footer-fg-color: var(--ink);
+  --md-footer-fg-color--light: var(--ink-soft);
+  --md-footer-fg-color--lighter: var(--ink-soft);
+  --md-footer-bg-color: var(--ground);
+  --md-footer-bg-color--dark: var(--ground);
+
+  /* Inline code sits on the page; blocks override these further down. */
+  --md-code-fg-color: var(--ink);
+  --md-code-bg-color: var(--surface);
+  --md-code-bg-color--light: color-mix(in srgb, var(--surface) 70%, transparent);
+  --md-code-bg-color--lighter: color-mix(in srgb, var(--surface) 30%, transparent);
+
+  --md-shadow-z1: 0 0 0 1px var(--rule);
+  --md-shadow-z2: 0 0 0 1px var(--rule), 0 6px 20px #0000001f;
+  --md-shadow-z3: 0 0 0 1px var(--rule), 0 10px 32px #00000029;
+}
+
+/* ---------- Base ---------- */
+
+body {
+  font-weight: 350;
+}
+
+:focus-visible {
+  outline: 3px solid var(--crab);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--crab) 30%, transparent);
+}
+
+/* The shemagh check that tops and tails every fatoority page. */
+.shemagh,
+.md-footer-meta::before {
+  display: block;
+  height: 12px;
+  background: conic-gradient(var(--check) 25%, #fff 0 50%, var(--check) 0 75%, #fff 0)
+    0 0 / 12px 12px;
+}
+
+.md-footer-meta::before {
+  content: "";
+}
+
+/* ---------- Header ---------- */
+
+.md-header {
+  background: var(--ground);
+  color: var(--ink);
+  box-shadow: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.2s;
+}
+
+.md-header--shadow {
+  box-shadow: none;
+  border-bottom-color: var(--rule);
+}
+
+.md-header__button.md-logo img,
+.md-header__button.md-logo svg {
+  width: auto;
+  height: 36px;
+}
+
+.md-header__button.md-logo {
+  margin-block: 0;
+  padding-block: 0;
+}
+
+.md-header__topic:first-child {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.md-header__title {
+  font-size: 20px;
+}
+
+.md-header__topic + .md-header__topic {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.md-source {
+  color: var(--ink);
+}
+
+.md-source:hover {
+  opacity: 1;
+  color: var(--link);
+}
+
+/* Search field: quiet surface instead of a tint over a coloured bar. */
+@media screen and (min-width: 60em) {
+  .md-search__form {
+    background: var(--surface);
+    border: 1.5px solid var(--rule);
+    border-radius: 6px;
+  }
+
+  .md-search__form:hover {
+    background: var(--surface);
+    border-color: var(--ink-soft);
+  }
+
+  [data-md-toggle="search"]:checked ~ .md-header .md-search__form {
+    background: var(--ground);
+    border-color: var(--ink);
+    border-radius: 6px 6px 0 0;
+  }
+
+  .md-search__input,
+  .md-search__input + .md-search__icon {
+    color: var(--ink);
+  }
+
+  .md-search__input::placeholder {
+    color: var(--ink-soft);
+  }
+
+  .md-search__output {
+    border-radius: 0 0 6px 6px;
+  }
+}
+
+.md-search-result__meta {
+  background: var(--surface);
+  color: var(--ink-soft);
+}
+
+.md-search-result__link:is(:focus, :hover),
+.md-search-result__more > summary:is(:focus, :hover) > div {
+  background: var(--surface);
+}
+
+.md-search-result mark {
+  color: var(--link);
+}
+
+/* ---------- Navigation ---------- */
+
+.md-nav {
+  font-size: 15px;
+}
+
+.md-nav__title {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.md-nav__link {
+  color: var(--ink);
+}
+
+.md-nav--secondary .md-nav__link {
+  color: var(--ink-soft);
+}
+
+.md-nav__link:is(:focus, :hover),
+.md-nav--secondary .md-nav__link:is(:focus, :hover) {
+  color: var(--link);
+}
+
+.md-nav__link--active,
+.md-nav__item .md-nav__link--active {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+a.md-nav__link--active .md-ellipsis,
+.md-nav__link--active > .md-ellipsis {
+  text-decoration: underline;
+  text-decoration-color: var(--crab);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+/* Room for the underline, which the label would otherwise cut off. */
+.md-nav__link .md-ellipsis {
+  margin-bottom: -4px;
+  padding-bottom: 4px;
+}
+
+/* Drawer on small screens: no coloured title block. */
+@media screen and (max-width: 76.2344em) {
+  .md-nav--primary .md-nav__title,
+  .md-nav--primary .md-nav__title[for="__drawer"] {
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  .md-nav--primary .md-nav__title .md-nav__icon,
+  .md-nav--primary .md-nav__title ~ .md-nav__list {
+    color: var(--ink);
+  }
+
+  .md-nav--primary .md-nav__item {
+    border-top-color: var(--rule);
+  }
+
+  .md-nav__source {
+    background: var(--surface);
+    color: var(--ink);
+    border-top: 1px solid var(--rule);
+  }
+}
+
+/* ---------- Prose ---------- */
+
+.md-typeset {
+  font-size: 16px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3,
+.md-typeset h4 {
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.md-typeset h1 {
+  font-size: clamp(31px, 4.5vw, 39px);
+  margin-bottom: 0.6em;
+}
+
+.md-typeset h2 {
+  font-size: 25px;
+  margin-top: 2.2em;
+}
+
+.md-typeset h3 {
+  font-size: 20px;
+}
+
+.md-typeset h4 {
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
+.md-typeset a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.md-typeset a:hover {
+  color: var(--link);
+  text-decoration-thickness: 2px;
+}
+
+.md-typeset a.headerlink,
+.md-typeset a.md-button,
+.md-typeset .tabbed-labels a,
+.md-typeset a.footnote-ref {
+  text-decoration: none;
+}
+
+.md-typeset .headerlink:is(:focus, :hover),
+.md-typeset :target > .headerlink {
+  color: var(--crab);
+}
+
+.md-typeset strong {
+  font-weight: 600;
+}
+
+.md-typeset hr {
+  border-bottom: 1px solid var(--rule);
+}
+
+/* ---------- Buttons ---------- */
+
+.md-typeset .md-button {
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  color: var(--ink);
+  background: transparent;
+  font-weight: 500;
+  padding: 0.6em 1.1em;
+  transition: none;
+}
+
+.md-typeset .md-button:is(:focus, :hover) {
+  background: var(--surface);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.md-typeset .md-button--primary,
+.md-typeset .md-button--primary:is(:focus, :hover) {
+  background: var(--crab);
+  border-color: var(--crab);
+  color: #1a1a1a;
+}
+
+.md-typeset .md-button--primary:is(:focus, :hover) {
+  background: #ff6a26;
+  border-color: #ff6a26;
+}
+
+/* ---------- Tables ---------- */
+
+.md-typeset table:not([class]) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 15px;
+}
+
+.md-typeset table:not([class]) th {
+  font-weight: 600;
+  border-bottom: 2px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+}
+
+.md-typeset table:not([class]) td {
+  border-top: 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.md-typeset table:not([class]) th,
+.md-typeset table:not([class]) td {
+  padding: 0.6em 1.1em 0.6em 0;
+  vertical-align: top;
+}
+
+.md-typeset table:not([class]) tbody tr:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ---------- Code ---------- */
+
+.md-typeset code {
+  border-radius: 3px;
+  font-size: 0.92em;
+  font-variant-ligatures: none;
+}
+
+/* Blocks: Vitesse Dark on the warm near-black of the main site. */
+.md-typeset pre,
+.md-typeset .highlight,
+.md-typeset .highlighttable {
+  --md-code-fg-color: var(--code-ink);
+  --md-code-bg-color: var(--code-ground);
+  --md-code-bg-color--light: #24211fb3;
+  --md-code-bg-color--lighter: #24211f4d;
+  --md-code-hl-color: #f74c00;
+  --md-code-hl-color--light: #f74c0026;
+  --md-code-hl-number-color: #4c9a91;
+  --md-code-hl-special-color: #c99076;
+  --md-code-hl-function-color: #80a665;
+  --md-code-hl-constant-color: #c99076;
+  --md-code-hl-keyword-color: #4d9375;
+  --md-code-hl-string-color: #c98a7d;
+  --md-code-hl-name-color: #dbd7ca;
+  --md-code-hl-operator-color: #cb7676;
+  --md-code-hl-punctuation-color: #9a938d;
+  --md-code-hl-comment-color: #8b9a8b;
+  --md-code-hl-generic-color: #b8a965;
+  --md-code-hl-variable-color: #bd976a;
+  --md-default-fg-color--light: #b0a8a3;
+  --md-default-fg-color--lighter: #8a827d;
+  --md-default-fg-color--lightest: #3a3533;
+  --md-accent-fg-color: #ff9259;
+}
+
+.md-typeset pre > code {
+  border-radius: 6px;
+  font-size: 13.6px;
+  line-height: 1.6;
+  padding: 1.1em 1.25em;
+  scrollbar-color: #5c5653 transparent;
+}
+
+.md-typeset .highlight span.filename {
+  background: var(--code-bar);
+  color: #b0a8a3;
+  border-bottom: 1px solid var(--code-rule);
+  border-radius: 6px 6px 0 0;
+  font-weight: 500;
+}
+
+.md-typeset .md-code__button,
+.md-typeset .md-clipboard {
+  color: #8a827d;
+}
+
+.md-typeset .md-code__button:is(:focus, :hover),
+.md-typeset .md-clipboard:is(:focus, :hover) {
+  color: #ff9259;
+}
+
+/* ---------- Tabs ---------- */
+
+.md-typeset .tabbed-labels {
+  box-shadow: 0 -1px var(--rule) inset;
+}
+
+.md-typeset .tabbed-labels > label {
+  color: var(--ink-soft);
+  font-size: 14.5px;
+  font-weight: 400;
+}
+
+.md-typeset .tabbed-labels > label:hover {
+  color: var(--ink);
+}
+
+.md-typeset .tabbed-set > input:checked + label,
+.md-typeset .tabbed-labels > label.tabbed-label--active {
+  color: var(--ink);
+}
+
+.js .md-typeset .tabbed-labels::before {
+  height: 3px;
+  background: var(--crab);
+}
+
+.no-js .md-typeset .tabbed-set > input:checked + label {
+  border-color: var(--crab);
+}
+
+.md-typeset .tabbed-button {
+  color: var(--ink-soft);
+}
+
+/* ---------- Admonitions ---------- */
+
+.md-typeset .admonition,
+.md-typeset details {
+  border-radius: 6px;
+  box-shadow: none;
+  font-size: 15px;
+}
+
+.md-typeset .admonition-title,
+.md-typeset summary {
+  font-weight: 600;
+}
+
+/* ---------- Footer ---------- */
+
+.md-footer {
+  margin-top: 64px;
+}
+
+.md-footer__inner {
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0.8rem 40px;
+}
+
+.md-footer__link {
+  max-width: 100%;
+  margin: 0;
+  align-items: center;
+  flex-grow: 0;
+  padding: 14px 18px;
+  border: 1.5px solid var(--rule);
+  border-radius: 8px;
+  transition: border-color 0.15s;
+}
+
+.md-footer__link:is(:hover, :focus-visible) {
+  border-color: var(--crab);
+  opacity: 1;
+}
+
+.md-footer__button {
+  margin: 0;
+  padding: 0;
+}
+
+.md-footer__title {
+  margin: 0;
+  padding: 0 14px;
+  font-size: 16px;
+}
+
+.md-footer__title {
+  flex-grow: 0;
+  max-width: none;
+}
+
+.md-footer__title .md-ellipsis {
+  white-space: normal;
+}
+
+/* On a phone the two links stack, each with its title. */
+@media screen and (max-width: 44.9844em) {
+  .md-footer__inner {
+    flex-direction: column;
+  }
+
+  .md-footer__link--next {
+    justify-content: flex-end;
+  }
+
+  .md-footer__link--prev .md-footer__title {
+    display: block;
+  }
+}
+
+.md-footer-meta {
+  font-size: 14.4px;
+}
+
+html .md-footer-meta.md-typeset a {
+  color: var(--link);
+}
+
+html .md-footer-meta.md-typeset a:is(:focus, :hover) {
+  color: var(--link);
+}
+
+.md-copyright {
+  color: var(--ink-soft);
+}
+
+.fy-foot {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(224px, 1fr));
+  gap: 24px;
+  width: calc(100% - 24px);
+  margin: 0 12px;
+  padding: 32px 0 24px;
+  color: var(--ink-soft);
+}
+
+.fy-foot strong {
+  display: block;
+  margin-bottom: 0.4em;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.fy-foot p,
+.fy-foot ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fy-foot li + li {
+  margin-top: 0.3em;
+}
+
+.md-footer-meta.md-typeset .fy-foot ul,
+.md-footer-meta.md-typeset .fy-foot ul li {
+  margin-inline: 0;
+  margin-bottom: 0;
+}
+
+.md-footer-meta__inner {
+  flex-wrap: wrap;
+}
+
+/* ---------- Scroll to top, misc ---------- */
+
+.md-top {
+  background: var(--ground);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.md-top:is(:focus, :hover) {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* ---------- Language switcher ---------- */
+
+.fy-language {
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* The open menu goes over the search field beside it. */
+.fy-language:is(:hover, :focus-within) {
+  z-index: 5;
+}
+
+.fy-language .fy-language__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 1.8rem; /* As tall as the search field; Material scales rem on wide screens. */
+  margin: 0 8px;
+  padding: 0 8px 0 12px;
+  border: 1.5px solid var(--rule);
+  border-radius: 6px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.fy-language .fy-language__button:hover,
+.fy-language .md-select:focus-within .fy-language__button {
+  border-color: var(--ink-soft);
+  opacity: 1;
+}
+
+.fy-language__button svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.fy-language__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.fy-language .fy-language__icon svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.fy-language__button .fy-language__icon {
+  margin-right: 4px;
+}
+
+.fy-language .md-select__link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fy-language .md-select__inner {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.fy-language .md-select:is(:focus-within, :hover) .md-select__inner {
+  max-height: 24rem;
+}
+
+/* On a phone the menu lines up with the button's right edge, to stay on screen. */
+@media screen and (max-width: 44.9844em) {
+  /* A long name leaves room for the page title. */
+  .fy-language__name {
+    overflow: hidden;
+    max-width: 5.5em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fy-language .md-select__inner,
+  .fy-language .md-select:is(:focus-within, :hover) .md-select__inner {
+    right: 8px;
+    left: auto;
+    transform: none;
+  }
+
+  .fy-language .md-select__inner::after {
+    right: 1rem;
+    left: auto;
+  }
+}
+
+.fy-language .md-select__link[aria-current] {
+  color: var(--link);
+  font-weight: 600;
+}
+
+/* ---------- Links from code to the API reference ---------- */
+
+.md-typeset code a.api-link,
+.md-typeset pre a.api-link {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.md-typeset code a.api-link:is(:hover, :focus) {
+  color: var(--md-accent-fg-color);
+  text-decoration-style: solid;
+}
+
+/* A type name in the first column stays on one line. */
+.md-typeset td:first-child > a > code {
+  white-space: nowrap;
+}
+
+/* ---------- Finish ---------- */
+
+/* The opening paragraph says what the page is for. */
+.md-content__inner > h1 + p {
+  color: var(--ink-soft);
+  font-size: 18px;
+}
+
+.md-typeset h2 {
+  letter-spacing: -0.02em;
+}
+
+/* Section names in the sidebar carry more weight than their pages. */
+.md-nav--primary > .md-nav__list > .md-nav__item--nested > .md-nav__link {
+  font-weight: 600;
+}
+
+@media screen and (min-width: 76.25em) {
+  .md-nav--primary > .md-nav__list > .md-nav__item--nested {
+    margin-top: 10px;
+  }
+
+  .md-nav--primary .md-nav__item--nested .md-nav__list {
+    margin-left: 2px;
+    border-left: 1px solid var(--rule);
+  }
+}
+
+/* What a program prints is light, so it does not look like something to type. */
+.md-typeset .language-text:not(.fy-hero *) {
+  --md-code-fg-color: var(--ink);
+  --md-code-bg-color: var(--surface);
+}
+
+.md-typeset .language-text:not(.fy-hero *) pre > code {
+  --md-code-fg-color: var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+}
+
+.md-typeset .language-text:not(.fy-hero *) :is(.md-code__nav, .md-code__button) {
+  background: transparent;
+}
+
+.fy-hero .md-code__nav {
+  display: none;
+}
+
+/* Names break at the end of a word, not inside it; a wide table scrolls. */
+.md-typeset td code {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* A long signature wraps between its arguments and leaves room for the next column. */
+@media screen and (min-width: 45em) {
+  .md-typeset table:not([class]) td:not(:first-child) {
+    min-width: 9em;
+  }
+}
+
+/* On a phone code may wrap anywhere, so the next column stays in view. */
+@media screen and (max-width: 44.9844em) {
+  .md-typeset table:not([class]) td {
+    min-width: 6.5em;
+  }
+
+  .md-typeset table:not([class]) td code,
+  .md-typeset table:not([class]) td:first-child > a > code {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+.md-typeset h3 > code,
+.md-typeset h4 > code {
+  padding: 0;
+  background: none;
+}
+
+/* "Next" links, one per row. */
+.md-typeset h2#next + ul {
+  margin-left: 0;
+  list-style: none;
+}
+
+.md-typeset h2#next + ul > li {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.md-typeset h2#next + ul > li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.md-typeset h2#next + ul > li::before {
+  content: "\2192";
+  margin-right: 10px;
+  color: var(--crab);
+}
+
+.md-typeset h2#next + ul > li > a {
+  font-weight: 500;
+}
+
+/* Notes: one coloured edge instead of a coloured box. */
+.md-typeset .admonition,
+.md-typeset details {
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--rule);
+}
+
+.md-typeset .admonition.warning,
+.md-typeset details.example {
+  border-color: var(--rule);
+}
+
+.md-typeset .admonition.warning {
+  border-left-color: var(--crab);
+}
+
+.md-typeset .admonition-title,
+.md-typeset summary,
+.md-typeset .warning > .admonition-title,
+.md-typeset .example > summary {
+  background: var(--surface);
+}
+
+.md-typeset .warning > .admonition-title::before {
+  background-color: var(--crab);
+}
+
+.md-typeset .example > summary::before {
+  background-color: var(--ink-soft);
+}
+
+.md-typeset .example > summary::after,
+.md-typeset summary::after {
+  color: var(--ink-soft);
+}
+
+/* Back link above a type. */
+.md-typeset a.fy-back {
+  color: var(--ink-soft);
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.md-typeset a.fy-back::before {
+  content: "\2190\00a0";
+}
+
+.md-typeset a.fy-back:hover {
+  color: var(--link);
+}
+
+.md-typeset p:has(> .fy-back) {
+  margin: 0 0 0.4em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+  }
+}

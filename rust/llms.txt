@@ -1,0 +1,33 @@
+# ZATCA Phase 2 Rust SDK
+
+> fatoority is an open-source SDK and command-line tool for ZATCA Phase 2 (Fatoora) e-invoicing in Saudi Arabia. It creates, signs, validates and submits invoices, and is not affiliated with ZATCA.
+
+## Pages
+
+- [ZATCA API - Report and Clear Invoices in Rust](https://docs.fatoority.com/rust/guides/api/): Send signed invoices to ZATCA in Rust. Get credentials, report simplified invoices, clear standard ones and handle every answer.
+- [Create a ZATCA CSR and Private Key in Rust](https://docs.fatoority.com/rust/guides/csr/): Create the private key and certificate request (CSR) that ZATCA needs to register your device, in Rust.
+- [Sign ZATCA Invoices with an HSM or KMS in Rust](https://docs.fatoority.com/rust/guides/external-signing/): Create the CSR and sign ZATCA invoices with a key that never leaves your HSM or cloud KMS, in Rust.
+- [Go Live with ZATCA E-Invoicing in Rust](https://docs.fatoority.com/rust/guides/go-live/): A short checklist for moving a Rust integration from the ZATCA sandbox to production.
+- [Create a ZATCA Invoice in Rust](https://docs.fatoority.com/rust/guides/invoice-creation/): Build a Saudi e-invoice from your own data in Rust. fatoority calculates VAT and totals and writes the UBL XML.
+- [ZATCA Credit Notes, Discounts and VAT in Rust](https://docs.fatoority.com/rust/guides/invoice-recipes/): Short Rust recipes for pack prices, invoice discounts, mixed VAT, credit notes and prepayments on Saudi e-invoices.
+- [Sign a ZATCA Invoice in Rust](https://docs.fatoority.com/rust/guides/invoice-signing/): Sign ZATCA invoice XML in Rust with a certificate and private key, and get the signed XML with its hash and QR code.
+- [ZATCA Invoice QR Code in Rust](https://docs.fatoority.com/rust/guides/qr/): Get the ZATCA QR code from a signed invoice in Rust and draw it on a receipt.
+- [Send an Invoice to the ZATCA Sandbox in Rust](https://docs.fatoority.com/rust/guides/sandbox-walkthrough/): A complete Rust program that creates, signs, validates and reports a Saudi e-invoice to ZATCA's Integration Sandbox.
+- [Fix ZATCA E-Invoicing Errors in Rust](https://docs.fatoority.com/rust/guides/troubleshooting/): Causes and fixes for the errors you meet most often when you build, sign, validate and send Saudi e-invoices with Rust.
+- [Validate a ZATCA Invoice in Rust](https://docs.fatoority.com/rust/guides/validation/): Check an invoice against ZATCA's schema and business rules in Rust, offline, and read the report.
+- [ZATCA Phase 2 Rust SDK](https://docs.fatoority.com/rust/): ZATCA Phase 2 e-invoicing for Rust and Axum. Build, sign, validate and report Saudi invoices with the fatoora-core crate.
+- [ZATCA API Client Reference](https://docs.fatoority.com/rust/reference/api-client/): Every ZATCA API call in fatoority for Rust, with its inputs, the response, duplicates, errors, timeouts, and custom HTTP transport.
+- [ZATCA API Environments and URLs](https://docs.fatoority.com/rust/reference/configuration/): The ZATCA sandbox, simulation and production environments, their addresses, and how to choose one in Rust.
+- [ZATCA CSR and Private Key Reference](https://docs.fatoority.com/rust/reference/csr/): Create ZATCA certificate signing requests and secp256k1 keys with fatoority for Rust. Every property, key format and CSR format.
+- [Error Codes and Exceptions](https://docs.fatoority.com/rust/reference/errors/): Handle fatoority errors in Rust by kind, and read the structured details of a failed validation or a rejected request.
+- [ZATCA Invoice Fields Reference](https://docs.fatoority.com/rust/reference/invoice-model/): Every field you can set on a Saudi e-invoice in Rust, which ones are required, and the data and totals you get back.
+- [ZATCA Invoice Signing Reference](https://docs.fatoority.com/rust/reference/invoice-signing/): Sign ZATCA invoices with fatoority for Rust. Signers, certificates, external keys, hashes, and the values of a signed invoice.
+- [ZATCA Invoice Validation Reference](https://docs.fatoority.com/rust/reference/invoice-validation/): Check ZATCA invoices with fatoority for Rust. The schema check, the local ZATCA check, its options, and every field of the report.
+- [ZATCA VAT Amounts and Rounding](https://docs.fatoority.com/rust/reference/numbers/): How Rust code passes invoice amounts, and how fatoority rounds VAT and totals.
+- [ZATCA QR Code Tags (TLV)](https://docs.fatoority.com/rust/reference/qr/): What the ZATCA QR code contains, tag by tag, its size limits, and how to read it in Rust.
+- [ZATCA Invoice XML Reference](https://docs.fatoority.com/rust/reference/xml/): Read ZATCA invoice XML into an invoice and write it back with fatoority for Rust, and keep signed XML unchanged.
+- [Upgrade from fatoority 0.7 to 0.8](https://docs.fatoority.com/rust/upgrading/0.8/): What changed for Rust between fatoority 0.7 and 0.8, with the code to change and what is new.
+- [ZATCA E-Invoicing in Rust with Axum](https://docs.fatoority.com/rust/guides/axum/): Issue signed ZATCA Phase 2 invoices from an Axum endpoint in Rust, with one shared signer, a safe invoice chain and no blocked async threads.
+- [Rust Crate Reference](https://docs.fatoority.com/rust/reference/package/): How the fatoora-core crate works. Modules, features, async requests, supported targets, WebAssembly, and Android.
+- [Upgrade from fatoora-core 0.5 to 0.6](https://docs.fatoority.com/rust/upgrading/0.6/): Every renamed, retyped, removed and deprecated fatoora-core item between 0.5 and 0.6, with before-and-after Rust code for the common migrations.
+- [Upgrade from fatoora-core 0.6 to 0.7](https://docs.fatoority.com/rust/upgrading/0.7/): Upgrade a Rust project from fatoora-core 0.6 to 0.7, covering removed items, the InvoiceData aggregate fields and zero timeouts.

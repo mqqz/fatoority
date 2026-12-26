@@ -1,0 +1,35 @@
+# ZATCA Phase 2 Kotlin SDK
+
+> fatoority is an open-source SDK and command-line tool for ZATCA Phase 2 (Fatoora) e-invoicing in Saudi Arabia. It creates, signs, validates and submits invoices, and is not affiliated with ZATCA.
+
+## Pages
+
+- [ZATCA API - Report and Clear Invoices in Kotlin](https://docs.fatoority.com/kotlin/guides/api/): Send signed invoices to ZATCA in Kotlin. Get credentials, report simplified invoices, clear standard ones and handle every answer.
+- [Create a ZATCA CSR and Private Key in Kotlin](https://docs.fatoority.com/kotlin/guides/csr/): Create the private key and certificate request (CSR) that ZATCA needs to register your device, in Kotlin.
+- [Sign ZATCA Invoices with an HSM or KMS in Kotlin](https://docs.fatoority.com/kotlin/guides/external-signing/): Create the CSR and sign ZATCA invoices with a key that never leaves your HSM or cloud KMS, in Kotlin.
+- [Go Live with ZATCA E-Invoicing in Kotlin](https://docs.fatoority.com/kotlin/guides/go-live/): A short checklist for moving a Kotlin integration from the ZATCA sandbox to production.
+- [Create a ZATCA Invoice in Kotlin](https://docs.fatoority.com/kotlin/guides/invoice-creation/): Build a Saudi e-invoice from your own data in Kotlin. fatoority calculates VAT and totals and writes the UBL XML.
+- [ZATCA Credit Notes, Discounts and VAT in Kotlin](https://docs.fatoority.com/kotlin/guides/invoice-recipes/): Short Kotlin recipes for pack prices, invoice discounts, mixed VAT, credit notes and prepayments on Saudi e-invoices.
+- [Sign a ZATCA Invoice in Kotlin](https://docs.fatoority.com/kotlin/guides/invoice-signing/): Sign ZATCA invoice XML in Kotlin with a certificate and private key, and get the signed XML with its hash and QR code.
+- [ZATCA Invoice QR Code in Kotlin](https://docs.fatoority.com/kotlin/guides/qr/): Get the ZATCA QR code from a signed invoice in Kotlin and draw it on a receipt.
+- [Send an Invoice to the ZATCA Sandbox in Kotlin](https://docs.fatoority.com/kotlin/guides/sandbox-walkthrough/): A complete Kotlin program that creates, signs, validates and reports a Saudi e-invoice to ZATCA's Integration Sandbox.
+- [Fix ZATCA E-Invoicing Errors in Kotlin](https://docs.fatoority.com/kotlin/guides/troubleshooting/): Causes and fixes for the errors you meet most often when you build, sign, validate and send Saudi e-invoices with Kotlin.
+- [Validate a ZATCA Invoice in Kotlin](https://docs.fatoority.com/kotlin/guides/validation/): Check an invoice against ZATCA's schema and business rules in Kotlin, offline, and read the report.
+- [ZATCA Phase 2 Kotlin SDK](https://docs.fatoority.com/kotlin/): ZATCA Phase 2 e-invoicing for Kotlin on Android and Spring Boot. Build, sign, validate and report Saudi invoices.
+- [ZATCA API Client Reference](https://docs.fatoority.com/kotlin/reference/api-client/): Every ZATCA API call in fatoority for Kotlin, with its inputs, the response, duplicates, errors, timeouts, and custom HTTP transport.
+- [ZATCA API Environments and URLs](https://docs.fatoority.com/kotlin/reference/configuration/): The ZATCA sandbox, simulation and production environments, their addresses, and how to choose one in Kotlin.
+- [ZATCA CSR and Private Key Reference](https://docs.fatoority.com/kotlin/reference/csr/): Create ZATCA certificate signing requests and secp256k1 keys with fatoority for Kotlin. Every property, key format and CSR format.
+- [Error Codes and Exceptions](https://docs.fatoority.com/kotlin/reference/errors/): Handle fatoority errors in Kotlin by kind, and read the structured details of a failed validation or a rejected request.
+- [ZATCA Invoice Fields Reference](https://docs.fatoority.com/kotlin/reference/invoice-model/): Every field you can set on a Saudi e-invoice in Kotlin, which ones are required, and the data and totals you get back.
+- [ZATCA Invoice Signing Reference](https://docs.fatoority.com/kotlin/reference/invoice-signing/): Sign ZATCA invoices with fatoority for Kotlin. Signers, certificates, external keys, hashes, and the values of a signed invoice.
+- [ZATCA Invoice Validation Reference](https://docs.fatoority.com/kotlin/reference/invoice-validation/): Check ZATCA invoices with fatoority for Kotlin. The schema check, the local ZATCA check, its options, and every field of the report.
+- [ZATCA VAT Amounts and Rounding](https://docs.fatoority.com/kotlin/reference/numbers/): How Kotlin code passes invoice amounts, and how fatoority rounds VAT and totals.
+- [ZATCA QR Code Tags (TLV)](https://docs.fatoority.com/kotlin/reference/qr/): What the ZATCA QR code contains, tag by tag, its size limits, and how to read it in Kotlin.
+- [ZATCA Invoice XML Reference](https://docs.fatoority.com/kotlin/reference/xml/): Read ZATCA invoice XML into an invoice and write it back with fatoority for Kotlin, and keep signed XML unchanged.
+- [Upgrade from fatoority 0.7 to 0.8](https://docs.fatoority.com/kotlin/upgrading/0.8/): What changed for Kotlin between fatoority 0.7 and 0.8, with the code to change and what is new.
+- [ZATCA E-Invoicing in an Android App](https://docs.fatoority.com/kotlin/guides/android/): Sign ZATCA Phase 2 invoices on an Android device in Kotlin, even offline, and report them when the device is online.
+- [ZATCA E-Invoicing in Spring Boot in Kotlin](https://docs.fatoority.com/kotlin/guides/spring-boot/): Issue signed ZATCA Phase 2 invoices from a Spring Boot REST endpoint in Kotlin, with one shared signer and a safe invoice chain.
+- [Kotlin Package Reference](https://docs.fatoority.com/kotlin/reference/package/): How the fatoority package for Kotlin works. Supported platforms, types, closing objects, timeouts, and prepared requests.
+- [Upgrade from fatoority 0.5 to 0.6](https://docs.fatoority.com/kotlin/upgrading/0.6/): Upgrade Kotlin code from fatoority 0.5 to 0.6. Enums replace integer codes, amounts become BigDecimal and failures throw typed exceptions.
+- [Upgrade from fatoority 0.6 to 0.7](https://docs.fatoority.com/kotlin/upgrading/0.7/): Upgrade a Kotlin project from fatoority 0.6 to 0.7, covering removed com.fatoora members, Duration timeouts and the renamed FatooraException.
+- [All types](https://docs.fatoority.com/kotlin/reference/api/): Every public type and function in the fatoority Kotlin package.

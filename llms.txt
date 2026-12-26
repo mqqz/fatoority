@@ -1,0 +1,30 @@
+# fatoority
+
+> fatoority is an open-source SDK and command-line tool for ZATCA Phase 2 (Fatoora) e-invoicing in Saudi Arabia. It creates, signs, validates and submits invoices, and is not affiliated with ZATCA.
+
+Read the file for your language only.
+
+## Languages
+
+- [Python](https://docs.fatoority.com/python/llms.txt): Integrate ZATCA Phase 2 e-invoicing in Python, Django or FastAPI. Install with pip, then build, sign, validate and report Saudi invoices.
+- [JavaScript / TypeScript](https://docs.fatoority.com/javascript/llms.txt): ZATCA Phase 2 e-invoicing for Node.js, TypeScript, NestJS and Express. Install with npm, then build, sign, validate and report Saudi invoices.
+- [C# / .NET](https://docs.fatoority.com/csharp/llms.txt): ZATCA Phase 2 e-invoicing for C# and ASP.NET Core. Add one NuGet package, then build, sign, validate and report Saudi invoices.
+- [Kotlin](https://docs.fatoority.com/kotlin/llms.txt): ZATCA Phase 2 e-invoicing for Kotlin on Android and Spring Boot. Build, sign, validate and report Saudi invoices.
+- [Java](https://docs.fatoority.com/java/llms.txt): ZATCA Phase 2 e-invoicing for Java, Spring Boot and Android. Build, sign, validate and report Saudi invoices.
+- [Dart / Flutter](https://docs.fatoority.com/dart/llms.txt): ZATCA Phase 2 e-invoicing for Flutter and Dart. Build, sign and validate Saudi invoices and show the QR code on Android, iOS and desktop.
+- [Rust](https://docs.fatoority.com/rust/llms.txt): ZATCA Phase 2 e-invoicing for Rust and Axum. Build, sign, validate and report Saudi invoices with the fatoora-core crate.
+- [C / C++](https://docs.fatoority.com/c/llms.txt): ZATCA Phase 2 e-invoicing for C and C++. Link one shared library, then build, sign, validate and report Saudi invoices.
+- [Command line](https://docs.fatoority.com/cli/llms.txt): Validate, sign and inspect Saudi e-invoices from the terminal, and create a CSR for ZATCA, without writing code.
+
+## Project
+
+- [Saudi E-Invoicing SDK for ZATCA Phase 2](https://docs.fatoority.com/): Create, sign, validate and report Saudi e-invoices from Python, JavaScript, C#, Kotlin, Java, Flutter, Rust, C or the command line.
+- [ZATCA SDK Benchmarks](https://docs.fatoority.com/benchmarks/): How fast fatoority hashes, signs and validates ZATCA e-invoices next to ZATCA's official .NET and Java SDKs, and how the times were measured.
+- [Contributing to fatoority](https://docs.fatoority.com/contributing/): Set up a fatoority checkout, run the relevant checks, preview documentation and submit a focused contribution.
+- [Security Policy](https://docs.fatoority.com/security/): Which fatoority versions get security updates, and how to report a vulnerability in private.
+- [Testing validation and SDK compatibility](https://docs.fatoority.com/development/business-rules/): Run offline validation tests and capture reviewed ZATCA SDK evidence when changing invoice behavior.
+- [Developing language bindings](https://docs.fatoority.com/development/diplomat/): Regenerate fatoority bindings and run native, language-specific and installed-package checks.
+- [XML Model Coverage](https://docs.fatoority.com/development/invoice-model/): Which parts of the ZATCA invoice XML fatoority reads, writes and preserves, field by field, for contributors.
+- [QR correctness evidence and workflow limits](https://docs.fatoority.com/development/qr-correctness-evidence/): Published requirements, pinned SDK comparisons, native integrity policies and migration notes for QR correctness.
+- [Release checklist](https://docs.fatoority.com/development/releases/): Prepare and verify a fatoority release across Rust, Python, JavaScript, C#, JVM, Dart and native packages.
+- [ZATCA SDK compatibility and limits](https://docs.fatoority.com/development/sdk-parity/): Understand fatoority validation coverage, differences from the ZATCA SDK and resource limits before integrating.
