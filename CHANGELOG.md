@@ -100,8 +100,6 @@ The old names still work and are deprecated.
 
 #### Changed
 
-- The `Debug` output of `SignedInvoice` has the UUID and the invoice hash. It had the
-  whole invoice.
 - The client no longer lets reqwest send a request again when an HTTP/2 server
   refuses it. One call is one request.
 - A plain `http` endpoint never uses the proxy of the system, which would see the
@@ -114,6 +112,8 @@ The old names still work and are deprecated.
 
 #### Security
 
+- The `Debug` output of `SignedInvoice` has the UUID and the invoice hash. It had the
+  whole invoice.
 - Errors from the credential endpoints no longer contain the token and secret of
   an unexpected response, such as an HTTP 428 or a cut-off body. If you logged
   such errors, treat those credentials as leaked.
