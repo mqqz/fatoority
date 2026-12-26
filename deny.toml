@@ -1,0 +1,29 @@
+# Checked by .github/workflows/audit.yml. Run locally: cargo deny --all-features check
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, not vulnerable; it is in the public API and xsd-schema needs it" },
+    { id = "RUSTSEC-2025-0141", reason = "bincode is unmaintained, not vulnerable; only tests use it" },
+]
+
+[licenses]
+# Permissive licenses only. A crate that offers a choice needs one of these.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[bans]
+# Two versions of one crate are common in this tree and harmless.
+multiple-versions = "allow"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
