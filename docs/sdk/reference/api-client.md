@@ -15,7 +15,7 @@ The client gets credentials from ZATCA and sends it signed invoices. For a walkt
 | --- | --- | --- |
 | Get compliance credentials | A [CSR](csr.md) and the OTP from the Fatoora portal | Compliance credentials (CCSID), with a request ID |
 | Get production credentials | Compliance credentials with their request ID | Production credentials (PCSID) |
-| Renew production credentials | Production credentials, a new CSR and an OTP | New production credentials |
+| Renew production credentials | Production credentials, a new CSR and an OTP | [Compliance or production credentials](#renewal) |
 | Check an invoice | A signed invoice and compliance credentials | A response. The invoice is not reported or cleared. |
 | Report an invoice | A signed simplified invoice and production credentials | A response |
 | Clear an invoice | A signed standard invoice and production credentials | A response, with the cleared invoice |
@@ -75,10 +75,42 @@ no complete answer, HTTP 429 and HTTP 5xx.
 bytes give you a duplicate at worst. If you sign it again, it has a new hash and counts as a
 second invoice.
 
+## Renewing credentials { #renewal }
+
+You renew with your current production credentials, a new CSR and an OTP. The answer has one of
+two kinds of credentials:
+
+| Outcome | Credentials | What to do |
+| --- | --- | --- |
+| Compliance required | Compliance | Check your sample invoices, then get the production credentials |
+| Renewed | Production | Use them |
+
+Expect compliance credentials: ZATCA answers with HTTP 428, because the new certificate has to pass the
+same checks as the first one did. **You cannot report or clear invoices with these credentials.** The
+[sandbox](configuration.md) skips the checks and renews at once, so your own tests there never
+reach the first case.
+
+=== "Dart"
+
+    ```dart
+    --8<-- "bindings/dart/example/renewal.dart:renew"
+    ```
+
+=== "Other languages"
+
+    {{ snippet("renewal", "renew") }}
+
+Sign the samples with the new certificate, which is in the compliance credentials, and the key of
+the new CSR. Send the same documents as when you
+[got your first credentials](../guides/api.md#get-credentials).
+
+Keep the old credentials and use them until you have the new production credentials. Then store
+the new key, certificate and secret together, and stop using the old ones: ZATCA revokes them.
+
 ## HTTP failures and custom transport
 
-Any answer outside 2xx is an error, except a duplicate{# 409 #} and HTTP 428 with new credentials
-when you renew. Redirects are not followed.
+Any answer outside 2xx is an error, except a duplicate{# 409 #} and the HTTP 428 that comes
+with the credentials when you [renew](#renewal). Redirects are not followed.
 
 {% if slug == "javascript" %}
 There is no time limit unless you pass an `AbortSignal`, such as `AbortSignal.timeout(30000)`.
@@ -114,7 +146,7 @@ follow redirects, and do not log the headers: they contain your credentials.
     | --- | --- |
     | `request_compliance_csid(csr: &Csr, otp: &str)` | `Result<ComplianceCsid, ZatcaError>` |
     | `request_production_csid(ccsid: &ComplianceCsid)` | `Result<ProductionCsid, ZatcaError>` |
-    | `renew_csid(pcsid: &CsidCredentials<Production>, csr: &Csr, otp: &str, accept_language: Option<&str>)` | `Result<CsidCredentials<Production>, ZatcaError>` |
+    | `renew_csid(pcsid: &CsidCredentials<Production>, csr: &Csr, otp: &str, accept_language: Option<&str>)` | `Result<RenewalOutcome, ZatcaError>` |
     | `check_invoice_compliance(invoice: &SignedInvoice, credentials: &CsidCredentials<Compliance>)` | `Result<ValidationResponse, ZatcaError>` |
     | `report_simplified_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, clearance_mode: ClearanceMode, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
     | `clear_standard_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, clearance_mode: ClearanceMode, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
@@ -135,6 +167,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     | `credentials.env()` | `Environment` |
     | `credentials.request_id()` | `Option<&str>` |
     | `credentials.binary_security_token()` / `credentials.secret()` | `&str` |
+
+    `RenewalOutcome` is `ComplianceRequired(ComplianceCsid)` or `Renewed(ProductionCsid)`.
 
     ### Responses
 
@@ -167,13 +201,14 @@ follow redirects, and do not log the headers: they contain your credentials.
 
     Prefix each HTTP method above with `prepare_` and use the same arguments. These
     synchronous methods return `Result<ComplianceRequest, ZatcaError>` for CSR issuance,
-    `Result<ProductionRequest, ZatcaError>` for production issuance/renewal, and
+    `Result<ProductionRequest, ZatcaError>` for production issuance,
+    `Result<RenewalRequest, ZatcaError>` for renewal, and
     `Result<InvoiceRequest, ZatcaError>` for invoice operations.
 
     `prepared.request()` borrows an `HttpRequest`. Its `method()` and `url()` return
     `&str`, `headers()` returns `&[(String, String)]`, and `body()` returns `&[u8]`.
-    `prepared.decode(status: u16, body: &[u8])` returns the corresponding response or
-    credentials in `Result<_, ZatcaError>`. The request owns its data, so it can outlive the client, invoice and credentials.
+    `prepared.decode(status: u16, body: &[u8])` returns the corresponding response,
+    credentials or `RenewalOutcome` in `Result<_, ZatcaError>`. The request owns its data, so it can outlive the client, invoice and credentials.
 
 === "Python"
 
@@ -188,7 +223,7 @@ follow redirects, and do not log the headers: they contain your credentials.
     | --- | --- |
     | `request_compliance_csid(csr: Csr, otp: str)` | `ComplianceCsid` |
     | `request_production_csid(ccsid: ComplianceCsid)` | `ProductionCsid` |
-    | `renew_csid(pcsid: ProductionCsid, csr: Csr, otp: str, accept_language: Optional[str] = None)` | `ProductionCsid` |
+    | `renew_csid(pcsid: ProductionCsid, csr: Csr, otp: str, accept_language: Optional[str] = None)` | `RenewalOutcome` |
     | `check_invoice_compliance(invoice: SignedInvoice, ccsid: ComplianceCsid)` | `ValidationResponse` |
     | `report_simplified_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, clearance: ClearanceMode, accept_language: Optional[str] = None)` | `ValidationResponse` |
     | `clear_standard_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, clearance: ClearanceMode, accept_language: Optional[str] = None)` | `ValidationResponse` |
@@ -203,6 +238,9 @@ follow redirects, and do not log the headers: they contain your credentials.
     builds compliance credentials from stored values; `ProductionCsid(...)` takes the
     same arguments. The `env` property is an `Environment`; `binary_security_token` and
     `secret` are `str`; `request_id` is `Optional[str]`, `None` when absent.
+
+    `RenewalOutcome` is `ComplianceRequired` or `Renewed`. Both have `credentials`: a
+    `ComplianceCsid` or a `ProductionCsid`.
 
     ### Responses
 
@@ -245,7 +283,7 @@ follow redirects, and do not log the headers: they contain your credentials.
     | --- | --- |
     | `requestComplianceCsid(csr, otp, options = {})` | `ComplianceCsid` |
     | `requestProductionCsid(credentials, options = {})` | `ProductionCsid` |
-    | `renewCsid(credentials, csr, otp, acceptLanguage = null, options = {})` | `ProductionCsid` |
+    | `renewCsid(credentials, csr, otp, acceptLanguage = null, options = {})` | `RenewalOutcome` |
     | `checkInvoiceCompliance(invoice, credentials, options = {})` | `ValidationResponse` |
     | `reportSimplifiedInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {})` | `ValidationResponse` |
     | `clearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {})` | `ValidationResponse` |
@@ -262,6 +300,9 @@ follow redirects, and do not log the headers: they contain your credentials.
     (`Environment.NonProduction`, `.Simulation`, or `.Production`), a string or `null`
     request ID, and string token/secret. The `env` property is the `Environment`;
     `binarySecurityToken` and `secret` are strings and `requestId` is a string or `null`.
+
+    `RenewalOutcome` is a plain object. Its `kind` is `'ComplianceRequired'` or `'Renewed'`, and its
+    `credentials` are a `ComplianceCsid` or a `ProductionCsid`.
 
     ### Responses
 
@@ -298,14 +339,18 @@ follow redirects, and do not log the headers: they contain your credentials.
     `prepareCheckInvoiceCompliance`, `prepareReportSimplifiedInvoice`, and
     `prepareClearStandardInvoice`. They take the same operation arguments as above,
     without `options`; always pass the `ClearanceMode` and the language, which can be `null`.
-    They return `ComplianceRequest`, `ProductionRequest`, or `InvoiceRequest` according
-    to the operation.
+    They return `ComplianceRequest`, `ProductionRequest`, `RenewalRequest`, or `InvoiceRequest`
+    according to the operation.
 
     `request.method`, `url`, and `headersJson` are strings; `body()` returns
     `Bytes`; `toUint8Array()` copies it. `request.decode(status, body)` takes an HTTP
     status number and a `Uint8Array` and returns the corresponding credentials or validation response.
     Alternatively, `await sendPrepared(request, { fetch, signal })` from `fatoority`
     sends and decodes the request.
+
+    For a renewal, `sendPrepared` gives you the same `RenewalOutcome` as `renewCsid`.
+    `request.decode` gives you the `RenewalOutcome` class of `fatoority/raw` instead: one of
+    `complianceCsid()` and `productionCsid()` returns the credentials and the other `null`.
 
 === "C#"
 
@@ -321,7 +366,7 @@ follow redirects, and do not log the headers: they contain your credentials.
     | --- | --- | --- |
     | `RequestComplianceCsid` | `Csr csr`, `string otp` | `ComplianceCsid` |
     | `RequestProductionCsid` | `ComplianceCsid credentials` | `ProductionCsid` |
-    | `RenewCsid` | `ProductionCsid credentials`, `Csr csr`, `string otp`, `string? acceptLanguage` | `ProductionCsid` |
+    | `RenewCsid` | `ProductionCsid credentials`, `Csr csr`, `string otp`, `string? acceptLanguage` | `RenewalOutcome` |
     | `CheckInvoiceCompliance` | `SignedInvoice invoice`, `ComplianceCsid credentials` | `ValidationResponse` |
     | `ReportSimplifiedInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `string? acceptLanguage` | `ValidationResponse` |
     | `ClearStandardInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `string? acceptLanguage` | `ValidationResponse` |
@@ -336,6 +381,10 @@ follow redirects, and do not log the headers: they contain your credentials.
     nullable `string` request ID, and `string` token/secret. The `Env` property
     returns `ZatcaEnvironment`; `BinarySecurityToken` and `Secret` return `string`;
     `RequestId` returns `string?`.
+
+    `RenewalOutcome` is a `RenewalOutcome.ComplianceRequired` or a `RenewalOutcome.Renewed`. Both
+    have `Credentials`: a `ComplianceCsid` or a `ProductionCsid`. Dispose those; the outcome itself
+    needs no `using`.
 
     ### Responses
 
@@ -370,13 +419,13 @@ follow redirects, and do not log the headers: they contain your credentials.
     `PrepareCheckInvoiceCompliance`, `PrepareReportSimplifiedInvoice`,
     and `PrepareClearStandardInvoice` with the same inputs as their HTTP
     counterparts. They return `ComplianceRequest` for compliance credentials,
-    `ProductionRequest` for production credentials/renewal, and `InvoiceRequest` for
-    invoice operations, without sending HTTP.
+    `ProductionRequest` for production credentials, `RenewalRequest` for renewal, and
+    `InvoiceRequest` for invoice operations, without sending HTTP.
 
     The `request.Method`, `Url`, and `HeadersJson` properties
     return `string`; `Body()` returns owned `Bytes`.
     `request.Decode(status, body)` accepts `ushort` HTTP status and
-    `byte[]` response body, and returns the matching credential or response type.
+    `byte[]` response body, and returns what the HTTP counterpart returns.
     A prepared request owns its data, so you can dispose the client and inputs first.
 
 === "Kotlin"
@@ -394,7 +443,7 @@ follow redirects, and do not log the headers: they contain your credentials.
     | --- | --- | --- |
     | `requestComplianceCsid` | `csr: Csr`, `otp: String` | `ComplianceCsid` |
     | `requestProductionCsid` | `credentials: ComplianceCsid` | `ProductionCsid` |
-    | `renewCsid` | `credentials: ProductionCsid`, `csr: Csr`, `otp: String`, `acceptLanguage: String?` | `ProductionCsid` |
+    | `renewCsid` | `credentials: ProductionCsid`, `csr: Csr`, `otp: String`, `acceptLanguage: String?` | `RenewalOutcome` |
     | `checkInvoiceCompliance` | `invoice: SignedInvoice`, `credentials: ComplianceCsid` | `ValidationResponse` |
     | `reportSimplifiedInvoice` | `invoice: SignedInvoice`, `credentials: ProductionCsid`, `clearanceMode: ClearanceMode`, `acceptLanguage: String?` | `ValidationResponse` |
     | `clearStandardInvoice` | `invoice: SignedInvoice`, `credentials: ProductionCsid`, `clearanceMode: ClearanceMode`, `acceptLanguage: String?` | `ValidationResponse` |
@@ -409,6 +458,10 @@ follow redirects, and do not log the headers: they contain your credentials.
     `String` request ID, and `String` token/secret. The `env` property is an
     `Environment`; `binarySecurityToken`, `secret` and the nullable `requestId` are
     `String` properties.
+
+    `RenewalOutcome` is a sealed class: `RenewalOutcome.ComplianceRequired` or
+    `RenewalOutcome.Renewed`. Both have `credentials`: a `ComplianceCsid` or a `ProductionCsid`.
+    Close those; the outcome itself has no `close`.
 
     ### Responses
 
@@ -443,13 +496,13 @@ follow redirects, and do not log the headers: they contain your credentials.
     `prepareCheckInvoiceCompliance`, `prepareReportSimplifiedInvoice`,
     and `prepareClearStandardInvoice` with the same inputs as their HTTP
     counterparts. They return `ComplianceRequest` for compliance credentials,
-    `ProductionRequest` for production credentials/renewal, and `InvoiceRequest` for
-    invoice operations, without sending HTTP.
+    `ProductionRequest` for production credentials, `RenewalRequest` for renewal, and
+    `InvoiceRequest` for invoice operations, without sending HTTP.
 
     The `request.method`, `url`, and `headersJson` properties
     are `String`; `body()` returns owned `Bytes`.
     `request.decode(status, body)` accepts `Int` HTTP status and
-    `ByteArray` response body, and returns the matching credential or response type.
+    `ByteArray` response body, and returns what the HTTP counterpart returns.
     A prepared request owns its data, so you can close the client and inputs first.
 
 === "Java"
@@ -467,7 +520,7 @@ follow redirects, and do not log the headers: they contain your credentials.
     | --- | --- | --- |
     | `requestComplianceCsid` | `Csr csr`, `String otp` | `ComplianceCsid` |
     | `requestProductionCsid` | `ComplianceCsid credentials` | `ProductionCsid` |
-    | `renewCsid` | `ProductionCsid credentials`, `Csr csr`, `String otp`, `String acceptLanguage` | `ProductionCsid` |
+    | `renewCsid` | `ProductionCsid credentials`, `Csr csr`, `String otp`, `String acceptLanguage` | `RenewalOutcome` |
     | `checkInvoiceCompliance` | `SignedInvoice invoice`, `ComplianceCsid credentials` | `ValidationResponse` |
     | `reportSimplifiedInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `String acceptLanguage` | `ValidationResponse` |
     | `clearStandardInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `String acceptLanguage` | `ValidationResponse` |
@@ -516,13 +569,13 @@ follow redirects, and do not log the headers: they contain your credentials.
     `prepareCheckInvoiceCompliance`, `prepareReportSimplifiedInvoice`,
     and `prepareClearStandardInvoice` with the same inputs as their HTTP
     counterparts. They return `ComplianceRequest` for compliance credentials,
-    `ProductionRequest` for production credentials/renewal, and `InvoiceRequest` for
-    invoice operations, without sending HTTP.
+    `ProductionRequest` for production credentials, `RenewalRequest` for renewal, and
+    `InvoiceRequest` for invoice operations, without sending HTTP.
 
     `request.getMethod()`, `getUrl()`, and `getHeadersJson()`
     return `String`; `body()` returns owned `Bytes`.
     `request.decode(status, body)` accepts `int` HTTP status and
-    `byte[]` response body, and returns the matching credential or response type.
+    `byte[]` response body, and returns what the HTTP counterpart returns.
     A prepared request owns its data, so you can close the client and inputs first.
 
 === "Dart"
@@ -543,7 +596,7 @@ follow redirects, and do not log the headers: they contain your credentials.
     | --- | --- | --- |
     | `requestComplianceCsid` | `Csr`, `String` OTP | `ComplianceCsid` |
     | `requestProductionCsid` | `ComplianceCsid` | `ProductionCsid` |
-    | `renewCsid` | `ProductionCsid`, `Csr`, `String` OTP, `acceptLanguage:` | `ProductionCsid` |
+    | `renewCsid` | `ProductionCsid`, `Csr`, `String` OTP, `acceptLanguage:` | `RenewalOutcome` |
     | `checkInvoiceCompliance` | `SignedInvoice`, `ComplianceCsid` | `ValidationResponse` |
     | `reportSimplifiedInvoice` | `SignedInvoice`, `ProductionCsid`, `clearanceMode:`, `acceptLanguage:` | `ValidationResponse` |
     | `clearStandardInvoice` | `SignedInvoice`, `ProductionCsid`, `clearanceMode:`, `acceptLanguage:` | `ValidationResponse` |
@@ -557,6 +610,9 @@ follow redirects, and do not log the headers: they contain your credentials.
     `ComplianceCsid` and `ProductionCsid` share one constructor shape:
     `ProductionCsid(environment: ..., binarySecurityToken: ..., secret: ..., requestId: ...)`,
     where `requestId` is optional. The same names are properties.
+
+    `RenewalOutcome` is a sealed class: `ComplianceRequired` or `Renewed`. Both have `credentials`:
+    a `ComplianceCsid` or a `ProductionCsid`.
 
     ### Responses
 
@@ -583,7 +639,8 @@ follow redirects, and do not log the headers: they contain your credentials.
     Each HTTP method has a `prepare` counterpart with the same inputs, such as
     `prepareReportSimplifiedInvoice`. It returns a `PreparedRequest<T>` without sending
     anything. Send its `method`, `url` (`Uri`), `headers` (`Map<String, String>`) and `body`
-    (`Uint8List`) unchanged, then call `decode(status, body)` for the credential or response.
+    (`Uint8List`) unchanged, then call `decode(status, body)`, which
+    returns what the HTTP method returns.
     Pass non-2xx responses through decoding too, and disable redirects. Do not log the
     headers: they contain credentials. Call `dispose()` afterwards.
 
@@ -606,7 +663,11 @@ follow redirects, and do not log the headers: they contain your credentials.
     FatooraStatus fatoora_zatca_client_renew_csid(
         const FatooraZatcaClient *self, const FatooraProductionCsid *credentials,
         const FatooraCsr *csr, const char *otp, const char *accept_language,
-        FatooraProductionCsid **out, FatooraError **error);
+        FatooraRenewalOutcome **out, FatooraError **error);
+    FatooraStatus fatoora_renewal_outcome_compliance_csid(
+        const FatooraRenewalOutcome *self, FatooraComplianceCsid **out, FatooraError **error);
+    FatooraStatus fatoora_renewal_outcome_production_csid(
+        const FatooraRenewalOutcome *self, FatooraProductionCsid **out, FatooraError **error);
     FatooraStatus fatoora_zatca_client_check_invoice_compliance(
         const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice,
         const FatooraComplianceCsid *credentials, FatooraValidationResponse **out,
@@ -629,6 +690,9 @@ follow redirects, and do not log the headers: they contain your credentials.
 
     Calls block until they finish. `_with_timeout` limits each request to `timeout_ms` milliseconds,
     and a slower one returns `FATOORA_NETWORK`. Zero is `FATOORA_INVALID_INPUT`.
+
+    A `FatooraRenewalOutcome` has compliance or production credentials. The getter for the other
+    kind writes `NULL` and returns `FATOORA_OK`.
 
     Environment values are `FATOORA_NON_PRODUCTION`, `FATOORA_SIMULATION`, and
     `FATOORA_PRODUCTION`. `clearance_mode` is `FATOORA_CLEARANCE_DISABLED` or
@@ -683,14 +747,14 @@ follow redirects, and do not log the headers: they contain your credentials.
 
     Add `prepare_` after `fatoora_zatca_client_` in the six HTTP function names above.
     Inputs are identical; the output changes to `FatooraComplianceRequest **` for CSR
-    issuance, `FatooraProductionRequest **` for production issuance/renewal, or
-    `FatooraInvoiceRequest **` for invoice operations.
+    issuance, `FatooraProductionRequest **` for production issuance,
+    `FatooraRenewalRequest **` for renewal, or `FatooraInvoiceRequest **` for invoice operations.
 
     Request accessors use `fatoora_compliance_request_`, `fatoora_production_request_`,
-    or `fatoora_invoice_request_`. `method`, `url`, and `headers_json` take `self`,
+    `fatoora_renewal_request_`, or `fatoora_invoice_request_`. `method`, `url`, and `headers_json` take `self`,
     `char **out`, and `error`; `body` uses `FatooraBytes **out`.
     `decode` takes `self`, `uint16_t status`, `const uint8_t *body`, `size_t body_len`,
-    the matching credential/response output pointer, and `error`.
+    the output pointer of the HTTP function, and `error`.
     The request owns its data, so you can free the client and inputs first.
 
     ### Ownership
@@ -698,6 +762,6 @@ follow redirects, and do not log the headers: they contain your credentials.
     You own every result, and each one stays valid after you free the others. Release text with
     `fatoora_string_free`; release handles with their matching `_free` function, such
     as `fatoora_zatca_client_free`, `fatoora_compliance_csid_free`,
-    `fatoora_production_csid_free`, `fatoora_validation_response_free`,
+    `fatoora_production_csid_free`, `fatoora_renewal_outcome_free`, `fatoora_validation_response_free`,
     `fatoora_validation_results_free`, `fatoora_validation_message_free`, or
     `fatoora_invoice_request_free`.

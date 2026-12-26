@@ -100,21 +100,37 @@ def _python_members(node, classes):
     return list(members.values())
 
 
+def _python_comment(lines, index):
+    """The `#:` comment just above `lines[index]`."""
+    doc = []
+    while index and lines[index - 1].startswith("#:"):
+        index -= 1
+        doc.insert(0, lines[index].removeprefix("#:").strip())
+    return "\n".join(doc)
+
+
 def python_api():
     package = BINDINGS / "python/fatoora"
     exported = re.findall(r'^    "(\w+)",$', (package / "__init__.py").read_text(), re.M)
-    classes, functions = {}, {}
+    classes, functions, aliases = {}, {}, {}
     for name in ("api.py", "_async.py", "errors.py"):
-        for node in ast.parse((package / name).read_text()).body:
+        source = (package / name).read_text()
+        for node in ast.parse(source).body:
             if isinstance(node, ast.ClassDef):
                 classes[node.name] = node
             elif isinstance(node, ast.FunctionDef):
                 functions[node.name] = node
+            elif isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) in exported:
+                aliases[node.targets[0].id] = Type(node.targets[0].id, "type", ast.unparse(node),
+                                                   _python_comment(source.split("\n"), node.lineno - 1))
     result = []
     for name in exported:
         if name in functions:
             node = functions[name]
             result.append(Type(name, "function", _python_signature(node), ast.get_docstring(node) or ""))
+            continue
+        if name in aliases:
+            result.append(aliases[name])
             continue
         node = classes[name]
         members = _python_members(node, classes)
@@ -155,9 +171,9 @@ def _balanced(lines, index, stop):
                 quote = char
             elif char in stop and depth == 0:
                 return re.sub(r"\s+", " ", out).strip()
-            elif char in "([<":
+            elif char in "([<{":
                 depth += 1
-            elif char in ")]" or (char == ">" and not out.endswith(("-", "="))):
+            elif char in ")]}" or (char == ">" and not out.endswith(("-", "="))):
                 depth -= 1
             out += char
     raise ValueError(f"unterminated declaration: {lines[index]}")
@@ -177,7 +193,8 @@ def _typescript_file(path):
         kind, name = match.groups()
         doc = _block_comment(lines, index)
         if kind == "type":
-            text = _balanced(lines, index, ";")
+            # One line per case of a union of objects.
+            text = _balanced(lines, index, ";").replace("= | {", "=\n  | {").replace("} | {", "}\n  | {")
             if name not in types:
                 types[name] = Type(name, "type", text.removeprefix("export "), doc)
             index += 1
@@ -289,9 +306,9 @@ def csharp_api():
             continue
         lines, current = path.read_text().split("\n"), None
         for index, line in enumerate(lines):
-            header = re.match(r"public (?:partial |static |sealed |abstract )*(class|enum) (\w+)(.*)", line)
+            header = re.match(r"public (?:partial |static |sealed |abstract )*(class|enum|record) (\w+)(.*)", line)
             if header:
-                kind, name = header[1], header[2]
+                kind, name = header[1].replace("record", "class"), header[2]
                 doc = _xml_doc(lines, index)
                 signature = re.sub(r"\bpartial |: int$", "", line.split("{")[0]).strip()
                 if name in types:
@@ -306,6 +323,10 @@ def csharp_api():
                 value = re.match(r"    (\w+) = (-?\d+),", line)
                 if value:
                     current.members.append(Member(value[1], "value", f"{current.name}.{value[1]} = {value[2]}", _xml_doc(lines, index)))
+                continue
+            case = re.match(r"    public (sealed record (\w+)\(.*);$", line)
+            if case:
+                current.members.append(Member(case[2], "type", case[1], _xml_doc(lines, index)))
                 continue
             if not re.match(r"    public (?!unsafe)", line) or "operator" in line:
                 continue
@@ -336,10 +357,10 @@ def kotlin_api():
     types = {}
     facade = sorted((package / "generated/facade/com/fatoora").glob("*.kt"))
     source = package / "src/main/kotlin/com/fatoora"
-    for path in facade + [source / "Errors.kt"]:
+    for path in facade + [source / "Errors.kt", source / "RenewalOutcome.kt"]:
         lines, current, companion = path.read_text().split("\n"), None, False
         for index, line in enumerate(lines):
-            header = re.match(r"(?:open )?(enum class|class|object|data class) (\w+)", line)
+            header = re.match(r"(?:open )?(enum class|sealed class|class|object|data class) (\w+)", line)
             if header:
                 name = header[2]
                 current = types[name] = Type(name, "enum" if header[1] == "enum class" else "class", "", _block_comment(lines, index))
@@ -363,6 +384,10 @@ def kotlin_api():
                 companion = False
                 continue
             if current is None:
+                continue
+            case = re.match(r"    (data class (\w+)\(.*)", line)
+            if case:
+                current.members.append(Member(case[2], "type", case[1].removesuffix("()"), _block_comment(lines, index)))
                 continue
             if line.startswith("    companion object"):
                 companion = True
@@ -425,7 +450,7 @@ def java_api():
     result = []
     for kotlin in kotlin_api():
         supertype = kotlin.signature.partition(" : ")[2]
-        keyword = "enum" if kotlin.kind == "enum" else "class"
+        keyword = "enum" if kotlin.kind == "enum" else "abstract class" if kotlin.signature.startswith("sealed") else "class"
         relation = "" if not supertype else f" implements {supertype}" if supertype == "AutoCloseable" else f" extends {supertype}"
         java = Type(kotlin.name, kotlin.kind, f"{keyword} {kotlin.name}{relation}", kotlin.doc)
         for member in kotlin.members:
@@ -433,6 +458,11 @@ def java_api():
                 continue
             if member.kind in ("value",):
                 java.members.append(member)
+                continue
+            if member.kind == "type":
+                name, type_ = re.search(r"\(val (\w+): (\w+)\)", member.signature).groups()
+                java.members.append(Member(member.name, "type", f"class {kotlin.name}.{member.name} extends {kotlin.name}\n"
+                                           f"{type_} get{name[0].upper() + name[1:]}()", member.doc))
                 continue
             if member.kind == "property":
                 name, type_ = re.match(r"val (\w+): ([\w.?]+)", member.signature).groups()
@@ -516,9 +546,9 @@ GROUPS = {
     "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml",
     "XML and validation": "Xml fatoora_xml validate_xml validate_zatca hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
                           "ZatcaFinding ZatcaRuleSource ZatcaFindingLocation ValidationLocation ZatcaStage ZatcaStageStatus Severity ValidationLayer ValidationLocationKind",
-    "ZATCA API": "ZatcaClient AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid ValidationResponse "
+    "ZATCA API": "ZatcaClient AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed ValidationResponse "
                  "ValidationResults ValidationMessage InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "
-                 "ProductionRequest InvoiceRequest RequestOptions TransportOptions sendPrepared",
+                 "ProductionRequest RenewalRequest InvoiceRequest RequestOptions TransportOptions sendPrepared",
     "Errors": "",
     "Memory": "Bytes BytesList BytesView fatoora_string_free",
 }
@@ -576,6 +606,7 @@ SUMMARIES = {
     "ClearanceMode": "Value of the `Clearance-Status` request header.",
     "ComplianceCsid": "Compliance credentials, used only for ZATCA's onboarding checks.",
     "ProductionCsid": "Production-type credentials, used for reporting and clearance.",
+    "RenewalOutcome": "What ZATCA returned for a renewal: compliance credentials to check first, or new production credentials.",
     "ValidationResponse": "ZATCA's answer to a compliance, reporting or clearance request.",
     "ValidationResults": "The messages in a ZATCA response.",
     "ValidationMessage": "One message in a ZATCA response.",
@@ -586,6 +617,7 @@ SUMMARIES = {
     "MessageType": "Type of a message in a ZATCA response.",
     "ComplianceRequest": "A prepared request for compliance credentials, to send with your own HTTP client.",
     "ProductionRequest": "A prepared request for production credentials, to send with your own HTTP client.",
+    "RenewalRequest": "A prepared request to renew production credentials, to send with your own HTTP client.",
     "InvoiceRequest": "A prepared invoice request, to send with your own HTTP client.",
     "RequestOptions": "Options accepted by every request.",
     "TransportOptions": "Options for sending a request.",

@@ -150,7 +150,8 @@ csr_pem, key_pem = csr.to_pem(), key.to_pem()
 
 ## Upgrading
 
-See the migration guides for [0.8](https://docs.fatoority.com/python/upgrading/0.8/),
+See the migration guides for [0.9](https://docs.fatoority.com/python/upgrading/0.9/),
+[0.8](https://docs.fatoority.com/python/upgrading/0.8/),
 [0.7](https://docs.fatoority.com/python/upgrading/0.7/) and
 [0.6](https://docs.fatoority.com/python/upgrading/0.6/).
 

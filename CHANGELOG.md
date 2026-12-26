@@ -2,7 +2,26 @@
 
 ## Unreleased
 
+Renewing production credentials now tells you when ZATCA wants compliance checks
+first. This is a breaking change in every language. Before-and-after code for each
+one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
+
 ### Rust (`fatoora-core`)
+
+#### Changed (breaking)
+
+- `ZatcaClient::renew_csid` returns a `RenewalOutcome` instead of production
+  credentials: `ComplianceRequired(ComplianceCsid)` or `Renewed(ProductionCsid)`.
+  `prepare_renew_csid` returns a `RenewalRequest`, which decodes to the same
+  outcome.
+
+#### Fixed
+
+- A renewal that ZATCA answers with HTTP 428 gives compliance credentials. They
+  were returned as `CsidCredentials<Production>`, so the client let you report and
+  clear invoices with them and offered no way to finish the renewal. With 0.8.0,
+  rebuild them with `ComplianceCsid::new` from the same request ID, token and
+  secret, run the compliance checks, then call `request_production_csid`.
 
 #### Changed
 
@@ -18,6 +37,17 @@
   crafted XML tag with a huge number of attributes or namespace declarations
   (RUSTSEC-2026-0194, RUSTSEC-2026-0195). The other dependencies built into the
   packages are updated past their known advisories.
+
+### Bindings (Python, JavaScript, C#, Kotlin/Java, Dart, C/C++)
+
+#### Changed (breaking)
+
+- Renewing returns a renewal outcome, with the same fix as Rust. It has the shape
+  that fits each language: a sealed class in Kotlin and Dart, nested records in C#,
+  dataclasses for `match` in Python, and a union on `kind` in JavaScript. C and C++
+  have an opaque `FatooraRenewalOutcome` with a getter for each kind of credentials.
+- A prepared renewal is a `RenewalRequest` instead of a `ProductionRequest`. In Dart
+  it is a `PreparedRequest<RenewalOutcome>`.
 
 ### CLI and C/C++ archives
 

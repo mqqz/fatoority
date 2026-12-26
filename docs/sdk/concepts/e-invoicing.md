@@ -31,6 +31,7 @@ flowchart LR
 4. ZATCA returns *production* credentials: a certificate, a token and a secret.
 
 ZATCA calls these credentials a **CSID**. They expire, so plan to renew them.
+A renewal goes through the same steps, with a new key and certificate request.
 
 ## Two kinds of invoice, two ways to send
 

@@ -2,7 +2,7 @@
 """Run every documentation example against the published packages.
 
 Each language gets a temporary project, as the guides describe it. Examples that
-call ZATCA (`api`, `onboarding`) are only compiled or type-checked, and the sandbox walkthrough
+call ZATCA (`api`, `onboarding`, `renewal`) are only compiled or type-checked, and the sandbox walkthrough
 runs without `--submit`, so nothing is ever sent.
 """
 import argparse
@@ -17,6 +17,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "docs/assets/examples"
 VERSION = "0.8.0"
+# Examples that need a later release than VERSION are skipped until it catches up.
+SINCE = {"renewal": "0.9.0"}
+# Examples without an entry point.
+FUNCTIONS_ONLY = ("onboarding", "renewal")
 SAVED = ("Saved signed.xml",)
 EXPECTED = {
     "quickstart": ("Net: 100 SAR, VAT: 15 SAR, payable: 115 SAR", "Invoice hash: ", "QR payload: ",
@@ -120,7 +124,7 @@ class CSharp(Python):
 
     def check(self, folder, source):
         shutil.copy(source, folder / "Program.cs")
-        library = ["-p:OutputType=Library"] if source.stem == "onboarding" else []
+        library = ["-p:OutputType=Library"] if source.stem in FUNCTIONS_ONLY else []
         execute([self.tools[0], "build", *library], folder)
 
     def journey(self, folder):
@@ -153,8 +157,8 @@ class Rust(Python):
 
     def check(self, folder, source):
         arguments = self.binary(folder, source)
-        if source.stem == "onboarding":  # Functions only; a binary needs an entry point.
-            with (folder / "src/bin/onboarding.rs").open("a") as file:
+        if source.stem in FUNCTIONS_ONLY:  # A binary needs an entry point.
+            with (folder / f"src/bin/{source.stem}.rs").open("a") as file:
                 file.write("fn main() {}\n")
         execute([self.tools[0], "check", *arguments], folder)
 
@@ -259,8 +263,8 @@ class C(Python):
 
     def check(self, folder, source):
         compile = [self.tools[1], "-std=c11", "-Wall", "-Wextra", "-Werror", f"-I{self.library}/include", source]
-        if source.stem == "onboarding":  # Functions only.
-            execute([*compile, "-c", "-o", "onboarding.o"], folder)
+        if source.stem in FUNCTIONS_ONLY:
+            execute([*compile, "-c", "-o", f"{source.stem}.o"], folder)
             return
         execute([*compile, self.library / "src/fatoora.c", f"-L{self.library}", "-lfatoora_ffi",
                  f"-Wl,-rpath,{self.library}", "-o", source.stem], folder)
@@ -296,6 +300,10 @@ def normalize(text):
     return re.sub(r"(\.\d*?)0+\b", lambda m: m[1].rstrip("."), text)
 
 
+def release(version):
+    return tuple(map(int, version.split(".")))
+
+
 def expect(name, output):
     lines = [normalize(line) for line in output.splitlines()]
     for text in EXPECTED[name]:
@@ -329,7 +337,10 @@ def check_language(name, workdir):
         run(stem, source / f"{stem}.{language.suffix}")
     # The sample is unsigned, so the full profile reports findings and exits 1.
     run("validation --zatca", source / f"validation.{language.suffix}", "--zatca", ok=(1,))
-    for path in (p for stem in ("api*", "onboarding") for p in sorted(source.glob(f"{stem}.{language.suffix}"))):
+    for path in (p for stem in ("api*", *FUNCTIONS_ONLY) for p in sorted(source.glob(f"{stem}.{language.suffix}"))):
+        if release(VERSION) < release(SINCE.get(path.stem, VERSION)):
+            print(f"  {path.stem}: skipped, needs {SINCE[path.stem]}", flush=True)
+            continue
         example(f"{path.stem} (compiled only)", lambda path=path: language.check(folder, path))
 
     project = workdir / f"{name}-journey"

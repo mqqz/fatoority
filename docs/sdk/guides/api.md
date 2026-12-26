@@ -193,5 +193,5 @@ answer that it is a duplicate and leave the cleared version out. Then use the on
 - [Go live](go-live.md)
 - [Fix common errors](troubleshooting.md)
 {% if exists("reference/api-client.md") %}
-- [API client reference](../reference/api-client.md), with renewal, timeouts and custom HTTP clients
+- [API client reference](../reference/api-client.md), with [renewal](../reference/api-client.md#renewal), timeouts and custom HTTP clients
 {% endif %}
