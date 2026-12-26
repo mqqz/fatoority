@@ -329,6 +329,7 @@ def raw_gateway(monkeypatch, *parts):
             except ConnectionError:
                 pass  # The client stopped reading.
             self.close_connection = True
+        do_PATCH = do_POST
         def log_message(self, *args):
             pass
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -356,7 +357,7 @@ def test_oversized_response_is_a_network_error(monkeypatch, kind):
     with raw_gateway(monkeypatch, *OVERSIZED[kind]), pytest.raises(NetworkError) as caught:
         report(max_response_bytes=2000)
     assert caught.value.details == {"type": "api_response_too_large", "http_status": 200, "limit": 2000,
-                                    "transient": False}
+                                    "transient": False, "unsent": False}
 
 
 def test_retired_endpoint_variable_is_an_error(monkeypatch):
@@ -369,7 +370,7 @@ def test_retired_endpoint_variable_is_an_error(monkeypatch):
         try:
             ZatcaClient(config)
         except InvalidInputError as error:
-            assert error.details == {"type": "client_config", "reason": "endpoint_variable", "transient": False}
+            assert error.details == {"type": "client_config", "reason": "endpoint_variable", "transient": False, "unsent": True}
         else:
             raise AssertionError("the variable was ignored or followed")
         ZatcaClient(config, endpoint="https://gateway.example").close()

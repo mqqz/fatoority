@@ -15,6 +15,7 @@
 #include "Bytes.hpp"
 #include "ComplianceCsid.hpp"
 #include "Environment.hpp"
+#include "HttpResponse.hpp"
 #include "diplomat_runtime.hpp"
 
 
@@ -39,6 +40,9 @@ namespace capi {
 
     typedef struct fatoora_ComplianceRequest_decode_result {union {_native::capi::ComplianceCsid* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceRequest_decode_result;
     fatoora_ComplianceRequest_decode_result fatoora_ComplianceRequest_decode(const _native::capi::ComplianceRequest* self, uint16_t status, _native::diplomat::capi::DiplomatU8View body);
+
+    typedef struct fatoora_ComplianceRequest_decode_response_result {union {_native::capi::ComplianceCsid* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceRequest_decode_response_result;
+    fatoora_ComplianceRequest_decode_response_result fatoora_ComplianceRequest_decode_response(const _native::capi::ComplianceRequest* self, const _native::capi::HttpResponse* response);
 
     void fatoora_ComplianceRequest_destroy(ComplianceRequest* self);
 
@@ -105,6 +109,12 @@ inline _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::
     auto result = _native::capi::fatoora_ComplianceRequest_decode(this->AsFFI(),
         status,
         {body.data(), body.size()});
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ComplianceCsid>>(std::unique_ptr<_native::ComplianceCsid>(_native::ComplianceCsid::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>> _native::ComplianceRequest::decode_response(const _native::HttpResponse& response) const {
+    auto result = _native::capi::fatoora_ComplianceRequest_decode_response(this->AsFFI(),
+        response.AsFFI());
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ComplianceCsid>>(std::unique_ptr<_native::ComplianceCsid>(_native::ComplianceCsid::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 

@@ -1,9 +1,10 @@
 import './patch.mjs';
 import {
-  ClearanceMode, InvoiceRequest, RenewalOutcome as NativeRenewalOutcome,
+  ClearanceMode, RenewalOutcome as NativeRenewalOutcome,
   ZatcaClientBuilder as NativeClientBuilder, Xml as NativeXml,
 } from './generated/index.mjs';
 import { NetworkError } from './errors.mjs';
+import { httpResponse, renewalOutcome } from './http.mjs';
 
 // Generated classes re-exported unchanged (after patch.mjs). The native
 // validation report classes stay in `fatoority/raw`; `Xml`, `ZatcaClient`
@@ -21,6 +22,7 @@ export {
   ValidationResponse, ValidationResults, ValidationStatus, VatBreakdown, VatCategory, VatId,
   ZatcaStage, ZatcaStageStatus,
 } from './generated/index.mjs';
+export { HttpResponse } from './http.mjs';
 export {
   ErrorKind, FatooraError, InvalidInputError, ValidationError, ParseError, XmlError, CryptoError,
   IoError, NetworkError, UnauthorizedError, InternalError, ApiError,
@@ -53,12 +55,6 @@ function requireLimit(value) {
   throw new RangeError('maxResponseBytes must be an integer from 1 to 4294967295');
 }
 
-function tooLarge(status, limit) {
-  return new NetworkError(`ZATCA response (HTTP ${status}) is larger than ${limit} bytes`, {
-    details: { type: 'api_response_too_large', http_status: status, limit, transient: status === 429 || (status >= 500 && status < 600) },
-  });
-}
-
 /** The parts of a body. Leaving a loop over them early, or an abort, closes the body. */
 async function* parts(body, signal) {
   // A custom fetch can return a Node stream, which has no `getReader`.
@@ -80,26 +76,31 @@ async function* parts(body, signal) {
   }
 }
 
-/** Read a body, or return `null` as soon as it is larger than `limit`. */
-async function readBody(response, limit, signal) {
+/** Read a body into `chunks`, or return `false` as soon as it is larger than `limit`. */
+async function readBody(response, limit, signal, chunks) {
   if (!response.body?.getReader && !response.body?.[Symbol.asyncIterator]) {
     // Some fetch implementations cannot stream. Without the announced size, which is
     // the compressed one if there is an encoding, the body can only be checked afterwards.
     const { headers } = response;
-    if (!headers?.get('content-encoding') && Number(headers?.get('content-length')) > limit) return null;
+    if (!headers?.get('content-encoding') && Number(headers?.get('content-length')) > limit) return false;
     const body = new Uint8Array(await response.arrayBuffer());
-    return body.length > limit ? null : body;
+    if (body.length > limit) return false;
+    chunks.push(body);
+    return true;
   }
   // `Content-Length` is not used here: fetch opens a compressed body, and a browser
   // can hide the header that says so.
-  const chunks = [];
   let length = 0;
   for await (const chunk of parts(response.body, signal)) {
     length += chunk.length;
-    if (length > limit) return null;
+    if (length > limit) return false;
     chunks.push(chunk);
   }
-  const body = new Uint8Array(length);
+  return true;
+}
+
+function join(chunks) {
+  const body = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0));
   let offset = 0;
   for (const chunk of chunks) {
     body.set(chunk, offset);
@@ -137,66 +138,60 @@ function deadline(timeoutMs, callerSignal) {
   };
 }
 
-/** Send an owned prepared request using the caller's fetch implementation. */
-export async function sendPrepared(request, { fetch: fetchImpl = globalThis.fetch, signal: callerSignal, timeoutMs = TIMEOUT_MS, maxResponseBytes = MAX_RESPONSE_BYTES } = {}) {
+/** Send a prepared request once and return the response, whatever its status is. */
+async function exchange(request, { fetch: fetchImpl = globalThis.fetch, signal: callerSignal, timeoutMs = TIMEOUT_MS, maxResponseBytes = MAX_RESPONSE_BYTES } = {}) {
   requireTimeout(timeoutMs);
   const limit = requireLimit(maxResponseBytes);
   // Complete every read of WASM memory before invoking user code or awaiting IO.
   const url = request.url;
   const init = {
     method: request.method, headers: JSON.parse(request.headersJson),
-    body: request.body().toUint8Array(), redirect: 'error',
+    body: request.body().toUint8Array(), redirect: 'manual',
   };
   const { signal, race, clear } = deadline(timeoutMs, callerSignal);
   let response;
-  let body;
+  let unsent = true;
   try {
     try {
       signal.throwIfAborted();
+      // From here on nobody knows: fetch does not say whether it was connected.
+      unsent = false;
       response = await race(fetchImpl(url, { ...init, signal }));
     } catch (cause) {
       const message = 'ZATCA request failed';
-      throw new NetworkError(message, { cause, details: { type: 'network', transient: transientFailure(signal), diagnostics: [{ message: String(cause?.message ?? cause) }] } });
+      throw new NetworkError(message, { cause, details: { type: 'network', transient: transientFailure(signal), unsent, diagnostics: [{ message: String(cause?.message ?? cause) }] } });
     }
-    try { body = await race(readBody(response, limit, signal)); }
-    catch (cause) {
+    const { status } = response;
+    if (status === 0) {
+      // Trying again gives the same answer.
+      const message = 'ZATCA answered with a redirect, and a browser does not show its status';
+      throw new NetworkError(message, { details: { type: 'network', transient: false, unsent: false, diagnostics: [{ message }] } });
+    }
+    // A custom fetch can leave out the headers.
+    const headers = new Headers(response.headers ?? undefined);
+    const chunks = [];
+    let unread = null;
+    try {
+      if (!await race(readBody(response, limit, signal, chunks))) unread = { limit };
+    } catch (cause) {
       const message = 'Could not read ZATCA response';
-      throw new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: response.status, transient: transientFailure(signal), message: String(cause?.message ?? cause) } });
+      unread = { failure: new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: status, transient: transientFailure(signal), unsent: false, message: String(cause?.message ?? cause) } }) };
     }
+    return httpResponse(status, headers, join(chunks), unread);
   } finally {
     clear();
   }
-  if (body === null) {
-    // As in the core: an error status of a credential request says enough by itself.
-    const { status } = response;
-    if (request instanceof InvoiceRequest || (status >= 200 && status < 300) || status === 428) throw tooLarge(status, limit);
-    body = new Uint8Array();
-  }
+}
+
+/** Send an owned prepared request using the caller's fetch implementation. */
+export async function sendPrepared(request, options) {
   // Non-2xx statuses must reach Rust; HTTP success is not invoice acceptance.
-  const result = request.decode(response.status, body);
-  return result instanceof NativeRenewalOutcome ? renewalOutcome(result) : result;
+  return request.decodeResponse(await exchange(request, options));
 }
 
 /** Decode the response to a renewal, for example one stored before a restart. */
 export function decodeRenewalResponse(environment, status, body) {
   return renewalOutcome(NativeRenewalOutcome.decodeResponse(environment, status, body));
-}
-
-/** The native renewal outcome as a union discriminated by `kind`. */
-function renewalOutcome(native) {
-  const compliance = native.complianceCsid();
-  const outcome = compliance === null
-    ? { kind: 'Renewed', credentials: native.productionCsid() }
-    : { kind: 'ComplianceRequired', credentials: compliance };
-  // Until 0.8 a renewal returned credentials. Code that still reads them must not
-  // store `undefined`: the renewal cannot be repeated with the same OTP.
-  for (const name of ['env', 'requestId', 'binarySecurityToken', 'secret']) {
-    Object.defineProperty(outcome, name, { get() {
-      const error = new TypeError(`a renewal returns an outcome: check \`kind\`, then read \`credentials.${name}\``);
-      throw Object.assign(error, { outcome });
-    } });
-  }
-  return outcome;
 }
 
 /** Async convenience API. Preparation and decoding remain in Rust. */
@@ -215,26 +210,48 @@ export class ZatcaClient {
     this.#fetch = fetchImpl;
   }
   async requestComplianceCsid(csr, otp, options = {}) {
-    return this.#send(this.#native.prepareRequestComplianceCsid(csr, otp), options);
+    return this.#send(this.prepareRequestComplianceCsid(csr, otp), options);
   }
   async requestProductionCsid(credentials, options = {}) {
-    return this.#send(this.#native.prepareRequestProductionCsid(credentials), options);
+    return this.#send(this.prepareRequestProductionCsid(credentials), options);
   }
   async renewCsid(credentials, csr, otp, acceptLanguage = null, options = {}) {
-    return this.#send(this.#native.prepareRenewCsid(credentials, csr, otp, acceptLanguage), options);
+    return this.#send(this.prepareRenewCsid(credentials, csr, otp, acceptLanguage), options);
   }
   async checkInvoiceCompliance(invoice, credentials, options = {}) {
-    return this.#send(this.#native.prepareCheckInvoiceCompliance(invoice, credentials), options);
+    return this.#send(this.prepareCheckInvoiceCompliance(invoice, credentials), options);
   }
   async reportSimplifiedInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {}) {
-    return this.#send(this.#native.prepareReportSimplifiedInvoice(invoice, credentials, requireClearanceMode(clearanceMode), acceptLanguage), options);
+    return this.#send(this.prepareReportSimplifiedInvoice(invoice, credentials, clearanceMode, acceptLanguage), options);
   }
   async clearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {}) {
-    return this.#send(this.#native.prepareClearStandardInvoice(invoice, credentials, requireClearanceMode(clearanceMode), acceptLanguage), options);
+    return this.#send(this.prepareClearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage), options);
   }
-  #send(request, options) {
+  prepareRequestComplianceCsid(csr, otp) {
+    return this.#native.prepareRequestComplianceCsid(csr, otp);
+  }
+  prepareRequestProductionCsid(credentials) {
+    return this.#native.prepareRequestProductionCsid(credentials);
+  }
+  prepareRenewCsid(credentials, csr, otp, acceptLanguage = null) {
+    return this.#native.prepareRenewCsid(credentials, csr, otp, acceptLanguage);
+  }
+  prepareCheckInvoiceCompliance(invoice, credentials) {
+    return this.#native.prepareCheckInvoiceCompliance(invoice, credentials);
+  }
+  prepareReportSimplifiedInvoice(invoice, credentials, clearanceMode, acceptLanguage = null) {
+    return this.#native.prepareReportSimplifiedInvoice(invoice, credentials, requireClearanceMode(clearanceMode), acceptLanguage);
+  }
+  prepareClearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage = null) {
+    return this.#native.prepareClearStandardInvoice(invoice, credentials, requireClearanceMode(clearanceMode), acceptLanguage);
+  }
+  async send(request, options = {}) {
+    this.#native.ensureEndpoint(request.url);
     const { timeoutMs, maxResponseBytes } = this.#native;
-    return sendPrepared(request, { timeoutMs, maxResponseBytes, ...options, fetch: this.#fetch });
+    return exchange(request, { timeoutMs, maxResponseBytes, ...options, fetch: this.#fetch });
+  }
+  async #send(request, options) {
+    return request.decodeResponse(await this.send(request, options));
   }
 }
 

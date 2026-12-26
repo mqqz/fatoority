@@ -3,6 +3,8 @@
 // optional strings are `string | null` and failures throw the classes from errors.mjs.
 export { codepoint } from './generated/index.mjs';
 export { BindingError } from './generated/index.mjs';
+import type { HttpResponse } from './http.mjs';
+export { HttpResponse } from './http.mjs';
 
 /** Variant names of `AdjustmentKind`, as returned by its `value`. */
 export type AdjustmentKindValue = 'Allowance' | 'Charge';
@@ -849,6 +851,11 @@ export declare class ComplianceRequest {
    */
   get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): ComplianceCsid;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): ComplianceCsid;
 }
 
 export declare class Config {
@@ -1070,6 +1077,11 @@ export declare class InvoiceRequest {
    */
   get operation(): InvoiceOperation;
   decode(status: number, body: Uint8Array | readonly number[]): ValidationResponse;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): ValidationResponse;
 }
 
 export declare class InvoiceSigner {
@@ -1280,6 +1292,11 @@ export declare class ProductionRequest {
    */
   get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): ProductionCsid;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): ProductionCsid;
 }
 
 /**
@@ -1356,13 +1373,26 @@ export declare class RenewalRequest {
    * with `RenewalOutcome`.
    */
   get env(): Environment;
-  decode(status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
+  decode(status: number, body: Uint8Array | readonly number[]): import('./http.mjs').RenewalOutcome;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): import('./http.mjs').RenewalOutcome;
 }
 
 export declare class SignedInvoice {
   #private;
   private constructor();
   static fromXml(value: string): SignedInvoice;
+  /**
+   * Read a signed invoice from its submission JSON, as version 0.5.0 or later wrote it,
+   * here or with `fatoora invoice-request`. The invoice keeps the exact XML and passes the
+   * same checks as signed XML. The UUID and the hash in the JSON must be those of the XML.
+   * Changes that the invoice hash leaves out, such as other line endings or comments, are
+   * not noticed.
+   */
+  static fromSubmissionJson(json: string): SignedInvoice;
   data(): InvoiceData;
   totals(): InvoiceTotals;
   /**
@@ -1392,6 +1422,13 @@ export declare class SignedInvoice {
    */
   get invoiceHash(): string;
   toXmlBase64(): string;
+  /**
+   * The JSON body that ZATCA receives when the invoice is reported, cleared or checked for
+   * compliance: the invoice hash, the UUID and the exact signed XML in Base64. It has no
+   * credentials, but it does contain the whole invoice, so do not log it. The order of the
+   * fields and the spacing may change between versions of this library.
+   */
+  toSubmissionJson(): string;
   get issuer(): string;
   get serial(): string;
   get certHash(): string;

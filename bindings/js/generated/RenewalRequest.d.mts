@@ -2,6 +2,7 @@
 import type { BindingError } from "./BindingError.mjs"
 import type { Bytes } from "./Bytes.mjs"
 import type { Environment } from "./Environment.mjs"
+import type { HttpResponse } from "./HttpResponse.mjs"
 import type { RenewalOutcome } from "./RenewalOutcome.mjs"
 import type { pointer, codepoint } from "./diplomat-runtime.mjs";
 
@@ -32,4 +33,10 @@ export class RenewalRequest {
     env(): Environment;
 
     decode(status: number, body: Array<number>): RenewalOutcome;
+
+    /**
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
+     */
+    decodeResponse(response: HttpResponse): RenewalOutcome;
 }

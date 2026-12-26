@@ -21,6 +21,8 @@ namespace capi { struct Config; }
 class Config;
 namespace capi { struct Csr; }
 class Csr;
+namespace capi { struct HttpResponse; }
+class HttpResponse;
 namespace capi { struct InvoiceRequest; }
 class InvoiceRequest;
 namespace capi { struct ProductionCsid; }
@@ -77,6 +79,36 @@ public:
   inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> clear_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
+
+  /**
+   * Send the request once and return the response before it is decoded, whatever its
+   * status is. Store it, then pass it to `decode_response` of the request.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>> send_invoice_request(const _native::InvoiceRequest& request) const;
+
+  /**
+   * Send the request once and return the response before it is decoded, whatever its
+   * status is. Store it, then pass it to `decode_response` of the request.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>> send_compliance_request(const _native::ComplianceRequest& request) const;
+
+  /**
+   * Send the request once and return the response before it is decoded, whatever its
+   * status is. Store it, then pass it to `decode_response` of the request.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>> send_production_request(const _native::ProductionRequest& request) const;
+
+  /**
+   * Send the request once and return the response before it is decoded, whatever its
+   * status is. Store it, then pass it to `decode_response` of the request.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::HttpResponse>, std::unique_ptr<_native::BindingError>> send_renewal_request(const _native::RenewalRequest& request) const;
+
+  /**
+   * Refuse a request that a client with another endpoint prepared, for the languages
+   * that send the requests themselves.
+   */
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> ensure_endpoint(std::string_view url) const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::ComplianceRequest>, std::unique_ptr<_native::BindingError>> prepare_request_compliance_csid(const _native::Csr& csr, std::string_view otp) const;
 

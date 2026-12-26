@@ -26,7 +26,8 @@ implementation.
 | `parse_signed_invoice_xml` | Compares | Fails unless the signature, the stored hash and the QR code match the content |
 | `Validator::validate_zatca` | Compares | Reports the same mismatches, and compares the previous hash with the one supplied |
 | `fatoora generate-hash` | Computes | `compute_invoice_hash` of a file |
-| `fatoora invoice-request`, `ZatcaClient` | Reads | Send the stored hash as `invoiceHash`, next to the exact stored XML |
+| `SignedInvoice::to_submission_json` | Reads | Writes the stored hash as `invoiceHash`, next to the exact stored XML. `fatoora invoice-request` and `ZatcaClient` use it. |
+| `SignedInvoice::from_submission_json` | Compares | Fails unless `invoiceHash` is the hash of the XML in the JSON, after the checks of `parse_signed_invoice_xml` |
 
 The bindings have the same names in their own spelling, with these differences:
 

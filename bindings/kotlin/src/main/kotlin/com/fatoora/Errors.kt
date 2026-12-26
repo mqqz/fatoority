@@ -2,7 +2,7 @@ package com.fatoora
 
 /** Category of a library failure; [code] is the stable numeric error code carried by [FatooraException.code]. */
 enum class ErrorKind(val code: Int) {
-    /** A caller-supplied value is malformed or out of range. */
+    /** A caller-supplied value is malformed, out of range or does not fit the client. */
     InvalidInput(1),
     /** Input is well-formed but fails invoice, CSR, or schema validation rules. */
     Validation(2),
@@ -18,7 +18,7 @@ enum class ErrorKind(val code: Int) {
     Network(7),
     /** The ZATCA API rejected the supplied credentials. */
     Unauthorized(8),
-    /** An internal invariant or client state error. */
+    /** An internal invariant error. */
     Internal(9),
     /** The ZATCA API returned an error or non-accepted response. */
     Api(10);
@@ -44,6 +44,31 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
     /** The error category, or `null` when [code] is not known to this version. */
     val kind: ErrorKind? get() = ErrorKind.fromCode(code)
 
+    /** The HTTP status of the response, or `null` when none arrived. */
+    val httpStatus: Int? get() = topLevelValue(detailsJson, "http_status")?.toIntOrNull()
+
+    /**
+     * Whether the same request may succeed later without a change: a failed or broken
+     * connection, a timeout, HTTP 429 or HTTP 5xx.
+     *
+     * It does not say what happened to this request. Unless [isUnsent] is true, ZATCA may
+     * already have accepted the invoice, so send the same signed XML again, never a newly
+     * signed copy.
+     */
+    val isTransient: Boolean get() = topLevelValue(detailsJson, "transient") == "true"
+
+    /**
+     * Whether the request certainly never left: it could not be prepared, or no connection
+     * was made. An error that is not from a request, such as one from loading an invoice, is
+     * `false`. That does not mean that ZATCA received it. If [httpStatus] is `null` too,
+     * nobody knows.
+     */
+    val isUnsent: Boolean get() = topLevelValue(detailsJson, "unsent") == "true"
+
+    /** How long the server asked to wait, from the `Retry-After` header, or `null`. */
+    val retryAfter: java.time.Duration?
+        get() = topLevelValue(detailsJson, "retry_after_seconds")?.toLongOrNull()?.let(java.time.Duration::ofSeconds)
+
     companion object {
         /** Create the subclass that matches [code]; `FatooraException` for an unknown code. */
         @JvmStatic
@@ -65,7 +90,7 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
     }
 }
 
-/** A caller-supplied value is malformed or out of range (code 1). */
+/** A caller-supplied value is malformed, out of range or does not fit the client (code 1). */
 class InvalidInputException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.InvalidInput.code, message, detailsJson)
 
@@ -97,10 +122,37 @@ class NetworkException @JvmOverloads constructor(message: String, detailsJson: S
 class UnauthorizedException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Unauthorized.code, message, detailsJson)
 
-/** An internal invariant or client state error, such as a consumed builder (code 9). */
+/** An internal invariant error, such as a consumed builder (code 9). */
 class InternalException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Internal.code, message, detailsJson)
 
 /** The ZATCA API returned an error or non-accepted response (code 10). */
 class ApiException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     FatooraException(ErrorKind.Api.code, message, detailsJson)
+
+/**
+ * The text of a number, boolean or null at the top level of a JSON object. Android and the
+ * JVM have no JSON parser in common, and the details can hold ZATCA's own JSON deeper down.
+ */
+internal fun topLevelValue(json: String, name: String): String? {
+    var depth = 0
+    var position = 0
+    while (position < json.length) {
+        when (json[position]) {
+            '{', '[' -> depth++
+            '}', ']' -> depth--
+            '"' -> {
+                val start = ++position
+                while (position < json.length && json[position] != '"') position += if (json[position] == '\\') 2 else 1
+                if (position >= json.length) return null
+                val text = json.substring(start, position)
+                val rest = json.substring(position + 1, minOf(json.length, position + 40)).trimStart()
+                if (depth == 1 && text == name && rest.startsWith(":")) {
+                    return rest.drop(1).trimStart().takeWhile { it.isLetterOrDigit() || it == '-' }.ifEmpty { null }
+                }
+            }
+        }
+        position++
+    }
+    return null
+}

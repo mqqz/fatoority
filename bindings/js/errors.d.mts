@@ -32,10 +32,33 @@ export declare class FatooraError extends Error {
   readonly kind: ErrorKind | null;
   /** Structured details, such as validation findings or an HTTP response body. */
   readonly details: Record<string, unknown>;
+  /** The HTTP status of the response, or `null` when none arrived. */
+  get httpStatus(): number | null;
+  /**
+   * Whether the same request may succeed later without a change: a failed or broken
+   * connection, a timeout, HTTP 429 or HTTP 5xx.
+   *
+   * It does not say what happened to this request. Unless `isUnsent` is true, ZATCA may
+   * already have accepted the invoice, so send the same signed XML again, never a newly
+   * signed copy.
+   */
+  get isTransient(): boolean;
+  /**
+   * Whether the request certainly never left, because it could not be prepared or was
+   * cancelled before it was sent. An error that is not from a request, such as one from
+   * loading an invoice, is `false`.
+   *
+   * `false` does not mean that ZATCA received it. If `httpStatus` is `null` too, nobody
+   * knows. `fetch` does not say whether a failed request had a connection, so such a
+   * failure is `false` here.
+   */
+  get isUnsent(): boolean;
+  /** How long the server asked to wait, from the `Retry-After` header, in milliseconds, or `null`. */
+  get retryAfterMs(): number | null;
   /** Create the subclass that matches `code`; `FatooraError` for an unrecognized code. */
   static fromCode(code: number | null, message: string, options?: Omit<FatooraErrorOptions, 'code'>): FatooraError;
 }
-/** Code 1: a caller-supplied value is malformed or out of range. */
+/** Code 1: a caller-supplied value is malformed, out of range or does not fit the client. */
 export declare class InvalidInputError extends FatooraError { readonly code: 1; readonly kind: 'InvalidInput'; }
 /** Code 2: input is well-formed but fails invoice, CSR or schema rules. */
 export declare class ValidationError extends FatooraError { readonly code: 2; readonly kind: 'Validation'; }
@@ -55,7 +78,7 @@ export declare class IoError extends FatooraError { readonly code: 6; readonly k
 export declare class NetworkError extends FatooraError { readonly code: 7; readonly kind: 'Network'; }
 /** Code 8: the ZATCA API rejected the supplied credentials. */
 export declare class UnauthorizedError extends FatooraError { readonly code: 8; readonly kind: 'Unauthorized'; }
-/** Code 9: an internal invariant or client state error. */
+/** Code 9: an internal invariant error. */
 export declare class InternalError extends FatooraError { readonly code: 9; readonly kind: 'Internal'; }
 /** Code 10: the ZATCA API returned an error or non-accepted response. */
 export declare class ApiError extends FatooraError { readonly code: 10; readonly kind: 'Api'; }

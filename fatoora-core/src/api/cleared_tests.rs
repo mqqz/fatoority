@@ -539,7 +539,7 @@ fn errors_name_the_problem_and_never_show_the_invoice() {
     ] {
         assert_eq!(
             details(problem),
-            json!({"type": "api_cleared_invoice", "transient": false, "http_status": 200, "reason": reason,
+            json!({"type": "api_cleared_invoice", "transient": false, "unsent": false, "http_status": 200, "reason": reason,
                 "field": null, "message": problem.to_string()})
         );
     }

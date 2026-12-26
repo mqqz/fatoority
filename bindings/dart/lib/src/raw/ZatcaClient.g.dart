@@ -69,6 +69,19 @@ final class ZatcaClient implements ffi.Finalizable {
     return result;
   }
 
+  /// Refuse a request that a client with another endpoint prepared, for the languages
+  /// that send the requests themselves.
+  ///
+  /// Throws [BindingError] on failure.
+  void ensureEndpoint(String url) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_ZatcaClient_ensure_endpoint(_ffi, url._utf8AllocIn(temp.arena));
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -174,6 +187,12 @@ external int _fatoora_ZatcaClient_connect_timeout_ms(ffi.Pointer<ffi.Opaque> sel
 @ffi.Native<ffi.Uint32 Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_max_response_bytes')
 // ignore: non_constant_identifier_names
 external int _fatoora_ZatcaClient_max_response_bytes(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, _SliceUtf8)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_ensure_endpoint')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_ZatcaClient_ensure_endpoint(ffi.Pointer<ffi.Opaque> self, _SliceUtf8 url);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

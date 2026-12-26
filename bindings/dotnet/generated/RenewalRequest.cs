@@ -241,6 +241,36 @@ public partial class RenewalRequest: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>RenewalOutcome</c> allocated on Rust side.
+    /// </returns>
+    public RenewalOutcome DecodeResponse(ZatcaHttpResponse response)
+    {
+        unsafe
+        {
+            if (response == null) throw new ArgumentNullException(nameof(response));
+            BorrowLease<Raw.RenewalRequest>? selfLease = null;
+            BorrowLease<Raw.ZatcaHttpResponse>? responseLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                responseLease = response._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.RenewalRequest.DecodeResponse(selfLease!.Ptr, responseLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return RenewalOutcome.FromNative(new NativeRenewalOutcome(result.Ok));
+            }
+            finally
+            {
+                selfLease?.Release();
+                responseLease?.Release();
+            }
+        }
+    }
+
     private void Cleanup()
     {
         unsafe

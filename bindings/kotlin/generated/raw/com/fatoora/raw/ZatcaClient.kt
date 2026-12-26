@@ -15,6 +15,10 @@ internal interface ZatcaClientLib: Library {
     fun fatoora_ZatcaClient_check_invoice_compliance(handle: Pointer, invoice: Pointer, credentials: Pointer): ResultPointerPointer
     fun fatoora_ZatcaClient_report_simplified_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, clearanceMode: Int, acceptLanguage: OptionSlice): ResultPointerPointer
     fun fatoora_ZatcaClient_clear_standard_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, clearanceMode: Int, acceptLanguage: OptionSlice): ResultPointerPointer
+    fun fatoora_ZatcaClient_send_invoice_request(handle: Pointer, request: Pointer): ResultPointerPointer
+    fun fatoora_ZatcaClient_send_compliance_request(handle: Pointer, request: Pointer): ResultPointerPointer
+    fun fatoora_ZatcaClient_send_production_request(handle: Pointer, request: Pointer): ResultPointerPointer
+    fun fatoora_ZatcaClient_send_renewal_request(handle: Pointer, request: Pointer): ResultPointerPointer
     fun fatoora_ZatcaClient_prepare_request_compliance_csid(handle: Pointer, csr: Pointer, otp: Slice): ResultPointerPointer
     fun fatoora_ZatcaClient_prepare_request_production_csid(handle: Pointer, credentials: Pointer): ResultPointerPointer
     fun fatoora_ZatcaClient_prepare_renew_csid(handle: Pointer, credentials: Pointer, csr: Pointer, otp: Slice, acceptLanguage: OptionSlice): ResultPointerPointer
@@ -214,6 +218,90 @@ class ZatcaClient internal constructor (
             }
         } finally {
             acceptLanguageSliceMemory?.close()
+        }
+    }
+
+    /**
+     * Send the request once and return the response before it is decoded, whatever its
+     * status is. Store it, then pass it to `decode_response` of the request.
+     */
+    fun sendInvoiceRequest(request: InvoiceRequest): Result<ZatcaHttpResponse> {
+
+        val returnVal = lib.fatoora_ZatcaClient_send_invoice_request(handle, request.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = ZatcaHttpResponse(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Send the request once and return the response before it is decoded, whatever its
+     * status is. Store it, then pass it to `decode_response` of the request.
+     */
+    fun sendComplianceRequest(request: ComplianceRequest): Result<ZatcaHttpResponse> {
+
+        val returnVal = lib.fatoora_ZatcaClient_send_compliance_request(handle, request.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = ZatcaHttpResponse(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Send the request once and return the response before it is decoded, whatever its
+     * status is. Store it, then pass it to `decode_response` of the request.
+     */
+    fun sendProductionRequest(request: ProductionRequest): Result<ZatcaHttpResponse> {
+
+        val returnVal = lib.fatoora_ZatcaClient_send_production_request(handle, request.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = ZatcaHttpResponse(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Send the request once and return the response before it is decoded, whatever its
+     * status is. Store it, then pass it to `decode_response` of the request.
+     */
+    fun sendRenewalRequest(request: RenewalRequest): Result<ZatcaHttpResponse> {
+
+        val returnVal = lib.fatoora_ZatcaClient_send_renewal_request(handle, request.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = ZatcaHttpResponse(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
         }
     }
 

@@ -20,6 +20,11 @@ final sandboxClearance = File(
 final syntheticClearance = File(
   '$_root/clearance/synthetic-200.json',
 ).readAsBytesSync();
+
+/// The JSON that the released 0.8.0 command line tool wrote.
+final storedSubmission = File(
+  '$_root/submissions/simplified-invoice-0.8.0.json',
+).readAsStringSync();
 final certificateDer = File(
   '$_root/sdk-parity/credentials/certificate.der',
 ).readAsBytesSync();

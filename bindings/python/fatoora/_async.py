@@ -12,9 +12,10 @@ from datetime import timedelta
 import json
 from typing import TYPE_CHECKING, Any, Literal, Optional, Union
 
-from .api import (ClearanceMode, ComplianceCsid, Config, Csr, ProductionCsid, RenewalOutcome,
-                  SignedInvoice, ValidationResponse, ZatcaClient, _call, _clearance_mode, _renewal_outcome,
-                  _timeout_ms)
+from . import _native
+from .api import (ClearanceMode, ComplianceCsid, Config, Csr, HttpResponse, PreparedRequest, ProductionCsid,
+                  RenewalOutcome, SignedInvoice, ValidationResponse, ZatcaClient, _call, _PreparedRequest,
+                  _RequestPreparation)
 from .errors import InvalidInputError, NetworkError
 
 if TYPE_CHECKING:
@@ -31,10 +32,10 @@ def _import_httpx():
     return httpx
 
 
-def _network_error(message: str, cause: BaseException, transient: bool = True) -> NetworkError:
+def _network_error(message: str, cause: BaseException, *, transient: bool = True, unsent: bool = False) -> NetworkError:
     # The shape of the core's transport errors (details type "network").
     return NetworkError(f"{message}: {cause}" if str(cause) else message,
-                        details={"type": "network", "transient": transient,
+                        details={"type": "network", "transient": transient, "unsent": unsent,
                                  "diagnostics": [{"message": str(cause) or message}]})
 
 
@@ -42,22 +43,15 @@ def _read_error(status: int, cause: BaseException) -> NetworkError:
     # The core's ``ZatcaError::ResponseRead``: headers arrived, the body did not.
     text = str(cause) or type(cause).__name__
     return NetworkError(f"Failed to read ZATCA response (HTTP {status}): {text}",
-                        details={"type": "api_response_read", "http_status": status, "transient": True,
+                        details={"type": "api_response_read", "http_status": status, "transient": True, "unsent": False,
                                  "message": text})
-
-
-def _too_large_error(status: int, limit: int) -> NetworkError:
-    # The core's ``ZatcaError::ResponseTooLarge``.
-    return NetworkError(f"ZATCA response (HTTP {status}) is larger than {limit} bytes",
-                        details={"type": "api_response_too_large", "http_status": status, "limit": limit,
-                                 "transient": status == 429 or 500 <= status < 600})
 
 
 class _TooLarge(Exception):
     pass
 
 
-class AsyncZatcaClient:
+class AsyncZatcaClient(_RequestPreparation):
     """Asynchronous ZATCA gateway client for ``asyncio``.
 
     It has the methods of :class:`~fatoora.ZatcaClient`, as coroutines, and
@@ -129,7 +123,7 @@ class AsyncZatcaClient:
 
     def _client(self) -> ZatcaClient:
         if self._native is None:
-            raise InvalidInputError("object is closed", details={"type": "binding_error"})
+            raise InvalidInputError("object is closed", details={"type": "binding_error", "unsent": True})
         return self._native
 
     def _prepare(self, method: str, *args):
@@ -137,69 +131,76 @@ class AsyncZatcaClient:
 
     async def request_compliance_csid(self, csr: Csr, otp: str) -> ComplianceCsid:
         """Exchange a CSR and OTP for compliance CSID credentials."""
-        request = self._prepare("prepare_request_compliance_csid", csr, otp)
-        return ComplianceCsid._wrap(await self._send(request, invoice=False))
+        request = self.prepare_request_compliance_csid(csr, otp)
+        return request.decode_response(await self.send(request))
 
     async def request_production_csid(self, ccsid: ComplianceCsid) -> ProductionCsid:
         """Exchange compliance credentials for production CSID credentials."""
-        request = self._prepare("prepare_request_production_csid", ccsid)
-        return ProductionCsid._wrap(await self._send(request, invoice=False))
+        request = self.prepare_request_production_csid(ccsid)
+        return request.decode_response(await self.send(request))
 
     async def renew_csid(self, pcsid: ProductionCsid, csr: Csr, otp: str,
                          accept_language: Optional[str] = None) -> RenewalOutcome:
         """Renew production credentials with a new CSR and OTP. ZATCA normally returns
         ``ComplianceRequired``: the new certificate must pass the compliance checks first."""
-        request = self._prepare("prepare_renew_csid", pcsid, csr, otp, accept_language)
-        return _renewal_outcome(await self._send(request, invoice=False))
+        request = self.prepare_renew_csid(pcsid, csr, otp, accept_language)
+        return request.decode_response(await self.send(request))
 
     async def check_invoice_compliance(self, invoice: SignedInvoice, ccsid: ComplianceCsid) -> ValidationResponse:
-        request = self._prepare("prepare_check_invoice_compliance", invoice, ccsid)
-        return ValidationResponse._wrap(await self._send(request, invoice=True))
+        request = self.prepare_check_invoice_compliance(invoice, ccsid)
+        return request.decode_response(await self.send(request))
 
     async def report_simplified_invoice(self, invoice: SignedInvoice, pcsid: ProductionCsid, *,
                                         clearance: ClearanceMode,
                                         accept_language: Optional[str] = None) -> ValidationResponse:
         """Report a simplified invoice. ``clearance`` sets the ``Clearance-Status`` header."""
-        mode = _clearance_mode(clearance)
-        request = self._prepare("prepare_report_simplified_invoice", invoice, pcsid, mode, accept_language)
-        return ValidationResponse._wrap(await self._send(request, invoice=True))
+        request = self.prepare_report_simplified_invoice(
+            invoice, pcsid, clearance=clearance, accept_language=accept_language)
+        return request.decode_response(await self.send(request))
 
     async def clear_standard_invoice(self, invoice: SignedInvoice, pcsid: ProductionCsid, *,
                                      clearance: ClearanceMode,
                                      accept_language: Optional[str] = None) -> ValidationResponse:
         """Clear a standard invoice. ``clearance`` sets the ``Clearance-Status`` header."""
-        mode = _clearance_mode(clearance)
-        request = self._prepare("prepare_clear_standard_invoice", invoice, pcsid, mode, accept_language)
-        return ValidationResponse._wrap(await self._send(request, invoice=True))
+        request = self.prepare_clear_standard_invoice(
+            invoice, pcsid, clearance=clearance, accept_language=accept_language)
+        return request.decode_response(await self.send(request))
 
-    async def _send(self, request, *, invoice: bool):
-        """Send a prepared request and decode the reply, as the native client does.
+    async def send(self, request: PreparedRequest) -> HttpResponse:
+        """Send a prepared request once and return the response as it arrived, whatever its
+        status is.
 
-        A failure before the response headers is a ``NetworkError``. A body
-        that cannot be read is a ``NetworkError`` for invoice operations; the
-        CSID endpoints decode an empty body instead (a stalled body, past the
-        timeout, is a ``NetworkError`` everywhere). Every HTTP status, a
-        redirect included, reaches the native decoder.
+        Store it, then pass it to ``decode_response`` of the request. The other methods do
+        both in one step. Raises ``NetworkError`` if no response arrived. Unless its
+        ``is_unsent`` is true, ZATCA may have received the request. With your own
+        ``http_client``, ``is_unsent`` is not true for a failed connection, because that
+        client may have tried more than once.
         """
+        if not isinstance(request, _PreparedRequest):
+            raise TypeError("request must come from one of the prepare_ methods")
+        _call(lambda client, prepared: client.ensure_endpoint(prepared.url()), self._client(), request)
         httpx = self._httpx
         http = self._http
         # Read the native request completely before awaiting. Like the native client,
         # it asks for no compression, whatever an injected client does by default.
-        headers = [tuple(pair) for pair in json.loads(_call(request.headers_json))]
-        built = http.build_request(_call(request.method), _call(request.url),
-                                   headers=[*headers, ("Accept-Encoding", "identity")],
-                                   content=_call(request.body))
+        built = http.build_request(request.method, request.url,
+                                   headers=[*request.headers, ("Accept-Encoding", "identity")],
+                                   content=request.body)
         status: Optional[int] = None
+        headers = "[]"
+        body = bytearray()
 
-        async def exchange() -> bytes:
-            nonlocal status
+        async def exchange() -> None:
+            nonlocal status, headers
             response = await http.send(built, stream=True, follow_redirects=False)
             try:
+                # Latin-1, as in the native client.
+                headers = json.dumps([[name.decode("latin-1").lower(), value.decode("latin-1")]
+                                      for name, value in response.headers.raw])
                 status = response.status_code
                 length = response.headers.get("content-length", "")
                 if length.isdecimal() and int(length) > self._limit:
                     raise _TooLarge
-                body = bytearray()
                 # Unlike aiter_bytes, aiter_raw does not decompress, which could
                 # allocate far more than the limit before a chunk is checked. An event
                 # hook or a mock transport may have read the whole body already.
@@ -207,32 +208,29 @@ class AsyncZatcaClient:
                 async for chunk in chunks():
                     if len(chunk) > self._limit - len(body):
                         raise _TooLarge
-                    body += chunk
-                return bytes(body)
+                    body.extend(chunk)
             finally:
                 await response.aclose()
 
+        def received(make=_native.HttpResponse.received, *args: Any) -> HttpResponse:
+            return HttpResponse._wrap(_call(make, status, headers, bytes(body), *args))
+
         try:
-            body = await asyncio.wait_for(exchange(), self._timeout)
+            await asyncio.wait_for(exchange(), self._timeout)
         except _TooLarge:
-            assert status is not None
-            if invoice or 200 <= status < 300 or status == 428:
-                raise _too_large_error(status, self._limit) from None
-            body = b""
-        except (asyncio.TimeoutError, httpx.TimeoutException) as exc:
-            if status is not None and invoice:
-                raise _read_error(status, exc) from exc
-            raise _network_error("ZATCA request timed out", exc) from exc
+            return received(_native.HttpResponse.too_large, self._limit)
         except (httpx.InvalidURL, httpx.UnsupportedProtocol) as exc:
             # Never sent: resending the same request fails the same way.
-            raise _network_error("ZATCA request failed", exc, transient=False) from exc
-        except (httpx.HTTPError, OSError) as exc:
-            if status is None:
-                raise _network_error("ZATCA request failed", exc) from exc
-            # A lost body matters when it would carry the result; an error
-            # status decodes from the status alone, as in the native client.
-            if invoice or 200 <= status < 300 or status == 428:
-                raise _read_error(status, exc) from exc
-            body = b""
-        assert status is not None
-        return _call(request.decode, status, body)
+            raise _network_error("ZATCA request failed", exc, transient=False, unsent=True) from exc
+        except (httpx.HTTPError, OSError, asyncio.TimeoutError) as exc:
+            if status is not None:
+                response = received(_native.HttpResponse.interrupted, "")
+                response._failure = _read_error(status, exc)
+                response._failure.__cause__ = exc
+                return response
+            # Another client can have tried before, so only this one's says that nothing was sent.
+            unsent = self._owns_http and isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
+            timed_out = isinstance(exc, (httpx.TimeoutException, asyncio.TimeoutError))
+            raise _network_error("ZATCA request timed out" if timed_out else "ZATCA request failed",
+                                 exc, unsent=unsent) from exc
+        return received()

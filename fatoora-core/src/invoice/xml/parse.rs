@@ -9,7 +9,8 @@ use crate::invoice::xml::constants::{DS_NS, XADES_NS};
 use crate::invoice::{
     Address, CountryCode, CurrencyCode, FinalizedInvoice, InvoiceBuilder, InvoiceDate,
     InvoiceFlags, InvoiceHash, InvoiceSubType, InvoiceTimestamp, InvoiceType, InvoiceUuid,
-    LineItem, OriginalInvoiceRef, OtherId, Party, SellerRole, SignedInvoice, VatCategory, VatId,
+    LineItem, OriginalInvoiceRef, OtherId, Party, SellerRole, SignedInvoice, SubmissionJsonProblem,
+    VatCategory, VatId,
 };
 use base64ct::{Base64, Encoding};
 use chrono::{NaiveDateTime, NaiveTime};
@@ -56,6 +57,10 @@ pub enum ParseError {
         /// The rejected value.
         value: String,
     },
+    /// The JSON given to [`SignedInvoice::from_submission_json`] cannot be used. The
+    /// error never has the content of the JSON.
+    #[error("invalid submission JSON: {0}")]
+    SubmissionJson(#[source] SubmissionJsonProblem),
 }
 
 impl ParseError {
@@ -68,7 +73,9 @@ impl ParseError {
             Self::Io { .. } => crate::ErrorKind::Io,
             Self::XmlParse(_) => crate::ErrorKind::Xml,
             Self::XPath(_) => crate::ErrorKind::Parse,
-            Self::MissingField(_) | Self::InvalidValue { .. } => crate::ErrorKind::InvalidInput,
+            Self::MissingField(_) | Self::InvalidValue { .. } | Self::SubmissionJson(_) => {
+                crate::ErrorKind::InvalidInput
+            }
         }
     }
 }

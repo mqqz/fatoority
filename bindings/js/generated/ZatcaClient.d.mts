@@ -27,6 +27,12 @@ export class ZatcaClient {
 
     maxResponseBytes(): number;
 
+    /**
+     * Refuse a request that a client with another endpoint prepared, for the languages
+     * that send the requests themselves.
+     */
+    ensureEndpoint(url: string): void;
+
     prepareRequestComplianceCsid(csr: Csr, otp: string): ComplianceRequest;
 
     prepareRequestProductionCsid(credentials: ComplianceCsid): ProductionRequest;

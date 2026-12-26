@@ -1,0 +1,146 @@
+package com.fatoora.raw;
+import com.sun.jna.Callback
+import com.sun.jna.Library
+import com.sun.jna.Native
+import com.sun.jna.Pointer
+import com.sun.jna.Structure
+
+internal interface ZatcaHttpResponseLib: Library {
+    fun fatoora_HttpResponse_destroy(handle: Pointer)
+    fun fatoora_HttpResponse_status(handle: Pointer): FFIUint16
+    fun fatoora_HttpResponse_headers_json(handle: Pointer, write: Pointer): ResultUnitPointer
+    fun fatoora_HttpResponse_header(handle: Pointer, name: Slice, write: Pointer): OptionUnit
+    fun fatoora_HttpResponse_body(handle: Pointer): ResultPointerPointer
+    fun fatoora_HttpResponse_is_complete(handle: Pointer): Byte
+    fun fatoora_HttpResponse_retry_after_seconds(handle: Pointer): OptionFFIUint32
+}
+/**
+ * An HTTP response as it arrived, before it is decoded. Store its status and body, with
+ * the operation or environment of the request, to decode it again later.
+ *
+ * The body can have an invoice, or the token and secret of new credentials, so protect
+ * it and keep it out of your logs.
+ */
+class ZatcaHttpResponse internal constructor (
+    internal val handle: Pointer,
+    // These ensure that anything that is borrowed is kept alive and not cleaned
+    // up by the garbage collector.
+    internal val selfEdges: List<Any>,
+    @Volatile
+    internal var owned: Boolean,
+)  {
+
+    init {
+        if (this.owned) {
+            this.registerFinalizer()
+        }
+    }
+    private fun registerFinalizer() {
+        this.owned = true
+    }
+
+    @Override
+    @SuppressWarnings("Finalize")
+    fun finalize() {
+        if (owned)
+            lib.fatoora_HttpResponse_destroy(handle)
+    }
+
+    companion object {
+        internal val libClass: Class<ZatcaHttpResponseLib> = ZatcaHttpResponseLib::class.java
+        internal val lib: ZatcaHttpResponseLib = Native.load("fatoora_ffi", libClass)
+    }
+
+    /**
+     * The HTTP status.
+     */
+    fun status(): UShort {
+
+        val returnVal = lib.fatoora_HttpResponse_status(handle);
+        return (returnVal.toUShort())
+    }
+
+    /**
+     * Every header, as a JSON list of name and value pairs.
+     */
+    fun headersJson(): Result<String> {
+        val write = DW.lib.diplomat_buffer_write_create(0)
+        val returnVal = lib.fatoora_HttpResponse_headers_json(handle, write);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+
+            val returnString = DW.writeToString(write)
+            return returnString.ok()
+        } else {
+            DW.lib.diplomat_buffer_write_destroy(write)
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * The first header with this name, in any case, or null when there is none.
+     */
+    fun header(name: String): String? {
+        val nameSliceMemory = PrimitiveArrayTools.borrowUtf8(name)
+        val write = DW.lib.diplomat_buffer_write_create(0)
+        val returnVal = lib.fatoora_HttpResponse_header(handle, nameSliceMemory.slice, write);
+        try {
+
+            if (returnVal.option() == null) {
+                DW.lib.diplomat_buffer_write_destroy(write)
+                return null
+            }
+
+            val returnString = DW.writeToString(write)
+            return returnString
+
+        } finally {
+            nameSliceMemory.close()
+        }
+    }
+
+    /**
+     * The exact bytes of the body, or those that arrived if it is not complete.
+     */
+    fun body(): Result<Bytes> {
+
+        val returnVal = lib.fatoora_HttpResponse_body(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = Bytes(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Whether the whole body was read. It is not if the connection broke, the request
+     * timed out or the body is larger than the limit. Do not store an incomplete
+     * response as ZATCA's answer.
+     */
+    fun isComplete(): Boolean {
+
+        val returnVal = lib.fatoora_HttpResponse_is_complete(handle);
+        return (returnVal > 0)
+    }
+
+    /**
+     * How many seconds the server asks you to wait, from the `Retry-After` header, or
+     * null when it does not say.
+     */
+    fun retryAfterSeconds(): UInt? {
+
+        val returnVal = lib.fatoora_HttpResponse_retry_after_seconds(handle);
+        return returnVal.option()?.toUInt()
+    }
+
+}
