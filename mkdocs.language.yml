@@ -2,6 +2,8 @@
 # FATOORITY_DOCS_LANG set; pages a language does not have drop out of the nav.
 INHERIT: mkdocs.yml
 docs_dir: docs/sdk
+theme:
+  static_templates: []
 
 nav:
   - Get started:

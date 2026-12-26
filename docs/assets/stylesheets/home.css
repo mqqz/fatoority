@@ -1,4 +1,4 @@
-/* The landing page. */
+/* The landing page. The language cards are also on 300.html. */
 .fy-hero {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
@@ -33,6 +33,7 @@
 /* Language cards. */
 .fy-cards {
   display: grid;
+  grid-auto-rows: 1fr;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin: 1.4em 0;

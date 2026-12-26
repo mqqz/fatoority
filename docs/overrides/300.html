@@ -1,0 +1,21 @@
+{#-
+  The page an old URL shows when a guide now exists once per language.
+  scripts/build_docs.py copies it to each `split` URL in docs/redirects.yml.
+  MkDocs gives pages named after a status code absolute links, so the copies work at any depth.
+-#}
+{% extends "main.html" %}
+{% block htmltitle %}
+  <title>Choose your language - fatoority docs</title>
+{% endblock %}
+{% block extrahead %}
+  {{ super() }}
+  <!-- split page head -->
+{% endblock %}
+{% block site_nav %}{% endblock %}
+{% block content %}
+  <h1>Choose your language</h1>
+  <p>This page now has a version for each language.</p>
+  <div class="fy-cards">
+{{ language_cards }}
+  </div>
+{% endblock %}

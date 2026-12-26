@@ -66,7 +66,7 @@ languages:
     title: "ZATCA Phase 2 Java SDK"
     description: "ZATCA Phase 2 e-invoicing for Java, Spring Boot and Android. Build, sign, validate and report Saudi invoices."
     card: "Spring Boot, Android"
-    icon: material/language-java
+    icon: fontawesome/brands/java
     tabs: [Java]
     overlays: [jvm, java]
     fence: java
