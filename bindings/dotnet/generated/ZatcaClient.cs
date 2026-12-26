@@ -331,6 +331,126 @@ public partial class ZatcaClient: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
+    /// A <c>ZatcaHttpResponse</c> allocated on Rust side.
+    /// </returns>
+    private ZatcaHttpResponse SendInvoiceRequest(InvoiceRequest request)
+    {
+        unsafe
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            BorrowLease<Raw.ZatcaClient>? selfLease = null;
+            BorrowLease<Raw.InvoiceRequest>? requestLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                requestLease = request._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ZatcaClient.SendInvoiceRequest(selfLease!.Ptr, requestLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ZatcaHttpResponse(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+                requestLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ZatcaHttpResponse</c> allocated on Rust side.
+    /// </returns>
+    private ZatcaHttpResponse SendComplianceRequest(ComplianceRequest request)
+    {
+        unsafe
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            BorrowLease<Raw.ZatcaClient>? selfLease = null;
+            BorrowLease<Raw.ComplianceRequest>? requestLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                requestLease = request._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ZatcaClient.SendComplianceRequest(selfLease!.Ptr, requestLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ZatcaHttpResponse(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+                requestLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ZatcaHttpResponse</c> allocated on Rust side.
+    /// </returns>
+    private ZatcaHttpResponse SendProductionRequest(ProductionRequest request)
+    {
+        unsafe
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            BorrowLease<Raw.ZatcaClient>? selfLease = null;
+            BorrowLease<Raw.ProductionRequest>? requestLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                requestLease = request._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ZatcaClient.SendProductionRequest(selfLease!.Ptr, requestLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ZatcaHttpResponse(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+                requestLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ZatcaHttpResponse</c> allocated on Rust side.
+    /// </returns>
+    private ZatcaHttpResponse SendRenewalRequest(RenewalRequest request)
+    {
+        unsafe
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            BorrowLease<Raw.ZatcaClient>? selfLease = null;
+            BorrowLease<Raw.RenewalRequest>? requestLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                requestLease = request._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ZatcaClient.SendRenewalRequest(selfLease!.Ptr, requestLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ZatcaHttpResponse(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+                requestLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
     /// A <c>ComplianceRequest</c> allocated on Rust side.
     /// </returns>
     public ComplianceRequest PrepareRequestComplianceCsid(Csr csr, string otp)

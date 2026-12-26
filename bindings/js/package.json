@@ -57,6 +57,8 @@
     "index.d.mts",
     "errors.mjs",
     "errors.d.mts",
+    "http.mjs",
+    "http.d.mts",
     "patch.mjs",
     "raw.mjs",
     "raw.d.mts",

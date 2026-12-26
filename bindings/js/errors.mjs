@@ -35,6 +35,18 @@ export class FatooraError extends Error {
     this.details = details;
   }
 
+  /** The HTTP status of the response, or `null` when none arrived. */
+  get httpStatus() { return this.details.http_status ?? null; }
+  /** Whether the same request may succeed later without a change. */
+  get isTransient() { return this.details.transient === true; }
+  /** Whether the request certainly never left. */
+  get isUnsent() { return this.details.unsent === true; }
+  /** How long the server asked to wait, in milliseconds, or `null`. */
+  get retryAfterMs() {
+    const seconds = this.details.retry_after_seconds ?? null;
+    return seconds === null ? null : seconds * 1000;
+  }
+
   /** Create the subclass that matches `code`; `FatooraError` for an unrecognized code. */
   static fromCode(code, message, { details = {}, cause } = {}) {
     const ErrorClass = classes.get(code) ?? FatooraError;

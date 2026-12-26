@@ -70,6 +70,19 @@ final class InvoiceRequest implements ffi.Finalizable {
     return write.finalize();
   }
 
+  /// For `ZatcaClient::ensure_endpoint`.
+  ///
+  /// Throws [BindingError] on failure.
+  String endpoint() {
+    final write = _Write();
+    final result = _fatoora_InvoiceRequest_endpoint(_ffi, write._ffi);
+    if (!result.isOk) {
+      write.discard();
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return write.finalize();
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -119,6 +132,18 @@ final class InvoiceRequest implements ffi.Finalizable {
     return ValidationResponse._fromFfi(result.union.ok, []);
   }
 
+  /// Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+  /// error, unless the status says enough.
+  ///
+  /// Throws [BindingError] on failure.
+  ValidationResponse decodeResponse(HttpResponse response) {
+    final result = _fatoora_InvoiceRequest_decode_response(_ffi, response._ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return ValidationResponse._fromFfi(result.union.ok, []);
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -138,6 +163,12 @@ external _ResultVoidOpaque _fatoora_InvoiceRequest_method(ffi.Pointer<ffi.Opaque
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceRequest_url')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_InvoiceRequest_url(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceRequest_endpoint')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_InvoiceRequest_endpoint(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
 
 // ignore: experimental_member_use
 @meta.RecordUse()
@@ -162,5 +193,11 @@ external _ResultInt32Opaque _fatoora_InvoiceRequest_operation(ffi.Pointer<ffi.Op
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Uint16, _SliceUint8)>(isLeaf: false, symbol: 'fatoora_InvoiceRequest_decode')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_InvoiceRequest_decode(ffi.Pointer<ffi.Opaque> self, int status, _SliceUint8 body);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceRequest_decode_response')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_InvoiceRequest_decode_response(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> response);
 
 // dart format on

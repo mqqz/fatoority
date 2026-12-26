@@ -15,6 +15,8 @@ namespace capi { struct BindingError; }
 class BindingError;
 namespace capi { struct Bytes; }
 class Bytes;
+namespace capi { struct HttpResponse; }
+class HttpResponse;
 namespace capi { struct ProductionCsid; }
 class ProductionCsid;
 class Environment;
@@ -43,6 +45,13 @@ public:
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> url_write(W& writeable_output) const;
 
+  /**
+   * For `ZatcaClient::ensure_endpoint`.
+   */
+  inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> endpoint() const;
+  template<typename W>
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> endpoint_write(W& writeable_output) const;
+
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> headers_json() const;
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> headers_json_write(W& writeable_output) const;
@@ -56,6 +65,12 @@ public:
   inline _native::diplomat::result<_native::Environment, std::unique_ptr<_native::BindingError>> env() const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>> decode(uint16_t status, _native::diplomat::span<const uint8_t> body) const;
+
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>> decode_response(const _native::HttpResponse& response) const;
 
     inline const _native::capi::ProductionRequest* AsFFI() const;
     inline _native::capi::ProductionRequest* AsFFI();

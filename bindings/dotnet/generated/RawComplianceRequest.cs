@@ -27,6 +27,9 @@ internal partial struct ComplianceRequest
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ComplianceRequest_decode", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultComplianceCsidBindingError Decode(ComplianceRequest* handle, ushort status, DiplomatSliceU8 body);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ComplianceRequest_decode_response", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultComplianceCsidBindingError DecodeResponse(ComplianceRequest* handle, ZatcaHttpResponse* response);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ComplianceRequest_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(ComplianceRequest* handle);
 }

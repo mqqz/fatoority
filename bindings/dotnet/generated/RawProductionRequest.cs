@@ -27,6 +27,9 @@ internal partial struct ProductionRequest
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ProductionRequest_decode", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultProductionCsidBindingError Decode(ProductionRequest* handle, ushort status, DiplomatSliceU8 body);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ProductionRequest_decode_response", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultProductionCsidBindingError DecodeResponse(ProductionRequest* handle, ZatcaHttpResponse* response);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ProductionRequest_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(ProductionRequest* handle);
 }

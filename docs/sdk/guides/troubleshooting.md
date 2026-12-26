@@ -125,7 +125,7 @@ Search this page for the message you see.
 | --- | --- |
 | Status 401 | The token, the secret and the environment must belong together. Sandbox credentials work in the sandbox only. |
 | An error from {{ "ZATCA in `validationResults`" if slug == "cli" else "`" ~ name("ensure_accepted") ~ "`" }} | ZATCA answered, but did not accept the invoice. Read its messages and fix the data. |
-| Status 303 on clearance | Clearance is switched off at ZATCA. Report the invoice instead. |
+| Status 303 on clearance | The invoice was not cleared. Clearance may be switched off at ZATCA, but the status alone does not prove it: another server can redirect too. Keep the answer and find out from ZATCA. |
 | A timeout or a server error | Send the same signed XML again. Never sign it again. |
 {% if slug not in ("cli", "javascript") %}
 | `FATOORA_ZATCA_BASE_URL is set but no longer used` | [Set the endpoint](../reference/api-client.md#endpoint) in your code, or unset the variable. |

@@ -7,6 +7,7 @@ base :class:`FatooraError` with ``kind`` set to ``None``.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from enum import IntEnum
 from typing import Any, ClassVar
 
@@ -61,6 +62,39 @@ class FatooraError(RuntimeError):
         """The human-readable message; do not parse it."""
         return str(self.args[0]) if self.args else ""
 
+    @property
+    def http_status(self) -> int | None:
+        """The HTTP status of the response, or ``None`` when none arrived."""
+        return self.details.get("http_status")
+
+    @property
+    def is_transient(self) -> bool:
+        """Whether the same request may succeed later without a change: a failed or broken
+        connection, a timeout, HTTP 429 or HTTP 5xx.
+
+        It does not say what happened to this request. Unless :attr:`is_unsent` is true,
+        ZATCA may already have accepted the invoice, so send the same signed XML again,
+        never a newly signed copy.
+        """
+        return self.details.get("transient") is True
+
+    @property
+    def is_unsent(self) -> bool:
+        """Whether the request certainly never left: it could not be prepared, or no
+        connection was made. An error that is not from a request, such as one from loading
+        an invoice, is ``False``.
+
+        ``False`` does not mean that ZATCA received it. If :attr:`http_status` is ``None``
+        too, nobody knows.
+        """
+        return self.details.get("unsent") is True
+
+    @property
+    def retry_after(self) -> timedelta | None:
+        """How long the server asked to wait, from the ``Retry-After`` header, or ``None``."""
+        seconds = self.details.get("retry_after_seconds")
+        return None if seconds is None else timedelta(seconds=seconds)
+
     @staticmethod
     def from_code(code: int | None, message: str, details: dict[str, Any] | None = None) -> FatooraError:
         """Create the subclass that matches ``code``; ``FatooraError`` for an unknown code."""
@@ -70,7 +104,7 @@ class FatooraError(RuntimeError):
 
 
 class InvalidInputError(FatooraError, ValueError):
-    """A caller-supplied value is malformed or out of range (code 1)."""
+    """A caller-supplied value is malformed, out of range or does not fit the client (code 1)."""
 
     _default_kind = ErrorKind.INVALID_INPUT
 
@@ -118,7 +152,7 @@ class UnauthorizedError(FatooraError):
 
 
 class InternalError(FatooraError):
-    """An internal invariant or client state error (code 9)."""
+    """An internal invariant error (code 9)."""
 
     _default_kind = ErrorKind.INTERNAL
 

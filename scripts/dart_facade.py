@@ -32,7 +32,7 @@ SNAPSHOTS = {
 }
 # Written by hand in lib/src, or converted to a Dart type.
 HANDWRITTEN = {
-    "BindingError", "Bytes", "BytesList", "ComplianceRequest", "Config", "InvoiceRequest",
+    "BindingError", "Bytes", "BytesList", "ComplianceRequest", "Config", "HttpResponse", "InvoiceRequest",
     "ProductionRequest", "RenewalOutcome", "RenewalRequest", "ValidationResponse",
     "VatId", "Xml", "ZatcaClient", "ZatcaClientBuilder",
 }

@@ -6,6 +6,8 @@ export { ComplianceCsid } from "./ComplianceCsid.mjs"
 
 export { ComplianceRequest } from "./ComplianceRequest.mjs"
 
+export { HttpResponse } from "./HttpResponse.mjs"
+
 export { InvoiceRequest } from "./InvoiceRequest.mjs"
 
 export { ProductionCsid } from "./ProductionCsid.mjs"

@@ -12,10 +12,19 @@ use crate::invoice::sign::{InvoiceSigner, SignedProperties, SigningError};
 /// XML imports also check the supported supplied amounts against computed values.
 /// This type does not establish XSD conformance, full business-rule compliance,
 /// or signature authenticity.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct FinalizedInvoice {
     data: InvoiceData,
     pub(crate) totals: InvoiceTotals,
+}
+
+// Manual impl: the derived one would print the whole invoice into a log.
+impl std::fmt::Debug for FinalizedInvoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FinalizedInvoice")
+            .field("uuid", self.data.uuid())
+            .finish_non_exhaustive()
+    }
 }
 
 /// An invoice carrying signature material, QR payload, and signed XML.
