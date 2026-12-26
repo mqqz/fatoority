@@ -192,6 +192,13 @@ def test_certificate_public_key_reads_in_every_encoding():
     for read_back in (PublicKey.from_spki_der(der), PublicKey.from_spki_pem(key.to_spki_pem()),
                       PublicKey.from_sec1(key.to_sec1())):
         assert read_back.to_spki_der() == der
+        assert read_back == key and len({read_back, key}) == 1
+    other = PublicKey.from_sec1(SigningKey.generate().to_der()[-65:])
+    assert key != other and key != der
+    other.close()
+    assert other == other
+    with pytest.raises(InvalidInputError, match="closed"):
+        key == other
     # A signed invoice states the same key as Base64 text.
     signed = FinalizedInvoice.from_xml(XML).sign(InvoiceSigner.from_der(CERT, KEY))
     assert signed.public_key == base64.b64encode(der).decode()
