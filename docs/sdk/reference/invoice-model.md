@@ -142,7 +142,7 @@ out both values, so you do not add up counters or look up the fixed hash of the 
 {% if slug == "c" %}
 | Make sure that a finished invoice has them | `{{ ensure }}`, or `fatoora_finalized_invoice_ensure_chain_position` before signing |
 {% else %}
-| Make sure that a finished invoice has them | `{{ ensure }}`, before or after signing |
+| Make sure that a finished invoice has them | `{{ ensure }}`. An unsigned `FinalizedInvoice` has the same method |
 {% endif %}
 
 **You store the last invoice.** The position is only a calculation: it saves nothing and locks nothing.
