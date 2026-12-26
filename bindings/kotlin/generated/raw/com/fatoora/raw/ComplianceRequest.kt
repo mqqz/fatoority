@@ -13,6 +13,7 @@ internal interface ComplianceRequestLib: Library {
     fun fatoora_ComplianceRequest_body(handle: Pointer): ResultPointerPointer
     fun fatoora_ComplianceRequest_env(handle: Pointer): ResultIntPointer
     fun fatoora_ComplianceRequest_decode(handle: Pointer, status: FFIUint16, body: Slice): ResultPointerPointer
+    fun fatoora_ComplianceRequest_decode_response(handle: Pointer, response: Pointer): ResultPointerPointer
 }
 /**
  * Owned request and decoding context; contains credentials.
@@ -152,6 +153,27 @@ class ComplianceRequest internal constructor (
             }
         } finally {
             bodySliceMemory.close()
+        }
+    }
+
+    /**
+     * Decode a response that `ZatcaClient` sent back for this request. A body that is
+     * not complete is a network error.
+     */
+    fun decodeResponse(response: HttpResponse): Result<ComplianceCsid> {
+
+        val returnVal = lib.fatoora_ComplianceRequest_decode_response(handle, response.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = ComplianceCsid(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
         }
     }
 

@@ -98,6 +98,50 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
         ValidationResponse(unwrap(raw.clearStandardInvoice(invoice.raw, credentials.raw, com.fatoora.raw.ClearanceMode.valueOf(clearanceMode.name), acceptLanguage?.let(::checkedText))))
     }
 
+    /**
+     * Send a prepared request once and return the response as it arrived, whatever its status
+     * is. Store it, then pass it to [InvoiceRequest.decodeResponse].
+     *
+     * @throws NetworkException if no response arrived. If [FatooraException.isUnsent] is false,
+     *   ZATCA may have received the request.
+     */
+    fun send(request: InvoiceRequest): HttpResponse = nativeCall(listOfNotNull(this, request)) {
+        HttpResponse(unwrap(raw.sendInvoiceRequest(request.raw)))
+    }
+
+    /**
+     * Send a prepared request once and return the response as it arrived, whatever its status
+     * is. Store it, then pass it to [ComplianceRequest.decodeResponse].
+     *
+     * @throws NetworkException if no response arrived. If [FatooraException.isUnsent] is false,
+     *   ZATCA may have received the request.
+     */
+    fun send(request: ComplianceRequest): HttpResponse = nativeCall(listOfNotNull(this, request)) {
+        HttpResponse(unwrap(raw.sendComplianceRequest(request.raw)))
+    }
+
+    /**
+     * Send a prepared request once and return the response as it arrived, whatever its status
+     * is. Store it, then pass it to [ProductionRequest.decodeResponse].
+     *
+     * @throws NetworkException if no response arrived. If [FatooraException.isUnsent] is false,
+     *   ZATCA may have received the request.
+     */
+    fun send(request: ProductionRequest): HttpResponse = nativeCall(listOfNotNull(this, request)) {
+        HttpResponse(unwrap(raw.sendProductionRequest(request.raw)))
+    }
+
+    /**
+     * Send a prepared request once and return the response as it arrived, whatever its status
+     * is. Store it, then pass it to [RenewalRequest.decodeResponse].
+     *
+     * @throws NetworkException if no response arrived. If [FatooraException.isUnsent] is false,
+     *   ZATCA may have received the request.
+     */
+    fun send(request: RenewalRequest): HttpResponse = nativeCall(listOfNotNull(this, request)) {
+        HttpResponse(unwrap(raw.sendRenewalRequest(request.raw)))
+    }
+
     fun prepareRequestComplianceCsid(csr: Csr, otp: String): ComplianceRequest = nativeCall(listOfNotNull(this, csr)) {
         ComplianceRequest(unwrap(raw.prepareRequestComplianceCsid(csr.raw, checkedText(otp))))
     }

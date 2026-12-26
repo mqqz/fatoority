@@ -27,6 +27,9 @@ internal partial struct InvoiceRequest
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceRequest_decode", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultValidationResponseBindingError Decode(InvoiceRequest* handle, ushort status, DiplomatSliceU8 body);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceRequest_decode_response", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultValidationResponseBindingError DecodeResponse(InvoiceRequest* handle, ZatcaHttpResponse* response);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceRequest_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(InvoiceRequest* handle);
 }

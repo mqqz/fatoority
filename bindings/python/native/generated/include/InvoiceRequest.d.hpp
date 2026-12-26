@@ -15,6 +15,8 @@ namespace capi { struct BindingError; }
 class BindingError;
 namespace capi { struct Bytes; }
 class Bytes;
+namespace capi { struct HttpResponse; }
+class HttpResponse;
 namespace capi { struct ValidationResponse; }
 class ValidationResponse;
 class InvoiceOperation;
@@ -56,6 +58,12 @@ public:
   inline _native::diplomat::result<_native::InvoiceOperation, std::unique_ptr<_native::BindingError>> operation() const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> decode(uint16_t status, _native::diplomat::span<const uint8_t> body) const;
+
+  /**
+   * Decode a response that `ZatcaClient` sent back for this request. A body that is
+   * not complete is a network error.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> decode_response(const _native::HttpResponse& response) const;
 
     inline const _native::capi::InvoiceRequest* AsFFI() const;
     inline _native::capi::InvoiceRequest* AsFFI();

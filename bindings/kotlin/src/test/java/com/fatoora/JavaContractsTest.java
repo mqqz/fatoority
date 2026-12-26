@@ -146,6 +146,16 @@ public class JavaContractsTest {
             try (ZatcaClient client = builder.build();
                  ProductionCsid issued = client.requestProductionCsid(compliance)) {
                 assertEquals("issued", issued.getSecret());
+                try (ProductionRequest request = client.prepareRequestProductionCsid(compliance);
+                     HttpResponse response = client.send(request);
+                     Bytes body = response.body();
+                     ProductionCsid decoded = request.decodeResponse(response)) {
+                    assertEquals(200, response.getStatus());
+                    assertTrue(response.isComplete());
+                    assertNull(response.getRetryAfter());
+                    assertArrayEquals(answer, body.toByteArray());
+                    assertEquals("issued", decoded.getSecret());
+                }
             }
             // The builder can be used again. The server is the proxy here.
             builder.setEndpoint("http://gateway.invalid/zatca").setProxy(address);
@@ -188,6 +198,9 @@ public class JavaContractsTest {
         catch (InvalidInputException e) {
             assertEquals(1, e.getCode());
             assertEquals(ErrorKind.InvalidInput, e.getKind());
+            assertNull(e.getHttpStatus());
+            assertNull(e.getRetryAfter());
+            assertFalse(e.isTransient() || e.isUnsent());
             assertNotNull(e.getMessage());
         }
         try { Address.create("XX", "a", "b", "1", "1"); fail("Expected FatooraException"); }

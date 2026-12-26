@@ -87,13 +87,33 @@ class FatooraException implements Exception {
   /// The category, or null when this version does not know [code].
   ErrorKind? get kind => ErrorKind.fromCode(code);
 
-  /// Whether the failure may clear on its own: a transport failure, an unread
-  /// response, HTTP 429 or HTTP 5xx.
+  /// The HTTP status of the response, or null when none arrived.
+  int? get httpStatus => switch (details['http_status']) {
+    final int status => status,
+    _ => null,
+  };
+
+  /// Whether the same request may succeed later without a change: a failed or
+  /// broken connection, a timeout, HTTP 429 or HTTP 5xx.
   ///
-  /// ZATCA may already have accepted a submission that failed this way. Resend
-  /// the same signed XML, never a newly signed copy: ZATCA recognizes the
-  /// repeated hash and answers with [InvoiceOutcome.duplicate].
+  /// It does not say what happened to this request. Unless [isUnsent] is true,
+  /// ZATCA may already have accepted the invoice. Resend the same signed XML,
+  /// never a newly signed copy: ZATCA recognizes the repeated hash and answers
+  /// with [InvoiceOutcome.duplicate].
   bool get isTransient => details['transient'] == true;
+
+  /// Whether the request certainly never left, because it could not be prepared.
+  ///
+  /// False does not mean that ZATCA received it. If [httpStatus] is null too,
+  /// nobody knows. The Dart HTTP client does not say whether a failed request had
+  /// a connection, so such a failure is false here.
+  bool get isUnsent => details['unsent'] == true;
+
+  /// How long the server asked to wait, from the `Retry-After` header, or null.
+  Duration? get retryAfter => switch (details['retry_after_seconds']) {
+    final int seconds => Duration(seconds: seconds),
+    _ => null,
+  };
 
   String get _name => 'FatooraException';
 

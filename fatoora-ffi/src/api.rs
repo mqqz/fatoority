@@ -1,6 +1,6 @@
 //! Owned ZATCA credentials and blocking HTTP operations for generated bindings.
 use crate::common::ffi::BindingError;
-use crate::common::{boundary, core_error, local_error, text, write};
+use crate::common::{boundary, core_error, local_error, read_json, text, write};
 use diplomat_runtime::DiplomatStr;
 use fatoora_core::api as core_api;
 #[cfg(not(target_arch = "wasm32"))]
@@ -58,6 +58,18 @@ fn milliseconds(value: u32) -> std::time::Duration {
 
 fn saturating_u32(value: u128) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+/// `headers_json` is a list of name and value pairs, as `HttpResponse::headers_json` gives.
+fn http_response(
+    status: u16,
+    headers_json: &DiplomatStr,
+    body: &[u8],
+    finish: impl FnOnce(core_api::HttpResponse) -> core_api::HttpResponse,
+) -> Result<Box<ffi::HttpResponse>, Box<BindingError>> {
+    let headers: Vec<(String, String)> = read_json(headers_json)?;
+    let response = core_api::HttpResponse::new(status, headers, body);
+    Ok(Box::new(ffi::HttpResponse(finish(response))))
 }
 
 impl ffi::ZatcaClientBuilder {
@@ -142,7 +154,7 @@ pub mod ffi {
     #[cfg(not(target_arch = "wasm32"))]
     use super::run;
     use super::{
-        boundary, core_api, core_error, local_error, milliseconds, operation_to_ffi,
+        boundary, core_api, core_error, http_response, local_error, milliseconds, operation_to_ffi,
         optional_input, saturating_u32, text, write,
     };
     use crate::common::environment_to_ffi;
@@ -272,6 +284,84 @@ pub mod ffi {
         Error = 3,
     }
 
+    /// An HTTP response as it arrived, before it is decoded. Store its status and body, with
+    /// the operation or environment of the request, to decode it again later.
+    ///
+    /// The body can have an invoice, or the token and secret of new credentials, so protect
+    /// it and keep it out of your logs.
+    #[diplomat::opaque]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    #[diplomat::attr(dotnet, rename = "ZatcaHttpResponse")]
+    pub struct HttpResponse(pub(crate) core_api::HttpResponse);
+    impl HttpResponse {
+        // For the languages that send the requests themselves.
+        #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
+        pub fn received(
+            status: u16,
+            headers_json: &DiplomatStr,
+            body: &[u8],
+        ) -> Result<Box<HttpResponse>, Box<BindingError>> {
+            boundary(|| http_response(status, headers_json, body, |response| response))
+        }
+        #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
+        pub fn interrupted(
+            status: u16,
+            headers_json: &DiplomatStr,
+            body: &[u8],
+            message: &DiplomatStr,
+        ) -> Result<Box<HttpResponse>, Box<BindingError>> {
+            boundary(|| {
+                let message = text(message)?;
+                http_response(status, headers_json, body, |r| r.interrupted(message))
+            })
+        }
+        #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
+        pub fn too_large(
+            status: u16,
+            headers_json: &DiplomatStr,
+            body: &[u8],
+            limit: u32,
+        ) -> Result<Box<HttpResponse>, Box<BindingError>> {
+            boundary(|| {
+                let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+                http_response(status, headers_json, body, |r| r.too_large(limit))
+            })
+        }
+        /// The HTTP status.
+        pub fn status(&self) -> u16 {
+            self.0.status()
+        }
+        /// Every header, as a JSON list of name and value pairs.
+        pub fn headers_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                let json = serde_json::to_string(self.0.headers())
+                    .map_err(|e| local_error(9, &e.to_string()))?;
+                write(json, out)
+            })
+        }
+        /// The first header with this name, in any case, or null when there is none.
+        pub fn header(&self, name: &DiplomatStr, out: &mut DiplomatWrite) -> Option<()> {
+            let name = std::str::from_utf8(name).ok()?;
+            write_optional(self.0.header(name), out)
+        }
+        /// The exact bytes of the body, or those that arrived if it is not complete.
+        pub fn body(&self) -> Result<Box<Bytes>, Box<BindingError>> {
+            boundary(|| Ok(Box::new(Bytes(self.0.body().to_vec()))))
+        }
+        /// Whether the whole body was read. It is not if the connection broke, the request
+        /// timed out or the body is larger than the limit. Do not store an incomplete
+        /// response as ZATCA's answer.
+        pub fn is_complete(&self) -> bool {
+            self.0.is_complete()
+        }
+        /// How many seconds the server asks you to wait, from the `Retry-After` header, or
+        /// null when it does not say.
+        pub fn retry_after_seconds(&self) -> Option<u32> {
+            let wait = self.0.retry_after()?;
+            Some(saturating_u32(wait.as_secs().into()))
+        }
+    }
+
     // Diplomat expands this macro for Rust and every generated language.
     #[diplomat::macro_rules]
     macro_rules! request_accessors {
@@ -318,6 +408,19 @@ pub mod ffi {
                     .map_err(core_error)
             })
         }
+        /// Decode a response that `ZatcaClient` sent back for this request. A body that is
+        /// not complete is a network error.
+        pub fn decode_response(
+            &self,
+            response: &HttpResponse,
+        ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
+            boundary(|| {
+                self.0
+                    .decode_response(&response.0)
+                    .map(|v| Box::new(ValidationResponse(v)))
+                    .map_err(core_error)
+            })
+        }
     }
     /// Owned request and decoding context; contains credentials.
     #[diplomat::opaque]
@@ -338,6 +441,19 @@ pub mod ffi {
             boundary(|| {
                 self.0
                     .decode(status, body)
+                    .map(|v| Box::new(ComplianceCsid(v)))
+                    .map_err(core_error)
+            })
+        }
+        /// Decode a response that `ZatcaClient` sent back for this request. A body that is
+        /// not complete is a network error.
+        pub fn decode_response(
+            &self,
+            response: &HttpResponse,
+        ) -> Result<Box<ComplianceCsid>, Box<BindingError>> {
+            boundary(|| {
+                self.0
+                    .decode_response(&response.0)
                     .map(|v| Box::new(ComplianceCsid(v)))
                     .map_err(core_error)
             })
@@ -366,6 +482,19 @@ pub mod ffi {
                     .map_err(core_error)
             })
         }
+        /// Decode a response that `ZatcaClient` sent back for this request. A body that is
+        /// not complete is a network error.
+        pub fn decode_response(
+            &self,
+            response: &HttpResponse,
+        ) -> Result<Box<ProductionCsid>, Box<BindingError>> {
+            boundary(|| {
+                self.0
+                    .decode_response(&response.0)
+                    .map(|v| Box::new(ProductionCsid(v)))
+                    .map_err(core_error)
+            })
+        }
     }
     /// Owned request and decoding context; contains credentials.
     #[diplomat::opaque]
@@ -386,6 +515,19 @@ pub mod ffi {
             boundary(|| {
                 self.0
                     .decode(status, body)
+                    .map(|v| Box::new(RenewalOutcome(v)))
+                    .map_err(core_error)
+            })
+        }
+        /// Decode a response that `ZatcaClient` sent back for this request. A body that is
+        /// not complete is a network error.
+        pub fn decode_response(
+            &self,
+            response: &HttpResponse,
+        ) -> Result<Box<RenewalOutcome>, Box<BindingError>> {
+            boundary(|| {
+                self.0
+                    .decode_response(&response.0)
                     .map(|v| Box::new(RenewalOutcome(v)))
                     .map_err(core_error)
             })
@@ -757,6 +899,60 @@ pub mod ffi {
         }
     }
     impl ZatcaClient {
+        /// Send the request once and return the response before it is decoded, whatever its
+        /// status is. Store it, then pass it to `decode_response` of the request.
+        #[cfg(not(target_arch = "wasm32"))]
+        #[diplomat::attr(any(js, dart), disable)]
+        pub fn send_invoice_request(
+            &self,
+            request: &InvoiceRequest,
+        ) -> Result<Box<HttpResponse>, Box<BindingError>> {
+            boundary(|| {
+                run(self.0.send(request.0.request())).map(|value| Box::new(HttpResponse(value)))
+            })
+        }
+        /// Send the request once and return the response before it is decoded, whatever its
+        /// status is. Store it, then pass it to `decode_response` of the request.
+        #[cfg(not(target_arch = "wasm32"))]
+        #[diplomat::attr(any(js, dart), disable)]
+        pub fn send_compliance_request(
+            &self,
+            request: &ComplianceRequest,
+        ) -> Result<Box<HttpResponse>, Box<BindingError>> {
+            boundary(|| {
+                run(self.0.send(request.0.request())).map(|value| Box::new(HttpResponse(value)))
+            })
+        }
+        /// Send the request once and return the response before it is decoded, whatever its
+        /// status is. Store it, then pass it to `decode_response` of the request.
+        #[cfg(not(target_arch = "wasm32"))]
+        #[diplomat::attr(any(js, dart), disable)]
+        pub fn send_production_request(
+            &self,
+            request: &ProductionRequest,
+        ) -> Result<Box<HttpResponse>, Box<BindingError>> {
+            boundary(|| {
+                run(self.0.send(request.0.request())).map(|value| Box::new(HttpResponse(value)))
+            })
+        }
+        /// Send the request once and return the response before it is decoded, whatever its
+        /// status is. Store it, then pass it to `decode_response` of the request.
+        #[cfg(not(target_arch = "wasm32"))]
+        #[diplomat::attr(any(js, dart), disable)]
+        pub fn send_renewal_request(
+            &self,
+            request: &RenewalRequest,
+        ) -> Result<Box<HttpResponse>, Box<BindingError>> {
+            boundary(|| {
+                run(self.0.send(request.0.request())).map(|value| Box::new(HttpResponse(value)))
+            })
+        }
+        /// Refuse a request that a client with another endpoint prepared, for the languages
+        /// that send the requests themselves.
+        #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
+        pub fn ensure_endpoint(&self, url: &DiplomatStr) -> Result<(), Box<BindingError>> {
+            boundary(|| self.0.ensure_endpoint(text(url)?).map_err(core_error))
+        }
         pub fn prepare_request_compliance_csid(
             &self,
             csr: &Csr,

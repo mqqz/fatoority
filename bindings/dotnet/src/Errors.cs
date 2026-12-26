@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json;
 
 namespace Fatoora;
 
@@ -55,6 +56,48 @@ public class FatooraException : Exception
 
     /// <summary>Structured error details as a JSON object.</summary>
     public string DetailsJson { get; }
+
+    /// <summary>The HTTP status of the response, or <c>null</c> when none arrived.</summary>
+    public int? HttpStatus => Detail("http_status") is { ValueKind: JsonValueKind.Number } status ? status.GetInt32() : null;
+
+    /// <summary>
+    /// Whether the same request may succeed later without a change: a failed or broken
+    /// connection, a timeout, HTTP 429 or HTTP 5xx.
+    /// </summary>
+    /// <remarks>
+    /// It does not say what happened to this request. Unless <see cref="IsUnsent"/> is true,
+    /// ZATCA may already have accepted the invoice, so send the same signed XML again, never
+    /// a newly signed copy.
+    /// </remarks>
+    public bool IsTransient => Detail("transient") is { ValueKind: JsonValueKind.True };
+
+    /// <summary>
+    /// Whether the request certainly never left: it could not be prepared, or no connection
+    /// was made. <c>false</c> does not mean that ZATCA received it. If
+    /// <see cref="HttpStatus"/> is <c>null</c> too, nobody knows.
+    /// </summary>
+    public bool IsUnsent => Detail("unsent") is { ValueKind: JsonValueKind.True };
+
+    /// <summary>
+    /// How long the server asked to wait, from the <c>Retry-After</c> header, or <c>null</c>.
+    /// </summary>
+    public TimeSpan? RetryAfter =>
+        Detail("retry_after_seconds") is { ValueKind: JsonValueKind.Number } seconds
+            ? TimeSpan.FromSeconds(Math.Min(seconds.GetDouble(), uint.MaxValue)) : null;
+
+    private JsonElement? Detail(string name)
+    {
+        try
+        {
+            using var details = JsonDocument.Parse(DetailsJson);
+            return details.RootElement.ValueKind == JsonValueKind.Object
+                && details.RootElement.TryGetProperty(name, out var value) ? value.Clone() : null;
+        }
+        catch (JsonException)
+        {
+            return null; // An exception made by hand can have any text here.
+        }
+    }
 
     internal static FatooraException FromNative(BindingError error)
     {

@@ -83,6 +83,37 @@
       "clearance",
       "accept_language"
     ],
+    "prepare_check_invoice_compliance": [
+      "invoice",
+      "ccsid"
+    ],
+    "prepare_clear_standard_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
+      "clearance",
+      "accept_language"
+    ],
+    "prepare_renew_csid": [
+      "pcsid",
+      "csr",
+      "otp",
+      "accept_language"
+    ],
+    "prepare_report_simplified_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
+      "clearance",
+      "accept_language"
+    ],
+    "prepare_request_compliance_csid": [
+      "csr",
+      "otp"
+    ],
+    "prepare_request_production_csid": [
+      "ccsid"
+    ],
     "renew_csid": [
       "pcsid",
       "csr",
@@ -102,6 +133,9 @@
     ],
     "request_production_csid": [
       "ccsid"
+    ],
+    "send": [
+      "request"
     ]
   },
   "Certificate": {
@@ -168,6 +202,21 @@
     "env": "property",
     "request_id": "property",
     "secret": "property"
+  },
+  "ComplianceRequest": {
+    "body": "property",
+    "close": [],
+    "decode": [
+      "status",
+      "body"
+    ],
+    "decode_response": [
+      "response"
+    ],
+    "env": "property",
+    "headers": "property",
+    "method": "property",
+    "url": "property"
   },
   "ComplianceRequired": {
     "__init__": [
@@ -297,6 +346,17 @@
     "vat_breakdown": "property",
     "vat_category": "property",
     "xml": "property"
+  },
+  "HttpResponse": {
+    "body": "property",
+    "close": [],
+    "header": [
+      "name"
+    ],
+    "headers": "property",
+    "is_complete": "property",
+    "retry_after": "property",
+    "status": "property"
   },
   "Identifier": {
     "__init__": [
@@ -555,6 +615,21 @@
     "REJECTED": "member",
     "DUPLICATE": "member"
   },
+  "InvoiceRequest": {
+    "body": "property",
+    "close": [],
+    "decode": [
+      "status",
+      "body"
+    ],
+    "decode_response": [
+      "response"
+    ],
+    "headers": "property",
+    "method": "property",
+    "operation": "property",
+    "url": "property"
+  },
   "InvoiceSigner": {
     "__init__": [
       "certificate",
@@ -772,6 +847,12 @@
     ],
     "prehash": "property"
   },
+  "PreparedRequest": [
+    "InvoiceRequest",
+    "ComplianceRequest",
+    "ProductionRequest",
+    "RenewalRequest"
+  ],
   "ProductionCsid": {
     "__init__": [
       "env",
@@ -792,6 +873,21 @@
     "request_id": "property",
     "secret": "property"
   },
+  "ProductionRequest": {
+    "body": "property",
+    "close": [],
+    "decode": [
+      "status",
+      "body"
+    ],
+    "decode_response": [
+      "response"
+    ],
+    "env": "property",
+    "headers": "property",
+    "method": "property",
+    "url": "property"
+  },
   "PublicKey": {
     "close": [],
     "from_sec1": [
@@ -811,6 +907,21 @@
     "ComplianceRequired",
     "Renewed"
   ],
+  "RenewalRequest": {
+    "body": "property",
+    "close": [],
+    "decode": [
+      "status",
+      "body"
+    ],
+    "decode_response": [
+      "response"
+    ],
+    "env": "property",
+    "headers": "property",
+    "method": "property",
+    "url": "property"
+  },
   "Renewed": {
     "__init__": [
       "credentials"
@@ -1029,6 +1140,37 @@
       "accept_language"
     ],
     "close": [],
+    "prepare_check_invoice_compliance": [
+      "invoice",
+      "ccsid"
+    ],
+    "prepare_clear_standard_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
+      "clearance",
+      "accept_language"
+    ],
+    "prepare_renew_csid": [
+      "pcsid",
+      "csr",
+      "otp",
+      "accept_language"
+    ],
+    "prepare_report_simplified_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
+      "clearance",
+      "accept_language"
+    ],
+    "prepare_request_compliance_csid": [
+      "csr",
+      "otp"
+    ],
+    "prepare_request_production_csid": [
+      "ccsid"
+    ],
     "renew_csid": [
       "pcsid",
       "csr",
@@ -1048,6 +1190,9 @@
     ],
     "request_production_csid": [
       "ccsid"
+    ],
+    "send": [
+      "request"
     ]
   },
   "ZatcaFinding": {

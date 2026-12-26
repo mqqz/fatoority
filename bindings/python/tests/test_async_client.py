@@ -7,7 +7,6 @@ from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
-import re
 import runpy
 import socket
 import sys
@@ -304,7 +303,7 @@ def test_stalled_invoice_body_is_a_response_read_error(monkeypatch):
 
     with server(monkeypatch, handler), pytest.raises(NetworkError) as caught:
         report(timeout=0.2)
-    assert caught.value.details == {"type": "api_response_read", "http_status": 200, "transient": True,
+    assert caught.value.details == {"type": "api_response_read", "http_status": 200, "transient": True, "unsent": False,
                                     "message": caught.value.details["message"]}
 
 
@@ -369,7 +368,7 @@ def test_unusable_endpoint_is_rejected_like_the_blocking_client(endpoint):
     for client in (AsyncZatcaClient, ZatcaClient):
         with pytest.raises(InvalidInputError) as caught:
             client(Config(ENV), endpoint=endpoint)
-        assert caught.value.details == {"type": "client_config", "reason": "invalid_endpoint", "transient": False}
+        assert caught.value.details == {"type": "client_config", "reason": "invalid_endpoint", "transient": False, "unsent": True}
         assert "hidden" not in str(caught.value)
 
 
@@ -475,7 +474,7 @@ def test_oversized_response_is_a_network_error(monkeypatch, kind):
     with raw_gateway(monkeypatch, *OVERSIZED[kind]), pytest.raises(NetworkError) as caught:
         report(max_response_bytes=2000)
     assert caught.value.details == {"type": "api_response_too_large", "http_status": 200, "limit": 2000,
-                                    "transient": False}
+                                    "transient": False, "unsent": False}
 
 
 @pytest.mark.parametrize("injected", [False, True])
@@ -662,7 +661,7 @@ def test_stored_credential_responses_keep_their_environment_and_kind():
         assert type(credentials) is kind
         assert credentials.env is env
         assert credentials.secret == "issued-secret"
-    with pytest.raises(ParseError) as error:
+    with pytest.raises(ApiError) as error:
         ProductionCsid.decode_response(env, 428, provisional)
     assert "issued-secret" not in str(error.value)
     with pytest.raises(ValueError):
@@ -675,41 +674,3 @@ def test_stored_credential_responses_keep_their_environment_and_kind():
             decode(fatoora.InvoiceOperation.CLEARANCE, 200, issued)
         with pytest.raises(ValueError):
             decode(9, 200, issued)
-
-
-def test_the_documented_hook_keeps_each_answer_with_its_operation(monkeypatch):
-    page = (Path(__file__).resolve().parents[3] / "docs/sdk/reference/api-client.md").read_text()
-    [example] = [block for block in re.findall(r"```python\n(.*?)```", page, re.S) if "event_hooks" in block]
-    kept = []
-
-    async def main():
-        namespace = {"httpx": httpx, "AsyncZatcaClient": partial(AsyncZatcaClient, endpoint=Gateway.endpoint), "config": Config(ENV),
-                     "InvoiceOperation": fatoora.InvoiceOperation, "store": lambda *answer: kept.append(answer)}
-        exec(example, namespace)
-        client = namespace["client"]
-        with SignedInvoice.from_file(SIMPLIFIED) as simplified, SignedInvoice.from_file(STANDARD) as standard:
-            results = await asyncio.gather(
-                client.report_simplified_invoice(simplified, pcsid(), clearance=ClearanceMode.DISABLED),
-                client.clear_standard_invoice(standard, pcsid(), clearance=ClearanceMode.ENABLED),
-                client.check_invoice_compliance(simplified, ccsid()),
-                client.request_compliance_csid(csr(), "123345"),
-                client.request_production_csid(ccsid()),
-                client.renew_csid(pcsid(), csr(), "123345"),
-                return_exceptions=True)
-        await client.aclose()
-        await namespace["http"].aclose()
-        return results
-
-    # Only a report can be a duplicate with this status.
-    with gateway(monkeypatch, 409, INVOICE_BODY):
-        live = run(main())
-    assert live[0].outcome == InvoiceOutcome.DUPLICATE
-    assert all(isinstance(error, fatoora.FatooraError) for error in live[1:])
-    # The answers for credentials have a secret, so they are not with the invoices.
-    assert sorted(kept) == [(operation, 409, INVOICE_BODY.encode()) for operation in fatoora.InvoiceOperation]
-    for answer in kept:
-        if answer[0] == fatoora.InvoiceOperation.REPORTING:
-            assert fatoora.ValidationResponse.decode_response(*answer).outcome == InvoiceOutcome.DUPLICATE
-        else:
-            with pytest.raises(ApiError):
-                fatoora.ValidationResponse.decode_response(*answer)

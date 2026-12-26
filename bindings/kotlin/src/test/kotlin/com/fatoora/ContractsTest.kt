@@ -263,6 +263,91 @@ class ContractsTest {
         }
     }
 
+    @Test fun aSentResponseIsKeptAndDecoded() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        var status = 429
+        // Not UTF-8, and it repeats what the errors look for.
+        val answer = byteArrayOf(-1) + """{"transient":false,"unsent":true}""".toByteArray()
+        server.createContext("/") { exchange ->
+            exchange.responseHeaders.add("Retry-After", "30")
+            exchange.responseHeaders.add("X-Request-Id", "abc-1")
+            exchange.sendResponseHeaders(status, answer.size.toLong())
+            exchange.responseBody.use { it.write(answer) }
+        }
+        server.start()
+        val address = "http://127.0.0.1:${server.address.port}"
+        try {
+            Config.create(Environment.NonProduction).use { config ->
+                val compliance = ComplianceCsid.create(Environment.NonProduction, "1", "token", "secret")
+                ZatcaClient.create(config, endpoint = address).use { client ->
+                    client.prepareRequestProductionCsid(compliance).use { request ->
+                        client.send(request).use { response ->
+                            assertEquals(429, response.status)
+                            assertTrue(response.isComplete)
+                            response.body().use { assertContentEquals(answer, it.toByteArray()) }
+                            assertEquals("abc-1", response.header("X-REQUEST-ID"))
+                            assertNull(response.header("missing"))
+                            assertTrue(response.headersJson.contains("abc-1"))
+                            assertEquals(java.time.Duration.ofSeconds(30), response.retryAfter)
+                            val error = assertFailsWith<ApiException> { request.decodeResponse(response) }
+                            assertEquals(429, error.httpStatus)
+                            assertTrue(error.isTransient)
+                            assertFalse(error.isUnsent)
+                            assertEquals(java.time.Duration.ofSeconds(30), error.retryAfter)
+                        }
+                        ZatcaClient.create(config).use { other ->
+                            val error = assertFailsWith<InternalException> { other.send(request) }
+                            assertTrue(error.isUnsent && error.detailsJson.contains("endpoint_mismatch"))
+                            assertNull(error.httpStatus)
+                            assertNull(error.retryAfter)
+                        }
+                    }
+                    status = 401
+                    runBlocking {
+                        client.prepareRequestProductionCsid(compliance).use { request ->
+                            client.sendAsync(request).use { response ->
+                                assertFailsWith<UnauthorizedException> { request.decodeResponse(response) }
+                            }
+                        }
+                    }
+                }
+                status = 200
+                ZatcaClient.create(config, endpoint = address, maxResponseBytes = 3).use { client ->
+                    client.prepareRequestProductionCsid(compliance).use { request ->
+                        client.send(request).use { response ->
+                            assertFalse(response.isComplete)
+                            val error = assertFailsWith<NetworkException> { request.decodeResponse(response) }
+                            assertEquals(200, error.httpStatus)
+                            assertFalse(error.isTransient || error.isUnsent)
+                        }
+                    }
+                }
+                server.stop(0)
+                ZatcaClient.create(config, endpoint = address).use { client ->
+                    val error = assertFailsWith<NetworkException> { client.requestProductionCsid(compliance) }
+                    assertTrue(error.isUnsent && error.isTransient)
+                }
+                compliance.close()
+            }
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun errorPropertiesReadOnlyTheTopLevelOfTheDetails() {
+        val nested = """{"body":"\\"transient\\":true,\\\\","response":{"transient":true,"http_status":1},"list":[{"unsent":true}], "http_status" : 503 ,"unsent":false,"transient":true}"""
+        val error = FatooraException.fromCode(10, "message", nested)
+        assertEquals(503, error.httpStatus)
+        assertTrue(error.isTransient)
+        assertFalse(error.isUnsent)
+        assertNull(error.retryAfter)
+        for (details in listOf("{}", "", "not json", """{"http_status":null}""", """{"http_status":"5""", """{"http_status":""", """["http_status",1]""")) {
+            val other = FatooraException.fromCode(10, "message", details)
+            assertNull(other.httpStatus, details)
+            assertFalse(other.isTransient || other.isUnsent, details)
+        }
+    }
+
     @Test fun unusableClientSettingsAreRejected() {
         Config.create(Environment.Production).use { config ->
             fun rejected(reason: String, create: () -> ZatcaClient) {
@@ -448,7 +533,7 @@ class ContractsTest {
         renewed.use { assertEquals(environment, it.env) }
         val (required) = RenewalOutcome.decodeResponse(environment, 428, answer("NOT_COMPLIANT")) as RenewalOutcome.ComplianceRequired
         required.use { assertEquals("new-secret", it.secret) }
-        assertFailsWith<ParseException> { ProductionCsid.decodeResponse(environment, 428, answer("NOT_COMPLIANT")) }
+        assertFailsWith<ApiException> { ProductionCsid.decodeResponse(environment, 428, answer("NOT_COMPLIANT")) }
     }
 
     @Test fun sdkHashSigningAndPreparedRequests() {

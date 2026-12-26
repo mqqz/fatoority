@@ -17,6 +17,8 @@ namespace capi { struct Bytes; }
 class Bytes;
 namespace capi { struct ComplianceCsid; }
 class ComplianceCsid;
+namespace capi { struct HttpResponse; }
+class HttpResponse;
 class Environment;
 } // namespace _native
 
@@ -56,6 +58,12 @@ public:
   inline _native::diplomat::result<_native::Environment, std::unique_ptr<_native::BindingError>> env() const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>> decode(uint16_t status, _native::diplomat::span<const uint8_t> body) const;
+
+  /**
+   * Decode a response that `ZatcaClient` sent back for this request. A body that is
+   * not complete is a network error.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>> decode_response(const _native::HttpResponse& response) const;
 
     inline const _native::capi::ComplianceRequest* AsFFI() const;
     inline _native::capi::ComplianceRequest* AsFFI();

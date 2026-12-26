@@ -18,6 +18,8 @@ namespace capi { struct Bytes; }
 class Bytes;
 namespace capi { struct ComplianceCsid; }
 class ComplianceCsid;
+namespace capi { struct HttpResponse; }
+class HttpResponse;
 class Environment;
 } // namespace fatoora
 
@@ -58,6 +60,12 @@ public:
   inline diplomat::result<fatoora::Environment, std::unique_ptr<fatoora::BindingError>> env() const;
 
   inline diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>> decode(uint16_t status, diplomat::span<const uint8_t> body) const;
+
+  /**
+   * Decode a response that `ZatcaClient` sent back for this request. A body that is
+   * not complete is a network error.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>> decode_response(const fatoora::HttpResponse& response) const;
 
     inline const fatoora::capi::ComplianceRequest* AsFFI() const;
     inline fatoora::capi::ComplianceRequest* AsFFI();

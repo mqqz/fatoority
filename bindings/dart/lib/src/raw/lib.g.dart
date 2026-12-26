@@ -29,6 +29,7 @@ part 'Csr.g.dart';
 part 'CsrProperties.g.dart';
 part 'Environment.g.dart';
 part 'FinalizedInvoice.g.dart';
+part 'HttpResponse.g.dart';
 part 'InvoiceBuilder.g.dart';
 part 'InvoiceData.g.dart';
 part 'InvoiceFlag.g.dart';

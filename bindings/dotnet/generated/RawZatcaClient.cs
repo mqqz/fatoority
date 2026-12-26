@@ -33,6 +33,18 @@ internal partial struct ZatcaClient
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_clear_standard_invoice", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultValidationResponseBindingError ClearStandardInvoice(ZatcaClient* handle, SignedInvoice* invoice, ProductionCsid* credentials, ClearanceMode clearanceMode, DiplomatOptionSliceU8 acceptLanguage);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_send_invoice_request", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultZatcaHttpResponseBindingError SendInvoiceRequest(ZatcaClient* handle, InvoiceRequest* request);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_send_compliance_request", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultZatcaHttpResponseBindingError SendComplianceRequest(ZatcaClient* handle, ComplianceRequest* request);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_send_production_request", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultZatcaHttpResponseBindingError SendProductionRequest(ZatcaClient* handle, ProductionRequest* request);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_send_renewal_request", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultZatcaHttpResponseBindingError SendRenewalRequest(ZatcaClient* handle, RenewalRequest* request);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClient_prepare_request_compliance_csid", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultComplianceRequestBindingError PrepareRequestComplianceCsid(ZatcaClient* handle, Csr* csr, DiplomatSliceU8 otp);
 

@@ -323,7 +323,7 @@ void main() {
     );
     expect(
       () => ProductionCsid.decodeResponse(environment, 428, provisional),
-      throwsA(isA<ParseException>()),
+      throwsA(isA<ApiException>()),
     );
     expect(
       () => ProductionCsid.decodeResponse(environment, -1, issued),
@@ -524,6 +524,7 @@ void main() {
                 'type': 'client_config',
                 'reason': reason,
                 'transient': false,
+                'unsent': true,
               })
               .having((e) => '$e', 'text', isNot(contains('SECRET'))),
         ),
@@ -586,6 +587,7 @@ void main() {
             'http_status': status,
             'limit': limit,
             'transient': transient,
+            'unsent': false,
           }),
         );
 
@@ -635,19 +637,135 @@ void main() {
       );
       await expectLater(
         limitedTo(1000, exchange),
-        throwsA(
-          isA<ParseException>().having(
-            (e) => e.message,
-            'text',
-            contains('401'),
-          ),
-        ),
+        throwsA(isA<UnauthorizedException>()),
       );
       await expectLater(limited(1000), tooLarge(1000, status: 401));
       answer(200, 'x' * 5000);
       await expectLater(limitedTo(1000, exchange), tooLarge(1000));
       answer(428, 'x' * 5000);
       await expectLater(limitedTo(1000, renew), tooLarge(1000, status: 428));
+    });
+  });
+
+  group('send', () {
+    late ZatcaClient client;
+    setUp(() {
+      client = ZatcaClient(
+        Environment.nonProduction,
+        endpoint: Uri.parse('http://127.0.0.1:${server.port}'),
+        timeout: const Duration(milliseconds: 500),
+      );
+    });
+    tearDown(() => client.dispose());
+
+    TypeMatcher<FatooraException> failure(
+      int? status, {
+      required bool transient,
+    }) => isA<FatooraException>()
+        .having((e) => e.httpStatus, 'httpStatus', status)
+        .having((e) => e.isTransient, 'isTransient', transient)
+        .having((e) => e.isUnsent, 'isUnsent', false);
+
+    test('keeps the response as it arrived', () async {
+      respond = (response) async {
+        response
+          ..statusCode = 503
+          ..headers.set('Retry-After', '30')
+          ..headers.set('X-Request-Id', 'abc-1')
+          ..add([0xFF, 0, 1]);
+        await response.close();
+      };
+      final request = client.prepareReportSimplifiedInvoice(
+        signedInvoice(),
+        credentials,
+      );
+      final response = await client.send(request);
+      expect(response.status, 503);
+      expect(response.body, [0xFF, 0, 1]);
+      expect(response.headers['x-request-id'], 'abc-1');
+      expect(response.retryAfter, const Duration(seconds: 30));
+      expect(response.isComplete, isTrue);
+      expect(
+        () => request.decodeResponse(response),
+        throwsA(
+          failure(503, transient: true).having(
+            (e) => e.retryAfter,
+            'retryAfter',
+            const Duration(seconds: 30),
+          ),
+        ),
+      );
+      // The request is still the caller's, so it can be sent again.
+      respond = (response) async {
+        response.write(accepted);
+        await response.close();
+      };
+      final repeated = await client.send(request);
+      expect(repeated.retryAfter, isNull);
+      expect(request.decodeResponse(repeated).outcome, InvoiceOutcome.accepted);
+      request.dispose();
+    });
+
+    test('keeps what arrived of a body', () async {
+      Future<void> partial(HttpResponse response, int status) async {
+        response
+          ..statusCode = status
+          ..bufferOutput = false
+          ..contentLength = 1000
+          ..write(accepted);
+        await response.flush();
+      }
+
+      for (final (status, cut) in [(200, true), (200, false), (428, false)]) {
+        respond = (response) async {
+          if (!cut) return partial(response, status);
+          final socket = await response.detachSocket(writeHeaders: false);
+          socket.write(
+            'HTTP/1.1 $status Test\r\nContent-Length: 1000\r\n\r\n$accepted',
+          );
+          await socket.flush();
+          socket.destroy();
+        };
+        final request = client.prepareReportSimplifiedInvoice(
+          signedInvoice(),
+          credentials,
+        );
+        final response = await client.send(request);
+        expect(response.isComplete, isFalse);
+        expect(utf8.decode(response.body), accepted);
+        expect(
+          () => request.decodeResponse(response),
+          throwsA(failure(status, transient: true)),
+        );
+        request.dispose();
+      }
+      // Without its body, an error status still says enough about credentials.
+      for (final (status, matcher) in [
+        (401, isA<UnauthorizedException>()),
+        (429, isA<ApiException>()),
+      ]) {
+        respond = (response) => partial(response, status);
+        await expectLater(
+          client.requestProductionCsid(compliance),
+          throwsA(matcher.having((e) => e.httpStatus, 'httpStatus', status)),
+        );
+      }
+    });
+
+    test('does not send a request that was prepared for another address', () {
+      final other = ZatcaClient(Environment.nonProduction);
+      addTearDown(other.dispose);
+      final request = other.prepareRequestProductionCsid(compliance);
+      expect(
+        client.send(request),
+        throwsA(
+          isA<InternalException>()
+              .having((e) => e.details['reason'], 'reason', 'endpoint_mismatch')
+              .having((e) => e.isUnsent, 'isUnsent', isTrue)
+              .having((e) => e.httpStatus, 'httpStatus', isNull)
+              .having((e) => e.retryAfter, 'retryAfter', isNull),
+        ),
+      );
     });
   });
 

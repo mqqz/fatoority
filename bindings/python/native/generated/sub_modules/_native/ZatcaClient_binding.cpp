@@ -3,9 +3,13 @@
 
 #include "ClearanceMode.hpp"
 #include "ComplianceCsid.hpp"
+#include "ComplianceRequest.hpp"
 #include "Config.hpp"
 #include "Csr.hpp"
+#include "InvoiceRequest.hpp"
 #include "ProductionCsid.hpp"
+#include "ProductionRequest.hpp"
+#include "RenewalRequest.hpp"
 #include "SignedInvoice.hpp"
 #include "ZatcaClient.hpp"
 
@@ -21,6 +25,7 @@ void add_ZatcaClient_binding(nb::module_ mod) {
         .def("check_invoice_compliance", std::move(maybe_op_unwrap(&_native::ZatcaClient::check_invoice_compliance)), "invoice"_a, "credentials"_a)
         .def("clear_standard_invoice", std::move(maybe_op_unwrap(&_native::ZatcaClient::clear_standard_invoice)), "invoice"_a, "credentials"_a, "clearance_mode"_a, "accept_language"_a= nb::none())
         .def("connect_timeout_ms", &_native::ZatcaClient::connect_timeout_ms)
+        .def("ensure_endpoint", std::move(maybe_op_unwrap(&_native::ZatcaClient::ensure_endpoint)), "url"_a, "Refuse a request that a client with another endpoint prepared, for the languages\nthat send the requests themselves.")
         .def("max_response_bytes", &_native::ZatcaClient::max_response_bytes)
         .def_static("new", std::move(maybe_op_unwrap(&_native::ZatcaClient::new_)), "config"_a)
         .def("prepare_check_invoice_compliance", std::move(maybe_op_unwrap(&_native::ZatcaClient::prepare_check_invoice_compliance)), "invoice"_a, "credentials"_a)
@@ -33,6 +38,10 @@ void add_ZatcaClient_binding(nb::module_ mod) {
         .def("report_simplified_invoice", std::move(maybe_op_unwrap(&_native::ZatcaClient::report_simplified_invoice)), "invoice"_a, "credentials"_a, "clearance_mode"_a, "accept_language"_a= nb::none())
         .def("request_compliance_csid", std::move(maybe_op_unwrap(&_native::ZatcaClient::request_compliance_csid)), "csr"_a, "otp"_a)
         .def("request_production_csid", std::move(maybe_op_unwrap(&_native::ZatcaClient::request_production_csid)), "credentials"_a)
+        .def("send_compliance_request", std::move(maybe_op_unwrap(&_native::ZatcaClient::send_compliance_request)), "request"_a, "Send the request once and return the response before it is decoded, whatever its\nstatus is. Store it, then pass it to `decode_response` of the request.")
+        .def("send_invoice_request", std::move(maybe_op_unwrap(&_native::ZatcaClient::send_invoice_request)), "request"_a, "Send the request once and return the response before it is decoded, whatever its\nstatus is. Store it, then pass it to `decode_response` of the request.")
+        .def("send_production_request", std::move(maybe_op_unwrap(&_native::ZatcaClient::send_production_request)), "request"_a, "Send the request once and return the response before it is decoded, whatever its\nstatus is. Store it, then pass it to `decode_response` of the request.")
+        .def("send_renewal_request", std::move(maybe_op_unwrap(&_native::ZatcaClient::send_renewal_request)), "request"_a, "Send the request once and return the response before it is decoded, whatever its\nstatus is. Store it, then pass it to `decode_response` of the request.")
         .def("timeout_ms", &_native::ZatcaClient::timeout_ms)
         .def_static("with_timeout", std::move(maybe_op_unwrap(&_native::ZatcaClient::with_timeout)), "config"_a, "timeout_ms"_a, "Create a client whose requests fail with a network error after\nthe given number of milliseconds. Zero is rejected.");
     
@@ -43,6 +52,10 @@ void add_ZatcaClient_binding(nb::module_ mod) {
     opaque.def("_blocking_check_invoice_compliance", maybe_op_unwrap(&_native::ZatcaClient::check_invoice_compliance), nb::call_guard<nb::gil_scoped_release>());
     opaque.def("_blocking_report_simplified_invoice", maybe_op_unwrap(&_native::ZatcaClient::report_simplified_invoice), nb::call_guard<nb::gil_scoped_release>());
     opaque.def("_blocking_clear_standard_invoice", maybe_op_unwrap(&_native::ZatcaClient::clear_standard_invoice), nb::call_guard<nb::gil_scoped_release>());
+    opaque.def("_blocking_send_invoice_request", maybe_op_unwrap(&_native::ZatcaClient::send_invoice_request), nb::call_guard<nb::gil_scoped_release>());
+    opaque.def("_blocking_send_compliance_request", maybe_op_unwrap(&_native::ZatcaClient::send_compliance_request), nb::call_guard<nb::gil_scoped_release>());
+    opaque.def("_blocking_send_production_request", maybe_op_unwrap(&_native::ZatcaClient::send_production_request), nb::call_guard<nb::gil_scoped_release>());
+    opaque.def("_blocking_send_renewal_request", maybe_op_unwrap(&_native::ZatcaClient::send_renewal_request), nb::call_guard<nb::gil_scoped_release>());
     
 }
 

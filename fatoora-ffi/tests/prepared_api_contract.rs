@@ -486,13 +486,22 @@ fn stored_responses_decode_without_the_request() {
     assert_eq!(ok(renewed.env()), environment);
     assert_eq!(written(|out| ok(renewed.secret(out))), "new-secret");
     // HTTP 428 only has credentials for a renewal.
-    for error in [
-        ComplianceCsid::decode_response(environment, 428, CREDENTIALS).err(),
-        ProductionCsid::decode_response(environment, 428, CREDENTIALS).err(),
-        RenewalOutcome::decode_response(environment, 428, CREDENTIALS).err(),
+    for (error, code) in [
+        (
+            ComplianceCsid::decode_response(environment, 428, CREDENTIALS).err(),
+            10,
+        ),
+        (
+            ProductionCsid::decode_response(environment, 428, CREDENTIALS).err(),
+            10,
+        ),
+        (
+            RenewalOutcome::decode_response(environment, 428, CREDENTIALS).err(),
+            3,
+        ),
     ] {
         let error = error.unwrap();
-        assert_eq!(error.code(), 3);
+        assert_eq!(error.code(), code);
         assert!(!written(|out| error.message(out)).contains("new-secret"));
     }
 }

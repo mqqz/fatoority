@@ -32,6 +32,28 @@ public:
   template<typename W>
   inline void details_json_write(W& writeable_output) const;
 
+  /**
+   * The HTTP status, or absent when no response arrived.
+   */
+  inline std::optional<uint16_t> http_status() const;
+
+  /**
+   * Whether the same request may succeed later without a change. It does not say
+   * whether ZATCA received this one.
+   */
+  inline bool is_transient() const;
+
+  /**
+   * Whether the request certainly never left. False does not mean that ZATCA
+   * received it.
+   */
+  inline bool is_unsent() const;
+
+  /**
+   * How many seconds the server asked to wait, if it did.
+   */
+  inline std::optional<uint32_t> retry_after_seconds() const;
+
     inline const fatoora::capi::BindingError* AsFFI() const;
     inline fatoora::capi::BindingError* AsFFI();
     inline static const fatoora::BindingError* FromFFI(const fatoora::capi::BindingError* ptr);

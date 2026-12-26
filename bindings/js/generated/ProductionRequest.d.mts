@@ -2,6 +2,7 @@
 import type { BindingError } from "./BindingError.mjs"
 import type { Bytes } from "./Bytes.mjs"
 import type { Environment } from "./Environment.mjs"
+import type { HttpResponse } from "./HttpResponse.mjs"
 import type { ProductionCsid } from "./ProductionCsid.mjs"
 import type { pointer, codepoint } from "./diplomat-runtime.mjs";
 
@@ -32,4 +33,10 @@ export class ProductionRequest {
     env(): Environment;
 
     decode(status: number, body: Array<number>): ProductionCsid;
+
+    /**
+     * Decode a response that `ZatcaClient` sent back for this request. A body that is
+     * not complete is a network error.
+     */
+    decodeResponse(response: HttpResponse): ProductionCsid;
 }

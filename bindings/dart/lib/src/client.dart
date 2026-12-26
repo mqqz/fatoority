@@ -256,7 +256,16 @@ final class ZatcaClient {
     ),
   );
 
-  Future<T> _send<T>(PreparedRequest<T> request) async {
+  /// Sends a prepared request once and returns the response as it arrived,
+  /// whatever its status is.
+  ///
+  /// Store it, then pass it to [PreparedRequest.decodeResponse]. The other methods
+  /// do both in one step. The request is not disposed.
+  ///
+  /// Throws a [NetworkException] if no response arrived. ZATCA may still have
+  /// received the request.
+  Future<ZatcaHttpResponse> send(PreparedRequest<Object?> request) async {
+    _native(() => _raw.ensureEndpoint('${request.url}'));
     final exchange = _Exchange();
     _running.add(exchange);
     final timer = Timer(
@@ -268,15 +277,17 @@ final class ZatcaClient {
       ),
     );
     try {
-      final (status, body) = await exchange.run(
-        _http,
-        request,
-        maxResponseBytes,
-      );
-      return request.decode(status, body);
+      return await exchange.run(_http, request, maxResponseBytes);
     } finally {
       timer.cancel();
       _running.remove(exchange);
+    }
+  }
+
+  Future<T> _send<T>(PreparedRequest<T> request) async {
+    try {
+      return request.decodeResponse(await send(request));
+    } finally {
       request.dispose();
     }
   }
@@ -311,6 +322,7 @@ final class PreparedRequest<T> {
     String headersJson,
     raw.Bytes body,
     this._decode,
+    this._decodeResponse,
     this._dispose, {
     this.operation,
   }) : method = method,
@@ -333,6 +345,7 @@ final class PreparedRequest<T> {
       native.headersJson(),
       native.body(),
       (status, body) => ComplianceCsid._(native.decode(status, body)),
+      (response) => ComplianceCsid._(native.decodeResponse(response)),
       native.dispose,
     ),
   );
@@ -348,6 +361,7 @@ final class PreparedRequest<T> {
       native.headersJson(),
       native.body(),
       (status, body) => ProductionCsid._(native.decode(status, body)),
+      (response) => ProductionCsid._(native.decodeResponse(response)),
       native.dispose,
     ),
   );
@@ -363,6 +377,7 @@ final class PreparedRequest<T> {
       native.headersJson(),
       native.body(),
       (status, body) => RenewalOutcome._from(native.decode(status, body)),
+      (response) => RenewalOutcome._from(native.decodeResponse(response)),
       native.dispose,
     ),
   );
@@ -378,12 +393,14 @@ final class PreparedRequest<T> {
       native.headersJson(),
       native.body(),
       (status, body) => ValidationResponse._from(native.decode(status, body)),
+      (response) => ValidationResponse._from(native.decodeResponse(response)),
       native.dispose,
       operation: InvoiceOperation.values[native.operation().index],
     ),
   );
 
   final T Function(int status, List<int> body) _decode;
+  final T Function(raw.HttpResponse response) _decodeResponse;
   final void Function() _dispose;
 
   /// The ZATCA environment this request goes to. To decode a response for
@@ -412,6 +429,13 @@ final class PreparedRequest<T> {
   T decode(int status, List<int> body) =>
       _native(() => _decode(_unsigned(status, 0xFFFF, 'status'), _bytes(body)));
 
+  /// Decodes a response from [ZatcaClient.send].
+  ///
+  /// Throws the [FatooraException] that describes an unsuccessful one, or a
+  /// [NetworkException] if the body is not complete.
+  T decodeResponse(ZatcaHttpResponse response) =>
+      response._decode(_decodeResponse);
+
   /// Releases the native decoder. Calling this again does nothing.
   void dispose() => _dispose();
 }
@@ -419,10 +443,14 @@ final class PreparedRequest<T> {
 /// One request in flight. Stopping it ends the wait at once, even if the HTTP
 /// client is still connecting and cannot be aborted yet.
 final class _Exchange {
-  final _result = Completer<(int, Uint8List)>();
+  final _result = Completer<ZatcaHttpResponse>();
   final _abort = Completer<void>();
+  final _body = BytesBuilder(copy: false);
 
-  Future<(int, Uint8List)> run(
+  /// The status and headers, once they arrived.
+  http.StreamedResponse? _head;
+
+  Future<ZatcaHttpResponse> run(
     http.Client client,
     PreparedRequest<Object?> request,
     int maxResponseBytes,
@@ -440,14 +468,18 @@ final class _Exchange {
 
   void stop(String message, {required bool transient}) {
     if (_result.isCompleted) return;
-    _result.completeError(
-      _transportError(message, transient: transient),
-      StackTrace.current,
-    );
+    if (_head case final head?) {
+      _result.complete(_interrupted(head, message, transient: transient));
+    } else {
+      _result.completeError(
+        _transportError(message, transient: transient),
+        StackTrace.current,
+      );
+    }
     _abort.complete();
   }
 
-  Future<(int, Uint8List)> _transfer(
+  Future<ZatcaHttpResponse> _transfer(
     http.Client client,
     PreparedRequest<Object?> request,
     int maxResponseBytes,
@@ -476,53 +508,78 @@ final class _Exchange {
       response.stream.listen(null, onError: (_) {}).cancel().ignore();
       throw StateError('request was stopped');
     }
-    final Uint8List? body;
+    _head = response;
     try {
-      body = await _read(response, maxResponseBytes);
+      if (await _read(response, maxResponseBytes)) return _received(response);
     } on Exception catch (error) {
-      throw NetworkException(
+      return _interrupted(
+        response,
         'Could not read the ZATCA response: $error',
-        details: {
-          'type': 'api_response_read',
-          'http_status': response.statusCode,
-          'transient': true,
-          'message': '$error',
-        },
+        transient: true,
+        cause: error,
       );
     }
-    if (body != null) return (response.statusCode, body);
     final status = response.statusCode;
-    // As in the core: an error status of a credential request says enough by itself.
-    if (request is! PreparedRequest<ValidationResponse> &&
-        (status < 200 || status >= 300) &&
-        status != 428) {
-      return (status, Uint8List(0));
-    }
-    throw NetworkException(
-      'ZATCA response (HTTP $status) is larger than $maxResponseBytes bytes',
-      details: {
-        'type': 'api_response_too_large',
-        'http_status': status,
-        'limit': maxResponseBytes,
-        'transient': status == 429 || (status >= 500 && status < 600),
-      },
+    return _received(
+      response,
+      NetworkException(
+        'ZATCA response (HTTP $status) is larger than $maxResponseBytes bytes',
+        details: {
+          'type': 'api_response_too_large',
+          'http_status': status,
+          'limit': maxResponseBytes,
+          'transient': status == 429 || (status >= 500 && status < 600),
+          'unsent': false,
+        },
+      ),
     );
   }
 
-  /// Reads a body, or returns null as soon as it is larger than [limit].
-  Future<Uint8List?> _read(http.StreamedResponse response, int limit) async {
+  ZatcaHttpResponse _received(
+    http.StreamedResponse head, [
+    NetworkException? failure,
+  ]) => ZatcaHttpResponse._(
+    head.statusCode,
+    Map.unmodifiable(head.headers),
+    _body.takeBytes(),
+    failure,
+  );
+
+  ZatcaHttpResponse _interrupted(
+    http.StreamedResponse head,
+    String message, {
+    required bool transient,
+    Object? cause,
+  }) => _received(
+    head,
+    NetworkException(
+      message,
+      details: {
+        'type': 'api_response_read',
+        'http_status': head.statusCode,
+        'transient': transient,
+        'unsent': false,
+        'message': '${cause ?? message}',
+      },
+    ),
+  );
+
+  /// Reads a body, or returns false as soon as it is larger than [limit].
+  Future<bool> _read(http.StreamedResponse response, int limit) async {
     // The length of a compressed body says nothing about its size once opened.
     if (!response.headers.containsKey('content-encoding') &&
         (response.contentLength ?? 0) > limit) {
       response.stream.listen(null, onError: (_) {}).cancel().ignore();
-      return null;
+      return false;
     }
-    final body = BytesBuilder(copy: false);
     await for (final chunk in response.stream) {
-      if (chunk.length > limit - body.length) return null;
-      body.add(chunk);
+      // Also when the wait was stopped and this client does not support aborting.
+      if (_result.isCompleted || chunk.length > limit - _body.length) {
+        return false;
+      }
+      _body.add(chunk);
     }
-    return body.takeBytes();
+    return true;
   }
 }
 
@@ -535,6 +592,7 @@ NetworkException _transportError(
   details: {
     'type': 'network',
     'transient': transient,
+    'unsent': false,
     'diagnostics': [
       {'message': '${cause ?? message}'},
     ],

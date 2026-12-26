@@ -10,6 +10,7 @@
 #include "BindingError.d.h"
 #include "Bytes.d.h"
 #include "Environment.d.h"
+#include "HttpResponse.d.h"
 #include "ProductionCsid.d.h"
 
 #include "ProductionRequest.d.h"
@@ -36,6 +37,9 @@ fatoora_ProductionRequest_env_result fatoora_ProductionRequest_env(const Product
 
 typedef struct fatoora_ProductionRequest_decode_result {union {ProductionCsid* ok; BindingError* err;}; bool is_ok;} fatoora_ProductionRequest_decode_result;
 fatoora_ProductionRequest_decode_result fatoora_ProductionRequest_decode(const ProductionRequest* self, uint16_t status, DiplomatU8View body);
+
+typedef struct fatoora_ProductionRequest_decode_response_result {union {ProductionCsid* ok; BindingError* err;}; bool is_ok;} fatoora_ProductionRequest_decode_response_result;
+fatoora_ProductionRequest_decode_response_result fatoora_ProductionRequest_decode_response(const ProductionRequest* self, const HttpResponse* response);
 
 void fatoora_ProductionRequest_destroy(ProductionRequest* self);
 

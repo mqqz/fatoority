@@ -119,6 +119,18 @@ final class ComplianceRequest implements ffi.Finalizable {
     return ComplianceCsid._fromFfi(result.union.ok, []);
   }
 
+  /// Decode a response that `ZatcaClient` sent back for this request. A body that is
+  /// not complete is a network error.
+  ///
+  /// Throws [BindingError] on failure.
+  ComplianceCsid decodeResponse(HttpResponse response) {
+    final result = _fatoora_ComplianceRequest_decode_response(_ffi, response._ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return ComplianceCsid._fromFfi(result.union.ok, []);
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -162,5 +174,11 @@ external _ResultInt32Opaque _fatoora_ComplianceRequest_env(ffi.Pointer<ffi.Opaqu
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Uint16, _SliceUint8)>(isLeaf: false, symbol: 'fatoora_ComplianceRequest_decode')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_ComplianceRequest_decode(ffi.Pointer<ffi.Opaque> self, int status, _SliceUint8 body);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ComplianceRequest_decode_response')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_ComplianceRequest_decode_response(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> response);
 
 // dart format on

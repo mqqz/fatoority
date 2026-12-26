@@ -296,7 +296,7 @@ fn builder_settings_reach_the_client() {
     assert_eq!(error.code(), fatoora_core::ErrorKind::Network as i32);
     assert_eq!(
         details(&error),
-        json!({"type":"api_response_too_large","http_status":200,"limit":10,"transient":false})
+        json!({"type":"api_response_too_large","http_status":200,"limit":10,"transient":false,"unsent":false})
     );
 
     // The mock server is the proxy here: the host itself does not exist.
@@ -343,6 +343,7 @@ fn builder_rejects_unusable_settings() {
         let error = builder.build().err().unwrap();
         assert_eq!(error.code(), fatoora_core::ErrorKind::InvalidInput as i32);
         expected["transient"] = false.into();
+        expected["unsent"] = true.into();
         assert_eq!(details(&error), expected);
     }
     let mut builder = ZatcaClientBuilder::new(&config);
@@ -352,4 +353,65 @@ fn builder_rejects_unusable_settings() {
 
 fn details(error: &BindingError) -> serde_json::Value {
     serde_json::from_str(&written(|out| error.details_json(out))).unwrap()
+}
+
+#[test]
+fn a_sent_response_is_kept_and_decoded() {
+    let server = MockServer::start();
+    let body = b"{\"message\":\"slow \xff\"}";
+    server.mock(|when, then| {
+        when.path_contains("/production/csids");
+        then.status(429)
+            .header("Retry-After", "30")
+            .header("X-Request-Id", "abc-1")
+            .body(body);
+    });
+    let config = ok(Config::new(Environment::NonProduction));
+    let mut builder = ZatcaClientBuilder::new(&config);
+    ok(builder.set_endpoint(server.base_url().as_bytes()));
+    let client = ok(builder.build());
+    let env = Environment::NonProduction;
+    let compliance = ok(ComplianceCsid::new(env, Some(b"1"), b"token", b"secret"));
+    let request = ok(client.prepare_request_production_csid(&compliance));
+    let response = ok(client.send_production_request(&request));
+    assert_eq!(response.status(), 429);
+    assert!(response.is_complete());
+    assert_eq!(ok(response.body()).as_slice(), body);
+    assert_eq!(response.retry_after_seconds(), Some(30));
+    let header = |name: &[u8]| optional_written(|out| response.header(name, out));
+    assert_eq!(header(b"X-REQUEST-ID").as_deref(), Some("abc-1"));
+    assert_eq!(header(b"missing"), None);
+    assert_eq!(header(b"\xff"), None);
+    let mut result = Ok(());
+    let headers = written(|out| result = response.headers_json(out));
+    ok(result);
+    let error = request.decode_response(&response).err().unwrap();
+    assert_eq!(error.http_status(), Some(429));
+    assert_eq!(error.retry_after_seconds(), Some(30));
+    assert!(error.is_transient() && !error.is_unsent());
+
+    // The languages with their own HTTP client build the same response.
+    let rebuilt = ok(HttpResponse::received(429, headers.as_bytes(), body));
+    let again = request.decode_response(&rebuilt).err().unwrap();
+    assert_eq!(details(&again), details(&error));
+    let limited = ok(HttpResponse::too_large(200, b"[]", b"{", 1));
+    let broken = ok(HttpResponse::interrupted(200, b"[]", b"{", b"reset"));
+    for (response, kind) in [
+        (limited, "api_response_too_large"),
+        (broken, "api_response_read"),
+    ] {
+        assert!(!response.is_complete());
+        let error = request.decode_response(&response).err().unwrap();
+        assert_eq!(details(&error)["type"], kind);
+    }
+    assert!(HttpResponse::received(200, b"{", b"").is_err());
+    assert!(HttpResponse::interrupted(200, b"[]", b"", b"\xff").is_err());
+
+    // Another client does not send it, nor say that it would.
+    let other = ok(ZatcaClient::new(&config));
+    let error = other.send_production_request(&request).err().unwrap();
+    assert_eq!(details(&error)["reason"], "endpoint_mismatch");
+    assert!(error.is_unsent() && error.http_status().is_none());
+    assert!(other.ensure_endpoint(server.base_url().as_bytes()).is_err());
+    ok(client.ensure_endpoint(format!("{}/", server.base_url()).as_bytes()));
 }

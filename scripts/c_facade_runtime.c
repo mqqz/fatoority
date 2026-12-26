@@ -3,6 +3,11 @@ struct FatooraError {
     FatooraStatus code;
     char *message;
     char *details;
+    uint16_t http_status;
+    bool is_transient;
+    bool is_unsent;
+    bool has_retry_after;
+    uint32_t retry_after_seconds;
 };
 
 void fatoora_string_free(char *value) { free(value); }
@@ -20,6 +25,19 @@ const char *fatoora_error_message(const FatooraError *error) {
 }
 const char *fatoora_error_details_json(const FatooraError *error) {
     return error && error->details ? error->details : "{}";
+}
+uint16_t fatoora_error_http_status(const FatooraError *error) {
+    return error ? error->http_status : 0;
+}
+bool fatoora_error_is_transient(const FatooraError *error) {
+    return error && error->is_transient;
+}
+bool fatoora_error_is_unsent(const FatooraError *error) {
+    return error && error->is_unsent;
+}
+bool fatoora_error_retry_after_seconds(const FatooraError *error, uint32_t *out) {
+    if (out) *out = error ? error->retry_after_seconds : 0;
+    return error && error->has_retry_after;
 }
 
 /* Allocate with the facade's C allocator, never free Rust allocations in C. */
@@ -71,6 +89,14 @@ static FatooraStatus fatoora_private_error(BindingError *native, FatooraError **
             DiplomatWrite details = fatoora_private_writer();
             fatoora_BindingError_message(native, &message);
             fatoora_BindingError_details_json(native, &details);
+            fatoora_BindingError_http_status_result status = fatoora_BindingError_http_status(native);
+            fatoora_BindingError_retry_after_seconds_result wait =
+                fatoora_BindingError_retry_after_seconds(native);
+            (*error)->http_status = status.is_ok ? status.ok : 0;
+            (*error)->is_transient = fatoora_BindingError_is_transient(native);
+            (*error)->is_unsent = fatoora_BindingError_is_unsent(native);
+            (*error)->has_retry_after = wait.is_ok;
+            (*error)->retry_after_seconds = wait.is_ok ? wait.ok : 0;
             (*error)->code = code;
             if (!message.grow_failed) (*error)->message = message.buf;
             else free(message.buf);

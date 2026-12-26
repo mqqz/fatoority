@@ -457,7 +457,7 @@ compliance.Dispose(); client.Dispose();
     var storedRenewal = RenewalOutcome.DecodeResponse(ZatcaEnvironment.Simulation, 428, Stored("NOT_COMPLIANT"));
     using var storedRequired = ((RenewalOutcome.ComplianceRequired)storedRenewal).Credentials;
     Check(storedRequired.Env == ZatcaEnvironment.Simulation, "Stored renewal");
-    NativeError(() => ProductionCsid.DecodeResponse(ZatcaEnvironment.Simulation, 428, Stored("NOT_COMPLIANT")), 3);
+    NativeError(() => ProductionCsid.DecodeResponse(ZatcaEnvironment.Simulation, 428, Stored("NOT_COMPLIANT")), 10);
     // C# casts any integer to an enum. Rust must never see one it does not know.
     foreach (var undefined in new[] { -1, 3, 9, 256 })
     {
@@ -467,6 +467,52 @@ compliance.Dispose(); client.Dispose();
         Throws<ArgumentOutOfRangeException>(() => RenewalOutcome.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
         Throws<ArgumentOutOfRangeException>(() => Config.Create((ZatcaEnvironment)undefined));
     }
+}
+{
+    // One answer for each connection, on a plain socket.
+    var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    listener.Start();
+    var endpoint = new Uri($"http://127.0.0.1:{((System.Net.IPEndPoint)listener.LocalEndpoint).Port}");
+    byte[] answered = { 0xFF, 0, (byte)'{' };
+    var serving = Task.Run(() =>
+    {
+        foreach (var length in new[] { answered.Length, 500 })
+        {
+            using var connection = listener.AcceptTcpClient();
+            using var stream = connection.GetStream();
+            var received = new StringBuilder();
+            var buffer = new byte[4096];
+            while (!received.ToString().Contains("compliance_request_id")) received.Append(Encoding.ASCII.GetString(buffer, 0, stream.Read(buffer)));
+            stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 429 Test\r\nRetry-After: 30\r\nX-Request-Id: abc-1\r\nConnection: close\r\nContent-Length: {length}\r\n\r\n"));
+            stream.Write(answered);
+        }
+    });
+    using var local = Config.Create(ZatcaEnvironment.NonProduction);
+    using var sender = ZatcaClient.Create(local, new ZatcaClientOptions { Endpoint = endpoint });
+    using var exchanged = ComplianceCsid.Create(ZatcaEnvironment.NonProduction, "1", "token", "secret");
+    using var prepared = sender.PrepareRequestProductionCsid(exchanged);
+    foreach (var complete in new[] { true, false })
+    {
+        using var response = sender.Send(prepared);
+        Check(response.Status == 429 && response.IsComplete == complete, "Response status");
+        Check(Copy(response.Body()).SequenceEqual(answered), "Response bytes");
+        Check(response.Header("X-REQUEST-ID") == "abc-1" && response.Header("missing") == null, "Response header");
+        Check(response.HeadersJson.Contains("abc-1"), "Response headers");
+        Check(response.RetryAfter == TimeSpan.FromSeconds(30), "Retry-After");
+        try { prepared.DecodeResponse(response).Dispose(); throw new Exception("Expected an error"); }
+        catch (ApiException error)
+        {
+            Check(error.HttpStatus == 429 && error.IsTransient && !error.IsUnsent && error.RetryAfter == TimeSpan.FromSeconds(30), "Error evidence");
+        }
+    }
+    serving.Wait();
+    listener.Stop();
+    try { sender.RequestProductionCsid(exchanged).Dispose(); throw new Exception("Expected an error"); }
+    catch (NetworkException error) { Check(error.IsUnsent && error.IsTransient && error.HttpStatus == null && error.RetryAfter == null, "Refused connection"); }
+    using var elsewhere = ZatcaClient.Create(local);
+    NativeError(() => elsewhere.Send(prepared), 9, "another endpoint");
+    var manual = FatooraException.FromCode(10, "m", "not json");
+    Check(manual.HttpStatus == null && !manual.IsTransient && !manual.IsUnsent && manual.RetryAfter == null, "Details that are not JSON");
 }
 Check(productionRequest.Method == "POST", "Request owns dependencies");
 Check(productionRequest.Env == ZatcaEnvironment.NonProduction, "Prepared environment");

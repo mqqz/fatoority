@@ -66,6 +66,15 @@ DECIMAL_OUTPUTS = {
 DURATION_INPUTS = {
     ("ZatcaClient", "withTimeout"): {"timeoutMs": "timeout"},
 }
+# Whole seconds the FFI returns, keyed by (class, raw method): the facade property, a
+# java.time.Duration, and its KDoc.
+DURATION_OUTPUTS = {
+    ("HttpResponse", "retryAfterSeconds"): ("retryAfter", """/**
+ * How long the server asks you to wait, from the `Retry-After` header, or `null` when it
+ * does not say.
+ */
+"""),
+}
 DURATION_DOCS = {
     ("ZatcaClient", "withTimeout"): """/**
  * Create a client whose requests fail with a network error once they take
@@ -85,7 +94,14 @@ RENAMED_METHODS = {
  * stays valid after it is closed.
  */
 """),
-}
+} | {("ZatcaClient", f"send{kind}Request"): ("send", f"""/**
+ * Send a prepared request once and return the response as it arrived, whatever its status
+ * is. Store it, then pass it to [{kind}Request.decodeResponse].
+ *
+ * @throws NetworkException if no response arrived. If [FatooraException.isUnsent] is false,
+ *   ZATCA may have received the request.
+ */
+""") for kind in ("Compliance", "Invoice", "Production", "Renewal")}
 # Raw classes whose facade is written by hand in src/main/kotlin. `Name(raw)`
 # converts the ones that a raw method returns, as it does for the generated classes.
 HANDWRITTEN = {"RenewalOutcome", "ZatcaClientBuilder"}
@@ -366,6 +382,14 @@ def facade(sources):
                 target = f"{replacement}({', '.join(n for n, _ in pairs)})" if verb else replacement
                 doc = (f"/** The former name of [{replacement}]. */\n"
                        f'@Deprecated("Renamed to {replacement}", ReplaceWith("{target}"))\n')
+            if seconds := DURATION_OUTPUTS.get((name, method)):
+                seen_durations.add((name, method))
+                if ty != "UInt?":
+                    raise SystemExit(f"{name}.{method} returns {ty}, not optional seconds")
+                method, doc = seconds
+                returns = "java.time.Duration?"
+                body = (f"nativeCall(listOfNotNull(this)) {{\n"
+                        f"    {call}?.let {{ java.time.Duration.ofSeconds(it.toLong()) }}\n}}")
             if is_property(method, pairs, ty, is_static):
                 lines = getter_annotations(method)
                 lines.append(f"val {method}: {returns}")
@@ -422,7 +446,7 @@ package com.fatoora
         output[Path("facade/com/fatoora") / f"{name}.kt"] = text.encode()
     missing_inputs = set(DECIMAL_INPUTS) - seen_inputs
     missing_outputs = {(o, m) for o, ms in DECIMAL_OUTPUTS.items() for m in ms} - seen_outputs
-    missing_durations = set(DURATION_INPUTS) - seen_durations
+    missing_durations = (set(DURATION_INPUTS) | set(DURATION_OUTPUTS)) - seen_durations
     missing_renames = set(RENAMED_METHODS) - seen_renames
     deprecations.require_all(seen_deprecated, DEPRECATED)
     if missing_renames:

@@ -3,6 +3,8 @@
 // optional strings are `string | null` and failures throw the classes from errors.mjs.
 export { codepoint } from './generated/index.mjs';
 export { BindingError } from './generated/index.mjs';
+import type { HttpResponse } from './http.mjs';
+export { HttpResponse } from './http.mjs';
 
 /** Variant names of `AdjustmentKind`, as returned by its `value`. */
 export type AdjustmentKindValue = 'Allowance' | 'Charge';
@@ -814,6 +816,11 @@ export declare class ComplianceRequest {
    */
   get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): ComplianceCsid;
+  /**
+   * Decode a response that `ZatcaClient` sent back for this request. A body that is
+   * not complete is a network error.
+   */
+  decodeResponse(response: HttpResponse): ComplianceCsid;
 }
 
 export declare class Config {
@@ -1035,6 +1042,11 @@ export declare class InvoiceRequest {
    */
   get operation(): InvoiceOperation;
   decode(status: number, body: Uint8Array | readonly number[]): ValidationResponse;
+  /**
+   * Decode a response that `ZatcaClient` sent back for this request. A body that is
+   * not complete is a network error.
+   */
+  decodeResponse(response: HttpResponse): ValidationResponse;
 }
 
 export declare class InvoiceSigner {
@@ -1245,6 +1257,11 @@ export declare class ProductionRequest {
    */
   get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): ProductionCsid;
+  /**
+   * Decode a response that `ZatcaClient` sent back for this request. A body that is
+   * not complete is a network error.
+   */
+  decodeResponse(response: HttpResponse): ProductionCsid;
 }
 
 /**
@@ -1322,6 +1339,11 @@ export declare class RenewalRequest {
    */
   get env(): Environment;
   decode(status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
+  /**
+   * Decode a response that `ZatcaClient` sent back for this request. A body that is
+   * not complete is a network error.
+   */
+  decodeResponse(response: HttpResponse): import('./http.mjs').RenewalOutcome;
 }
 
 export declare class SignedInvoice {
@@ -1522,6 +1544,11 @@ export declare class ZatcaClient {
   static create(config: Config): ZatcaClient;
   get timeoutMs(): number;
   get maxResponseBytes(): number;
+  /**
+   * Refuse a request that a client with another endpoint prepared, for the languages
+   * that send the requests themselves.
+   */
+  ensureEndpoint(url: string): void;
   prepareRequestComplianceCsid(csr: Csr, otp: string): ComplianceRequest;
   prepareRequestProductionCsid(credentials: ComplianceCsid): ProductionRequest;
   prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage: string | null): RenewalRequest;
