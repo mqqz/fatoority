@@ -3,6 +3,10 @@
 
 Pub applies the .gitignore files above a package, so the output must be outside
 the repository. Publish it with `dart pub publish` from the output directory.
+
+bindings/dart itself lacks the native libraries and must not be published. Its
+pubspec.yaml cannot say `publish_to: none`, because pub.dev then fails to verify
+the repository. It has no LICENSE instead, which pub refuses to publish.
 """
 import argparse
 from pathlib import Path
@@ -16,7 +20,7 @@ from check_native_packages import RULE_NOTICES
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "bindings/dart"
 NOTICES = ROOT / "fatoora-core/tests/fixtures/business-rules"
-FILES = ("lib", "hook", "example", "README.md", "CHANGELOG.md")
+FILES = ("lib", "hook", "example", "README.md", "CHANGELOG.md", "pubspec.yaml")
 # Target directory: (library, format, CPU type in that format)
 ELF, PE, MACHO = "ELF", "PE", "Mach-O"
 TARGETS = {
@@ -73,15 +77,22 @@ def check_library(target, data, symbols):
         raise ValueError(f"{target}: library does not match the Dart code; it lacks {missing[:5]}")
 
 
-def license_text():
+def join_licenses(entries):
     """Use Flutter's multi-license format, which adds each entry to an app's license page."""
-    entries = [
-        (["fatoority"], (ROOT / "LICENSE-MIT").read_text()),
-        (["fatoority"], (ROOT / "LICENSE-APACHE").read_text()),
-        (["fatoority third-party notices"], (ROOT / "THIRD_PARTY_NOTICES.md").read_text()),
-        *((["ZATCA validation rules"], (NOTICES / name).read_text()) for name in RULE_NOTICES),
+    return f"\n{'-' * 80}\n".join(f"{name}\n\n{text.strip()}" for name, text in entries) + "\n"
+
+
+def license_texts():
+    """Return LICENSE, for pub.dev, and NOTICES, which Flutter reads in its place.
+
+    pub.dev recognizes no license at all if LICENSE also has the third-party notices.
+    """
+    own = [("fatoority", (ROOT / name).read_text()) for name in ("LICENSE-MIT", "LICENSE-APACHE")]
+    third_party = [
+        ("fatoority third-party notices", (ROOT / "THIRD_PARTY_NOTICES.md").read_text()),
+        *(("ZATCA validation rules", (NOTICES / name).read_text()) for name in RULE_NOTICES),
     ]
-    return f"\n{'-' * 80}\n".join("\n".join(names) + "\n\n" + text.strip() for names, text in entries) + "\n"
+    return join_licenses(own), join_licenses(own + third_party)
 
 
 def assemble(output, targets):
@@ -93,12 +104,8 @@ def assemble(output, targets):
     for name in FILES:
         source = PROJECT / name
         (shutil.copytree if source.is_dir() else shutil.copyfile)(source, output / name)
-    pubspec = (PROJECT / "pubspec.yaml").read_text()
-    released, count = re.subn(r"(?:^#.*\n)*^publish_to: none\n", "", pubspec, flags=re.M)
-    if count != 1:
-        raise ValueError("pubspec.yaml must block publishing the source directory")
-    (output / "pubspec.yaml").write_text(released)
-    (output / "LICENSE").write_text(license_text())
+    for name, text in zip(("LICENSE", "NOTICES"), license_texts()):
+        (output / name).write_text(text)
     (output / "THIRD_PARTY_NOTICES.md").write_bytes((ROOT / "THIRD_PARTY_NOTICES.md").read_bytes())
     (output / "licenses/zatca").mkdir(parents=True)
     for name in RULE_NOTICES:

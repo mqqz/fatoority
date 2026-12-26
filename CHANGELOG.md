@@ -36,6 +36,14 @@
   `VatCategoryValue`, instead of `string`. The unions are also exported from
   `fatoority/raw`.
 
+### Dart / Flutter (`fatoority` on pub.dev)
+
+#### Changed
+
+- The package's `LICENSE` has only the MIT and Apache 2.0 licenses, so pub.dev
+  recognizes them. The third-party notices moved to `NOTICES`, which Flutter's
+  license page shows instead.
+
 ## [0.8.0] - 2026-12-24
 
 Keys can now stay in an HSM, cloud KMS or other external signer: invoices, invoice
