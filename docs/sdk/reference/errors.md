@@ -277,7 +277,7 @@ A missing or wrong invoice field looks like this:
 
 | Details type | Structured fields |
 | --- | --- |
-| `invoice_validation` | `issues`: field, kind, item index, supplied and expected amounts |
+| `invoice_validation` | `issues`: field, kind, item index, and the supplied and expected amount or invoice counter |
 | `schema_parse`, `schema_validation` | `diagnostics`: message, optional file, line, column, severity |
 | `zatca_validation_execution` | `kind`, optional `stage`, `assertion_site`, `location`, `diagnostics`, and partial `report` |
 | `xml_serialize`, `signing_xml`, `signing_input` | `diagnostics` |

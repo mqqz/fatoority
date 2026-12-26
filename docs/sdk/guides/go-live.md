@@ -49,6 +49,11 @@ Lock the device's row while you do it, so two sales cannot get the same number.
 Move on to the next invoice even if ZATCA has not answered yet: the chain follows
 what you issued, not what ZATCA accepted.
 
+{% if slug != "cli" %}
+A [chain position](../reference/invoice-model.md#chain-position) gives you the next counter and
+previous hash from the stored ones. It does not store or lock anything itself.
+{% endif %}
+
 ## 4. Protect the private key
 
 Load it from a secret manager and never put it in your code or your app.

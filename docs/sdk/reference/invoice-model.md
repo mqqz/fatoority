@@ -24,7 +24,7 @@ Building checks formats and amounts. It does not run ZATCA's business rules; use
 | UUID | {{ b("set_uuid", "uuid") }} | A new UUID for each invoice.{% if slug != "rust" %} Only checked for blank text.{% endif %} |
 | Issue time | {{ b("set_issue_datetime", "issue_datetime", "setIssueDateTime") }} | UTC, such as `2026-10-15T09:30:00Z`. |
 | Currency | {{ b("set_currency", "currency") }} | An ISO code, such as `SAR`. |
-| Previous invoice hash | {{ b("set_previous_invoice_hash", "previous_invoice_hash") }} | The hash of this device's previous invoice. The builder does not check the chain. |
+| Previous invoice hash | {{ b("set_previous_invoice_hash", "previous_invoice_hash") }} | The hash of this device's previous invoice. The builder does not check the chain; a [chain position](#chain-position) sets this and the counter together. |
 | Invoice counter | {{ b("set_invoice_counter", "invoice_counter") }} | A whole number that goes up by one per invoice. |
 | Seller | {{ b("set_seller", "seller") }} | Name, address and VAT number. Another ID, such as a CRN, is optional. |
 | Payment means | {{ b("add_payment_means", "payment_means") }} | A payment code, such as `10` for cash. The code list is not checked. |
@@ -38,6 +38,129 @@ negative, on credit notes either.
 An address needs a country (`SA` or `SAU`), city, street, building number and postal
 code. It can also have an additional street, additional number and district. A VAT
 number is only checked for blank text here; validation checks its format.
+
+## Chain position
+
+{% set position = "FatooraChainPosition" if slug == "c" else "ChainPosition" %}
+Each device numbers its invoices from 1, and every invoice has the
+[hash of the one before](../concepts/e-invoicing.md#invoices-form-a-chain). `{{ position }}` works
+out both values, so you do not add up counters or look up the fixed hash of the first invoice:
+
+=== "Rust"
+
+    ```rust
+    let position = match last_invoice {
+        None => ChainPosition::first(),
+        Some((counter, hash)) => ChainPosition::after(counter, hash.parse()?)?,
+    };
+    let builder = builder.chain_position(position);
+    ```
+
+=== "Python"
+
+    ```python
+    if last_invoice is None:
+        position = ChainPosition.first()
+    else:
+        position = ChainPosition.after(last_invoice.counter, last_invoice.hash)
+    builder.set_chain_position(position)  # Or InvoiceBuilder(..., chain_position=position)
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    const position = lastInvoice === null
+      ? ChainPosition.first()
+      : ChainPosition.after(lastInvoice.counter, lastInvoice.hash); // The counter is a bigint.
+    builder.setChainPosition(position);
+    ```
+
+=== "C#"
+
+    ```csharp
+    using var position = lastInvoice is null
+        ? ChainPosition.First()
+        : ChainPosition.After(lastInvoice.Counter, lastInvoice.Hash);
+    builder.SetChainPosition(position);
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    val position = lastInvoice?.let { ChainPosition.after(it.counter, it.hash) } ?: ChainPosition.first()
+    position.use { builder.setChainPosition(it) }
+    ```
+
+=== "Java"
+
+    ```java
+    try (ChainPosition position = lastInvoice == null
+            ? ChainPosition.first()
+            : ChainPosition.after(lastInvoice.counter, lastInvoice.hash)) {
+        builder.setChainPosition(position);
+    }
+    ```
+
+=== "Dart"
+
+    ```dart
+    final position = lastInvoice == null
+        ? ChainPosition.first()
+        : ChainPosition.after(lastInvoice.counter, lastInvoice.hash);
+    builder.setChainPosition(position);
+    ```
+
+=== "C"
+
+    ```c
+    FatooraChainPosition *position = NULL;
+    FatooraStatus status = has_last_invoice
+        ? fatoora_chain_position_after(last_counter, last_hash, &position, &error)
+        : fatoora_chain_position_first(&position, &error);
+    if (status == FATOORA_OK)
+        status = fatoora_invoice_builder_set_chain_position(builder, position, &error);
+    fatoora_chain_position_free(position);
+    ```
+
+{% if slug == "rust" %}
+{% set after_invoice, check, counter, previous = "ChainPosition::after_invoice(&signed)", "position.check(invoice.data())", "invoice_counter()", "previous_invoice_hash()" %}
+{% elif slug == "c" %}
+{% set after_invoice, check, counter, previous = "fatoora_chain_position_after_invoice", "fatoora_chain_position_check_signed", "fatoora_chain_position_invoice_counter", "fatoora_chain_position_previous_invoice_hash" %}
+{% elif slug == "python" %}
+{% set after_invoice, check, counter, previous = "ChainPosition.after_invoice(signed)", "position.check(signed)", "invoice_counter", "previous_invoice_hash" %}
+{% elif slug == "java" %}
+{% set after_invoice, check, counter, previous = "ChainPosition.afterInvoice(signed)", "position.checkSigned(signed)", "getInvoiceCounter()", "getPreviousInvoiceHash()" %}
+{% elif slug == "csharp" %}
+{% set after_invoice, check, counter, previous = "ChainPosition.AfterInvoice(signed)", "position.CheckSigned(signed)", "InvoiceCounter", "PreviousInvoiceHash" %}
+{% else %}
+{% set after_invoice, check, counter, previous = "ChainPosition.afterInvoice(signed)", "position.checkSigned(signed)", "invoiceCounter", "previousInvoiceHash" %}
+{% endif %}
+| To | Use |
+| --- | --- |
+| Follow a signed invoice you still have | `{{ after_invoice }}` |
+| Read the two values | `{{ counter }}`, `{{ previous }}` |
+{% if slug in ("rust", "python") %}
+| Check that a finished invoice has them | `{{ check }}` |
+{% elif slug == "c" %}
+| Check that a finished invoice has them | `{{ check }}`, or `fatoora_chain_position_check_finalized` before signing |
+{% else %}
+| Check that a finished invoice has them | `{{ check }}`, or `{{ name("check_finalized") }}` before signing |
+{% endif %}
+
+**You store the last invoice.** The position is only a calculation: it saves nothing and locks nothing.
+Lock the device's last counter and hash while you issue an invoice, and save the new ones
+[in the same transaction](../guides/go-live.md#3-keep-the-invoice-chain-safe). Pass the last invoice
+you issued, whatever its type, and even if ZATCA rejected it.
+
+These are [validation errors](errors.md#details). `field` and `kind` say what is wrong:
+
+| `field` | `kind` | Reason |
+| --- | --- | --- |
+| `invoice_counter` | `out_of_range` | The last counter is 0, or so large that no number follows it |
+| `previous_invoice_hash` | `invalid_format` | The last hash is not the Base64 of a 32-byte SHA-256 digest. Hexadecimal text and the fixed hash of the first invoice are refused too. |
+| `invoice_counter`, `previous_invoice_hash` | `mismatch` | A checked invoice has another value, or you also set the field on the builder to another value |
+
+Setting the counter and the hash separately still works, and does none of these checks.
 
 ## Optional fields
 
@@ -168,6 +291,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
         original_invoice: OriginalInvoiceRef | None = None,
         original_invoice_reason: str | None = None,
         seller: Party | None = None, buyer: Party | None = None,
+        chain_position: ChainPosition | None = None,
     )
     ```
 
@@ -181,6 +305,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
     | `set_currency(currency_code: str)` | |
     | `set_previous_invoice_hash(previous_invoice_hash: str)` | |
     | `set_invoice_counter(invoice_counter: int)` | |
+    | `set_chain_position(chain_position: ChainPosition)` | [Both of them](#chain-position) |
     | `set_vat_category(vat_category: VatCategory)` | |
     | `set_flags(flags: int | InvoiceFlag)` | |
     | `set_seller(party: Party)` | The seller needs an address and a VAT ID. The first of `party.identifiers` is the other ID; the rest are additional identifiers. |
@@ -526,6 +651,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
     | `setId(String)`, `setUuid(String)`, `setCurrency(String)`, `setPreviousInvoiceHash(String)` | |
     | `setIssueDateTime(DateTime)` | Converted to UTC; fractions of a second are dropped |
     | `setInvoiceCounter(int)`, `setVatCategory(VatCategory)`, `setFlags(Set<InvoiceFlag>)` | |
+    | `setChainPosition(ChainPosition)` | The counter and the previous hash [together](#chain-position) |
     | `setSeller({name, address, vatId, otherId, scheme})` | `otherId` and `scheme` are optional |
     | `setBuyer({name, address, vatId, otherId, scheme})` | Only `name` and `address` are required |
     | `setBuyerWithoutAddress(name, {vatId, otherId, scheme})` | |
@@ -582,6 +708,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
     | `set_id`, `set_uuid`, `set_issue_datetime`, `set_currency`, `set_previous_invoice_hash` | `const char *value` |
     | `add_payment_means` | `const FatooraPaymentMeans *value` from `fatoora_payment_means_new(code, instruction, &means, &error)` |
     | `set_invoice_counter` | `uint64_t value` |
+    | `set_chain_position` | `const FatooraChainPosition *value`, [both of them](#chain-position) |
     | `set_vat_category` | `FatooraVatCategory value` |
     | `set_flags` | `int32_t value` (bitmask of `FATOORA_FLAG_*`) |
     | `add_note` | `const char *language` (`NULL` for none), `const char *value` |

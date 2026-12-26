@@ -41,6 +41,7 @@ nav:
       - Official SDK comparison: development/sdk-parity.md
       - QR evidence: development/qr-correctness-evidence.md
       - Renewal evidence: development/renewal-evidence.md
+      - Invoice chain evidence: development/chain-evidence.md
       - Releases: development/releases.md
 
 exclude_docs: |

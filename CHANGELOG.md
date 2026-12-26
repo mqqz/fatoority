@@ -8,6 +8,18 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
 ### Rust (`fatoora-core`)
 
+#### Added
+
+- `ChainPosition` holds the invoice counter and previous invoice hash of the next
+  invoice. `first()` gives a device's first position, and `after(counter, hash)` or
+  `after_invoice(&signed)` the one that follows. It refuses a counter of zero, a
+  counter with no successor and a hash that is not the Base64 of a SHA-256 digest.
+  You still store and lock the last invoice's values yourself.
+- `InvoiceBuilder::chain_position` sets both values. `build` fails if
+  `invoice_counter` or `previous_invoice_hash` was also set to another value.
+  `ChainPosition::check` compares an invoice with a position, and reports the counter
+  and the hash separately. The existing setters work as before.
+
 #### Changed (breaking)
 
 - `ZatcaClient::renew_csid` returns a `RenewalOutcome` instead of production
@@ -47,6 +59,12 @@ one: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
   packages are updated past their known advisories.
 
 ### Bindings (Python, JavaScript, C#, Kotlin/Java, Dart, C/C++)
+
+#### Added
+
+- `ChainPosition` and a builder setter for it, as in Rust. The check is
+  `check_signed` and `check_finalized` in each language's spelling, and one `check`
+  in Python, where `InvoiceBuilder` also takes `chain_position=`.
 
 #### Changed (breaking)
 

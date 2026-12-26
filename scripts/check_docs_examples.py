@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "docs/assets/examples"
 VERSION = "0.8.0"
 # Examples that need a later release than VERSION are skipped until it catches up.
-SINCE = {"renewal": "0.9.0"}
+SINCE = {"renewal": "0.9.0", "rust framework": "0.9.0"}
 # Examples without an entry point.
 FUNCTIONS_ONLY = ("onboarding", "renewal")
 SAVED = ("Saved signed.xml",)
@@ -304,6 +304,15 @@ def release(version):
     return tuple(map(int, version.split(".")))
 
 
+def released(name):
+    """Whether VERSION has what this example needs."""
+    since = SINCE.get(name, VERSION)
+    if release(VERSION) < release(since):
+        print(f"  {name}: skipped, needs {since}", flush=True)
+        return False
+    return True
+
+
 def expect(name, output):
     lines = [normalize(line) for line in output.splitlines()]
     for text in EXPECTED[name]:
@@ -338,10 +347,8 @@ def check_language(name, workdir):
     # The sample is unsigned, so the full profile reports findings and exits 1.
     run("validation --zatca", source / f"validation.{language.suffix}", "--zatca", ok=(1,))
     for path in (p for stem in ("api*", *FUNCTIONS_ONLY) for p in sorted(source.glob(f"{stem}.{language.suffix}"))):
-        if release(VERSION) < release(SINCE.get(path.stem, VERSION)):
-            print(f"  {path.stem}: skipped, needs {SINCE[path.stem]}", flush=True)
-            continue
-        example(f"{path.stem} (compiled only)", lambda path=path: language.check(folder, path))
+        if released(path.stem):
+            example(f"{path.stem} (compiled only)", lambda path=path: language.check(folder, path))
 
     project = workdir / f"{name}-journey"
     shutil.rmtree(project, ignore_errors=True)
@@ -353,7 +360,8 @@ def check_language(name, workdir):
         web = workdir / f"{name}-framework"
         shutil.rmtree(web, ignore_errors=True)
         web.mkdir()
-        example("framework", lambda: language.framework(web))
+        if released(f"{name} framework"):
+            example("framework", lambda: language.framework(web))
     return failures
 
 

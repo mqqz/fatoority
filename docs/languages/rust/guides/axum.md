@@ -50,8 +50,11 @@ Validation is much faster in a release build, so use `cargo run --release` when 
 
 ## Before production
 
-- Keep the counter and the last hash in your database, and lock the device's row
-  while you issue an invoice (`SELECT ... FOR UPDATE`). The example keeps them in memory.
+- `ChainPosition` works out the next counter and previous hash, but it does not store or
+  lock anything. Keep the last invoice's counter and hash in your database, and lock the
+  device's row while you issue an invoice (`SELECT ... FOR UPDATE`). Save the new values and
+  the invoice in the same transaction. The example keeps them in memory, so a restart would
+  begin a second chain.
 - Load the certificate and key from a secret store, not from the working folder.
 - Send invoices to ZATCA from a background task, so a slow network does not slow down the
   sale. `ZatcaClient` is `async`, so it needs no `spawn_blocking`.
