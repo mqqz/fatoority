@@ -12,6 +12,7 @@ const config = Config.create(Environment.NonProduction);
 const rawConfig: Config = RawConfig.create(Environment.NonProduction); // raw instances are root instances
 const credentials = ComplianceCsid.create(Environment.NonProduction, '1', 'token', 'secret');
 const client = new ZatcaClient(config, {fetch});
+new ZatcaClient(config, {endpoint: 'http://localhost:8080', maxResponseBytes: 1024});
 const response: Promise<ProductionCsid> = client.requestProductionCsid(credentials, {signal: new AbortController().signal});
 const prepared = RawClient.create(rawConfig).prepareRequestProductionCsid(credentials);
 const sent: Promise<ProductionCsid> = sendPrepared(prepared);

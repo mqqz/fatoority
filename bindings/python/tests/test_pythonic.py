@@ -231,16 +231,39 @@ def test_default_evaluation_clock_parses_on_every_python():
     (30, 30_000), (2.5, 2_500), (0.0001, 1), (timedelta(seconds=1, microseconds=500), 1_001),
     (timedelta(days=49), 49 * 86_400_000),
 ])
-def test_client_timeout_accepts_seconds_and_timedelta(monkeypatch, timeout, expected):
-    from fatoora import api, _native
+def test_client_timeout_accepts_seconds_and_timedelta(timeout, expected):
+    config = Config(Environment.NON_PRODUCTION)
+    with ZatcaClient(config, timeout=timeout, connect_timeout=timeout) as client:
+        assert client._invoke("timeout_ms") == client._invoke("connect_timeout_ms") == expected
 
-    seen = []
-    real = _native.ZatcaClient.with_timeout
-    monkeypatch.setattr(_native.ZatcaClient, "with_timeout",
-                        lambda config, ms: seen.append(ms) or real(config, ms))
-    with ZatcaClient(Config(Environment.NON_PRODUCTION), timeout=timeout) as client:
-        assert isinstance(client, api.ZatcaClient)
-    assert seen == [expected]
+
+def test_client_defaults():
+    with ZatcaClient(Config(Environment.NON_PRODUCTION)) as client:
+        limits = [client._invoke(name) for name in ("timeout_ms", "connect_timeout_ms", "max_response_bytes")]
+    assert limits == [60_000, 10_000, 16 * 1024 * 1024]
+
+
+@pytest.mark.parametrize("option,value,error", [
+    ("connect_timeout", 0, ValueError), ("connect_timeout", "1", TypeError),
+    ("max_response_bytes", 0, ValueError), ("max_response_bytes", 2**32, ValueError),
+    ("max_response_bytes", 1.5, TypeError), ("max_response_bytes", True, TypeError),
+    ("endpoint", 1, TypeError), ("proxy", True, TypeError),
+])
+def test_client_options_reject_invalid_values(option, value, error):
+    with pytest.raises(error, match=option):
+        ZatcaClient(Config(Environment.NON_PRODUCTION), **{option: value})
+
+
+@pytest.mark.parametrize("environment,options,reason", [
+    (Environment.PRODUCTION, {"endpoint": "http://gateway.example"}, "insecure_endpoint"),
+    (Environment.SIMULATION, {"endpoint": "gateway.example"}, "invalid_endpoint"),
+    (Environment.SIMULATION, {"proxy": "gateway.example:8080"}, "invalid_proxy"),
+])
+def test_client_config_errors(environment, options, reason):
+    from fatoora.errors import InvalidInputError
+    with pytest.raises(InvalidInputError) as caught:
+        ZatcaClient(Config(environment), **options)
+    assert caught.value.details == {"type": "client_config", "reason": reason, "transient": False}
 
 
 @pytest.mark.parametrize("timeout,error", [

@@ -1,12 +1,14 @@
 import './patch.mjs';
 import {
-  ClearanceMode, RenewalOutcome as NativeRenewalOutcome, ZatcaClient as NativeClient, Xml as NativeXml,
+  ClearanceMode, RenewalOutcome as NativeRenewalOutcome,
+  ZatcaClientBuilder as NativeClientBuilder, Xml as NativeXml,
 } from './generated/index.mjs';
 import { NetworkError } from './errors.mjs';
 
 // Generated classes re-exported unchanged (after patch.mjs). The native
 // validation report classes stay in `fatoority/raw`; `Xml`, `ZatcaClient`
-// and `RenewalOutcome` are replaced below. tests/runtime.test.mjs checks this list stays complete.
+// and `RenewalOutcome` are replaced below, and `ZatcaClient` takes the settings
+// of `ZatcaClientBuilder`. tests/runtime.test.mjs checks this list stays complete.
 export {
   Address, Adjustment, AdjustmentKind, AllowanceCharge, BindingError, Bytes, BytesList,
   Certificate, ClearanceMode, ClearanceStatus, ComplianceCsid, ComplianceRequest, Config, Csr, CsrProperties,
@@ -35,8 +37,58 @@ function transientFailure(signal) {
   return !signal?.aborted || signal.reason?.name === 'TimeoutError';
 }
 
+// The default of the core, for `sendPrepared`, which has no client to ask.
+// tests/runtime.test.mjs checks that they agree.
+const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
+
+function requireLimit(value) {
+  if (Number.isInteger(value) && value > 0 && value <= 0xffff_ffff) return value;
+  throw new RangeError('maxResponseBytes must be an integer from 1 to 4294967295');
+}
+
+function tooLarge(status, limit) {
+  return new NetworkError(`ZATCA response (HTTP ${status}) is larger than ${limit} bytes`, {
+    details: { type: 'api_response_too_large', http_status: status, limit, transient: status === 429 || (status >= 500 && status < 600) },
+  });
+}
+
+/** Read a body, or return `null` as soon as it is larger than `limit`. */
+async function readBody(response, limit) {
+  if (Number(response.headers?.get('content-length')) > limit) {
+    // Close the connection, but do not wait for it.
+    response.body?.cancel().catch(() => {});
+    return null;
+  }
+  if (!response.body?.getReader) {
+    // Some fetch implementations cannot stream, so they can only be checked afterwards.
+    const body = new Uint8Array(await response.arrayBuffer());
+    return body.length > limit ? null : body;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.length;
+    if (length > limit) {
+      reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return body;
+}
+
 /** Send an owned prepared request using the caller's fetch implementation. */
-export async function sendPrepared(request, { fetch: fetchImpl = globalThis.fetch, signal } = {}) {
+export async function sendPrepared(request, { fetch: fetchImpl = globalThis.fetch, signal, maxResponseBytes = MAX_RESPONSE_BYTES } = {}) {
+  const limit = requireLimit(maxResponseBytes);
   // Complete every read of WASM memory before invoking user code or awaiting IO.
   const url = request.url;
   const init = {
@@ -50,11 +102,12 @@ export async function sendPrepared(request, { fetch: fetchImpl = globalThis.fetc
     throw new NetworkError(message, { cause, details: { type: 'network', transient: transientFailure(signal), diagnostics: [{ message: String(cause?.message ?? cause) }] } });
   }
   let body;
-  try { body = new Uint8Array(await response.arrayBuffer()); }
+  try { body = await readBody(response, limit); }
   catch (cause) {
     const message = 'Could not read ZATCA response';
     throw new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: response.status, transient: transientFailure(signal), message: String(cause?.message ?? cause) } });
   }
+  if (body === null) throw tooLarge(response.status, limit);
   // Non-2xx statuses must reach Rust; HTTP success is not invoice acceptance.
   const result = request.decode(response.status, body);
   return result instanceof NativeRenewalOutcome ? renewalOutcome(result) : result;
@@ -81,8 +134,14 @@ function renewalOutcome(native) {
 export class ZatcaClient {
   #native;
   #fetch;
-  constructor(config, { fetch: fetchImpl = globalThis.fetch } = {}) {
-    this.#native = NativeClient.create(config);
+  constructor(config, { fetch: fetchImpl = globalThis.fetch, endpoint, maxResponseBytes } = {}) {
+    const builder = NativeClientBuilder.create(config);
+    if (endpoint !== undefined) {
+      if (typeof endpoint !== 'string') throw new TypeError('endpoint must be a string');
+      builder.setEndpoint(endpoint);
+    }
+    if (maxResponseBytes !== undefined) builder.setMaxResponseBytes(requireLimit(maxResponseBytes));
+    this.#native = builder.build();
     this.#fetch = fetchImpl;
   }
   async requestComplianceCsid(csr, otp, options = {}) {
@@ -103,7 +162,7 @@ export class ZatcaClient {
   async clearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {}) {
     return this.#send(this.#native.prepareClearStandardInvoice(invoice, credentials, requireClearanceMode(clearanceMode), acceptLanguage), options);
   }
-  #send(request, options) { return sendPrepared(request, { ...options, fetch: this.#fetch }); }
+  #send(request, options) { return sendPrepared(request, { maxResponseBytes: this.#native.maxResponseBytes, ...options, fetch: this.#fetch }); }
 }
 
 function location(finding) {

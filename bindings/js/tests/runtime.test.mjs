@@ -171,6 +171,61 @@ test('HTTP failures decode in Rust; network, body-read and cancellation failures
   await assert.rejects(cancelled.requestProductionCsid(ccsid(), {signal: expired}), e => e instanceof sdk.NetworkError && e.details.transient === true && e.cause.name === 'TimeoutError');
 });
 
+test('the endpoint replaces the address of the environment', async () => {
+  const seen = [];
+  const fetch = async (url) => { seen.push(url); return json(credentialsBody); };
+  await new sdk.ZatcaClient(config, { fetch, endpoint: 'http://mock:8080/zatca' }).requestProductionCsid(ccsid());
+  assert.deepEqual(seen, ['http://mock:8080/zatca/production/csids']);
+  const production = sdk.Config.create(sdk.Environment.Production);
+  for (const [chosen, endpoint, reason] of [
+    [config, 'mock:8080', 'invalid_endpoint'], [config, 'https://user:hidden@mock', 'invalid_endpoint'],
+    [production, 'http://mock:8080', 'insecure_endpoint'],
+  ]) {
+    assert.throws(() => new sdk.ZatcaClient(chosen, { endpoint }), (e) => {
+      assert.ok(e instanceof sdk.InvalidInputError);
+      assert.deepEqual(e.details, { type: 'client_config', reason, transient: false });
+      return !e.message.includes('hidden');
+    });
+  }
+  assert.throws(() => new sdk.ZatcaClient(config, { endpoint: null }), TypeError);
+  new sdk.ZatcaClient(production, { endpoint: 'https://gateway.example' });
+});
+
+test('responses are read up to the limit', async () => {
+  assert.equal(raw.ZatcaClient.create(config).maxResponseBytes, 16 * 1024 * 1024); // The default of sendPrepared.
+  const text = JSON.stringify(credentialsBody);
+  const size = new TextEncoder().encode(text).length;
+  const request = () => raw.ZatcaClient.create(config).prepareRequestProductionCsid(ccsid());
+  const send = (response, maxResponseBytes) => Promise.all([
+    new sdk.ZatcaClient(config, { fetch: async () => response(), maxResponseBytes }).requestProductionCsid(ccsid()),
+    sdk.sendPrepared(request(), { fetch: async () => response(), maxResponseBytes }),
+  ]);
+  let cancelled = 0;
+  const endless = () => new Response(new ReadableStream({
+    pull(controller) { controller.enqueue(new Uint8Array(1024)); }, cancel() { cancelled += 1; },
+  }), { status: 503 });
+  const announced = () => new Response(new ReadableStream({ cancel() { cancelled += 1; } }), { headers: { 'content-length': '999999' } });
+  const unstreamed = () => ({ status: 200, arrayBuffer: async () => new TextEncoder().encode(text).buffer });
+  for (const response of [() => new Response(text), unstreamed]) {
+    for (const credentials of await send(response, size)) assert.equal(credentials.secret, 'new-secret');
+  }
+  for (const [response, limit, status] of [
+    [() => new Response(text), size - 1, 200], [unstreamed, size - 1, 200], [announced, 5000, 200], [endless, 5000, 503],
+  ]) {
+    await assert.rejects(send(response, limit), (e) => {
+      assert.ok(e instanceof sdk.NetworkError);
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit, transient: status === 503 });
+      return true;
+    });
+  }
+  await new Promise(setImmediate);
+  assert.equal(cancelled, 4);
+  for (const maxResponseBytes of [0, -1, 1.5, 2 ** 32, '1']) {
+    assert.throws(() => new sdk.ZatcaClient(config, { maxResponseBytes }), RangeError);
+    await assert.rejects(sdk.sendPrepared(request(), { maxResponseBytes }), RangeError);
+  }
+});
+
 test('validation uses supplied time and the public facade supplies a default', () => {
   const xml = loadFixture('sdk-parity/cases/simplified-invoice/sdk-signed.xml');
   assert.throws(() => raw.Xml.validateZatca(xml, null), e => e instanceof sdk.FatooraError && e.message.includes('evaluated_at'));
@@ -393,15 +448,16 @@ test('library failures throw one error class per code', () => {
 
 test('create replaces new_ and the package root exports a deliberate API', () => {
   const withCreate = Object.entries(generated).filter(([, value]) => typeof value?.create === 'function').map(([name]) => name);
-  assert.equal(withCreate.length, 15);
+  assert.equal(withCreate.length, 16);
   for (const name of withCreate) {
     assert.equal(generated[name].new_, undefined, name);
-    if (name !== 'ZatcaClient') assert.equal(sdk[name], generated[name]);
+    if (!['ZatcaClient', 'ZatcaClientBuilder'].includes(name)) assert.equal(sdk[name], generated[name]);
   }
   assert.ok(sdk.Config.create(sdk.Environment.Simulation) instanceof sdk.Config);
   assert.equal(sdk.Config.create('Production').env, sdk.Environment.Production);
   const replaced = ['Xml', 'ZatcaClient', 'ZatcaValidationReport', 'ZatcaStageReport', 'ZatcaFinding', 'ZatcaRuleSource'];
-  const typesOnly = ['RenewalOutcome']; // A union of plain objects in the root, so it has no runtime value.
+  // Without a runtime value in the root: a union of plain objects, and the options of ZatcaClient.
+  const typesOnly = ['RenewalOutcome', 'ZatcaClientBuilder'];
   for (const [name, value] of Object.entries(generated)) {
     if (typesOnly.includes(name)) assert.equal(name in sdk, false, name);
     else if (replaced.includes(name)) assert.notEqual(sdk[name], value, name);

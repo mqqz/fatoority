@@ -177,6 +177,68 @@ Throws<ArgumentNullException>(() => ZatcaClient.WithTimeout(null!, TimeSpan.From
 Check(typeof(ZatcaClient).GetMethods().Where(m => m.Name == "WithTimeout")
         .Select(m => m.GetParameters()[1].ParameterType).SequenceEqual(new[] { typeof(TimeSpan) }),
       "TimeSpan is the only public timeout overload");
+using (var settings = ZatcaClientBuilder.Create(config))
+using (var checkCsid = ComplianceCsid.Create(ZatcaEnvironment.NonProduction, "1", "token", "secret"))
+using (var gateway = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0))
+{
+    const string issued = "{\"requestID\":1,\"binarySecurityToken\":\"issued\",\"secret\":\"issued\"}";
+    gateway.Start();
+    var address = $"http://127.0.0.1:{((System.Net.IPEndPoint)gateway.LocalEndpoint).Port}";
+    // Answers one request and returns its first line.
+    Task<string> Answer() => Task.Run(() =>
+    {
+        using var connection = gateway.AcceptTcpClient();
+        using var stream = connection.GetStream();
+        using var reader = new StreamReader(stream);
+        var first = reader.ReadLine()!;
+        var length = 0;
+        while (reader.ReadLine() is { Length: > 0 } header)
+        {
+            if (header.StartsWith("content-length:", StringComparison.OrdinalIgnoreCase)) length = int.Parse(header[15..]);
+        }
+        reader.ReadBlock(new char[length], 0, length); // The request is ASCII.
+        stream.Write(System.Text.Encoding.ASCII.GetBytes(
+            $"HTTP/1.1 200 OK\r\nContent-Length: {issued.Length}\r\nConnection: close\r\n\r\n{issued}"));
+        return first;
+    });
+
+    settings.SetTimeout(TimeSpan.FromSeconds(20));
+    settings.SetConnectTimeout(TimeSpan.FromSeconds(5));
+    settings.SetMaxResponseBytes((uint)issued.Length);
+    settings.SetNoProxy();
+    settings.SetEndpoint(address + "/zatca");
+    var request = Answer();
+    using (var local = settings.Build())
+    using (var issuedCsid = local.RequestProductionCsid(checkCsid))
+    {
+        Check(issuedCsid.Secret == "issued", "Request through a custom endpoint");
+        Check(request.Result.StartsWith("POST /zatca/production/csids "), "Path of a custom endpoint");
+    }
+
+    settings.SetMaxResponseBytes((uint)issued.Length - 1);
+    request = Answer();
+    using (var local = settings.Build())
+    {
+        try
+        {
+            local.RequestProductionCsid(checkCsid).Dispose();
+            throw new Exception("An oversized response was accepted");
+        }
+        catch (NetworkException error)
+        {
+            Check(error.DetailsJson.Contains("api_response_too_large"), "Oversized response details");
+        }
+    }
+    request.Wait();
+
+    foreach (var bad in new[] { TimeSpan.Zero, Timeout.InfiniteTimeSpan })
+    {
+        Throws<ArgumentOutOfRangeException>(() => settings.SetTimeout(bad));
+        Throws<ArgumentOutOfRangeException>(() => settings.SetConnectTimeout(bad));
+    }
+    settings.SetEndpoint("gateway.example");
+    NativeError(() => settings.Build().Dispose(), 1, "endpoint");
+}
 using var credentials = ProductionCsid.Create(ZatcaEnvironment.NonProduction, null, "token", "secret");
 foreach (var kind in new[] { "simplified", "standard" })
 {

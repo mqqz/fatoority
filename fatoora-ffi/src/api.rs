@@ -52,6 +52,24 @@ fn optional_input(value: Option<&DiplomatStr>) -> Result<Option<&str>, Box<Bindi
     value.map(text).transpose()
 }
 
+fn milliseconds(value: u32) -> std::time::Duration {
+    std::time::Duration::from_millis(u64::from(value))
+}
+
+fn saturating_u32(value: u128) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+impl ffi::ZatcaClientBuilder {
+    fn update(
+        &mut self,
+        f: impl FnOnce(core_api::ZatcaClientBuilder) -> core_api::ZatcaClientBuilder,
+    ) -> Result<(), Box<BindingError>> {
+        self.0 = f(self.0.clone());
+        Ok(())
+    }
+}
+
 impl From<&core_api::ReportingStatus> for ffi::ReportingStatus {
     fn from(value: &core_api::ReportingStatus) -> Self {
         match value {
@@ -100,7 +118,10 @@ impl From<&core_api::MessageType> for ffi::MessageType {
 pub mod ffi {
     #[cfg(not(target_arch = "wasm32"))]
     use super::run;
-    use super::{boundary, core_api, core_error, local_error, optional_input, text, write};
+    use super::{
+        boundary, core_api, core_error, local_error, milliseconds, optional_input, saturating_u32,
+        text, write,
+    };
     use crate::common::environment_to_ffi;
     use crate::common::ffi::{BindingError, Environment};
     use crate::common::write_optional;
@@ -115,6 +136,12 @@ pub mod ffi {
         custom_extra_code(file = "client_bindings.cpp", location = "init_block")
     )]
     pub struct ZatcaClient(pub(crate) fatoora_core::api::ZatcaClient);
+    /// Settings for a client. Everything you do not set keeps its default: 60
+    /// seconds for a request, 10 seconds to connect, 16 MiB for a response, the
+    /// address of the environment, and the proxy settings of the system.
+    #[diplomat::opaque_mut]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct ZatcaClientBuilder(pub(crate) core_api::ZatcaClientBuilder);
     #[diplomat::opaque]
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct ComplianceCsid(
@@ -413,6 +440,66 @@ pub mod ffi {
         }
     }
 
+    impl ZatcaClientBuilder {
+        pub fn new(config: &Config) -> Box<Self> {
+            Box::new(Self(core_api::ZatcaClient::builder(config.0.clone())))
+        }
+        /// Limit each whole request, from connecting until the response is read, in
+        /// milliseconds. After a timeout ZATCA may still have processed the request.
+        #[diplomat::attr(js, disable)]
+        pub fn set_timeout(&mut self, timeout_ms: u32) -> Result<(), Box<BindingError>> {
+            boundary(|| self.update(|b| b.timeout(milliseconds(timeout_ms))))
+        }
+        /// Limit making a connection, with the DNS lookup and the TLS handshake, in
+        /// milliseconds. It counts towards the timeout of the request.
+        #[diplomat::attr(js, disable)]
+        pub fn set_connect_timeout(&mut self, timeout_ms: u32) -> Result<(), Box<BindingError>> {
+            boundary(|| self.update(|b| b.connect_timeout(milliseconds(timeout_ms))))
+        }
+        /// Limit the size of a response, in bytes. Reading stops at the limit, and the
+        /// request fails with a network error.
+        pub fn set_max_response_bytes(&mut self, bytes: u32) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                let bytes = usize::try_from(bytes).unwrap_or(usize::MAX);
+                self.update(|b| b.max_response_bytes(bytes))
+            })
+        }
+        /// Send the requests, with the credentials and invoices in them, to another
+        /// address: a test server, or a gateway that you are allowed to use. A
+        /// production client only takes an https address, or http to this machine.
+        pub fn set_endpoint(&mut self, url: &DiplomatStr) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                let url = text(url)?;
+                self.update(|b| b.endpoint(url))
+            })
+        }
+        /// Send every request through this HTTP proxy, whatever the proxy settings of
+        /// the system are. The URL can have a user name and password.
+        #[diplomat::attr(any(js, dart), disable)]
+        pub fn set_proxy(&mut self, url: &DiplomatStr) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                let url = text(url)?;
+                self.update(|b| b.proxy(url))
+            })
+        }
+        /// Connect directly, and ignore the proxy settings of the system.
+        #[diplomat::attr(any(js, dart), disable)]
+        pub fn set_no_proxy(&mut self) -> Result<(), Box<BindingError>> {
+            boundary(|| self.update(|b| b.no_proxy()))
+        }
+        /// Create the client. Invalid settings are reported here. The builder can be
+        /// used again.
+        pub fn build(&self) -> Result<Box<ZatcaClient>, Box<BindingError>> {
+            boundary(|| {
+                self.0
+                    .clone()
+                    .build()
+                    .map(|value| Box::new(ZatcaClient(value)))
+                    .map_err(core_error)
+            })
+        }
+    }
+
     impl ZatcaClient {
         pub fn new(config: &Config) -> Result<Box<Self>, Box<BindingError>> {
             boundary(|| {
@@ -431,11 +518,24 @@ pub mod ffi {
             boundary(|| {
                 fatoora_core::api::ZatcaClient::with_timeout(
                     config.0.clone(),
-                    std::time::Duration::from_millis(u64::from(timeout_ms)),
+                    milliseconds(timeout_ms),
                 )
                 .map(|value| Box::new(Self(value)))
                 .map_err(core_error)
             })
+        }
+        // The limits, for the languages that send the requests themselves.
+        #[diplomat::attr(not(any(nanobind, dart)), disable)]
+        pub fn timeout_ms(&self) -> u32 {
+            saturating_u32(self.0.timeout().as_millis())
+        }
+        #[diplomat::attr(not(any(nanobind, dart)), disable)]
+        pub fn connect_timeout_ms(&self) -> u32 {
+            saturating_u32(self.0.connect_timeout().as_millis())
+        }
+        #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
+        pub fn max_response_bytes(&self) -> u32 {
+            saturating_u32(self.0.max_response_bytes() as u128)
         }
         #[cfg(not(target_arch = "wasm32"))]
         #[diplomat::attr(any(js, dart), disable)]

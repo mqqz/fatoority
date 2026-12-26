@@ -86,7 +86,7 @@ fn credentials_issue_renew_and_recover_from_gateway_errors() {
             "--nocapture",
         ])
         .env("FATOORA_CREDENTIAL_CHILD", "1")
-        .env("FATOORA_ZATCA_BASE_URL", server.base_url())
+        .env("FATOORA_CONTRACT_ENDPOINT", server.base_url())
         .output()
         .unwrap();
     assert!(
@@ -105,7 +105,10 @@ fn credentials_issue_renew_and_recover_from_gateway_errors() {
 
 fn exercise_client() {
     let config = ok(Config::new(Environment::Simulation));
-    let client = ok(ZatcaClient::new(&config));
+    let endpoint = std::env::var("FATOORA_CONTRACT_ENDPOINT").expect("parent supplies endpoint");
+    let mut builder = ZatcaClientBuilder::new(&config);
+    ok(builder.set_endpoint(endpoint.as_bytes()));
+    let client = ok(builder.build());
     let csr = csr();
     let compliance = ok(client.request_compliance_csid(&csr, b"123456"));
     assert_eq!(compliance.env().ok(), Some(Environment::Simulation));

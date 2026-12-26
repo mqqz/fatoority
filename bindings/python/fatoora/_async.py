@@ -46,6 +46,17 @@ def _read_error(status: int, cause: BaseException) -> NetworkError:
                                  "message": text})
 
 
+def _too_large_error(status: int, limit: int) -> NetworkError:
+    # The core's ``ZatcaError::ResponseTooLarge``.
+    return NetworkError(f"ZATCA response (HTTP {status}) is larger than {limit} bytes",
+                        details={"type": "api_response_too_large", "http_status": status, "limit": limit,
+                                 "transient": status == 429 or 500 <= status < 600})
+
+
+class _TooLarge(Exception):
+    pass
+
+
 class AsyncZatcaClient:
     """Asynchronous ZATCA gateway client for ``asyncio``.
 
@@ -54,31 +65,43 @@ class AsyncZatcaClient:
     builds and decodes each request; httpx sends it, without following
     redirects.
 
-    ``timeout`` bounds each request, from sending it until the response body is
-    read, in seconds (``int``/``float``) or as a ``datetime.timedelta``. A
-    request that exceeds it raises ``NetworkError``. The default ``None``
-    applies no client-side timeout.
+    ``timeout``, ``connect_timeout``, ``max_response_bytes`` and ``endpoint`` are
+    the settings of :class:`~fatoora.ZatcaClient`, with the same defaults.
 
     Pass ``http_client`` to send through your own ``httpx.AsyncClient`` (to
-    share its connection pool, proxies or TLS settings); its own timeouts also
-    apply, and closing this client leaves it open. Without one, the client
-    creates an ``httpx.AsyncClient`` (with no httpx timeouts) and closes it in
-    :meth:`aclose`. Use ``async with`` to close the client when done.
+    share its connection pool, proxies or TLS settings). Its own timeouts also
+    apply, so set the connect timeout there and not here. Closing this client
+    leaves it open. Without one, the client creates an ``httpx.AsyncClient`` and
+    closes it in :meth:`aclose`. Use ``async with`` to close the client when done.
 
     Requires httpx: ``pip install "fatoority[async]"``.
     """
 
     def __init__(self, config: Config, *, timeout: Optional[Union[float, timedelta]] = None,
+                 connect_timeout: Optional[Union[float, timedelta]] = None,
+                 max_response_bytes: Optional[int] = None, endpoint: Optional[str] = None,
                  http_client: Optional["httpx.AsyncClient"] = None) -> None:
         httpx = _import_httpx()
-        if http_client is not None and not isinstance(http_client, httpx.AsyncClient):
-            raise TypeError("http_client must be an httpx.AsyncClient or None")
-        self._timeout = None if timeout is None else _timeout_ms(timeout) / 1000
+        if http_client is not None:
+            if not isinstance(http_client, httpx.AsyncClient):
+                raise TypeError("http_client must be an httpx.AsyncClient or None")
+            if connect_timeout is not None:
+                raise ValueError("set connect_timeout on the http_client instead")
         self._httpx = httpx
-        self._native: Optional[ZatcaClient] = ZatcaClient(config)
+        native = ZatcaClient(config, timeout=timeout, connect_timeout=connect_timeout,
+                             max_response_bytes=max_response_bytes, endpoint=endpoint)
+        self._native: Optional[ZatcaClient] = native
+        self._timeout: float = native._invoke("timeout_ms") / 1000
+        self._limit: int = native._invoke("max_response_bytes")
         self._owns_http = http_client is None
-        self._http: "httpx.AsyncClient" = (
-            httpx.AsyncClient(timeout=None, follow_redirects=False) if http_client is None else http_client)
+        if http_client is None:
+            # Like the native client: no compression, which could hide the size of a
+            # response, and no ambient proxy for a plain-text endpoint.
+            http_client = httpx.AsyncClient(
+                timeout=httpx.Timeout(None, connect=native._invoke("connect_timeout_ms") / 1000),
+                follow_redirects=False, headers={"Accept-Encoding": "identity"},
+                trust_env=endpoint is None or not endpoint.lower().startswith("http:"))
+        self._http: "httpx.AsyncClient" = http_client
 
     async def __aenter__(self) -> "AsyncZatcaClient":
         self._client()
@@ -168,15 +191,25 @@ class AsyncZatcaClient:
             response = await http.send(built, stream=True, follow_redirects=False)
             try:
                 status = response.status_code
-                return await response.aread()
+                length = response.headers.get("content-length", "")
+                if length.isdecimal() and int(length) > self._limit:
+                    raise _TooLarge
+                body = bytearray()
+                async for chunk in response.aiter_bytes():
+                    if len(chunk) > self._limit - len(body):
+                        raise _TooLarge
+                    body += chunk
+                return bytes(body)
             finally:
                 await response.aclose()
 
         try:
-            if self._timeout is None:
-                body = await exchange()
-            else:
-                body = await asyncio.wait_for(exchange(), self._timeout)
+            body = await asyncio.wait_for(exchange(), self._timeout)
+        except _TooLarge:
+            assert status is not None
+            if invoice or 200 <= status < 300 or status == 428:
+                raise _too_large_error(status, self._limit) from None
+            body = b""
         except (asyncio.TimeoutError, httpx.TimeoutException) as exc:
             if status is not None and invoice:
                 raise _read_error(status, exc) from exc

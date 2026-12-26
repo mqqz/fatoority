@@ -84,6 +84,19 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void clientSettingsUseTheBuilder() {
+        try (Config config = Config.create(Environment.Production);
+             ZatcaClientBuilder builder = ZatcaClientBuilder.create(config)) {
+            builder.setTimeout(java.time.Duration.ofSeconds(30));
+            builder.setConnectTimeout(java.time.Duration.ofSeconds(5));
+            builder.setEndpoint("https://gateway.example");
+            try (ZatcaClient client = builder.build()) { assertNotNull(client); }
+            builder.setEndpoint("http://gateway.example");
+            try { builder.build(); fail("Expected InvalidInputException"); }
+            catch (InvalidInputException e) { assertTrue(e.getDetailsJson().contains("insecure_endpoint")); }
+        }
+    }
+
     @Test public void javaUsesFactoriesOverloadsAndExceptions() {
         try (SigningKey key = SigningKey.generate();
              SigningKey restored = SigningKey.fromPem(key.toPem());

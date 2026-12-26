@@ -54,6 +54,21 @@ final class ZatcaClient implements ffi.Finalizable {
     return ZatcaClient._fromFfi(result.union.ok, []);
   }
 
+  int timeoutMs() {
+    final result = _fatoora_ZatcaClient_timeout_ms(_ffi);
+    return result;
+  }
+
+  int connectTimeoutMs() {
+    final result = _fatoora_ZatcaClient_connect_timeout_ms(_ffi);
+    return result;
+  }
+
+  int maxResponseBytes() {
+    final result = _fatoora_ZatcaClient_max_response_bytes(_ffi);
+    return result;
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -141,6 +156,24 @@ external void _internal_fatoora_ZatcaClient_destroy(ffi.Pointer<ffi.Void> self);
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_new')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_ZatcaClient_new(ffi.Pointer<ffi.Opaque> config);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<ffi.Uint32 Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_timeout_ms')
+// ignore: non_constant_identifier_names
+external int _fatoora_ZatcaClient_timeout_ms(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<ffi.Uint32 Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_connect_timeout_ms')
+// ignore: non_constant_identifier_names
+external int _fatoora_ZatcaClient_connect_timeout_ms(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<ffi.Uint32 Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_max_response_bytes')
+// ignore: non_constant_identifier_names
+external int _fatoora_ZatcaClient_max_response_bytes(ffi.Pointer<ffi.Opaque> self);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

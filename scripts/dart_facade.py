@@ -33,7 +33,7 @@ SNAPSHOTS = {
 HANDWRITTEN = {
     "BindingError", "Bytes", "BytesList", "ComplianceRequest", "Config", "InvoiceRequest",
     "ProductionRequest", "RenewalOutcome", "RenewalRequest", "ValidationResponse",
-    "VatId", "Xml", "ZatcaClient",
+    "VatId", "Xml", "ZatcaClient", "ZatcaClientBuilder",
 }
 HANDWRITTEN_SNAPSHOTS = {"ValidationResponse"}
 

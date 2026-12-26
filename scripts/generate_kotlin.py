@@ -63,11 +63,31 @@ DECIMAL_OUTPUTS = {
 # {raw parameter: facade parameter}. The KDoc replaces the FFI's millisecond one.
 DURATION_INPUTS = {
     ("ZatcaClient", "withTimeout"): {"timeoutMs": "timeout"},
+    ("ZatcaClientBuilder", "setConnectTimeout"): {"timeoutMs": "timeout"},
+    ("ZatcaClientBuilder", "setTimeout"): {"timeoutMs": "timeout"},
 }
 DURATION_DOCS = {
     ("ZatcaClient", "withTimeout"): """/**
  * Create a client whose requests fail with a network error once they take
  * longer than [timeout], from connecting until the response body is read.
+ * The timeout is rounded up to whole milliseconds.
+ *
+ * @throws IllegalArgumentException if [timeout] is zero, negative, or longer
+ *   than 4294967.295 seconds (`UInt.MAX_VALUE` milliseconds).
+ */
+""",
+    ("ZatcaClientBuilder", "setConnectTimeout"): """/**
+ * Limit making a connection, with the DNS lookup and the TLS handshake. It
+ * counts towards the timeout of the request. Until you set it, 10 seconds.
+ * The timeout is rounded up to whole milliseconds.
+ *
+ * @throws IllegalArgumentException if [timeout] is zero, negative, or longer
+ *   than 4294967.295 seconds (`UInt.MAX_VALUE` milliseconds).
+ */
+""",
+    ("ZatcaClientBuilder", "setTimeout"): """/**
+ * Limit each whole request, from connecting until the response is read. After
+ * a timeout ZATCA may still have processed it. Until you set it, 60 seconds.
  * The timeout is rounded up to whole milliseconds.
  *
  * @throws IllegalArgumentException if [timeout] is zero, negative, or longer

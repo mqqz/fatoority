@@ -20,6 +20,8 @@ void add_ZatcaClient_binding(nb::module_ mod) {
     opaque
         .def("check_invoice_compliance", std::move(maybe_op_unwrap(&_native::ZatcaClient::check_invoice_compliance)), "invoice"_a, "credentials"_a)
         .def("clear_standard_invoice", std::move(maybe_op_unwrap(&_native::ZatcaClient::clear_standard_invoice)), "invoice"_a, "credentials"_a, "clearance_mode"_a, "accept_language"_a= nb::none())
+        .def("connect_timeout_ms", &_native::ZatcaClient::connect_timeout_ms)
+        .def("max_response_bytes", &_native::ZatcaClient::max_response_bytes)
         .def_static("new", std::move(maybe_op_unwrap(&_native::ZatcaClient::new_)), "config"_a)
         .def("prepare_check_invoice_compliance", std::move(maybe_op_unwrap(&_native::ZatcaClient::prepare_check_invoice_compliance)), "invoice"_a, "credentials"_a)
         .def("prepare_clear_standard_invoice", std::move(maybe_op_unwrap(&_native::ZatcaClient::prepare_clear_standard_invoice)), "invoice"_a, "credentials"_a, "clearance_mode"_a, "accept_language"_a= nb::none())
@@ -31,6 +33,7 @@ void add_ZatcaClient_binding(nb::module_ mod) {
         .def("report_simplified_invoice", std::move(maybe_op_unwrap(&_native::ZatcaClient::report_simplified_invoice)), "invoice"_a, "credentials"_a, "clearance_mode"_a, "accept_language"_a= nb::none())
         .def("request_compliance_csid", std::move(maybe_op_unwrap(&_native::ZatcaClient::request_compliance_csid)), "csr"_a, "otp"_a)
         .def("request_production_csid", std::move(maybe_op_unwrap(&_native::ZatcaClient::request_production_csid)), "credentials"_a)
+        .def("timeout_ms", &_native::ZatcaClient::timeout_ms)
         .def_static("with_timeout", std::move(maybe_op_unwrap(&_native::ZatcaClient::with_timeout)), "config"_a, "timeout_ms"_a, "Create a client whose requests fail with a network error after\nthe given number of milliseconds. Zero is rejected.");
     
     // Blocking operations release the GIL; the Python facade locks all input owners.

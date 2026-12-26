@@ -404,6 +404,123 @@ void main() {
     });
   });
 
+  test('the endpoint replaces the address of the environment', () async {
+    // Without an override, so this connects to the server through its address.
+    final client = ZatcaClient(
+      Environment.nonProduction,
+      endpoint: Uri.parse('http://127.0.0.1:${server.port}/zatca'),
+    );
+    addTearDown(client.dispose);
+    await report(client);
+    expect(received.single.path, '/zatca/invoices/reporting/single');
+
+    for (final (environment, endpoint, reason) in [
+      (Environment.simulation, '//gateway.example', 'invalid_endpoint'),
+      (
+        Environment.simulation,
+        'https://user:SECRET@gateway.example',
+        'invalid_endpoint',
+      ),
+      (Environment.production, 'http://gateway.example', 'insecure_endpoint'),
+    ]) {
+      expect(
+        () => ZatcaClient(environment, endpoint: Uri.parse(endpoint)),
+        throwsA(
+          isA<InvalidInputException>()
+              .having((e) => e.details, 'details', {
+                'type': 'client_config',
+                'reason': reason,
+                'transient': false,
+              })
+              .having((e) => '$e', 'text', isNot(contains('SECRET'))),
+        ),
+      );
+    }
+  });
+
+  test('defaults and settings', () {
+    final client = ZatcaClient(Environment.production);
+    expect(client.timeout, const Duration(seconds: 60));
+    expect(client.maxResponseBytes, 16 * 1024 * 1024);
+    client.dispose();
+    for (final bad in [-1, 0x100000000]) {
+      expect(
+        () => ZatcaClient(Environment.production, maxResponseBytes: bad),
+        throwsRangeError,
+      );
+    }
+    expect(
+      () => ZatcaClient(Environment.production, maxResponseBytes: 0),
+      throwsA(isA<InvalidInputException>()),
+    );
+    expect(
+      () => ZatcaClient(Environment.production, connectTimeout: Duration.zero),
+      throwsArgumentError,
+    );
+    expect(
+      () => ZatcaClient(
+        Environment.production,
+        connectTimeout: const Duration(seconds: 1),
+        httpClient: TrackingClient((_) => throw UnsupportedError('unused')),
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  group('response limit', () {
+    Future<ValidationResponse> limited(int limit) async {
+      final client = ZatcaClient(
+        Environment.nonProduction,
+        maxResponseBytes: limit,
+        endpoint: Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+      try {
+        return await report(client);
+      } finally {
+        client.dispose();
+      }
+    }
+
+    Matcher tooLarge(int limit, {int status = 200, bool transient = false}) =>
+        throwsA(
+          isA<NetworkException>().having((e) => e.details, 'details', {
+            'type': 'api_response_too_large',
+            'http_status': status,
+            'limit': limit,
+            'transient': transient,
+          }),
+        );
+
+    test('includes the limit itself', () async {
+      final response = await limited(accepted.length);
+      expect(response.outcome, InvoiceOutcome.accepted);
+      await expectLater(
+        limited(accepted.length - 1),
+        tooLarge(accepted.length - 1),
+      );
+    });
+
+    test('covers an announced size', () async {
+      respond = (response) async {
+        response
+          ..statusCode = 503
+          ..contentLength = 1000000;
+        response.write('{');
+        await response.flush();
+      };
+      await expectLater(
+        limited(2000),
+        tooLarge(2000, status: 503, transient: true),
+      );
+    });
+
+    test('covers an endless chunked body', () async {
+      respond = (response) =>
+          response.addStream(Stream.periodic(Duration.zero, (_) => [32, 32]));
+      await expectLater(limited(2000), tooLarge(2000));
+    });
+  });
+
   group('transport failures', () {
     test('refused connections', () async {
       final port = server.port;

@@ -175,6 +175,7 @@ typedef struct ValidationResults FatooraValidationResults;
 typedef struct VatBreakdown FatooraVatBreakdown;
 typedef struct VatId FatooraVatId;
 typedef struct ZatcaClient FatooraZatcaClient;
+typedef struct ZatcaClientBuilder FatooraZatcaClientBuilder;
 typedef struct ZatcaFinding FatooraZatcaFinding;
 typedef struct ZatcaRuleSource FatooraZatcaRuleSource;
 typedef struct ZatcaStageReport FatooraZatcaStageReport;
@@ -1537,6 +1538,30 @@ FatooraStatus fatoora_zatca_client_prepare_clear_standard_invoice(const FatooraZ
     FatooraInvoiceRequest **out,
     FatooraError **error);
 void fatoora_zatca_client_free(FatooraZatcaClient *self);
+FatooraStatus fatoora_zatca_client_builder_new(const FatooraConfig *config,
+    FatooraZatcaClientBuilder **out,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_set_timeout(FatooraZatcaClientBuilder *self,
+    uint32_t timeout_ms,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_set_connect_timeout(FatooraZatcaClientBuilder *self,
+    uint32_t timeout_ms,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_set_max_response_bytes(FatooraZatcaClientBuilder *self,
+    uint32_t bytes,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_set_endpoint(FatooraZatcaClientBuilder *self,
+    const char *url,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_set_proxy(FatooraZatcaClientBuilder *self,
+    const char *url,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_set_no_proxy(FatooraZatcaClientBuilder *self,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_build(const FatooraZatcaClientBuilder *self,
+    FatooraZatcaClient **out,
+    FatooraError **error);
+void fatoora_zatca_client_builder_free(FatooraZatcaClientBuilder *self);
 FatooraStatus fatoora_zatca_finding_assertion_site(const FatooraZatcaFinding *self,
     char **out,
     FatooraError **error);

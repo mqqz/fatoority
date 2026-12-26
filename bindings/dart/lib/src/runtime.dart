@@ -180,14 +180,14 @@ Set<InvoiceFlag> _flagsFromBits(int bits) => Set.unmodifiable({
 const _maxTimeoutMs = 0xFFFFFFFF;
 
 /// Whole milliseconds, rounded up, within the range every binding accepts.
-Duration? _checkedTimeout(Duration? timeout) {
+Duration? _checkedTimeout(Duration? timeout, [String name = 'timeout']) {
   if (timeout == null) return null;
   final ms = (timeout.inMicroseconds / Duration.microsecondsPerMillisecond)
       .ceil();
   if (timeout <= Duration.zero || ms > _maxTimeoutMs) {
     throw ArgumentError.value(
       timeout,
-      'timeout',
+      name,
       'must be positive and at most $_maxTimeoutMs milliseconds',
     );
   }

@@ -1320,12 +1320,40 @@ export declare class ZatcaClient {
   #private;
   private constructor();
   static create(config: Config): ZatcaClient;
+  get maxResponseBytes(): number;
   prepareRequestComplianceCsid(csr: Csr, otp: string): ComplianceRequest;
   prepareRequestProductionCsid(credentials: ComplianceCsid): ProductionRequest;
   prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage: string | null): RenewalRequest;
   prepareCheckInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid): InvoiceRequest;
   prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: string | null): InvoiceRequest;
   prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: string | null): InvoiceRequest;
+}
+
+/**
+ * Settings for a client. Everything you do not set keeps its default: 60
+ * seconds for a request, 10 seconds to connect, 16 MiB for a response, the
+ * address of the environment, and the proxy settings of the system.
+ */
+export declare class ZatcaClientBuilder {
+  #private;
+  private constructor();
+  static create(config: Config): ZatcaClientBuilder;
+  /**
+   * Limit the size of a response, in bytes. Reading stops at the limit, and the
+   * request fails with a network error.
+   */
+  setMaxResponseBytes(bytes: number): void;
+  /**
+   * Send the requests, with the credentials and invoices in them, to another
+   * address: a test server, or a gateway that you are allowed to use. A
+   * production client only takes an https address, or http to this machine.
+   */
+  setEndpoint(url: string): void;
+  /**
+   * Create the client. Invalid settings are reported here. The builder can be
+   * used again.
+   */
+  build(): ZatcaClient;
 }
 
 /**

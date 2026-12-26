@@ -116,14 +116,28 @@ export type RenewalOutcome =
   | { readonly kind: 'Renewed'; readonly credentials: ProductionCsid };
 
 export interface RequestOptions { signal?: AbortSignal; }
-export interface TransportOptions extends RequestOptions { fetch?: typeof fetch; }
+export interface TransportOptions extends RequestOptions {
+  fetch?: typeof fetch;
+  /** The largest response to read, in bytes. A larger one is a `NetworkError`. The default is 16 MiB. */
+  maxResponseBytes?: number;
+}
+export interface ClientOptions extends Pick<TransportOptions, 'fetch' | 'maxResponseBytes'> {
+  /**
+   * Send the requests, with the credentials and invoices in them, to another
+   * address: a test server, or a gateway that you are allowed to use. A
+   * production client only takes an `https` address, or `http` to this machine.
+   */
+  endpoint?: string;
+}
 export function sendPrepared(request: InvoiceRequest, options?: TransportOptions): Promise<ValidationResponse>;
 export function sendPrepared(request: ComplianceRequest, options?: TransportOptions): Promise<ComplianceCsid>;
 export function sendPrepared(request: ProductionRequest, options?: TransportOptions): Promise<ProductionCsid>;
 export function sendPrepared(request: RenewalRequest, options?: TransportOptions): Promise<RenewalOutcome>;
+/** Only in `fatoority/raw`. In this module, pass {@link ClientOptions} to {@link ZatcaClient}. */
+export type ZatcaClientBuilder = never;
 export class ZatcaClient {
   #private;
-  constructor(config: Config, options?: Pick<TransportOptions, 'fetch'>);
+  constructor(config: Config, options?: ClientOptions);
   requestComplianceCsid(csr: Csr, otp: string, options?: RequestOptions): Promise<ComplianceCsid>;
   requestProductionCsid(credentials: ComplianceCsid, options?: RequestOptions): Promise<ProductionCsid>;
   /** ZATCA normally returns compliance credentials, so check the outcome's `kind`. */

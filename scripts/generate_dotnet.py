@@ -47,7 +47,11 @@ METHOD_PREFIXES = ("To", "Into", "As")
 SIGNATURE = re.compile(
     r"^    public (?P<static>static )?(?P<ret>[\w<>\[\]?]+) (?P<name>\w+)\((?P<params>.*)\)$")
 # Raw members wrapped by hand-written idiomatic overloads: (Class, Method) -> private name.
-PRIVATE_METHODS = {("ZatcaClient", "WithTimeout"): "WithTimeoutMilliseconds"}
+PRIVATE_METHODS = {
+    ("ZatcaClient", "WithTimeout"): "WithTimeoutMilliseconds",
+    ("ZatcaClientBuilder", "SetConnectTimeout"): "SetConnectTimeoutMilliseconds",
+    ("ZatcaClientBuilder", "SetTimeout"): "SetTimeoutMilliseconds",
+}
 # Raw classes hidden behind a hand-written type of the same name in bindings/dotnet/src:
 # the wrapper becomes the internal Native<Name>, converted with <Name>.FromNative.
 HANDWRITTEN = ("RenewalOutcome",)
