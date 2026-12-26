@@ -12,6 +12,9 @@ fatoora-core/tests/fixtures/xml-migration/** -text
 fatoora-core/tests/fixtures/serde/*.xml -text
 fatoora-core/tests/fixtures/serde/*.bincode binary
 
+# Exact bytes of a submitted invoice and of the answers to it.
+fatoora-core/tests/fixtures/clearance/** -text
+
 # Gradle Windows launcher is checked out with Windows line endings.
 bindings/kotlin/gradlew.bat text eol=crlf
 # Unified diffs retain a leading space on blank context lines.

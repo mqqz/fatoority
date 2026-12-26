@@ -134,6 +134,29 @@ impl<'input> Xml<'input> {
         Ok(())
     }
 }
+/// Checks an ECDSA-SHA256 signature: SPKI key, message and DER signature.
+type VerifySignature = fn(&[u8], &[u8], &[u8]) -> Checked<()>;
+
+fn verify_secp256k1(spki: &[u8], message: &[u8], signature: &[u8]) -> Checked<()> {
+    let key = VerifyingKey::from_public_key_der(spki).map_err(|_| {
+        bad(
+            "SIGNATURE_CERTIFICATE",
+            "Signing key must be a secp256k1 EC public key",
+        )
+    })?;
+    let value = Signature::from_der(signature)
+        .map_err(|_| bad("SIGNATURE_VALUE", "Invalid DER ECDSA signature"))?
+        .normalize_s();
+    key.verify(message, &value).map_err(|_| wrong_signature())
+}
+
+fn wrong_signature() -> CheckError {
+    bad(
+        "SIGNATURE_VALUE",
+        "ECDSA signature does not verify with the embedded certificate",
+    )
+}
+
 struct Verified {
     hash: String,
     signature: Vec<u8>,
@@ -144,6 +167,10 @@ fn decode(value: &str, maximum: usize, code: &'static str) -> Checked<Vec<u8>> {
     lexical::decode_base64(value, maximum).map_err(|message| bad(code, message))
 }
 fn signature(xml: &Xml<'_>, input: &str) -> Checked<Verified> {
+    signature_with(xml, input, verify_secp256k1)
+}
+
+fn signature_with(xml: &Xml<'_>, input: &str, verify: VerifySignature) -> Checked<Verified> {
     let signature = xml.one(&xml.signature())?;
     if (xml.all(DS, "Signature")).0 != vec![signature] {
         return Err(bad(
@@ -353,27 +380,16 @@ fn signature(xml: &Xml<'_>, input: &str) -> Checked<Verified> {
         .subject_public_key_info()
         .to_der()
         .map_err(|e| CheckError::Backend(e.to_string()))?;
-    let key = VerifyingKey::from_public_key_der(&spki).map_err(|_| {
-        bad(
-            "SIGNATURE_CERTIFICATE",
-            "Signing key must be a secp256k1 EC public key",
-        )
-    })?;
     let signature_bytes = decode(
         &xml.text(&xml.signature().children(DS, "SignatureValue"))?,
         80,
         "SIGNATURE_VALUE",
     )?;
-    let value = Signature::from_der(&signature_bytes)
-        .map_err(|_| bad("SIGNATURE_VALUE", "Invalid DER ECDSA signature"))?
-        .normalize_s();
-    key.verify(&decode(&hash, 32, "SIGNATURE_DIGEST")?, &value)
-        .map_err(|_| {
-            bad(
-                "SIGNATURE_VALUE",
-                "ECDSA signature does not verify with the embedded certificate",
-            )
-        })?;
+    verify(
+        &spki,
+        &decode(&hash, 32, "SIGNATURE_DIGEST")?,
+        &signature_bytes,
+    )?;
     let certificate_properties = properties
         .children(XADES, "SignedSignatureProperties")
         .children(XADES, "SigningCertificate")
@@ -490,17 +506,53 @@ fn previous_hash(xml: &Xml<'_>, expected: Option<&str>) -> Checked<()> {
 fn qr(xml: &Xml<'_>, verified: &Verified) -> Checked<()> {
     qr_for_profile(xml, verified, QrProfile::Sdk)
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum QrProfile {
     Sdk,
     Signing,
+    /// The QR code that ZATCA writes when it clears an invoice. It has other choices
+    /// than ours: docs/development/cleared-invoice-evidence.md.
+    Cleared,
 }
+type Tags = std::collections::BTreeMap<u8, Vec<u8>>;
 
 fn qr_for_profile(xml: &Xml<'_>, verified: &Verified, profile: QrProfile) -> Checked<()> {
+    let tags = qr_invoice_values(xml, &verified.hash, profile)?;
+    for (tag, value) in [
+        (7, Base64::encode_string(&verified.signature).into_bytes()),
+        (8, verified.public_key.clone()),
+    ] {
+        qr_value(&tags, tag, &value)?;
+    }
+    if tags
+        .get(&9)
+        .is_some_and(|value| *value != verified.certificate_signature)
+    {
+        return Err(bad(
+            "QR_VALUE",
+            "QR tag 9 differs from the signing certificate",
+        ));
+    }
+    Ok(())
+}
+
+fn qr_value(tags: &Tags, tag: u8, value: &[u8]) -> Checked<()> {
+    if tags.get(&tag).map(Vec::as_slice) != Some(value) {
+        return Err(bad(
+            "QR_VALUE",
+            format!("QR tag {tag} does not match the invoice or signing certificate"),
+        ));
+    }
+    Ok(())
+}
+
+/// Checks the tags for this kind of invoice, and those that repeat its content (1 to 6).
+fn qr_invoice_values(xml: &Xml<'_>, hash: &str, profile: QrProfile) -> Checked<Tags> {
     // Signing uses XML scalar normalization from QR construction. Free-text
     // seller names and the public SDK comparison retain their original bytes.
     let scalar = |field: crate::invoice::qr::QrField, value: String| match profile {
         QrProfile::Sdk => value,
-        QrProfile::Signing => field.normalize(&value).to_owned(),
+        QrProfile::Signing | QrProfile::Cleared => field.normalize(&value).to_owned(),
     };
     let encoded = xml.text(&xml.document_reference("QR"))?;
     let applicability = crate::invoice::qr::QrApplicability::parse(
@@ -538,25 +590,10 @@ fn qr_for_profile(xml: &Xml<'_>, verified: &Verified, profile: QrProfile) -> Che
             )
             .into_bytes(),
         ),
-        (6, verified.hash.as_bytes().to_vec()),
-        (7, Base64::encode_string(&verified.signature).into_bytes()),
-        (8, verified.public_key.clone()),
+        (6, hash.as_bytes().to_vec()),
     ];
     for (tag, value) in expected {
-        if tags.get(&tag) != Some(&value) {
-            return Err(bad(
-                "QR_VALUE",
-                format!("QR tag {tag} does not match the invoice or signing certificate"),
-            ));
-        }
-    }
-    if applicability == crate::invoice::qr::QrApplicability::Simplified
-        && tags.get(&9) != Some(&verified.certificate_signature)
-    {
-        return Err(bad(
-            "QR_VALUE",
-            "QR tag 9 differs from the signing certificate",
-        ));
+        qr_value(&tags, tag, &value)?;
     }
     let payable = std::str::from_utf8(&tags[&4])
         .map_err(|_| bad("QR_VALUE", "QR payable amount is not UTF-8"))?;
@@ -570,7 +607,14 @@ fn qr_for_profile(xml: &Xml<'_>, verified: &Verified, profile: QrProfile) -> Che
             super::business_rules::FailureKind::Limit(_) => CheckError::Backend(error.to_string()),
             _ => bad("QR_VALUE", "QR payable amount is not an XML decimal"),
         },
-    )? {
+    )? && !(profile == QrProfile::Cleared
+        && any_amount_equal(
+            payable,
+            &xml.root()
+                .children(CAC, "LegalMonetaryTotal")
+                .children(CBC, "TaxInclusiveAmount"),
+        ))
+    {
         return Err(bad(
             "QR_VALUE",
             "QR payable amount differs from the invoice",
@@ -600,18 +644,23 @@ fn qr_for_profile(xml: &Xml<'_>, verified: &Verified, profile: QrProfile) -> Che
     );
     // SDK-QR-002: the SDK ignores malformed suffixes. Require a complete
     // timestamp and compare instants; absent offsets mean UTC in this profile.
-    let timestamp = |value: &str| {
+    let timestamp = |value: &str, absent_offset: &str| {
         if value.len() > 128 {
             return None;
         }
         chrono::DateTime::parse_from_rfc3339(value)
             .ok()
-            .or_else(|| chrono::DateTime::parse_from_rfc3339(&format!("{value}Z")).ok())
+            .or_else(|| {
+                chrono::DateTime::parse_from_rfc3339(&format!("{value}{absent_offset}")).ok()
+            })
     };
-    if timestamp(time)
-        .zip(timestamp(&expected_time))
-        .is_none_or(|(a, b)| a != b)
-    {
+    let same_time = |absent_offset| {
+        timestamp(time, absent_offset)
+            .zip(timestamp(&expected_time, absent_offset))
+            .is_some_and(|(a, b)| a == b)
+    };
+    // ZATCA writes the local time of a UTC issue time, without an offset.
+    if !(same_time("Z") || profile == QrProfile::Cleared && same_time("+03:00")) {
         return Err(bad(
             "QR_TIMESTAMP",
             "QR timestamp differs from the invoice issue timestamp",
@@ -629,13 +678,27 @@ fn qr_for_profile(xml: &Xml<'_>, verified: &Verified, profile: QrProfile) -> Che
             super::business_rules::FailureKind::Limit(_) => CheckError::Backend(error.to_string()),
             _ => bad("QR_VAT", "QR VAT amount is not an XML decimal"),
         })?;
-    if !equal {
+    if !equal
+        && !(profile == QrProfile::Cleared
+            && any_amount_equal(
+                vat,
+                &xml.root()
+                    .children(CAC, "TaxTotal")
+                    .children(CBC, "TaxAmount"),
+            ))
+    {
         return Err(bad(
             "QR_VAT",
             "QR VAT amount differs from the invoice VAT amount",
         ));
     }
-    Ok(())
+    Ok(tags)
+}
+
+fn any_amount_equal(amount: &str, nodes: &Nodes<'_, '_>) -> bool {
+    nodes.0.iter().any(|node| {
+        super::business_rules::decimal_equal(amount, &nav::content(*node)).unwrap_or(false)
+    })
 }
 fn record(
     report: &mut ZatcaValidationReport,
@@ -724,6 +787,8 @@ pub(super) fn apply(
     }
     Ok(())
 }
+
+pub(crate) mod cleared;
 
 #[cfg(test)]
 #[path = "integrity_tests.rs"]

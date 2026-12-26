@@ -1,5 +1,4 @@
 use super::{ValidationResponse, ZatcaError};
-use base64ct::{Base64, Encoding};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::{convert::Infallible, fmt, str::FromStr};
 
@@ -358,36 +357,24 @@ impl ValidationResponse {
     }
 
     /// Exact base64 field returned by the gateway; presence does not establish authenticity.
+    /// Prefer [`match_cleared_invoice`](Self::match_cleared_invoice), which also compares it
+    /// with the submitted invoice.
     pub fn cleared_invoice_base64(&self) -> Option<&str> {
         self.cleared_invoice.as_deref()
     }
 
     /// Decode the returned invoice without XML parsing, normalization, or signature verification.
+    /// [`match_cleared_invoice`](Self::match_cleared_invoice) compares it with the submitted one.
     /// Missing content returns `None`; empty, invalid base64, NUL, or invalid UTF-8 content is an error.
     ///
     /// # Errors
     /// Returns [`ZatcaError::ClearedInvoice`] if the field is not valid base64 or
     /// decodes to empty content, content containing NUL, or invalid UTF-8.
     pub fn cleared_invoice_xml(&self) -> Result<Option<String>, ZatcaError> {
-        let Some(encoded) = self.cleared_invoice_base64() else {
-            return Ok(None);
-        };
-        let fail = |message: String| ZatcaError::ClearedInvoice {
-            http_status: self.http_status(),
-            message,
-        };
-        let bytes = Base64::decode_vec(encoded).map_err(|e| fail(e.to_string()))?;
-        if bytes.is_empty() {
-            return Err(fail("empty cleared invoice".into()));
-        }
-        if bytes.contains(&0) {
-            return Err(fail(
-                "cleared invoice contains NUL, which is not valid XML text".into(),
-            ));
-        }
-        String::from_utf8(bytes)
-            .map(Some)
-            .map_err(|e| fail(e.to_string()))
+        self.cleared_invoice_base64()
+            .map(super::cleared::decode_xml)
+            .transpose()
+            .map_err(|problem| self.cleared_invoice_error(problem))
     }
 }
 
