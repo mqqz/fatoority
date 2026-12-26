@@ -430,7 +430,7 @@ mod tests {
                 Some("ar"),
             )
             .unwrap();
-        let expected = serde_json::json!({"invoiceHash": invoice.invoice_hash(), "uuid": invoice.uuid(), "invoice": invoice.to_xml_base64()});
+        let expected = serde_json::json!({"invoiceHash": invoice.embedded_invoice_hash(), "uuid": invoice.uuid(), "invoice": invoice.to_xml_base64()});
         drop(invoice);
         drop(credentials);
         drop(client);

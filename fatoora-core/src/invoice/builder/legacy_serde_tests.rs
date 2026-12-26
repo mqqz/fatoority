@@ -42,7 +42,7 @@ fn render(data: InvoiceData) -> (String, String) {
     let totals = InvoiceTotals::from_data(&data).unwrap();
     let invoice = FinalizedInvoice { data, totals };
     let xml = invoice.to_xml().unwrap();
-    let hash = invoice.hash().unwrap().as_str().to_owned();
+    let hash = invoice.compute_invoice_hash().unwrap().as_str().to_owned();
     (xml, hash)
 }
 

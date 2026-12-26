@@ -463,7 +463,7 @@ fn signature(xml: &Xml<'_>, input: &str) -> Checked<Verified> {
 }
 
 /// Both binary SHA256 and the SDK's initial base64(hex(SHA256("0"))) are used.
-pub(super) fn valid_previous_hash(value: &str) -> bool {
+pub(crate) fn valid_previous_hash(value: &str) -> bool {
     if value.len() > 88 {
         return false;
     }

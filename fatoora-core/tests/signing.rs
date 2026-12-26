@@ -129,7 +129,7 @@ fn sign_xml_emits_signature_and_signing_time() {
 #[test]
 fn invoice_hash_decodes_to_32_bytes() {
     let invoice = common::dummy_finalized_invoice();
-    let hash = invoice.hash().expect("hash");
+    let hash = invoice.compute_invoice_hash().expect("hash");
     let decoded = Base64::decode_vec(hash.as_str()).expect("decode b64");
     assert_eq!(decoded.len(), 32);
 }
@@ -138,9 +138,9 @@ fn invoice_hash_decodes_to_32_bytes() {
 fn signed_invoice_hash_matches_finalized_invoice() {
     let (signer, _key) = build_test_signer();
     let invoice = common::dummy_finalized_invoice();
-    let expected = invoice.hash().expect("hash");
+    let expected = invoice.compute_invoice_hash().expect("hash");
     let signed = invoice.sign(&signer).expect("sign invoice");
-    let actual = signed.hash().expect("hash");
+    let actual = signed.compute_invoice_hash().expect("hash");
     assert_eq!(expected, actual);
 }
 
@@ -291,17 +291,20 @@ fn signing_qr_overflow_preserves_error_details_and_signer_reusability() {
     let signed = signer.sign_xml(&xml).unwrap();
     let parsed = fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(&signed).unwrap();
     assert_eq!(
-        parsed.hash().unwrap(),
-        common::dummy_finalized_invoice().hash().unwrap()
+        parsed.compute_invoice_hash().unwrap(),
+        common::dummy_finalized_invoice()
+            .compute_invoice_hash()
+            .unwrap()
     );
 }
 
 #[test]
 fn hashing_rejects_relative_namespace_uris() {
-    use fatoora_core::invoice::hash_xml;
+    use fatoora_core::invoice::compute_invoice_hash;
     // Well-formed XML can still be impossible to canonicalize. Returning a hash
     // of an empty or partial canonicalization would sign different content.
-    let error = hash_xml("<Invoice xmlns=\"relative\"><Amount>100</Amount></Invoice>").unwrap_err();
+    let error = compute_invoice_hash("<Invoice xmlns=\"relative\"><Amount>100</Amount></Invoice>")
+        .unwrap_err();
     assert!(matches!(error, SigningError::Xml(_)));
     assert_eq!(error.kind(), fatoora_core::ErrorKind::Xml);
 }
@@ -311,7 +314,7 @@ fn malformed_closing_tag_is_rejected_without_poisoning_the_signer() {
     let input = include_str!("fixtures/malformed/closing-tag.xml");
     let (signer, _) = build_test_signer();
     assert!(signer.sign_xml(input).is_err());
-    assert!(fatoora_core::invoice::hash_xml(input).is_err());
+    assert!(fatoora_core::invoice::compute_invoice_hash(input).is_err());
     assert!(
         signer
             .sign_xml(&common::dummy_finalized_invoice().to_xml().unwrap())
@@ -340,8 +343,8 @@ fn repeated_signing_preserves_bytes_and_unrelated_extension_trivia() {
     assert_ne!(hash_target, signed);
     assert_eq!(signer.sign_xml(&hash_target).unwrap(), signed);
     assert_eq!(
-        fatoora_core::invoice::hash_xml(&signed).unwrap(),
-        fatoora_core::invoice::hash_xml(&input).unwrap()
+        fatoora_core::invoice::compute_invoice_hash(&signed).unwrap(),
+        fatoora_core::invoice::compute_invoice_hash(&input).unwrap()
     );
 }
 
@@ -811,25 +814,34 @@ fn signing_preserves_whitespace_padded_qr_references() {
 #[test]
 fn signed_hash_uses_retained_xml_and_does_not_trust_embedded_digest() {
     use fatoora_core::invoice::{
-        hash_xml,
+        compute_invoice_hash,
         xml::parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml},
     };
     let (signer, _) = build_test_signer();
     let finalized = common::dummy_finalized_invoice();
     let emitted = finalized.to_xml().unwrap();
-    assert_eq!(finalized.hash().unwrap(), hash_xml(&emitted).unwrap());
+    assert_eq!(
+        finalized.compute_invoice_hash().unwrap(),
+        compute_invoice_hash(&emitted).unwrap()
+    );
     let signed = finalized.sign(&signer).unwrap();
-    assert_eq!(signed.hash().unwrap(), hash_xml(signed.xml()).unwrap());
-    assert_eq!(&signed.hash().unwrap(), signed.invoice_hash());
+    assert_eq!(
+        signed.compute_invoice_hash().unwrap(),
+        compute_invoice_hash(signed.xml()).unwrap()
+    );
+    assert_eq!(
+        &signed.compute_invoice_hash().unwrap(),
+        signed.embedded_invoice_hash()
+    );
 
     // A leading zero changes retained XML text without changing the numeric model.
     let changed = signed.xml().replacen("<cbc:Percent>", "<cbc:Percent>0", 1);
     assert_ne!(changed, signed.xml());
     assert!(parse_signed_invoice_xml(&changed).is_err());
     let model = parse_finalized_invoice_xml(&changed).unwrap();
-    let raw_hash = hash_xml(&changed).unwrap();
-    assert_ne!(model.hash().unwrap(), raw_hash);
-    assert_ne!(&raw_hash, signed.invoice_hash());
+    let raw_hash = compute_invoice_hash(&changed).unwrap();
+    assert_ne!(model.compute_invoice_hash().unwrap(), raw_hash);
+    assert_ne!(&raw_hash, signed.embedded_invoice_hash());
 }
 
 #[test]

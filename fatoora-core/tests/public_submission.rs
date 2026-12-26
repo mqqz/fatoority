@@ -67,7 +67,7 @@ fn public_submission_contract() {
             when.method(POST).path(path)
                 .header("authorization", "Basic dG9rZW46c2VjcmV0")
                 .header("accept-version", "V2")
-                .json_body(json!({"invoiceHash": invoice.invoice_hash(), "uuid": invoice.uuid(), "invoice": invoice.to_xml_base64()}));
+                .json_body(json!({"invoiceHash": invoice.embedded_invoice_hash(), "uuid": invoice.uuid(), "invoice": invoice.to_xml_base64()}));
             then.status(status).json_body(body.clone());
         });
         let output = std::process::Command::new(std::env::current_exe().unwrap())

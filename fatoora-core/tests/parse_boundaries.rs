@@ -363,7 +363,7 @@ fn complete_document_limit_is_shared_by_import_hashing_and_validation() {
     input.insert_str(input.find("</Invoice>").unwrap(), &comment);
     assert_eq!(input.len(), limit + 1);
     let imported = parse_finalized_invoice_xml(&input).unwrap_err().to_string();
-    let hashed = fatoora_core::invoice::hash_xml(&input)
+    let hashed = fatoora_core::invoice::compute_invoice_hash(&input)
         .unwrap_err()
         .to_string();
     let validated = fatoora_core::invoice::validation::Validator::new()
@@ -404,7 +404,10 @@ fn blank_required_scalars_report_their_own_field_and_leave_next_parse_usable() {
         ("cac:InvoiceLine[1]/cbc:LineExtensionAmount".to_owned(), "LineExtensionAmount"),
         ("cac:InvoiceLine[1]/cac:Price/cbc:PriceAmount".to_owned(), "PriceAmount"),
     ];
-    let expected = parse_finalized_invoice_xml(XML).unwrap().hash().unwrap();
+    let expected = parse_finalized_invoice_xml(XML)
+        .unwrap()
+        .compute_invoice_hash()
+        .unwrap();
     for (path, field) in paths {
         let xml = change(XML, &format!("{ROOT}/{path}"), " \t\n");
         let error = parse_finalized_invoice_xml(&xml).unwrap_err();
@@ -421,7 +424,10 @@ fn blank_required_scalars_report_their_own_field_and_leave_next_parse_usable() {
         );
     }
     assert_eq!(
-        parse_finalized_invoice_xml(XML).unwrap().hash().unwrap(),
+        parse_finalized_invoice_xml(XML)
+            .unwrap()
+            .compute_invoice_hash()
+            .unwrap(),
         expected
     );
 }

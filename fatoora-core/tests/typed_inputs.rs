@@ -227,8 +227,8 @@ fn signed_getters_return_typed_values() {
         .sign(&common::fixture_signer())
         .unwrap();
     assert_eq!(signed.uuid(), &InvoiceUuid::parse(UUID).unwrap());
-    let hash: &InvoiceHash = signed.invoice_hash();
-    assert_eq!(hash, &signed.hash().unwrap());
+    let hash: &InvoiceHash = signed.embedded_invoice_hash();
+    assert_eq!(hash, &signed.compute_invoice_hash().unwrap());
     assert_eq!(signed.signed_properties().invoice_hash(), hash);
 
     let signing_time: &InvoiceTimestamp = signed.signed_properties().signing_time();
@@ -242,5 +242,5 @@ fn signed_getters_return_typed_values() {
 
     let parsed = fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(signed.xml()).unwrap();
     assert_eq!(parsed.signed_properties().signing_time(), signing_time);
-    assert_eq!(parsed.invoice_hash(), hash);
+    assert_eq!(parsed.embedded_invoice_hash(), hash);
 }

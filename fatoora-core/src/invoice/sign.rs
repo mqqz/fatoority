@@ -50,7 +50,9 @@ impl SigningError {
     }
 }
 
-/// Signed properties extracted from or applied to an invoice.
+/// Signature values read from or written to an invoice.
+///
+/// The accessors return the values stored in the signed XML and calculate nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SignedProperties {
     pub(crate) invoice_hash: InvoiceHash,
@@ -65,7 +67,11 @@ pub struct SignedProperties {
 }
 
 impl SignedProperties {
-    /// Base64 SHA-256 digest of the canonicalized invoice.
+    /// The invoice hash stored in the signed XML; see
+    /// [`SignedInvoice::embedded_invoice_hash`](crate::invoice::SignedInvoice::embedded_invoice_hash).
+    ///
+    /// Unlike [`cert_hash`](Self::cert_hash) and
+    /// [`signed_props_hash`](Self::signed_props_hash), this is the hash of the invoice.
     pub fn invoice_hash(&self) -> &InvoiceHash {
         &self.invoice_hash
     }

@@ -422,7 +422,7 @@ fn generate_hash_outputs_expected() {
     let fixture = signed_invoice_fixture();
     let xml = std::fs::read_to_string(&fixture).expect("read fixture");
     let signed = parse_signed_invoice_xml(&xml).expect("parse signed invoice");
-    let expected = signed.hash().expect("compute hash");
+    let expected = signed.compute_invoice_hash().expect("compute hash");
 
     let output = Command::new(cli_exe())
         .args(["generate-hash", "--invoice"])
@@ -460,7 +460,7 @@ fn invoice_request_emits_json_payload() {
         serde_json::from_slice::<serde_json::Value>(&output.stdout).expect("parse json output");
     assert_eq!(
         payload.get("invoiceHash").and_then(|v| v.as_str()),
-        Some(signed.invoice_hash().as_str())
+        Some(signed.embedded_invoice_hash().as_str())
     );
     assert_eq!(
         payload.get("uuid").and_then(|v| v.as_str()),
@@ -807,10 +807,13 @@ fn sign_pem_stdout_preserves_invoice_hash_and_rejects_mixed_formats() {
     )
     .unwrap();
     assert_eq!(
-        signed.invoice_hash().as_str(),
+        signed.embedded_invoice_hash().as_str(),
         expected["hash"].as_str().unwrap()
     );
-    assert_eq!(&signed.hash().unwrap(), signed.invoice_hash());
+    assert_eq!(
+        &signed.compute_invoice_hash().unwrap(),
+        signed.embedded_invoice_hash()
+    );
     for (cert, key) in [("pem", "der"), ("der", "pem")] {
         let result = run(cert, key);
         assert!(!result.status.success());
@@ -1106,7 +1109,7 @@ fn malformed_xml_has_command_context_and_no_success_output() {
 
 #[test]
 fn generate_hash_preserves_input_representation() {
-    use fatoora_core::invoice::hash_xml;
+    use fatoora_core::invoice::compute_invoice_hash;
     let unsigned = unique_temp_path("unsigned-hash-input");
     let source = std::fs::read_to_string(signed_invoice_fixture()).unwrap();
     let finalized =
@@ -1130,7 +1133,7 @@ fn generate_hash_preserves_input_representation() {
         );
         assert_eq!(
             String::from_utf8(output.stdout).unwrap().trim(),
-            hash_xml(&changed).unwrap().as_str()
+            compute_invoice_hash(&changed).unwrap().as_str()
         );
         std::fs::remove_file(path).unwrap();
     }

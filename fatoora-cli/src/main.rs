@@ -12,7 +12,7 @@ use fatoora_core::{
     config::Environment,
     csr::CsrProperties,
     invoice::{
-        FinalizedInvoice, InvoiceHash, SignedInvoice, hash_xml,
+        FinalizedInvoice, InvoiceHash, SignedInvoice, compute_invoice_hash,
         validation::{
             Severity, ValidationFinding, ValidationLocation, Validator, ZatcaStage,
             ZatcaStageStatus, ZatcaValidationOptions, ZatcaValidationReport,
@@ -149,7 +149,10 @@ enum Commands {
         #[arg(long, help = "Path to signed invoice XML")]
         invoice: String,
     },
-    /// Compute the base64 invoice hash.
+    /// Calculate the invoice hash of a signed or unsigned invoice, for the next invoice.
+    ///
+    /// This is not a checksum of the file: the signature and the QR code are left out.
+    /// It does not check the signature or the hash inside the invoice.
     GenerateHash {
         #[arg(long, help = "Path to invoice XML")]
         invoice: String,
@@ -487,7 +490,7 @@ fn main() -> Result<ExitCode> {
         Commands::GenerateHash { invoice } => {
             let xml = std::fs::read_to_string(&invoice)
                 .with_context(|| format!("failed to read invoice file {invoice}"))?;
-            let hash = hash_xml(&xml)
+            let hash = compute_invoice_hash(&xml)
                 .with_context(|| format!("failed to hash invoice XML from {invoice}"))?;
             println!("{hash}");
         }
@@ -500,7 +503,7 @@ fn main() -> Result<ExitCode> {
             let signed = parse_signed_invoice_xml(&xml)
                 .with_context(|| format!("failed to parse signed invoice from {invoice}"))?;
             let payload = json!({
-                "invoiceHash": signed.invoice_hash(),
+                "invoiceHash": signed.embedded_invoice_hash(),
                 "uuid": signed.uuid(),
                 "invoice": signed.to_xml_base64(),
             });

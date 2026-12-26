@@ -130,7 +130,7 @@ fn parse_signed_invoice_from_fixture() {
     assert!(signed.xml().contains("<ds:Signature"));
     assert!(!signed.qr_code().trim().is_empty());
     assert_eq!(
-        signed.invoice_hash().as_str(),
+        signed.embedded_invoice_hash().as_str(),
         "z5F9qsS6oWyDhehD8u8S0DaxV+2CUiUz9Y+UsR61JgQ="
     );
     assert!(signed.zatca_key_signature().is_some());
