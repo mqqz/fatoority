@@ -28,6 +28,9 @@ namespace capi {
     typedef struct fatoora_SignedInvoice_from_file_result {union {_native::capi::SignedInvoice* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_from_file_result;
     fatoora_SignedInvoice_from_file_result fatoora_SignedInvoice_from_file(_native::diplomat::capi::DiplomatStringView value);
 
+    typedef struct fatoora_SignedInvoice_from_submission_json_result {union {_native::capi::SignedInvoice* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_from_submission_json_result;
+    fatoora_SignedInvoice_from_submission_json_result fatoora_SignedInvoice_from_submission_json(_native::diplomat::capi::DiplomatStringView json);
+
     typedef struct fatoora_SignedInvoice_data_result {union {_native::capi::InvoiceData* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_data_result;
     fatoora_SignedInvoice_data_result fatoora_SignedInvoice_data(const _native::capi::SignedInvoice* self);
 
@@ -60,6 +63,9 @@ namespace capi {
 
     typedef struct fatoora_SignedInvoice_to_xml_base64_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_to_xml_base64_result;
     fatoora_SignedInvoice_to_xml_base64_result fatoora_SignedInvoice_to_xml_base64(const _native::capi::SignedInvoice* self, _native::diplomat::capi::DiplomatWrite* write);
+
+    typedef struct fatoora_SignedInvoice_to_submission_json_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_to_submission_json_result;
+    fatoora_SignedInvoice_to_submission_json_result fatoora_SignedInvoice_to_submission_json(const _native::capi::SignedInvoice* self, _native::diplomat::capi::DiplomatWrite* write);
 
     typedef struct fatoora_SignedInvoice_issuer_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_issuer_result;
     fatoora_SignedInvoice_issuer_result fatoora_SignedInvoice_issuer(const _native::capi::SignedInvoice* self, _native::diplomat::capi::DiplomatWrite* write);
@@ -98,6 +104,11 @@ inline _native::diplomat::result<std::unique_ptr<_native::SignedInvoice>, std::u
 
 inline _native::diplomat::result<std::unique_ptr<_native::SignedInvoice>, std::unique_ptr<_native::BindingError>> _native::SignedInvoice::from_file(std::string_view value) {
     auto result = _native::capi::fatoora_SignedInvoice_from_file({value.data(), value.size()});
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::SignedInvoice>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::SignedInvoice>>(std::unique_ptr<_native::SignedInvoice>(_native::SignedInvoice::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::SignedInvoice>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::SignedInvoice>, std::unique_ptr<_native::BindingError>> _native::SignedInvoice::from_submission_json(std::string_view json) {
+    auto result = _native::capi::fatoora_SignedInvoice_from_submission_json({json.data(), json.size()});
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::SignedInvoice>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::SignedInvoice>>(std::unique_ptr<_native::SignedInvoice>(_native::SignedInvoice::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::SignedInvoice>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
@@ -233,6 +244,21 @@ template<typename W>
 inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::SignedInvoice::to_xml_base64_write(W& writeable) const {
     _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteTrait<W>::Construct(writeable);
     auto result = _native::capi::fatoora_SignedInvoice_to_xml_base64(this->AsFFI(),
+        &write);
+    return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> _native::SignedInvoice::to_submission_json() const {
+    std::string output;
+    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteFromString(output);
+    auto result = _native::capi::fatoora_SignedInvoice_to_submission_json(this->AsFFI(),
+        &write);
+    return result.is_ok ? _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::string>(std::move(output))) : _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+template<typename W>
+inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::SignedInvoice::to_submission_json_write(W& writeable) const {
+    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteTrait<W>::Construct(writeable);
+    auto result = _native::capi::fatoora_SignedInvoice_to_submission_json(this->AsFFI(),
         &write);
     return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }

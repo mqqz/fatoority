@@ -8,12 +8,14 @@ mod flags;
 pub use flags::{InvoiceFlagNames, InvoiceFlags, InvoiceFlagsIter};
 mod qr;
 pub mod sign;
+mod submission;
 pub mod validation;
 pub mod xml;
 use builder::InvoiceView;
 pub use builder::{FinalizedInvoice, InvoiceBuilder, SignedInvoice};
 pub use chain::ChainPosition;
 pub use qr::{QrCodeError, QrPayload, QrResult};
+pub use submission::SubmissionJsonProblem;
 
 use chrono::{NaiveDate, NaiveDateTime};
 use iso_currency::Currency as IsoCurrency;

@@ -294,6 +294,7 @@ A missing or wrong invoice field looks like this:
 | `api_renewal_response` | `http_status`; `reason`: `malformed_body`, `invalid_field` or `unexpected_disposition`; `field` or null. See [renewing credentials](api-client.md#renewal). |
 | `client_config` | `reason`: `invalid_timeout`, `invalid_connect_timeout`, `invalid_max_response_bytes`, `invalid_endpoint`, `insecure_endpoint`, `invalid_proxy` or `endpoint_variable`. See [client settings](api-client.md#client-settings). |
 | `binary_security_token` | `reason`: `invalid_base64` for the token, or `invalid_nested_base64` for the text inside it. See [certificates from a token](invoice-signing.md#binary-security-token). |
+| `submission_json` | `reason`: `malformed`, `invalid_invoice_encoding`, `uuid_mismatch` or `invoice_hash_mismatch`. See [the JSON that ZATCA receives](xml.md#submission-json). |
 | `missing_property` | `path`, `key` |
 | `properties_parse` | `path`, `diagnostics` |
 | `io` | `path`, `diagnostics` |

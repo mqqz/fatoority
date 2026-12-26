@@ -151,6 +151,7 @@ void main() {
         credentials,
         acceptLanguage: 'ar',
       );
+      expect(utf8.decode(prepared.body), invoice.toSubmissionJson());
       // Everything was read before the future was returned.
       invoice.dispose();
       final response = await pending;

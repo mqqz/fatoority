@@ -502,13 +502,10 @@ fn main() -> Result<ExitCode> {
                 .with_context(|| format!("failed to read invoice file {invoice}"))?;
             let signed = parse_signed_invoice_xml(&xml)
                 .with_context(|| format!("failed to parse signed invoice from {invoice}"))?;
-            let payload = json!({
-                "invoiceHash": signed.invoice_hash(),
-                "uuid": signed.uuid(),
-                "invoice": signed.to_xml_base64(),
-            });
-            let output = serde_json::to_string_pretty(&payload)
+            // The same JSON as the SDK sends, indented for reading.
+            let payload: serde_json::Value = serde_json::from_str(&signed.to_submission_json())
                 .context("failed to serialize invoice request")?;
+            let output = format!("{payload:#}");
 
             if let Some(path) = api_request {
                 std::fs::write(&path, output.as_bytes())

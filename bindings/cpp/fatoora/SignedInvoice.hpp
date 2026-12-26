@@ -28,6 +28,9 @@ namespace capi {
     typedef struct fatoora_SignedInvoice_from_file_result {union {fatoora::capi::SignedInvoice* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_from_file_result;
     fatoora_SignedInvoice_from_file_result fatoora_SignedInvoice_from_file(diplomat::capi::DiplomatStringView value);
 
+    typedef struct fatoora_SignedInvoice_from_submission_json_result {union {fatoora::capi::SignedInvoice* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_from_submission_json_result;
+    fatoora_SignedInvoice_from_submission_json_result fatoora_SignedInvoice_from_submission_json(diplomat::capi::DiplomatStringView json);
+
     typedef struct fatoora_SignedInvoice_data_result {union {fatoora::capi::InvoiceData* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_data_result;
     fatoora_SignedInvoice_data_result fatoora_SignedInvoice_data(const fatoora::capi::SignedInvoice* self);
 
@@ -60,6 +63,9 @@ namespace capi {
 
     typedef struct fatoora_SignedInvoice_to_xml_base64_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_to_xml_base64_result;
     fatoora_SignedInvoice_to_xml_base64_result fatoora_SignedInvoice_to_xml_base64(const fatoora::capi::SignedInvoice* self, diplomat::capi::DiplomatWrite* write);
+
+    typedef struct fatoora_SignedInvoice_to_submission_json_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_to_submission_json_result;
+    fatoora_SignedInvoice_to_submission_json_result fatoora_SignedInvoice_to_submission_json(const fatoora::capi::SignedInvoice* self, diplomat::capi::DiplomatWrite* write);
 
     typedef struct fatoora_SignedInvoice_issuer_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_issuer_result;
     fatoora_SignedInvoice_issuer_result fatoora_SignedInvoice_issuer(const fatoora::capi::SignedInvoice* self, diplomat::capi::DiplomatWrite* write);
@@ -98,6 +104,11 @@ inline diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr
 
 inline diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>> fatoora::SignedInvoice::from_file(std::string_view value) {
     auto result = fatoora::capi::fatoora_SignedInvoice_from_file({value.data(), value.size()});
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::SignedInvoice>>(std::unique_ptr<fatoora::SignedInvoice>(fatoora::SignedInvoice::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>> fatoora::SignedInvoice::from_submission_json(std::string_view json) {
+    auto result = fatoora::capi::fatoora_SignedInvoice_from_submission_json({json.data(), json.size()});
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::SignedInvoice>>(std::unique_ptr<fatoora::SignedInvoice>(fatoora::SignedInvoice::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
@@ -233,6 +244,21 @@ template<typename W>
 inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::SignedInvoice::to_xml_base64_write(W& writeable) const {
     diplomat::capi::DiplomatWrite write = diplomat::WriteTrait<W>::Construct(writeable);
     auto result = fatoora::capi::fatoora_SignedInvoice_to_xml_base64(this->AsFFI(),
+        &write);
+    return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> fatoora::SignedInvoice::to_submission_json() const {
+    std::string output;
+    diplomat::capi::DiplomatWrite write = diplomat::WriteFromString(output);
+    auto result = fatoora::capi::fatoora_SignedInvoice_to_submission_json(this->AsFFI(),
+        &write);
+    return result.is_ok ? diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::string>(std::move(output))) : diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+template<typename W>
+inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::SignedInvoice::to_submission_json_write(W& writeable) const {
+    diplomat::capi::DiplomatWrite write = diplomat::WriteTrait<W>::Construct(writeable);
+    auto result = fatoora::capi::fatoora_SignedInvoice_to_submission_json(this->AsFFI(),
         &write);
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }

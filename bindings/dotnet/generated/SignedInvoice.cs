@@ -103,6 +103,28 @@ public partial class SignedInvoice: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
+    /// A <c>SignedInvoice</c> allocated on Rust side.
+    /// </returns>
+    public static SignedInvoice FromSubmissionJson(string json)
+    {
+        unsafe
+        {
+            if (json == null) throw new ArgumentNullException(nameof(json));
+            byte[] jsonBytes = Diplomat.Utf8.Clone(json);
+            fixed (byte* jsonPtr = jsonBytes)
+            {
+                var result = Raw.SignedInvoice.FromSubmissionJson(new DiplomatSliceU8 { Ptr = jsonPtr, Len = (nuint)jsonBytes.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new SignedInvoice(result.Ok);
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
     /// A <c>InvoiceData</c> allocated on Rust side.
     /// </returns>
     public InvoiceData Data()
@@ -429,6 +451,37 @@ public partial class SignedInvoice: IDisposable
                 try
                 {
                     var result = Raw.SignedInvoice.ToXmlBase64(selfLease!.Ptr, &writeable);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    public string ToSubmissionJson()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.SignedInvoice>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    var result = Raw.SignedInvoice.ToSubmissionJson(selfLease!.Ptr, &writeable);
                     if (!result.IsOk)
                     {
                         throw FatooraException.FromNative(new BindingError(result.Err));

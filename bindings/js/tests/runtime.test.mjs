@@ -655,6 +655,40 @@ test('validation options preserve Rust errors before host clock injection', () =
   }
 });
 
+test('the submission JSON restores the exact invoice and is the body of every request', () => {
+  for (const kind of ['simplified-invoice', 'standard-credit']) {
+    const stored = JSON.parse(loadFixture(`submissions/${kind}-0.8.0.json`));
+    const signed = sdk.SignedInvoice.fromSubmissionJson(JSON.stringify(stored));
+    assert.equal(signed.xml, Buffer.from(stored.invoice, 'base64').toString());
+    assert.equal(signed.invoiceHash, stored.invoiceHash);
+    const json = signed.toSubmissionJson();
+    assert.deepEqual(JSON.parse(json), stored);
+    assert.equal(sdk.SignedInvoice.fromXml(signed.xml).toSubmissionJson(), json);
+
+    const client = raw.ZatcaClient.create(config);
+    const requests = [
+      kind.startsWith('simplified')
+        ? client.prepareReportSimplifiedInvoice(signed, pcsid(), sdk.ClearanceMode.Disabled, null)
+        : client.prepareClearStandardInvoice(signed, pcsid(), sdk.ClearanceMode.Enabled, null),
+      client.prepareCheckInvoiceCompliance(signed, ccsid()),
+    ];
+    for (const request of requests) assert.equal(Buffer.from(request.body().toUint8Array()).toString(), json);
+  }
+  const stored = JSON.parse(loadFixture('submissions/simplified-invoice-0.8.0.json'));
+  for (const [change, reason] of [
+    [{ uuid: 'other' }, 'uuid_mismatch'],
+    [{ invoiceHash: 'other' }, 'invoice_hash_mismatch'],
+    [{ invoice: '<Invoice/>' }, 'invalid_invoice_encoding'],
+    [{ secret: 'SECRET-CONTENT' }, 'malformed'],
+  ]) {
+    assert.throws(() => sdk.SignedInvoice.fromSubmissionJson(JSON.stringify({ ...stored, ...change })), (error) => {
+      assert.deepEqual(error.details, { type: 'submission_json', reason });
+      assert.doesNotMatch(error.message, /SECRET/);
+      return error instanceof sdk.InvalidInputError;
+    });
+  }
+});
+
 test('stored and computed invoice hashes agree, and former names still work', () => {
   for (const [kind, id] of [['standard', 'INV-STD-1001'], ['simplified', 'INV-1']]) {
     const directory = `sdk-parity/cases/${kind}-invoice`;

@@ -4616,6 +4616,19 @@ FatooraStatus fatoora_signed_invoice_from_file(const char *value, FatooraSignedI
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_signed_invoice_from_submission_json(const char *json, FatooraSignedInvoice **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!json || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_SignedInvoice_from_submission_json_result result = fatoora_SignedInvoice_from_submission_json(fatoora_private_string(json));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_signed_invoice_data(const FatooraSignedInvoice *self, FatooraInvoiceData **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -4774,6 +4787,22 @@ FatooraStatus fatoora_signed_invoice_to_xml_base64(const FatooraSignedInvoice *s
     if (write.grow_failed)
         return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
     fatoora_SignedInvoice_to_xml_base64_result result = fatoora_SignedInvoice_to_xml_base64(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_signed_invoice_to_submission_json(const FatooraSignedInvoice *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_SignedInvoice_to_submission_json_result result = fatoora_SignedInvoice_to_submission_json(self, &write);
     if (!result.is_ok) {
         free(write.buf);
         return fatoora_private_error(result.err, error);

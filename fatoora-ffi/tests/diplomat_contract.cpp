@@ -117,6 +117,10 @@ static void signed_contract(const char *path) {
     assert(next->invoice_counter() == counter + 1);
     assert(next->previous_invoice_hash().ok().value() == invoice->invoice_hash().ok().value());
     assert(invoice->ensure_chain_position(*next).err().value()->code() == 2);
+    auto json = invoice->to_submission_json().ok().value();
+    auto restored = fatoora::SignedInvoice::from_submission_json(json).ok().value();
+    assert(restored->xml().ok().value() == xml);
+    assert(fatoora::SignedInvoice::from_submission_json(xml).err().value()->code() == 1);
     auto copied = invoice->xml().ok().value();
     auto data = invoice->data().ok().value();
     auto owned = invoice->into_xml().ok().value();
