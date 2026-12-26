@@ -85,7 +85,7 @@ public final class Bench {
         String pih = match(PIH, xml, "PIH");
         if (impl.equals("ours")) {
             if (op.equals("hash")) {
-                System.out.println(Xml.hash(xml));
+                System.out.println(Xml.computeInvoiceHash(xml));
             } else if (op.equals("sign")) {
                 try (InvoiceSigner signer = InvoiceSigner.fromDer(cert, key)) {
                     System.out.println(signer.signXml(xml).length());
@@ -132,7 +132,7 @@ public final class Bench {
             if (impl.equals("ours")) {
                 if (op.equals("hash")) {
                     call = () -> {
-                        String hash = Xml.hash(xml);
+                        String hash = Xml.computeInvoiceHash(xml);
                         if (!hash.equals(expected)) {
                             throw new IllegalStateException("hash mismatch");
                         }
@@ -176,7 +176,7 @@ public final class Bench {
                 // Untimed: both signed outputs keep the expected hash and pass official validation.
                 String official = officialSign.signDocument(xml, key, cert, "").getSingedXML();
                 String ours = signer.signXml(xml);
-                if (!Xml.hash(official).equals(expected) || !Xml.hash(ours).equals(expected)) {
+                if (!Xml.computeInvoiceHash(official).equals(expected) || !Xml.computeInvoiceHash(ours).equals(expected)) {
                     throw new IllegalStateException("signed hash differs");
                 }
                 officialValidate(officialValidator, official);

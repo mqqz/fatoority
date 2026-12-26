@@ -79,7 +79,10 @@ fn current_invoice() -> InvoiceData {
         .line_item(line)
         .build()
         .unwrap();
-    assert_eq!(invoice.hash().unwrap().as_str(), V0_5_1_HASH);
+    assert_eq!(
+        invoice.compute_invoice_hash().unwrap().as_str(),
+        V0_5_1_HASH
+    );
     invoice.data().clone()
 }
 

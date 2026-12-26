@@ -549,6 +549,10 @@ FatooraStatus fatoora_finalized_invoice_totals(const FatooraFinalizedInvoice *se
 FatooraStatus fatoora_finalized_invoice_ensure_chain_position(const FatooraFinalizedInvoice *self,
     const FatooraChainPosition *position,
     FatooraError **error);
+FatooraStatus fatoora_finalized_invoice_compute_invoice_hash(const FatooraFinalizedInvoice *self,
+    char **out,
+    FatooraError **error);
+/* Deprecated: renamed to fatoora_finalized_invoice_compute_invoice_hash. */
 FatooraStatus fatoora_finalized_invoice_hash(const FatooraFinalizedInvoice *self,
     char **out,
     FatooraError **error);
@@ -1332,6 +1336,10 @@ FatooraStatus fatoora_signed_invoice_totals(const FatooraSignedInvoice *self,
 FatooraStatus fatoora_signed_invoice_ensure_chain_position(const FatooraSignedInvoice *self,
     const FatooraChainPosition *position,
     FatooraError **error);
+FatooraStatus fatoora_signed_invoice_compute_invoice_hash(const FatooraSignedInvoice *self,
+    char **out,
+    FatooraError **error);
+/* Deprecated: renamed to fatoora_signed_invoice_compute_invoice_hash. */
 FatooraStatus fatoora_signed_invoice_hash(const FatooraSignedInvoice *self,
     char **out,
     FatooraError **error);
@@ -1544,6 +1552,10 @@ FatooraStatus fatoora_xml_validate_zatca(const char *xml,
 FatooraStatus fatoora_xml_validate(const char *xml,
     bool *out,
     FatooraError **error);
+FatooraStatus fatoora_xml_compute_invoice_hash(const char *xml,
+    char **out,
+    FatooraError **error);
+/* Deprecated: renamed to fatoora_xml_compute_invoice_hash. */
 FatooraStatus fatoora_xml_hash(const char *xml,
     char **out,
     FatooraError **error);

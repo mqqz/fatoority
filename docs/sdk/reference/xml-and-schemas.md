@@ -16,12 +16,31 @@ amounts or ZATCA's rules. See [validation](invoice-validation.md) for each check
 
 ## The invoice hash
 
-The hash is not the hash of the file. The signature, the QR code and a few other parts
-are left out first, and the rest is brought into a standard form (C14N 1.1). That is
-why two files that look different can have the same hash.
+The hash is not the hash of the file. Three parts are left out first: `ext:UBLExtensions`, which
+holds the signature, `cac:Signature`, and the `cac:AdditionalDocumentReference` with the ID `QR`.
+The rest is brought into a standard form (C14N 1.1), and the hash is the Base64 of its 32-byte
+SHA-256.
 
-Do not rely on that when you store an invoice. Keep signed XML exactly as it is, because
-reformatting it breaks the signature.
+| What happens to the XML | Does the hash change? |
+| --- | --- |
+| It is signed, or signed again | No |
+| The QR code is added or replaced | No |
+| ZATCA clears it and adds its own stamp and QR code | No |
+| It is reformatted or indented | Yes, and the signature is no longer valid |
+| Any other field changes, such as the ID, the UUID, the time or the previous hash | Yes |
+| You build the invoice again with a new ID, UUID or time | Yes, it is a new invoice |
+
+So two files with different signatures can have the same hash. Do not rely on that when you store an
+invoice: keep signed XML exactly as it is.
+
+The next invoice of the device carries this hash as its previous invoice hash. It is always the hash
+of the invoice that you issued just before, standard or simplified, even if ZATCA rejected it. You do
+not have to wait for clearance, because clearance does not change the hash.
+
+The first invoice has no predecessor. Its previous hash is a fixed value,
+`NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==`. It is
+the Base64 of the SHA-256 of `0` written in hexadecimal, so it has 88 characters. Every other hash is
+the Base64 of 32 bytes and has 44.
 
 ## Very large numbers
 

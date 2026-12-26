@@ -103,7 +103,22 @@ final class FinalizedInvoice implements ffi.Finalizable {
     }
   }
 
+  /// The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+  /// not change it. For an invoice read from XML, this is the hash of the XML written
+  /// again, which can differ from the hash of the source text.
   ///
+  /// Throws [BindingError] on failure.
+  String computeInvoiceHash() {
+    final write = _Write();
+    final result = _fatoora_FinalizedInvoice_compute_invoice_hash(_ffi, write._ffi);
+    if (!result.isOk) {
+      write.discard();
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return write.finalize();
+  }
+
+  /// Deprecated: the former name of `compute_invoice_hash`.
   ///
   /// Throws [BindingError] on failure.
   String hash() {
@@ -177,6 +192,12 @@ external _ResultOpaqueOpaque _fatoora_FinalizedInvoice_totals(ffi.Pointer<ffi.Op
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_FinalizedInvoice_ensure_chain_position')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_FinalizedInvoice_ensure_chain_position(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> position);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_FinalizedInvoice_compute_invoice_hash')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_FinalizedInvoice_compute_invoice_hash(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

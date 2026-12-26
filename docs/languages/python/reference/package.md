@@ -25,7 +25,7 @@ A `Decimal` made from a `float` keeps the error of the `float`. Use `Decimal("0.
 [Numbers](numbers.md).
 
 Anything you only read is a property, such as `invoice.id` or `response.outcome`. Anything that
-calculates or changes something is a method, such as `invoice.hash()`.
+calculates or changes something is a method, such as `invoice.compute_invoice_hash()`.
 
 ### Choices
 

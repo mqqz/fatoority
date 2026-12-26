@@ -21,6 +21,8 @@ class FinalizedInvoice internal constructor(internal val raw: com.fatoora.raw.Fi
         }
     }
 
+    /** The former name of [computeInvoiceHash]. */
+    @Deprecated("Renamed to computeInvoiceHash", ReplaceWith("computeInvoiceHash()"))
     val hash: String
         get() = nativeCall(listOfNotNull(this)) {
             unwrap(raw.hash())
@@ -46,6 +48,15 @@ class FinalizedInvoice internal constructor(internal val raw: com.fatoora.raw.Fi
      */
     fun ensureChainPosition(position: ChainPosition): Unit = nativeCall(listOfNotNull(this, position)) {
         unwrap(raw.ensureChainPosition(position.raw))
+    }
+
+    /**
+     * The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+     * not change it. For an invoice read from XML, this is the hash of the XML written
+     * again, which can differ from the hash of the source text.
+     */
+    fun computeInvoiceHash(): String = nativeCall(listOfNotNull(this)) {
+        unwrap(raw.computeInvoiceHash())
     }
 
     /**

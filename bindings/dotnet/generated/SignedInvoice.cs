@@ -181,6 +181,38 @@ public partial class SignedInvoice: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public string ComputeInvoiceHash()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.SignedInvoice>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    var result = Raw.SignedInvoice.ComputeInvoiceHash(selfLease!.Ptr, &writeable);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    [Obsolete("Renamed to ComputeInvoiceHash.")]
     public string Hash
     {
         get

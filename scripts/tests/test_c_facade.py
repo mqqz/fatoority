@@ -1,10 +1,12 @@
 """Constructor and declaration coverage for the public C facade."""
 import importlib.util
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 SPEC = importlib.util.spec_from_file_location("generate_c_facade", Path(__file__).resolve().parents[1] / "generate_c_facade.py")
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
@@ -42,6 +44,14 @@ class FacadeDeclarations(unittest.TestCase):
     def test_unrecognized_declarations_fail_instead_of_disappearing(self):
         with self.assertRaisesRegex(ValueError, "Unsupported function declaration"):
             self.generate("const Example* fatoora_Example_new(void);")
+
+    def test_deprecated_functions_name_their_replacement(self):
+        declaration = ("typedef struct fatoora_Example_name_result { bool is_ok;} fatoora_Example_name_result;\n"
+                       "fatoora_Example_name_result fatoora_Example_name(const Example* self, DiplomatWrite* write);")
+        with patch.object(MODULE.deprecations, "DEPRECATED", {("Example", "name"): "title"}):
+            files, _ = self.generate(declaration)
+        self.assertIn("/* Deprecated: renamed to fatoora_example_title. */\nFatooraStatus fatoora_example_name(",
+                      files["fatoora.h"])
 
 
 if __name__ == "__main__":

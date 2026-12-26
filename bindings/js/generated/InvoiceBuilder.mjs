@@ -634,6 +634,10 @@ export class InvoiceBuilder {
         }
     }
 
+    /**
+     * Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
+     * of the previous XML file, and the builder does not check it.
+     */
     setPreviousInvoiceHash(value) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 

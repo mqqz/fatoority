@@ -52,6 +52,17 @@ public:
    */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> ensure_chain_position(const fatoora::ChainPosition& position) const;
 
+  /**
+   * The Base64 invoice hash, calculated from the signed XML on each call. It always
+   * equals the stored hash, which needs no calculation.
+   */
+  inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> compute_invoice_hash() const;
+  template<typename W>
+  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> compute_invoice_hash_write(W& writeable_output) const;
+
+  /**
+   * Deprecated: the former name of `compute_invoice_hash`.
+   */
   inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> hash() const;
   template<typename W>
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> hash_write(W& writeable_output) const;
@@ -75,6 +86,11 @@ public:
   template<typename W>
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> public_key_write(W& writeable_output) const;
 
+  /**
+   * The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
+   * previous invoice hash. Signing and reading signed XML fail unless it matches the
+   * content. ZATCA's clearance does not change it.
+   */
   inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> invoice_hash() const;
   template<typename W>
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> invoice_hash_write(W& writeable_output) const;

@@ -16,6 +16,12 @@ Use this page when changing the shared bridge or a language package. Installatio
 
 Preserve exact decimals, absent versus empty values, structured errors and ownership on failure. Test consumed objects, returned children after parent disposal, and concurrent close where relevant. Test HTTP behavior against a local server.
 
+### Rename a method
+
+Keep the old bridge method, let it call the new one, and add it to `scripts/deprecations.py`. The generators then mark it as deprecated in JavaScript, C#, Kotlin, Dart and the C header. Mark the handwritten Python, JavaScript and Dart members yourself.
+
+A zero-argument method that returns a value becomes a property. A name that starts with `compute` stays a method, which tells the reader that it does work on each call.
+
 ### Return strings
 
 Strings leave the bridge through a `&mut DiplomatWrite` argument; no binding sees a string handle.

@@ -53,6 +53,18 @@ public:
    */
   inline static _native::diplomat::result<bool, std::unique_ptr<_native::BindingError>> validate(std::string_view xml);
 
+  /**
+   * The Base64 invoice hash of invoice XML, signed or not. This is not a
+   * checksum of the text: the signature and the QR code are left out. It does not
+   * check the signature or the hash inside the invoice.
+   */
+  inline static _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> compute_invoice_hash(std::string_view xml);
+  template<typename W>
+  inline static _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> compute_invoice_hash_write(std::string_view xml, W& writeable_output);
+
+  /**
+   * Deprecated: the former name of `compute_invoice_hash`.
+   */
   inline static _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> hash(std::string_view xml);
   template<typename W>
   inline static _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> hash_write(std::string_view xml, W& writeable_output);

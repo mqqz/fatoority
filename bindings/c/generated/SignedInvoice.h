@@ -34,6 +34,9 @@ fatoora_SignedInvoice_totals_result fatoora_SignedInvoice_totals(const SignedInv
 typedef struct fatoora_SignedInvoice_ensure_chain_position_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_ensure_chain_position_result;
 fatoora_SignedInvoice_ensure_chain_position_result fatoora_SignedInvoice_ensure_chain_position(const SignedInvoice* self, const ChainPosition* position);
 
+typedef struct fatoora_SignedInvoice_compute_invoice_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_compute_invoice_hash_result;
+fatoora_SignedInvoice_compute_invoice_hash_result fatoora_SignedInvoice_compute_invoice_hash(const SignedInvoice* self, DiplomatWrite* write);
+
 typedef struct fatoora_SignedInvoice_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_SignedInvoice_hash_result;
 fatoora_SignedInvoice_hash_result fatoora_SignedInvoice_hash(const SignedInvoice* self, DiplomatWrite* write);
 

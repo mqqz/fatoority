@@ -1580,6 +1580,22 @@ FatooraStatus fatoora_finalized_invoice_ensure_chain_position(const FatooraFinal
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_finalized_invoice_compute_invoice_hash(const FatooraFinalizedInvoice *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_FinalizedInvoice_compute_invoice_hash_result result = fatoora_FinalizedInvoice_compute_invoice_hash(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
 FatooraStatus fatoora_finalized_invoice_hash(const FatooraFinalizedInvoice *self, char **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -4635,6 +4651,22 @@ FatooraStatus fatoora_signed_invoice_ensure_chain_position(const FatooraSignedIn
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_signed_invoice_compute_invoice_hash(const FatooraSignedInvoice *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_SignedInvoice_compute_invoice_hash_result result = fatoora_SignedInvoice_compute_invoice_hash(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
 FatooraStatus fatoora_signed_invoice_hash(const FatooraSignedInvoice *self, char **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -5551,6 +5583,22 @@ FatooraStatus fatoora_xml_validate(const char *xml, bool *out, FatooraError **er
     }
     *out = result.ok;
     return FATOORA_OK;
+}
+
+FatooraStatus fatoora_xml_compute_invoice_hash(const char *xml, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!xml || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_Xml_compute_invoice_hash_result result = fatoora_Xml_compute_invoice_hash(fatoora_private_string(xml), &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
 }
 
 FatooraStatus fatoora_xml_hash(const char *xml, char **out, FatooraError **error) {

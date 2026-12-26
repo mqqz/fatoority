@@ -179,7 +179,7 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
     using (var pending = Xml.BeginSigning(unsigned, certificate))
     {
         var prehash = pending.Prehash();
-        var expectedPrehash = System.Security.Cryptography.SHA256.HashData(Convert.FromBase64String(Xml.Hash(unsigned)));
+        var expectedPrehash = System.Security.Cryptography.SHA256.HashData(Convert.FromBase64String(Xml.ComputeInvoiceHash(unsigned)));
         Check(prehash.SequenceEqual(expectedPrehash), "Prehash is SHA-256 of the invoice hash");
         Check(pending.FinishDer(softwareSignature) == softwareXml, "XML two-phase signing");
         NativeError(() => pending.FinishDer(softwareSignature), 1, "consumed");
@@ -227,10 +227,22 @@ foreach (var kind in new[] { "simplified", "standard" })
     var fixture = Path.Combine(corpus, $"cases/{kind}-invoice");
     var xml = File.ReadAllText(Path.Combine(fixture, "input.xml"));
     using var expected = JsonDocument.Parse(File.ReadAllText(Path.Combine(fixture, "expected.json")));
-    Check(Xml.Hash(xml) == expected.RootElement.GetProperty("hash").GetString(), "Frozen SDK hash parity");
+    Check(Xml.ComputeInvoiceHash(xml) == expected.RootElement.GetProperty("hash").GetString(), "Frozen SDK hash parity");
     using var imported = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(fixture, "sdk-signed.xml")));
-    Check(imported.Hash == Xml.Hash(imported.Xml), "Imported signed XML hash parity");
+    var hash = expected.RootElement.GetProperty("hash").GetString();
+    Check(imported.InvoiceHash == hash && imported.ComputeInvoiceHash() == hash && Xml.ComputeInvoiceHash(imported.Xml) == hash,
+          "Stored and computed invoice hashes agree, before and after signing");
+    // Computing does not verify the stored hash; reading the signed invoice does.
+    using var importedData = imported.Data();
+    var changed = imported.Xml.Replace(importedData.Id, "CHANGED");
+    Check(Xml.ComputeInvoiceHash(changed) != hash, "Changed content changes the computed hash");
+    try { SignedInvoice.FromXml(changed).Dispose(); Check(false, "Changed signed XML must be rejected"); }
+    catch (FatooraException) { }
+#pragma warning disable CS0618 // The former names keep working.
+    Check(imported.Hash == hash && Xml.Hash(imported.Xml) == hash, "Former hash names");
+#pragma warning restore CS0618
     using var invoice = FinalizedInvoice.FromXml(xml);
+    Check(invoice.ComputeInvoiceHash() == Xml.ComputeInvoiceHash(invoice.Xml), "Finalized invoice hash");
     using var signed = signer.Sign(invoice);
     NativeError(() => _ = invoice.Xml, 1, "consumed");
     using var data = signed.Data();
@@ -244,7 +256,7 @@ foreach (var kind in new[] { "simplified", "standard" })
     Check(request.Operation == (kind == "simplified" ? InvoiceOperation.Reporting : InvoiceOperation.Clearance), "Prepared operation");
     using var headers = JsonDocument.Parse(request.HeadersJson);
     using var body = JsonDocument.Parse(Copy(request.Body()));
-    Check(body.RootElement.GetProperty("invoiceHash").GetString() == signed.Hash, "Prepared hash");
+    Check(body.RootElement.GetProperty("invoiceHash").GetString() == signed.InvoiceHash, "Prepared hash");
     Check(Encoding.UTF8.GetString(Convert.FromBase64String(body.RootElement.GetProperty("invoice").GetString()!)) == signed.Xml, "Prepared invoice");
     Check(!string.IsNullOrEmpty(signed.ZatcaKeySignature), "ZATCA key signature");
     var signedXml = signed.IntoXml();

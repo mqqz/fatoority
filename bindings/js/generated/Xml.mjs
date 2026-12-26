@@ -130,6 +130,42 @@ export class Xml {
         }
     }
 
+    /**
+     * The Base64 invoice hash of invoice XML, signed or not. This is not a
+     * checksum of the text: the signature and the QR code are left out. It does not
+     * check the signature or the hash inside the invoice.
+     */
+    static computeInvoiceHash(xml) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const xmlSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, xml)));
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+        const write = new diplomatRuntime.DiplomatWriteBuf(wasm);
+
+
+        const result = wasm.fatoora_Xml_compute_invoice_hash(diplomatReceive.buffer, xmlSlice.ptr, write.buffer);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return write.readString8();
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
+            diplomatReceive.free();
+            write.free();
+        }
+    }
+
+    /**
+     * Deprecated: the former name of `compute_invoice_hash`.
+     */
     static hash(xml) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 

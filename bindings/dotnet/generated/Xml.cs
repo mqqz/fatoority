@@ -133,6 +133,34 @@ public partial class Xml: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public static string ComputeInvoiceHash(string xml)
+    {
+        unsafe
+        {
+            if (xml == null) throw new ArgumentNullException(nameof(xml));
+            byte[] xmlBytes = Diplomat.Utf8.Clone(xml);
+            fixed (byte* xmlPtr = xmlBytes)
+            {
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    var result = Raw.Xml.ComputeInvoiceHash(new DiplomatSliceU8 { Ptr = xmlPtr, Len = (nuint)xmlBytes.Length }, &writeable);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    [Obsolete("Renamed to ComputeInvoiceHash.")]
     public static string Hash(string xml)
     {
         unsafe

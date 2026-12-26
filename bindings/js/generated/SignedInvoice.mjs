@@ -128,6 +128,36 @@ export class SignedInvoice {
         }
     }
 
+    /**
+     * The Base64 invoice hash, calculated from the signed XML on each call. It always
+     * equals the stored hash, which needs no calculation.
+     */
+    computeInvoiceHash() {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+        const write = new diplomatRuntime.DiplomatWriteBuf(wasm);
+
+
+        const result = wasm.fatoora_SignedInvoice_compute_invoice_hash(diplomatReceive.buffer, this.ffiValue, write.buffer);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return write.readString8();
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+            write.free();
+        }
+    }
+
+    /**
+     * Deprecated: the former name of `compute_invoice_hash`.
+     */
     hash() {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
@@ -246,6 +276,11 @@ export class SignedInvoice {
         }
     }
 
+    /**
+     * The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
+     * previous invoice hash. Signing and reading signed XML fail unless it matches the
+     * content. ZATCA's clearance does not change it.
+     */
     invoiceHash() {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 

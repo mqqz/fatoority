@@ -91,9 +91,12 @@ fn assert_roundtrip(xml: &str, invoice: &fatoora_core::invoice::FinalizedInvoice
         parse_signed_invoice_xml(xml).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     assert_eq!(signed.xml(), xml);
     assert_ne!(signed.xml(), generated);
-    let hash = fatoora_core::invoice::hash_xml(xml).unwrap();
-    assert_eq!(signed.hash().unwrap(), hash);
-    assert_eq!(hash, fatoora_core::invoice::hash_xml(signed.xml()).unwrap());
+    let hash = fatoora_core::invoice::compute_invoice_hash(xml).unwrap();
+    assert_eq!(signed.compute_invoice_hash().unwrap(), hash);
+    assert_eq!(
+        hash,
+        fatoora_core::invoice::compute_invoice_hash(signed.xml()).unwrap()
+    );
 }
 
 #[test]
