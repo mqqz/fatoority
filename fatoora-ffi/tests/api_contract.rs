@@ -415,3 +415,55 @@ fn a_sent_response_is_kept_and_decoded() {
     assert!(other.ensure_endpoint(server.base_url().as_bytes()).is_err());
     ok(client.ensure_endpoint(format!("{}/", server.base_url()).as_bytes()));
 }
+
+#[test]
+fn every_kind_of_request_is_sent_and_decoded() {
+    use fatoora_ffi::crypto::ffi::{CsrProperties, SigningKey};
+    let server = MockServer::start();
+    let answer = server.mock(|_when, then| {
+        then.status(200).json_body(json!({
+            "requestID": 1, "dispositionMessage": "ISSUED",
+            "binarySecurityToken": "issued", "secret": "issued",
+            "validationResults": {"status": "PASS"}, "reportingStatus": "REPORTED",
+        }));
+    });
+    let env = Environment::NonProduction;
+    let config = ok(Config::new(env));
+    let mut builder = ZatcaClientBuilder::new(&config);
+    ok(builder.set_endpoint(server.base_url().as_bytes()));
+    let client = ok(builder.build());
+    let properties = include_bytes!(
+        "../../fatoora-core/tests/fixtures/csr-configs/csr-config-example-EN.properties"
+    );
+    let key = ok(SigningKey::generate());
+    let csr = ok(ok(CsrProperties::from_str(properties)).build(&key, env));
+    let compliance = ok(ComplianceCsid::new(env, Some(b"1"), b"token", b"secret"));
+    let production = ok(ProductionCsid::new(env, None, b"token", b"secret"));
+
+    let request = ok(client.prepare_request_compliance_csid(&csr, b"123456"));
+    let response = ok(client.send_compliance_request(&request));
+    let issued = ok(request.decode_response(&response));
+    assert_eq!(written(|out| ok(issued.secret(out))), "issued");
+
+    let request = ok(client.prepare_request_production_csid(&compliance));
+    let response = ok(client.send_production_request(&request));
+    let issued = ok(request.decode_response(&response));
+    assert_eq!(written(|out| ok(issued.secret(out))), "issued");
+
+    let request = ok(client.prepare_renew_csid(&production, &csr, b"123456", None));
+    let response = ok(client.send_renewal_request(&request));
+    let outcome = ok(request.decode_response(&response));
+    assert!(ok(outcome.production_csid()).is_some());
+
+    let invoice = ok(SignedInvoice::from_xml(SIMPLE));
+    let request = ok(client.prepare_report_simplified_invoice(
+        &invoice,
+        &production,
+        ClearanceMode::Disabled,
+        None,
+    ));
+    let response = ok(client.send_invoice_request(&request));
+    let decoded = ok(request.decode_response(&response));
+    assert!(matches!(decoded.outcome(), InvoiceOutcome::Accepted));
+    answer.assert_hits(4);
+}

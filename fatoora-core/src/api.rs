@@ -48,8 +48,8 @@ pub enum ZatcaError {
     /// JSON.
     #[error("Invalid ZATCA response (HTTP {0}): the body is not UTF-8 text")]
     ResponseEncoding(Box<HttpResponseError>),
-    /// The response headers arrived but the body could not be read. ZATCA received the
-    /// request.
+    /// The response headers arrived but the body could not be read. ZATCA, or a gateway
+    /// before it, answered the request.
     #[error("Failed to read ZATCA response (HTTP {http_status}): {message}")]
     ResponseRead {
         /// HTTP status code of the response.
