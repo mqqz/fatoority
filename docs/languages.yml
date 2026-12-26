@@ -1,0 +1,154 @@
+# One documentation site is built per entry, from docs/sdk plus the overlays.
+# Tabs in shared pages use these `tabs` labels; see docs/contributing.md.
+version: 0.8.0
+
+languages:
+  python:
+    name: Python
+    title: "ZATCA Phase 2 Python SDK"
+    description: "Integrate ZATCA Phase 2 e-invoicing in Python, Django or FastAPI. Install with pip, then build, sign, validate and report Saudi invoices."
+    card: "Django, FastAPI, scripts"
+    icon: simple/python
+    tabs: [Python]
+    overlays: [python]
+    fence: python
+    methods: snake
+    quickstart: {path: docs/assets/examples/sdk/python/quickstart.py, save: quickstart.py, run: python quickstart.py}
+    journey: {run: 'python main.py', submit: 'python main.py --submit'}
+    example: {path: "docs/assets/examples/python/{name}.py", save: "{name}.py", run: "python {name}.py", args: " {args}"}
+
+  javascript:
+    name: JavaScript / TypeScript
+    title: "ZATCA Phase 2 Node.js and TypeScript SDK"
+    description: "ZATCA Phase 2 e-invoicing for Node.js, TypeScript and NestJS. Install with npm, then build, sign, validate and report Saudi invoices."
+    card: "Node.js, NestJS, browsers"
+    icon: simple/typescript
+    short: JavaScript
+    tabs: [JavaScript, TypeScript]
+    overlays: [javascript]
+    fence: ts
+    methods: camel
+    quickstart: {path: docs/assets/examples/sdk/typescript/quickstart.ts, save: quickstart.ts, run: node quickstart.ts}
+    journey: {run: 'npm start', submit: 'npm start -- --submit'}
+    example: {path: "docs/assets/examples/javascript/{name}.mjs", save: "{name}.mjs", run: "node {name}.mjs", args: " {args}", fence: js}
+
+  csharp:
+    name: C# / .NET
+    title: "ZATCA Phase 2 C# SDK for .NET"
+    description: "ZATCA Phase 2 e-invoicing for C# and ASP.NET Core. Add one NuGet package, then build, sign, validate and report Saudi invoices."
+    card: "ASP.NET Core, .NET 8"
+    icon: simple/dotnet
+    short: C#
+    tabs: ["C#"]
+    overlays: [csharp]
+    fence: csharp
+    methods: pascal
+    quickstart: {path: docs/assets/examples/sdk/csharp/Program.cs, save: Program.cs, run: dotnet run}
+    journey: {run: 'dotnet run', submit: 'dotnet run -- --submit'}
+    example: {path: "docs/assets/examples/csharp/{name}.cs", save: Program.cs, run: "dotnet run", args: " -- {args}"}
+
+  kotlin:
+    name: Kotlin
+    title: "ZATCA Phase 2 Kotlin SDK"
+    description: "ZATCA Phase 2 e-invoicing for Kotlin on Android and the JVM. Build, sign, validate and report Saudi invoices."
+    card: "Android and servers"
+    icon: simple/kotlin
+    tabs: [Kotlin]
+    overlays: [jvm, kotlin]
+    fence: kotlin
+    methods: camel
+    quickstart: {path: docs/assets/examples/sdk/kotlin/Main.kt, save: src/main/kotlin/Main.kt, run: gradle -q run}
+    journey: {run: 'gradle -q run', submit: 'gradle -q run --args="--submit"'}
+    example: {path: "docs/assets/examples/kotlin/{name}.kt", save: src/main/kotlin/Main.kt, run: "gradle -q run", args: " --args=\"{args}\""}
+
+  java:
+    name: Java
+    title: "ZATCA Phase 2 Java SDK"
+    description: "ZATCA Phase 2 e-invoicing for Java on servers, desktops and Android. Build, sign, validate and report Saudi invoices."
+    card: "Android and servers"
+    icon: material/language-java
+    tabs: [Java]
+    overlays: [jvm, java]
+    fence: java
+    methods: camel
+    quickstart: {path: docs/assets/examples/sdk/java/Main.java, save: src/main/java/Main.java, run: "mvn -q compile exec:java"}
+    journey: {run: 'mvn -q compile exec:java', submit: 'mvn -q compile exec:java "-Dexec.args=--submit"'}
+    example: {path: "docs/assets/examples/java/{name}.java", save: src/main/java/Main.java, run: "mvn -q compile exec:java", args: " -Dexec.args=\"{args}\""}
+
+  dart:
+    name: Dart / Flutter
+    title: "ZATCA Flutter and Dart SDK"
+    description: "ZATCA Phase 2 e-invoicing for Flutter and Dart. Build, sign and validate Saudi invoices and show the QR code on Android, iOS and desktop."
+    card: "Android, iOS and desktop"
+    icon: simple/flutter
+    short: Dart
+    tabs: [Dart, Flutter]
+    overlays: [dart]
+    fence: dart
+    methods: camel
+    api: https://pub.dev/documentation/fatoority/latest/
+    quickstart: {path: docs/assets/examples/sdk/flutter/quickstart.dart, save: bin/main.dart, run: dart run bin/main.dart}
+    journey: {run: 'dart run bin/main.dart', submit: 'dart run bin/main.dart --submit'}
+    example: {path: "bindings/dart/example/{name}.dart", save: bin/main.dart, run: "dart run bin/main.dart", args: " {args}"}
+
+  rust:
+    name: Rust
+    title: "ZATCA Phase 2 Rust SDK"
+    description: "ZATCA Phase 2 e-invoicing for Rust. Build, sign, validate and report Saudi invoices with the fatoora-core crate."
+    card: "The core library"
+    icon: simple/rust
+    tabs: [Rust]
+    overlays: [rust]
+    fence: rust
+    methods: snake
+    api: https://docs.rs/fatoora-core/latest/fatoora_core/
+    quickstart: {path: docs/assets/examples/sdk/rust/main.rs, save: src/main.rs, run: cargo run}
+    journey: {run: 'cargo run', submit: 'cargo run -- --submit'}
+    example: {path: "docs/assets/examples/rust/{name}.rs", save: src/main.rs, run: "cargo run", args: " -- {args}"}
+
+  c:
+    name: C / C++
+    title: "ZATCA Phase 2 SDK for C and C++"
+    description: "ZATCA Phase 2 e-invoicing for C and C++. Link one shared library, then build, sign, validate and report Saudi invoices."
+    card: "One shared library"
+    icon: simple/cplusplus
+    short: C
+    tabs: [C, C++]
+    overlays: [c]
+    fence: c
+    methods: c
+    quickstart:
+      path: docs/assets/examples/sdk/c/quickstart.c
+      save: quickstart.c
+      run: "cc -std=c11 -Iinclude quickstart.c src/fatoora.c -L. -lfatoora_ffi -Wl,-rpath,'$ORIGIN' -o quickstart\n./quickstart"
+    journey: {run: './journey', submit: './journey --submit'}
+    example:
+      path: "docs/assets/examples/c/{name}.c"
+      save: "{name}.c"
+      run: "cc -std=c11 -Iinclude {name}.c src/fatoora.c -L. -lfatoora_ffi -Wl,-rpath,'$ORIGIN' -o {name}\n./{name}"
+      args: " {args}"
+      inputs:
+        signing: invoice.xml certificate.pem private-key.pem > signed.xml
+        validation: invoice.xml
+        qr: signed.xml > qr.txt
+        csr: csr.properties
+        api: signed.xml
+
+  cli:
+    name: Command line
+    title: "ZATCA E-Invoicing Command Line"
+    description: "Validate, sign and inspect Saudi e-invoices from the terminal, and create a CSR for ZATCA, without writing code."
+    card: "Work with files, no code"
+    icon: material/console
+    short: CLI
+    tabs: [CLI]
+    overlays: [cli]
+    fence: sh
+    methods: snake
+
+# Phrases that may name another language on any page. scripts/build_docs.py
+# rejects every other mention, so readers only see their own.
+allowed_mentions:
+  - written in Rust
+  - need Java
+  - Visual C++

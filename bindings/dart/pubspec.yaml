@@ -6,7 +6,7 @@ version: 0.8.0
 homepage: https://docs.fatoority.com
 repository: https://github.com/mqqz/fatoority
 issue_tracker: https://github.com/mqqz/fatoority/issues
-documentation: https://docs.fatoority.com/reference/bindings/dart/
+documentation: https://docs.fatoority.com/dart/reference/package/
 topics: [zatca, fatoora, e-invoicing, saudi-arabia, invoice]
 # This directory lacks the native libraries. scripts/package_dart.py assembles
 # the package that is published.

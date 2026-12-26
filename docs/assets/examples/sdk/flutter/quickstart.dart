@@ -32,6 +32,7 @@ Future<void> main() async {
           street: 'King Fahd Road',
           buildingNumber: '1234',
           postalCode: '12222',
+          additionalNumber: '5678',
           district: 'Olaya',
         ),
       )
@@ -47,7 +48,7 @@ Future<void> main() async {
     final invoice = builder.build();
     final totals = invoice.totals;
     print('Net: ${totals.lineExtension} SAR, VAT: ${totals.taxAmount} SAR, '
-        'total with VAT: ${totals.taxInclusive} SAR');
+        'payable: ${totals.payableAmount} SAR');
 
     // 2. Sign it. This adds the cryptographic stamp, the invoice hash and the QR code.
     final signer = InvoiceSigner.fromPem(

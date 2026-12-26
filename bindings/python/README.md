@@ -123,13 +123,13 @@ csr_pem, key_pem = csr.to_pem(), key.to_pem()
 
 | Task | Guide |
 | --- | --- |
-| Step-by-step integration with FastAPI and Django, common errors | [Integration guide](https://docs.fatoority.com/zatca-sdk/python/) |
-| End-to-end sandbox run: create, sign, validate, report | [Sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/) |
-| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/), [recipes](https://docs.fatoority.com/guides/invoice-recipes/) |
-| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/guides/invoice-signing/), [external signing](https://docs.fatoority.com/guides/external-signing/) |
-| Read validation reports | [Validation](https://docs.fatoority.com/guides/validation/) |
-| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/guides/csr/), [API requests](https://docs.fatoority.com/guides/api/) |
-| Full Python API | [Python reference](https://docs.fatoority.com/reference/bindings/python/) |
+| Step-by-step integration with FastAPI and Django, common errors | [Integration guide](https://docs.fatoority.com/python/) |
+| End-to-end sandbox run: create, sign, validate, report | [Sandbox walkthrough](https://docs.fatoority.com/python/guides/sandbox-walkthrough/) |
+| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/python/guides/invoice-creation/), [recipes](https://docs.fatoority.com/python/guides/invoice-recipes/) |
+| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/python/guides/invoice-signing/), [external signing](https://docs.fatoority.com/python/guides/external-signing/) |
+| Read validation reports | [Validation](https://docs.fatoority.com/python/guides/validation/) |
+| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/python/guides/csr/), [API requests](https://docs.fatoority.com/python/guides/api/) |
+| Full Python API | [Python reference](https://docs.fatoority.com/python/reference/package/) |
 
 ## Good to know
 
@@ -150,10 +150,9 @@ csr_pem, key_pem = csr.to_pem(), key.to_pem()
 
 ## Upgrading
 
-See the migration guides for [0.8](https://docs.fatoority.com/guides/migrate-0.8/)
-and [0.7](https://docs.fatoority.com/guides/migrate-0.7/python/), and the
-[Python reference](https://docs.fatoority.com/reference/bindings/python/#migrate-from-earlier-versions)
-for older versions.
+See the migration guides for [0.8](https://docs.fatoority.com/python/upgrading/0.8/),
+[0.7](https://docs.fatoority.com/python/upgrading/0.7/) and
+[0.6](https://docs.fatoority.com/python/upgrading/0.6/).
 
 ## License
 

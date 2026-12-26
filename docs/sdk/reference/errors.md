@@ -1,0 +1,344 @@
+---
+title: Errors
+description: Handle fatoority errors in {{ language }} by kind, and read the structured details of a failed validation or a rejected request.
+languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
+---
+
+# Errors
+
+Decide what to do from the **kind** of an error and its details. The message is for people
+and its wording can change.
+
+A failed invoice check is not always an error: ZATCA validation gives you a
+[report](invoice-validation.md), so look at whether it is valid.
+
+## Handle an error
+
+=== "Rust"
+
+    Each module returns its own error type: `InvoiceError`, `CsrError`, `CertificateError`,
+    `SigningError`, `QrCodeError`, `InvoiceXmlError`, `ParseError`, `XmlValidationError`,
+    `ZatcaValidationError`, `ZatcaError` and `DecimalError`. All of them convert into
+    `fatoora_core::Error` with `?`, which keeps the original error.
+
+    ```rust
+    use fatoora_core::{Error, ErrorKind};
+    use fatoora_core::invoice::{InvoiceError, InvoiceBuilder};
+
+    fn build(builder: InvoiceBuilder) -> Result<(), Error> {
+        let _invoice = builder.build()?;
+        Ok(())
+    }
+
+    fn inspect(error: &Error) {
+        if let Error::Invoice(InvoiceError::Validation(validation)) = error {
+            for issue in validation.issues() {
+                eprintln!("{:?}: {:?}", issue.field(), issue.kind());
+            }
+        }
+        if error.kind() == ErrorKind::Validation {
+            eprintln!("{}", error.details_json());
+        }
+    }
+    ```
+
+    | Call | Gives you |
+    | --- | --- |
+    | `error.kind()` | The `ErrorKind` |
+    | `error.details_json()` | The [details](#details) as JSON |
+    | `error.to_string()` | A message for people |
+
+    `Error::Api` holds the `ZatcaError`, and `is_transient()` on it tells you whether to
+    [send the invoice again](api-client.md#resubmission).
+
+    The error enums are `#[non_exhaustive]`, so a `match` needs a `_` arm. A `Diagnostic` inside
+    an error has a `message()` and, when known, `file()`, `line()`, `column()` and `severity()`.
+
+=== "Python"
+
+    ```python
+    from fatoora import InvoiceBuilder, InvoiceSubType, InvoiceTypeKind
+    from fatoora import ValidationError
+
+    builder = InvoiceBuilder(InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED)
+    try:
+        builder.build()
+    except ValidationError as error:
+        for issue in error.details.get("issues", []):
+            print(issue["field"], issue["kind"])
+    ```
+
+    | Property | Value |
+    | --- | --- |
+    | `error.kind` | An `ErrorKind`, such as `ErrorKind.VALIDATION`; `None` for a code this version does not know |
+    | `error.code` | The number in the table below |
+    | `error.message`, `str(error)` | A message for people |
+    | `error.details` | The [details](#details) as a `dict` |
+
+    `InvalidInputError` is also a `ValueError`, and `IoError` is also an `OSError`. A wrong
+    argument can raise an ordinary `TypeError` or `ValueError` before the library runs. In tests,
+    `FatooraError.from_code(code, message, details)` creates the matching error.
+
+=== "JavaScript"
+
+    ```javascript
+    import { ErrorKind, FatooraError, ValidationError } from "fatoority";
+
+    function inspectError(error) {
+      if (error instanceof ValidationError) {
+        console.error("Rejected:", error.details);
+      } else if (error instanceof FatooraError && error.kind === ErrorKind.Unauthorized) {
+        console.error("Credentials rejected:", error.message);
+      } else if (error instanceof FatooraError) {
+        console.error(error.code, error.kind, error.message, error.details);
+      } else {
+        console.error(error);
+      }
+    }
+    ```
+
+    | Property | Value |
+    | --- | --- |
+    | `error.kind` | A string, such as `'Validation'` or `ErrorKind.Validation`; `null` for a code this version does not know |
+    | `error.code` | The number in the table below |
+    | `error.message` | A message for people |
+    | `error.details` | The [details](#details) as an object |
+    | `error.cause` | The error underneath, such as the one `fetch` threw |
+
+    A wrong argument can throw an ordinary `TypeError`. In tests,
+    `FatooraError.fromCode(code, message, { details })` creates the matching error.
+
+    When `fetch` fails or is cancelled, you get a `NetworkError`. `details.transient` is true,
+    unless your own `AbortSignal` cancelled the request. A timeout from `AbortSignal.timeout`
+    counts as transient.
+
+=== "C#"
+
+    ```csharp
+    try
+    {
+        using var key = SigningKey.FromPem(pem);
+    }
+    catch (UnauthorizedException error)
+    {
+        Console.Error.WriteLine("Credentials rejected: " + error.Message);
+    }
+    catch (FatooraException error)
+    {
+        Console.Error.WriteLine($"{error.Kind} ({error.Code}): {error.Message}");
+        Console.Error.WriteLine(error.DetailsJson);
+    }
+    ```
+
+    | Property | Value |
+    | --- | --- |
+    | `Kind` | An `ErrorKind`, such as `ErrorKind.Validation`; `null` for a code this version does not know |
+    | `Code` | The number in the table below |
+    | `Message` | A message for people |
+    | `DetailsJson` | The [details](#details) as JSON |
+
+    There is nothing to dispose. If you also import `System.Xml` or
+    `System.ComponentModel.DataAnnotations`, write `Fatoora.XmlException` and
+    `Fatoora.ValidationException` in full. In tests,
+    `FatooraException.FromCode(code, message, detailsJson)` creates the matching exception.
+
+    Using an object after `Dispose()` throws `ObjectDisposedException`.
+
+=== "Kotlin"
+
+    ```kotlin
+    --8<-- "bindings/kotlin/examples/SdkExamples.kt:errors"
+    ```
+
+    | Property | Value |
+    | --- | --- |
+    | `kind` | An `ErrorKind`, such as `ErrorKind.Validation`; `null` for a code this version does not know |
+    | `code` | The number in the table below |
+    | `message` | A message for people |
+    | `detailsJson` | The [details](#details) as JSON |
+
+    There is nothing to close. Using an object after `close()` throws `IllegalStateException`. In
+    tests, `FatooraException.fromCode(code, message, detailsJson)` creates the matching exception.
+
+=== "Java"
+
+    ```java
+    --8<-- "bindings/kotlin/examples/JavaExamples.java:errors"
+    ```
+
+    | Method | Returns |
+    | --- | --- |
+    | `getKind()` | An `ErrorKind`, such as `ErrorKind.Validation`; `null` for a code this version does not know |
+    | `getCode()` | The number in the table below |
+    | `getMessage()` | A message for people |
+    | `getDetailsJson()` | The [details](#details) as JSON |
+
+    There is nothing to close. Using an object after `close()` throws `IllegalStateException`.
+
+=== "Dart"
+
+    ```dart
+    --8<-- "bindings/dart/example/validation.dart:errors"
+    ```
+
+    | Property | Value |
+    | --- | --- |
+    | `kind` | An `ErrorKind`, such as `ErrorKind.validation`; `null` for a code this version does not know |
+    | `code` | The number in the table below |
+    | `message` | A message for people |
+    | `details` | The [details](#details) as a `Map` that cannot be changed |
+    | `isTransient` | Whether to [send the same invoice again](api-client.md#resubmission) |
+
+    Exceptions are plain data, so they can cross isolates. Mistakes in the code throw Dart's own
+    errors: `ArgumentError` or `RangeError` for a value that cannot be used, and `StateError` for an
+    object used after `dispose()`.
+
+=== "C"
+
+    ```c
+    FatooraError *error = NULL;
+    FatooraStatus status = fatoora_xml_validate(xml, &valid, &error);
+    if (status != FATOORA_OK) {
+        fprintf(stderr, "%d: %s\n", (int)status, fatoora_error_message(error));
+        fprintf(stderr, "%s\n", fatoora_error_details_json(error));
+    }
+    fatoora_error_free(error);
+    ```
+
+    | Function | Returns |
+    | --- | --- |
+    | `fatoora_error_code(error)` | The `FatooraStatus` in the table below |
+    | `fatoora_error_message(error)` | A message for people |
+    | `fatoora_error_details_json(error)` | The [details](#details) as JSON |
+
+    The two strings belong to the error, so copy them before `fatoora_error_free`. Pass `NULL`
+    instead of `&error` when the status is enough. Free an old error before you use its variable
+    again. Freeing `NULL` is safe.
+
+## Kinds
+
+{% set kinds = [('InvalidInput', 'An argument, key, certificate or option is wrong'), ('Validation', 'An invoice field is missing or wrong, or the XML breaks the schema'), ('Parse', 'Data could not be read, such as a response body or a properties file'), ('Xml', 'The XML is malformed or could not be processed'), ('Crypto', 'Signing, hashing or reading a certificate failed'), ('Io', 'A file could not be read or written'), ('Network', 'The request failed or timed out'), ('Unauthorized', 'ZATCA rejected the credentials'), ('Internal', 'A bug in the library. Please report it. Do not reuse the objects involved'), ('Api', 'ZATCA answered with an error, or did not accept the invoice')] %}
+{% if slug == "c" %}
+| Code | Status | Meaning |
+{% elif slug == "rust" %}
+| Code | `ErrorKind` | Meaning |
+{% elif slug in ("python", "javascript") %}
+| Code | Class | Meaning |
+{% else %}
+| Code | Exception | Meaning |
+{% endif %}
+| --- | --- | --- |
+{% for kind, meaning in kinds %}
+{% if slug == "c" %}
+| {{ loop.index }} | `FATOORA_{{ "INVALID_INPUT" if kind == "InvalidInput" else kind.upper() }}` | {{ meaning }} |
+{% elif slug == "rust" %}
+| {{ loop.index }} | `ErrorKind::{{ kind }}` | {{ meaning }} |
+{% elif slug in ("python", "javascript") %}
+| {{ loop.index }} | `{{ kind }}Error` | {{ meaning }} |
+{% else %}
+| {{ loop.index }} | `{{ kind }}Exception` | {{ meaning }} |
+{% endif %}
+{% endfor %}
+
+{% if slug in ("python", "javascript") %}
+All of them are subclasses of `FatooraError`. A code this version does not know is a plain
+`FatooraError`.
+{% elif slug == "c" %}
+`FATOORA_OK` is zero.
+{% elif slug != "rust" %}
+All of them are subclasses of `FatooraException`. A code this version does not know is a plain
+`FatooraException`.
+{% endif %}
+
+## Details
+
+The details always have a `type`. The types and fields below are stable. New ones can
+appear in any version, so ignore what you do not know.
+
+A missing or wrong invoice field looks like this:
+
+```json
+{
+  "type": "invoice_validation",
+  "issues": [
+    {
+      "field": "line_item_vat_amount",
+      "kind": "mismatch",
+      "line_item_index": 0,
+      "supplied": "10",
+      "expected": "15"
+    }
+  ]
+}
+```
+
+`kind` is `missing`, `empty`, `invalid_format`, `out_of_range` or `mismatch`.
+`line_item_index` starts at zero, and is null for a field of the invoice itself. Amounts are text, or null.
+
+| Details type | Structured fields |
+| --- | --- |
+| `invoice_validation` | `issues`: field, kind, item index, supplied and expected amounts |
+| `schema_parse`, `schema_validation` | `diagnostics`: message, optional file, line, column, severity |
+| `zatca_validation_execution` | `kind`, optional `stage`, `assertion_site`, `location`, `diagnostics`, and partial `report` |
+| `xml_serialize`, `signing_xml`, `signing_input` | `diagnostics` |
+| `api_response` | `http_status`: actual HTTP status; `body`: response text; `response`: complete parsed JSON or null |
+| `api_response_decode` | `http_status`, `body`, `message` for a malformed 2xx response |
+| `api_response_read` | `http_status`, `message` for a failed response-body read |
+| `api_not_accepted` | `http_status` or null, `outcome`: rejected or unknown, `response`: typed validation body |
+| `api_cleared_invoice` | `http_status` or null, `message` for invalid cleared-invoice content |
+| `api_unauthorized` | `response`: timestamp, status, error, message |
+| `api_server` | `response`: category, code, message |
+| `missing_property` | `path`, `key` |
+| `properties_parse` | `path`, `diagnostics` |
+| `io` | `path`, `diagnostics` |
+| `der_encode` | `context`, `diagnostics` |
+| `csr_extension` | `extension`, `diagnostics` |
+| `csr_validation` | `field` (such as `invoice_type`), `diagnostics` |
+| `missing_field` | `field` |
+| `invalid_value` | `field`, `value` |
+| `invalid_xsd_path` | `path` |
+| `invalid_environment`, `invalid_country_code`, `invalid_currency_code`, `invalid_timestamp`, `invalid_issue_date` | `value` |
+| `qr_value_too_long` | `tag`, `length`, `limit` (255 bytes) |
+| `qr_encoded_too_long` | `length`, `limit` (700 encoded characters) |
+
+Errors from the API client (the `api_*` types, `network`, `invalid_response`, `http`,
+`client_state` and `invalid_timeout`) also have a boolean `transient`. When it is true,
+[send the same signed invoice again](api-client.md#resubmission).
+
+These types have only a message, in `diagnostics`:
+`xml_parse`, `xpath`, `qr_xml`, `signing`, `invalid_subject`, `invalid_san`,
+`csr_request`, `csr_build`, `key_decode`, `key_encode`,
+`network`, `invalid_response`, `http`, and `client_state`.
+
+These types have no other fields: `invalid_decimal`, `decimal_out_of_range`,
+`missing_seller_vat`, `missing_seller_name`, `missing_buyer_id`,
+`invalid_vat_format`, and `invalid_timeout`.
+{% if slug != "rust" %}
+A failure outside these cases has the type `binding_error` and no other fields.
+{% endif %}
+
+The location in a diagnostic can be missing or null.
+
+### When a check could not finish { #local-zatca-execution-failures }
+
+A rejected or incomplete invoice gives you a report, not an error. You only get an error when
+the check itself stops. Its details have the type `zatca_validation_execution`:
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | Why it stopped; see below |
+| `stage` | The stage that stopped, such as `ksa`, or null |
+| `assertion_site` | The rule being run, such as `ksa:112:BR-KSA-CL-02`, or null |
+| `location` | Where in the XML, or null |
+| `diagnostics` | One entry with the message |
+| `report` | What was found before it stopped. Missing when the options were wrong. |
+
+| `kind` | Error code |
+| --- | --- |
+| `invalid_xml` | 4 |
+| `unsupported_xml`, `capacity_exceeded`, `invalid_context` | 1 |
+| `rule_evaluation` | 2 |
+| `schema` | 3 |
+| `integrity` | 5 |
+
+Never treat the report in an error as a finished check.

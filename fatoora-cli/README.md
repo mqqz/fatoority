@@ -13,7 +13,7 @@ onboarding CSRs from a terminal, script or CI job, without Java or the official 
 A single native binary that starts in milliseconds: in the project's
 [recorded benchmark](https://docs.fatoority.com/benchmarks/), hashing an invoice
 took about 3 ms against about 540 ms for the official SDK's CLI.
-[CLI guide](https://docs.fatoority.com/guides/cli/) ·
+[CLI guide](https://docs.fatoority.com/cli/) ·
 [Source](https://github.com/mqqz/fatoority) ·
 [Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)
 
@@ -98,7 +98,7 @@ fatoora sign --invoice invoice.xml --cert certificate.pem \
 
 Passing local validation does not establish certificate issuer trust or
 acceptance by the ZATCA gateway. See the
-[CLI guide](https://docs.fatoority.com/guides/cli/) for every command in detail,
+[CLI guide](https://docs.fatoority.com/cli/) for every command in detail,
 and [fatoora-core](https://crates.io/crates/fatoora-core) to do the same from Rust.
 
 ## License

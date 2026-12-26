@@ -1373,7 +1373,7 @@ removes libxml2 from ordinary builds and distributed artifacts.
 - Complete local ZATCA validation through Rust, CLI, C/C++, and Python: XSD,
   all 257 CEN/KSA assertions, and applicable signature/QR integrity checks.
   Reports distinguish rejection, missing context, and execution failure.
-  See [local validation](docs/reference/invoice-validation.md).
+  See [local validation](https://docs.fatoority.com/reference/invoice-validation/).
 - Generated C++ ownership wrappers and Python native bindings for invoices,
   signing, keys, CSRs, credentials, and HTTP responses.
 - Seeded property tests, bounded XML/QR/signing fuzz targets, and independent
@@ -1417,7 +1417,7 @@ serialized invoice data. Upgrade bindings and their native library together.
   values from strings or integers; JSON encodes them as decimal strings. Python
   accepts `decimal.Decimal`, `str`, or `int` and rejects floats. C numeric inputs
   are UTF-8 strings, and numeric getters return owned strings. See the
-  [numeric migration guide](docs/reference/numbers.md#bindings-and-migration).
+  [numeric migration guide](https://docs.fatoority.com/reference/numbers/).
 - Rust `InvoiceBuilder` configuration methods consume and return the builder.
   Chain calls or assign their result back. `build()` consumes the builder on
   success and failure. C and Python retain mutable setters, but their builder
@@ -1428,19 +1428,19 @@ serialized invoice data. Upgrade bindings and their native library together.
 - Public errors retain typed causes and structured details using crate-owned
   types. C errors are opaque handles with accessor functions and an explicit
   free function. Rebuild C/C++ callers against the generated 0.2.0 headers.
-  See [error ownership and classification](docs/reference/errors.md).
+  See [error ownership and classification](https://docs.fatoority.com/reference/errors/).
 - Invoice HTTP responses retain their status and body alongside typed validation
   results. Use `outcome()` or `ensure_accepted()` to distinguish invoice
   acceptance from a successful HTTP request. Handle rejected and unknown
   outcomes explicitly. Cleared invoice XML is decoded through the response
-  accessor. See the [API client guide](docs/reference/api-client.md).
+  accessor. See the [API client guide](https://docs.fatoority.com/reference/api-client/).
 - XML generation uses inherent `FinalizedInvoice::to_xml()` and
   `to_xml_with_format()` methods. Remove `ToXml` imports and replace
   `to_xml_pretty()` calls with `to_xml()`. `InvoiceView` and `InvoiceXml` are
   internal, and `PartyRole` is sealed against downstream implementations.
 - Addresses use `district` for XML `CitySubdivisionName`; the redundant
   `subdivision` field and constructor argument have been removed in every
-  binding. See the [public API migration](docs/development/api-audit.md#migration).
+  binding. See the [public API migration](https://docs.fatoority.com/contributing/).
 
 ### Fixes and additions
 

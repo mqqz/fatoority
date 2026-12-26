@@ -1,0 +1,18 @@
+{#- Links to this page in every language. Works without JavaScript. -#}
+<div class="md-header__option fy-language">
+  <div class="md-select">
+    <button class="md-header__button fy-language__button" aria-label="Documentation language">
+      {{ docs_language.name if docs_language else "Language" }}
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        {% for choice in docs_languages %}
+          <li class="md-select__item">
+            <a href="{{ choice.url }}" class="md-select__link" data-docs-language="{{ choice.slug }}"{% if choice.current %} aria-current="true"{% endif %}>{{ choice.name }}</a>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>

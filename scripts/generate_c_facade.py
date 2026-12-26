@@ -113,7 +113,7 @@ const char *fatoora_error_details_json(const FatooraError *error);
  * outputs are owned; NULL optional output means absence, not an empty string.
  * Byte views borrow their immutable owner. Free functions accept NULL.
  * build/sign/into_xml consume inner state; the outer handle still needs free.
- * See docs/development/c-api.md for consumption and synchronization rules. */
+ * See https://docs.fatoority.com/c/reference/package/ for consumption and synchronization rules. */
 """)
     public.extend(f"typedef struct {t} Fatoora{t};" for t in handles)
     records_index = len(public)

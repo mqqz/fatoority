@@ -121,13 +121,13 @@ const keyPem = key.toPem();
 
 | Task | Guide |
 | --- | --- |
-| Step-by-step integration with NestJS, common errors | [Integration guide](https://docs.fatoority.com/zatca-sdk/nodejs/) |
-| End-to-end sandbox run in TypeScript: create, sign, validate, report | [Sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/) |
-| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/), [recipes](https://docs.fatoority.com/guides/invoice-recipes/) |
-| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/guides/invoice-signing/), [external signing](https://docs.fatoority.com/guides/external-signing/) |
-| Read validation reports | [Validation](https://docs.fatoority.com/guides/validation/) |
-| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/guides/csr/), [API requests](https://docs.fatoority.com/guides/api/) |
-| Full API, browser deployment | [JS/TS reference](https://docs.fatoority.com/reference/bindings/javascript/) |
+| Step-by-step integration with NestJS, common errors | [Integration guide](https://docs.fatoority.com/javascript/) |
+| End-to-end sandbox run in TypeScript: create, sign, validate, report | [Sandbox walkthrough](https://docs.fatoority.com/javascript/guides/sandbox-walkthrough/) |
+| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/javascript/guides/invoice-creation/), [recipes](https://docs.fatoority.com/javascript/guides/invoice-recipes/) |
+| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/javascript/guides/invoice-signing/), [external signing](https://docs.fatoority.com/javascript/guides/external-signing/) |
+| Read validation reports | [Validation](https://docs.fatoority.com/javascript/guides/validation/) |
+| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/javascript/guides/csr/), [API requests](https://docs.fatoority.com/javascript/guides/api/) |
+| Full API, browser deployment | [JS/TS reference](https://docs.fatoority.com/javascript/reference/package/) |
 
 ## Good to know
 

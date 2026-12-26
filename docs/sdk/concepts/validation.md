@@ -1,0 +1,31 @@
+---
+title: What Local Validation Proves
+description: What fatoority's local ZATCA checks cover, what only ZATCA can decide, and which SDK version the rules come from.
+canonical: python
+---
+
+# What local validation proves
+
+Local validation runs on your machine, without a network connection. It finds
+most mistakes before ZATCA sees them. ZATCA still has the final word.
+
+| Checked locally | Only ZATCA can tell |
+| --- | --- |
+| The XML follows the UBL 2.1 schema | Whether your certificate is trusted and not revoked |
+| All 257 business rules of ZATCA's SDK `238-R3.4.8` | Whether the seller is registered |
+| The signature matches the XML and the certificate | Whether the invoice is a duplicate |
+| The QR code agrees with the invoice | Whether the invoice is accepted |
+| The previous invoice hash is the one you supply | |
+
+## Good to know
+
+- Building and signing do not run these checks. Validate explicitly.
+- The hash-chain check needs the previous invoice's hash from **your** records. Without
+  it the report is incomplete, and an incomplete report is never valid.
+- For standard invoices the signature and QR checks do not apply, because ZATCA
+  adds that stamp during clearance.
+- Warnings do not make an invoice invalid. Keep them and look at them.
+- The rules are the same in every environment.
+
+See [validate an invoice](../guides/validation.md) for the code, and the
+[comparison with ZATCA's SDK](/development/sdk-parity/) for how this is tested.

@@ -166,7 +166,7 @@ Config.create(environment).use { config ->
 ```
 
 These calls block; on Android, run them off the main thread. See the
-[reference](https://docs.fatoority.com/reference/bindings/kotlin/) for coroutines
+[reference](https://docs.fatoority.com/kotlin/reference/package/) for coroutines
 and prepared requests.
 
 ## Onboard a device
@@ -189,12 +189,12 @@ CsrProperties.fromStr(File("csr.properties").readText()).use { properties ->
 
 | Task | Guide |
 | --- | --- |
-| Step-by-step Android integration, common errors | [Integration guide](https://docs.fatoority.com/zatca-sdk/android/) |
-| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/), [recipes](https://docs.fatoority.com/guides/invoice-recipes/) |
-| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/guides/invoice-signing/), [external signing](https://docs.fatoority.com/guides/external-signing/) |
-| Read validation reports | [Validation](https://docs.fatoority.com/guides/validation/) |
-| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/guides/csr/), [API requests](https://docs.fatoority.com/guides/api/) |
-| Full API, ownership and coroutines | [Kotlin / Java reference](https://docs.fatoority.com/reference/bindings/kotlin/) |
+| Step-by-step Android integration, common errors | [Integration guide](https://docs.fatoority.com/kotlin/guides/android/) |
+| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/kotlin/guides/invoice-creation/), [recipes](https://docs.fatoority.com/kotlin/guides/invoice-recipes/) |
+| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/kotlin/guides/invoice-signing/), [external signing](https://docs.fatoority.com/kotlin/guides/external-signing/) |
+| Read validation reports | [Validation](https://docs.fatoority.com/kotlin/guides/validation/) |
+| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/kotlin/guides/csr/), [API requests](https://docs.fatoority.com/kotlin/guides/api/) |
+| Full API, ownership and coroutines | [Kotlin / Java reference](https://docs.fatoority.com/kotlin/reference/package/) |
 
 ## Good to know
 

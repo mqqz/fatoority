@@ -40,7 +40,7 @@ classifiers = [
 [project.urls]
 Homepage = "https://docs.fatoority.com"
 Repository = "https://github.com/mqqz/fatoority"
-Documentation = "https://docs.fatoority.com/reference/bindings/python/"
+Documentation = "https://docs.fatoority.com/python/reference/package/"
 Issues = "https://github.com/mqqz/fatoority/issues"
 Changelog = "https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md"
 

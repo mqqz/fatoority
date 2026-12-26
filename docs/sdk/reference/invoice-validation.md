@@ -1,0 +1,311 @@
+---
+title: Invoice Validation Reference
+description: Check ZATCA invoices with fatoority for {{ language }}. The schema check, the local ZATCA check, its options, and every field of the report.
+---
+
+{% macro v(name, prefix="") %}`{% if slug == "cli" %}{{ name }}{% elif slug == "c" %}FATOORA_{{ prefix }}_{{ name.upper() }}{% elif slug == "python" %}{{ name.upper() }}{% elif slug == "dart" %}{{ name.split("_")[0] }}{{ name.split("_")[1:]|map("title")|join }}{% else %}{{ name.split("_")|map("title")|join }}{% endif %}`{% endmacro %}
+{% macro f(owner, field) %}`{% if slug == "c" %}fatoora_zatca_{{ owner }}_{{ field }}{% elif slug == "java" and field.split("_")[0] not in ("is", "has") %}get{{ name("x_" + field)[1:] }}(){% elif slug == "java" or (slug == "rust" and field.split("_")[0] in ("is", "has")) %}{{ name(field) }}(){% else %}{{ name(field) }}{% endif %}`{% endmacro %}
+
+# Invoice validation
+
+For a walkthrough, see the [validation guide](../guides/validation.md).
+
+## Checks
+
+| Step | What it tells you |
+| --- | --- |
+{% if slug != "cli" %}
+| Build an invoice | The fields are present and in range, and the amounts add up |
+{% endif %}
+| Check the schema | The XML has the structure of UBL 2.1 |
+| Run the ZATCA check | The XML also passes the European and Saudi business rules, and its signature, QR code and previous invoice hash are right |
+{% if slug != "cli" %}
+| Read a signed invoice | Its signature, hashes and QR code match its content |
+{% endif %}
+
+Signing an invoice does not check it against the business rules. No local check proves that
+ZATCA will accept the invoice, or that the certificate is trusted or still in force.
+
+Give both checks the whole XML, exactly as you will send it. They work offline.
+
+=== "Rust"
+
+    Import `Validator` and the report types from `fatoora_core::invoice::validation`.
+
+    ```rust
+    Validator::new() -> Validator
+    validator.validate_xml(xml: &str) -> Result<(), XmlValidationError>
+    validator.validate_xml_report(xml: &str) -> Result<ValidationReport, XmlValidationError>
+    validator.validate_zatca(xml: &str, options: &ZatcaValidationOptions)
+        -> Result<ZatcaValidationReport, ZatcaValidationError>
+    ```
+
+    `Validator` is `Copy`. The schemas and rules are inside the crate.
+
+    `validate_xml` returns `Err` when the XML breaks the schema. `validate_xml_report` returns the
+    problems as a report instead, so check `report.has_errors()`. Both return `Err` for XML that
+    cannot be read.
+
+    `ValidationReport` has `layers_checked: Vec<ValidationLayer>` and
+    `issues: Vec<ValidationFinding>`. You can turn a builder error into one with
+    `ValidationReport::from(&validation_error)`.
+
+    `ZatcaValidationOptions` has `previous_invoice_hash: Option<InvoiceHash>` and
+    `evaluated_at: Option<chrono::DateTime<chrono::FixedOffset>>`. `Default::default()` leaves out
+    both. On WebAssembly there is no clock, so set `evaluated_at`.
+
+    `report.validation_report()` collects the findings of every stage in one `ValidationReport`.
+    When the check stops, `error.report` holds what was found so far, and `error.kind`, `stage`,
+    `assertion_site`, `location` and `message` say why.
+
+=== "Python"
+
+    ```python
+    validate_xml(xml: str) -> bool
+    validate_zatca(
+        xml: str,
+        *,
+        previous_invoice_hash: str | None = None,
+        evaluated_at: datetime | str | None = None,
+    ) -> ZatcaReport
+    ```
+
+    `validate_xml` returns `True`, or raises an exception when the XML breaks the schema. It never
+    returns `False`.
+
+    `validate_zatca` returns a report, also for a rejected invoice, so check `report.is_valid`.
+    `evaluated_at` is a `datetime` with a time zone, or RFC 3339 text.
+
+    The report is a frozen dataclass. `report.findings`, `report.errors` and `report.warnings`
+    collect the findings of every stage. `report.to_json()` gives the JSON and
+    `report.to_dict()` a dictionary.
+
+=== "JavaScript"
+
+    ```javascript
+    Xml.validate(xml)                    // true
+    Xml.validateZatca(xml, options = null) // ZatcaValidationReport
+    ```
+
+    `Xml.validate` returns `true`, or throws when the XML breaks the schema. It never returns
+    `false`.
+
+    `Xml.validateZatca` returns a report, also for a rejected invoice, so check `report.isValid`.
+    `options` is `{ previousInvoiceHash, evaluatedAt }`, and `evaluatedAt` can be a `Date`. Both
+    functions are synchronous.
+
+    The report is plain data, so `JSON.stringify(report)` saves it. Stages, statuses, layers and
+    severities are strings, such as `'Ksa'` and `'Error'`.
+
+=== "C#"
+
+    ```csharp
+    bool Xml.Validate(string xml)
+    ZatcaValidationReport Xml.ValidateZatca(string xml, string? optionsJson)
+    ```
+
+    `Xml.Validate` returns `true`, or throws when the XML breaks the schema. It never returns
+    `false`.
+
+    `Xml.ValidateZatca` returns a report, also for a rejected invoice, so check `report.IsValid`.
+    Pass `null` or the options as JSON. `report.ToJson()` gives the whole report as JSON.
+
+    Dispose the report with `using`. The stages and findings you read from it are separate
+    objects, which stay valid after that.
+
+=== "Kotlin"
+
+    ```kotlin
+    Xml.validate(xml: String): Boolean
+    Xml.validateZatca(xml: String, optionsJson: String? = null): ZatcaValidationReport
+    ```
+
+    `Xml.validate` returns `true`, or throws when the XML breaks the schema. It never returns
+    `false`.
+
+    `Xml.validateZatca` returns a report, also for a rejected invoice, so check `report.isValid`.
+    Pass the options as JSON. `report.toJson()` gives the whole report as JSON.
+
+    Close the report with `use`. The stages and findings you read from it are separate objects,
+    which stay valid after that.
+
+=== "Java"
+
+    ```java
+    boolean Xml.validate(String xml)
+    ZatcaValidationReport Xml.validateZatca(String xml)
+    ZatcaValidationReport Xml.validateZatca(String xml, String optionsJson)
+    ```
+
+    `Xml.validate` returns `true`, or throws when the XML breaks the schema. It never returns
+    `false`.
+
+    `Xml.validateZatca` returns a report, also for a rejected invoice, so check
+    `report.isValid()`. Pass the options as JSON. `report.toJson()` gives the whole report as JSON.
+
+    Close the report with try-with-resources. The stages and findings you read from it are separate
+    objects, which stay valid after that.
+
+=== "Dart"
+
+    ```dart
+    void Xml.validate(String xml)
+    Future<void> Xml.validateAsync(String xml)
+    ZatcaValidationReport Xml.validateZatca(String xml, {String? previousInvoiceHash, DateTime? evaluatedAt})
+    Future<ZatcaValidationReport> Xml.validateZatcaAsync(String xml, {String? previousInvoiceHash, DateTime? evaluatedAt})
+    ```
+
+    `Xml.validate` throws a `ValidationException` when the XML breaks the schema, and an
+    `XmlException` when it is malformed.
+
+    `Xml.validateZatca` returns a report, also for a rejected invoice, so check `report.isValid`.
+    `report.toJson()` gives the whole report as a `Map`.
+
+    The `Async` versions run on another isolate. Use them in Flutter, so the screen stays smooth.
+    The report is plain data: there is nothing to dispose, and you can send it to another isolate.
+
+=== "C"
+
+    ```c
+    FatooraStatus fatoora_xml_validate(const char *xml, bool *out, FatooraError **error);
+    FatooraStatus fatoora_xml_validate_zatca(const char *xml, const char *options_json,
+        FatooraZatcaValidationReport **out, FatooraError **error);
+    ```
+
+    `fatoora_xml_validate` returns `FATOORA_OK` when the XML follows the schema and an error status
+    when it does not. It never writes `false`.
+
+    `fatoora_xml_validate_zatca` returns `FATOORA_OK` for a rejected invoice too, so read
+    `fatoora_zatca_validation_report_is_valid`. Pass `NULL` or the options as JSON.
+    `fatoora_zatca_validation_report_to_json` gives the whole report as JSON.
+
+    Free the report with `fatoora_zatca_validation_report_free`. The stages and findings you read
+    from it are separate objects with their own `_free` functions.
+
+=== "CLI"
+
+    ```sh
+    fatoora validate --invoice invoice.xml
+    fatoora validate --invoice invoice.xml --profile zatca --format json
+    ```
+
+    The first command checks only the schema. `--profile zatca` runs every check, and
+    `--format json` prints the report below.
+
+    | Exit code | Meaning |
+    | --- | --- |
+    | 0 | The invoice is valid |
+    | 2 | The invoice was rejected |
+    | 3 | The check could not finish |
+    | 4 | The report is incomplete, because something it needs was missing |
+
+## Options
+
+Both options belong to the ZATCA check.
+{% if slug in ("csharp", "kotlin", "java", "c") %}
+Pass them as a JSON object of at most 4096 bytes. Other keys are an error.
+{% endif %}
+
+{% set hash, time = ("--previous-invoice-hash", "--evaluated-at") if slug == "cli" else ("previousInvoiceHash", "evaluatedAt") if slug in ("javascript", "dart") else ("previous_invoice_hash", "evaluated_at") %}
+| Option | Value | Without it |
+| --- | --- | --- |
+| `{{ hash }}` | The hash of the invoice before this one | The last stage cannot run, so the report is incomplete and not valid |
+| `{{ time }}` | The moment to check against, with its time zone, such as `2026-10-15T12:30:00+03:00` | The current time |
+
+The library cannot know your earlier invoices, so take the hash from your own records.
+
+## The report { #local-zatca-report }
+
+{% if slug == "cli" %}
+These are the fields of the JSON report.
+{% elif slug == "c" %}
+Each function takes the object, a pointer for the result and `FatooraError **error`.
+{% endif %}
+
+| {{ "Function" if slug == "c" else "Field" if slug == "cli" else "Member" }} | Meaning |
+| --- | --- |
+| {{ f("validation_report", "is_valid") }} | Every stage ran, and there are no errors. Warnings are allowed. |
+| {{ f("validation_report", "is_complete") }} | Every stage that applies ran to the end |
+| {{ f("validation_report", "has_errors") }} | There is at least one error |
+{% if slug in ("csharp", "kotlin", "java", "c") %}
+| {{ f("validation_report", "stages_len") }}, `{{ "fatoora_zatca_validation_report_stage" if slug == "c" else name("stage") ~ "(index)" }}` | The stages, in the order below |
+{% else %}
+| {{ f("validation_report", "stages") }} | The stages, in the order below |
+{% endif %}
+| {{ f("validation_report", "evaluated_at") }} | The moment the invoice was checked against |
+| {{ f("validation_report", "profile") }} | The rules that were used, now `zatca-sdk-238-R3.4.8` |
+| {{ f("validation_report", "schema_version") }} | The version of the report format, now `1` |
+
+A report without errors can still be incomplete, so always look at
+{{ f("validation_report", "is_valid") }}.
+
+### Stages
+
+| {{ "Function" if slug == "c" else "Field" if slug == "cli" else "Member" }} | Meaning |
+| --- | --- |
+| {{ f("stage_report", "stage") }} | Which stage it is |
+| {{ f("stage_report", "status") }} | How far it got |
+{% if slug in ("csharp", "kotlin", "java", "c") %}
+| {{ f("stage_report", "findings_len") }}, `{{ "fatoora_zatca_stage_report_finding" if slug == "c" else name("finding") ~ "(index)" }}` | The problems it found |
+| {{ f("stage_report", "evaluated_assertions_len") }}, `{{ "fatoora_zatca_stage_report_evaluated_assertion" if slug == "c" else name("evaluated_assertion") ~ "(index)" }}` | The rules it ran |
+| `{{ "fatoora_zatca_stage_report_provenance" if slug == "c" else name("provenance") ~ "()" }}` | The rule file it used and its SHA-256, if any |
+{% else %}
+| {{ f("stage_report", "findings") }} | The problems it found |
+| {{ f("stage_report", "evaluated_assertions") }} | The rules it ran |
+| {{ f("stage_report", "provenance") }} | The rule file it used and its SHA-256, if any |
+{% endif %}
+
+| Stage | What it checks |
+| --- | --- |
+| {{ v("xsd", "ZATCA_STAGE") }} | The structure of the XML |
+| {{ v("cen", "ZATCA_STAGE") }} | The European business rules |
+| {{ v("ksa", "ZATCA_STAGE") }} | The Saudi business rules |
+| {{ v("signature", "ZATCA_STAGE") }} | The signature. Not for standard invoices. |
+| {{ v("qr", "ZATCA_STAGE") }} | The QR code. Not for standard invoices. |
+| {{ v("previous_invoice_hash", "ZATCA_STAGE") }} | The previous invoice hash, against the one you gave |
+
+| Status | Meaning |
+| --- | --- |
+| {{ v("completed", "ZATCA_STAGE_STATUS") }} | It ran to the end, and may have found errors |
+| {{ v("not_run", "ZATCA_STAGE_STATUS") }} | An earlier stage failed, so it was skipped |
+| {{ v("not_applicable", "ZATCA_STAGE_STATUS") }} | This invoice does not need it |
+| {{ v("context_required", "ZATCA_STAGE_STATUS") }} | You did not give the previous invoice hash |
+| {{ v("evaluation_failed", "ZATCA_STAGE_STATUS") }} | It stopped before the end |
+
+{% if slug not in ("cli", "rust") %}
+A stage, status or layer that this version does not know is {{ v("unknown", "ZATCA_STAGE") }}{{ " or the matching value" if slug == "c" }}.
+{% endif %}
+
+### Findings { #findings }
+
+{% if slug == "rust" %}
+A `ZatcaFinding` has an `assertion_site` and a `finding`, which holds the other fields.
+{% endif %}
+
+| {{ "Function" if slug == "c" else "Field" if slug == "cli" else "Member" }} | Meaning |
+| --- | --- |
+| {{ f("finding", "code") }} | The rule that failed, such as `BR-KSA-CL-02`. Use this in your code. |
+| {{ f("finding", "severity") }} | {{ v("error", "SEVERITY") }} or {{ v("warning", "SEVERITY") }} |
+| {{ f("finding", "message") }} | An explanation for people. The wording can change. |
+| {{ f("finding", "layer") }} | {{ v("field_checks", "VALIDATION_LAYER") }}, {{ v("xsd", "VALIDATION_LAYER") }}, {{ v("business_rules", "VALIDATION_LAYER") }}, {{ v("signature", "VALIDATION_LAYER") }}, {{ v("qr", "VALIDATION_LAYER") }} or {{ v("previous_invoice_hash", "VALIDATION_LAYER") }} |
+{% if slug in ("csharp", "kotlin", "java", "c", "dart") %}
+| {{ f("finding", "location_kind") }} | What the location is: an invoice field, an XPath, or a line in the XML |
+| {{ f("finding", "location_path") }} | The field, such as `line_items[0].quantity`, or the XPath |
+| {{ f("finding", "location_line") }}, {{ f("finding", "location_column") }} | The place in the XML, starting at 1 |
+{% else %}
+| {{ f("finding", "location") }} | The place: a field such as `line_items[0].quantity`, an XPath, or a line and column that start at 1 |
+{% endif %}
+| {{ f("finding", "assertion_site") }} | The exact rule in the rule file, if known |
+
+Some findings have no location. The codes for schema problems are `XSD_INVALID`, and for invoice
+fields `FIELD_REQUIRED`, `FIELD_EMPTY`, `FIELD_INVALID_FORMAT`, `FIELD_OUT_OF_RANGE` and
+`FIELD_MISMATCH`.
+
+## When a check could not finish
+
+Malformed XML, a document type declaration (DTD), a wrong option or a document that is too large
+{{ "stops the command with exit code 3" if slug == "cli" else "is an error, not a report" }}.
+{% if exists("reference/errors.md") %}
+The details of the error can hold a partial report. See
+[Errors](errors.md#local-zatca-execution-failures).
+{% endif %}

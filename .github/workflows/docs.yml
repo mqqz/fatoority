@@ -4,24 +4,30 @@ on:
     paths:
       - '.github/workflows/docs.yml'
       - 'docs/**'
-      - 'mkdocs.yml'
+      - 'mkdocs*.yml'
       - 'fatoora-core/examples/**'
       - 'bindings/*/examples/**'
       - 'bindings/dart/example/**'
       - 'bindings/c/**'
+      - 'scripts/build_docs.py'
+      - 'scripts/docs/**'
       - 'scripts/check_c_reference.py'
+      - 'scripts/check_docs_examples.py'
       - 'scripts/package_journey_examples.py'
   push:
     branches: [main]
     paths:
       - '.github/workflows/docs.yml'
       - 'docs/**'
-      - 'mkdocs.yml'
+      - 'mkdocs*.yml'
       - 'fatoora-core/examples/**'
       - 'bindings/*/examples/**'
       - 'bindings/dart/example/**'
       - 'bindings/c/**'
+      - 'scripts/build_docs.py'
+      - 'scripts/docs/**'
       - 'scripts/check_c_reference.py'
+      - 'scripts/check_docs_examples.py'
       - 'scripts/package_journey_examples.py'
   workflow_dispatch:
 permissions:
@@ -39,11 +45,65 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
-      - run: pip install mkdocs-material mkdocs-macros-plugin
+      - run: pip install -r docs/requirements.txt
       - run: python scripts/package_journey_examples.py --check
-      - run: mkdocs build --strict
+      - name: Build every site and check links and language leaks
+        run: python scripts/build_docs.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: site
+          path: site
+          retention-days: 7
       - name: Compile C documentation examples
         run: python3 scripts/check_c_reference.py
+  # Every program the guides show, run against the published packages. Nothing is
+  # sent to ZATCA: API examples are only compiled.
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript, csharp, kotlin, java, dart, rust, c]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: matrix.language == 'javascript'
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: matrix.language == 'csharp'
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        if: matrix.language == 'kotlin' || matrix.language == 'java'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        if: matrix.language == 'kotlin'
+        with:
+          gradle-version: '8.11.1'
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        if: matrix.language == 'dart'
+        with:
+          sdk: stable
+          cache: 'false'
+      - name: Download the C library
+        if: matrix.language == 'c'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version: //p' docs/languages.yml)
+          gh release download "v$version" --pattern 'fatoora-ffi-x86_64-unknown-linux-gnu.tar.gz'
+          mkdir "$RUNNER_TEMP/fatoora"
+          tar -xzf fatoora-ffi-x86_64-unknown-linux-gnu.tar.gz -C "$RUNNER_TEMP/fatoora"
+          echo "FATOORA_C_DIR=$RUNNER_TEMP/fatoora" >> "$GITHUB_ENV"
+      - run: python scripts/check_docs_examples.py --language ${{ matrix.language }}
   deploy:
     needs: validate
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -53,19 +113,16 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Configure Git Credentials
-        run: |
-          git config user.name github-actions[bot]
-          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: site
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
-      - run: echo "cache_id=$(date --utc '+%V')" >> "$GITHUB_ENV"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          key: mkdocs-material-${{ env.cache_id }}
-          path: ~/.cache
-          restore-keys: |
-            mkdocs-material-
-      - run: pip install mkdocs-material mkdocs-macros-plugin
-      - run: mkdocs gh-deploy --force
+      - name: Publish site/ to the gh-pages branch
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          pip install ghp-import==2.1.0
+          ghp-import --no-jekyll --push --force --message "Deploy ${GITHUB_SHA}" site

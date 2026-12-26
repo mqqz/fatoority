@@ -5,7 +5,7 @@ description: Regenerate fatoority bindings and run native, language-specific and
 
 # Binding development
 
-Use this page when changing the shared bridge or a language package. Installation and application code belong in the [binding reference](../reference/bindings/python.md).
+Use this page when changing the shared bridge or a language package. Installation and application code belong in the [language guides](/).
 
 ## Change the API once
 

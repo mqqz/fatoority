@@ -70,7 +70,7 @@ class WorkflowPaths(unittest.TestCase):
         self.assertFalse(matches('docs/README.md', 'README.md'))
 
     def test_docs_do_not_start_package_builds(self):
-        for path in ['docs/index.md', 'docs/reference/qr.md', 'docs/assets/examples/c/signing.c', 'mkdocs.yml']:
+        for path in ['docs/index.md', 'docs/sdk/reference/qr.md', 'docs/assets/examples/c/signing.c', 'mkdocs.yml']:
             with self.subTest(path=path):
                 self.assertEqual(selected(path), {'docs'})
                 self.assertEqual(selected(path, 'push'), {'docs'})

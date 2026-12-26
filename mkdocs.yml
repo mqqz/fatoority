@@ -1,3 +1,5 @@
+# The root site: landing page, contributing, benchmarks and security.
+# scripts/build_docs.py builds it together with one site per language.
 site_name: fatoority
 site_description: Create Saudi e-invoices from application data. Calculate VAT and totals, generate UBL XML, validate and sign locally, and submit through ZATCA APIs.
 site_url: https://docs.fatoority.com/
@@ -8,10 +10,16 @@ theme:
   name: material
   custom_dir: docs/overrides
   features:
-    - content.tabs.link
     - content.code.copy
-  logo: assets/images/crab-logo.webp
-  favicon: assets/images/crab-logo.png
+    - content.tabs.link
+    - navigation.footer
+    - navigation.top
+    - search.highlight
+    - toc.follow
+  icon:
+    repo: fontawesome/brands/github
+  logo: /assets/images/crab-logo.webp
+  favicon: /assets/images/crab-logo.png
   # Colours and fonts live in assets/stylesheets/theme.css, shared with
   # fatoority.com. Light or dark follows the reader's system setting.
   palette:
@@ -22,92 +30,64 @@ theme:
 
 nav:
   - Home: index.md
-  - SDKs:
-      - Python: zatca-sdk/python.md
-      - Node.js / TypeScript: zatca-sdk/nodejs.md
-      - C# / .NET: zatca-sdk/csharp.md
-      - Android (Kotlin / Java): zatca-sdk/android.md
-      - Flutter / Dart: zatca-sdk/flutter.md
-  - Guides:
-      - First Sandbox Invoice: guides/sandbox-walkthrough.md
-      - Create an Invoice: guides/invoice-creation.md
-      - Pricing and Invoice Recipes: guides/invoice-recipes.md
-      - CSR Generation: guides/csr.md
-      - Invoice Signing: guides/invoice-signing.md
-      - HSM and KMS Signing: guides/external-signing.md
-      - Validation: guides/validation.md
-      - QR Codes: guides/qr.md
-      - ZATCA API Client: guides/api.md
-      - CLI: guides/cli.md
-      - Migrate from 0.5 to 0.6:
-          - Overview: guides/migrate-0.6/index.md
-          - Rust: guides/migrate-0.6/rust.md
-          - Python: guides/migrate-0.6/python.md
-          - JavaScript / TypeScript: guides/migrate-0.6/javascript.md
-          - Kotlin / Java: guides/migrate-0.6/kotlin.md
-          - C# / .NET: guides/migrate-0.6/csharp.md
-          - C/C++: guides/migrate-0.6/c.md
-      - Migrate from 0.7 to 0.8: guides/migrate-0.8.md
-      - Migrate from 0.6 to 0.7:
-          - Overview: guides/migrate-0.7/index.md
-          - Rust: guides/migrate-0.7/rust.md
-          - Python: guides/migrate-0.7/python.md
-          - JavaScript / TypeScript: guides/migrate-0.7/javascript.md
-          - Kotlin / Java: guides/migrate-0.7/kotlin.md
-          - C# / .NET: guides/migrate-0.7/csharp.md
-          - C/C++: guides/migrate-0.7/c.md
-  - Reference:
-      - Configuration: reference/configuration.md
-      - CSR: reference/csr.md
-      - Bindings:
-          - Python: reference/bindings/python.md
-          - JavaScript / TypeScript: reference/bindings/javascript.md
-          - C# / .NET: reference/bindings/csharp.md
-          - Kotlin / Java: reference/bindings/kotlin.md
-          - Dart / Flutter: reference/bindings/dart.md
-          - C/C++ (FFI): reference/bindings/c.md
-      - Invoice:
-          - Model: reference/invoice-model.md
-          - Decimal numbers: reference/numbers.md
-          - Signing: reference/invoice-signing.md
-          - Validation: reference/invoice-validation.md
-          - XML: reference/xml.md
-          - XML Model Coverage: development/invoice-model.md
-          - XML and Schemas: reference/xml-and-schemas.md
-          - QR: reference/qr.md
-      - API Client: reference/api-client.md
-      - Errors: reference/errors.md
-      - SDK Compatibility: development/sdk-parity.md
-  - Contributing:
-      - Getting Started: contributing.md
-      - Binding Development: development/diplomat.md
-      - Validation Tests: development/business-rules.md
-      - Releases: development/releases.md
   - Benchmarks: benchmarks.md
   - Security: security.md
+  - Contributing:
+      - Getting started: contributing.md
+      - Binding development: development/diplomat.md
+      - Validation tests: development/business-rules.md
+      - XML model coverage: development/invoice-model.md
+      - Official SDK comparison: development/sdk-parity.md
+      - QR evidence: development/qr-correctness-evidence.md
+      - Releases: development/releases.md
+
+exclude_docs: |
+  /sdk/
+  /languages/
+  /overrides/
+  /languages.yml
+  /requirements.txt
+  /redirects.yml
+
+hooks:
+  - scripts/docs/root_hooks.py
 
 extra_css:
-  - assets/stylesheets/theme.css
-  - assets/stylesheets/home.css
+  - /assets/stylesheets/theme.css
+  - /assets/stylesheets/home.css
+
+extra_javascript:
+  - /assets/javascripts/language.js
 
 plugins:
   - search
-  - macros:
-      include_yaml:
-        - docs/_vars.yml
+
+validation:
+  nav:
+    omitted_files: warn
+    absolute_links: ignore
+  links:
+    absolute_links: ignore
+    unrecognized_links: warn
+    anchors: warn
 
 markdown_extensions:
   - attr_list
   - admonition
+  - md_in_html
   - pymdownx.details
   - toc:
       permalink: true
+      title: On this page
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid
           class: mermaid
           format: !!python/name:pymdownx.superfences.fence_code_format
-  - pymdownx.snippets
+  - pymdownx.snippets:
+      check_paths: true
+      dedent_subsections: true
   - pymdownx.tabbed:
       alternate_style: true
-  - pymdownx.highlight
+  - pymdownx.highlight:
+      pygments_lang_class: true

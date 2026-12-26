@@ -46,9 +46,9 @@ With bindings and support for many programming languages:
 > The official ZATCA website can be found at https://zatca.gov.sa.
 
 ## 🗂️ Documentation
-Follow the [complete sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/)
-in Python, C#, or TypeScript: create an invoice, sign it, validate it, report it,
-and handle the response. The guide includes a ZATCA journey diagram and production changes.
+[Choose your language](https://docs.fatoority.com) for a quickstart, short guides and
+the reference. The [sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/)
+is one complete program: create an invoice, sign it, validate it and report it.
 
 For local XML output, start with [invoice creation](https://docs.fatoority.com/guides/invoice-creation/), browse the
 [guides](https://docs.fatoority.com), or read the [Rust API reference](https://docs.rs/fatoora-core/latest/fatoora_core/).
@@ -167,7 +167,7 @@ flutter pub add fatoority
 
 Then import it with `import 'package:fatoority/fatoority.dart';`. The package includes
 the native libraries for Android, iOS, macOS, Windows and Linux. See the
-[Dart reference](https://docs.fatoority.com/reference/bindings/dart/) for supported
+[Dart reference](https://docs.fatoority.com/dart/reference/package/) for supported
 architectures and the network permission that Android and macOS apps need.
 
 </details>
@@ -198,7 +198,7 @@ To build the library from a source checkout:
 cargo build -p fatoora-ffi --release --locked
 ```
 
-The [C API](https://github.com/mqqz/fatoority/blob/main/docs/reference/bindings/c.md)
+The [C API](https://docs.fatoority.com/c/reference/package/)
 provides one `fatoora.h`, plain strings, shared errors, and named-field options.
 Compile `bindings/c/fatoora.c` once with your application, add `bindings/c` to
 your include path, and link `fatoora_ffi`. Release archives also include the C

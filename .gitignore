@@ -79,3 +79,6 @@ node_modules/
 /bindings/dart/android_proof/*
 !/bindings/dart/android_proof/lib/
 !/bindings/dart/android_proof/pubspec.yaml
+
+# Built documentation
+/site/

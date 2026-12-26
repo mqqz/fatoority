@@ -1,0 +1,53 @@
+# One language's site. scripts/build_docs.py builds it once per language, with
+# FATOORITY_DOCS_LANG set; pages a language does not have drop out of the nav.
+INHERIT: mkdocs.yml
+docs_dir: docs/sdk
+
+nav:
+  - Get started:
+      - Quickstart: index.md
+      - How e-invoicing works: concepts/e-invoicing.md
+      - First sandbox invoice: guides/sandbox-walkthrough.md
+  - Guides:
+      - Create an invoice: guides/invoice-creation.md
+      - Discounts, VAT and credit notes: guides/invoice-recipes.md
+      - Sign an invoice: guides/invoice-signing.md
+      - Validate an invoice: guides/validation.md
+      - Read the QR code: guides/qr.md
+      - Create a CSR: guides/csr.md
+      - Report and clear invoices: guides/api.md
+      - Sign with an HSM or KMS: guides/external-signing.md
+      - FastAPI and Django: guides/fastapi-django.md
+      - NestJS: guides/nestjs.md
+      - ASP.NET Core: guides/aspnet-core.md
+      - Android: guides/android.md
+      - Flutter: guides/flutter.md
+      - Go live: guides/go-live.md
+      - Fix common errors: guides/troubleshooting.md
+  - Reference:
+      - Commands: reference/commands.md
+      - Exit codes: reference/exit-codes.md
+      - The package: reference/package.md
+      - C++: reference/cpp.md
+      - All types: reference/api/index.md
+      - Invoice model: reference/invoice-model.md
+      - Amounts and rounding: reference/numbers.md
+      - XML: reference/xml.md
+      - Signing: reference/invoice-signing.md
+      - Validation: reference/invoice-validation.md
+      - What validation proves: concepts/validation.md
+      - QR payload: reference/qr.md
+      - CSR and keys: reference/csr.md
+      - Environments: reference/configuration.md
+      - API client: reference/api-client.md
+      - Errors: reference/errors.md
+      - Schemas and licenses: reference/xml-and-schemas.md
+  - Upgrading:
+      - 0.7 to 0.8: upgrading/0.8.md
+      - 0.6 to 0.7: upgrading/0.7.md
+      - 0.5 to 0.6: upgrading/0.6.md
+
+exclude_docs: ""
+
+hooks:
+  - scripts/docs/hooks.py
