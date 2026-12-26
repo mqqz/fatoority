@@ -693,6 +693,11 @@ export declare class Certificate {
   private constructor();
   static fromPem(pem: string): Certificate;
   static fromDer(der: Uint8Array | readonly number[]): Certificate;
+  /**
+   * Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+   * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+   */
+  static fromBinarySecurityToken(token: string): Certificate;
   toDer(): Bytes;
   toPem(): string;
   /**
@@ -725,6 +730,10 @@ export declare class Certificate {
   get invoiceTypes(): string | null;
   get permitsStandardInvoices(): boolean;
   get permitsSimplifiedInvoices(): boolean;
+  /**
+   * The public key. An error if it is not a secp256k1 key.
+   */
+  publicKey(): PublicKey;
 }
 
 /**
@@ -783,6 +792,10 @@ export declare class ComplianceCsid {
   get requestId(): string | null;
   get binarySecurityToken(): string;
   get secret(): string;
+  /**
+   * The certificate in the binary security token, to sign invoices with or to check its expiry.
+   */
+  certificate(): Certificate;
 }
 
 /**
@@ -1199,6 +1212,10 @@ export declare class ProductionCsid {
   get requestId(): string | null;
   get binarySecurityToken(): string;
   get secret(): string;
+  /**
+   * The certificate in the binary security token, to sign invoices with or to check its expiry.
+   */
+  certificate(): Certificate;
 }
 
 /**
@@ -1220,7 +1237,7 @@ export declare class ProductionRequest {
 }
 
 /**
- * A secp256k1 public key, for building a CSR for an external key.
+ * A secp256k1 public key, from a certificate or for building a CSR for an external key.
  */
 export declare class PublicKey {
   #private;
@@ -1237,6 +1254,18 @@ export declare class PublicKey {
    * SEC1 point, uncompressed (65 bytes) or compressed (33 bytes).
    */
   static fromSec1(point: Uint8Array | readonly number[]): PublicKey;
+  /**
+   * DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
+   */
+  toSpkiDer(): Bytes;
+  /**
+   * PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+   */
+  toSpkiPem(): string;
+  /**
+   * Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).
+   */
+  toSec1(): Bytes;
 }
 
 /**
@@ -1300,6 +1329,9 @@ export declare class SignedInvoice {
   get xml(): string;
   get qrCode(): string;
   get signature(): string;
+  /**
+   * The public key of the signing certificate as Base64 DER text, not a `PublicKey`.
+   */
   get publicKey(): string;
   get invoiceHash(): string;
   toXmlBase64(): string;

@@ -13,6 +13,7 @@ internal interface ProductionCsidLib: Library {
     fun fatoora_ProductionCsid_request_id(handle: Pointer, write: Pointer): OptionUnit
     fun fatoora_ProductionCsid_binary_security_token(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_ProductionCsid_secret(handle: Pointer, write: Pointer): ResultUnitPointer
+    fun fatoora_ProductionCsid_certificate(handle: Pointer): ResultPointerPointer
 }
 
 class ProductionCsid internal constructor (
@@ -157,6 +158,26 @@ class ProductionCsid internal constructor (
             return returnString.ok()
         } else {
             DW.lib.diplomat_buffer_write_destroy(write)
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * The certificate in the binary security token, to sign invoices with or to check its expiry.
+     */
+    fun certificate(): Result<Certificate> {
+
+        val returnVal = lib.fatoora_ProductionCsid_certificate(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = Certificate(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
             val selfEdges: List<Any> = listOf()
             val handle = returnVal.getNativeErr()!!
             val returnOpaque = BindingError(handle, selfEdges, true)

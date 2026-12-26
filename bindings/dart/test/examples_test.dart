@@ -79,9 +79,9 @@ void main() {
       'validationResults': {'status': 'PASS'},
       'reportingStatus': 'REPORTED',
     };
-    const issued = {
+    final issued = {
       'requestID': 1,
-      'binarySecurityToken': 'token',
+      'binarySecurityToken': securityToken,
       'secret': 'secret',
     };
     final onboarding = client({
@@ -98,12 +98,16 @@ void main() {
         },
       ),
     });
+    final key = SigningKey.fromDer(privateKeyDer);
     final request = CsrProperties.parse(
       csrProperties,
-    ).build(SigningKey.generate(), Environment.nonProduction);
-    final credentials = await api.onboard(onboarding, request, '123456', [
-      signedInvoice(),
+    ).build(key, Environment.nonProduction);
+    final credentials = await api.onboard(onboarding, request, key, '123456', [
+      FinalizedInvoice.fromXml(invoiceXml),
     ]);
+    final signer = api.createSigner(credentials, key);
+    final signed = signer.sign(FinalizedInvoice.fromXml(invoiceXml));
+    expect(signed.xml, signedInvoice().xml);
     expect(
       await api.reportInvoice(onboarding, signedInvoice(), credentials),
       isTrue,

@@ -9,6 +9,7 @@ internal interface CertificateLib: Library {
     fun fatoora_Certificate_destroy(handle: Pointer)
     fun fatoora_Certificate_from_pem(pem: Slice): ResultPointerPointer
     fun fatoora_Certificate_from_der(der: Slice): ResultPointerPointer
+    fun fatoora_Certificate_from_binary_security_token(token: Slice): ResultPointerPointer
     fun fatoora_Certificate_to_der(handle: Pointer): Pointer
     fun fatoora_Certificate_to_pem(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_Certificate_subject(handle: Pointer, write: Pointer): ResultUnitPointer
@@ -20,6 +21,7 @@ internal interface CertificateLib: Library {
     fun fatoora_Certificate_invoice_types(handle: Pointer, write: Pointer): OptionUnit
     fun fatoora_Certificate_permits_standard_invoices(handle: Pointer): Byte
     fun fatoora_Certificate_permits_simplified_invoices(handle: Pointer): Byte
+    fun fatoora_Certificate_public_key(handle: Pointer): ResultPointerPointer
 }
 /**
  * One X.509 certificate, such as a ZATCA CSID.
@@ -96,6 +98,33 @@ class Certificate internal constructor (
                 }
             } finally {
                 derSliceMemory.close()
+            }
+        }
+        @JvmStatic
+
+        /**
+         * Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+         * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+         */
+        fun fromBinarySecurityToken(token: String): Result<Certificate> {
+            val tokenSliceMemory = PrimitiveArrayTools.borrowUtf8(token)
+
+            val returnVal = lib.fatoora_Certificate_from_binary_security_token(tokenSliceMemory.slice);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = Certificate(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                tokenSliceMemory.close()
             }
         }
     }
@@ -270,6 +299,26 @@ class Certificate internal constructor (
 
         val returnVal = lib.fatoora_Certificate_permits_simplified_invoices(handle);
         return (returnVal > 0)
+    }
+
+    /**
+     * The public key. An error if it is not a secp256k1 key.
+     */
+    fun publicKey(): Result<PublicKey> {
+
+        val returnVal = lib.fatoora_Certificate_public_key(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = PublicKey(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
     }
 
 }

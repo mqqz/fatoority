@@ -262,7 +262,7 @@ fromFile: Reads signed invoice XML from a local file. Does not verify the signat
 fromXml: Reads signed invoice XML. Does not verify the signature.
 hash: The invoice hash in Base64, calculated from [xml]. The next invoice needs it as its previous invoice hash.
 issuer: The issuer of the signing certificate.
-publicKey: The public key of the signing certificate, as Base64 DER.
+publicKey: The public key of the signing certificate as Base64 DER text, not a [PublicKey].
 qrCode: The QR code's content in Base64. Draw it with any QR package.
 serialNumber: The serial number of the signing certificate, in decimal.
 signature: The signature, as Base64 DER.

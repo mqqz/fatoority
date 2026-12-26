@@ -293,6 +293,7 @@ A missing or wrong invoice field looks like this:
 | `api_server` | `response`: category, code, message |
 | `api_renewal_response` | `http_status`; `reason`: `malformed_body`, `invalid_field` or `unexpected_disposition`; `field` or null. See [renewing credentials](api-client.md#renewal). |
 | `client_config` | `reason`: `invalid_timeout`, `invalid_connect_timeout`, `invalid_max_response_bytes`, `invalid_endpoint`, `insecure_endpoint`, `invalid_proxy` or `endpoint_variable`. See [client settings](api-client.md#client-settings). |
+| `binary_security_token` | `reason`: `invalid_base64` for the token, or `invalid_nested_base64` for the text inside it. See [certificates from a token](invoice-signing.md#binary-security-token). |
 | `missing_property` | `path`, `key` |
 | `properties_parse` | `path`, `diagnostics` |
 | `io` | `path`, `diagnostics` |
@@ -312,7 +313,7 @@ Errors from the API client (the `api_*` types, `network`, `invalid_response`, `h
 
 These types have only a message, in `diagnostics`:
 `xml_parse`, `xpath`, `qr_xml`, `signing`, `invalid_subject`, `invalid_san`,
-`csr_request`, `csr_build`, `key_decode`, `key_encode`,
+`csr_request`, `csr_build`, `certificate`, `unsupported_key`, `key_decode`, `key_encode`,
 `network`, `invalid_response`, `http`, and `client_state`.
 
 These types have no other fields: `invalid_decimal`, `decimal_out_of_range`,

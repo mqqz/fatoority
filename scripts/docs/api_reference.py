@@ -590,7 +590,7 @@ SUMMARIES = {
     "InvoiceFlag": "Optional invoice flags, such as export or self-billed.",
     "VatCategory": "VAT category of a line or adjustment.",
     "SigningKey": "A secp256k1 private key.",
-    "PublicKey": "A secp256k1 public key, for keys held in an HSM or KMS.",
+    "PublicKey": "A secp256k1 public key, from a certificate or for a key held in an HSM or KMS.",
     "ChainPosition": "The invoice counter and previous invoice hash that an invoice must have.",
     "Certificate": "An X.509 certificate, such as the one ZATCA issues to a device.",
     "CsrProperties": "The device and organization details that go into a certificate request.",

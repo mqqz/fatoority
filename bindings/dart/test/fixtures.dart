@@ -17,6 +17,15 @@ final certificateDer = File(
 final privateKeyDer = File(
   '$_root/sdk-parity/credentials/private-key.der',
 ).readAsBytesSync();
+
+/// The certificate as ZATCA sends it in `binarySecurityToken`.
+final securityToken = _tokenFile.readAsStringSync().trim();
+final _tokenFile = File('$_root/certs/zatca_cert_b64.txt');
+
+/// A synthetic certificate with a P-256 key.
+final p256CertificatePem = File(
+  '$_root/certs/synthetic_p256.pem',
+).readAsStringSync();
 final csrProperties = File(
   '$_root/csr-configs/csr-config-example-EN.properties',
 ).readAsStringSync();

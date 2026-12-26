@@ -434,6 +434,13 @@ class Certificate(_Owned):
     def from_der(cls, der: bytes) -> 'Certificate':
         return cls._wrap(_call(_native.Certificate.from_der, der))
 
+    @classmethod
+    def from_binary_security_token(cls, token: str) -> 'Certificate':
+        """Read the certificate in a stored ``binary_security_token``, which ZATCA encodes
+        in Base64 twice. Any other form is an ``InvalidInputError``. With credentials, use
+        their ``certificate``."""
+        return cls._wrap(_call(_native.Certificate.from_binary_security_token, token))
+
     def to_pem(self) -> str:
         return self._invoke("to_pem")
 
@@ -483,10 +490,18 @@ class Certificate(_Owned):
     def permits_simplified_invoices(self) -> bool:
         return self._invoke("permits_simplified_invoices")
 
+    @property
+    def public_key(self) -> 'PublicKey':
+        """The public key. Raises ``InvalidInputError`` when it is not a secp256k1 key."""
+        return PublicKey._wrap(self._invoke("public_key"))
+
 
 class PublicKey(_Owned):
-    """A secp256k1 public key, for building a CSR for a key held in an HSM or KMS."""
+    """A secp256k1 public key, from a certificate or for building a CSR for a key held in
+    an HSM or KMS. Objects with the same key are equal, also after ``close``."""
     _factories = "PublicKey.from_spki_der(der), PublicKey.from_spki_pem(pem) or PublicKey.from_sec1(point)"
+    # The SEC1 point, kept when first compared or when closed, so equality and hash never change.
+    _point: Optional[bytes] = None
 
     @classmethod
     def from_spki_der(cls, der: bytes) -> 'PublicKey':
@@ -502,6 +517,37 @@ class PublicKey(_Owned):
     def from_sec1(cls, point: bytes) -> 'PublicKey':
         """SEC1 point: uncompressed (65 bytes) or compressed (33 bytes)."""
         return cls._wrap(_call(_native.PublicKey.from_sec1, point))
+
+    def to_spki_der(self) -> bytes:
+        """DER ``SubjectPublicKeyInfo``."""
+        return self._invoke("to_spki_der")
+
+    def to_spki_pem(self) -> str:
+        """PEM ``SubjectPublicKeyInfo`` (``BEGIN PUBLIC KEY``)."""
+        return self._invoke("to_spki_pem")
+
+    def to_sec1(self) -> bytes:
+        """Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes)."""
+        return self._invoke("to_sec1")
+
+    def close(self):
+        with self._lock:
+            self._identity()
+            super().close()
+
+    def _identity(self) -> bytes:
+        with self._lock:
+            if self._point is None:
+                self._point = self.to_sec1()
+            return self._point
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, PublicKey):
+            return NotImplemented
+        return self is other or self._identity() == other._identity()
+
+    def __hash__(self) -> int:
+        return hash(self._identity())
 
 
 class _PendingSignature(_Owned):
@@ -685,6 +731,12 @@ class _Csid(_Owned):
     @property
     def secret(self) -> str:
         return self._invoke("secret")
+
+    @property
+    def certificate(self) -> Certificate:
+        """The certificate in ``binary_security_token``, to sign invoices with or to check its
+        expiry. Raises ``InvalidInputError`` when the token does not hold one."""
+        return Certificate._wrap(self._invoke("certificate"))
 
 class ComplianceCsid(_Csid):
     """Compliance CSID credentials, returned by ``ZatcaClient.request_compliance_csid``
@@ -1700,6 +1752,7 @@ class SignedInvoice(_Invoice):
 
     @property
     def public_key(self) -> str:
+        """The public key of the signing certificate as Base64 DER text, not a ``PublicKey``."""
         return self._invoke("public_key")
 
     @property

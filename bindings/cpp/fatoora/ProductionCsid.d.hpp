@@ -14,6 +14,8 @@
 namespace fatoora {
 namespace capi { struct BindingError; }
 class BindingError;
+namespace capi { struct Certificate; }
+class Certificate;
 namespace capi { struct ProductionCsid; }
 class ProductionCsid;
 class Environment;
@@ -56,6 +58,11 @@ public:
   inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> secret() const;
   template<typename W>
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> secret_write(W& writeable_output) const;
+
+  /**
+   * The certificate in the binary security token, to sign invoices with or to check its expiry.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>> certificate() const;
 
     inline const fatoora::capi::ProductionCsid* AsFFI() const;
     inline fatoora::capi::ProductionCsid* AsFFI();

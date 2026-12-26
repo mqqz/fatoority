@@ -12,6 +12,7 @@ void add_Certificate_binding(nb::module_ mod) {
     
     nb::class_<_native::Certificate> opaque(mod, "Certificate", nb::type_slots(_native_Certificate_slots), "One X.509 certificate, such as a ZATCA CSID.");
     opaque
+        .def_static("from_binary_security_token", std::move(maybe_op_unwrap(&_native::Certificate::from_binary_security_token)), "token"_a, "Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in\nBase64 twice. Any other form is an error. With credentials, use their `certificate`.")
         .def_static("from_der", std::move(maybe_op_unwrap(&_native::Certificate::from_der)), "der"_a)
         .def_static("from_pem", std::move(maybe_op_unwrap(&_native::Certificate::from_pem)), "pem"_a)
         .def("invoice_types", &_native::Certificate::invoice_types, "Invoice-type flags from the SAN directory name `title`, such as `1100`, if present.")
@@ -20,6 +21,7 @@ void add_Certificate_binding(nb::module_ mod) {
         .def("not_before", std::move(maybe_op_unwrap(&_native::Certificate::not_before)), "Start of the validity period, RFC 3339 in UTC.")
         .def("permits_simplified_invoices", &_native::Certificate::permits_simplified_invoices)
         .def("permits_standard_invoices", &_native::Certificate::permits_standard_invoices)
+        .def("public_key", std::move(maybe_op_unwrap(&_native::Certificate::public_key)), "The public key. An error if it is not a secp256k1 key.")
         .def("serial_number", std::move(maybe_op_unwrap(&_native::Certificate::serial_number)), "Serial number in decimal.")
         .def("subject", std::move(maybe_op_unwrap(&_native::Certificate::subject)), "Subject distinguished name (RFC 4514).")
         .def("to_der", std::move(maybe_op_unwrap(&_native::Certificate::to_der)))

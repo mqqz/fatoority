@@ -38,6 +38,16 @@ are breaking changes. Before-and-after code for each language: [0.8 to 0.9](http
   machine without a proxy.
 - `ZatcaError::ResponseTooLarge`. The limit is enforced while the body is read, also
   without a `Content-Length`.
+- `CsidCredentials::certificate` reads the certificate in the credentials, so you no
+  longer decode the `binarySecurityToken` yourself:
+  `InvoiceSigner::new(credentials.certificate()?, key)`. For a stored token there is
+  `Certificate::from_binary_security_token`. A token in another form is the new
+  `CertificateError::BinarySecurityToken`, with a `BinarySecurityTokenProblem` and
+  without the token.
+- `Certificate::public_key` gives the public key as a `PublicKey`, or
+  `CertificateError::UnsupportedKey` if it is not a secp256k1 key.
+  `PublicKey::to_spki_der`, `to_spki_pem` and `to_sec1` (the uncompressed point) write
+  the forms that its constructors read.
 - `ChainPosition` holds the invoice counter and previous invoice hash of the next
   invoice. `first()` gives a device's first position, and `after(counter, hash)` or
   `after_invoice(&signed)` the one that follows. It refuses a counter of zero, a
@@ -114,6 +124,8 @@ are breaking changes. Before-and-after code for each language: [0.8 to 0.9](http
   `ZatcaClient.timeout` is no longer nullable.
 - The error details type `invalid_timeout` is now `client_config` with the reason
   `invalid_timeout`.
+- In Python, two `PublicKey` objects with the same key are equal and have the same hash.
+  Before, each object was equal only to itself. A set or a dict now keeps one of them.
 
 #### Added
 
@@ -124,6 +136,12 @@ are breaking changes. Before-and-after code for each language: [0.8 to 0.9](http
   `connectTimeout`, `maxResponseBytes` and `endpoint`, and JavaScript `timeoutMs`,
   `maxResponseBytes` and `endpoint`.
 - The error details types `client_config` and `api_response_too_large`.
+- Compliance and production credentials have `certificate`, and `Certificate` has
+  `from_binary_security_token`, in each language's naming. A token in another form is an
+  invalid-input error of the type `binary_security_token`.
+- `Certificate` has `public_key`, and `PublicKey` has `to_spki_der`, `to_spki_pem` and
+  `to_sec1`, in each language's naming. The public key of a signed invoice is still Base64
+  DER text.
 - `ChainPosition`, a builder setter for it, and `ensure_chain_position` on finalized
   and signed invoices, as in Rust and in each language's spelling. In Python,
   `InvoiceBuilder` also takes `chain_position=`.

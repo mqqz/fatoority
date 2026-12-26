@@ -15,6 +15,9 @@ internal partial struct Certificate
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Certificate_from_der", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultCertificateBindingError FromDer(DiplomatSliceU8 der);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Certificate_from_binary_security_token", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultCertificateBindingError FromBinarySecurityToken(DiplomatSliceU8 token);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Certificate_to_der", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern Bytes* ToDer(Certificate* handle);
 
@@ -49,6 +52,9 @@ internal partial struct Certificate
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Certificate_permits_simplified_invoices", CallingConvention = CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.U1)]
     internal static unsafe extern bool PermitsSimplifiedInvoices(Certificate* handle);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Certificate_public_key", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultPublicKeyBindingError PublicKey(Certificate* handle);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Certificate_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(Certificate* handle);

@@ -831,6 +831,28 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
   assert.deepEqual(certificate.toDer().toUint8Array(), new Uint8Array(certDer));
   assert.equal(sdk.Certificate.fromPem(certificate.toPem()).subject, certificate.subject);
 
+  const token = loadFixture('certs/zatca_cert_b64.txt').trim();
+  for (const Csid of [sdk.ComplianceCsid, sdk.ProductionCsid]) {
+    const issued = Csid.create(sdk.Environment.NonProduction, null, token, 'secret');
+    assert.deepEqual(issued.certificate().toDer().toUint8Array(), new Uint8Array(certDer));
+  }
+  assert.equal(sdk.Certificate.fromBinarySecurityToken(token).toPem(), certificate.toPem());
+  assert.throws(() => pcsid().certificate(), e => e instanceof sdk.InvalidInputError
+    && e.details.type === 'binary_security_token' && e.details.reason === 'invalid_base64');
+
+  const issuedKey = sdk.Certificate.fromBinarySecurityToken(token).publicKey();
+  const spki = issuedKey.toSpkiDer().toUint8Array();
+  const nodeKey = createPublicKey(privateKey);
+  assert.deepEqual(Buffer.from(spki), nodeKey.export({ type: 'spki', format: 'der' }));
+  assert.equal(issuedKey.toSpkiPem(), nodeKey.export({ type: 'spki', format: 'pem' }));
+  const point = issuedKey.toSec1().toUint8Array();
+  assert.deepEqual([point.length, point[0]], [65, 4]);
+  for (const readBack of [
+    sdk.PublicKey.fromSpkiDer(spki), sdk.PublicKey.fromSpkiPem(issuedKey.toSpkiPem()), sdk.PublicKey.fromSec1(point),
+  ]) assert.deepEqual(readBack.toSpkiDer().toUint8Array(), spki);
+  const p256 = sdk.Certificate.fromPem(loadFixture('certs/synthetic_p256.pem'));
+  assert.throws(() => p256.publicKey(), e => e instanceof sdk.InvalidInputError && e.details.type === 'unsupported_key');
+
   const signer = sdk.InvoiceSigner.create(certificate, sdk.SigningKey.fromDer(keyDer));
   assert.throws(() => sdk.InvoiceSigner.create(certificate, sdk.SigningKey.generate()), sdk.InvalidInputError);
   const software = signer.sign(sdk.FinalizedInvoice.fromXml(xml));

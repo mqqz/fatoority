@@ -45,7 +45,8 @@ Signing uses up the unsigned invoice, so read what you need from it first.
 ## Use your own certificate
 
 The certificate comes from ZATCA, issued for the private key you made with your
-[CSR](csr.md). Load both from a secret store. If the key must stay in an HSM or a
+[CSR](csr.md). It is part of your credentials, so you can
+[create the signer from them](api.md#use-the-certificate). If the key must stay in an HSM or a
 cloud KMS, [sign with an external key](external-signing.md).
 
 ## Next
