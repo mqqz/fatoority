@@ -1,6 +1,6 @@
 // --8<-- [start:example]
 pub fn main() {
-    use fatoora_core::invoice::hash_xml;
+    use fatoora_core::invoice::compute_invoice_hash;
     use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
 
     let signed_xml_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -8,7 +8,7 @@ pub fn main() {
     let signed_xml = std::fs::read_to_string(&signed_xml_path).expect("read signed invoice xml");
     let signed = parse_signed_invoice_xml(&signed_xml).expect("parse signed invoice");
 
-    let hash = hash_xml(&signed_xml).expect("compute invoice hash");
+    let hash = compute_invoice_hash(&signed_xml).expect("compute invoice hash");
     let qr = signed.qr_code();
     let signing_time = signed.signed_properties().signing_time();
     assert!(!hash.as_str().is_empty());

@@ -17,6 +17,6 @@ signed_xml = signed_xml_path.read_text(encoding="utf-8")
 signed = SignedInvoice.from_xml(signed_xml)
 
 qr = signed.qr_code
-invoice_hash = signed.hash()
+invoice_hash = signed.compute_invoice_hash()
 signature = signed.signature
 # --8<-- [end:example]

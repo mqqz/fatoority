@@ -8,6 +8,8 @@ import re
 import subprocess
 import tempfile
 
+import deprecations
+
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "bindings/kotlin/generated"
 FFI = ROOT / "fatoora-ffi/src"
@@ -130,13 +132,16 @@ fun create(
 }
 # Zero-argument accessors with these prefixes are conversions or operations,
 # not properties.
-VERB_PREFIXES = ("to", "as", "into", "with", "build", "ensure")
+VERB_PREFIXES = ("to", "as", "into", "with", "build", "ensure", "compute")
 VERBS = {"len", "isEmpty"}
 
 
 def camel(name):
     head, *rest = name.split("_")
     return head + "".join(part.title() for part in rest)
+
+
+DEPRECATED = deprecations.by_name(camel)
 
 
 def check_decimals():
@@ -193,6 +198,7 @@ def facade(sources):
     seen_outputs = set()
     seen_durations = set()
     seen_renames = set()
+    seen_deprecated = set()
 
     def managed(ty, decimal=False):
         if ty.endswith("?"):
@@ -353,6 +359,13 @@ def facade(sources):
                 ty, returns = ty + "?", returns + "?"
                 value = f"if ({present}) {value} else null"
             body = f"nativeCall(listOfNotNull({', '.join(guards)})) {{\n    {value}\n}}"
+            if replacement := DEPRECATED.get((name, method)):
+                seen_deprecated.add((name, method))
+                # Kotlin and Java call a verb such as computeX() as a method.
+                verb = is_static or not is_property(replacement, pairs, ty, is_static)
+                target = f"{replacement}({', '.join(n for n, _ in pairs)})" if verb else replacement
+                doc = (f"/** The former name of [{replacement}]. */\n"
+                       f'@Deprecated("Renamed to {replacement}", ReplaceWith("{target}"))\n')
             if is_property(method, pairs, ty, is_static):
                 lines = getter_annotations(method)
                 lines.append(f"val {method}: {returns}")
@@ -411,6 +424,7 @@ package com.fatoora
     missing_outputs = {(o, m) for o, ms in DECIMAL_OUTPUTS.items() for m in ms} - seen_outputs
     missing_durations = set(DURATION_INPUTS) - seen_durations
     missing_renames = set(RENAMED_METHODS) - seen_renames
+    deprecations.require_all(seen_deprecated, DEPRECATED)
     if missing_renames:
         raise SystemExit(f"renamed raw methods not found: {sorted(missing_renames)}")
     if missing_durations:

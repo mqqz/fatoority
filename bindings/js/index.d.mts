@@ -105,7 +105,14 @@ export declare class Xml {
   private constructor();
   /** Check the XML against the UBL schema and business rules; throws on failure. */
   static validate(xml: string): boolean;
-  /** Base64 invoice hash. */
+  /**
+   * Calculate the Base64 invoice hash of invoice XML, signed or not. The next invoice
+   * needs it as its previous invoice hash. It is not a checksum of the text: the
+   * signature and the QR code are left out. This does not check the signature or the
+   * hash inside the invoice; `SignedInvoice.fromXml` does.
+   */
+  static computeInvoiceHash(xml: string): string;
+  /** @deprecated Renamed to `computeInvoiceHash`. */
   static hash(xml: string): string;
   /**
    * Run the local ZATCA validation profile. Inspect `isValid` before acceptance.

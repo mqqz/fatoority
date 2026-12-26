@@ -106,7 +106,12 @@ static std::string read_file(const std::string &path) {
 static void signed_contract(const char *path) {
     std::string xml = read_file(path);
     auto invoice = fatoora::SignedInvoice::from_xml(xml).ok().value();
-    assert(invoice->hash().ok().value() == fatoora::Xml::hash(xml).ok().value());
+    auto hash = fatoora::Xml::compute_invoice_hash(xml).ok().value();
+    assert(invoice->invoice_hash().ok().value() == hash);
+    assert(invoice->compute_invoice_hash().ok().value() == hash);
+    // The former names keep working.
+    assert(invoice->hash().ok().value() == hash);
+    assert(fatoora::Xml::hash(xml).ok().value() == hash);
     auto counter = invoice->data().ok().value()->invoice_counter();
     auto next = fatoora::ChainPosition::after_invoice(*invoice).ok().value();
     assert(next->invoice_counter() == counter + 1);

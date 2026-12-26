@@ -43,7 +43,7 @@ public class AndroidContractsTest {
             int count;
             while ((count = stream.read(buffer)) != -1) bytes.write(buffer, 0, count);
             assertEquals("aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg=",
-                Xml.hash(new String(bytes.toByteArray(), StandardCharsets.UTF_8)));
+                Xml.computeInvoiceHash(new String(bytes.toByteArray(), StandardCharsets.UTF_8)));
         }
     }
 }

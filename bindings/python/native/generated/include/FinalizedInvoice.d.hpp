@@ -54,6 +54,18 @@ public:
    */
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> ensure_chain_position(const _native::ChainPosition& position) const;
 
+  /**
+   * The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+   * not change it. For an invoice read from XML, this is the hash of the XML written
+   * again, which can differ from the hash of the source text.
+   */
+  inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> compute_invoice_hash() const;
+  template<typename W>
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> compute_invoice_hash_write(W& writeable_output) const;
+
+  /**
+   * Deprecated: the former name of `compute_invoice_hash`.
+   */
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> hash() const;
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> hash_write(W& writeable_output) const;

@@ -7,6 +7,7 @@ generator, so a bridge change cannot silently reach or miss the public API.
 import re
 
 import dart_docs
+import deprecations
 import generate_kotlin
 
 # Objects the caller releases with dispose().
@@ -59,13 +60,14 @@ RENAMED = {
     ("InvoiceData", "issueDatetime"): "issueDateTime",
     ("ProductionCsid", "env"): "environment",
     ("SignedInvoice", "certHash"): "certificateHash",
-    ("SignedInvoice", "invoiceHash"): "signedHash",
     ("SignedInvoice", "serial"): "serialNumber",
     ("SignedInvoice", "signedPropsHash"): "signedPropertiesHash",
     ("ValidationResults", "error"): "errors",
     ("ValidationResults", "info"): "infos",
     ("ValidationResults", "warning"): "warnings",
 }
+# Former public names that only Dart had, kept as deprecated aliases.
+FORMER = {("SignedInvoice", "invoiceHash"): "signedHash"}
 RENAMED_ARGUMENTS = {
     ("Adjustment", "withReason", "code"): "reasonCode",
     ("ComplianceCsid", "new_", "token"): "binarySecurityToken",
@@ -92,6 +94,7 @@ METHODS = {
     ("Csr", "toPem"), ("Csr", "toPemBase64"),
     ("InvoiceBuilder", "build"), ("InvoiceSigner", "certificate"), ("LineItemBuilder", "build"),
     ("AllowanceCharge", "omitVatRate"), ("VatBreakdown", "omitVatRate"),
+    ("FinalizedInvoice", "computeInvoiceHash"), ("SignedInvoice", "computeInvoiceHash"),
     ("PublicKey", "toSec1"), ("PublicKey", "toSpkiDer"), ("PublicKey", "toSpkiPem"),
     ("SignedInvoice", "toXmlBase64"), ("SigningKey", "toDer"), ("SigningKey", "toPem"),
 }
@@ -252,6 +255,10 @@ if repeated := DOCS.keys() & dart_docs.entries().keys():
     raise SystemExit(f"scripts/dart_docs.py: also in dart_facade.py: {sorted(map(str, repeated))}")
 DOCS |= dart_docs.entries()
 
+# The former name of a handwritten class's method is handwritten too.
+DEPRECATED = {key: replacement for key, replacement in deprecations.by_name(generate_kotlin.camel).items()
+              if key[0] not in HANDWRITTEN}
+
 MEMBER = re.compile(r"^  (static )?([A-Za-z][\w.<>?]*) (\w+)\((.*)\) \{$", re.M)
 
 
@@ -287,6 +294,10 @@ def parameters(text):
     return result
 
 
+def deprecated(replacement):
+    return f"/// The former name of [{replacement}].\n@Deprecated('Renamed to {replacement}')\n"
+
+
 class Facade:
     def __init__(self, sources):
         self.classes, self.enums = {}, {}
@@ -310,6 +321,9 @@ class Facade:
     def doc(self, owner, method, source, position):
         name = self.look(RENAMED, owner, method) or method
         text = self.look(DOCS, owner, name)
+        if replacement := self.look(DEPRECATED, owner, method):
+            replacement = RENAMED.get((owner, replacement), replacement)
+            return deprecated(replacement)
         text = raw_doc(source, position) if text is None else text
         if not text:
             self.undocumented.append(owner if name is None else f"{owner}.{name}")
@@ -470,6 +484,8 @@ class Facade:
                 members.append(doc + (
                     f"late final {kind} {name} = _native(() => {value});" if plain_copy
                     else f"{kind} get {name} => _native(() => {value});"))
+                if former := self.look(FORMER, owner, method):
+                    members.append(f"{deprecated(name)}{kind} get {former} => {name};")
                 continue
             doc = self.doc(owner, method, self.classes[owner], m.start())
             params, args = self.call(owner, method, m[4])
@@ -610,9 +626,9 @@ T _consume<T>(T Function(raw.{owner} native) action) {{
 
     def check_tables(self):
         expected = set()
-        for table in (OMITTED, RENAMED, RENAMED_ARGUMENTS, METHODS, INTEGERS, FLAGS, DATE_TIMES,
+        for table in (OMITTED, RENAMED, FORMER, RENAMED_ARGUMENTS, METHODS, INTEGERS, FLAGS, DATE_TIMES,
                       OPTIONAL_EXEMPTIONS, NAMED, CUSTOM, SNAPSHOT_CUSTOM, CONSUMING,
-                      READABLE_AFTERWARDS, DOCS):
+                      READABLE_AFTERWARDS, DEPRECATED, DOCS):
             expected |= set(table)
         for owner, methods in generate_kotlin.DECIMAL_OUTPUTS.items():
             expected |= {("decimal", owner, method) for method in methods}

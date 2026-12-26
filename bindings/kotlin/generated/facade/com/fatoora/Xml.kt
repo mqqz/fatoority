@@ -40,6 +40,18 @@ class Xml internal constructor(internal val raw: com.fatoora.raw.Xml) : NativeRe
             unwrap(com.fatoora.raw.Xml.validate(checkedText(xml)))
         }
 
+        /**
+         * The Base64 invoice hash of invoice XML, signed or not. This is not a
+         * checksum of the text: the signature and the QR code are left out. It does not
+         * check the signature or the hash inside the invoice.
+         */
+        @JvmStatic
+        fun computeInvoiceHash(xml: String): String = nativeCall(listOfNotNull()) {
+            unwrap(com.fatoora.raw.Xml.computeInvoiceHash(checkedText(xml)))
+        }
+
+        /** The former name of [computeInvoiceHash]. */
+        @Deprecated("Renamed to computeInvoiceHash", ReplaceWith("computeInvoiceHash(xml)"))
         @JvmStatic
         fun hash(xml: String): String = nativeCall(listOfNotNull()) {
             unwrap(com.fatoora.raw.Xml.hash(checkedText(xml)))

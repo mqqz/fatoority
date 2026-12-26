@@ -6,6 +6,9 @@ Renewing production credentials now tells you when ZATCA wants compliance checks
 first, and the HTTP client has limits and settings. Renewals and the test endpoint
 are breaking changes. Before-and-after code for each language: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
+The methods that calculate the invoice hash have clearer names in every language.
+The old names still work and are deprecated.
+
 ### Rust (`fatoora-core`)
 
 #### Changed (breaking)
@@ -38,6 +41,9 @@ are breaking changes. Before-and-after code for each language: [0.8 to 0.9](http
   machine without a proxy.
 - `ZatcaError::ResponseTooLarge`. The limit is enforced while the body is read, also
   without a `Content-Length`.
+- `SignedInvoice::compute_invoice_hash`, `FinalizedInvoice::compute_invoice_hash`
+  and `invoice::compute_invoice_hash(xml)` calculate the invoice hash.
+  `SignedInvoice::invoice_hash` still reads the hash stored in the signed XML.
 - `CsidCredentials::certificate` reads the certificate in the credentials, so you no
   longer decode the `binarySecurityToken` yourself:
   `InvoiceSigner::new(credentials.certificate()?, key)`. For a stored token there is
@@ -68,6 +74,11 @@ are breaking changes. Before-and-after code for each language: [0.8 to 0.9](http
   environment, which the response does not contain.
 - `InvoiceRequest::operation`, and `env` on the prepared requests for credentials,
   return the value to store with the response.
+
+#### Deprecated
+
+- `SignedInvoice::hash`, `FinalizedInvoice::hash` and `invoice::hash_xml`, for the
+  names above. The values are the same.
 
 #### Fixed
 
@@ -136,6 +147,10 @@ are breaking changes. Before-and-after code for each language: [0.8 to 0.9](http
   `connectTimeout`, `maxResponseBytes` and `endpoint`, and JavaScript `timeoutMs`,
   `maxResponseBytes` and `endpoint`.
 - The error details types `client_config` and `api_response_too_large`.
+- `compute_invoice_hash`, in each language's spelling, with the same meaning as in
+  Rust. It is a method everywhere.
+- Dart: `SignedInvoice.invoiceHash`, the name that the other languages already use
+  for the hash stored in the signed XML.
 - Compliance and production credentials have `certificate`, and `Certificate` has
   `from_binary_security_token`, in each language's naming. A token in another form is an
   invalid-input error of the type `binary_security_token`.
@@ -152,8 +167,17 @@ are breaking changes. Before-and-after code for each language: [0.8 to 0.9](http
 - A prepared request has the `operation` or `env` to store with its response
   (`environment` in Dart). Python has no prepared requests.
 
+#### Deprecated
+
+- `hash` and `hash_xml` (`Xml.hash`, or `fatoora_xml_hash` in C), and `signedHash`
+  in Dart, for the names above. Python gives a `DeprecationWarning`, C#, Kotlin,
+  Java and Dart warn at compile time, and TypeScript editors mark them. C and C++
+  only have a comment.
+
 #### Fixed
 
+- The Dart documentation said that `SignedInvoice.fromXml` does not verify the
+  signature. It does, like every other language.
 - C#: a number that is not in the enum, such as `(ZatcaEnvironment)9`, throws an
   `ArgumentOutOfRangeException` in every method. It reached the native library, which
   treated it as another value, such as production.

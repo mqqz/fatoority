@@ -612,7 +612,7 @@ test('documented examples and signing work in the optimized artifact', async () 
   const key = readFileSync(new URL('../../../fatoora-core/tests/fixtures/sdk-parity/credentials/private-key.der', import.meta.url));
   const signer = sdk.InvoiceSigner.fromDer(cert, key);
   const signed = examples.signInvoice(xml, signer.certificate().toPem(), sdk.SigningKey.fromDer(key).toPem());
-  assert.equal(sdk.Xml.hash(signed), sdk.Xml.hash(xml));
+  assert.equal(sdk.Xml.computeInvoiceHash(signed), sdk.Xml.computeInvoiceHash(xml));
   assert.ok(sdk.SignedInvoice.fromXml(signed).signature);
   // WASM has no clock: the facade supplies the host time and hides the `*At` forms.
   for (const name of ['signAt', 'signXmlAt']) assert.equal(name in sdk.InvoiceSigner.prototype, false, name);
@@ -655,10 +655,27 @@ test('validation options preserve Rust errors before host clock injection', () =
   }
 });
 
-test('imported signed invoice hashes its stored XML', () => {
-  for (const kind of ['standard', 'simplified']) {
-    const xml = loadFixture(`sdk-parity/cases/${kind}-invoice/sdk-signed.xml`);
-    assert.equal(sdk.SignedInvoice.fromXml(xml).hash, sdk.Xml.hash(xml));
+test('stored and computed invoice hashes agree, and former names still work', () => {
+  for (const [kind, id] of [['standard', 'INV-STD-1001'], ['simplified', 'INV-1']]) {
+    const directory = `sdk-parity/cases/${kind}-invoice`;
+    const xml = loadFixture(`${directory}/sdk-signed.xml`);
+    const { hash } = JSON.parse(loadFixture(`${directory}/expected.json`));
+    const signed = sdk.SignedInvoice.fromXml(xml);
+    assert.equal(signed.invoiceHash, hash);
+    assert.equal(signed.computeInvoiceHash(), hash);
+    assert.equal(sdk.Xml.computeInvoiceHash(xml), hash);
+    // Signing does not change the hash.
+    const unsigned = loadFixture(`${directory}/input.xml`);
+    assert.equal(sdk.Xml.computeInvoiceHash(unsigned), hash);
+    const finalized = sdk.FinalizedInvoice.fromXml(unsigned);
+    assert.equal(finalized.computeInvoiceHash(), sdk.Xml.computeInvoiceHash(finalized.xml));
+    // Computing does not verify the stored hash; reading the signed invoice does.
+    const changed = xml.replaceAll(id, 'CHANGED');
+    assert.notEqual(sdk.Xml.computeInvoiceHash(changed), hash);
+    assert.throws(() => sdk.SignedInvoice.fromXml(changed), sdk.FatooraError);
+    assert.equal(signed.hash, hash);
+    assert.equal(sdk.Xml.hash(xml), hash);
+    assert.equal(finalized.hash, finalized.computeInvoiceHash());
   }
 });
 
@@ -862,7 +879,7 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
   const pending = sdk.Xml.beginSigning(xml, certificate);
   const prehash = pending.prehash();
   assert.ok(prehash instanceof Uint8Array);
-  const hash = createHash('sha256').update(Buffer.from(sdk.Xml.hash(xml), 'base64')).digest();
+  const hash = createHash('sha256').update(Buffer.from(sdk.Xml.computeInvoiceHash(xml), 'base64')).digest();
   assert.deepEqual(Buffer.from(prehash), hash, 'prehash = SHA-256(invoice hash)');
   assert.equal(pending.finishDer(hsmDer), software.xml);
   assert.throws(() => pending.finishDer(hsmDer), sdk.InvalidInputError, 'consumed');

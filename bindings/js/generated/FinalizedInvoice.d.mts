@@ -29,6 +29,16 @@ export class FinalizedInvoice {
      */
     ensureChainPosition(position: ChainPosition): void;
 
+    /**
+     * The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+     * not change it. For an invoice read from XML, this is the hash of the XML written
+     * again, which can differ from the hash of the source text.
+     */
+    computeInvoiceHash(): string;
+
+    /**
+     * Deprecated: the former name of `compute_invoice_hash`.
+     */
     hash(): string;
 
     xml(): string;

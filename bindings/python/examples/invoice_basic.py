@@ -40,7 +40,7 @@ def main() -> None:
         .build()
     )
     print(invoice.xml)
-    print(invoice.issue_datetime.isoformat(), invoice.hash())
+    print(invoice.issue_datetime.isoformat(), invoice.compute_invoice_hash())
 
 
 if __name__ == "__main__":

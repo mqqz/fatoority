@@ -12,6 +12,7 @@ internal interface SignedInvoiceLib: Library {
     fun fatoora_SignedInvoice_data(handle: Pointer): ResultPointerPointer
     fun fatoora_SignedInvoice_totals(handle: Pointer): ResultPointerPointer
     fun fatoora_SignedInvoice_ensure_chain_position(handle: Pointer, position: Pointer): ResultUnitPointer
+    fun fatoora_SignedInvoice_compute_invoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_xml(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SignedInvoice_qr_code(handle: Pointer, write: Pointer): ResultUnitPointer
@@ -158,6 +159,30 @@ class SignedInvoice internal constructor (
         }
     }
 
+    /**
+     * The Base64 invoice hash, calculated from the signed XML on each call. It always
+     * equals the stored hash, which needs no calculation.
+     */
+    fun computeInvoiceHash(): Result<String> {
+        val write = DW.lib.diplomat_buffer_write_create(0)
+        val returnVal = lib.fatoora_SignedInvoice_compute_invoice_hash(handle, write);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+
+            val returnString = DW.writeToString(write)
+            return returnString.ok()
+        } else {
+            DW.lib.diplomat_buffer_write_destroy(write)
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Deprecated: the former name of `compute_invoice_hash`.
+     */
     fun hash(): Result<String> {
         val write = DW.lib.diplomat_buffer_write_create(0)
         val returnVal = lib.fatoora_SignedInvoice_hash(handle, write);
@@ -246,6 +271,11 @@ class SignedInvoice internal constructor (
         }
     }
 
+    /**
+     * The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
+     * previous invoice hash. Signing and reading signed XML fail unless it matches the
+     * content. ZATCA's clearance does not change it.
+     */
     fun invoiceHash(): Result<String> {
         val write = DW.lib.diplomat_buffer_write_create(0)
         val returnVal = lib.fatoora_SignedInvoice_invoice_hash(handle, write);

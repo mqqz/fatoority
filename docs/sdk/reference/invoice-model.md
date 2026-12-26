@@ -24,7 +24,7 @@ Building checks formats and amounts. It does not run ZATCA's business rules; use
 | UUID | {{ b("set_uuid", "uuid") }} | A new UUID for each invoice.{% if slug != "rust" %} Only checked for blank text.{% endif %} |
 | Issue time | {{ b("set_issue_datetime", "issue_datetime", "setIssueDateTime") }} | UTC, such as `2026-10-15T09:30:00Z`. |
 | Currency | {{ b("set_currency", "currency") }} | An ISO code, such as `SAR`. |
-| Previous invoice hash | {{ b("set_previous_invoice_hash", "previous_invoice_hash") }} | The hash of this device's previous invoice. The builder does not check the chain; a [chain position](#chain-position) sets this and the counter together. |
+| Previous invoice hash | {{ b("set_previous_invoice_hash", "previous_invoice_hash") }} | The [invoice hash](invoice-signing.md#invoice-hash) of this device's previous invoice, not a checksum of its file. The builder does not check the chain; a [chain position](#chain-position) sets this and the counter together. |
 | Invoice counter | {{ b("set_invoice_counter", "invoice_counter") }} | A whole number that goes up by one per invoice. |
 | Seller | {{ b("set_seller", "seller") }} | Name, address and VAT number. Another ID, such as a CRN, is optional. |
 | Payment means | {{ b("add_payment_means", "payment_means") }} | A payment code, such as `10` for cash. The code list is not checked. |
@@ -277,7 +277,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 
     ### Read invoice data
 
-    Both invoice types provide `data() -> &InvoiceData`, `totals() -> &InvoiceTotals`, and `hash() -> Result<InvoiceHash, SigningError>`. Read fields through the returned data's accessor methods, including `id()`, `uuid() -> &InvoiceUuid`, `issue_date() -> InvoiceDate`, `issue_time() -> InvoiceTime`, `previous_invoice_hash() -> &InvoiceHash`, `seller()`, `buyer()`, `line_items()`, `flags()`, and `invoice_type()`. Decimal accessors return `Decimal`; optional fields return `Option`.
+    Both invoice types provide `data() -> &InvoiceData`, `totals() -> &InvoiceTotals`, and `compute_invoice_hash() -> Result<InvoiceHash, SigningError>`. Read fields through the returned data's accessor methods, including `id()`, `uuid() -> &InvoiceUuid`, `issue_date() -> InvoiceDate`, `issue_time() -> InvoiceTime`, `previous_invoice_hash() -> &InvoiceHash`, `seller()`, `buyer()`, `line_items()`, `flags()`, and `invoice_type()`. Decimal accessors return `Decimal`; optional fields return `Option`.
 
     `FinalizedInvoice::sign(self, signer: &InvoiceSigner) -> Result<SignedInvoice, SigningError>` consumes the finalized invoice even if signing fails. Signed metadata and XML access are described in [signing](invoice-signing.md) and [XML](xml.md).
 
@@ -356,7 +356,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
     | `flags` | `set[InvoiceFlag]` |
     | `xml` | `str` |
 
-    Methods: `line_item(index: int) -> InvoiceLineItem`, `hash() -> str` (recomputes the base64 invoice hash), and the queries `is_third_party()`, `is_nominal()`, `is_export()`, `is_summary()`, `is_self_billed()` and `is_simplified()`.
+    Methods: `line_item(index: int) -> InvoiceLineItem`, `compute_invoice_hash() -> str` (calculates the [invoice hash](invoice-signing.md#invoice-hash)), and the queries `is_third_party()`, `is_nominal()`, `is_export()`, `is_summary()`, `is_self_billed()` and `is_simplified()`.
 
     ### Value models
 
@@ -760,7 +760,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 | Data | Everything you set: identity, type, parties, notes, references, flags, items and adjustments. |
 | Item | Description, quantity, unit, unit price, total, VAT rate, VAT amount and category. Positions start at zero. |
 | Totals | Sum of lines, allowances, charges, taxable amount, VAT, total with VAT, prepaid amount, rounding, and amount to pay. |
-| Hash | The invoice hash. The next invoice carries it as its previous hash. |
+| Hash | The [invoice hash](invoice-signing.md#invoice-hash). The next invoice carries it as its previous hash. |
 
 A signed invoice also has the [signature details and QR code](invoice-signing.md).
 Reading an invoice from [XML](xml.md) gives you the same data.

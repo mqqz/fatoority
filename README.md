@@ -406,11 +406,10 @@ fatoora qr-read --invoice signed.xml
 
 Rust
 ```rust
-use fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml;
+use fatoora_core::invoice::compute_invoice_hash;
 
 let xml = std::fs::read_to_string("invoice.xml")?;
-let invoice = parse_finalized_invoice_xml(&xml)?;
-let hash = invoice.hash()?;
+let hash = compute_invoice_hash(&xml)?;
 ```
 
 CLI

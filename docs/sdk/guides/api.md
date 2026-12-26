@@ -193,10 +193,11 @@ The `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted
 | Rejected | Read the messages, fix the data, and issue a **new** invoice. |
 | No answer, a timeout or a server error | Send **the same signed XML** again later. |
 
-!!! warning "Never sign an invoice twice"
+!!! warning "Never build an invoice twice"
 
-    ZATCA recognizes a repeat by its hash. Signing again changes the hash, so the
-    sale could be reported twice.
+    ZATCA recognizes a repeat by its UUID and hash. An invoice that you build again, with a new
+    UUID or time, is a different invoice, so the sale could be reported twice. Store the
+    signed XML and send that.
 
 ## Clear a standard invoice
 

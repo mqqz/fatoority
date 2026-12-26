@@ -744,30 +744,39 @@ impl From<uuid::Uuid> for InvoiceUuid {
     }
 }
 
-/// Previous invoice hash (the `PIH` additional document reference).
+/// An invoice hash in its Base64 text form.
 ///
-/// Accepts any input that is non-empty after trimming surrounding whitespace;
-/// the stored value is trimmed. Pass it to [`InvoiceBuilder::previous_invoice_hash`].
+/// Two different things use this type:
+///
+/// - The hash of an invoice, as [`compute_invoice_hash`] returns it: 44 characters,
+///   the Base64 of a 32-byte SHA-256 digest.
+/// - The previous invoice hash (the `PIH` additional document reference), for
+///   [`InvoiceBuilder::previous_invoice_hash`]. It is the hash of the invoice issued
+///   before this one, copied unchanged. The first invoice of a device has no
+///   predecessor and carries a fixed value of 88 characters instead, the Base64 of
+///   the *hexadecimal* SHA-256 of `"0"`.
+///
+/// [`InvoiceHash::parse`] accepts any text that is not blank, so that existing
+/// documents can be read. A value that is not a hash is only reported later, by the
+/// `PIH_FORMAT` check of [`Validator::validate_zatca`](validation::Validator::validate_zatca).
+/// [`ChainPosition::after`] refuses it at once.
 ///
 /// # Examples
 /// ```rust
 /// use fatoora_core::invoice::InvoiceHash;
 ///
-/// let hash = InvoiceHash::parse("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==")?;
-/// assert!(hash.as_str().ends_with("=="));
+/// let first = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==";
+/// assert_eq!(InvoiceHash::parse(first)?.as_str(), first);
 /// assert!(InvoiceHash::parse("").is_err());
 /// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
 /// ```
-///
-/// # Errors
-/// [`InvoiceHash::parse`] returns [`InvoiceError::Validation`] with an
-/// [`InvoiceField::PreviousInvoiceHash`] / [`ValidationKind::Empty`] issue for
-/// blank input.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct InvoiceHash(String);
 
 impl InvoiceHash {
     /// Trims the input and wraps it; the Base64 encoding is not checked.
+    ///
+    /// The [`FromStr`] and [`TryFrom`] conversions do the same.
     ///
     /// # Errors
     /// Returns [`InvoiceError::Validation`] with an [`InvoiceField::PreviousInvoiceHash`] /
@@ -819,19 +828,27 @@ impl TryFrom<&str> for InvoiceHash {
     }
 }
 
-/// Compute the ZATCA invoice hash of an XML invoice.
+/// Compute the ZATCA invoice hash of an XML invoice, signed or not.
 ///
-/// The hash is the base64-encoded SHA-256 digest of the invoice after ZATCA
-/// canonicalisation (the `UBLExtensions`, `cac:Signature` and QR document
-/// reference removed, then canonicalised). It is the value signed into the invoice and the value the
-/// next invoice in the chain carries as its previous invoice hash (`PIH`).
+/// The hash is the Base64 SHA-256 digest of the invoice without its `UBLExtensions`,
+/// `cac:Signature` and QR document reference, in Canonical XML 1.1. It is the value that
+/// is signed into the invoice, and the value that the next invoice carries as its
+/// previous invoice hash ([`InvoiceBuilder::previous_invoice_hash`]).
+///
+/// It is not a checksum of the file. Signing the XML, adding its QR code or replacing its
+/// signature does not change this hash, so it cannot tell two signed versions of one
+/// invoice apart. Changing any other element does change the hash, even if only the
+/// whitespace between elements changes.
+///
+/// This function does not check the signature or compare the result with the hash inside
+/// the invoice. [`xml::parse::parse_signed_invoice_xml`] does both.
 ///
 /// # Examples
 /// ```rust
-/// use fatoora_core::invoice::hash_xml;
+/// use fatoora_core::invoice::compute_invoice_hash;
 ///
 /// let xml = include_str!("../tests/fixtures/invoices/sample-simplified-invoice.xml");
-/// let hash = hash_xml(xml)?;
+/// let hash = compute_invoice_hash(xml)?;
 /// assert_eq!(hash.as_str().len(), 44);
 /// # Ok::<(), fatoora_core::invoice::sign::SigningError>(())
 /// ```
@@ -839,8 +856,17 @@ impl TryFrom<&str> for InvoiceHash {
 /// # Errors
 /// Returns [`sign::SigningError::Xml`] if the XML cannot be parsed or
 /// canonicalised.
-pub fn hash_xml(xml: &str) -> std::result::Result<InvoiceHash, sign::SigningError> {
+pub fn compute_invoice_hash(xml: &str) -> std::result::Result<InvoiceHash, sign::SigningError> {
     sign::invoice_hash_base64_from_xml(xml).map(InvoiceHash)
+}
+
+/// The former name of [`compute_invoice_hash`].
+///
+/// # Errors
+/// The same as [`compute_invoice_hash`].
+#[deprecated(since = "0.9.0", note = "renamed to `compute_invoice_hash`")]
+pub fn hash_xml(xml: &str) -> std::result::Result<InvoiceHash, sign::SigningError> {
+    compute_invoice_hash(xml)
 }
 
 /// Postal address for parties.

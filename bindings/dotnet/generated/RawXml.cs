@@ -18,6 +18,9 @@ internal partial struct Xml
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Xml_validate", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultBoolBindingError Validate(DiplomatSliceU8 xml);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Xml_compute_invoice_hash", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError ComputeInvoiceHash(DiplomatSliceU8 xml, DiplomatWrite* writeable);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Xml_hash", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError Hash(DiplomatSliceU8 xml, DiplomatWrite* writeable);
 

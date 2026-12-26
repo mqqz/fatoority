@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::invoice::hash_xml;
+use crate::invoice::compute_invoice_hash;
 
 const DS_NS: &str = "http://www.w3.org/2000/09/xmldsig#";
 
@@ -30,7 +30,7 @@ fn fixture_invoices_match_hash_digest() {
             .and_then(|node| node.text())
             .expect("invoice digest")
             .trim();
-        let actual_invoice_digest = hash_xml(&xml).expect("invoice hash");
+        let actual_invoice_digest = compute_invoice_hash(&xml).expect("invoice hash");
         assert_eq!(
             expected_invoice_digest,
             actual_invoice_digest.as_str(),

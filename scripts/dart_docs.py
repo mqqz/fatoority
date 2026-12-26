@@ -80,7 +80,6 @@ production: The live environment.""",
 data: The invoice's contents.
 fromFile: Reads invoice XML from a local file.
 fromXml: Reads invoice XML.
-hash: The invoice hash in Base64. The next invoice needs it as its previous invoice hash.
 totals: The calculated totals.
 xml: The unsigned invoice XML.""",
     "InvoiceBuilder": """
@@ -104,7 +103,7 @@ setId: Sets the invoice number.
 setPayableRoundingAmount: Sets the rounding added to the payable amount.
 setPaymentInstruction: Sets the note on the first means of payment, such as the reason for a credit note.
 setPrepaidAmount: Sets the amount already paid.
-setPreviousInvoiceHash: Sets the hash of the previous invoice, which links the invoices in a chain.
+setPreviousInvoiceHash: Sets the hash of the invoice issued before this one, in Base64.\\n\\nTake it from [SignedInvoice.invoiceHash] of that invoice. It is not a checksum of the XML file, and the builder does not check it.
 setPurchaseOrderId: Sets the purchase order number.
 setSeller: Sets the seller. [otherId] is a further identifier, such as a commercial registration number with the [scheme] `CRN`.
 setTaxCurrency: Sets the currency for tax reporting and the VAT total in it.
@@ -258,15 +257,13 @@ withInstructionNote: Returns a copy with another note.""",
     "SignedInvoice": """A signed invoice, ready to report or clear.
 certificateHash: The hash of the signing certificate, as embedded in the signature.
 data: The invoice's contents.
-fromFile: Reads signed invoice XML from a local file. Does not verify the signature.
-fromXml: Reads signed invoice XML. Does not verify the signature.
-hash: The invoice hash in Base64, calculated from [xml]. The next invoice needs it as its previous invoice hash.
+fromFile: Reads signed invoice XML from a local file, with the same checks as [SignedInvoice.fromXml].
+fromXml: Reads signed invoice XML.\\n\\nThrows an error unless the signature, the invoice hash and the QR code match the content. It does not check that the signing certificate is trusted.
 issuer: The issuer of the signing certificate.
 publicKey: The public key of the signing certificate as Base64 DER text, not a [PublicKey].
 qrCode: The QR code's content in Base64. Draw it with any QR package.
 serialNumber: The serial number of the signing certificate, in decimal.
 signature: The signature, as Base64 DER.
-signedHash: The invoice hash stated in the signature.\\n\\nIt equals [hash] unless the XML changed after signing. Use [Xml.validateZatca] to verify the signature itself.
 signedPropertiesHash: The hash of the signature's signed properties.
 signingTime: The signing time exactly as in the signature.\\n\\nIt is text because ZATCA's format has no time zone. This library states the issue time as the invoice gives it.
 toXmlBase64: The signed XML as Base64.

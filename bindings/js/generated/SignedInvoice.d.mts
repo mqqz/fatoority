@@ -27,6 +27,15 @@ export class SignedInvoice {
      */
     ensureChainPosition(position: ChainPosition): void;
 
+    /**
+     * The Base64 invoice hash, calculated from the signed XML on each call. It always
+     * equals the stored hash, which needs no calculation.
+     */
+    computeInvoiceHash(): string;
+
+    /**
+     * Deprecated: the former name of `compute_invoice_hash`.
+     */
     hash(): string;
 
     xml(): string;
@@ -40,6 +49,11 @@ export class SignedInvoice {
      */
     publicKey(): string;
 
+    /**
+     * The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
+     * previous invoice hash. Signing and reading signed XML fail unless it matches the
+     * content. ZATCA's clearance does not change it.
+     */
     invoiceHash(): string;
 
     toXmlBase64(): string;

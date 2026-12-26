@@ -71,9 +71,11 @@ no complete answer, HTTP 429 and HTTP 5xx.
 | Transient error | Wait, then send the same signed XML again. Limit how often you try. |
 | Other error | Fix the cause first |
 
-**Send the exact signed XML that you stored.** ZATCA knows an invoice by its hash, so the same
-bytes give you a duplicate at worst. If you sign it again, it has a new hash and counts as a
-second invoice.
+**Send the exact signed XML that you stored.** ZATCA knows an invoice by its UUID and its hash, so
+the same bytes give you a duplicate at worst. If you build it again, with a new UUID or time, it has a
+new hash and counts as a second invoice. Signing the same XML again
+[keeps the hash](xml-and-schemas.md#the-invoice-hash), but the signature can differ, and then you no
+longer have a copy of what ZATCA received.
 
 ## Reading a stored response { #stored-responses }
 

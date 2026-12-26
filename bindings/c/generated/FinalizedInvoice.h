@@ -36,6 +36,9 @@ fatoora_FinalizedInvoice_totals_result fatoora_FinalizedInvoice_totals(const Fin
 typedef struct fatoora_FinalizedInvoice_ensure_chain_position_result {union { BindingError* err;}; bool is_ok;} fatoora_FinalizedInvoice_ensure_chain_position_result;
 fatoora_FinalizedInvoice_ensure_chain_position_result fatoora_FinalizedInvoice_ensure_chain_position(const FinalizedInvoice* self, const ChainPosition* position);
 
+typedef struct fatoora_FinalizedInvoice_compute_invoice_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_FinalizedInvoice_compute_invoice_hash_result;
+fatoora_FinalizedInvoice_compute_invoice_hash_result fatoora_FinalizedInvoice_compute_invoice_hash(const FinalizedInvoice* self, DiplomatWrite* write);
+
 typedef struct fatoora_FinalizedInvoice_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_FinalizedInvoice_hash_result;
 fatoora_FinalizedInvoice_hash_result fatoora_FinalizedInvoice_hash(const FinalizedInvoice* self, DiplomatWrite* write);
 

@@ -361,9 +361,12 @@ impl InvoiceBuilder {
         self
     }
 
-    /// Set the previous invoice hash (PIH).
+    /// Set the previous invoice hash (PIH): the hash of the invoice this device issued
+    /// before this one, whatever its type and whether or not ZATCA accepted it.
     ///
-    /// Parse a string with [`InvoiceHash::parse`]. Replaces any previously set value.
+    /// Take it from [`SignedInvoice::invoice_hash`] of that invoice, or parse the
+    /// text you stored with [`InvoiceHash::parse`]. Do not pass a checksum of the
+    /// XML file. The builder does not check the value. Replaces any previously set value.
     pub fn previous_invoice_hash(mut self, hash: InvoiceHash) -> Self {
         self.previous_invoice_hash = Some(hash);
         self
@@ -944,18 +947,34 @@ impl FinalizedInvoice {
         }
     }
 
-    /// Hash the XML serialization of this finalized model.
+    /// Compute the invoice hash of the XML that [`to_xml`](Self::to_xml) writes.
     ///
-    /// This is the value the next invoice in the chain passes to
-    /// [`InvoiceBuilder::previous_invoice_hash`].
+    /// Signing does not change the hash, so the signed invoice has the same one, and the
+    /// next invoice in the chain carries it as its
+    /// [`previous_invoice_hash`](InvoiceBuilder::previous_invoice_hash).
+    ///
+    /// For an invoice parsed from XML, this is the hash of the regenerated XML, which can
+    /// differ from the hash of the source. Hash the source text itself with
+    /// [`compute_invoice_hash`](super::compute_invoice_hash).
+    ///
+    /// Each call writes and hashes the XML again.
     ///
     /// # Errors
     /// Returns [`SigningError`] if XML serialization, parsing, or hashing fails.
-    pub fn hash(&self) -> Result<InvoiceHash, SigningError> {
+    pub fn compute_invoice_hash(&self) -> Result<InvoiceHash, SigningError> {
         let xml = self
             .to_xml()
             .map_err(|e| SigningError::SigningError(e.to_string()))?;
-        super::hash_xml(&xml)
+        super::compute_invoice_hash(&xml)
+    }
+
+    /// The former name of [`compute_invoice_hash`](Self::compute_invoice_hash).
+    ///
+    /// # Errors
+    /// The same as [`compute_invoice_hash`](Self::compute_invoice_hash).
+    #[deprecated(since = "0.9.0", note = "renamed to `compute_invoice_hash`")]
+    pub fn hash(&self) -> Result<InvoiceHash, SigningError> {
+        self.compute_invoice_hash()
     }
 
     /// Sign the invoice with the provided signer.
@@ -1048,22 +1067,44 @@ impl SignedInvoice {
         self.finalized.data().uuid()
     }
 
-    /// Return the embedded digest without recomputing or verifying it.
+    /// The invoice hash stored in the signed XML, read without calculating anything.
     ///
-    /// Equality with [`hash()`](Self::hash) alone does not verify signature authenticity.
+    /// This is the hash that ZATCA receives with the invoice, and the hash that the next
+    /// invoice in the chain passes to [`InvoiceBuilder::previous_invoice_hash`]. That
+    /// stays true for a standard invoice after ZATCA has cleared it, because clearance
+    /// does not change the hash.
+    ///
+    /// It always equals [`compute_invoice_hash`](Self::compute_invoice_hash): signing and
+    /// [`parse_signed_invoice_xml`](super::xml::parse::parse_signed_invoice_xml) fail
+    /// unless the stored hash, the signature and the QR code match the XML, and a
+    /// `SignedInvoice` cannot be changed afterwards. It does not prove that the signing
+    /// certificate is trusted or that ZATCA accepted the invoice.
     pub fn invoice_hash(&self) -> &InvoiceHash {
         self.signed_properties.invoice_hash()
     }
 
-    /// Recompute the invoice digest from the exact stored XML using ZATCA exclusions.
+    /// Compute the invoice hash again from the stored XML.
     ///
-    /// This is the value the next invoice in the chain passes to
-    /// [`InvoiceBuilder::previous_invoice_hash`].
+    /// The result always equals [`invoice_hash`](Self::invoice_hash),
+    /// which costs nothing to read. Use this for an independent check; each call parses
+    /// and hashes the XML.
     ///
     /// # Errors
     /// Returns [`SigningError`] if XML parsing or hashing fails.
+    pub fn compute_invoice_hash(&self) -> Result<InvoiceHash, SigningError> {
+        super::compute_invoice_hash(self.xml())
+    }
+
+    /// The former name of [`compute_invoice_hash`](Self::compute_invoice_hash).
+    ///
+    /// # Errors
+    /// The same as [`compute_invoice_hash`](Self::compute_invoice_hash).
+    #[deprecated(
+        since = "0.9.0",
+        note = "renamed to `compute_invoice_hash`; `invoice_hash` returns the same value without calculating it"
+    )]
     pub fn hash(&self) -> Result<InvoiceHash, SigningError> {
-        super::hash_xml(self.xml())
+        self.compute_invoice_hash()
     }
 
     /// Base64 DER ECDSA signature over the invoice hash.

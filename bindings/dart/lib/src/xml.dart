@@ -2,8 +2,18 @@ part of 'facade.dart';
 
 /// Operations on invoice XML text.
 abstract final class Xml {
-  /// The invoice hash (Base64 SHA-256), as the official ZATCA SDK computes it.
-  static String hash(String xml) => _native(() => raw.Xml.hash(_text(xml)));
+  /// Calculates the invoice hash of [xml], signed or not, in Base64.
+  ///
+  /// The next invoice needs it as its previous invoice hash. It is not a
+  /// checksum of the text: the signature and the QR code are left out. This does
+  /// not check the signature or the hash inside the invoice;
+  /// [SignedInvoice.fromXml] does.
+  static String computeInvoiceHash(String xml) =>
+      _native(() => raw.Xml.computeInvoiceHash(_text(xml)));
+
+  /// The former name of [computeInvoiceHash].
+  @Deprecated('Renamed to computeInvoiceHash')
+  static String hash(String xml) => computeInvoiceHash(xml);
 
   /// Checks [xml] against the UBL schema.
   ///

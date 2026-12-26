@@ -28,6 +28,9 @@ fatoora_Xml_validate_zatca_result fatoora_Xml_validate_zatca(DiplomatStringView 
 typedef struct fatoora_Xml_validate_result {union {bool ok; BindingError* err;}; bool is_ok;} fatoora_Xml_validate_result;
 fatoora_Xml_validate_result fatoora_Xml_validate(DiplomatStringView xml);
 
+typedef struct fatoora_Xml_compute_invoice_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_Xml_compute_invoice_hash_result;
+fatoora_Xml_compute_invoice_hash_result fatoora_Xml_compute_invoice_hash(DiplomatStringView xml, DiplomatWrite* write);
+
 typedef struct fatoora_Xml_hash_result {union { BindingError* err;}; bool is_ok;} fatoora_Xml_hash_result;
 fatoora_Xml_hash_result fatoora_Xml_hash(DiplomatStringView xml, DiplomatWrite* write);
 

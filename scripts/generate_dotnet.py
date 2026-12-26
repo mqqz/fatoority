@@ -9,7 +9,9 @@ them a second time this script rewrites the generated wrappers in place:
 * value getters (zero-argument instance methods returning a string, number,
   bool or enum, optional or not) become read-only properties;
   methods returning native-owned ``IDisposable`` snapshots stay methods so
-  ownership (``using``) remains explicit, as do ``To*``/``Into*`` conversions;
+  ownership (``using``) remains explicit, as do ``To*``/``Into*`` conversions and
+  ``Compute*`` calculations;
+* a method in ``scripts/deprecations.py`` is marked ``[Obsolete]``;
 * a fallible string getter ``X`` with an ``XPresent`` sibling (the FFI's
   ``x_present``/``x`` pair, see docs/development/diplomat.md) becomes one
   ``string?`` property that is null when ``XPresent`` is false; ``XPresent``
@@ -40,12 +42,14 @@ import re
 import subprocess
 import tempfile
 
+import deprecations
+
 ROOT = Path(__file__).resolve().parents[1]
 FFI = ROOT / "fatoora-ffi/src"
 CORE = ROOT / "fatoora-core/src"
 
 VALUE_TYPES = {"string", "bool", "byte", "ushort", "int", "uint", "ulong", "nuint"}
-METHOD_PREFIXES = ("To", "Into", "As")
+METHOD_PREFIXES = ("To", "Into", "As", "Compute")
 SIGNATURE = re.compile(
     r"^    public (?P<static>static )?(?P<ret>[\w<>\[\]?]+) (?P<name>\w+)\((?P<params>.*)\)$")
 # Raw members wrapped by hand-written idiomatic overloads: (Class, Method) -> private name.
@@ -61,6 +65,9 @@ THROW = "throw new BindingErrorException(new BindingError(result.Err));"
 
 def pascal(snake):
     return "".join(part[:1].upper() + part[1:] for part in snake.split("_"))
+
+
+DEPRECATED = deprecations.by_name(pascal)
 
 
 def camel(snake):
@@ -205,6 +212,8 @@ def transform_class(name, text, inputs, outputs, enums):
                        and not any(method.startswith(p) and method[len(p):][:1].isupper()
                                    for p in METHOD_PREFIXES)
                        and (base in VALUE_TYPES or base == "decimal" or base in enums))
+        if replacement := DEPRECATED.get(key):
+            result.append(f'    [Obsolete("Renamed to {replacement}.")]')
         if is_property:
             if method == name:
                 raise SystemExit(f"{name}.{method}: property would share its class name")
@@ -267,6 +276,7 @@ def transform(sources):
     sources["Utf8.cs"] = sources["Utf8.cs"].replace(lenient, (
         "private static readonly System.Text.UTF8Encoding Strict = new System.Text.UTF8Encoding(false, true);\n\n"
         "    public static byte[] Clone(string value) => Strict.GetBytes(value);"))
+    deprecations.require_all(seen, DEPRECATED)
     missing = (set(inputs) | outputs | set(PRIVATE_METHODS)) - seen
     if missing:
         raise SystemExit(f"Decimal members missing from C# output: {sorted(missing)}")

@@ -309,7 +309,8 @@ function withClock(json) {
 export class Xml {
   constructor() { throw new TypeError('Xml has only static methods'); }
   static validate(xml) { return NativeXml.validate(xml); }
-  static hash(xml) { return NativeXml.hash(xml); }
+  static computeInvoiceHash(xml) { return NativeXml.computeInvoiceHash(xml); }
+  static hash(xml) { return Xml.computeInvoiceHash(xml); }
   static validateZatca(xml, options = null) {
     return report(NativeXml.validateZatca(xml, withClock(optionsJson(options))));
   }

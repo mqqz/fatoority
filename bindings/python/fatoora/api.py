@@ -13,6 +13,7 @@ import re
 from threading import RLock
 from typing import Any, Literal, Optional, Union
 import uuid as _uuid
+import warnings
 
 from . import _native
 from .errors import FatooraError, InvalidInputError
@@ -103,6 +104,11 @@ class MessageType(_WireStatus):
     INFO = "INFO"
     WARNING = "WARNING"
     ERROR = "ERROR"
+
+
+def _renamed(old: str, new: str) -> None:
+    """Warn the caller of a member that is kept under its former name."""
+    warnings.warn(f"{old} is renamed to {new}", DeprecationWarning, stacklevel=3)
 
 
 def _wire_status(cls, text: Optional[str]):
@@ -1682,9 +1688,19 @@ class _Invoice(_Owned):
         """The invoice XML."""
         return self._invoke("xml")
 
+    def compute_invoice_hash(self) -> str:
+        """Calculate the base64 invoice hash of this invoice's XML.
+
+        Signing does not change it, and a signed invoice already stores it as
+        ``invoice_hash``. For an unsigned invoice read from XML, this is the hash of
+        ``xml``, which can differ from the hash of the source text.
+        """
+        return self._invoke("compute_invoice_hash")
+
     def hash(self) -> str:
-        """Compute the base64 invoice hash (the next invoice's ``previous_invoice_hash``)."""
-        return self._invoke("hash")
+        """Deprecated: renamed to ``compute_invoice_hash``."""
+        _renamed("hash()", "compute_invoice_hash()")
+        return self.compute_invoice_hash()
 
     def ensure_chain_position(self, position: ChainPosition) -> None:
         """Raise ``ValidationError`` unless the invoice has the position's counter and previous hash.
@@ -1743,7 +1759,11 @@ class SignedInvoice(_Invoice):
 
     @property
     def invoice_hash(self) -> str:
-        """The invoice hash stored in the signature (see ``hash()`` to recompute it)."""
+        """The base64 invoice hash stored in the signed XML.
+
+        The next invoice needs it as its ``previous_invoice_hash``. Signing and ``from_xml`` fail
+        unless it matches the content. ZATCA's clearance does not change it.
+        """
         return self._invoke("invoice_hash")
 
     @property
@@ -2026,6 +2046,11 @@ class InvoiceBuilder(_Owned):
         return self._set("set_currency", currency_code)
 
     def set_previous_invoice_hash(self, previous_invoice_hash: str) -> "InvoiceBuilder":
+        """Set the base64 hash of the invoice issued before this one.
+
+        Take it from that invoice's ``invoice_hash``. It is not a checksum of the XML
+        file, and the builder does not check it.
+        """
         return self._set("set_previous_invoice_hash", previous_invoice_hash)
 
     def set_invoice_counter(self, invoice_counter: int) -> "InvoiceBuilder":
@@ -2444,6 +2469,17 @@ def begin_signing_xml(xml: str, certificate: Certificate) -> PendingXmlSignature
     return PendingXmlSignature._wrap(_call(_native.Xml.begin_signing, xml, certificate))
 
 
+def compute_invoice_hash(xml: str) -> str:
+    """Calculate the base64 invoice hash of invoice XML, signed or not.
+
+    The next invoice needs it as its ``previous_invoice_hash``. It is not a checksum of the text:
+    the signature and the QR code are left out. This does not check the signature or the hash
+    inside the invoice; ``SignedInvoice.from_xml`` does.
+    """
+    return _call(_native.Xml.compute_invoice_hash, xml)
+
+
 def hash_xml(xml: str) -> str:
-    """Base64 invoice hash of invoice XML (the next invoice's ``previous_invoice_hash``)."""
-    return _call(_native.Xml.hash, xml)
+    """Deprecated: renamed to ``compute_invoice_hash``."""
+    _renamed("hash_xml()", "compute_invoice_hash()")
+    return compute_invoice_hash(xml)

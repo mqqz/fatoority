@@ -241,6 +241,7 @@
     "billing_references": "property",
     "buyer": "property",
     "close": [],
+    "compute_invoice_hash": [],
     "contract_id": "property",
     "currency": "property",
     "ensure_chain_position": [
@@ -832,6 +833,7 @@
     "buyer": "property",
     "cert_hash": "property",
     "close": [],
+    "compute_invoice_hash": [],
     "contract_id": "property",
     "currency": "property",
     "ensure_chain_position": [
@@ -1133,6 +1135,9 @@
   "begin_signing_xml": [
     "xml",
     "certificate"
+  ],
+  "compute_invoice_hash": [
+    "xml"
   ],
   "decode_renewal_response": [
     "env",
