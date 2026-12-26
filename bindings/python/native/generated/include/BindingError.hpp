@@ -11,6 +11,8 @@
 #include <functional>
 #include <optional>
 #include <cstdlib>
+#include "ZatcaFinding.hpp"
+#include "ZatcaValidationReport.hpp"
 #include "diplomat_runtime.hpp"
 
 
@@ -23,6 +25,12 @@ namespace capi {
     void fatoora_BindingError_message(const _native::capi::BindingError* self, _native::diplomat::capi::DiplomatWrite* write);
 
     void fatoora_BindingError_details_json(const _native::capi::BindingError* self, _native::diplomat::capi::DiplomatWrite* write);
+
+    _native::capi::ZatcaValidationReport* fatoora_BindingError_issuance_report(const _native::capi::BindingError* self);
+
+    size_t fatoora_BindingError_issuance_findings_len(const _native::capi::BindingError* self);
+
+    _native::capi::ZatcaFinding* fatoora_BindingError_issuance_finding(const _native::capi::BindingError* self, size_t index);
 
     void fatoora_BindingError_destroy(BindingError* self);
 
@@ -61,6 +69,22 @@ inline void _native::BindingError::details_json_write(W& writeable) const {
     _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteTrait<W>::Construct(writeable);
     _native::capi::fatoora_BindingError_details_json(this->AsFFI(),
         &write);
+}
+
+inline _native::diplomat::maybe_null<std::unique_ptr<_native::ZatcaValidationReport>> _native::BindingError::issuance_report() const {
+    auto result = _native::capi::fatoora_BindingError_issuance_report(this->AsFFI());
+    return std::unique_ptr<_native::ZatcaValidationReport>(_native::ZatcaValidationReport::FromFFI(result));
+}
+
+inline size_t _native::BindingError::issuance_findings_len() const {
+    auto result = _native::capi::fatoora_BindingError_issuance_findings_len(this->AsFFI());
+    return result;
+}
+
+inline _native::diplomat::maybe_null<std::unique_ptr<_native::ZatcaFinding>> _native::BindingError::issuance_finding(size_t index) const {
+    auto result = _native::capi::fatoora_BindingError_issuance_finding(this->AsFFI(),
+        index);
+    return std::unique_ptr<_native::ZatcaFinding>(_native::ZatcaFinding::FromFFI(result));
 }
 
 inline const _native::capi::BindingError* _native::BindingError::AsFFI() const {

@@ -607,6 +607,7 @@
     "DEBIT_NOTE": "member"
   },
   "IoError": {},
+  "IssuanceValidationError": {},
   "LineItemBuilder": {
     "__init__": [],
     "add_allowance": [

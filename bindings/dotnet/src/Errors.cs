@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Fatoora;
 
@@ -36,8 +37,8 @@ public enum ErrorKind
 /// <see cref="Kind"/>.
 /// </summary>
 /// <remarks>
-/// The native error is copied when the exception is created, so the exception
-/// holds no native resources and needs no disposal.
+/// The native error is copied when the exception is created, so there is nothing to
+/// dispose, also not for an <see cref="IssuanceValidationException"/>.
 /// </remarks>
 public class FatooraException : Exception
 {
@@ -60,7 +61,16 @@ public class FatooraException : Exception
     {
         using (error)
         {
-            return FromCode(error.Code, error.Message, error.DetailsJson);
+            if (error.IssuanceReport() is not { } report)
+            {
+                return FromCode(error.Code, error.Message, error.DetailsJson);
+            }
+            var findings = new ZatcaFinding[error.IssuanceFindingsLen];
+            for (int i = 0; i < findings.Length; i++)
+            {
+                findings[i] = error.IssuanceFinding((nuint)i)!;
+            }
+            return new IssuanceValidationException(error.Message, error.DetailsJson, Array.AsReadOnly(findings), report);
         }
     }
 
@@ -91,6 +101,29 @@ public class InvalidInputException : FatooraException
 public class ValidationException : FatooraException
 {
     public ValidationException(string message, string detailsJson = "{}") : base(message, (int)ErrorKind.Validation, detailsJson) { }
+}
+
+/// <summary>A signed invoice did not pass <see cref="SignedInvoice.ValidateForIssuance"/> (code 2).</summary>
+/// <remarks>The finalizer releases the findings and the report, so you do not have to dispose them.</remarks>
+public class IssuanceValidationException : ValidationException
+{
+    internal IssuanceValidationException(
+        string message, string detailsJson, IReadOnlyList<ZatcaFinding> findings, ZatcaValidationReport report)
+        : base(message, detailsJson)
+    {
+        Findings = findings;
+        Report = report;
+    }
+
+    /// <summary>
+    /// Every finding, errors and warnings: those of the report, then those of the checks that it does not cover.
+    /// </summary>
+    public IReadOnlyList<ZatcaFinding> Findings { get; }
+
+    /// <summary>
+    /// The report of the ZATCA profile. It can be valid, if only one of the other checks found an error.
+    /// </summary>
+    public ZatcaValidationReport Report { get; }
 }
 
 /// <summary>Structured input could not be parsed (code 3).</summary>

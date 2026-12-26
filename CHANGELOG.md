@@ -171,8 +171,10 @@ The old names still work and are deprecated.
   `InvoiceBuilder` also takes `chain_position=`.
 - `validate_for_issuance` on `SignedInvoice`, in each language's spelling, with the
   `LocallyValidatedInvoice` it returns. The time is optional and is now by default. A failure
-  is a validation error of the type `issuance_validation`, whose details have every finding.
-  Findings have two new layers, for the invoice counter and the certificate.
+  is an `IssuanceValidationError` (`IssuanceValidationException` in C#, Kotlin, Java and Dart),
+  a validation error with the typed `findings` and `report`. In C it has the details type
+  `issuance_validation`. Findings have two new layers, for the invoice counter and the
+  certificate.
 - `InvoiceOperation`, and a decoder for a stored response on `ValidationResponse`,
   `ComplianceCsid` and `ProductionCsid`, such as `ValidationResponse.decodeResponse`.
   The one for a renewal is on `RenewalOutcome`, and is `decode_renewal_response` in
@@ -226,6 +228,8 @@ The old names still work and are deprecated.
 - `InvoiceData.invoiceCounter` is no longer negative for a counter of 2^63 or more.
 - Passing `null`, `undefined` or an object of the wrong class throws a `TypeError` that
   names the argument. It used to throw `ReferenceError: typeError is not defined`.
+- `Xml.validateZatca` throws a `TypeError` if you pass a `Date` in place of the options. It
+  used to ignore it and check against the current time.
 
 #### Changed
 

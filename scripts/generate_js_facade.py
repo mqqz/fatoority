@@ -92,9 +92,9 @@ REPLACED_DOCS = {
    * Runs every stage of the local ZATCA profile that applies, and checks that the invoice
    * has the counter and previous hash of `position`, and that the signing certificate
    * has the VAT number of the seller (the buyer, if self-billed), permits this type of
-   * invoice and is within its validity period. Throws for any error finding: a
-   * `ValidationError` has them all in `details.findings`. A certificate that states no VAT
-   * number or no invoice types gives a warning.
+   * invoice and is within its validity period. A certificate that states no VAT number or
+   * no invoice types gives a warning. Throws an `IssuanceValidationError` with every finding
+   * if a check finds an error.
    *
    * Success does not mean that ZATCA accepts the invoice.
    */

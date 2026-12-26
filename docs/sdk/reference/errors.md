@@ -329,7 +329,9 @@ The location in a diagnostic can be missing or null.
 ### When the check before issuing fails { #issuance-validation }
 
 The [strict check](invoice-validation.md#issuance) of a signed invoice gives a validation error (code 2)
-of the type `issuance_validation`:
+of the type `issuance_validation`{% if slug in ("python", "javascript", "csharp", "kotlin", "java", "dart") %}. It is an
+`IssuanceValidation{{ "Error" if slug in ("python", "javascript") else "Exception" }}`, a subclass of `Validation{{ "Error" if slug in ("python", "javascript") else "Exception" }}`, with the
+findings and the report as [objects](invoice-validation.md#findings), so you do not have to read them from the details{% endif %}:
 
 ```json
 {

@@ -135,6 +135,68 @@ internal partial class BindingError: IDisposable
         }
     }
 
+    /// <returns>
+    /// A <c>ZatcaValidationReport</c> allocated on Rust side.
+    /// </returns>
+    public ZatcaValidationReport? IssuanceReport()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.BindingError>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                Raw.ZatcaValidationReport* result = Raw.BindingError.IssuanceReport(selfLease!.Ptr);
+                return result == null ? null : new ZatcaValidationReport(result);
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    public nuint IssuanceFindingsLen
+    {
+        get
+        {
+            unsafe
+            {
+                BorrowLease<Raw.BindingError>? selfLease = null;
+                try
+                {
+                    selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                    return Raw.BindingError.IssuanceFindingsLen(selfLease!.Ptr);
+                }
+                finally
+                {
+                    selfLease?.Release();
+                }
+            }
+        }
+    }
+
+    /// <returns>
+    /// A <c>ZatcaFinding</c> allocated on Rust side.
+    /// </returns>
+    public ZatcaFinding? IssuanceFinding(nuint index)
+    {
+        unsafe
+        {
+            BorrowLease<Raw.BindingError>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                Raw.ZatcaFinding* result = Raw.BindingError.IssuanceFinding(selfLease!.Ptr, index);
+                return result == null ? null : new ZatcaFinding(result);
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
     private void Cleanup()
     {
         unsafe

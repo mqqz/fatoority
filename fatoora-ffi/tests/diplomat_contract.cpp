@@ -120,6 +120,9 @@ static void signed_contract(const char *path) {
     const std::string time = "2026-09-23T12:00:00+03:00";
     auto refused = invoice->validate_for_issuance(*next, time).err().value();
     assert(refused->code() == 2 && refused->details_json().find("ICV_MISMATCH") != std::string::npos);
+    assert(!refused->issuance_report()->is_valid());
+    auto last = refused->issuance_finding(refused->issuance_findings_len() - 1);
+    assert(last && last->code().ok().value() == "ICV_MISMATCH");
     std::string directory(path);
     auto issued_xml = read_file(directory.substr(0, directory.find("sdk-parity/")) + "issuance/first-invoice.xml");
     auto issued = fatoora::SignedInvoice::from_xml(issued_xml).ok().value();

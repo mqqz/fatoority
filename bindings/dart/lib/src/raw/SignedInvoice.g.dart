@@ -111,8 +111,8 @@ final class SignedInvoice implements ffi.Finalizable {
   /// invoice and is within its validity period. A certificate that states no VAT number
   /// or no invoice types gives a warning.
   ///
-  /// Fails with a validation error if a check finds an error. The error details have
-  /// every finding and the report.
+  /// Fails with a validation error if a check finds an error. The error has every
+  /// finding and the report.
   ///
   /// `evaluated_at` is the RFC 3339 time for the time-dependent rules and the
   /// certificate, now if absent. Success does not mean that ZATCA accepts the invoice.

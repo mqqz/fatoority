@@ -1,14 +1,15 @@
 """The strict local check of a signed invoice before it is issued."""
 from __future__ import annotations
 
+import copy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pickle
 
 import pytest
 
-from fatoora import (ChainPosition, InvalidInputError, LocallyValidatedInvoice, Severity, SignedInvoice,
-                     ValidationError, ValidationLayer, validate_zatca)
+from fatoora import (ChainPosition, ErrorKind, InvalidInputError, IssuanceValidationError, LocallyValidatedInvoice,
+                     Severity, SignedInvoice, ValidationError, ValidationLayer, validate_zatca)
 
 FIXTURE = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures/issuance/first-invoice.xml"
 XML = FIXTURE.read_bytes().decode()
@@ -33,21 +34,29 @@ def test_success_keeps_the_exact_invoice_and_its_evidence():
 
 def test_any_error_raises_with_every_finding():
     signed = SignedInvoice.from_xml(XML)
-    with pytest.raises(ValidationError, match="PIH_MISMATCH, ICV_MISMATCH") as caught:
+    with pytest.raises(IssuanceValidationError, match="PIH_MISMATCH, ICV_MISMATCH") as caught:
         signed.validate_for_issuance(ChainPosition.after_invoice(signed), evaluated_at=TIME)
-    details = caught.value.details
-    assert details["type"] == "issuance_validation"
-    errors = [(ValidationLayer(f["layer"]), f["code"]) for f in details["findings"] if f["severity"] == Severity.ERROR]
-    assert errors == [(ValidationLayer.PREVIOUS_INVOICE_HASH, "PIH_MISMATCH"),
-                      (ValidationLayer.INVOICE_COUNTER, "ICV_MISMATCH")]
-    assert details["report"]["is_complete"] and not details["report"]["is_valid"]
+    error = caught.value
+    assert isinstance(error, ValidationError) and error.kind is ErrorKind.VALIDATION
+    assert [(f.layer, f.code) for f in error.findings if f.severity is Severity.ERROR] == [
+        (ValidationLayer.PREVIOUS_INVOICE_HASH, "PIH_MISMATCH"), (ValidationLayer.INVOICE_COUNTER, "ICV_MISMATCH")]
+    assert error.findings[:-1] == error.report.findings
+    assert error.report.is_complete and not error.report.is_valid
+    # The details of every other binding, as data.
+    assert error.details["type"] == "issuance_validation"
+    assert [f["code"] for f in error.details["findings"]] == [f.code for f in error.findings]
+    assert error.details["report"] == error.report.to_dict()
+    # A worker process sends its exceptions as pickles.
+    for same in (pickle.loads(pickle.dumps(error)), copy.copy(error)):
+        assert type(same) is IssuanceValidationError and str(same) == str(error)
+        assert (same.findings, same.report, same.details) == (error.findings, error.report, error.details)
 
     expired = TIME.replace(year=2030)
-    with pytest.raises(ValidationError) as caught:
+    with pytest.raises(IssuanceValidationError) as caught:
         signed.validate_for_issuance(ChainPosition.first(), evaluated_at=expired)
-    last = caught.value.details["findings"][-1]
-    assert (last["layer"], last["code"]) == ("certificate", "CERTIFICATE_EXPIRED")
-    assert caught.value.details["report"]["is_valid"]
+    last = caught.value.findings[-1]
+    assert (last.layer, last.code) == (ValidationLayer.CERTIFICATE, "CERTIFICATE_EXPIRED")
+    assert caught.value.report.is_valid
 
 
 def test_arguments_are_checked():

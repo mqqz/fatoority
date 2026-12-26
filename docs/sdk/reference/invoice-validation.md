@@ -376,7 +376,7 @@ invoice must have, from your own records.
 === "Kotlin"
 
     ```kotlin
-    signed.validateForIssuance(position: ChainPosition, evaluatedAt: String? = null): LocallyValidatedInvoice
+    signed.validateForIssuance(position: ChainPosition, evaluatedAt: OffsetDateTime? = null): LocallyValidatedInvoice
 
     validated.invoice(): SignedInvoice
     validated.report(): ZatcaValidationReport
@@ -384,14 +384,14 @@ invoice must have, from your own records.
     validated.warning(index: BigInteger): ZatcaFinding
     ```
 
-    `evaluatedAt` is text such as `2026-10-15T12:30:00+03:00`. Close the result, and each object you
-    read from it. They do not depend on each other.
+    `evaluatedAt` is a `java.time.OffsetDateTime`. Close the result, and each object you read from it.
+    They do not depend on each other.
 
 === "Java"
 
     ```java
     LocallyValidatedInvoice signed.validateForIssuance(ChainPosition position)
-    LocallyValidatedInvoice signed.validateForIssuance(ChainPosition position, String evaluatedAt)
+    LocallyValidatedInvoice signed.validateForIssuance(ChainPosition position, OffsetDateTime evaluatedAt)
 
     SignedInvoice validated.invoice()
     ZatcaValidationReport validated.report()
@@ -399,8 +399,8 @@ invoice must have, from your own records.
     ZatcaFinding validated.warning(BigInteger index)
     ```
 
-    `evaluatedAt` is text such as `2026-10-15T12:30:00+03:00`. Close the result, and each object you
-    read from it. They do not depend on each other.
+    `evaluatedAt` is a `java.time.OffsetDateTime`. Close the result, and each object you read from it.
+    They do not depend on each other.
 
 === "Dart"
 
@@ -413,6 +413,8 @@ invoice must have, from your own records.
     ```
 
     Dispose the result and the invoice you read from it. They do not depend on each other.
+    The call blocks until all the rules have run. In a Flutter app,
+    [run it on another isolate](../guides/flutter.md#strict-check).
 
 === "C"
 
@@ -461,8 +463,15 @@ You cannot get a locally validated invoice from a stored report: read the signed
 `error.findings()` goes through all of them. `IssuanceValidationError::Execution` means that the check
 [could not finish](#when-a-check-could-not-finish).
 {% else %}
-The validation error has every finding, warnings too, in the `findings` of its
-[details](errors.md#issuance-validation), and the report.
+{% if slug == "c" %}
+The status is `FATOORA_VALIDATION`, and the [details](errors.md#issuance-validation) have every finding,
+warnings too, and the report.
+{% else %}
+You get an `IssuanceValidation{{ "Error" if slug in ("python", "javascript") else "Exception" }}`. `{{ "Findings" if slug == "csharp" else "getFindings()" if slug == "java" else "findings" }}`
+has every finding, warnings too, and `{{ "Report" if slug == "csharp" else "getReport()" if slug == "java" else "report" }}` is the ZATCA report.
+{% endif %}
+If the check [could not finish](#when-a-check-could-not-finish), you get the same error as from the
+ordinary ZATCA check.
 {% endif %}
 
 ZATCA's SDK does not have these checks, so the ordinary ZATCA check does not report them:

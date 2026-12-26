@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
+import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import * as sdk from '../index.mjs';
 import * as raw from '../raw.mjs';
@@ -106,17 +107,31 @@ test('validateForIssuance returns evidence or throws every finding', () => {
   }
 
   assert.throws(() => signed.validateForIssuance(sdk.ChainPosition.afterInvoice(signed), { evaluatedAt }), e => {
-    assert.ok(e instanceof sdk.ValidationError);
-    assert.equal(e.details.type, 'issuance_validation');
-    const errors = e.details.findings.filter(finding => finding.severity === 'error');
+    assert.ok(e instanceof sdk.IssuanceValidationError && e instanceof sdk.ValidationError);
+    assert.deepEqual([e.name, e.kind, e.code], ['IssuanceValidationError', 'Validation', 2]);
+    const errors = e.findings.filter(finding => finding.severity === 'Error');
     assert.deepEqual(errors.map(({ layer, code }) => `${layer} ${code}`),
-      ['previous_invoice_hash PIH_MISMATCH', 'invoice_counter ICV_MISMATCH']);
-    assert.equal(e.details.report.is_valid, false);
+      ['PreviousInvoiceHash PIH_MISMATCH', 'InvoiceCounter ICV_MISMATCH']);
+    assert.deepEqual(e.findings.slice(0, -1), e.report.stages.flatMap(stage => stage.findings));
+    assert.equal(e.report.isValid, false);
+    assert.equal(e.details.type, 'issuance_validation');
+    assert.deepEqual(e.details.findings.map(finding => finding.code), e.findings.map(finding => finding.code));
+    const copy = new sdk.IssuanceValidationError('m', { findings: e.findings, report: e.report });
+    assert.deepEqual([copy.code, copy.findings, copy.report], [2, e.findings, e.report]);
     return true;
   });
   assert.throws(() => signed.validateForIssuance(first, { evaluatedAt: 'today' }), sdk.InvalidInputError);
   assert.throws(() => signed.validateForIssuance(), TypeError);
-  for (const time of [evaluatedAt, date]) assert.throws(() => signed.validateForIssuance(first, time), TypeError);
+  // Anything that is not options must not be checked against the current time instead.
+  const foreign = runInNewContext('new Date("2026-09-23T09:00:00Z")');
+  for (const time of [evaluatedAt, date, foreign, [evaluatedAt]]) {
+    assert.throws(() => signed.validateForIssuance(first, time), /^TypeError: options must be an object/);
+  }
+  for (const time of [date, foreign, [evaluatedAt]]) assert.throws(() => sdk.Xml.validateZatca(xml, time), TypeError);
+  assert.equal(Date.parse(signed.validateForIssuance(first, { evaluatedAt: foreign }).report().evaluatedAt), date.getTime());
+  for (const time of [date.getTime(), {}]) {
+    assert.throws(() => signed.validateForIssuance(first, { evaluatedAt: time }), /^TypeError: evaluatedAt must be a Date/);
+  }
   assert.throws(() => new sdk.LocallyValidatedInvoice(), TypeError);
   assert.throws(() => new sdk.LocallyValidatedInvoice(report), /validateForIssuance/);
 });

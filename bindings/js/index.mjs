@@ -4,7 +4,7 @@ import {
   ZatcaClientBuilder as NativeClientBuilder, Xml as NativeXml,
 } from './generated/index.mjs';
 import { NetworkError } from './errors.mjs';
-import { report } from './report.mjs';
+import { checkedOptions, report } from './report.mjs';
 
 // Generated classes re-exported unchanged (after patch.mjs). The native
 // validation report classes stay in `fatoority/raw`; `Xml`, `ZatcaClient`
@@ -23,7 +23,7 @@ export {
   ZatcaStage, ZatcaStageStatus,
 } from './generated/index.mjs';
 export {
-  ErrorKind, FatooraError, InvalidInputError, ValidationError, ParseError, XmlError, CryptoError,
+  ErrorKind, FatooraError, InvalidInputError, ValidationError, IssuanceValidationError, ParseError, XmlError, CryptoError,
   IoError, NetworkError, UnauthorizedError, InternalError, ApiError,
 } from './errors.mjs';
 
@@ -242,10 +242,7 @@ export class ZatcaClient {
 function optionsJson(options) {
   if (options === null || options === undefined) return null;
   if (typeof options === 'string') return options;
-  if (typeof options !== 'object' || Array.isArray(options)) {
-    throw new TypeError('options must be an object, a JSON string or null');
-  }
-  const { previousInvoiceHash = null, evaluatedAt = null } = options;
+  const { previousInvoiceHash = null, evaluatedAt = null } = checkedOptions(options, 'an object, a JSON string or null');
   return JSON.stringify({
     previous_invoice_hash: previousInvoiceHash,
     evaluated_at: evaluatedAt instanceof Date ? evaluatedAt.toISOString() : evaluatedAt,

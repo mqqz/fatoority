@@ -248,9 +248,25 @@ that states no VAT number or no invoice types gives a warning.
 [evaluatedAt] is the time for the time-dependent rules and the certificate, now
 by default.
 
-Throws a [ValidationException] if a check finds an error; its details have
-every finding and the report. Success does not mean that ZATCA accepts the
-invoice.""",
+Throws an [IssuanceValidationException] with every finding if a check finds an
+error. Success does not mean that ZATCA accepts the invoice.
+
+Like [Xml.validateZatca], this runs all the rules before it returns, and the
+first call also loads them. In a user interface, run it on another isolate.
+Native objects cannot go there, so write a function that only takes the signed
+XML, and the counter and hash of the invoice before this one:
+
+```dart
+Future<void> checkBeforeIssuing(String xml, int previousCounter, String previousHash) =>
+    Isolate.run(() {
+      final invoice = SignedInvoice.fromXml(xml);
+      final position = ChainPosition.after(previousCounter, previousHash);
+      invoice.validateForIssuance(position).dispose();
+      invoice.dispose();
+    });
+```
+
+It throws the same exception if a check fails.""",
     ("SignedInvoice", "zatcaKeySignature"): "ZATCA's signature of the signing certificate in Base64, or null when absent.",
     ("ZatcaStageReport", "evaluatedAssertions"): "Rules whose selected contexts were all evaluated.",
     ("ZatcaValidationReport", "evaluatedAt"): "The time used for time-dependent rules.",

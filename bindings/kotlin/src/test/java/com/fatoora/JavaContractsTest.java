@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.OffsetDateTime;
 import static org.junit.Assert.*;
 
 public class JavaContractsTest {
@@ -65,12 +66,19 @@ public class JavaContractsTest {
         try (SignedInvoice signed = SignedInvoice.fromXml(xml);
              ChainPosition first = ChainPosition.first();
              LocallyValidatedInvoice validated = signed.validateForIssuance(first);
-             LocallyValidatedInvoice again = signed.validateForIssuance(first, "2026-09-23T12:00:00+03:00");
+             LocallyValidatedInvoice again = signed.validateForIssuance(first, OffsetDateTime.parse("2026-09-23T12:00+03:00"));
              SignedInvoice invoice = validated.invoice();
              ZatcaValidationReport report = again.report()) {
             assertEquals(xml, invoice.getXml());
             assertTrue(report.isValid());
             assertTrue(again.getWarningsLen().signum() > 0);
+            try (ChainPosition next = ChainPosition.afterInvoice(signed)) {
+                signed.validateForIssuance(next).close();
+                fail("The invoice has another chain position");
+            } catch (IssuanceValidationException error) {
+                assertFalse(error.getReport().isValid());
+                assertTrue(error.getFindings().stream().anyMatch(finding -> finding.getCode().equals("ICV_MISMATCH")));
+            }
         }
     }
 

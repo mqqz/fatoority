@@ -121,6 +121,27 @@ class ValidationException extends FatooraException {
   String get _name => 'ValidationException';
 }
 
+/// A signed invoice did not pass [SignedInvoice.validateForIssuance].
+class IssuanceValidationException extends ValidationException {
+  IssuanceValidationException._(
+    super.message, {
+    required this.findings,
+    required this.report,
+    super.details,
+  });
+
+  /// Every finding, errors and warnings: those of the report, then those of the
+  /// checks that it does not cover.
+  final List<ZatcaFinding> findings;
+
+  /// The report of the ZATCA profile. It can be valid, if only one of the other
+  /// checks found an error.
+  final ZatcaValidationReport report;
+
+  @override
+  String get _name => 'IssuanceValidationException';
+}
+
 /// Structured input, such as a properties file or an API response, could not be parsed.
 class ParseException extends FatooraException {
   /// Creates an exception of kind [ErrorKind.parse].

@@ -7,7 +7,7 @@
 // share one prototype.
 import * as generated from './generated/index.mjs';
 import { FatooraError, fromBindingError } from './errors.mjs';
-import { finding, report } from './report.mjs';
+import { checkedOptions, evaluatedAtText, finding, report } from './report.mjs';
 import { byteResults, checkedArguments, hostTimeMethods, optionalResults, properties } from './members.mjs';
 
 const { BindingError } = generated;
@@ -182,12 +182,8 @@ const { report: nativeReport, warning, warningsLen } = LocallyValidatedInvoice.p
 replaceMethods(SignedInvoice.prototype, {
   // WASM has no clock, so the host supplies the time.
   validateForIssuance(position, options) {
-    // A time passed directly must not be taken for "now".
-    if (options != null && (typeof options !== 'object' || options instanceof Date)) {
-      throw new TypeError('options must be an object, such as { evaluatedAt }');
-    }
-    const time = options?.evaluatedAt ?? new Date();
-    return validateForIssuance.call(this, position, time instanceof Date ? time.toISOString() : time);
+    const { evaluatedAt } = checkedOptions(options ?? {}, 'an object, such as { evaluatedAt }');
+    return validateForIssuance.call(this, position, evaluatedAtText(evaluatedAt ?? new Date()));
   },
 });
 delete LocallyValidatedInvoice.prototype.warningsLen;

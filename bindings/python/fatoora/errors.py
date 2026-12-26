@@ -8,7 +8,11 @@ base :class:`FatooraError` with ``kind`` set to ``None``.
 from __future__ import annotations
 
 from enum import IntEnum
-from typing import Any, ClassVar
+from functools import partial
+from typing import TYPE_CHECKING, Any, ClassVar
+
+if TYPE_CHECKING:
+    from .api import ZatcaFinding, ZatcaReport
 
 
 class ErrorKind(IntEnum):
@@ -79,6 +83,28 @@ class ValidationError(FatooraError):
     """Input is well-formed but fails invoice, CSR or schema rules (code 2)."""
 
     _default_kind = ErrorKind.VALIDATION
+
+
+class IssuanceValidationError(ValidationError):
+    """A signed invoice did not pass ``SignedInvoice.validate_for_issuance`` (code 2).
+
+    ``findings`` has every finding, errors and warnings: those of the report, then those of
+    the checks that it does not cover. ``report`` is the report of the ZATCA profile. It can
+    be valid, if only one of the other checks found an error.
+    """
+
+    findings: tuple[ZatcaFinding, ...]
+    report: ZatcaReport
+
+    def __init__(self, message: str, *, findings: tuple[ZatcaFinding, ...], report: ZatcaReport,
+                 code: int | None = None, details: dict[str, Any] | None = None) -> None:
+        super().__init__(message, code=code, details=details)
+        self.findings = findings
+        self.report = report
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        # Pickling an exception passes only the message to the constructor.
+        return partial(type(self), findings=self.findings, report=self.report), self.args, self.__dict__
 
 
 class ParseError(FatooraError):
@@ -153,6 +179,7 @@ __all__ = [
     "InternalError",
     "InvalidInputError",
     "IoError",
+    "IssuanceValidationError",
     "NetworkError",
     "ParseError",
     "UnauthorizedError",

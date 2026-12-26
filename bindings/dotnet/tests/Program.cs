@@ -142,8 +142,21 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
     using (var now = issued.ValidateForIssuance(first))
     using (var report = now.Report())
         Check((DateTimeOffset.UtcNow - DateTimeOffset.Parse(report.EvaluatedAt)).Duration() < TimeSpan.FromMinutes(1), "Current time is the default");
-    NativeError(() => issued.ValidateForIssuance(second, time), 2, "ICV_MISMATCH");
-    NativeError(() => issued.ValidateForIssuance(first, time.AddYears(10)), 2, "CERTIFICATE_EXPIRED");
+    (string[] Codes, bool ReportIsValid) Refused(ChainPosition position, DateTimeOffset at)
+    {
+        try { issued.ValidateForIssuance(position, at).Dispose(); }
+        catch (IssuanceValidationException error)
+        {
+            Check(error is ValidationException && error.Kind == ErrorKind.Validation, "Issuance exception kind");
+            Check(error.DetailsJson.Contains("issuance_validation"), "Issuance exception details");
+            return (error.Findings.Where(f => f.Severity == Severity.Error).Select(f => f.Code).ToArray(), error.Report.IsValid);
+        }
+        throw new Exception("Expected an IssuanceValidationException");
+    }
+    var chain = Refused(second, time);
+    Check(chain.Codes.SequenceEqual(new[] { "PIH_MISMATCH", "ICV_MISMATCH" }) && !chain.ReportIsValid, "Issuance chain findings");
+    var expired = Refused(first, time.AddYears(10));
+    Check(expired.Codes.SequenceEqual(new[] { "CERTIFICATE_EXPIRED" }) && expired.ReportIsValid, "Issuance certificate finding");
 }
 {
     // Two-phase signing: the deterministic software signature stands in for an HSM.

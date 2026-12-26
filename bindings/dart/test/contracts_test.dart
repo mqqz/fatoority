@@ -40,6 +40,17 @@ Matcher throwsUsed(String type, String how) => throwsA(
   ),
 );
 
+Future<void> _checkBeforeIssuing(
+  String xml,
+  int previousCounter,
+  String previousHash,
+) => Isolate.run(() {
+  final invoice = SignedInvoice.fromXml(xml);
+  final position = ChainPosition.after(previousCounter, previousHash);
+  invoice.validateForIssuance(position).dispose();
+  invoice.dispose();
+});
+
 void main() {
   group('text', () {
     test('keeps Arabic, empty and missing values apart', () {
@@ -265,7 +276,7 @@ void main() {
       signer.dispose();
     });
 
-    test('validation for issuance gives evidence or every finding', () {
+    test('validation for issuance gives evidence or every finding', () async {
       final signed = SignedInvoice.fromXml(issuedXml);
       final first = ChainPosition.first();
       final time = DateTime.utc(2026, 9, 23, 9);
@@ -276,10 +287,9 @@ void main() {
       expect(report.isValid, isTrue);
       expect(report.evaluatedAt, time);
       expect(validated.warnings, isNotEmpty);
-      expect(
-        validated.warnings.map((warning) => warning.severity).toSet(),
-        {Severity.warning},
-      );
+      expect(validated.warnings.map((warning) => warning.severity).toSet(), {
+        Severity.warning,
+      });
       validated.dispose();
       invoice.dispose();
       final now = signed.validateForIssuance(first);
@@ -290,21 +300,29 @@ void main() {
       now.dispose();
 
       final next = ChainPosition.afterInvoice(signed);
+      final refused = throwsA(
+        isA<IssuanceValidationException>()
+            .having((e) => e, 'base class', isA<ValidationException>())
+            .having((e) => '$e', 'text', startsWith('IssuanceValidation'))
+            .having((e) => e.details['type'], 'type', 'issuance_validation')
+            .having((e) => e.report.isValid, 'report is valid', isFalse)
+            .having(
+              (e) => [
+                for (final finding in e.findings)
+                  if (finding.severity == Severity.error) finding.code,
+              ],
+              'errors',
+              ['PIH_MISMATCH', 'ICV_MISMATCH'],
+            ),
+      );
       expect(
         () => signed.validateForIssuance(next, evaluatedAt: time),
-        throwsA(
-          isA<ValidationException>()
-              .having((e) => e.details['type'], 'type', 'issuance_validation')
-              .having(
-                (e) => [
-                  for (final finding in e.details['findings']! as List)
-                    if ((finding as Map)['severity'] == 'error')
-                      finding['code'],
-                ],
-                'errors',
-                ['PIH_MISMATCH', 'ICV_MISMATCH'],
-              ),
-        ),
+        refused,
+      );
+      // As the documentation shows it for a user interface.
+      await expectLater(
+        _checkBeforeIssuing(signed.xml, 1, signed.invoiceHash),
+        refused,
       );
       signed.dispose();
       expect(() => signed.validateForIssuance(first), throwsStateError);

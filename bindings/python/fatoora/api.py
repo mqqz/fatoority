@@ -16,7 +16,7 @@ import uuid as _uuid
 import warnings
 
 from . import _native
-from .errors import FatooraError, InvalidInputError
+from .errors import FatooraError, InvalidInputError, IssuanceValidationError
 
 class Environment(IntEnum):
     NON_PRODUCTION = 0
@@ -265,10 +265,17 @@ def _call(function, *args):
         except Exception as exc:
             if len(exc.args) != 1 or not isinstance(exc.args[0], _native.BindingError):
                 raise
-            error = exc.args[0]
-            code = error.code()
-            raise FatooraError.from_code(code, error.message(), json.loads(error.details_json())) from None
+            raise _library_error(exc.args[0]) from None
         return _convert(value)
+
+
+def _library_error(error) -> FatooraError:
+    message, details = error.message(), json.loads(error.details_json())
+    report = error.issuance_report()
+    if report is None:
+        return FatooraError.from_code(error.code(), message, details)
+    findings = tuple(_finding_value(error.issuance_finding(i)) for i in range(error.issuance_findings_len()))
+    return IssuanceValidationError(message, findings=findings, report=ZatcaReport._from_native(report), details=details)
 
 
 def _native_enum_member(value):
@@ -1813,9 +1820,9 @@ class SignedInvoice(_Invoice):
         ``evaluated_at`` is the time for the time-dependent rules and the certificate: an aware
         ``datetime`` or RFC 3339 text, now by default.
 
-        Raises ``ValidationError`` if a check finds an error, with every finding in
-        ``error.details["findings"]`` and the report in ``error.details["report"]``. Success does
-        not mean that ZATCA accepts the invoice.
+        Raises ``IssuanceValidationError`` if a check finds an error, with every finding in
+        ``findings`` and the report in ``report``. Success does not mean that ZATCA accepts the
+        invoice.
         """
         return LocallyValidatedInvoice._wrap(
             self._invoke("validate_for_issuance", position, _evaluated_at_text(evaluated_at)))

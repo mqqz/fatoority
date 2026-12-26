@@ -1,4 +1,23 @@
-// Internal: copies native validation reports into plain data, for index.mjs and patch.mjs.
+// Internal: copies native validation reports into plain data and checks the options of
+// both validations, for errors.mjs, index.mjs and patch.mjs.
+
+// By tag: a `Date` of another realm is not an instance of this one's.
+const isDate = (value) => Object.prototype.toString.call(value) === '[object Date]';
+
+/** Options as an object. A time passed directly must not be taken for "now". */
+export function checkedOptions(options, expected) {
+  if (typeof options !== 'object' || Array.isArray(options) || isDate(options)) {
+    throw new TypeError(`options must be ${expected}`);
+  }
+  return options;
+}
+
+/** An `evaluatedAt` option as text; Rust checks its format. */
+export function evaluatedAtText(value) {
+  if (isDate(value)) return Date.prototype.toISOString.call(value);
+  if (typeof value !== 'string') throw new TypeError('evaluatedAt must be a Date or an RFC 3339 string');
+  return value;
+}
 
 function location(finding) {
   const kind = finding.locationKind;

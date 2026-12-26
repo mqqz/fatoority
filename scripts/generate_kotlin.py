@@ -77,6 +77,26 @@ DURATION_DOCS = {
  */
 """,
 }
+# RFC 3339 arguments the facade takes as a java.time.OffsetDateTime, keyed by
+# (class, raw method). The KDoc replaces the FFI's.
+TIME_INPUTS = {("SignedInvoice", "validateForIssuance"): {"evaluatedAt"}}
+TIME_DOCS = {
+    ("SignedInvoice", "validateForIssuance"): """/**
+ * Check the invoice strictly, as the last step before you issue and send it.
+ *
+ * Runs every stage of the local ZATCA profile that applies, and checks that the invoice
+ * has the counter and previous hash of [position], and that the signing certificate
+ * has the VAT number of the seller (the buyer, if self-billed), permits this type of
+ * invoice and is within its validity period. A certificate that states no VAT number
+ * or no invoice types gives a warning.
+ *
+ * Success does not mean that ZATCA accepts the invoice.
+ *
+ * @param evaluatedAt The time for the time-dependent rules and the certificate, now if null.
+ * @throws IssuanceValidationException if a check finds an error, with every finding.
+ */
+""",
+}
 # Raw methods the facade exposes under an idiomatic name, with their KDoc,
 # keyed by (class, raw method).
 RENAMED_METHODS = {
@@ -197,6 +217,7 @@ def facade(sources):
     seen_inputs = set()
     seen_outputs = set()
     seen_durations = set()
+    seen_times = set()
     seen_renames = set()
     seen_deprecated = set()
 
@@ -313,6 +334,12 @@ def facade(sources):
                     raise SystemExit(f"{name}.{method} has no UInt argument(s) {sorted(durations)}")
                 seen_durations.add((name, method))
                 doc = DURATION_DOCS[(name, method)]
+            times = TIME_INPUTS.get((name, method), set())
+            if times:
+                if {t for n, t in pairs if n in times} != {"String?"} or not times <= {n for n, _ in pairs}:
+                    raise SystemExit(f"{name}.{method} has no optional text argument(s) {sorted(times)}")
+                seen_times.add((name, method))
+                doc = TIME_DOCS[(name, method)]
             unknown = decimal_args - {n for n, _ in pairs}
             if unknown:
                 raise SystemExit(f"{name}.{method} has no decimal argument(s) {sorted(unknown)}")
@@ -339,12 +366,14 @@ def facade(sources):
             decl = ", ".join(
                 (
                     f"{durations[n]}: java.time.Duration" if n in durations
+                    else f"{n}: java.time.OffsetDateTime?" if n in times
                     else f"{n}: {managed(t, n in decimal_args)}"
                 ) + (" = null" if i >= optional else "")
                 for i, (n, t) in enumerate(pairs)
             )
             args = ", ".join(
                 f"timeoutMillis({durations[n]})" if n in durations
+                else f"{n}?.let(::timeText)" if n in times
                 else argument(n, t, n in decimal_args)
                 for n, t in pairs
             )
@@ -427,6 +456,8 @@ package com.fatoora
     deprecations.require_all(seen_deprecated, DEPRECATED)
     if missing_renames:
         raise SystemExit(f"renamed raw methods not found: {sorted(missing_renames)}")
+    if missing_times := set(TIME_INPUTS) - seen_times:
+        raise SystemExit(f"Unknown time methods: {sorted(missing_times)}")
     if missing_durations:
         raise SystemExit(f"Unknown duration methods: {sorted(missing_durations)}")
     if missing_inputs or missing_outputs:

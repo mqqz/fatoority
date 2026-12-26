@@ -85,17 +85,28 @@ List<Adjustment> _lineAdjustments(
 
 FatooraException _exception(raw.BindingError error) {
   try {
-    Object? details;
+    Object? decoded;
     try {
-      details = jsonDecode(error.detailsJson());
+      decoded = jsonDecode(error.detailsJson());
     } on FormatException {
       // Details only add to the code and message.
     }
-    return FatooraException.fromCode(
-      error.code(),
-      error.message(),
-      details: details is Map<String, Object?> ? details : const {},
-    );
+    final details = decoded is Map<String, Object?>
+        ? decoded
+        : const <String, Object?>{};
+    final message = error.message();
+    if (error.issuanceReport() case final report?) {
+      return IssuanceValidationException._(
+        message,
+        findings: _list(
+          error.issuanceFindingsLen(),
+          (i) => ZatcaFinding._from(error.issuanceFinding(i)!),
+        ),
+        report: ZatcaValidationReport._from(report),
+        details: details,
+      );
+    }
+    return FatooraException.fromCode(error.code(), message, details: details);
   } finally {
     error.dispose();
   }

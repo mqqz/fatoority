@@ -157,11 +157,31 @@ fn validation_for_issuance_gives_evidence_or_every_finding() {
         ])
     );
     assert_eq!(details["report"]["is_complete"], true);
+    // The same findings and report as typed values.
+    let codes: Vec<_> = (0..error.issuance_findings_len())
+        .map(|index| error.issuance_finding(index).unwrap())
+        .map(|finding| written(|out| ok(finding.code(out))))
+        .collect();
+    let listed = details["findings"].as_array().unwrap();
+    assert!(
+        codes
+            .iter()
+            .eq(listed.iter().map(|finding| &finding["code"]))
+    );
+    assert!(error.issuance_finding(codes.len()).is_none());
+    let report = error.issuance_report().unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&written(|out| ok(report.to_json(out)))).unwrap(),
+        details["report"]
+    );
     assert_eq!(ValidationLayer::InvoiceCounter as i32, 7);
 
     for time in ["2026-09-23", "2026-09-23T12:00:00", "now", "a\0b"] {
         let error = signed.validate_for_issuance(&first, Some(time.as_bytes()));
-        assert_eq!(error.err().unwrap().code(), 1, "{time}");
+        let error = error.err().unwrap();
+        assert_eq!(error.code(), 1, "{time}");
+        assert!(error.issuance_report().is_none() && error.issuance_finding(0).is_none());
+        assert_eq!(error.issuance_findings_len(), 0);
     }
     written(|out| ok(signed.into_xml(out)));
     let consumed = signed.validate_for_issuance(&first, time);
