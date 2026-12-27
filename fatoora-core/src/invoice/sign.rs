@@ -111,7 +111,10 @@ impl SignedProperties {
         &self.signed_props_hash
     }
 
-    /// XAdES signing time (`xades:SigningTime`).
+    /// XAdES signing time (`xades:SigningTime`), in UTC.
+    ///
+    /// This is the time of the clock when signing began, not the issue time of the invoice.
+    /// XML that already states a signing time keeps it.
     ///
     /// The XML element carries no zone suffix (`YYYY-MM-DDTHH:MM:SS`); the returned
     /// [`InvoiceTimestamp`] holds the same clock value in its canonical
@@ -444,10 +447,14 @@ impl Prepared {
             .public_key()
             .map_err(certificate_input)?
             .verifying_key();
-        certificate.ensure_valid_now()?;
+        // One reading of the clock: the certificate is valid at the stated signing time.
+        let now = crate::clock::now()?;
+        certificate.ensure_valid_at(now)?;
         let signing_time =
-            fragments::signing_time(&xml, certificate.der()).map_err(invalid_input)?;
-        let signing_time = InvoiceTimestamp::parse_xades(&signing_time)?;
+            match fragments::signing_time(&xml, certificate.der()).map_err(invalid_input)? {
+                Some(stated) => InvoiceTimestamp::parse_xades(&stated)?,
+                None => InvoiceTimestamp::from_naive_utc(now.naive_utc()),
+            };
         let digest = invoice_digest(&xml)?;
         let prehash: [u8; 32] = Sha256::digest(digest).into();
         let invoice_hash = Base64::encode_string(&digest);
@@ -815,6 +822,35 @@ mod tests {
                 assert_eq!(pending.is_ok(), ok, "{zone}");
             }
         }
+    }
+
+    #[test]
+    fn signing_time_is_the_clock_in_utc_and_not_the_issue_time() {
+        let key = SigningKey::from_bytes((&[0x66; 32]).into()).unwrap();
+        let signer = test_signer(&key);
+        // Issued in 2022. The clock is in Riyadh, with a fraction of a second.
+        let xml =
+            include_str!("../../tests/fixtures/sdk-parity/cases/simplified-invoice/input.xml");
+        let riyadh = chrono::FixedOffset::east_opt(3 * 3600).unwrap();
+        let now = (signer.certificate().not_before() + chrono::Duration::milliseconds(1999))
+            .with_timezone(&riyadh);
+        let expected = now.to_utc().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let (signing, signed) =
+            crate::clock::with_test_time(now, || signer.sign_xml_bundle(xml)).unwrap();
+        assert_eq!(signing.signing_time().as_str(), expected);
+
+        // Signing begins with `begin_signing`. The external signer can take its time.
+        let pending = crate::clock::with_test_time(now, || {
+            PendingXmlSignature::prepare(xml, signer.certificate())
+        })
+        .unwrap();
+        let signature = signer.sign_prehash(pending.prehash()).unwrap();
+        assert_eq!(pending.finish(signature).unwrap(), signed);
+
+        // XML that states a signing time keeps it.
+        let later = now + chrono::Duration::minutes(30);
+        let again = crate::clock::with_test_time(later, || signer.sign_xml(&signed)).unwrap();
+        assert_eq!(again, signed);
     }
 
     fn test_signer(key: &SigningKey) -> InvoiceSigner {

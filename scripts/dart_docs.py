@@ -266,7 +266,7 @@ qrCode: The QR code's content in Base64. Draw it with any QR package.
 serialNumber: The serial number of the signing certificate, in decimal.
 signature: The signature, as Base64 DER.
 signedPropertiesHash: The hash of the signature's signed properties.
-signingTime: The signing time exactly as in the signature.\\n\\nIt is text because ZATCA's format has no time zone. This library states the issue time as the invoice gives it.
+signingTime: The time when signing began, exactly as in the signature.\\n\\nIt is in UTC, and text because ZATCA's format has no time zone.
 toSubmissionJson: The JSON body that ZATCA receives when the invoice is reported, cleared or checked for compliance: the invoice hash, the UUID and the exact signed XML in Base64.\\n\\nIt has no credentials, but it does contain the whole invoice, so do not log it. The order of the fields and the spacing may change between versions of this package.
 toXmlBase64: The signed XML as Base64.
 totals: The invoice's totals.

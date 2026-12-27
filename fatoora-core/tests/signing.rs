@@ -118,12 +118,19 @@ fn sign_xml_emits_signature_and_signing_time() {
     let (signer, _key) = build_test_signer();
     let invoice = common::dummy_finalized_invoice();
     let unsigned_xml = invoice.to_xml().expect("unsigned xml");
+    let before = chrono::Utc::now().naive_utc();
     let signed_xml: String = signer.sign_xml(&unsigned_xml).expect("sign xml");
     assert!(signed_xml.contains("ds:SignatureValue"));
 
     let doc = roxmltree::Document::parse(&signed_xml).unwrap();
     let signing_time = test_xml::text(&doc, "//xades:SigningTime").unwrap();
-    assert_eq!(signing_time.trim(), "2024-01-01T12:30:00");
+    // The time of signing in UTC, and not the issue time from 2024.
+    let signing_time: chrono::NaiveDateTime = signing_time.trim().parse().unwrap();
+    let since = signing_time - before;
+    assert!(
+        since > -chrono::Duration::seconds(1) && since < chrono::Duration::minutes(5),
+        "{signing_time}"
+    );
 }
 
 #[test]
@@ -252,14 +259,13 @@ fn malformed_signing_timestamps_fail_without_poisoning_the_signer() {
         assert_eq!(details["type"], "signing_input");
     }
     let signed = signer.sign_xml(&unsigned).unwrap();
-    let malformed = signed.replace(
-        "<xades:SigningTime>2024-01-01T12:30:00</xades:SigningTime>",
-        "<xades:SigningTime>invalid</xades:SigningTime>",
-    );
+    let start = signed.find("<xades:SigningTime>").unwrap() + "<xades:SigningTime>".len();
+    let mut malformed = signed.clone();
+    malformed.replace_range(start..start + "2024-01-01T12:30:00".len(), "invalid");
     assert_ne!(signed, malformed);
     let error = signer.sign_xml(&malformed).unwrap_err();
     assert_eq!(error.kind(), fatoora_core::ErrorKind::InvalidInput);
-    // Explicit invalid signing time must not silently fall back to issue time.
+    // Explicit invalid signing time must not silently be replaced by the clock.
     assert!(error.to_string().contains("Invalid signing time"));
     assert!(signer.sign_xml(&unsigned).is_ok());
 }

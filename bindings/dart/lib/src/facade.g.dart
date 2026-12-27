@@ -1591,9 +1591,9 @@ final class SignedInvoice {
   /// The hash of the signature's signed properties.
   String get signedPropertiesHash => _native(() => _raw.signedPropsHash());
 
-  /// The signing time exactly as in the signature.
+  /// The time when signing began, exactly as in the signature.
   ///
-  /// It is text because ZATCA's format has no time zone. This library states the issue time as the invoice gives it.
+  /// It is in UTC, and text because ZATCA's format has no time zone.
   String get signingTime => _native(() => _raw.signingTime());
 
   /// ZATCA's signature of the signing certificate in Base64, or null when absent.

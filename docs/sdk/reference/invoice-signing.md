@@ -34,7 +34,7 @@ certificate is trusted, and it does not check the invoice against the business r
 | ZATCA key signature | ZATCA's signature of the public key. Not in every certificate. |
 | Issuer, serial number | Who issued the certificate, and its number |
 | Certificate hash, signed properties hash | Hashes inside the XAdES signature. They are not hashes of the invoice. |
-| Signing time | In UTC |
+| Signing time | When signing began, in UTC. It is not the issue time. XML that already states a signing time keeps it. |
 
 A certificate gives you its subject, issuer, serial number, dates, VAT number, and the invoice
 types it allows, such as `1100`. The VAT number and invoice types can be missing. Then the

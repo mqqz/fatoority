@@ -287,9 +287,11 @@ impl Certificate {
         &self.der
     }
 
-    /// Reject a certificate outside its validity period at the current time.
-    pub(crate) fn ensure_valid_now(&self) -> Result<(), crate::invoice::sign::SigningError> {
-        let now = crate::clock::now()?;
+    /// Reject a certificate outside its validity period at `now`.
+    pub(crate) fn ensure_valid_at(
+        &self,
+        now: DateTime<FixedOffset>,
+    ) -> Result<(), crate::invoice::sign::SigningError> {
         if self.is_within_validity_period(now) {
             return Ok(());
         }

@@ -180,7 +180,9 @@ fn owned<'a, 'input>(doc: &'a Document<'input>) -> Result<Owned<'a, 'input>, Str
     })
 }
 
-pub(crate) fn signing_time(xml: &str, certificate: &[u8]) -> Result<String, String> {
+/// The signing time that `xml` already states, or `None` if signing has to supply it.
+/// Without one, the issue date and time are checked, but they say nothing about signing.
+pub(crate) fn signing_time(xml: &str, certificate: &[u8]) -> Result<Option<String>, String> {
     let doc = lexical::document(xml).map_err(|e| e.to_string())?;
     let owned = owned(&doc)?;
     let invoice = Element::invoice(&doc);
@@ -242,7 +244,7 @@ pub(crate) fn signing_time(xml: &str, certificate: &[u8]) -> Result<String, Stri
     {
         let parsed = chrono::NaiveDateTime::parse_from_str(value.trim(), "%Y-%m-%dT%H:%M:%S")
             .map_err(|_| "Invalid signing time")?;
-        return Ok(parsed.format("%Y-%m-%dT%H:%M:%S").to_string());
+        return Ok(Some(parsed.format("%Y-%m-%dT%H:%M:%S").to_string()));
     }
     let root = doc.root_element();
     let date =
@@ -252,14 +254,12 @@ pub(crate) fn signing_time(xml: &str, certificate: &[u8]) -> Result<String, Stri
     let date = chrono::NaiveDate::parse_from_str(date.trim(), "%Y-%m-%d")
         .map_err(|_| "invalid issue date")?;
     let clock = time.trim().strip_suffix('Z').unwrap_or(time.trim());
-    let (date, clock) = if clock == "24:00:00" {
-        (date.succ_opt().ok_or("invalid issue date")?, "00:00:00")
+    if clock == "24:00:00" {
+        date.succ_opt().ok_or("invalid issue date")?;
     } else {
-        (date, clock)
-    };
-    let time =
         chrono::NaiveTime::parse_from_str(clock, "%H:%M:%S").map_err(|_| "invalid issue time")?;
-    Ok(date.and_time(time).format("%Y-%m-%dT%H:%M:%S").to_string())
+    }
+    Ok(None)
 }
 
 /// Render text with SDK preimage escaping, preserving quotes and apostrophes.
@@ -840,19 +840,19 @@ mod tests {
     }
 
     #[test]
-    fn timestamp_fallback_requires_valid_direct_invoice_values() {
+    fn an_unstated_signing_time_still_requires_valid_direct_invoice_values() {
         let valid = invoice(
             "<cbc:IssueDate>2024-02-29</cbc:IssueDate><cbc:IssueTime>12:30:00</cbc:IssueTime><foreign xmlns='urn:other'><IssueDate>wrong</IssueDate></foreign>",
         );
-        assert_eq!(signing_time(&valid, &[]).unwrap(), "2024-02-29T12:30:00");
+        assert_eq!(signing_time(&valid, &[]), Ok(None));
         let utc = valid.replace("12:30:00</cbc:IssueTime>", "12:30:00Z</cbc:IssueTime>");
-        assert_eq!(signing_time(&utc, &[]).unwrap(), "2024-02-29T12:30:00");
+        assert_eq!(signing_time(&utc, &[]), Ok(None));
         for time in ["24:00:00", "24:00:00Z"] {
             let midnight = valid.replace(
                 "12:30:00</cbc:IssueTime>",
                 &format!("{time}</cbc:IssueTime>"),
             );
-            assert_eq!(signing_time(&midnight, &[]).unwrap(), "2024-03-01T00:00:00");
+            assert_eq!(signing_time(&midnight, &[]), Ok(None));
         }
         for content in [
             "",

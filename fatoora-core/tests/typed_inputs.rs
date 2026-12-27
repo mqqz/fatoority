@@ -237,12 +237,12 @@ fn signed_getters_return_typed_values() {
     assert_eq!(signed.signed_properties().invoice_hash(), hash);
 
     let signing_time: &InvoiceTimestamp = signed.signed_properties().signing_time();
-    assert_eq!(signing_time.as_str(), "2024-01-01T12:30:00Z");
-    // The XAdES element keeps its zone-less form.
+    // The XAdES element has the zone-less form.
+    let stated = signing_time.as_str().strip_suffix('Z').unwrap();
     assert!(
         signed
             .xml()
-            .contains("<xades:SigningTime>2024-01-01T12:30:00</xades:SigningTime>")
+            .contains(&format!("<xades:SigningTime>{stated}</xades:SigningTime>"))
     );
 
     let parsed = fatoora_core::invoice::SignedInvoice::from_xml(signed.xml()).unwrap();

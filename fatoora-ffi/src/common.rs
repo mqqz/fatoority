@@ -168,8 +168,8 @@ impl From<ffi::Environment> for fatoora_core::config::Environment {
     }
 }
 /// Run `f` with the host-supplied current time (RFC 3339) for pre-sign
-/// certificate checks. WASM has no system clock; native targets validate the
-/// value and keep using the system clock, so it never overrides the check.
+/// certificate checks and the signing time. WASM has no system clock; native targets validate the
+/// value and keep using the system clock, so it never overrides them.
 pub(crate) fn with_host_time<T>(
     host_time: &diplomat_runtime::DiplomatStr,
     f: impl FnOnce() -> Result<T, Box<ffi::BindingError>>,
