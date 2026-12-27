@@ -516,18 +516,15 @@ fn template039_requires_outer_standard_vat_context_and_retains_inner_location() 
     assert_eq!(check(K::PrepaymentZeroRatedCode, &inner), Ok(vec![]));
     let xml = view(UBL, &format!("{}{}{inner}", trigger(), trigger()));
     let contexts = K::PrepaymentZeroRatedCode.contexts(&xml).unwrap();
-    assert_eq!(contexts.len(), 2);
-    assert_eq!(contexts[0], contexts[1]);
+    // Two outer contexts, but the inner one is evaluated once.
+    assert_eq!(contexts.len(), 1);
     assert!(
         xml.node(contexts[0])
             .location
             .contains("local-name()='InvoiceLine'")
     );
     assert!(xml.node(contexts[0]).location.ends_with("local-name()='TaxCategory' and namespace-uri()='urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2'][1]"));
-    assert_eq!(
-        run(K::PrepaymentZeroRatedCode, &xml),
-        Ok(vec![false, false])
-    );
+    assert_eq!(run(K::PrepaymentZeroRatedCode, &xml), Ok(vec![false]));
     // A prepayment S node matches two union arms, but fires only once.
     assert_eq!(
         check(
@@ -650,10 +647,10 @@ fn template039_inner_selection_preserves_category_and_tax_scheme_cardinality() {
 }
 
 #[test]
-fn template039_checks_cartesian_capacity_before_materializing_occurrences() {
-    let xml = view(UBL, &trigger().repeat(317));
+fn template039_contexts_grow_with_the_lines_and_not_with_their_square() {
+    let xml = view(UBL, &trigger().repeat(5000));
     assert_eq!(
-        K::BreakdownStandardRate.contexts(&xml),
-        Err(FailureKind::Limit("rule context occurrences"))
+        K::BreakdownStandardRate.contexts(&xml).map(|c| c.len()),
+        Ok(5000)
     );
 }

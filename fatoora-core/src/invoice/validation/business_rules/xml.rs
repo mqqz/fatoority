@@ -33,13 +33,19 @@ pub(super) struct Element {
 #[derive(Debug)]
 pub(super) struct XmlView {
     nodes: Vec<Element>,
+    /// The elements with each local name, in document order. A rule looks names up for
+    /// every context, so scanning the document each time would be quadratic.
+    by_name: HashMap<String, Vec<NodeId>>,
 }
 
 impl XmlView {
     pub fn parse(input: &str, limits: &Limits) -> Result<Self, FailureKind> {
         let document = parse_document(input, limits)?;
         let root = document.root_element();
-        let mut view = Self { nodes: Vec::new() };
+        let mut view = Self {
+            nodes: Vec::new(),
+            by_name: HashMap::new(),
+        };
         view.copy_element(root, None, "", 1, &mut 0, limits)?;
         Ok(view)
     }
@@ -103,6 +109,12 @@ impl XmlView {
             return Err(FailureKind::Limit("XML retained bytes"));
         }
         let id = self.nodes.len();
+        match self.by_name.get_mut(&name) {
+            Some(named) => named.push(id),
+            None => {
+                self.by_name.insert(name.clone(), vec![id]);
+            }
+        }
         self.nodes.push(Element {
             namespace,
             name,
@@ -132,7 +144,10 @@ impl XmlView {
         self.nodes.iter().enumerate()
     }
     pub fn all(&self, namespace: &str, name: &str) -> Vec<NodeId> {
-        (0..self.nodes.len())
+        let named = self.by_name.get(name).map_or(&[][..], Vec::as_slice);
+        named
+            .iter()
+            .copied()
             .filter(|&id| self.is(id, namespace, name))
             .collect()
     }
