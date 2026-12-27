@@ -254,6 +254,10 @@ Methods that start with `{{ "Set" if slug == "csharp" else "set" }}` replace the
 [The recipes](../guides/invoice-recipes.md) show these at work. Amounts you supply
 yourself are [checked against the calculation](numbers.md#calculated-and-supplied-values).
 
+A line item gives its amount with VAT (KSA-12) as `{{ "fatoora_invoice_line_item_gross_amount" if slug == "c" else name("gross_amount") }}`, next to the
+amount without VAT and the VAT amount, for example to show lines with VAT on a receipt. It is the value in
+the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") else "`NULL`" if slug == "c" else "null" }} if the line leaves the amount out of the XML.{% if slug == "python" %} Only a line that you read from an invoice has it: it is no argument of `InvoiceLineItem`.{% endif %}
+
 ## Types and signatures
 
 === "Rust"

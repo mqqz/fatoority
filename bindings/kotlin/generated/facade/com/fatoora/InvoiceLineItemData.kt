@@ -67,6 +67,12 @@ class InvoiceLineItemData internal constructor(native: InvoiceLineItem) {
     @get:JvmName("hasGrossAmount")
     val hasGrossAmount: Boolean = native.hasGrossAmount
 
+    /**
+     * The line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it: the
+     * total amount plus the VAT amount. Absent if the line leaves it out of the XML.
+     */
+    val grossAmount: java.math.BigDecimal? = native.grossAmount
+
     /** The VAT category. */
     val vatCategory: VatCategory = native.vatCategory
 
@@ -86,12 +92,12 @@ class InvoiceLineItemData internal constructor(native: InvoiceLineItem) {
 
     internal fun toNative(): InvoiceLineItem = nativeCall(emptyList()) { InvoiceLineItem(unwrap(com.fatoora.raw.InvoiceLineItem.fromJson(json))) }
 
-    private val fields: List<Any?> get() = listOf(itemGrossPrice, itemPriceDiscount, itemPriceBaseQuantity, itemPriceBaseQuantityUnitCode, itemSellerIdentifier, itemBuyerIdentifier, itemStandardIdentifier, id, exemption, description, unitCode, quantity, unitPrice, totalAmount, vatRate, vatAmount, hasVatRate, hasTaxTotal, hasGrossAmount, vatCategory, allowances, charges, documentReferences, taxSubtotals)
+    private val fields: List<Any?> get() = listOf(itemGrossPrice, itemPriceDiscount, itemPriceBaseQuantity, itemPriceBaseQuantityUnitCode, itemSellerIdentifier, itemBuyerIdentifier, itemStandardIdentifier, id, exemption, description, unitCode, quantity, unitPrice, totalAmount, vatRate, vatAmount, hasVatRate, hasTaxTotal, hasGrossAmount, grossAmount, vatCategory, allowances, charges, documentReferences, taxSubtotals)
 
     override fun equals(other: Any?): Boolean = other is InvoiceLineItemData && fields == other.fields
 
     override fun hashCode(): Int = fields.hashCode()
 
     override fun toString(): String =
-        "InvoiceLineItemData(itemGrossPrice=$itemGrossPrice, itemPriceDiscount=$itemPriceDiscount, itemPriceBaseQuantity=$itemPriceBaseQuantity, itemPriceBaseQuantityUnitCode=$itemPriceBaseQuantityUnitCode, itemSellerIdentifier=$itemSellerIdentifier, itemBuyerIdentifier=$itemBuyerIdentifier, itemStandardIdentifier=$itemStandardIdentifier, id=$id, exemption=$exemption, description=$description, unitCode=$unitCode, quantity=$quantity, unitPrice=$unitPrice, totalAmount=$totalAmount, vatRate=$vatRate, vatAmount=$vatAmount, hasVatRate=$hasVatRate, hasTaxTotal=$hasTaxTotal, hasGrossAmount=$hasGrossAmount, vatCategory=$vatCategory, allowances=$allowances, charges=$charges, documentReferences=$documentReferences, taxSubtotals=$taxSubtotals)"
+        "InvoiceLineItemData(itemGrossPrice=$itemGrossPrice, itemPriceDiscount=$itemPriceDiscount, itemPriceBaseQuantity=$itemPriceBaseQuantity, itemPriceBaseQuantityUnitCode=$itemPriceBaseQuantityUnitCode, itemSellerIdentifier=$itemSellerIdentifier, itemBuyerIdentifier=$itemBuyerIdentifier, itemStandardIdentifier=$itemStandardIdentifier, id=$id, exemption=$exemption, description=$description, unitCode=$unitCode, quantity=$quantity, unitPrice=$unitPrice, totalAmount=$totalAmount, vatRate=$vatRate, vatAmount=$vatAmount, hasVatRate=$hasVatRate, hasTaxTotal=$hasTaxTotal, hasGrossAmount=$hasGrossAmount, grossAmount=$grossAmount, vatCategory=$vatCategory, allowances=$allowances, charges=$charges, documentReferences=$documentReferences, taxSubtotals=$taxSubtotals)"
 }

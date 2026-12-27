@@ -156,6 +156,15 @@ class InvoiceLineItem internal constructor(internal val raw: com.fatoora.raw.Inv
             raw.hasGrossAmount()
         }
 
+    /**
+     * The line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it: the
+     * total amount plus the VAT amount. Absent if the line leaves it out of the XML.
+     */
+    val grossAmount: java.math.BigDecimal?
+        get() = nativeCall(listOfNotNull(this)) {
+            raw.grossAmount()?.let(::decimalOf)
+        }
+
     val vatCategory: VatCategory
         get() = nativeCall(listOfNotNull(this)) {
             VatCategory.valueOf(raw.vatCategory().name)

@@ -2351,6 +2351,34 @@ impl LineItem {
     pub fn vat_amount(&self) -> Decimal {
         self.vat_amount
     }
+    /// Returns the line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it:
+    /// [`total_amount`](Self::total_amount) plus [`vat_amount`](Self::vat_amount).
+    ///
+    /// `None` if the line leaves the amount out of the XML: see
+    /// [`has_gross_amount`](Self::has_gross_amount).
+    ///
+    /// ```
+    /// use fatoora_core::Decimal;
+    /// use fatoora_core::invoice::{LineItem, VatCategory};
+    ///
+    /// let line = LineItem::new(
+    ///     "Item",
+    ///     Decimal::parse("2")?,
+    ///     "PCE",
+    ///     Decimal::parse("50.00")?,
+    ///     Decimal::parse("15")?,
+    ///     VatCategory::Standard,
+    /// )?;
+    /// assert_eq!(line.gross_amount(), Some(Decimal::parse("115")?));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn gross_amount(&self) -> Option<Decimal> {
+        if self.omitted_gross_amount {
+            return None;
+        }
+        // The sum of two amounts of a line that was built or read is in range.
+        self.total_amount.add(self.vat_amount).ok()
+    }
     /// Returns the line VAT category.
     pub fn vat_category(&self) -> VatCategory {
         self.vat_category

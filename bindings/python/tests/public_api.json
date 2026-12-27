@@ -612,6 +612,7 @@
     "description": "field",
     "document_references": "field",
     "exemption": "field",
+    "gross_amount": "field",
     "id": "field",
     "item_buyer_identifier": "field",
     "item_gross_price": "field",

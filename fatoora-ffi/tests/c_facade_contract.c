@@ -204,6 +204,11 @@ static void line_builder(void) {
     FatooraInvoiceLineItem *item = NULL;
     assert(fatoora_line_item_builder_build(line, &item, &error) == FATOORA_OK);
     fatoora_line_item_builder_free(line);
+    {
+        /* Issue 201: without a tax total the line states no amount with VAT. */
+        char *gross = (char *)"unchanged";
+        assert(fatoora_invoice_line_item_gross_amount(item, &gross, NULL) == FATOORA_OK && gross == NULL);
+    }
     FatooraInvoiceBuilder *b = builder();
     assert(fatoora_invoice_builder_add_item(b, item, NULL) == FATOORA_OK);
     fatoora_invoice_line_item_free(item);

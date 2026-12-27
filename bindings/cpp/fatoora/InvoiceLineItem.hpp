@@ -110,6 +110,9 @@ namespace capi {
 
     bool fatoora_InvoiceLineItem_has_gross_amount(const fatoora::capi::InvoiceLineItem* self);
 
+    typedef struct fatoora_InvoiceLineItem_gross_amount_result { bool is_ok;} fatoora_InvoiceLineItem_gross_amount_result;
+    fatoora_InvoiceLineItem_gross_amount_result fatoora_InvoiceLineItem_gross_amount(const fatoora::capi::InvoiceLineItem* self, diplomat::capi::DiplomatWrite* write);
+
     fatoora::capi::VatCategory fatoora_InvoiceLineItem_vat_category(const fatoora::capi::InvoiceLineItem* self);
 
     void fatoora_InvoiceLineItem_destroy(InvoiceLineItem* self);
@@ -399,6 +402,21 @@ inline bool fatoora::InvoiceLineItem::has_tax_total() const {
 inline bool fatoora::InvoiceLineItem::has_gross_amount() const {
     auto result = fatoora::capi::fatoora_InvoiceLineItem_has_gross_amount(this->AsFFI());
     return result;
+}
+
+inline std::optional<std::string> fatoora::InvoiceLineItem::gross_amount() const {
+    std::string output;
+    diplomat::capi::DiplomatWrite write = diplomat::WriteFromString(output);
+    auto result = fatoora::capi::fatoora_InvoiceLineItem_gross_amount(this->AsFFI(),
+        &write);
+    return result.is_ok ? std::optional<std::string>(std::move(output)) : std::nullopt;
+}
+template<typename W>
+inline std::optional<std::monostate> fatoora::InvoiceLineItem::gross_amount_write(W& writeable) const {
+    diplomat::capi::DiplomatWrite write = diplomat::WriteTrait<W>::Construct(writeable);
+    auto result = fatoora::capi::fatoora_InvoiceLineItem_gross_amount(this->AsFFI(),
+        &write);
+    return result.is_ok ? std::optional<std::monostate>(std::monostate()) : std::nullopt;
 }
 
 inline fatoora::VatCategory fatoora::InvoiceLineItem::vat_category() const {

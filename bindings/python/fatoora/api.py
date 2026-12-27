@@ -1617,6 +1617,10 @@ class InvoiceLineItem:
     omitted_vat_rate: bool = False
     omitted_tax_amount: bool = False
     omitted_gross_amount: bool = False
+    #: The amount with VAT (KSA-12), as the XML states it: ``total_amount`` plus ``vat_amount``.
+    #: Only a line that is read from an invoice has it, and it is ``None`` there if the line
+    #: leaves the amount out of the XML. It is not an argument and does not take part in ``==``.
+    gross_amount: Optional[Decimal] = field(default=None, init=False, compare=False)
 
     def __post_init__(self) -> None:
         for name in ("vat_rate", "vat_category"):
@@ -2083,7 +2087,8 @@ class _Invoice(_Owned):
             item_standard_identifier=_optional_identifier(_call(item.item_standard_identifier)),
             omitted_vat_rate=not _call(item.has_vat_rate),
             omitted_tax_amount=not _call(item.has_tax_total),
-            omitted_gross_amount=not _call(item.has_gross_amount))
+            omitted_gross_amount=not _call(item.has_gross_amount),
+            gross_amount=_optional_decimal(_call(item.gross_amount)))
 
     @property
     def line_items(self) -> list[InvoiceLineItem]:

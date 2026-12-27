@@ -1411,6 +1411,19 @@ test('optional line fields and repeated identifiers survive WASM import', () => 
   const invoice = b.build();
   const parsed = sdk.FinalizedInvoice.fromXml(invoice.xml);
   assert.equal(parsed.data().lineItem(0).totalAmount, '225');
+  // Issue 201: the amount with VAT, as the XML states it.
+  {
+    const line = parsed.data().lineItem(0);
+    assert.equal(Number(line.grossAmount), Number(line.totalAmount) + Number(line.vatAmount));
+    assert.match(invoice.xml, new RegExp(`>${line.grossAmount.replace('.', '\\.')}(\\.0+)?</cbc:RoundingAmount>`));
+    const without = sdk.LineItemBuilder.create();
+    without.setItemName('item');
+    without.setInvoicedQuantity('1');
+    without.setItemNetPrice('100');
+    without.setVatCategory(sdk.VatCategory.OutOfScope);
+    without.setGrossAmountPresent(false);
+    assert.equal(without.build().grossAmount, null);
+  }
   assert.equal(parsed.data().lineItem(0).itemPriceBaseQuantity, '12');
   assert.equal(parsed.data().seller().identifiersLen, 2);
   assert.equal(parsed.data().seller().identifier(1).value, 'second');

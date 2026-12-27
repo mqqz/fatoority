@@ -83,6 +83,9 @@ static void invoice_contract() {
     seller.reset();
     assert(address->city().ok().value() == "Riyadh");
     assert(line->unit_price().ok().value() == "0.3333");
+    // Issue 201: the amount with VAT, as the XML states it.
+    assert(line->has_gross_amount() && line->gross_amount().has_value());
+    assert(xml.find(">" + *line->gross_amount() + "</cbc:RoundingAmount>") != std::string::npos);
     assert(xml.find(">0.3333</cbc:PriceAmount>") != std::string::npos);
     assert(xml.find(">1.15</cbc:TaxInclusiveAmount>") != std::string::npos);
     assert(b->build().err().value()->code() == 1);

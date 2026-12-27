@@ -3336,6 +3336,22 @@ FatooraStatus fatoora_invoice_line_item_has_gross_amount(const FatooraInvoiceLin
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_invoice_line_item_gross_amount(const FatooraInvoiceLineItem *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_InvoiceLineItem_gross_amount_result result = fatoora_InvoiceLineItem_gross_amount(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return FATOORA_OK;
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
 FatooraStatus fatoora_invoice_line_item_vat_category(const FatooraInvoiceLineItem *self, FatooraVatCategory *out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;

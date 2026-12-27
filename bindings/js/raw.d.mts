@@ -1122,6 +1122,11 @@ export declare class InvoiceLineItem {
   get hasVatRate(): boolean;
   get hasTaxTotal(): boolean;
   get hasGrossAmount(): boolean;
+  /**
+   * The line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it: the
+   * total amount plus the VAT amount. Absent if the line leaves it out of the XML.
+   */
+  get grossAmount(): string | null;
   get vatCategory(): VatCategory;
 }
 

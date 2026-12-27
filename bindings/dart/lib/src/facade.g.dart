@@ -841,6 +841,7 @@ final class InvoiceLineItem with _Value {
       hasVatRate = native.hasVatRate(),
       hasTaxTotal = native.hasTaxTotal(),
       hasGrossAmount = native.hasGrossAmount(),
+      grossAmount = _optionalDecimal(native.grossAmount()),
       vatCategory = VatCategory.values[native.vatCategory().index],
       _state = native.toJson();
 
@@ -929,6 +930,9 @@ final class InvoiceLineItem with _Value {
   /// Whether the XML states the line amount including VAT.
   final bool hasGrossAmount;
 
+  /// The amount with VAT (KSA-12), as the XML states it: [totalAmount] plus [vatAmount]. Null if the line leaves it out of the XML.
+  final Decimal? grossAmount;
+
   /// The VAT category.
   final VatCategory vatCategory;
 
@@ -945,7 +949,7 @@ final class InvoiceLineItem with _Value {
   String get _name => 'InvoiceLineItem';
 
   @override
-  Map<String, Object?> get _fields => {'itemGrossPrice': itemGrossPrice, 'itemPriceDiscount': itemPriceDiscount, 'itemPriceBaseQuantity': itemPriceBaseQuantity, 'itemPriceBaseQuantityUnitCode': itemPriceBaseQuantityUnitCode, 'allowances': allowances, 'charges': charges, 'itemSellerIdentifier': itemSellerIdentifier, 'itemBuyerIdentifier': itemBuyerIdentifier, 'itemStandardIdentifier': itemStandardIdentifier, 'documentReferences': documentReferences, 'taxSubtotals': taxSubtotals, 'id': id, 'exemption': exemption, 'description': description, 'unitCode': unitCode, 'quantity': quantity, 'unitPrice': unitPrice, 'totalAmount': totalAmount, 'vatRate': vatRate, 'vatAmount': vatAmount, 'hasVatRate': hasVatRate, 'hasTaxTotal': hasTaxTotal, 'hasGrossAmount': hasGrossAmount, 'vatCategory': vatCategory};
+  Map<String, Object?> get _fields => {'itemGrossPrice': itemGrossPrice, 'itemPriceDiscount': itemPriceDiscount, 'itemPriceBaseQuantity': itemPriceBaseQuantity, 'itemPriceBaseQuantityUnitCode': itemPriceBaseQuantityUnitCode, 'allowances': allowances, 'charges': charges, 'itemSellerIdentifier': itemSellerIdentifier, 'itemBuyerIdentifier': itemBuyerIdentifier, 'itemStandardIdentifier': itemStandardIdentifier, 'documentReferences': documentReferences, 'taxSubtotals': taxSubtotals, 'id': id, 'exemption': exemption, 'description': description, 'unitCode': unitCode, 'quantity': quantity, 'unitPrice': unitPrice, 'totalAmount': totalAmount, 'vatRate': vatRate, 'vatAmount': vatAmount, 'hasVatRate': hasVatRate, 'hasTaxTotal': hasTaxTotal, 'hasGrossAmount': hasGrossAmount, 'grossAmount': grossAmount, 'vatCategory': vatCategory};
 }
 
 /// A note on an invoice.

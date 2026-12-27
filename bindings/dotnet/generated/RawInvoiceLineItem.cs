@@ -108,6 +108,9 @@ internal partial struct InvoiceLineItem
     [return: MarshalAs(UnmanagedType.U1)]
     internal static unsafe extern bool HasGrossAmount(InvoiceLineItem* handle);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceLineItem_gross_amount", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatOptionVoid GrossAmount(InvoiceLineItem* handle, DiplomatWrite* writeable);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceLineItem_vat_category", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern VatCategory VatCategory(InvoiceLineItem* handle);
 

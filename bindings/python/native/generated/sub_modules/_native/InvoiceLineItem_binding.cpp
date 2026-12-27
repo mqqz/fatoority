@@ -23,6 +23,7 @@ void add_InvoiceLineItem_binding(nb::module_ mod) {
         .def("document_reference", std::move(maybe_op_unwrap(&_native::InvoiceLineItem::document_reference)), "index"_a)
         .def("document_references_len", &_native::InvoiceLineItem::document_references_len)
         .def("exemption", std::move(maybe_op_unwrap(&_native::InvoiceLineItem::exemption)))
+        .def("gross_amount", &_native::InvoiceLineItem::gross_amount, "The line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it: the\ntotal amount plus the VAT amount. Absent if the line leaves it out of the XML.")
         .def("has_gross_amount", &_native::InvoiceLineItem::has_gross_amount)
         .def("has_tax_total", &_native::InvoiceLineItem::has_tax_total)
         .def("has_vat_rate", &_native::InvoiceLineItem::has_vat_rate)
