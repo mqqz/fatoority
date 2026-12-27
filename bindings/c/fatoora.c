@@ -1856,6 +1856,19 @@ FatooraStatus fatoora_finalized_invoice_begin_signing(const FatooraFinalizedInvo
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_finalized_invoice_begin_signing_at(const FatooraFinalizedInvoice *self, const FatooraCertificate *certificate, const char *signing_time, FatooraPendingInvoiceSignature **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !certificate || !signing_time || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_FinalizedInvoice_begin_signing_at_result result = fatoora_FinalizedInvoice_begin_signing_at(self, certificate, fatoora_private_string(signing_time));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 void fatoora_finalized_invoice_free(FatooraFinalizedInvoice *self) {
     if (self) fatoora_FinalizedInvoice_destroy(self);
 }
@@ -3555,6 +3568,19 @@ FatooraStatus fatoora_invoice_signer_sign(const FatooraInvoiceSigner *self, Fato
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_invoice_signer_sign_at(const FatooraInvoiceSigner *self, FatooraFinalizedInvoice *invoice, const char *signing_time, FatooraSignedInvoice **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !invoice || !signing_time || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_InvoiceSigner_sign_at_result result = fatoora_InvoiceSigner_sign_at(self, invoice, fatoora_private_string(signing_time));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_invoice_signer_sign_xml(const FatooraInvoiceSigner *self, const char *xml, char **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -3564,6 +3590,22 @@ FatooraStatus fatoora_invoice_signer_sign_xml(const FatooraInvoiceSigner *self, 
     if (write.grow_failed)
         return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
     fatoora_InvoiceSigner_sign_xml_result result = fatoora_InvoiceSigner_sign_xml(self, fatoora_private_string(xml), &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+FatooraStatus fatoora_invoice_signer_sign_xml_at(const FatooraInvoiceSigner *self, const char *xml, const char *signing_time, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !xml || !signing_time || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_InvoiceSigner_sign_xml_at_result result = fatoora_InvoiceSigner_sign_xml_at(self, fatoora_private_string(xml), fatoora_private_string(signing_time), &write);
     if (!result.is_ok) {
         free(write.buf);
         return fatoora_private_error(result.err, error);
@@ -6060,6 +6102,19 @@ FatooraStatus fatoora_xml_begin_signing(const char *xml, const FatooraCertificat
     if (!xml || !certificate || !out)
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
     fatoora_Xml_begin_signing_result result = fatoora_Xml_begin_signing(fatoora_private_string(xml), certificate);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_xml_begin_signing_at(const char *xml, const FatooraCertificate *certificate, const char *signing_time, FatooraPendingXmlSignature **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!xml || !certificate || !signing_time || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_Xml_begin_signing_at_result result = fatoora_Xml_begin_signing_at(fatoora_private_string(xml), certificate, fatoora_private_string(signing_time));
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }

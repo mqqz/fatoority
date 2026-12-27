@@ -92,8 +92,27 @@ DURATION_DOCS = {
 TIME_INPUTS = {
     ("InvoiceBuilder", "setIssueDatetimeRfc3339"): {"value"},
     ("SignedInvoice", "validateForIssuance"): {"evaluatedAt"},
+    ("InvoiceSigner", "signAt"): {"signingTime"},
+    ("InvoiceSigner", "signXmlAt"): {"signingTime"},
+    ("FinalizedInvoice", "beginSigningAt"): {"signingTime"},
+    ("Xml", "beginSigningAt"): {"signingTime"},
 }
+# The same words for each function that signs at a time from the caller.
+def _signing_time_doc(base: str) -> str:
+    return f"""/**
+ * [{base}] at a time that you give instead of the time of the system clock, for an
+ * application that decides with another clock, such as its database, and for tests.
+ *
+ * @param signingTime The certificate must be valid then, and it is the signing time in the
+ *   invoice, which states it in UTC and whole seconds.
+ * @throws FatooraException if the certificate is not valid at [signingTime], and as [{base}].
+ */
+"""
 TIME_DOCS = {
+    ("InvoiceSigner", "signAt"): _signing_time_doc("sign"),
+    ("InvoiceSigner", "signXmlAt"): _signing_time_doc("signXml"),
+    ("FinalizedInvoice", "beginSigningAt"): _signing_time_doc("beginSigning"),
+    ("Xml", "beginSigningAt"): _signing_time_doc("beginSigning"),
     ("InvoiceBuilder", "setIssueDatetimeRfc3339"): """/**
  * Set the time of issue. The invoice states [value] in Riyadh time and whole seconds,
  * whatever its offset. A fraction of a second is dropped, not rounded.

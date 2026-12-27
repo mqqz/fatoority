@@ -65,6 +65,10 @@ SIGNATURE = re.compile(
 PRIVATE_METHODS = {
     ("InvoiceBuilder", "SetIssueDatetimeRfc3339"): "SetIssueDatetimeRfc3339",
     ("SignedInvoice", "ValidateForIssuance"): "ValidateForIssuanceAt",
+    ("InvoiceSigner", "SignAt"): "SignAtText",
+    ("InvoiceSigner", "SignXmlAt"): "SignXmlAtText",
+    ("FinalizedInvoice", "BeginSigningAt"): "BeginSigningAtText",
+    ("Xml", "BeginSigningAt"): "BeginSigningAtText",
     ("Xml", "ValidateZatcaWithPreviousInvoiceHash"): "ValidateZatcaWithPreviousInvoiceHash",
     ("ZatcaClient", "WithTimeout"): "WithTimeoutMilliseconds",
     ("ValidationResponse", "DecodeHttpResponse"): "DecodeHttpResponse",

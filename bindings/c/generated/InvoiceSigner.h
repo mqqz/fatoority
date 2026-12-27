@@ -34,8 +34,14 @@ Certificate* fatoora_InvoiceSigner_certificate(const InvoiceSigner* self);
 typedef struct fatoora_InvoiceSigner_sign_result {union {SignedInvoice* ok; BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_sign_result;
 fatoora_InvoiceSigner_sign_result fatoora_InvoiceSigner_sign(const InvoiceSigner* self, FinalizedInvoice* invoice);
 
+typedef struct fatoora_InvoiceSigner_sign_at_result {union {SignedInvoice* ok; BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_sign_at_result;
+fatoora_InvoiceSigner_sign_at_result fatoora_InvoiceSigner_sign_at(const InvoiceSigner* self, FinalizedInvoice* invoice, DiplomatStringView signing_time);
+
 typedef struct fatoora_InvoiceSigner_sign_xml_result {union { BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_sign_xml_result;
 fatoora_InvoiceSigner_sign_xml_result fatoora_InvoiceSigner_sign_xml(const InvoiceSigner* self, DiplomatStringView xml, DiplomatWrite* write);
+
+typedef struct fatoora_InvoiceSigner_sign_xml_at_result {union { BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_sign_xml_at_result;
+fatoora_InvoiceSigner_sign_xml_at_result fatoora_InvoiceSigner_sign_xml_at(const InvoiceSigner* self, DiplomatStringView xml, DiplomatStringView signing_time, DiplomatWrite* write);
 
 void fatoora_InvoiceSigner_destroy(InvoiceSigner* self);
 

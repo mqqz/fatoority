@@ -229,6 +229,21 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
         Check(QrCodeOf(created.SignXml(unsigned)) == QrCodeOf(signer.SignXml(unsigned)), "InvoiceSigner.Create signs");
     using (var otherKey = SigningKey.Generate())
         NativeError(() => InvoiceSigner.Create(certificate, otherKey).Dispose(), 1, "does not match");
+    {
+        // Issue 164: the caller gives the time, so two signings are the same.
+        var at = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.FromHours(3));
+        var fixedXml = signer.SignXmlAt(unsigned, at);
+        Check(fixedXml.Contains("2026-12-23T09:00:00"), "The signing time is the given time");
+        Check(signer.SignXmlAt(unsigned, at.ToUniversalTime()) == fixedXml, "Signing at a time is repeatable");
+        Check(signer.SignXmlAt(unsigned, at.AddSeconds(1)) != fixedXml, "Another time is another signature");
+        using var atInvoice = FinalizedInvoice.FromXml(unsigned);
+        using var atPending = atInvoice.BeginSigningAt(certificate, at);
+        using var atXmlPending = Xml.BeginSigningAt(atInvoice.Xml, certificate, at);
+        Check(atPending.Prehash().SequenceEqual(atXmlPending.Prehash()), "Prehash at a time");
+        using var atSigned = signer.SignAt(atInvoice, at);
+        Check(atSigned.SigningTime == "2026-12-23T09:00:00", "SignAt uses the given time");
+        NativeError(() => signer.SignXmlAt(unsigned, new DateTimeOffset(1999, 1, 1, 0, 0, 0, TimeSpan.Zero)), 1);
+    }
 
     // Two signings differ only in the time. The QR code has the hash, signature and key.
     string softwareQrCode;

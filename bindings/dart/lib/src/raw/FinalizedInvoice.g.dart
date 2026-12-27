@@ -155,6 +155,23 @@ final class FinalizedInvoice implements ffi.Finalizable {
     return PendingInvoiceSignature._fromFfi(result.union.ok, []);
   }
 
+  /// `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+  /// clock. The certificate must be valid at that time, and it is the signing time in
+  /// the invoice. For an application that decides with another clock, such as its
+  /// database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+  /// because WASM has no clock.
+  ///
+  /// Throws [BindingError] on failure.
+  PendingInvoiceSignature beginSigningAt(Certificate certificate, String signingTime) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_FinalizedInvoice_begin_signing_at(_ffi, certificate._ffi, signingTime._utf8AllocIn(temp.arena));
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return PendingInvoiceSignature._fromFfi(result.union.ok, []);
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -216,5 +233,11 @@ external _ResultVoidOpaque _fatoora_FinalizedInvoice_xml(ffi.Pointer<ffi.Opaque>
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_FinalizedInvoice_begin_signing')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_FinalizedInvoice_begin_signing(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> certificate);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, _SliceUtf8)>(isLeaf: false, symbol: 'fatoora_FinalizedInvoice_begin_signing_at')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_FinalizedInvoice_begin_signing_at(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> certificate, _SliceUtf8 signingTime);
 
 // dart format on

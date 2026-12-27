@@ -133,6 +133,13 @@ export declare class Xml {
    * then call `finishDer` or `finishRaw`. Uses the host clock for the certificate validity check.
    */
   static beginSigning(xml: string, certificate: Certificate): PendingXmlSignature;
+  /**
+   * `beginSigning` at a time that you give instead of the host's current time, for an
+   * application that decides with another clock, such as its database, and for tests. The
+   * certificate must be valid then, and it is the signing time in the invoice, which states
+   * it in UTC and whole seconds.
+   */
+  static beginSigningAt(xml: string, certificate: Certificate, signingTime: Date | string): PendingXmlSignature;
 }
 
 // ---------------------------------------------------------------------------

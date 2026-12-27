@@ -39,18 +39,21 @@ export class Xml {
 
 
     /**
-     * `begin_signing` with the host's current time (RFC 3339) for the certificate
-     * validity check; JavaScript supplies it, as WASM has no clock.
+     * `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+     * clock. The certificate must be valid at that time, and it is the signing time in
+     * the invoice. For an application that decides with another clock, such as its
+     * database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+     * because WASM has no clock.
      */
-    static beginSigningAt(xml, certificate, hostTime) {
+    static beginSigningAt(xml, certificate, signingTime) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
         const xmlSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, xml)));
-        const hostTimeSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, hostTime)));
+        const signingTimeSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, signingTime)));
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_Xml_begin_signing_at(diplomatReceive.buffer, xmlSlice.ptr, certificate instanceof Certificate ? certificate.ffiValue : diplomatRuntime.typeError('certificate', 'Certificate'), hostTimeSlice.ptr);
+        const result = wasm.fatoora_Xml_begin_signing_at(diplomatReceive.buffer, xmlSlice.ptr, certificate instanceof Certificate ? certificate.ffiValue : diplomatRuntime.typeError('certificate', 'Certificate'), signingTimeSlice.ptr);
 
         try {
             if (!diplomatReceive.resultFlag) {

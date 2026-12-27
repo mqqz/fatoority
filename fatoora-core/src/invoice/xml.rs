@@ -328,7 +328,22 @@ pub fn begin_signing(
     xml: &str,
     certificate: &crate::certificate::Certificate,
 ) -> Result<super::sign::PendingXmlSignature, super::sign::SigningError> {
-    super::sign::PendingXmlSignature::prepare(xml, certificate)
+    super::sign::PendingXmlSignature::prepare(xml, certificate, None)
+}
+
+/// [`begin_signing`] at a time that you give, instead of the time of the system clock: see
+/// [`FinalizedInvoice::sign_at`].
+///
+/// # Errors
+/// Returns [`SigningError`](super::sign::SigningError) if the XML cannot be
+/// parsed, the certificate does not hold a secp256k1 key, or the certificate is
+/// outside its validity period at `at`.
+pub fn begin_signing_at(
+    xml: &str,
+    certificate: &crate::certificate::Certificate,
+    at: super::sign::SigningInstant,
+) -> Result<super::sign::PendingXmlSignature, super::sign::SigningError> {
+    super::sign::PendingXmlSignature::prepare(xml, certificate, Some(at))
 }
 
 struct InvoiceTotalsXml<'a> {

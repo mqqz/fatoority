@@ -20,7 +20,9 @@ void add_InvoiceSigner_binding(nb::module_ mod) {
         .def_static("from_pem", std::move(maybe_op_unwrap(&_native::InvoiceSigner::from_pem)), "cert_pem"_a, "key_pem"_a)
         .def_static("new", std::move(maybe_op_unwrap(&_native::InvoiceSigner::new_)), "certificate"_a, "key"_a, "Combine a certificate with its private key; rejects a key that does not match.")
         .def("sign", std::move(maybe_op_unwrap(&_native::InvoiceSigner::sign)), "invoice"_a)
-        .def("sign_xml", std::move(maybe_op_unwrap(&_native::InvoiceSigner::sign_xml)), "xml"_a);
+        .def("sign_at", std::move(maybe_op_unwrap(&_native::InvoiceSigner::sign_at)), "invoice"_a, "signing_time"_a, "`sign` at a time that you give (RFC 3339) instead of the time of the system\nclock. The certificate must be valid at that time, and it is the signing time in\nthe invoice. For an application that decides with another clock, such as its\ndatabase, and for tests. JavaScript's `sign` passes the time of the host,\nbecause WASM has no clock.")
+        .def("sign_xml", std::move(maybe_op_unwrap(&_native::InvoiceSigner::sign_xml)), "xml"_a)
+        .def("sign_xml_at", std::move(maybe_op_unwrap(&_native::InvoiceSigner::sign_xml_at)), "xml"_a, "signing_time"_a, "`sign_xml` at a time that you give (RFC 3339) instead of the time of the system\nclock. The certificate must be valid at that time, and it is the signing time in\nthe invoice. For an application that decides with another clock, such as its\ndatabase, and for tests. JavaScript's `sign_xml` passes the time of the host,\nbecause WASM has no clock.");
 }
 
 } 

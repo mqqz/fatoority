@@ -109,6 +109,11 @@ The old names still work and are deprecated.
   who signed or to notice that the key changed. It is read and not checked.
   `Certificate::public_key_spki_der` gives the bytes of the key of any certificate, to compare
   two: `public_key` only reads a secp256k1 key, and the simulation signs with P-256.
+- Signing at a time that you give instead of the time of the system clock:
+  `FinalizedInvoice::sign_at` and `begin_signing_at`, `InvoiceSigner::sign_xml_at` and
+  `invoice::xml::begin_signing_at`, with a `SigningInstant`. The certificate must be valid at
+  that time, and it is the signing time in the invoice. For an application that decides with
+  another clock, such as its database, and for tests.
 - `ZatcaClient::report_standard_invoice` and `prepare_report_standard_invoice` report a
   standard invoice, credit note or debit note after `ZatcaError::ClearanceDisabled`. The
   client never does that by itself: pass the same signed invoice. The new
@@ -379,6 +384,11 @@ The old names still work and are deprecated.
   `api_cleared_invoice` has both.
 - `signer_certificate` on a cleared invoice and `public_key_spki_der` on a certificate, as in
   Rust and in each language's spelling.
+- Signing at a time that you give, as in Rust: `sign_at`, `sign_xml_at` and `begin_signing_at`
+  in each language's spelling, and `begin_signing_xml_at` in Python. The time is an aware
+  `datetime` or RFC 3339 text in Python, a `Date` or RFC 3339 text in JavaScript, a
+  `DateTimeOffset` in C#, an `OffsetDateTime` in Kotlin and Java, a `DateTime` in Dart, and
+  RFC 3339 text in C and C++.
 - `report_standard_invoice` and `prepare_report_standard_invoice`, as in Rust and in each
   language's spelling, for when ZATCA has disabled clearance. The clearance then fails with a
   `ClearanceDisabledError` (`ClearanceDisabledException` in C#, Kotlin, Java and Dart), which

@@ -730,6 +730,33 @@ static void external_signing(const char *fixture) {
     FatooraSignedInvoice *signed_invoice = NULL;
     failure(fatoora_pending_invoice_signature_finish_der(invoice_pending, short_signature, sizeof short_signature, &signed_invoice, &error), &error);
     fatoora_pending_invoice_signature_free(invoice_pending);
+    {
+        /* Issue 164: at a time from the caller, two signings are the same. */
+        const char *at = "2026-12-23T12:00:00+03:00";
+        char *first = NULL, *second = NULL;
+        assert(fatoora_invoice_signer_sign_xml_at(signer, xml, at, &first, NULL) == FATOORA_OK);
+        assert(fatoora_invoice_signer_sign_xml_at(signer, xml, "2026-12-23T09:00:00Z", &second, NULL) == FATOORA_OK);
+        assert(strcmp(first, second) == 0 && strstr(first, "2026-12-23T09:00:00"));
+        fatoora_string_free(first);
+        fatoora_string_free(second);
+        first = NULL;
+        /* The certificate is not valid then, and this is no time. */
+        failure(fatoora_invoice_signer_sign_xml_at(signer, xml, "1999-01-01T00:00:00Z", &first, &error), &error);
+        failure(fatoora_invoice_signer_sign_xml_at(signer, xml, "yesterday", &first, &error), &error);
+        assert(first == NULL);
+        FatooraPendingXmlSignature *xml_at = NULL;
+        FatooraPendingInvoiceSignature *invoice_at = NULL;
+        assert(fatoora_xml_begin_signing_at(xml, certificate, at, &xml_at, NULL) == FATOORA_OK);
+        assert(fatoora_finalized_invoice_begin_signing_at(invoice, certificate, at, &invoice_at, NULL) == FATOORA_OK);
+        fatoora_pending_xml_signature_free(xml_at);
+        fatoora_pending_invoice_signature_free(invoice_at);
+        FatooraFinalizedInvoice *copy = NULL;
+        FatooraSignedInvoice *signed_at = NULL;
+        assert(fatoora_finalized_invoice_from_xml(xml, &copy, NULL) == FATOORA_OK);
+        assert(fatoora_invoice_signer_sign_at(signer, copy, at, &signed_at, NULL) == FATOORA_OK);
+        fatoora_signed_invoice_free(signed_at);
+        fatoora_finalized_invoice_free(copy);
+    }
     /* begin_signing borrows: the invoice can still be signed by software. */
     assert(fatoora_invoice_signer_sign(signer, invoice, &signed_invoice, NULL) == FATOORA_OK);
     FatooraChainPosition *position = NULL;

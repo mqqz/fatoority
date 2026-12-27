@@ -212,8 +212,12 @@ const signedInvoice: import('fatoority').SignedInvoice = pendingInvoice.finishRa
 const csr: import('fatoority').Csr = csrProperties
   .beginSigning(PublicKey.fromSec1(new Uint8Array(65)), Environment.Production)
   .finishDer([0x30]);
-// @ts-expect-error the host clock is supplied by the facade
-SigningXml.beginSigningAt('<Invoice/>', certificate, '2026-01-01T00:00:00Z');
+// The time comes from the caller, as a Date or as RFC 3339 text.
+const pendingAt: import('fatoority').PendingXmlSignature =
+  SigningXml.beginSigningAt('<Invoice/>', certificate, '2026-01-01T00:00:00Z');
+finalizedInvoice.beginSigningAt(certificate, new Date());
+// @ts-expect-error a number is no time
+SigningXml.beginSigningAt('<Invoice/>', certificate, 5);
 
 void [vatLabel, typo];
 void [vat, permitsSimplified, encodedKey, signedXml, signedInvoice, csr];

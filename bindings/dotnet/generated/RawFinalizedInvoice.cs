@@ -36,6 +36,9 @@ internal partial struct FinalizedInvoice
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_FinalizedInvoice_begin_signing", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultPendingInvoiceSignatureBindingError BeginSigning(FinalizedInvoice* handle, Certificate* certificate);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_FinalizedInvoice_begin_signing_at", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultPendingInvoiceSignatureBindingError BeginSigningAt(FinalizedInvoice* handle, Certificate* certificate, DiplomatSliceU8 signingTime);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_FinalizedInvoice_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(FinalizedInvoice* handle);
 }

@@ -22,6 +22,9 @@
 typedef struct fatoora_Xml_begin_signing_result {union {PendingXmlSignature* ok; BindingError* err;}; bool is_ok;} fatoora_Xml_begin_signing_result;
 fatoora_Xml_begin_signing_result fatoora_Xml_begin_signing(DiplomatStringView xml, const Certificate* certificate);
 
+typedef struct fatoora_Xml_begin_signing_at_result {union {PendingXmlSignature* ok; BindingError* err;}; bool is_ok;} fatoora_Xml_begin_signing_at_result;
+fatoora_Xml_begin_signing_at_result fatoora_Xml_begin_signing_at(DiplomatStringView xml, const Certificate* certificate, DiplomatStringView signing_time);
+
 typedef struct fatoora_Xml_validate_zatca_result {union {ZatcaValidationReport* ok; BindingError* err;}; bool is_ok;} fatoora_Xml_validate_zatca_result;
 fatoora_Xml_validate_zatca_result fatoora_Xml_validate_zatca(DiplomatStringView xml, OptionStringView options_json);
 

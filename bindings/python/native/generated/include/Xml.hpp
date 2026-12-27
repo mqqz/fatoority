@@ -25,6 +25,9 @@ namespace capi {
     typedef struct fatoora_Xml_begin_signing_result {union {_native::capi::PendingXmlSignature* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_begin_signing_result;
     fatoora_Xml_begin_signing_result fatoora_Xml_begin_signing(_native::diplomat::capi::DiplomatStringView xml, const _native::capi::Certificate* certificate);
 
+    typedef struct fatoora_Xml_begin_signing_at_result {union {_native::capi::PendingXmlSignature* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_begin_signing_at_result;
+    fatoora_Xml_begin_signing_at_result fatoora_Xml_begin_signing_at(_native::diplomat::capi::DiplomatStringView xml, const _native::capi::Certificate* certificate, _native::diplomat::capi::DiplomatStringView signing_time);
+
     typedef struct fatoora_Xml_validate_zatca_result {union {_native::capi::ZatcaValidationReport* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_validate_zatca_result;
     fatoora_Xml_validate_zatca_result fatoora_Xml_validate_zatca(_native::diplomat::capi::DiplomatStringView xml, _native::diplomat::capi::OptionStringView options_json);
 
@@ -46,6 +49,13 @@ namespace capi {
 inline _native::diplomat::result<std::unique_ptr<_native::PendingXmlSignature>, std::unique_ptr<_native::BindingError>> _native::Xml::begin_signing(std::string_view xml, const _native::Certificate& certificate) {
     auto result = _native::capi::fatoora_Xml_begin_signing({xml.data(), xml.size()},
         certificate.AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::PendingXmlSignature>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::PendingXmlSignature>>(std::unique_ptr<_native::PendingXmlSignature>(_native::PendingXmlSignature::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::PendingXmlSignature>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::PendingXmlSignature>, std::unique_ptr<_native::BindingError>> _native::Xml::begin_signing_at(std::string_view xml, const _native::Certificate& certificate, std::string_view signing_time) {
+    auto result = _native::capi::fatoora_Xml_begin_signing_at({xml.data(), xml.size()},
+        certificate.AsFFI(),
+        {signing_time.data(), signing_time.size()});
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::PendingXmlSignature>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::PendingXmlSignature>>(std::unique_ptr<_native::PendingXmlSignature>(_native::PendingXmlSignature::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::PendingXmlSignature>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 

@@ -24,8 +24,14 @@ internal partial struct InvoiceSigner
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceSigner_sign", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultSignedInvoiceBindingError Sign(InvoiceSigner* handle, FinalizedInvoice* invoice);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceSigner_sign_at", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultSignedInvoiceBindingError SignAt(InvoiceSigner* handle, FinalizedInvoice* invoice, DiplomatSliceU8 signingTime);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceSigner_sign_xml", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError SignXml(InvoiceSigner* handle, DiplomatSliceU8 xml, DiplomatWrite* writeable);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceSigner_sign_xml_at", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError SignXmlAt(InvoiceSigner* handle, DiplomatSliceU8 xml, DiplomatSliceU8 signingTime, DiplomatWrite* writeable);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceSigner_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(InvoiceSigner* handle);

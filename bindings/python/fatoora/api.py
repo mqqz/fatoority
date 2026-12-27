@@ -630,6 +630,16 @@ class InvoiceSigner(_Owned):
     def sign_xml(self, xml: str) -> str:
         return self._invoke("sign_xml", xml)
 
+    def sign_xml_at(self, xml: str, signing_time: _DateTimeIn) -> str:
+        """``sign_xml`` at a time that you give instead of the time of the system clock.
+
+        For an application that decides with another clock, such as its database, and for
+        tests. ``signing_time`` is an aware ``datetime`` or RFC 3339 text. The certificate
+        must be valid then, and it is the signing time in the invoice, which states it in
+        UTC and whole seconds.
+        """
+        return self._invoke("sign_xml_at", xml, _signing_time_text(signing_time))
+
     @classmethod
     def from_pem(cls, cert_pem: str, key_pem: str) -> 'InvoiceSigner':
         return cls._wrap(_call(_native.InvoiceSigner.from_pem, cert_pem, key_pem))
@@ -2159,10 +2169,30 @@ class FinalizedInvoice(_Invoice):
         """Prepare the invoice for an external signer (HSM, KMS, ...); the invoice stays usable."""
         return PendingInvoiceSignature._wrap(self._invoke("begin_signing", certificate))
 
+    def begin_signing_at(self, certificate: Certificate, signing_time: _DateTimeIn) -> PendingInvoiceSignature:
+        """``begin_signing`` at a time that you give: see ``sign_at``."""
+        return PendingInvoiceSignature._wrap(
+            self._invoke("begin_signing_at", certificate, _signing_time_text(signing_time)))
+
     def sign(self, signer: InvoiceSigner) -> SignedInvoice:
         with self._lock:
             try:
                 return SignedInvoice._wrap(signer._invoke("sign", self))
+            finally:
+                self._cache = None  # consumed: later reads fail like other uses
+
+    def sign_at(self, signer: InvoiceSigner, signing_time: _DateTimeIn) -> SignedInvoice:
+        """``sign`` at a time that you give instead of the time of the system clock.
+
+        For an application that decides with another clock, such as its database, and for
+        tests. ``signing_time`` is an aware ``datetime`` or RFC 3339 text. The certificate
+        must be valid then, and it is the signing time in the invoice, which states it in
+        UTC and whole seconds. It uses up the invoice, like ``sign``.
+        """
+        signing_time = _signing_time_text(signing_time)
+        with self._lock:
+            try:
+                return SignedInvoice._wrap(signer._invoke("sign_at", self, signing_time))
             finally:
                 self._cache = None  # consumed: later reads fail like other uses
 
@@ -2933,12 +2963,22 @@ def _validated_text(name: str, value: Optional[str]) -> Optional[str]:
     return value
 
 
-def _evaluated_at_text(value: Optional[_DateTimeIn]) -> Optional[str]:
+def _time_text(name: str, value: Optional[_DateTimeIn]) -> Optional[str]:
     if isinstance(value, datetime):
         if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("evaluated_at must be timezone-aware")
+            raise ValueError(f"{name} must be timezone-aware")
         return value.isoformat(timespec="seconds")
-    return _validated_text("evaluated_at", value)
+    return _validated_text(name, value)
+
+
+def _evaluated_at_text(value: Optional[_DateTimeIn]) -> Optional[str]:
+    return _time_text("evaluated_at", value)
+
+
+def _signing_time_text(value: _DateTimeIn) -> str:
+    if value is None:
+        raise TypeError("signing_time must be an aware datetime or RFC 3339 text")
+    return _time_text("signing_time", value)
 
 
 def _validate_zatca_native(xml: str, previous_invoice_hash: Optional[str], evaluated_at: Optional[_DateTimeIn]):
@@ -2977,6 +3017,12 @@ def begin_signing_xml(xml: str, certificate: Certificate) -> PendingXmlSignature
     Sign ``pending.prehash`` as-is, then call ``finish_der`` or ``finish_raw`` for the signed XML.
     """
     return PendingXmlSignature._wrap(_call(_native.Xml.begin_signing, xml, certificate))
+
+
+def begin_signing_xml_at(xml: str, certificate: Certificate, signing_time: _DateTimeIn) -> PendingXmlSignature:
+    """``begin_signing_xml`` at a time that you give: see ``FinalizedInvoice.sign_at``."""
+    return PendingXmlSignature._wrap(
+        _call(_native.Xml.begin_signing_at, xml, certificate, _signing_time_text(signing_time)))
 
 
 def compute_invoice_hash(xml: str) -> str:

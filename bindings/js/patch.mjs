@@ -151,8 +151,7 @@ for (const [className, value] of Object.entries(generated)) {
     if (name !== generatedName) delete value.prototype[generatedName];
     Object.defineProperty(value.prototype, name, { value: copy, writable: true, configurable: true });
   }
-  // WASM has no clock: `xAt(..., hostTime)` becomes `x(...)`, supplying the
-  // host's current time for the pre-sign certificate validity check.
+  // WASM has no clock: `x(...)` is `xAt(..., signingTime)` with the host's current time.
   for (const [key, name] of Object.entries(hostTimeMethods[className] ?? {})) {
     const isStatic = key.startsWith('static ');
     const generatedName = key.replace('static ', '');
@@ -161,7 +160,20 @@ for (const [className, value] of Object.entries(generated)) {
     if (typeof withTime !== 'function') throw new Error(`${className}.${generatedName} is missing`);
     const now = { [name](...args) { return withTime.call(this, ...args, new Date().toISOString()); } }[name];
     Object.defineProperty(target, name, { value: now, writable: true, configurable: true });
-    delete target[generatedName];
+    // `xAt` takes the time from the caller, as a `Date` or as RFC 3339 text.
+    const at = {
+      [generatedName](...args) {
+        if (args.length !== withTime.length) throw new TypeError(`${className}.${generatedName} takes ${withTime.length} arguments`);
+        const time = args.pop();
+        if (time instanceof Date) {
+          if (Number.isNaN(time.getTime())) throw new TypeError('signingTime is an invalid Date');
+          return withTime.call(this, ...args, time.toISOString());
+        }
+        if (typeof time !== 'string') throw new TypeError('signingTime must be a Date or an RFC 3339 string');
+        return withTime.call(this, ...args, time);
+      },
+    }[generatedName];
+    Object.defineProperty(target, generatedName, { value: at, writable: true, configurable: true });
   }
   adaptMembers(value, staticSkip);
   // Value getters become read-only properties and `*Present` pairs nullable strings

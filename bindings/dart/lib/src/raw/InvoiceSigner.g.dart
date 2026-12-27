@@ -97,6 +97,23 @@ final class InvoiceSigner implements ffi.Finalizable {
     return SignedInvoice._fromFfi(result.union.ok, []);
   }
 
+  /// `sign` at a time that you give (RFC 3339) instead of the time of the system
+  /// clock. The certificate must be valid at that time, and it is the signing time in
+  /// the invoice. For an application that decides with another clock, such as its
+  /// database, and for tests. JavaScript's `sign` passes the time of the host,
+  /// because WASM has no clock.
+  ///
+  /// Throws [BindingError] on failure.
+  SignedInvoice signAt(FinalizedInvoice invoice, String signingTime) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_InvoiceSigner_sign_at(_ffi, invoice._ffi, signingTime._utf8AllocIn(temp.arena));
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return SignedInvoice._fromFfi(result.union.ok, []);
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -104,6 +121,25 @@ final class InvoiceSigner implements ffi.Finalizable {
     final temp = _FinalizedArena();
     final write = _Write();
     final result = _fatoora_InvoiceSigner_sign_xml(_ffi, xml._utf8AllocIn(temp.arena), write._ffi);
+    temp.release();
+    if (!result.isOk) {
+      write.discard();
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return write.finalize();
+  }
+
+  /// `sign_xml` at a time that you give (RFC 3339) instead of the time of the system
+  /// clock. The certificate must be valid at that time, and it is the signing time in
+  /// the invoice. For an application that decides with another clock, such as its
+  /// database, and for tests. JavaScript's `sign_xml` passes the time of the host,
+  /// because WASM has no clock.
+  ///
+  /// Throws [BindingError] on failure.
+  String signXmlAt(String xml, String signingTime) {
+    final temp = _FinalizedArena();
+    final write = _Write();
+    final result = _fatoora_InvoiceSigner_sign_xml_at(_ffi, xml._utf8AllocIn(temp.arena), signingTime._utf8AllocIn(temp.arena), write._ffi);
     temp.release();
     if (!result.isOk) {
       write.discard();
@@ -152,8 +188,20 @@ external _ResultOpaqueOpaque _fatoora_InvoiceSigner_sign(ffi.Pointer<ffi.Opaque>
 
 // ignore: experimental_member_use
 @meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, _SliceUtf8)>(isLeaf: false, symbol: 'fatoora_InvoiceSigner_sign_at')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_InvoiceSigner_sign_at(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> invoice, _SliceUtf8 signingTime);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, _SliceUtf8, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceSigner_sign_xml')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_InvoiceSigner_sign_xml(ffi.Pointer<ffi.Opaque> self, _SliceUtf8 xml, ffi.Pointer<ffi.Opaque> write);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, _SliceUtf8, _SliceUtf8, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceSigner_sign_xml_at')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_InvoiceSigner_sign_xml_at(ffi.Pointer<ffi.Opaque> self, _SliceUtf8 xml, _SliceUtf8 signingTime, ffi.Pointer<ffi.Opaque> write);
 
 // dart format on

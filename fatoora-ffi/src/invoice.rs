@@ -46,7 +46,7 @@ pub mod ffi {
     use super::{PartyData, decimal, instant, inv_core, party, validate_zatca};
     use crate::common::ffi::BindingError;
     use crate::common::{
-        boundary, core_error, local_error, optional_text, read_json, text, with_host_time, write,
+        boundary, core_error, local_error, optional_text, read_json, signing_instant, text, write,
         write_json, write_optional,
     };
     use crate::crypto::ffi::{Certificate, PendingInvoiceSignature, PendingXmlSignature};
@@ -1500,15 +1500,23 @@ pub mod ffi {
                 )))
             })
         }
-        /// `begin_signing` with the host's current time (RFC 3339) for the certificate
-        /// validity check; JavaScript supplies it, as WASM has no clock.
-        #[diplomat::attr(not(js), disable)]
+        /// `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+        /// clock. The certificate must be valid at that time, and it is the signing time in
+        /// the invoice. For an application that decides with another clock, such as its
+        /// database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+        /// because WASM has no clock.
         pub fn begin_signing_at(
             &self,
             certificate: &Certificate,
-            host_time: &DiplomatStr,
+            signing_time: &DiplomatStr,
         ) -> Result<Box<PendingInvoiceSignature>, Box<BindingError>> {
-            boundary(|| with_host_time(host_time, || self.begin_signing(certificate)))
+            boundary(|| {
+                let at = signing_instant(signing_time)?;
+                let pending = self.get()?.begin_signing_at(&certificate.0, at);
+                Ok(Box::new(PendingInvoiceSignature(
+                    pending.map_err(core_error)?.into(),
+                )))
+            })
         }
     }
     #[diplomat::opaque_mut]
@@ -2162,15 +2170,23 @@ pub mod ffi {
                 )))
             })
         }
-        /// `begin_signing` with the host's current time (RFC 3339) for the certificate
-        /// validity check; JavaScript supplies it, as WASM has no clock.
-        #[diplomat::attr(not(js), disable)]
+        /// `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+        /// clock. The certificate must be valid at that time, and it is the signing time in
+        /// the invoice. For an application that decides with another clock, such as its
+        /// database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+        /// because WASM has no clock.
         pub fn begin_signing_at(
             xml: &DiplomatStr,
             certificate: &Certificate,
-            host_time: &DiplomatStr,
+            signing_time: &DiplomatStr,
         ) -> Result<Box<PendingXmlSignature>, Box<BindingError>> {
-            boundary(|| with_host_time(host_time, || Self::begin_signing(xml, certificate)))
+            boundary(|| {
+                let at = signing_instant(signing_time)?;
+                let pending = inv_core::xml::begin_signing_at(text(xml)?, &certificate.0, at);
+                Ok(Box::new(PendingXmlSignature(
+                    pending.map_err(core_error)?.into(),
+                )))
+            })
         }
         /// Run the local ZATCA validation profile and return its owned report.
         ///

@@ -12,6 +12,9 @@ internal partial struct Xml
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Xml_begin_signing", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultPendingXmlSignatureBindingError BeginSigning(DiplomatSliceU8 xml, Certificate* certificate);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Xml_begin_signing_at", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultPendingXmlSignatureBindingError BeginSigningAt(DiplomatSliceU8 xml, Certificate* certificate, DiplomatSliceU8 signingTime);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Xml_validate_zatca_with_previous_invoice_hash", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultZatcaValidationReportBindingError ValidateZatcaWithPreviousInvoiceHash(DiplomatSliceU8 xml, DiplomatOptionSliceU8 previousInvoiceHash, DiplomatOptionSliceU8 evaluatedAt);
 

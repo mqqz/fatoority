@@ -79,6 +79,15 @@ public:
    */
   inline _native::diplomat::result<std::unique_ptr<_native::PendingInvoiceSignature>, std::unique_ptr<_native::BindingError>> begin_signing(const _native::Certificate& certificate) const;
 
+  /**
+   * `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+   * because WASM has no clock.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::PendingInvoiceSignature>, std::unique_ptr<_native::BindingError>> begin_signing_at(const _native::Certificate& certificate, std::string_view signing_time) const;
+
     inline const _native::capi::FinalizedInvoice* AsFFI() const;
     inline _native::capi::FinalizedInvoice* AsFFI();
     inline static const _native::FinalizedInvoice* FromFFI(const _native::capi::FinalizedInvoice* ptr);

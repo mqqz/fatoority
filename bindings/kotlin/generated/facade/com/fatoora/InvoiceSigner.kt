@@ -40,7 +40,31 @@ class InvoiceSigner internal constructor(internal val raw: com.fatoora.raw.Invoi
         SignedInvoice(unwrap(raw.sign(invoice.raw)))
     }
 
+    /**
+     * [sign] at a time that you give instead of the time of the system clock, for an
+     * application that decides with another clock, such as its database, and for tests.
+     *
+     * @param signingTime The certificate must be valid then, and it is the signing time in the
+     *   invoice, which states it in UTC and whole seconds.
+     * @throws FatooraException if the certificate is not valid at [signingTime], and as [sign].
+     */
+    fun signAt(invoice: FinalizedInvoice, signingTime: java.time.OffsetDateTime): SignedInvoice = nativeCall(listOfNotNull(this, invoice)) {
+        SignedInvoice(unwrap(raw.signAt(invoice.raw, timeText(signingTime))))
+    }
+
     fun signXml(xml: String): String = nativeCall(listOfNotNull(this)) {
         unwrap(raw.signXml(checkedText(xml)))
+    }
+
+    /**
+     * [signXml] at a time that you give instead of the time of the system clock, for an
+     * application that decides with another clock, such as its database, and for tests.
+     *
+     * @param signingTime The certificate must be valid then, and it is the signing time in the
+     *   invoice, which states it in UTC and whole seconds.
+     * @throws FatooraException if the certificate is not valid at [signingTime], and as [signXml].
+     */
+    fun signXmlAt(xml: String, signingTime: java.time.OffsetDateTime): String = nativeCall(listOfNotNull(this)) {
+        unwrap(raw.signXmlAt(checkedText(xml), timeText(signingTime)))
     }
 }

@@ -937,8 +937,16 @@ export declare class FinalizedInvoice {
   /** @deprecated Renamed to `computeInvoiceHash`. */
   get hash(): string;
   get xml(): string;
-  /** Uses the host's current time for the certificate validity check. */
+  /** Signs at the host's current time: the certificate must be valid then. */
   beginSigning(certificate: Certificate): PendingInvoiceSignature;
+  /**
+   * `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+   * because WASM has no clock.
+   */
+  beginSigningAt(certificate: Certificate, signingTime: Date | string): PendingInvoiceSignature;
 }
 
 export declare class InvoiceBuilder {
@@ -1161,10 +1169,26 @@ export declare class InvoiceSigner {
    * The signing certificate.
    */
   certificate(): Certificate;
-  /** Uses the host's current time for the certificate validity check. */
+  /** Signs at the host's current time: the certificate must be valid then. */
   sign(invoice: FinalizedInvoice): SignedInvoice;
-  /** Uses the host's current time for the certificate validity check. */
+  /**
+   * `sign` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `sign` passes the time of the host,
+   * because WASM has no clock.
+   */
+  signAt(invoice: FinalizedInvoice, signingTime: Date | string): SignedInvoice;
+  /** Signs at the host's current time: the certificate must be valid then. */
   signXml(xml: string): string;
+  /**
+   * `sign_xml` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `sign_xml` passes the time of the host,
+   * because WASM has no clock.
+   */
+  signXmlAt(xml: string, signingTime: Date | string): string;
 }
 
 export declare class InvoiceTotals {
@@ -1719,8 +1743,16 @@ export declare class VatId {
 export declare class Xml {
   #private;
   private constructor();
-  /** Uses the host's current time for the certificate validity check. */
+  /** Signs at the host's current time: the certificate must be valid then. */
   static beginSigning(xml: string, certificate: Certificate): PendingXmlSignature;
+  /**
+   * `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+   * because WASM has no clock.
+   */
+  static beginSigningAt(xml: string, certificate: Certificate, signingTime: Date | string): PendingXmlSignature;
   /**
    * Run the local ZATCA validation profile and return its owned report.
    *

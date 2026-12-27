@@ -952,6 +952,21 @@ class ContractsTest {
         assertEquals("aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg=", Xml.computeInvoiceHash(xml))
         InvoiceSigner.fromDer(File(root,"credentials/certificate.der").readBytes(), File(root,"credentials/private-key.der").readBytes()).use { signer ->
             val signed = signer.signXml(xml)
+            // Issue 164: the caller gives the time, so two signings are the same.
+            val at = java.time.OffsetDateTime.parse("2026-12-23T12:00:00+03:00")
+            val fixed = signer.signXmlAt(xml, at)
+            assertTrue(fixed.contains("2026-12-23T09:00:00"))
+            assertEquals(fixed, signer.signXmlAt(xml, at.withOffsetSameInstant(java.time.ZoneOffset.UTC)))
+            assertNotEquals(fixed, signer.signXmlAt(xml, at.plusSeconds(1)))
+            signer.certificate().use { certificate ->
+                FinalizedInvoice.fromXml(xml).use { invoice ->
+                    val prehash = invoice.beginSigningAt(certificate, at).use { it.prehash() }
+                    assertContentEquals(prehash, Xml.beginSigningAt(invoice.xml, certificate, at).use { it.prehash() })
+                    signer.signAt(invoice, at).use { assertEquals("2026-12-23T09:00:00", it.signingTime) }
+                }
+            }
+            // The certificate is not valid then.
+            assertFailsWith<FatooraException> { signer.signXmlAt(xml, java.time.OffsetDateTime.parse("1999-01-01T00:00:00Z")) }
             Config.create(Environment.NonProduction).use { config -> ZatcaClient.create(config).use { client ->
                 assertEquals(Environment.NonProduction, config.env)
                 val credentials = ProductionCsid.create(Environment.NonProduction, null, "token", "secret")
