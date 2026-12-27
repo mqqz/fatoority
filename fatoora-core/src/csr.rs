@@ -117,10 +117,14 @@ pub enum CsrError {
         message: String,
     },
 
+    /// A saved certificate request could not be read from DER or PEM.
+    #[error("failed to read certificate request: {0}")]
+    Decode(#[source] crate::Diagnostic),
+
     #[error("failed DER encoding for {context}: {source}")]
-    /// DER/PEM encoding or decoding of a certificate request failed.
+    /// DER/PEM encoding of a certificate request failed.
     DerEncode {
-        /// What was being encoded or decoded.
+        /// What was being encoded.
         context: &'static str,
         /// Encoder diagnostic.
         #[source]
@@ -159,6 +163,7 @@ impl CsrError {
             Self::AddExtension { .. } => crate::ErrorKind::Crypto,
             Self::CsrBuild { .. } => crate::ErrorKind::Crypto,
             Self::DerEncode { .. } => crate::ErrorKind::Crypto,
+            Self::Decode(_) => crate::ErrorKind::InvalidInput,
             Self::KeyDecode { .. } => crate::ErrorKind::InvalidInput,
             Self::KeyEncode { .. } => crate::ErrorKind::Crypto,
             Self::Validation { .. } => crate::ErrorKind::Validation,
@@ -294,13 +299,11 @@ impl Csr {
     /// Decode a PKCS#10 certificate request from DER bytes.
     ///
     /// # Errors
-    /// Returns [`CsrError::DerEncode`] if the bytes are not a valid DER
+    /// Returns [`CsrError::Decode`] if the bytes are not a valid DER
     /// certificate request.
     pub fn from_der(der: &[u8]) -> Result<Self, CsrError> {
-        let inner = CertReq::from_der(der).map_err(|e| CsrError::DerEncode {
-            context: "certificate request (DER)",
-            source: crate::Diagnostic::new(e.to_string()),
-        })?;
+        let inner = CertReq::from_der(der)
+            .map_err(|e| CsrError::Decode(crate::Diagnostic::new(e.to_string())))?;
         Ok(Self { inner })
     }
 
@@ -308,15 +311,10 @@ impl Csr {
     /// one [`to_pem`](Self::to_pem) gives. Surrounding whitespace is ignored.
     ///
     /// # Errors
-    /// Returns [`CsrError::DerEncode`] if the text is not a PEM certificate request.
+    /// Returns [`CsrError::Decode`] if the text is not a PEM certificate request.
     pub fn from_pem(pem: &str) -> Result<Self, CsrError> {
-        let der =
-            crate::certificate::decode_pem(pem, "CERTIFICATE REQUEST").map_err(|message| {
-                CsrError::DerEncode {
-                    context: "certificate request (PEM)",
-                    source: crate::Diagnostic::new(message),
-                }
-            })?;
+        let der = crate::certificate::decode_pem(pem, "CERTIFICATE REQUEST")
+            .map_err(|message| CsrError::Decode(crate::Diagnostic::new(message)))?;
         Self::from_der(&der)
     }
 

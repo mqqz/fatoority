@@ -175,7 +175,7 @@ fn the_error_says_what_happened() {
         json!({
             "type": "api_clearance_disabled", "http_status": 303, "body": CLEARANCE_DISABLED,
             "response": serde_json::from_str::<Value>(CLEARANCE_DISABLED).unwrap(),
-            "transient": false, "unsent": false,
+            "transient": false, "unsent": false, "resend_to_confirm": false,
         })
     );
     // Code that handles every refusal finds the same details as for any other one.

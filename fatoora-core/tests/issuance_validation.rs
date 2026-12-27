@@ -4,10 +4,10 @@ mod common;
 use base64ct::{Base64, Encoding};
 use chrono::{DateTime, FixedOffset};
 use fatoora_core::invoice::validation::{
-    IssuanceValidationError, LocallyValidatedInvoice, Severity, ValidationLayer, Validator,
-    ZatcaFinding, ZatcaStageStatus, ZatcaValidationOptions,
+    IssuanceValidationError, LocallyValidatedInvoice, Severity, ValidationLayer,
+    ValidationLocation, Validator, ZatcaFailureKind, ZatcaFinding, ZatcaStage, ZatcaStageStatus,
+    ZatcaValidationError, ZatcaValidationOptions,
 };
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
 use fatoora_core::invoice::{
     Buyer, ChainPosition, Delivery, InvoiceBuilder, InvoiceFlags, InvoiceHash, InvoiceSubType,
     InvoiceType, OriginalInvoiceRef, Party, PaymentMeans, SellerRole, SignedInvoice,
@@ -102,7 +102,7 @@ fn resign(invoice: &SignedInvoice, from: &str, to: &str) -> SignedInvoice {
     let changed = invoice.xml().replacen(from, to, 1);
     assert_ne!(changed, invoice.xml(), "{from}");
     let xml = common::fixture_signer().sign_xml(&changed).unwrap();
-    parse_signed_invoice_xml(&xml).unwrap()
+    SignedInvoice::from_xml(&xml).unwrap()
 }
 
 #[test]
@@ -117,7 +117,7 @@ fn every_kind_of_document_passes_with_its_evidence_and_exact_xml() {
         InvoiceType::DebitNote(Simplified),
         InvoiceType::Prepayment(Standard),
     ] {
-        let invoice = signed(kind.clone());
+        let invoice = signed(kind);
         let validated = validate(&invoice).unwrap_or_else(|error| panic!("{kind:?}: {error}"));
         assert_eq!(validated.invoice(), &invoice);
         assert_eq!(
@@ -140,7 +140,7 @@ fn every_kind_of_document_passes_with_its_evidence_and_exact_xml() {
         assert_eq!(report, &ordinary);
 
         // An imported invoice, with its own bytes, gives the same result.
-        let imported = parse_signed_invoice_xml(invoice.xml()).unwrap();
+        let imported = SignedInvoice::from_xml(invoice.xml()).unwrap();
         assert_eq!(validate(&imported).unwrap().report(), &ordinary);
         assert_eq!(validated.into_invoice(), invoice);
     }
@@ -151,7 +151,7 @@ fn warnings_do_not_stop_an_invoice_and_stay_readable() {
     // The signed sample of the SDK, as a device's first invoice.
     let sample = include_str!("fixtures/sdk-parity/cases/simplified-invoice/sdk-signed.xml");
     let invoice = resign(
-        &parse_signed_invoice_xml(sample).unwrap(),
+        &SignedInvoice::from_xml(sample).unwrap(),
         "<cbc:UUID>0</cbc:UUID>",
         "<cbc:UUID>1</cbc:UUID>",
     );
@@ -263,7 +263,7 @@ fn business_rule_errors_are_an_error_with_the_full_report() {
 fn the_certificate_must_have_the_vat_number_of_the_issuer() {
     let standard = InvoiceType::Tax(InvoiceSubType::Standard);
     let check = |seller, buyer, flags| {
-        let invoice = sign(builder(standard.clone(), seller, buyer).flags(flags));
+        let invoice = sign(builder(standard, seller, buyer).flags(flags));
         match validate(&invoice) {
             Ok(_) => Vec::new(),
             Err(error) => errors(error.findings())
@@ -338,6 +338,111 @@ fn a_schema_error_leaves_the_later_stages_open() {
     assert_eq!(error.kind(), ErrorKind::Validation);
 }
 
+/// `?` in `main` prints `Debug`, which had the whole report: thousands of characters.
+#[test]
+fn debug_output_of_the_error_has_the_findings_and_no_content() {
+    let error = Validator::new()
+        .validate_for_issuance(&simplified(), &ChainPosition::first(), at(NOW))
+        .unwrap_err();
+    assert_eq!(
+        format!("{error:?}"),
+        "Invalid { findings: [BR-KSA-98 (warning) at /Invoice[1], PIH_MISMATCH (error), \
+         ICV_MISMATCH (error) at invoice_counter], .. }"
+    );
+    let count = error.findings().count();
+    let error = fatoora_core::Error::from(error);
+    assert!(format!("{error:?}").starts_with("IssuanceValidation(Invalid {"));
+    assert_eq!(codes_in(&format!("{error:#?}")), count);
+
+    // The schema validator quotes the document, so its text stays out.
+    let invoice = resign(
+        &simplified(),
+        "<cbc:DocumentCurrencyCode>",
+        "<cbc:DocumentCurrencyCode customer=\"1\">",
+    );
+    let error = validate(&invoice).unwrap_err();
+    let finding = error.findings().next().unwrap();
+    assert!(finding.message().contains("customer"), "{finding:?}");
+    let text = format!("{error:?}");
+    assert!(text.contains("XSD_INVALID (error)"), "{text}");
+    assert!(!text.contains("customer") && text.len() < 200, "{text}");
+}
+
+fn codes_in(text: &str) -> usize {
+    text.lines()
+        .filter(|line| line.contains("(error)") || line.contains("(warning)"))
+        .count()
+}
+
+#[test]
+fn debug_output_of_a_stopped_check_says_where_it_stopped() {
+    let mut error = Validator::new()
+        .validate_for_issuance(&simplified(), &ChainPosition::first(), at(NOW))
+        .unwrap_err();
+    let IssuanceValidationError::Invalid {
+        report,
+        additional_findings,
+    } = &mut error
+    else {
+        unreachable!()
+    };
+    let mut finding = additional_findings[0].clone();
+    let mut at = |location| {
+        finding.finding.location = Some(location);
+        report.stages[0].findings.push(finding.clone());
+    };
+    at(ValidationLocation::XPath("/Invoice[1]".into()));
+    at(ValidationLocation::Xml {
+        line: 3,
+        column: Some(4),
+    });
+    at(ValidationLocation::Xml {
+        line: 5,
+        column: None,
+    });
+    at(ValidationLocation::XPath(
+        "/made[1]/*[local-name()='up".into(),
+    ));
+    let error = IssuanceValidationError::from(ZatcaValidationError {
+        kind: ZatcaFailureKind::RuleEvaluation,
+        stage: Some(ZatcaStage::Ksa),
+        assertion_site: Some("ksa:017:BR-KSA-80".into()),
+        location: Some(ValidationLocation::XPath(
+            "/*[local-name()='Invoice' and namespace-uri()='urn:made-up'][1]".into(),
+        )),
+        message: "stopped at a customer's name".into(),
+        report: report.clone(),
+    });
+    assert_eq!(
+        format!("{error:?}"),
+        "Execution { kind: RuleEvaluation, stage: Some(Ksa), \
+         assertion_site: Some(\"ksa:017:BR-KSA-80\"), location: Some(/Invoice[1]), findings: [\
+         ICV_MISMATCH (error) at /Invoice[1], ICV_MISMATCH (error) at line 3, column 4, \
+         ICV_MISMATCH (error) at line 5, ICV_MISMATCH (error) at /made[1]/up, \
+         BR-KSA-98 (warning) at /Invoice[1], PIH_MISMATCH (error)], .. }"
+    );
+}
+
+#[test]
+fn a_finding_gives_its_parts() {
+    let error = Validator::new()
+        .validate_for_issuance(&simplified(), &ChainPosition::first(), at(NOW))
+        .unwrap_err();
+    let counter = error.findings().last().unwrap();
+    assert_eq!(counter.code(), "ICV_MISMATCH");
+    assert_eq!(counter.severity(), Severity::Error);
+    assert_eq!(counter.layer(), ValidationLayer::InvoiceCounter);
+    assert_eq!(counter.message(), counter.finding.message);
+    assert_eq!(
+        counter.location(),
+        Some(&ValidationLocation::Field("invoice_counter".into()))
+    );
+    assert_eq!(counter.assertion_site(), None);
+    let mut rule = counter.clone();
+    rule.assertion_site = Some("M42".into());
+    assert_eq!(rule.assertion_site(), Some("M42"));
+}
+
 #[test]
 fn a_changed_document_does_not_even_become_a_signed_invoice() {
     // So the digest, the signature and the QR code hold for each invoice that can be validated.
@@ -358,7 +463,7 @@ fn a_changed_document_does_not_even_become_a_signed_invoice() {
         ] {
             let changed = invoice.xml().replacen(from, to, 1);
             assert_ne!(changed, invoice.xml());
-            assert!(parse_signed_invoice_xml(&changed).is_err(), "{from}");
+            assert!(SignedInvoice::from_xml(&changed).is_err(), "{from}");
         }
     }
 }
@@ -381,7 +486,7 @@ fn a_simplified_qr_code_must_also_pass_the_stricter_profile() {
     let xml = invoice
         .xml()
         .replace(invoice.qr_code(), &Base64::encode_string(&qr));
-    let imported = parse_signed_invoice_xml(&xml).unwrap();
+    let imported = SignedInvoice::from_xml(&xml).unwrap();
     assert_ne!(imported.qr_code(), invoice.qr_code());
     let error = validate(&imported).unwrap_err();
     assert_eq!(errors(error.findings()), ["QR_VALUE"]);

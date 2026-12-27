@@ -928,6 +928,18 @@ class ValidationResponse(_Owned):
     def outcome(self) -> InvoiceOutcome:
         return self._invoke("outcome")
 
+    @property
+    def should_resend_to_confirm(self) -> bool:
+        """Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+        XML again is the way to find out: the ``outcome`` is unknown.
+
+        If the second answer is the same, look into it yourself. ZATCA only recognises a
+        duplicate for 24 hours. It is ``False`` for a compliance check, which neither reports nor
+        clears the invoice. The library never sends anything again on its own. For a request
+        without a response, see ``FatooraError.should_resend_to_confirm``.
+        """
+        return self._invoke("should_resend_to_confirm")
+
     def ensure_accepted(self) -> None:
         return self._invoke("ensure_accepted")
 
@@ -1067,9 +1079,11 @@ class _PreparedRequest(_Owned):
     def _decode_response(self, response: HttpResponse):
         try:
             return self._result(self._invoke("decode_response", response))
-        except NetworkError:
-            # The library's own error does not know what broke the connection.
+        except NetworkError as error:
+            # The library's own error does not know what broke the connection. But only the
+            # library knows what the status says about the invoice.
             if response._failure is not None:
+                response._failure.details["resend_to_confirm"] = error.should_resend_to_confirm
                 raise response._failure from response._failure.__cause__
             raise
 

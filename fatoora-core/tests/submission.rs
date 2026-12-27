@@ -9,7 +9,7 @@ use fatoora_core::api::{
 };
 use fatoora_core::config::Environment;
 use fatoora_core::csr::{CsrProperties, SigningKey};
-use fatoora_core::invoice::xml::parse::{ParseError, parse_signed_invoice_xml};
+use fatoora_core::invoice::xml::parse::ParseError;
 use fatoora_core::invoice::{SignedInvoice, SubmissionJsonProblem};
 use httpmock::{Method::POST, MockServer};
 use serde_json::{Value, json};
@@ -68,7 +68,7 @@ fn every_invoice_type_has_its_own_identifiers_and_exact_xml_in_the_json() {
         assert_eq!(restored.invoice_hash(), signed.invoice_hash(), "{kind}");
         assert_eq!(restored.to_submission_json(), json, "{kind}");
 
-        let imported = parse_signed_invoice_xml(signed.xml()).unwrap();
+        let imported = SignedInvoice::from_xml(signed.xml()).unwrap();
         assert_eq!(imported.to_submission_json(), json, "{kind}");
     }
 }
@@ -160,7 +160,7 @@ fn submission_worker() {
     let stored = std::fs::read_to_string(&file).unwrap();
     // No signing key here: only the stored document and the credentials of today.
     let invoice = if file.ends_with(".xml") {
-        parse_signed_invoice_xml(&stored)
+        SignedInvoice::from_xml(&stored)
     } else {
         SignedInvoice::from_submission_json(&stored)
     }
@@ -332,7 +332,7 @@ fn changes_that_the_hash_leaves_out_are_read_and_kept() {
         });
         for invoice in [
             SignedInvoice::from_submission_json(&json.to_string()).unwrap(),
-            parse_signed_invoice_xml(&changed).unwrap(),
+            SignedInvoice::from_xml(&changed).unwrap(),
         ] {
             assert_eq!(invoice.xml(), changed, "{change}");
             assert_eq!(value(&invoice.to_submission_json()), json, "{change}");

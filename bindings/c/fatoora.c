@@ -152,6 +152,7 @@ struct FatooraError {
     uint16_t http_status;
     bool is_transient;
     bool is_unsent;
+    bool should_resend_to_confirm;
     bool is_clearance_disabled;
     bool has_retry_after;
     uint32_t retry_after_seconds;
@@ -181,6 +182,9 @@ bool fatoora_error_is_transient(const FatooraError *error) {
 }
 bool fatoora_error_is_unsent(const FatooraError *error) {
     return error && error->is_unsent;
+}
+bool fatoora_error_should_resend_to_confirm(const FatooraError *error) {
+    return error && error->should_resend_to_confirm;
 }
 bool fatoora_error_is_clearance_disabled(const FatooraError *error) {
     return error && error->is_clearance_disabled;
@@ -256,6 +260,7 @@ static FatooraStatus fatoora_private_error(BindingError *native, FatooraError **
             (*error)->http_status = status.is_ok ? status.ok : 0;
             (*error)->is_transient = fatoora_BindingError_is_transient(native);
             (*error)->is_unsent = fatoora_BindingError_is_unsent(native);
+            (*error)->should_resend_to_confirm = fatoora_BindingError_should_resend_to_confirm(native);
             (*error)->is_clearance_disabled = fatoora_BindingError_is_clearance_disabled(native);
             (*error)->has_retry_after = wait.is_ok;
             (*error)->retry_after_seconds = wait.is_ok ? wait.ok : 0;
@@ -5547,6 +5552,16 @@ FatooraStatus fatoora_validation_response_outcome(const FatooraValidationRespons
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
     InvoiceOutcome value = fatoora_ValidationResponse_outcome(self);
     *out = (FatooraInvoiceOutcome)value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_validation_response_should_resend_to_confirm(const FatooraValidationResponse *self, bool *out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    bool value = fatoora_ValidationResponse_should_resend_to_confirm(self);
+    *out = value;
     return FATOORA_OK;
 }
 

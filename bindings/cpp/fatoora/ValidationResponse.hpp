@@ -34,6 +34,8 @@ namespace capi {
 
     fatoora::capi::InvoiceOutcome fatoora_ValidationResponse_outcome(const fatoora::capi::ValidationResponse* self);
 
+    bool fatoora_ValidationResponse_should_resend_to_confirm(const fatoora::capi::ValidationResponse* self);
+
     typedef struct fatoora_ValidationResponse_ensure_accepted_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_ensure_accepted_result;
     fatoora_ValidationResponse_ensure_accepted_result fatoora_ValidationResponse_ensure_accepted(const fatoora::capi::ValidationResponse* self);
 
@@ -90,6 +92,11 @@ inline std::optional<uint16_t> fatoora::ValidationResponse::http_status() const 
 inline fatoora::InvoiceOutcome fatoora::ValidationResponse::outcome() const {
     auto result = fatoora::capi::fatoora_ValidationResponse_outcome(this->AsFFI());
     return fatoora::InvoiceOutcome::FromFFI(result);
+}
+
+inline bool fatoora::ValidationResponse::should_resend_to_confirm() const {
+    auto result = fatoora::capi::fatoora_ValidationResponse_should_resend_to_confirm(this->AsFFI());
+    return result;
 }
 
 inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::ValidationResponse::ensure_accepted() const {

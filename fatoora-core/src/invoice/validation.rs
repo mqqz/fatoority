@@ -206,13 +206,13 @@ impl Validator {
     /// match Validator::new().validate_for_issuance(&signed, &position, now) {
     ///     Ok(validated) => {
     ///         for warning in validated.warnings() {
-    ///             println!("{}: {}", warning.finding.code, warning.finding.message);
+    ///             println!("{}: {}", warning.code(), warning.message());
     ///         }
     ///         // Store validated.invoice().xml(), then send validated.invoice().
     ///     }
     ///     Err(error) => {
     ///         for finding in error.findings() {
-    ///             println!("{}: {}", finding.finding.code, finding.finding.message);
+    ///             println!("{}: {}", finding.code(), finding.message());
     ///         }
     ///         return Err(error);
     ///     }

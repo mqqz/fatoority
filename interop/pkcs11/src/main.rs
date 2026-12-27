@@ -75,7 +75,7 @@ fn main() -> Result<()> {
     let pending = xml::begin_signing(&unsigned, &certificate)?;
     let signature = sign(pending.prehash())?;
     let signed = pending.finish_raw(&signature)?;
-    let parsed = fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(&signed)?;
+    let parsed = fatoora_core::invoice::SignedInvoice::from_xml(&signed)?;
     assert!(!parsed.signed_properties().public_key().is_empty());
     println!(
         "Invoice signed by the token: {}",

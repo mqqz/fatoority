@@ -384,10 +384,10 @@ continue to check XSD only.
 
 Rust
 ```rust
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+use fatoora_core::invoice::SignedInvoice;
 
 let xml = std::fs::read_to_string("signed.xml")?;
-let signed = parse_signed_invoice_xml(&xml)?;
+let signed = SignedInvoice::from_xml(&xml)?;
 let qr = signed.qr_code();
 ```
 
@@ -422,10 +422,10 @@ fatoora generate-hash --invoice invoice.xml
 
 Rust
 ```rust
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+use fatoora_core::invoice::SignedInvoice;
 
 let xml = std::fs::read_to_string("signed.xml")?;
-let signed = parse_signed_invoice_xml(&xml)?;
+let signed = SignedInvoice::from_xml(&xml)?;
 let json = signed.to_submission_json(); // Has no credentials.
 ```
 

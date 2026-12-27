@@ -16,6 +16,7 @@ struct RequestError {
     http_status: Option<u16>,
     is_transient: bool,
     is_unsent: bool,
+    should_resend_to_confirm: bool,
     retry_after_seconds: Option<u32>,
     is_clearance_disabled: bool,
 }
@@ -30,6 +31,7 @@ impl From<&fatoora_core::Error> for RequestError {
             http_status: error.http_status(),
             is_transient: error.is_transient(),
             is_unsent: error.is_unsent(),
+            should_resend_to_confirm: error.should_resend_to_confirm(),
             retry_after_seconds: error.retry_after().map(seconds),
             is_clearance_disabled: matches!(
                 error,
@@ -378,6 +380,14 @@ pub mod ffi {
         #[diplomat::attr(not(any(c, cpp)), disable)]
         pub fn is_unsent(&self) -> bool {
             self.0.request.is_unsent
+        }
+        /// Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+        /// XML again is the way to find out. If the answer was too large, raise the limit first.
+        /// False does not mean that the outcome is known, or that there is nothing to send: see
+        /// `is_unsent` and `is_transient`.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn should_resend_to_confirm(&self) -> bool {
+            self.0.request.should_resend_to_confirm
         }
         /// Whether ZATCA answered a clearance with its message that clearance is disabled. The
         /// invoice is neither cleared nor reported: pass the same signed invoice to

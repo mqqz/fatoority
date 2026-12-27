@@ -174,6 +174,7 @@ declare const validation: ValidationResponse;
 const status: ReportingStatus | null = validation.reportingStatus;
 const statusText: string | null = validation.reportingStatusRaw;
 const httpStatus: number | null = validation.httpStatus;
+const resend: boolean = validation.shouldResendToConfirm || new FatooraError('mine').shouldResendToConfirm;
 const results = validation.validationResults(); // native owners stay methods
 const xml: string = invoice.xml;
 const storedHash: string = invoice.invoiceHash;
@@ -209,4 +210,4 @@ SigningXml.beginSigningAt('<Invoice/>', certificate, '2026-01-01T00:00:00Z');
 void [vatLabel, typo];
 void [vat, permitsSimplified, encodedKey, signedXml, signedInvoice, csr];
 void [response, sent, reported, cleared, line, legacy, valid, bogus, severity, environment, crypto,
-  percentage, amount, city, district, environmentProperty, status, statusText, httpStatus, results, xml, counter, url];
+  percentage, amount, city, district, environmentProperty, status, statusText, httpStatus, resend, results, xml, counter, url];

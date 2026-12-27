@@ -416,8 +416,8 @@ def facade(sources):
         )
 
     def getter_annotations(method):
-        # Kotlin already maps isX to a Java isX() getter; keep hasX() natural too.
-        if re.match(r"has[A-Z]", method):
+        # Kotlin already maps isX to a Java isX() getter; keep hasX() and shouldX() natural too.
+        if re.match(r"(?:has|should)[A-Z]", method):
             return [f'@get:JvmName("{method}")']
         return []
 

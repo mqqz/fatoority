@@ -6,7 +6,6 @@ use fatoora_core::invoice::sign::InvoiceSigner;
 use fatoora_core::invoice::validation::{
     Validator, ZatcaStage, ZatcaStageStatus, ZatcaValidationOptions,
 };
-use fatoora_core::invoice::xml::parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml};
 use fatoora_core::invoice::{
     ChainPosition, FinalizedInvoice, InvoiceBuilder, InvoiceError, InvoiceField, InvoiceHash,
     InvoiceSubType, InvoiceType, OriginalInvoiceRef, PaymentMeans, SignedInvoice, ValidationKind,
@@ -29,7 +28,7 @@ fn hash(value: &str) -> InvoiceHash {
 fn builder(kind: InvoiceType) -> InvoiceBuilder {
     let source = common::complex_standard_invoice();
     let data = source.data();
-    let mut builder = InvoiceBuilder::new(kind.clone())
+    let mut builder = InvoiceBuilder::new(kind)
         .id("CHAIN-1")
         .uuid(data.uuid().clone())
         .issue_datetime("2024-01-01T12:30:00Z".parse().unwrap())
@@ -97,7 +96,7 @@ fn first_position_has_counter_one_and_the_official_initial_hash() {
     assert!(ZATCA_RULES.contains(&format!(
         "For the first invoice, the previous invoice hash is \\\"{initial}\\\""
     )));
-    let sample = parse_finalized_invoice_xml(ZATCA_SAMPLE).unwrap();
+    let sample = FinalizedInvoice::from_xml(ZATCA_SAMPLE).unwrap();
     assert_eq!(sample.data().previous_invoice_hash().as_str(), initial);
 
     // It encodes the hexadecimal digest text of "0", unlike an invoice hash.
@@ -165,7 +164,7 @@ fn builder_takes_both_values_from_the_position() {
     invoice.ensure_chain_position(&position).unwrap();
 
     // The XML carries them too.
-    let parsed = parse_finalized_invoice_xml(&invoice.to_xml().unwrap()).unwrap();
+    let parsed = FinalizedInvoice::from_xml(&invoice.to_xml().unwrap()).unwrap();
     parsed.ensure_chain_position(&position).unwrap();
 
     // The last position wins, as for every other setter.
@@ -296,7 +295,7 @@ fn one_chain_spans_every_kind_of_document() {
 
         // A position from the invoice, from its parsed XML and from stored values is the same.
         let next = ChainPosition::after_invoice(&signed).unwrap();
-        let parsed = parse_signed_invoice_xml(signed.xml()).unwrap();
+        let parsed = SignedInvoice::from_xml(signed.xml()).unwrap();
         assert_eq!(ChainPosition::after_invoice(&parsed).unwrap(), next);
         let stored = signed.invoice_hash().clone();
         assert_eq!(

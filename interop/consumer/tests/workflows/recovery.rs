@@ -88,7 +88,7 @@ async fn a_lost_answer_is_resolved_by_sending_the_same_document() -> Result<()> 
     assert!(matches!(error, ZatcaError::NetworkError(_)), "{error}");
     assert_eq!(error.http_status(), None);
     assert!(!error.is_unsent());
-    assert!(error.is_transient());
+    assert!(error.should_resend_to_confirm());
     assert!(!folder.join("answer.json").exists());
     // The SDK did not try again by itself.
     assert_eq!(gateway.requests().len(), 1);
@@ -132,7 +132,7 @@ async fn an_answer_that_breaks_off_is_not_evidence() -> Result<()> {
 
     let error = submit(folder, &gateway, &credentials).await?.unwrap_err();
     assert_eq!(error.http_status(), Some(200));
-    assert!(error.is_transient());
+    assert!(error.should_resend_to_confirm());
     assert!(!folder.join("answer.json").exists());
 
     let outcome = submit(folder, &gateway, &credentials).await?.unwrap();

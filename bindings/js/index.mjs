@@ -161,13 +161,13 @@ async function exchange(request, { fetch: fetchImpl = globalThis.fetch, signal: 
       response = await race(fetchImpl(url, { ...init, signal }));
     } catch (cause) {
       const message = 'ZATCA request failed';
-      throw new NetworkError(message, { cause, details: { type: 'network', transient: transientFailure(signal), unsent, diagnostics: [{ message: String(cause?.message ?? cause) }] } });
+      throw new NetworkError(message, { cause, details: { type: 'network', transient: transientFailure(signal), unsent, resend_to_confirm: !unsent, diagnostics: [{ message: String(cause?.message ?? cause) }] } });
     }
     const { status } = response;
     if (status === 0) {
       // Trying again gives the same answer.
       const message = 'ZATCA answered with a redirect, and a browser does not show its status';
-      throw new NetworkError(message, { details: { type: 'network', transient: false, unsent: false, diagnostics: [{ message }] } });
+      throw new NetworkError(message, { details: { type: 'network', transient: false, unsent: false, resend_to_confirm: false, diagnostics: [{ message }] } });
     }
     // A custom fetch can leave out the headers.
     const headers = new Headers(response.headers ?? undefined);

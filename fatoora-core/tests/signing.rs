@@ -289,7 +289,7 @@ fn signing_qr_overflow_preserves_error_details_and_signer_reusability() {
     ));
     assert_eq!(error.kind(), fatoora_core::ErrorKind::InvalidInput);
     let signed = signer.sign_xml(&xml).unwrap();
-    let parsed = fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(&signed).unwrap();
+    let parsed = fatoora_core::invoice::SignedInvoice::from_xml(&signed).unwrap();
     assert_eq!(
         parsed.compute_invoice_hash().unwrap(),
         common::dummy_finalized_invoice()
@@ -813,10 +813,7 @@ fn signing_preserves_whitespace_padded_qr_references() {
 
 #[test]
 fn signed_hash_uses_retained_xml_and_does_not_trust_embedded_digest() {
-    use fatoora_core::invoice::{
-        compute_invoice_hash,
-        xml::parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml},
-    };
+    use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice, compute_invoice_hash};
     let (signer, _) = build_test_signer();
     let finalized = common::dummy_finalized_invoice();
     let emitted = finalized.to_xml().unwrap();
@@ -837,8 +834,8 @@ fn signed_hash_uses_retained_xml_and_does_not_trust_embedded_digest() {
     // A leading zero changes retained XML text without changing the numeric model.
     let changed = signed.xml().replacen("<cbc:Percent>", "<cbc:Percent>0", 1);
     assert_ne!(changed, signed.xml());
-    assert!(parse_signed_invoice_xml(&changed).is_err());
-    let model = parse_finalized_invoice_xml(&changed).unwrap();
+    assert!(SignedInvoice::from_xml(&changed).is_err());
+    let model = FinalizedInvoice::from_xml(&changed).unwrap();
     let raw_hash = compute_invoice_hash(&changed).unwrap();
     assert_ne!(model.compute_invoice_hash().unwrap(), raw_hash);
     assert_ne!(&raw_hash, signed.invoice_hash());
@@ -846,9 +843,7 @@ fn signed_hash_uses_retained_xml_and_does_not_trust_embedded_digest() {
 
 #[test]
 fn qr_invoice_type_matrix_preserves_embedded_payload_and_certificate_metadata() {
-    use fatoora_core::invoice::xml::parse::{
-        parse_finalized_invoice_xml, parse_signed_invoice_xml,
-    };
+    use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice};
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdk-parity");
     let signer = InvoiceSigner::from_der(
         &std::fs::read(root.join("credentials/certificate.der")).unwrap(),
@@ -860,12 +855,12 @@ fn qr_invoice_type_matrix_preserves_embedded_payload_and_certificate_metadata() 
             let input =
                 std::fs::read_to_string(root.join(format!("cases/{subtype}-{kind}/input.xml")))
                     .unwrap();
-            let model = parse_finalized_invoice_xml(&input).unwrap();
+            let model = FinalizedInvoice::from_xml(&input).unwrap();
             let typed = model.sign(&signer).unwrap();
             for xml in [typed.xml().to_owned(), signer.sign_xml(&input).unwrap()] {
                 let doc = roxmltree::Document::parse(&xml).unwrap();
                 let embedded = test_xml::text(&doc, "//cac:AdditionalDocumentReference[cbc:ID='QR']/cac:Attachment/cbc:EmbeddedDocumentBinaryObject").unwrap();
-                let parsed = parse_signed_invoice_xml(&xml).unwrap();
+                let parsed = SignedInvoice::from_xml(&xml).unwrap();
                 assert_eq!(parsed.xml(), xml);
                 assert_eq!(parsed.qr_code(), embedded);
                 assert!(parsed.zatca_key_signature().is_some());
@@ -897,7 +892,7 @@ fn qr_invoice_type_matrix_preserves_embedded_payload_and_certificate_metadata() 
                     invalid.truncate(at);
                 }
                 let modified = xml.replace(&embedded, &Base64::encode_string(&invalid));
-                assert!(parse_signed_invoice_xml(&modified).is_err());
+                assert!(SignedInvoice::from_xml(&modified).is_err());
             }
         }
     }
@@ -905,7 +900,7 @@ fn qr_invoice_type_matrix_preserves_embedded_payload_and_certificate_metadata() 
 
 #[test]
 fn xml_signing_preserves_money_lexemes_and_rejects_qr_tampering() {
-    use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+    use fatoora_core::invoice::SignedInvoice;
     let (signer, _) = build_test_signer();
     let input = common::dummy_finalized_invoice().to_xml().unwrap();
     for amount in [
@@ -943,12 +938,12 @@ fn xml_signing_preserves_money_lexemes_and_rejects_qr_tampering() {
     let modified = signed
         .xml()
         .replace(signed.qr_code(), &Base64::encode_string(&raw));
-    assert!(parse_signed_invoice_xml(&modified).is_err());
+    assert!(SignedInvoice::from_xml(&modified).is_err());
 }
 
 #[test]
 fn signed_import_keeps_noncanonical_but_valid_money_spelling() {
-    use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+    use fatoora_core::invoice::SignedInvoice;
     let (signer, _) = build_test_signer();
     let input = common::dummy_finalized_invoice().to_xml().unwrap();
     for (payable, vat) in [("115", "15"), ("115.0", "15.0"), ("115.00", "15.00")] {
@@ -959,7 +954,7 @@ fn signed_import_keeps_noncanonical_but_valid_money_spelling() {
             )
             .replace(">15.00</cbc:TaxAmount>", &format!(">{vat}</cbc:TaxAmount>"));
         let xml = signer.sign_xml(&xml).unwrap();
-        let signed = parse_signed_invoice_xml(&xml).unwrap();
+        let signed = SignedInvoice::from_xml(&xml).unwrap();
         assert_eq!(signed.xml(), xml);
         let doc = roxmltree::Document::parse(&xml).unwrap();
         assert_eq!(signed.qr_code(), test_xml::text(&doc, "//cac:AdditionalDocumentReference[cbc:ID='QR']/cac:Attachment/cbc:EmbeddedDocumentBinaryObject").unwrap());

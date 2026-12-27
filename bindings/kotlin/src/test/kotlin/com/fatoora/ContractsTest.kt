@@ -350,6 +350,7 @@ class ContractsTest {
                             val error = assertFailsWith<NetworkException> { request.decodeResponse(response) }
                             assertEquals(200, error.httpStatus)
                             assertFalse(error.isTransient || error.isUnsent)
+                            assertTrue(error.shouldResendToConfirm)
                         }
                     }
                 }
@@ -357,6 +358,7 @@ class ContractsTest {
                 ZatcaClient.create(config, endpoint = address).use { client ->
                     val error = assertFailsWith<NetworkException> { client.requestProductionCsid(compliance) }
                     assertTrue(error.isUnsent && error.isTransient)
+                    assertFalse(error.shouldResendToConfirm)
                 }
                 compliance.close()
             }
@@ -375,7 +377,32 @@ class ContractsTest {
         for (details in listOf("{}", "", "not json", """{"http_status":null}""", """{"http_status":"5""", """{"http_status":""", """["http_status",1]""")) {
             val other = FatooraException.fromCode(10, "message", details)
             assertNull(other.httpStatus, details)
-            assertFalse(other.isTransient || other.isUnsent, details)
+            assertFalse(other.isTransient || other.isUnsent || other.shouldResendToConfirm, details)
+        }
+    }
+
+    @Test fun aResponseAndItsErrorAgreeOnSendingTheSameInvoiceAgain() {
+        val unclear = """{"validationResults":{}}"""
+        for ((operation, answer, expected) in listOf(
+            Triple(InvoiceOperation.Reporting, 200 to """{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}""", false),
+            Triple(InvoiceOperation.Reporting, 200 to unclear, true),
+            Triple(InvoiceOperation.Clearance, 200 to unclear, true),
+            Triple(InvoiceOperation.Compliance, 200 to unclear, false),
+            Triple(InvoiceOperation.Reporting, 200 to "<html>", true),
+            Triple(InvoiceOperation.Reporting, 503 to "", true),
+            Triple(InvoiceOperation.Reporting, 400 to "", false),
+            Triple(InvoiceOperation.StandardReporting, 409 to "", false),
+        )) {
+            val (status, body) = answer
+            try {
+                ValidationResponse.decodeResponse(operation, status, body.toByteArray()).use {
+                    assertEquals(expected, it.shouldResendToConfirm, "$operation $answer")
+                    it.ensureAccepted()
+                    assertFalse(expected, "$operation $answer")
+                }
+            } catch (error: FatooraException) {
+                assertEquals(expected, error.shouldResendToConfirm, "$operation $answer")
+            }
         }
     }
 
@@ -700,7 +727,7 @@ class ContractsTest {
         val properties = File(System.getProperty("fatoora.fixtures")).resolve("../csr-configs/csr-config-example-EN.properties").readText()
         val environment = Environment.NonProduction
         val saved = CsrProperties.fromStr(properties).use { it.build(SigningKey.generate(), environment) }.use { it.toPem() }
-        assertFailsWith<FatooraException> { Csr.fromPem("no PEM") }
+        assertFailsWith<InvalidInputException> { Csr.fromPem("no PEM") }
         Csr.fromPem(saved).use { csr ->
             assertEquals(saved, csr.toPem())
             ZatcaClient.create(Config.create(environment)).use { client ->

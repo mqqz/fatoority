@@ -721,7 +721,7 @@ mod tests {
         let signer = test_signer(&SigningKey::from_bytes((&[0x55; 32]).into()).unwrap());
         let xml =
             include_str!("../../tests/fixtures/sdk-parity/cases/simplified-invoice/input.xml");
-        let invoice = super::super::xml::parse::parse_finalized_invoice_xml(xml).unwrap();
+        let invoice = super::super::FinalizedInvoice::from_xml(xml).unwrap();
         let (uuid, name) = (invoice.data().uuid(), invoice.data().seller().name());
         let pending = invoice.clone().begin_signing(signer.certificate()).unwrap();
         let pending_xml = PendingXmlSignature::prepare(xml, signer.certificate()).unwrap();

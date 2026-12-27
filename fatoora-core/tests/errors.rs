@@ -115,7 +115,7 @@ fn api_response_fields_survive_and_json_escapes_diagnostics() {
 fn unreadable_file_keeps_io_classification_and_path() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/nonexistent-issue-9/invoice.xml");
-    let error: Error = fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml_file(&path)
+    let error: Error = fatoora_core::invoice::FinalizedInvoice::from_file(&path)
         .unwrap_err()
         .into();
     assert_eq!(error.kind(), ErrorKind::Io);
@@ -389,17 +389,17 @@ fn binding_error_schema_preserves_nested_failures_and_stable_classifications() {
             }
             .into(),
             ErrorKind::Network,
-            json!({"type":"api_response_read","http_status":502,"message":message,"transient":true,"unsent":false}),
+            json!({"type":"api_response_read","http_status":502,"message":message,"transient":true,"unsent":false,"resend_to_confirm":true}),
         ),
         (
             ZatcaError::NetworkError(message.into()).into(),
             ErrorKind::Network,
-            json!({"type":"network","diagnostics":[{"message":message}],"transient":true,"unsent":false}),
+            json!({"type":"network","diagnostics":[{"message":message}],"transient":true,"unsent":false,"resend_to_confirm":true}),
         ),
         (
             ZatcaError::Http(message.into()).into(),
             ErrorKind::Network,
-            json!({"type":"http","diagnostics":[{"message":message}],"transient":false,"unsent":true}),
+            json!({"type":"http","diagnostics":[{"message":message}],"transient":false,"unsent":true,"resend_to_confirm":false}),
         ),
     ];
     for (error, kind, expected) in cases {

@@ -58,6 +58,9 @@ The old names still work and are deprecated.
 - An HTTP 303 with which ZATCA says that clearance is disabled is the new
   `ZatcaError::ClearanceDisabled` instead of `Response`. Any other HTTP 303 is still
   `Response`.
+- `Csr::from_der` fails with the new `CsrError::Decode`, of the kind `InvalidInput`, if it
+  cannot read a CSR. It was `CsrError::DerEncode` with the kind `Crypto`, which is now only
+  for writing one.
 - A successful response that is not UTF-8 text is the new `ZatcaError::ResponseEncoding`.
   In invoice responses the wrong bytes were replaced. A clearance with HTTP 208 is still a
   duplicate, whatever its body is.
@@ -92,6 +95,16 @@ The old names still work and are deprecated.
 - `ZatcaError::is_unsent` is true if the request certainly never left, and
   `ZatcaError::retry_after` is the time the server asked to wait. `http_status` now also
   works for `Unauthorized` and `ServerError`.
+- `should_resend_to_confirm` on `ZatcaError` and `ValidationResponse` is true if ZATCA may
+  have the reported or cleared invoice, and sending the same signed XML again is the way to
+  find out. Unlike `is_transient` it covers a successful response that cannot be read or is
+  too large, and an unknown outcome. It is false for an unsent request, which has nothing to
+  confirm, and for a standard invoice reported with HTTP 409, because sending that again does
+  not settle it. An answer whose body is lost counts by its status. The client still never sends anything again on its own.
+- `SignedInvoice::from_xml` and `from_file`, and the same on `FinalizedInvoice`, in place of
+  the functions in `invoice::xml::parse`. `ParseError` is in `invoice` too.
+- `ZatcaFinding` has `code`, `message`, `severity`, `layer`, `location` and `assertion_site`.
+- `InvoiceType` is `Copy`.
 - `ZatcaError::ResponseTooLarge`. The limit is enforced while the body is read, also
   without a `Content-Length`.
 - `SignedInvoice::compute_invoice_hash`, `FinalizedInvoice::compute_invoice_hash`
@@ -148,6 +161,8 @@ The old names still work and are deprecated.
 
 - `SignedInvoice::hash`, `FinalizedInvoice::hash` and `invoice::hash_xml`, for the
   names above. The values are the same.
+- `parse_signed_invoice_xml`, `parse_finalized_invoice_xml` and their `_file` variants in
+  `invoice::xml::parse`, for `from_xml` and `from_file` above.
 
 #### Fixed
 
@@ -175,6 +190,8 @@ The old names still work and are deprecated.
   benefits.
 
 - The message of a `NetworkError` has the cause, such as "connection refused".
+- `Debug` of an `IssuanceValidationError`, which `?` in `main` prints, has the code, severity
+  and location of each finding instead of the whole report.
 
 #### Security
 
@@ -218,6 +235,8 @@ The old names still work and are deprecated.
 - A request that does not fit, such as one with the credentials of another environment,
   is an invalid-input error (`InvalidInputError`, `InvalidInputException` or
   `FATOORA_INVALID_INPUT`). It was an internal error.
+- `Csr.from_der`, in each language's spelling, gives an invalid-input error of the type
+  `csr_decode` if it cannot read a CSR. It was a cryptography error of the type `der_encode`.
 - When the connection breaks or the time runs out after the status of a response, the
   asynchronous Python client, Dart and JavaScript now give the same error as Rust. Some of
   them lost the status.
@@ -270,6 +289,8 @@ The old names still work and are deprecated.
 - Every error has the HTTP status, `is_transient`, `is_unsent` and `retry_after`, in each
   language's spelling. JavaScript and Dart cannot tell whether a failed request had a
   connection, so there `isUnsent` is false for it.
+- `should_resend_to_confirm` on every error and on the response, in each language's spelling
+  and as in Rust, and `resend_to_confirm` in the error details.
 - The error details have `unsent`, and `retry_after_seconds` if the server asked to wait.
   `api_unauthorized` and `api_server` have `http_status`, and `client_state` has a `reason`.
 - The error details types `client_config` and `api_response_too_large`.
@@ -324,6 +345,9 @@ The old names still work and are deprecated.
 
 #### Added
 
+- `fatoora cert-info --credentials credentials.json --format pem` saves the certificate in
+  ZATCA's answer to a request for credentials, without `jq`, `base64` and `fold`. It never
+  prints the token or the secret. `--format pem` also works with `--cert`.
 - Signed build provenance for the archives on the GitHub release. Check a
   download with `gh attestation verify FILE --repo mqqz/fatoority`.
 

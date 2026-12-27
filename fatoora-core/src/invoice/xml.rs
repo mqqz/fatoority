@@ -1569,7 +1569,7 @@ mod tests {
             }
         }
         let xml = include_str!("../../tests/fixtures/invoices/sample-simplified-invoice.xml");
-        let original = parse::parse_finalized_invoice_xml(xml).unwrap();
+        let original = FinalizedInvoice::from_xml(xml).unwrap();
         let delivery = Delivery {
             actual_date: Some(InvoiceDate::parse("2024-01-01").unwrap()),
             latest_date: Some(InvoiceDate::parse("2024-01-02").unwrap()),

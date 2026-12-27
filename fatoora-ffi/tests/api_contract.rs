@@ -46,10 +46,9 @@ fn blocking_http_contract() {
     ] {
         // Parse only to obtain fixture identity. The encoded document is checked
         // against the original bytes, independently of binding serialization.
-        let invoice = fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(
-            std::str::from_utf8(source).unwrap(),
-        )
-        .unwrap();
+        let invoice =
+            fatoora_core::invoice::SignedInvoice::from_xml(std::str::from_utf8(source).unwrap())
+                .unwrap();
         for (token, status, value) in [
             ("accepted", 202, "accepted"),
             ("rejected", 200, "rejected"),
@@ -297,7 +296,7 @@ fn builder_settings_reach_the_client() {
     assert_eq!(error.code(), fatoora_core::ErrorKind::Network as i32);
     assert_eq!(
         details(&error),
-        json!({"type":"api_response_too_large","http_status":200,"limit":10,"transient":false,"unsent":false})
+        json!({"type":"api_response_too_large","http_status":200,"limit":10,"transient":false,"unsent":false,"resend_to_confirm":true})
     );
 
     // The mock server is the proxy here: the host itself does not exist.
@@ -349,6 +348,7 @@ fn builder_rejects_unusable_settings() {
         assert_eq!(error.code(), fatoora_core::ErrorKind::InvalidInput as i32);
         expected["transient"] = false.into();
         expected["unsent"] = true.into();
+        expected["resend_to_confirm"] = false.into();
         assert_eq!(details(&error), expected);
     }
     let mut builder = ZatcaClientBuilder::new(&config);
@@ -394,6 +394,7 @@ fn a_sent_response_is_kept_and_decoded() {
     assert_eq!(error.http_status(), Some(429));
     assert_eq!(error.retry_after_seconds(), Some(30));
     assert!(error.is_transient() && !error.is_unsent());
+    assert!(error.should_resend_to_confirm());
 
     // The languages with their own HTTP client build the same response.
     let rebuilt = ok(HttpResponse::received(429, headers.as_bytes(), body));
@@ -417,6 +418,7 @@ fn a_sent_response_is_kept_and_decoded() {
     let error = other.send_production_request(&request).err().unwrap();
     assert_eq!(details(&error)["reason"], "endpoint_mismatch");
     assert!(error.is_unsent() && error.http_status().is_none());
+    assert!(!error.should_resend_to_confirm());
     assert!(other.ensure_endpoint(server.base_url().as_bytes()).is_err());
     // The endpoint has to be the same. An address below it is not enough.
     ok(client.ensure_endpoint(written(|out| ok(request.endpoint(out))).as_bytes()));
@@ -549,4 +551,31 @@ fn the_native_client_reports_a_standard_invoice_when_asked() {
     assert!(!response.cleared_invoice_xml_present());
     clearance.assert_hits(1);
     reporting.assert_hits(1);
+}
+
+#[test]
+fn a_response_and_its_error_agree_on_sending_the_invoice_again() {
+    let unclear = br#"{"validationResults":{}}"#;
+    for (operation, status, expected) in [
+        (InvoiceOperation::Reporting, 200, true),
+        (InvoiceOperation::StandardReporting, 200, true),
+        (InvoiceOperation::Clearance, 200, true),
+        (InvoiceOperation::Compliance, 200, false),
+        (InvoiceOperation::Reporting, 409, false),
+    ] {
+        let response = ok(ValidationResponse::decode_response(
+            operation, status, unclear,
+        ));
+        assert_eq!(response.should_resend_to_confirm(), expected);
+        let error = response.ensure_accepted().err();
+        assert_eq!(
+            error.is_some_and(|error| error.should_resend_to_confirm()),
+            expected
+        );
+    }
+    // Uncertain, but sending it again does not settle that.
+    let conflict =
+        ValidationResponse::decode_response(InvoiceOperation::StandardReporting, 409, unclear);
+    let conflict = conflict.err().unwrap();
+    assert!(!conflict.should_resend_to_confirm() && !conflict.is_transient());
 }

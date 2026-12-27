@@ -5,7 +5,7 @@ const EXAMPLE_SECRET: &str = "CkYsEXfV8c1gFHAtFWoZv73pGMvh/Qyo4LzKM2h/8Hg=";
 // --8<-- [start:example]
 use fatoora_core::api::{CsidCredentials, Production, ZatcaClient};
 use fatoora_core::config::{Config, Environment};
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+use fatoora_core::invoice::SignedInvoice;
 
 #[tokio::main]
 pub async fn main() {
@@ -13,7 +13,7 @@ pub async fn main() {
     let signed_xml_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/invoices/sample-simplified-invoice.xml");
     let xml = std::fs::read_to_string(&signed_xml_path).unwrap();
-    let signed = parse_signed_invoice_xml(&xml).unwrap();
+    let signed = SignedInvoice::from_xml(&xml).unwrap();
 
     // initialize the API client and credentials
     let config = Config::new(Environment::NonProduction);

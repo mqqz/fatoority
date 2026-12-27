@@ -243,6 +243,12 @@ impl fmt::Display for HttpResponseError {
     }
 }
 
+/// Whether an answer with this status can leave open if ZATCA has the invoice, so that sending it
+/// again tells. Any other status is a refusal, or is not settled by sending the invoice again.
+pub(super) fn leaves_outcome_open(http_status: u16) -> bool {
+    matches!(http_status, 200..=299 | 429 | 500..=599)
+}
+
 impl ValidationResponse {
     /// Decodes the response to `operation` from its HTTP status and body.
     ///
@@ -386,6 +392,34 @@ impl ValidationResponse {
             return InvoiceOutcome::Accepted;
         }
         InvoiceOutcome::Unknown
+    }
+
+    /// Whether ZATCA may have the reported or cleared invoice, and sending the same signed XML
+    /// again is the way to find out: the [outcome](Self::outcome) is
+    /// [`InvoiceOutcome::Unknown`].
+    ///
+    /// If the second answer is the same, look into it yourself. ZATCA only recognises a
+    /// duplicate for 24 hours: ask ZATCA about an older one. The client never sends anything
+    /// again on its own. For a request without a response, see
+    /// [`ZatcaError::should_resend_to_confirm`].
+    ///
+    /// It is `false` for a compliance check, which neither reports nor clears the invoice, and for
+    /// the [response of a refusal](HttpResponseError::validation_response), such as HTTP 400, or
+    /// HTTP 409 for a reported standard invoice. It is
+    /// also `false` for a deserialized response, which has lost its HTTP status and operation:
+    /// use [`decode_response`](Self::decode_response) for a stored one.
+    pub fn should_resend_to_confirm(&self) -> bool {
+        let submitted = matches!(
+            self.operation,
+            Some(
+                InvoiceOperation::Reporting
+                    | InvoiceOperation::Clearance
+                    | InvoiceOperation::StandardReporting
+            )
+        );
+        submitted
+            && self.http_status.is_some_and(leaves_outcome_open)
+            && self.outcome() == InvoiceOutcome::Unknown
     }
 
     /// Fail for rejected or unknown outcomes, retaining the response for inspection.

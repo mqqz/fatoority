@@ -49,7 +49,7 @@ Future<bool> reportInvoice(
     response.ensureAccepted();
     return true;
   } on FatooraException catch (error) {
-    if (!error.isTransient) rethrow;
+    if (!error.shouldResendToConfirm && !error.isTransient) rethrow;
     stderr.writeln(error.message);
     return false;
   }

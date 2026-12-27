@@ -3,7 +3,7 @@ use super::*;
 use crate::certificate::tests::certificate_with_san;
 use crate::invoice::sign::InvoiceSigner;
 use crate::invoice::validation::ZatcaStageStatus;
-use crate::invoice::xml::parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml};
+use crate::invoice::{FinalizedInvoice, SignedInvoice};
 
 const STANDARD: &str =
     include_str!("../../../tests/fixtures/sdk-parity/cases/standard-invoice/input.xml");
@@ -14,7 +14,7 @@ const SIMPLIFIED: &str =
 fn signed(xml: &str, san: &str) -> SignedInvoice {
     let (certificate, key) = certificate_with_san(san);
     let signer = InvoiceSigner::new(certificate, key).unwrap();
-    let counter = parse_finalized_invoice_xml(xml)
+    let counter = FinalizedInvoice::from_xml(xml)
         .unwrap()
         .data()
         .invoice_counter();
@@ -23,7 +23,7 @@ fn signed(xml: &str, san: &str) -> SignedInvoice {
         "<cbc:UUID>1</cbc:UUID>",
         1,
     );
-    let first = parse_finalized_invoice_xml(&first).unwrap();
+    let first = FinalizedInvoice::from_xml(&first).unwrap();
     first.sign(&signer).unwrap()
 }
 
@@ -95,7 +95,7 @@ fn missing_certificate_metadata_is_a_warning_and_not_a_mismatch() {
 
 #[test]
 fn an_incomplete_report_without_errors_is_not_enough() {
-    let invoice = parse_signed_invoice_xml(SIMPLIFIED).unwrap();
+    let invoice = SignedInvoice::from_xml(SIMPLIFIED).unwrap();
     let options = ZatcaValidationOptions {
         evaluated_at: Some("2026-09-23T12:00:00+03:00".parse().unwrap()),
         previous_invoice_hash: None,

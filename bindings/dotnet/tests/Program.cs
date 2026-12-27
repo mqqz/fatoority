@@ -635,12 +635,13 @@ compliance.Dispose(); client.Dispose();
         catch (ApiException error)
         {
             Check(error.HttpStatus == 429 && error.IsTransient && !error.IsUnsent && error.RetryAfter == TimeSpan.FromSeconds(30), "Error evidence");
+            Check(error.ShouldResendToConfirm, "Too many requests is not known");
         }
     }
     serving.Wait();
     listener.Stop();
     try { sender.RequestProductionCsid(exchanged).Dispose(); throw new Exception("Expected an error"); }
-    catch (NetworkException error) { Check(error.IsUnsent && error.IsTransient && error.HttpStatus == null && error.RetryAfter == null, "Refused connection"); }
+    catch (NetworkException error) { Check(error.IsUnsent && error.IsTransient && error.HttpStatus == null && error.RetryAfter == null && !error.ShouldResendToConfirm, "Refused connection"); }
     using var otpProperties = CsrProperties.FromStr(File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/csr-configs/csr-config-example-EN.properties")));
     using var otpKey = SigningKey.Generate();
     using var otpCsr = otpProperties.Build(otpKey, ZatcaEnvironment.NonProduction);
@@ -668,7 +669,7 @@ compliance.Dispose(); client.Dispose();
     }
     using (var savedCsr = Csr.FromPem(otpCsr.ToPem()))
         Check(savedCsr.ToPem() == otpCsr.ToPem(), "Saved CSR");
-    NativeError(() => Csr.FromPem("no PEM"), 5);
+    NativeError(() => Csr.FromPem("no PEM"), 1);
     using (var renewing = ProductionCsid.Create(ZatcaEnvironment.NonProduction, null, "token", "secret"))
     {
         using (var arabic = sender.PrepareRenewCsid(renewing, otpCsr, "123456", "AR"))
@@ -676,10 +677,31 @@ compliance.Dispose(); client.Dispose();
         try { sender.PrepareRenewCsid(renewing, otpCsr, "123456", "fr").Dispose(); throw new Exception("Expected an error"); }
         catch (InvalidInputException error) { Check(error.IsUnsent && error.DetailsJson.Contains("unsupported_language"), "Unknown language"); }
     }
+    foreach (var (operation, status, body, expected) in new[]
+    {
+        (InvoiceOperation.Reporting, 200, "{\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}", false),
+        (InvoiceOperation.Reporting, 200, "{\"validationResults\":{}}", true),
+        (InvoiceOperation.Clearance, 200, "{\"validationResults\":{}}", true),
+        (InvoiceOperation.Compliance, 200, "{\"validationResults\":{}}", false),
+        (InvoiceOperation.Reporting, 200, "<html>", true),
+        (InvoiceOperation.Reporting, 503, "", true),
+        (InvoiceOperation.Reporting, 400, "", false),
+        (InvoiceOperation.StandardReporting, 409, "", false),
+    })
+    {
+        try
+        {
+            using var decoded = ValidationResponse.DecodeResponse(operation, (ushort)status, Encoding.UTF8.GetBytes(body));
+            Check(decoded.ShouldResendToConfirm == expected, $"Resend after {operation} {status} {body}");
+            decoded.EnsureAccepted();
+            Check(!expected, "An unknown response is not accepted");
+        }
+        catch (FatooraException error) { Check(error.ShouldResendToConfirm == expected, $"Resend after the error of {operation} {status} {body}"); }
+    }
     using var elsewhere = ZatcaClient.Create(local);
     NativeError(() => elsewhere.Send(prepared), 1, "another endpoint");
     var manual = FatooraException.FromCode(10, "m", "not json");
-    Check(manual.HttpStatus == null && !manual.IsTransient && !manual.IsUnsent && manual.RetryAfter == null, "Details that are not JSON");
+    Check(manual.HttpStatus == null && !manual.IsTransient && !manual.IsUnsent && !manual.ShouldResendToConfirm && manual.RetryAfter == null, "Details that are not JSON");
 }
 Check(productionRequest.Method == "POST", "Request owns dependencies");
 Check(productionRequest.Env == ZatcaEnvironment.NonProduction, "Prepared environment");

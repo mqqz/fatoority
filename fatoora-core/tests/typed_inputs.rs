@@ -90,7 +90,7 @@ fn imported_ast_issue_time_keeps_its_representation() {
         .to_xml()
         .unwrap()
         .replace("12:30:00Z", "15:30:00");
-    let parsed = fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml(&xml).unwrap();
+    let parsed = fatoora_core::invoice::FinalizedInvoice::from_xml(&xml).unwrap();
     assert_eq!(parsed.data().issue_time().as_str(), "15:30:00");
     assert_eq!(parsed.data().issue_date().as_str(), "2024-01-01");
     assert_eq!(
@@ -240,7 +240,7 @@ fn signed_getters_return_typed_values() {
             .contains("<xades:SigningTime>2024-01-01T12:30:00</xades:SigningTime>")
     );
 
-    let parsed = fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(signed.xml()).unwrap();
+    let parsed = fatoora_core::invoice::SignedInvoice::from_xml(signed.xml()).unwrap();
     assert_eq!(parsed.signed_properties().signing_time(), signing_time);
     assert_eq!(parsed.invoice_hash(), hash);
 }

@@ -346,7 +346,7 @@ def test_oversized_response_is_a_network_error(monkeypatch, kind):
     with raw_gateway(monkeypatch, *OVERSIZED[kind]), pytest.raises(NetworkError) as caught:
         report(max_response_bytes=2000)
     assert caught.value.details == {"type": "api_response_too_large", "http_status": 200, "limit": 2000,
-                                    "transient": False, "unsent": False}
+                                    "transient": False, "unsent": False, "resend_to_confirm": True}
 
 
 def test_retired_endpoint_variable_is_an_error(monkeypatch):
@@ -359,7 +359,8 @@ def test_retired_endpoint_variable_is_an_error(monkeypatch):
         try:
             ZatcaClient(config)
         except InvalidInputError as error:
-            assert error.details == {"type": "client_config", "reason": "endpoint_variable", "transient": False, "unsent": True}
+            assert error.details == {"type": "client_config", "reason": "endpoint_variable", "transient": False, "unsent": True,
+                                     "resend_to_confirm": False}
         else:
             raise AssertionError("the variable was ignored or followed")
         ZatcaClient(config, endpoint="https://gateway.example").close()

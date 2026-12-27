@@ -1,7 +1,7 @@
 mod common;
 use fatoora_core::{
     Decimal,
-    invoice::{validation::Validator, xml::parse::parse_finalized_invoice_xml as parse, *},
+    invoice::{validation::Validator, *},
 };
 fn d(v: &str) -> Decimal {
     v.parse().unwrap()
@@ -95,7 +95,7 @@ fn complete_line_and_metadata_preserve_source_fields_and_schema() {
         .unwrap();
     let xml = invoice.to_xml().unwrap();
     Validator::new().validate_xml(&xml).unwrap();
-    let imported = parse(&xml).unwrap();
+    let imported = FinalizedInvoice::from_xml(&xml).unwrap();
     let regenerated = imported.to_xml().unwrap();
     Validator::new().validate_xml(&regenerated).unwrap();
     assert_eq!(leaves(&xml), leaves(&regenerated));
@@ -123,7 +123,7 @@ fn accepted_line_and_group_tax_values_drive_serialized_totals() {
             ">287.51</cbc:RoundingAmount>",
             ">287.52</cbc:RoundingAmount>",
         );
-    let imported = parse(&modified).unwrap();
+    let imported = FinalizedInvoice::from_xml(&modified).unwrap();
     assert_eq!(imported.totals().tax_amount(), d("37.51"));
     assert_eq!(imported.totals().payable_amount(), d("287.52"));
     assert_eq!(leaves(&modified), leaves(&imported.to_xml().unwrap()));
@@ -148,11 +148,11 @@ fn optional_containers_are_not_missing_required_children() {
     Validator::new().validate_xml(&xml).unwrap();
     assert_eq!(
         leaves(&xml),
-        leaves(&parse(&xml).unwrap().to_xml().unwrap())
+        leaves(&FinalizedInvoice::from_xml(&xml).unwrap().to_xml().unwrap())
     );
     let invalid = xml.replace("<cac:Delivery/>", "<cac:PaymentMeans/>");
     assert_ne!(invalid, xml);
-    assert!(parse(&invalid).is_err());
+    assert!(FinalizedInvoice::from_xml(&invalid).is_err());
 }
 #[test]
 fn duplicate_group_metadata_errors_and_line_metadata_stays_independent() {
@@ -292,7 +292,7 @@ fn dictionary_source_to_output_coverage() {
         value.trim().to_string()
     }
     for source in sources {
-        let invoice = parse(&source).unwrap();
+        let invoice = FinalizedInvoice::from_xml(&source).unwrap();
         let output = invoice.to_xml().unwrap();
         let input_doc = roxmltree::Document::parse(&source).unwrap();
         let output_doc = roxmltree::Document::parse(&output).unwrap();
@@ -336,7 +336,7 @@ fn dictionary_source_to_output_coverage() {
     }
     let signed = include_str!("fixtures/invoices/sample-simplified-invoice.xml");
     assert_eq!(
-        fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(signed)
+        fatoora_core::invoice::SignedInvoice::from_xml(signed)
             .unwrap()
             .xml(),
         signed
@@ -364,7 +364,7 @@ fn supported_container_shapes_have_distinct_validation_outcomes() {
     for container in ["<cac:PaymentMeans/>", "<cac:AllowanceCharge/>"] {
         let malformed = source.replacen("<cac:TaxTotal>", &format!("{container}<cac:TaxTotal>"), 1);
         assert!(Validator::new().validate_xml(&malformed).is_err());
-        assert!(parse(&malformed).is_err());
+        assert!(FinalizedInvoice::from_xml(&malformed).is_err());
     }
     let empty_totals = source_xml::select(
         &roxmltree::Document::parse(&source).unwrap(),
@@ -373,7 +373,7 @@ fn supported_container_shapes_have_distinct_validation_outcomes() {
     .range();
     let mut invalid = source.clone();
     invalid.replace_range(empty_totals, "<cac:LegalMonetaryTotal/>");
-    assert!(parse(&invalid).is_err());
+    assert!(FinalizedInvoice::from_xml(&invalid).is_err());
     // A partial financial account is structurally permitted; it remains present.
     let invoice = builder()
         .line_item(line().build().unwrap())
@@ -386,7 +386,7 @@ fn supported_container_shapes_have_distinct_validation_outcomes() {
     Validator::new().validate_xml(&xml).unwrap();
     assert_eq!(
         leaves(&xml),
-        leaves(&parse(&xml).unwrap().to_xml().unwrap())
+        leaves(&FinalizedInvoice::from_xml(&xml).unwrap().to_xml().unwrap())
     );
 }
 
@@ -404,7 +404,7 @@ fn supplied_breakdown_amounts_and_tolerance_boundaries() {
         let xml = invoice.to_xml().unwrap();
         assert_eq!(
             leaves(&xml),
-            leaves(&parse(&xml).unwrap().to_xml().unwrap())
+            leaves(&FinalizedInvoice::from_xml(&xml).unwrap().to_xml().unwrap())
         );
     }
     for (taxable, tax) in [("250", "37.48"), ("250", "37.52"), ("250.01", "37.50")] {
@@ -464,7 +464,7 @@ fn prepayment_adjustments_are_not_sales_lines() {
     let xml = invoice.to_xml().unwrap();
     assert_eq!(
         leaves(&xml),
-        leaves(&parse(&xml).unwrap().to_xml().unwrap())
+        leaves(&FinalizedInvoice::from_xml(&xml).unwrap().to_xml().unwrap())
     );
     let invalid_sale = line()
         .document_reference(OriginalInvoiceRef::new("advance").with_document_type_code("386"))
@@ -495,7 +495,7 @@ fn repeated_identifiers_and_payment_instructions_keep_order() {
         .unwrap();
     let xml = invoice.to_xml().unwrap();
     Validator::new().validate_xml(&xml).unwrap();
-    let parsed = parse(&xml).unwrap();
+    let parsed = FinalizedInvoice::from_xml(&xml).unwrap();
     assert_eq!(parsed.data().buyer().unwrap().identifiers().len(), 2);
     assert_eq!(
         parsed.data().payment_means()[0].instruction_notes(),
@@ -517,13 +517,16 @@ fn absent_line_tax_container_remains_absent_and_empty_is_rejected() {
     let mut absent = xml.clone();
     absent.replace_range(range.clone(), "");
     Validator::new().validate_xml(&absent).unwrap();
-    let regenerated = parse(&absent).unwrap().to_xml().unwrap();
+    let regenerated = FinalizedInvoice::from_xml(&absent)
+        .unwrap()
+        .to_xml()
+        .unwrap();
     Validator::new().validate_xml(&regenerated).unwrap();
     assert_eq!(leaves(&absent), leaves(&regenerated));
     let mut malformed = xml;
     malformed.replace_range(range, "<cac:TaxTotal/>");
     assert!(Validator::new().validate_xml(&malformed).is_err());
-    assert!(parse(&malformed).is_err());
+    assert!(FinalizedInvoice::from_xml(&malformed).is_err());
 }
 
 #[test]
@@ -544,12 +547,18 @@ fn document_tax_order_and_optional_accounting_total_are_preserved() {
         first.start..second.end,
         &format!("{}{}", &xml[second.clone()], &xml[first.clone()]),
     );
-    let output = parse(&reordered).unwrap().to_xml().unwrap();
+    let output = FinalizedInvoice::from_xml(&reordered)
+        .unwrap()
+        .to_xml()
+        .unwrap();
     assert_eq!(leaves(&reordered), leaves(&output));
     let mut without_accounting = xml.clone();
     without_accounting.replace_range(first, "");
     Validator::new().validate_xml(&without_accounting).unwrap();
-    let output = parse(&without_accounting).unwrap().to_xml().unwrap();
+    let output = FinalizedInvoice::from_xml(&without_accounting)
+        .unwrap()
+        .to_xml()
+        .unwrap();
     assert_eq!(leaves(&without_accounting), leaves(&output));
     Validator::new().validate_xml(&output).unwrap();
 }
@@ -570,7 +579,7 @@ fn utc_and_ast_clock_values_survive_import_including_midnight() {
     assert!(xml.contains("<cbc:IssueTime>01:30:00Z</cbc:IssueTime>"));
     let local = xml.replacen(">01:30:00Z</cbc:IssueTime>", ">01:30:00</cbc:IssueTime>", 1);
     for source in [&xml, &local] {
-        let parsed = parse(source).unwrap();
+        let parsed = FinalizedInvoice::from_xml(source).unwrap();
         Validator::new().validate_xml(source).unwrap();
         assert_eq!(leaves(source), leaves(&parsed.to_xml().unwrap()));
         assert_eq!(
@@ -581,7 +590,7 @@ fn utc_and_ast_clock_values_survive_import_including_midnight() {
             "23:59:59Z"
         );
     }
-    let parsed = parse(&local).unwrap();
+    let parsed = FinalizedInvoice::from_xml(&local).unwrap();
     assert_eq!(
         parsed.data().issue_datetime().as_str(),
         "2023-12-31T22:30:00Z"
@@ -611,7 +620,7 @@ fn utc_and_ast_clock_values_survive_import_including_midnight() {
                     &format!("{time}</cbc:IssueTime>"),
                     1,
                 );
-            let parsed = parse(&source).unwrap();
+            let parsed = FinalizedInvoice::from_xml(&source).unwrap();
             let expected = if time.ends_with('Z') {
                 format!("{next_date}T00:00:00Z")
             } else {
@@ -631,7 +640,7 @@ fn utc_and_ast_clock_values_survive_import_including_midnight() {
             &format!("{time}</cbc:IssueTime>"),
             1,
         );
-        assert!(parse(&source).is_err());
+        assert!(FinalizedInvoice::from_xml(&source).is_err());
     }
 }
 
@@ -692,7 +701,7 @@ fn payment_instruction_placeholder_retains_notes_and_payment_metadata() {
     let xml = invoice.to_xml().unwrap();
     assert_eq!(
         leaves(&xml),
-        leaves(&parse(&xml).unwrap().to_xml().unwrap())
+        leaves(&FinalizedInvoice::from_xml(&xml).unwrap().to_xml().unwrap())
     );
     for b in [
         builder().payment_instruction("reason"),
@@ -752,7 +761,10 @@ fn malformed_optional_prices_and_buyer_identity_are_rejected() {
         assert_eq!(nodes.len(), 1);
         let mut invalid = xml.clone();
         invalid.replace_range(nodes[0].range(), replacement);
-        assert!(parse(&invalid).is_err(), "accepted malformed {path}");
+        assert!(
+            FinalizedInvoice::from_xml(&invalid).is_err(),
+            "accepted malformed {path}"
+        );
     }
 }
 
@@ -775,7 +787,7 @@ fn imported_tax_totals_reject_missing_or_duplicate_owners() {
             }
             let mut invalid = xml.clone();
             invalid.replace_range(total.range(), &replacement);
-            let error = parse(&invalid).unwrap_err();
+            let error = FinalizedInvoice::from_xml(&invalid).unwrap_err();
             assert!(error.to_string().contains("TaxTotal"), "{error}");
         }
     }
@@ -787,7 +799,10 @@ fn imported_tax_totals_reject_missing_or_duplicate_owners() {
         assert_eq!(nodes.len(), 1);
         let mut invalid = xml.clone();
         invalid.replace_range(nodes[0].range(), "");
-        assert!(parse(&invalid).is_err(), "accepted missing rate at {path}");
+        assert!(
+            FinalizedInvoice::from_xml(&invalid).is_err(),
+            "accepted missing rate at {path}"
+        );
     }
 }
 
@@ -823,7 +838,7 @@ fn imported_price_discounts_obey_constructor_ranges() {
             .is_err()
     );
     assert!(
-        parse(&invalid).is_err(),
+        FinalizedInvoice::from_xml(&invalid).is_err(),
         "import accepted a negative price discount"
     );
     let inconsistent = xml.replace(
@@ -831,7 +846,7 @@ fn imported_price_discounts_obey_constructor_ranges() {
         "<cbc:BaseAmount currencyID=\"SAR\">121</cbc:BaseAmount>",
     );
     assert_ne!(xml, inconsistent);
-    let error = parse(&inconsistent).unwrap_err();
+    let error = FinalizedInvoice::from_xml(&inconsistent).unwrap_err();
     assert!(
         error.to_string().contains("gross minus discount"),
         "{error}"
@@ -864,7 +879,7 @@ fn out_of_scope_document_adjustments_preserve_absent_rates() {
     let source = xml.replace("<cbc:Percent>0</cbc:Percent>", "");
     assert_ne!(source, xml);
     Validator::new().validate_xml(&source).unwrap();
-    let imported = parse(&source).unwrap();
+    let imported = FinalizedInvoice::from_xml(&source).unwrap();
     assert!(!imported.data().adjustments()[0].has_vat_rate());
     assert_eq!(leaves(&source), leaves(&imported.to_xml().unwrap()));
 }
@@ -892,7 +907,7 @@ fn line_builder_requires_rates_except_out_of_scope() {
                 .unwrap();
             assert_eq!(
                 leaves(&xml),
-                leaves(&parse(&xml).unwrap().to_xml().unwrap())
+                leaves(&FinalizedInvoice::from_xml(&xml).unwrap().to_xml().unwrap())
             );
         } else {
             assert!(result.is_err(), "missing rate accepted for {category:?}");
@@ -1148,6 +1163,6 @@ fn deserialized_line_tax_presence_is_revalidated_with_line_indices() {
         .unwrap();
     assert_eq!(
         leaves(&xml),
-        leaves(&parse(&xml).unwrap().to_xml().unwrap())
+        leaves(&FinalizedInvoice::from_xml(&xml).unwrap().to_xml().unwrap())
     );
 }

@@ -115,6 +115,204 @@ async fn duplicate_submissions_are_classified_from_the_endpoint_status() {
     ));
 }
 
+/// The rows of "Sending an invoice again" in docs/sdk/reference/api-client.md, in its order.
+#[test]
+fn sending_the_same_xml_again_confirms_only_what_the_resubmission_table_says() {
+    use InvoiceOperation::{Clearance, Compliance, Reporting, StandardReporting};
+    const PASS: &str = r#""validationResults":{"status":"PASS"}"#;
+    let body = |status: &str| format!("{{{PASS},{status}}}");
+    let error = |operation, status, body: &str| {
+        ValidationResponse::decode_response(operation, status, body.as_bytes()).unwrap_err()
+    };
+    let submissions = [Reporting, Clearance, StandardReporting];
+
+    // Responses.
+    let reported = body(r#""reportingStatus":"REPORTED""#);
+    let cleared = body(r#""clearanceStatus":"CLEARED""#);
+    let refused = body(r#""reportingStatus":"NOT_REPORTED","clearanceStatus":"NOT_CLEARED""#);
+    let unclear = body(r#""reportingStatus":"PENDING","clearanceStatus":"PENDING""#);
+    let contradiction = r#"{"validationResults":{"status":"ERROR"},"reportingStatus":"REPORTED","clearanceStatus":"CLEARED"}"#;
+    for (operation, status, body, expected) in [
+        (Reporting, 200, &*reported, false),
+        (StandardReporting, 202, &reported, false),
+        (Clearance, 200, &cleared, false),
+        (Reporting, 409, "", false),
+        (Clearance, 208, "", false),
+        (Reporting, 200, &refused, false),
+        (StandardReporting, 200, &refused, false),
+        (Clearance, 200, &refused, false),
+        (Reporting, 200, &unclear, true),
+        (StandardReporting, 200, &unclear, true),
+        (Clearance, 200, &unclear, true),
+        (Reporting, 200, contradiction, true),
+        (StandardReporting, 200, contradiction, true),
+        (Clearance, 200, contradiction, true),
+        // The other operation's status says nothing about this one.
+        (Clearance, 200, &reported, true),
+        // Nothing is reported or cleared by a check.
+        (Compliance, 200, r#"{"validationResults":{}}"#, false),
+    ] {
+        let context = format!("{operation:?} {status} {body}");
+        let response =
+            ValidationResponse::decode_response(operation, status, body.as_bytes()).unwrap();
+        assert_eq!(response.should_resend_to_confirm(), expected, "{context}");
+        // The error of the same response agrees, and says so in every language.
+        match response.ensure_accepted() {
+            Ok(()) => assert!(!expected, "{context}"),
+            Err(error) => {
+                assert_eq!(error.should_resend_to_confirm(), expected, "{context}");
+                let details = crate::Error::from(error).details_json();
+                let details: serde_json::Value = serde_json::from_str(&details).unwrap();
+                assert_eq!(details["resend_to_confirm"], expected, "{context}");
+            }
+        }
+    }
+
+    // HTTP errors.
+    for operation in submissions {
+        for status in [400, 401, 403, 303, 404, 413, 422] {
+            let error = error(operation, status, "");
+            assert!(!error.should_resend_to_confirm(), "{operation:?} {status}");
+        }
+        for status in [429, 500, 502, 503, 504, 599] {
+            let error = error(operation, status, "");
+            assert!(error.should_resend_to_confirm(), "{operation:?} {status}");
+        }
+        for body in [&b"<html>"[..], b"", b"\xff"] {
+            let error = ValidationResponse::decode_response(operation, 200, body).unwrap_err();
+            assert!(error.should_resend_to_confirm(), "{operation:?} {error}");
+            assert!(!error.is_transient());
+        }
+    }
+    let disabled = r#"{"message":"Clearance is deactivated. Please use the /invoices/reporting/single endpoint instead."}"#;
+    let disabled = error(Clearance, 303, disabled);
+    assert!(matches!(disabled, ZatcaError::ClearanceDisabled(_)));
+    assert!(!disabled.should_resend_to_confirm());
+    // Uncertain too, but sending it again does not settle that.
+    assert!(!error(StandardReporting, 409, &reported).should_resend_to_confirm());
+
+    // The response that such an error keeps agrees with it, and so does its own error.
+    for operation in submissions {
+        for (status, expected) in [
+            (303, false),
+            (400, false),
+            (401, false),
+            (409, false),
+            (413, false),
+            (429, true),
+            (503, true),
+        ] {
+            if operation == Reporting && status == 409 {
+                continue; // A duplicate, not an error.
+            }
+            let error = error(operation, status, r#"{"validationResults":{}}"#);
+            assert_eq!(error.should_resend_to_confirm(), expected, "{error:?}");
+            let ZatcaError::Response(failed) = error else {
+                panic!("{operation:?} {status}: {error:?}");
+            };
+            let response = failed.validation_response().unwrap();
+            assert_eq!(response.outcome(), InvoiceOutcome::Unknown);
+            assert_eq!(response.should_resend_to_confirm(), expected, "{failed:?}");
+            let error = response.ensure_accepted().unwrap_err();
+            assert_eq!(error.should_resend_to_confirm(), expected, "{failed:?}");
+        }
+    }
+
+    // The status of an answer counts as much without its body as with it.
+    let request = |operation| {
+        InvoiceRequest::new(
+            HttpRequest::new(
+                "POST",
+                "http://127.0.0.1:9/".into(),
+                "http://127.0.0.1:9/".into(),
+            ),
+            operation,
+        )
+    };
+    for operation in submissions {
+        for (status, expected) in [
+            (200, true),
+            (202, true),
+            (429, true),
+            (503, true),
+            (303, false),
+            (400, false),
+            (401, false),
+            (409, false),
+            (413, false),
+        ] {
+            let received = || HttpResponse::new(status, [], b"{".as_slice());
+            for cut in [received().interrupted("made up"), received().too_large(1)] {
+                let error = request(operation).decode_response(&cut).unwrap_err();
+                assert_eq!(
+                    error.should_resend_to_confirm(),
+                    expected,
+                    "{operation:?} {error:?}"
+                );
+            }
+        }
+    }
+
+    // No answer, or not all of it.
+    let message = String::from("made up");
+    for (error, expected) in [
+        (ZatcaError::NetworkError(message.clone()), true),
+        (
+            ZatcaError::ResponseRead {
+                http_status: 200,
+                message: message.clone(),
+            },
+            true,
+        ),
+        (
+            ZatcaError::ResponseTooLarge {
+                http_status: 200,
+                limit: 1,
+            },
+            true,
+        ),
+        // Unsent.
+        (ZatcaError::ConnectFailed(message.clone()), false),
+        (ZatcaError::Http(message.clone()), false),
+        (
+            ZatcaError::ClientState(ClientStateProblem::InvoiceNotStandard),
+            false,
+        ),
+        (
+            ZatcaError::ClientConfig(ClientConfigProblem::InvalidTimeout),
+            false,
+        ),
+        // Not about an invoice that ZATCA may have.
+        (ZatcaError::InvalidResponse(message), false),
+        (
+            ZatcaError::ClearedInvoice {
+                http_status: Some(200),
+                problem: ClearedInvoiceProblem::Missing,
+            },
+            false,
+        ),
+        (
+            ZatcaError::ServerError(serde_json::from_str("{}").unwrap()),
+            false,
+        ),
+    ] {
+        assert_eq!(error.should_resend_to_confirm(), expected, "{error:?}");
+        // Every error of a submission after which the same XML is sent again is one or the other.
+        if error.is_transient() && !matches!(error, ZatcaError::ServerError(_)) {
+            assert!(error.is_unsent() != expected, "{error:?}");
+        }
+    }
+}
+
+/// A stored response is decoded again. Read as plain JSON it has lost what it answers.
+#[test]
+fn a_detached_response_gives_no_reason_to_send_again() {
+    let json = r#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#;
+    let response: ValidationResponse = serde_json::from_str(json).unwrap();
+    assert_eq!(response.outcome(), InvoiceOutcome::Unknown);
+    assert!(!response.should_resend_to_confirm());
+}
+
 #[test]
 fn transient_errors_are_the_ones_worth_resending() {
     let response = |status| {

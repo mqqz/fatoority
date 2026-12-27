@@ -1,4 +1,5 @@
 use base64ct::{Base64, Encoding};
+use fatoora_core::ErrorKind;
 use fatoora_core::config::Environment;
 use fatoora_core::csr::{Csr, CsrError, CsrFields, CsrProperties, SigningKey};
 use std::path::Path;
@@ -449,10 +450,22 @@ fn a_saved_csr_is_read_again() {
             "expected a CERTIFICATE REQUEST PEM block, got PRIVATE KEY",
         ),
         ("no PEM", "no CERTIFICATE REQUEST PEM block found"),
-        (&not_a_csr, "certificate request (DER)"),
+        (&not_a_csr, "failed to read certificate request"),
     ] {
         let error = Csr::from_pem(text).unwrap_err();
+        assert!(matches!(error, CsrError::Decode(_)), "{error:?}");
+        assert_eq!(error.kind(), ErrorKind::InvalidInput);
         assert!(error.to_string().contains(message), "{error}");
         assert!(!error.to_string().contains(text), "{error}");
     }
+
+    // The same mistake with DER, and what the bindings see.
+    let error = Csr::from_der(b"not a CSR").unwrap_err();
+    assert!(matches!(error, CsrError::Decode(_)), "{error:?}");
+    assert!(std::error::Error::source(&error).is_some());
+    let error = fatoora_core::Error::from(error);
+    assert_eq!(error.kind(), ErrorKind::InvalidInput);
+    let details: serde_json::Value = serde_json::from_str(&error.details_json()).unwrap();
+    assert_eq!(details["type"], "csr_decode");
+    assert!(details["diagnostics"][0]["message"].is_string());
 }

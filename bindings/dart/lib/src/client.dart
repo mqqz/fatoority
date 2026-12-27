@@ -638,6 +638,7 @@ NetworkException _transportError(
     'type': 'network',
     'transient': transient,
     'unsent': false,
+    'resend_to_confirm': true,
     'diagnostics': [
       {'message': '${cause ?? message}'},
     ],

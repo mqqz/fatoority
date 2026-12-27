@@ -305,7 +305,7 @@ def test_stalled_invoice_body_is_a_response_read_error(monkeypatch):
 
     with server(monkeypatch, handler), pytest.raises(NetworkError) as caught:
         report(timeout=0.2)
-    assert caught.value.details == {"type": "api_response_read", "http_status": 200, "transient": True, "unsent": False,
+    assert caught.value.details == {"type": "api_response_read", "http_status": 200, "transient": True, "unsent": False, "resend_to_confirm": True,
                                     "message": caught.value.details["message"]}
 
 
@@ -376,7 +376,8 @@ def test_unusable_endpoint_is_rejected_like_the_blocking_client(endpoint):
     for client in (AsyncZatcaClient, ZatcaClient):
         with pytest.raises(InvalidInputError) as caught:
             client(Config(ENV), endpoint=endpoint)
-        assert caught.value.details == {"type": "client_config", "reason": "invalid_endpoint", "transient": False, "unsent": True}
+        assert caught.value.details == {"type": "client_config", "reason": "invalid_endpoint", "transient": False, "unsent": True,
+                                        "resend_to_confirm": False}
         assert "hidden" not in str(caught.value)
 
 
@@ -470,7 +471,7 @@ def test_oversized_response_is_a_network_error(monkeypatch, kind):
     with raw_gateway(monkeypatch, *OVERSIZED[kind]), pytest.raises(NetworkError) as caught:
         report(max_response_bytes=2000)
     assert caught.value.details == {"type": "api_response_too_large", "http_status": 200, "limit": 2000,
-                                    "transient": False, "unsent": False}
+                                    "transient": False, "unsent": False, "resend_to_confirm": True}
 
 
 @pytest.mark.parametrize("injected", [False, True])

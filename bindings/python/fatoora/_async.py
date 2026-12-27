@@ -33,14 +33,17 @@ def _import_httpx():
 
 
 def _network_error(message: str, cause: BaseException, *, transient: bool = True, unsent: bool = False) -> NetworkError:
-    # The shape of the core's transport errors (details type "network").
+    # The shape of the core's transport errors (details type "network"). Unless it is unsent,
+    # nobody knows whether ZATCA has the request.
     return NetworkError(f"{message}: {cause}" if str(cause) else message,
                         details={"type": "network", "transient": transient, "unsent": unsent,
+                                 "resend_to_confirm": not unsent,
                                  "diagnostics": [{"message": str(cause) or message}]})
 
 
 def _read_error(status: int, cause: BaseException) -> NetworkError:
-    # The core's ``ZatcaError::ResponseRead``: headers arrived, the body did not.
+    # The core's ``ZatcaError::ResponseRead``: headers arrived, the body did not. Decoding the
+    # response adds ``resend_to_confirm``, which depends on the status.
     text = str(cause) or type(cause).__name__
     return NetworkError(f"Failed to read ZATCA response (HTTP {status}): {text}",
                         details={"type": "api_response_read", "http_status": status, "transient": True, "unsent": False,

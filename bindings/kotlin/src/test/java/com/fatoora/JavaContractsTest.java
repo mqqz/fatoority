@@ -277,6 +277,17 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void anUnclearAnswerSaysToSendTheInvoiceAgain() {
+        byte[] unclear = "{\"validationResults\":{}}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, unclear)) {
+            assertTrue(response.shouldResendToConfirm());
+            response.ensureAccepted();
+            fail("Expected ApiException");
+        } catch (ApiException e) {
+            assertTrue(e.shouldResendToConfirm() && !e.isTransient());
+        }
+    }
+
     @Test public void theBuilderRejectsUnusableSettings() {
         Config config = Config.create(Environment.Production);
         ZatcaClientBuilder builder = ZatcaClientBuilder.create(config);
