@@ -93,7 +93,7 @@ ZATCA may have the invoice, and the same signed XML sent again is the way to fin
 | --- | --- | --- |
 | No answer: `NetworkError` | true | |
 | A successful answer that broke off or is too large: `ResponseRead`, `ResponseTooLarge` | true | After the second, the limit has to be raised first |
-| HTTP 303, 400 or 409 without its whole body, also `ResponseRead` or `ResponseTooLarge` | false | The status says as much as with the body. `is_transient` is true if the body broke off, and the same request then gets the message. |
+| HTTP 303, 400 or 409 without its whole body, also `ResponseRead` or `ResponseTooLarge` | false | The status says as much as with the body. `is_transient` is true if the body broke off, and the same request then gets the message. The 409 of a simplified report is a duplicate only with its whole body: an incomplete answer never has an outcome. |
 | HTTP 429 and 5xx | true | ZATCA's guidelines say "invoice not received", but [a gateway can answer too](http-client.md), so we treat it as not known |
 | A successful answer that cannot be read: `ResponseDecode`, `ResponseEncoding` | true | |
 | The outcome `Unknown` of a report or a clearance | true | |
