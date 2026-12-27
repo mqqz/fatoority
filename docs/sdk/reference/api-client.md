@@ -184,7 +184,8 @@ status, because nothing is sent. The outcome of the response is what counts, so 
 | An unknown response | ZATCA answered, but not clearly | **Yes** | Send the same signed XML again. If the answer is the same, look into it yourself. |
 | An unsent request | Nothing reached ZATCA | No | If it is transient, send it later. If not, fix the cause: the settings, the credentials, the input or the kind of invoice. |
 | A network error without an HTTP status | **Not known**: ZATCA may have it | **Yes** | Wait, then send the same signed XML again |
-| A network error with an HTTP status | **Not known**: an answer came, but broke off or was too large | **Yes** | The same. If it was too large, raise the [limit](#client-settings). |
+| A network error with an HTTP status of 2xx | **Not known**: an answer came, but broke off or was too large | **Yes** | The same. If it was too large, raise the [limit](#client-settings) first. |
+| A network error with HTTP 303, 400 or 409 | What the row of that status says, but its message is lost | No | Send the same signed XML once more to get the message. If the answer was too large, raise the [limit](#client-settings) first. |
 | HTTP 401 or 403 | The credentials were refused | No | Fix them, then send the same signed XML |
 | HTTP 429 or 5xx | ZATCA or its gateway has a problem now. Treat it as **not known**. | **Yes** | Wait for `{{ asks[3] }}` if it is there, then send the same signed XML again |
 | A successful status that cannot be read | **Not known** | **Yes** | [Keep the answer](#send) and send the same signed XML again |
@@ -201,7 +202,8 @@ it again, so `shouldResendToConfirm` is false too.{% endif %}{% elif slug == "py
 because that client may have tried before.{% endif %}
 
 **Send the exact signed XML that you stored.** ZATCA knows an invoice by its UUID and its hash, so
-the same bytes give you a duplicate at worst, or HTTP 409 when you report a standard invoice. If you build it again, with a new UUID or time, it has a
+the same bytes give you a duplicate at worst. What a standard invoice gets that you
+[report](#clearance-disabled) again is not confirmed. HTTP 409 can mean that it was already reported. If you build it again, with a new UUID or time, it has a
 new hash and counts as a second invoice. If you only sign the same invoice again, it
 [keeps its hash](xml-and-schemas.md#the-invoice-hash), but the signature and the QR code are new. ZATCA may then
 have another document than the one in your records or in the buyer's hands, and the hash does not show it.

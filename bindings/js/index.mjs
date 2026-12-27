@@ -177,7 +177,7 @@ async function exchange(request, { fetch: fetchImpl = globalThis.fetch, signal: 
       if (!await race(readBody(response, limit, signal, chunks))) unread = { limit };
     } catch (cause) {
       const message = 'Could not read ZATCA response';
-      unread = { failure: new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: status, transient: transientFailure(signal), unsent: false, resend_to_confirm: true, message: String(cause?.message ?? cause) } }) };
+      unread = { failure: new NetworkError(message, { cause, details: { type: 'api_response_read', http_status: status, transient: transientFailure(signal), unsent: false, message: String(cause?.message ?? cause) } }) };
     }
     return httpResponse(status, headers, join(chunks), unread);
   } finally {

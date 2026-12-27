@@ -63,10 +63,10 @@ fn csid_aliases_name_the_typestates() {
 #[allow(deprecated)]
 fn invoices_from_xml_and_the_former_functions_agree() {
     use fatoora_core::invoice::xml::parse::{
-        ParseError, parse_finalized_invoice_xml, parse_finalized_invoice_xml_file,
-        parse_signed_invoice_xml, parse_signed_invoice_xml_file,
+        parse_finalized_invoice_xml, parse_finalized_invoice_xml_file, parse_signed_invoice_xml,
+        parse_signed_invoice_xml_file,
     };
-    use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice};
+    use fatoora_core::invoice::{FinalizedInvoice, ParseError, SignedInvoice};
     let xml = include_str!("fixtures/invoices/sample-simplified-invoice.xml");
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("signed.xml");

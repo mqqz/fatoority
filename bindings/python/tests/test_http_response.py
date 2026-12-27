@@ -181,6 +181,21 @@ def test_an_incomplete_body_is_kept_but_not_decoded(monkeypatch, client, cut):
 
 
 @both
+@pytest.mark.parametrize("cut", ["broken", "limit"])
+@pytest.mark.parametrize("name,status,expected", [
+    ("report_simplified_invoice", 200, True), ("report_simplified_invoice", 400, False),
+    ("clear_standard_invoice", 303, False), ("report_standard_invoice", 409, False)])
+def test_a_refusal_without_its_body_is_still_a_refusal(monkeypatch, client, cut, name, status, expected):
+    answer = b"HTTP/1.1 %d Test\r\nContent-Length: 500\r\nConnection: close\r\n\r\n{" % status
+    options = {"max_response_bytes": 1} if cut == "limit" else {}
+    with raw_gateway(monkeypatch, answer), pytest.raises(NetworkError) as caught:
+        client(**options).call(name)
+    error = caught.value
+    assert error.details["type"] == {"broken": "api_response_read", "limit": "api_response_too_large"}[cut]
+    assert (error.http_status, error.should_resend_to_confirm) == (status, expected)
+
+
+@both
 @pytest.mark.parametrize("status,error", [
     (400, ApiError), (401, UnauthorizedError), (403, ApiError), (409, ApiError), (429, ApiError), (500, ApiError)])
 def test_a_credential_error_needs_no_body(monkeypatch, client, status, error):

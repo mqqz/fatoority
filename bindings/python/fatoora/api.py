@@ -1088,9 +1088,11 @@ class _PreparedRequest(_Owned):
     def _decode_response(self, response: HttpResponse):
         try:
             return self._result(self._invoke("decode_response", response))
-        except NetworkError:
-            # The library's own error does not know what broke the connection.
+        except NetworkError as error:
+            # The library's own error does not know what broke the connection. But only the
+            # library knows what the status says about the invoice.
             if response._failure is not None:
+                response._failure.details["resend_to_confirm"] = error.should_resend_to_confirm
                 raise response._failure from response._failure.__cause__
             raise
 

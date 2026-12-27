@@ -75,8 +75,9 @@ impl LocallyValidatedInvoice {
 
 /// Why a signed invoice did not pass [`Validator::validate_for_issuance`].
 ///
-/// `Debug` lists the code, severity and location of each finding. It leaves out their
-/// messages, which can quote the invoice, and the coverage of the report: read those from
+/// `Debug` lists the code, severity and location of each finding, and where validation stopped
+/// if it did. It leaves out the messages, which can quote the invoice, and the coverage of the
+/// report. `Display` has the message of the error; read the others from
 /// [`findings`](Self::findings) and [`report`](Self::report).
 #[derive(thiserror::Error)]
 #[non_exhaustive]
@@ -105,7 +106,9 @@ impl std::fmt::Debug for IssuanceValidationError {
                 let mut output = f.debug_struct("Execution");
                 output
                     .field("kind", &error.kind)
-                    .field("stage", &error.stage);
+                    .field("stage", &error.stage)
+                    .field("assertion_site", &error.assertion_site)
+                    .field("location", &error.location.as_ref().map(BriefLocation));
                 output
             }
         };
@@ -124,12 +127,21 @@ impl std::fmt::Debug for Brief<'_> {
             Severity::Warning => "warning",
         };
         write!(f, "{} ({severity})", self.0.code())?;
-        match self.0.location() {
-            None => Ok(()),
-            Some(ValidationLocation::Field(name)) => write!(f, " at {name}"),
-            Some(ValidationLocation::XPath(path)) => {
+        self.0.location().map_or(Ok(()), |location| {
+            write!(f, " at {:?}", BriefLocation(location))
+        })
+    }
+}
+
+/// A location without the namespaces of its XPath.
+struct BriefLocation<'a>(&'a ValidationLocation);
+
+impl std::fmt::Debug for BriefLocation<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0 {
+            ValidationLocation::Field(name) => f.write_str(name),
+            ValidationLocation::XPath(path) => {
                 // `/*[local-name()='Invoice' and namespace-uri()='urn:...'][1]` as `/Invoice[1]`.
-                f.write_str(" at ")?;
                 let mut steps = path.split("/*[local-name()='");
                 f.write_str(steps.next().unwrap_or_default())?;
                 for step in steps {
@@ -140,8 +152,8 @@ impl std::fmt::Debug for Brief<'_> {
                 }
                 Ok(())
             }
-            Some(ValidationLocation::Xml { line, column }) => {
-                write!(f, " at line {line}")?;
+            ValidationLocation::Xml { line, column } => {
+                write!(f, "line {line}")?;
                 column.map_or(Ok(()), |column| write!(f, ", column {column}"))
             }
         }

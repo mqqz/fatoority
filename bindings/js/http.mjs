@@ -62,7 +62,12 @@ export class HttpResponse {
       try { return read(response.#native(response.#body)); }
       catch (error) {
         // The library's own error does not know what broke the connection.
-        if (error.details?.type === 'api_response_read') throw response.#unread.failure;
+        if (error.details?.type === 'api_response_read') {
+          const { failure } = response.#unread;
+          // But only the library knows what the status says about the invoice.
+          failure.details.resend_to_confirm = error.details.resend_to_confirm;
+          throw failure;
+        }
         throw error;
       }
     };

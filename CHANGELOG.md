@@ -93,9 +93,9 @@ The old names still work and are deprecated.
   find out. Unlike `is_transient` it covers a successful response that cannot be read or is
   too large, and an unknown outcome. It is false for an unsent request, which has nothing to
   confirm, and for a standard invoice reported with HTTP 409, because sending that again does
-  not settle it. The client still never sends anything again on its own.
+  not settle it. An answer whose body is lost counts by its status. The client still never sends anything again on its own.
 - `SignedInvoice::from_xml` and `from_file`, and the same on `FinalizedInvoice`, in place of
-  the functions in `invoice::xml::parse`.
+  the functions in `invoice::xml::parse`. `ParseError` is in `invoice` too.
 - `ZatcaFinding` has `code`, `message`, `severity`, `layer`, `location` and `assertion_site`.
 - `InvoiceType` is `Copy`.
 - `ZatcaError::ResponseTooLarge`. The limit is enforced while the body is read, also

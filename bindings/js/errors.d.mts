@@ -57,8 +57,9 @@ export declare class FatooraError extends Error {
   get isUnsent(): boolean;
   /**
    * Whether ZATCA may have the invoice of this request, and sending the same signed XML
-   * again is the way to find out: no answer arrived, it broke off or cannot be read, it was
-   * HTTP 429 or 5xx, or it does not clearly say what ZATCA decided.
+   * again is the way to find out: no answer arrived, it was HTTP 429 or 5xx, or it was
+   * successful but broke off, is too large, cannot be read, or does not clearly say what
+   * ZATCA decided. If it is too large, raise `maxResponseBytes` first.
    *
    * `false` does not mean that the outcome is known, or that there is nothing to send. An
    * `isUnsent` request has nothing to confirm: send it later if it `isTransient`. A standard

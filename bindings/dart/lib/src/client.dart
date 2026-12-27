@@ -607,7 +607,6 @@ final class _Exchange {
         'http_status': head.statusCode,
         'transient': transient,
         'unsent': false,
-        'resend_to_confirm': true,
         'message': '${cause ?? message}',
       },
     ),

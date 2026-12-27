@@ -406,14 +406,17 @@ fn debug_output_of_a_stopped_check_says_where_it_stopped() {
     let error = IssuanceValidationError::from(ZatcaValidationError {
         kind: ZatcaFailureKind::RuleEvaluation,
         stage: Some(ZatcaStage::Ksa),
-        assertion_site: None,
-        location: None,
+        assertion_site: Some("ksa:017:BR-KSA-80".into()),
+        location: Some(ValidationLocation::XPath(
+            "/*[local-name()='Invoice' and namespace-uri()='urn:made-up'][1]".into(),
+        )),
         message: "stopped at a customer's name".into(),
         report: report.clone(),
     });
     assert_eq!(
         format!("{error:?}"),
-        "Execution { kind: RuleEvaluation, stage: Some(Ksa), findings: [\
+        "Execution { kind: RuleEvaluation, stage: Some(Ksa), \
+         assertion_site: Some(\"ksa:017:BR-KSA-80\"), location: Some(/Invoice[1]), findings: [\
          ICV_MISMATCH (error) at /Invoice[1], ICV_MISMATCH (error) at line 3, column 4, \
          ICV_MISMATCH (error) at line 5, ICV_MISMATCH (error) at /made[1]/up, \
          BR-KSA-98 (warning) at /Invoice[1], PIH_MISMATCH (error)], .. }"

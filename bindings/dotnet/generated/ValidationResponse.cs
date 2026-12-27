@@ -120,6 +120,13 @@ public partial class ValidationResponse: IDisposable
         }
     }
 
+    /// <summary>
+    /// Whether ZATCA may have the reported or cleared invoice, and sending the same signed XML again is
+    /// the way to find out: the <see cref="Outcome"/> is unknown. If the second answer is the same, look
+    /// into it yourself. ZATCA only recognises a duplicate for 24 hours. <c>false</c> for a compliance
+    /// check, which neither reports nor clears the invoice. For a request without a response, see
+    /// <see cref="FatooraException.ShouldResendToConfirm"/>.
+    /// </summary>
     public bool ShouldResendToConfirm
     {
         get

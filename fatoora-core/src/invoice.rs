@@ -16,6 +16,7 @@ pub use builder::{FinalizedInvoice, InvoiceBuilder, SignedInvoice};
 pub use chain::ChainPosition;
 pub use qr::{QrCodeError, QrPayload, QrResult};
 pub use submission::SubmissionJsonProblem;
+pub use xml::parse::ParseError;
 
 use chrono::{NaiveDate, NaiveDateTime};
 use iso_currency::Currency as IsoCurrency;

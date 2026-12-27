@@ -212,9 +212,9 @@ impl ZatcaError {
     /// ZATCA may already have accepted the invoice, unless
     /// [`is_unsent`](Self::is_unsent) is `true`. That is also possible for some errors that are
     /// not transient: see [`should_resend_to_confirm`](Self::should_resend_to_confirm).
-    /// Resend the exact same signed XML: ZATCA detects the repeated invoice hash and answers
-    /// with [`InvoiceOutcome::Duplicate`]. A copy that you sign again keeps the hash, but it is
-    /// not the document that ZATCA may already have.
+    /// Resend the exact same signed XML. ZATCA detects a repeated clearance or report of a
+    /// simplified invoice and answers with [`InvoiceOutcome::Duplicate`]. A copy that you sign
+    /// again keeps the hash, but it is not the document that ZATCA may already have.
     /// The client never retries on its own.
     ///
     /// A renewal is different: the new credentials may be lost with the response.
@@ -233,15 +233,18 @@ impl ZatcaError {
     }
 
     /// Whether ZATCA may have the invoice of this request, and sending the same signed XML
-    /// again is the way to find out: no answer arrived, it broke off or cannot be read, it was
-    /// HTTP 429 or 5xx, or it does not clearly say what ZATCA decided.
+    /// again is the way to find out: no answer arrived, it was HTTP 429 or 5xx, or it was
+    /// successful but broke off, is too large, cannot be read, or does not clearly say what
+    /// ZATCA decided.
     ///
-    /// The answer to the second request then tells you. It is
-    /// [`InvoiceOutcome::Duplicate`] if ZATCA had the invoice already, or an error with HTTP 409
-    /// for [`ZatcaClient::report_standard_invoice`]. For
-    /// [`ResponseTooLarge`](Self::ResponseTooLarge), raise the limit first. ZATCA only recognises
-    /// a duplicate for 24 hours: ask ZATCA about an older one. The client never sends anything
-    /// again on its own.
+    /// For a simplified invoice or a clearance, the second answer is
+    /// [`InvoiceOutcome::Duplicate`] if ZATCA had the invoice already. What a repeated
+    /// [`report_standard_invoice`](ZatcaClient::report_standard_invoice) gets is not confirmed:
+    /// an HTTP 409 can mean that the invoice was already reported, so read its message, or ask
+    /// ZATCA. ZATCA only recognises a duplicate for 24 hours: ask ZATCA about an older one.
+    ///
+    /// For [`ResponseTooLarge`](Self::ResponseTooLarge), raise the limit first, or you get the
+    /// same error again. The client never sends anything again on its own.
     ///
     /// `false` does **not** mean that the outcome is known, or that there is nothing to send:
     /// - An [unsent](Self::is_unsent) request has nothing to confirm. Send it later if it
@@ -249,6 +252,9 @@ impl ZatcaError {
     /// - A standard invoice that was reported with HTTP 409 may be reported already, but
     ///   sending it again does not settle that. Read the message, or ask ZATCA.
     /// - After HTTP 401 or 403, fix the credentials first.
+    /// - After HTTP 303, 400 or 409, the status counts even if the body is lost
+    ///   ([`ResponseRead`](Self::ResponseRead), [`ResponseTooLarge`](Self::ResponseTooLarge)).
+    ///   Sending the same request again only gets you the message.
     ///
     /// Only ask about the error of a report or a clearance. The error does not know its
     /// request, so a timeout is `true` for every other request too.
@@ -265,11 +271,11 @@ impl ZatcaError {
     /// ```
     pub fn should_resend_to_confirm(&self) -> bool {
         match self {
-            Self::NetworkError(_)
-            | Self::ResponseRead { .. }
-            | Self::ResponseTooLarge { .. }
-            | Self::ResponseDecode { .. }
-            | Self::ResponseEncoding(_) => true,
+            Self::NetworkError(_) | Self::ResponseDecode { .. } | Self::ResponseEncoding(_) => true,
+            // A refusal is one without its message too.
+            Self::ResponseRead { http_status, .. } | Self::ResponseTooLarge { http_status, .. } => {
+                matches!(http_status, 200..=299 | 429 | 500..=599)
+            }
             Self::Response(_) => self.is_transient(),
             Self::NotAccepted(response) => response.should_resend_to_confirm(),
             _ => false,

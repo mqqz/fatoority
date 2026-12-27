@@ -20,8 +20,8 @@ trusted or that ZATCA cleared the invoice.
 
 === "Rust"
 
-    The types are in `fatoora_core::invoice`, `XmlFormat` is in `fatoora_core::invoice::xml`, and
-    `ParseError` is in `fatoora_core::invoice::xml::parse`.
+    The types and `ParseError` are in `fatoora_core::invoice`, and `XmlFormat` is in
+    `fatoora_core::invoice::xml`.
 
     ```rust
     FinalizedInvoice::from_xml(xml: &str) -> Result<FinalizedInvoice, ParseError>

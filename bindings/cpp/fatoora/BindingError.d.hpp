@@ -78,8 +78,9 @@ public:
 
   /**
    * Whether ZATCA may have the reported or cleared invoice, and sending the same signed
-   * XML again is the way to find out. False does not mean that the outcome is known, or
-   * that there is nothing to send: see `is_unsent` and `is_transient`.
+   * XML again is the way to find out. If the answer was too large, raise the limit first.
+   * False does not mean that the outcome is known, or that there is nothing to send: see
+   * `is_unsent` and `is_transient`.
    */
   inline bool should_resend_to_confirm() const;
 

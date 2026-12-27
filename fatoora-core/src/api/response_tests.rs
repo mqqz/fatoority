@@ -191,6 +191,41 @@ fn sending_the_same_xml_again_confirms_only_what_the_resubmission_table_says() {
     // Uncertain too, but sending it again does not settle that.
     assert!(!error(StandardReporting, 409, &reported).should_resend_to_confirm());
 
+    // The status of an answer counts as much without its body as with it.
+    let request = |operation| {
+        InvoiceRequest::new(
+            HttpRequest::new(
+                "POST",
+                "http://127.0.0.1:9/".into(),
+                "http://127.0.0.1:9/".into(),
+            ),
+            operation,
+        )
+    };
+    for operation in submissions {
+        for (status, expected) in [
+            (200, true),
+            (202, true),
+            (429, true),
+            (503, true),
+            (303, false),
+            (400, false),
+            (401, false),
+            (409, false),
+            (413, false),
+        ] {
+            let received = || HttpResponse::new(status, [], b"{".as_slice());
+            for cut in [received().interrupted("made up"), received().too_large(1)] {
+                let error = request(operation).decode_response(&cut).unwrap_err();
+                assert_eq!(
+                    error.should_resend_to_confirm(),
+                    expected,
+                    "{operation:?} {error:?}"
+                );
+            }
+        }
+    }
+
     // No answer, or not all of it.
     let message = String::from("made up");
     for (error, expected) in [

@@ -96,6 +96,12 @@ SUMMARIES = {
     ("InvoiceOperation", "StandardReporting"): (
         "Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a simplified",
         "invoice, HTTP 409 is an error."),
+    ("ValidationResponse", "ShouldResendToConfirm"): (
+        "Whether ZATCA may have the reported or cleared invoice, and sending the same signed XML again is",
+        'the way to find out: the <see cref="Outcome"/> is unknown. If the second answer is the same, look',
+        "into it yourself. ZATCA only recognises a duplicate for 24 hours. <c>false</c> for a compliance",
+        "check, which neither reports nor clears the invoice. For a request without a response, see",
+        '<see cref="FatooraException.ShouldResendToConfirm"/>.'),
 }
 # Wrappers only used by the hand-written code in bindings/dotnet/src: `FatooraException`
 # replaces the first, and `ZatcaClientOptions` the second.

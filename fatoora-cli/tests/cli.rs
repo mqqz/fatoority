@@ -1750,7 +1750,10 @@ fn cert_info_reads_the_certificate_from_a_credentials_answer() {
         "binarySecurityToken": TOKEN.trim(), "secret": SECRET,
     });
     // A renewal can have the fields in `value`.
-    for answer in [fields.clone(), serde_json::json!({ "value": fields })] {
+    for answer in [
+        fields.clone(),
+        serde_json::json!({ "value": fields.clone() }),
+    ] {
         std::fs::write(&path, answer.to_string()).unwrap();
         let pem = cert_info(&["--credentials", file, "--format", "pem"]);
         assert!(pem.status.success());
@@ -1765,6 +1768,25 @@ fn cert_info_reads_the_certificate_from_a_credentials_answer() {
             assert!(String::from_utf8_lossy(&info.stdout).contains("399999999900003"));
             assert_no_credentials(&info);
         }
+    }
+
+    // The temporary credentials of a renewal: the certificate is right, but not for real invoices.
+    let mut provisional = fields.clone();
+    provisional["dispositionMessage"] = "NOT_COMPLIANT".into();
+    for (answer, warns) in [
+        (serde_json::json!({ "value": provisional }), true),
+        (provisional, true),
+        (fields, false),
+    ] {
+        std::fs::write(&path, answer.to_string()).unwrap();
+        let pem = cert_info(&["--credentials", file, "--format", "pem"]);
+        assert_eq!(
+            String::from_utf8_lossy(&pem.stdout).replace("\r\n", "\n"),
+            certificate.to_pem()
+        );
+        assert_no_credentials(&pem);
+        let warning = String::from_utf8_lossy(&pem.stderr);
+        assert_eq!(warning.contains("NOT_COMPLIANT"), warns, "{warning}");
     }
 
     // The saved certificate signs, and other certificates can be converted too.
@@ -1807,6 +1829,14 @@ fn cert_info_errors_never_repeat_the_credentials() {
             "has no `binarySecurityToken`",
         ),
         (
+            serde_json::json!({
+                "binarySecurityToken": token, "secret": SECRET,
+                "value": {"binarySecurityToken": "b3RoZXI="},
+            })
+            .to_string(),
+            "has two `binarySecurityToken` fields",
+        ),
+        (
             serde_json::json!([token, SECRET]).to_string(),
             "has no `binarySecurityToken`",
         ),
@@ -1827,6 +1857,20 @@ fn cert_info_errors_never_repeat_the_credentials() {
         error.contains("failed to read the --credentials file"),
         "{error}"
     );
+
+    // The token or the secret in a wrong place.
+    for pasted in [token, SECRET] {
+        let error = fail(&["--cert", pasted]);
+        assert!(error.contains("failed to read cert file"), "{error}");
+        let error = fail(&["--cert", pasted, "--cert-format", "der"]);
+        assert!(error.contains("failed to read cert file"), "{error}");
+        let error = fail(&[pasted]);
+        assert!(error.contains("unexpected argument '<value>'"), "{error}");
+        let error = fail(&["--credentials", file, "--format", pasted]);
+        assert!(error.contains("invalid value '<value>'"), "{error}");
+    }
+    let error = fail(&["--wrong"]);
+    assert!(error.contains("unexpected argument '--wrong'"), "{error}");
 
     let error = fail(&[]);
     assert!(

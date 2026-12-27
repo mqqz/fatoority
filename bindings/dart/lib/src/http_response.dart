@@ -87,9 +87,18 @@ final class ZatcaHttpResponse {
   T _decode<T>(T Function(raw.HttpResponse native) decode) {
     try {
       return _lend(decode, body);
-    } on NetworkException {
-      // The status alone was not enough, so say why the body is missing.
-      if (_failure case final failure?) throw failure;
+    } on NetworkException catch (error) {
+      // The status alone was not enough, so say why the body is missing. But only
+      // the library knows what the status says about the invoice.
+      if (_failure case final failure?) {
+        throw NetworkException(
+          failure.message,
+          details: {
+            ...failure.details,
+            'resend_to_confirm': error.shouldResendToConfirm,
+          },
+        );
+      }
       rethrow;
     }
   }

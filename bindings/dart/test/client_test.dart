@@ -133,12 +133,16 @@ void main() {
     };
   }
 
-  Matcher networkError(String message, {required bool transient}) => throwsA(
+  Matcher networkError(
+    String message, {
+    required bool transient,
+    bool resend = true,
+  }) => throwsA(
     isA<NetworkException>()
         .having((e) => e.message, 'message', contains(message))
         .having((e) => e.isTransient, 'isTransient', transient)
         // ZATCA may have it, also after a request that was stopped here.
-        .having((e) => e.shouldResendToConfirm, 'resend', isTrue)
+        .having((e) => e.shouldResendToConfirm, 'resend', resend)
         .having((e) => '$e ${e.details}', 'secrets', isNot(contains('SECRET')))
         .having((e) => '$e ${e.details}', 'token', isNot(contains('TOKEN'))),
   );
@@ -655,7 +659,7 @@ void main() {
         'limit': limit,
         'transient': false,
         'unsent': false,
-        'resend_to_confirm': true,
+        'resend_to_confirm': status == 200,
       }),
     );
 
@@ -806,7 +810,7 @@ void main() {
             failure(status, transient: true).having(
               (e) => e.shouldResendToConfirm,
               'shouldResendToConfirm',
-              isTrue,
+              status == 200, // A refusal is one without its message too.
             ),
           ),
         );
@@ -938,19 +942,26 @@ void main() {
         socket.destroy();
       };
       await expectLater(withClient(report), throwsA(isA<NetworkException>()));
-      final client = ZatcaClient(
-        Environment.nonProduction,
-        httpClient: TrackingClient(
-          (_) async => http.StreamedResponse(
-            Stream.error(http.ClientException('cut')),
-            200,
+      // The status counts without the body too: a refusal stays one.
+      for (final (status, resend) in [(200, true), (400, false)]) {
+        final client = ZatcaClient(
+          Environment.nonProduction,
+          httpClient: TrackingClient(
+            (_) async => http.StreamedResponse(
+              Stream.error(http.ClientException('cut')),
+              status,
+            ),
           ),
-        ),
-      );
-      await expectLater(
-        report(client),
-        networkError('Could not read the ZATCA response', transient: true),
-      );
+        );
+        await expectLater(
+          report(client),
+          networkError(
+            'Could not read the ZATCA response',
+            transient: true,
+            resend: resend,
+          ),
+        );
+      }
     });
 
     test('programming errors in a supplied client are not hidden', () async {

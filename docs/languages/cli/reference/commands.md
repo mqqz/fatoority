@@ -96,12 +96,16 @@ fatoora cert-info --credentials credentials.json --format pem > certificate.pem
 | Option | Meaning |
 | --- | --- |
 | `--cert <file>` | The certificate. |
-| `--credentials <file>` | In place of `--cert`: ZATCA's JSON answer, with the certificate in its `binarySecurityToken`. The answer to a renewal works too. |
+| `--credentials <file>` | In place of `--cert`: ZATCA's JSON answer, with the certificate in its `binarySecurityToken`. The answer to a renewal works too, but with two tokens it is an error. |
 | `--cert-format` | `pem` (default) or `der`, for `--cert`. |
 | `--format` | `text` (default), `json`, or `pem` for the certificate itself. |
 
-The command never prints the token or the secret, not in an error either. Protect `credentials.json` like a
-password. The certificate is not secret.
+If the answer to a renewal has `"dispositionMessage": "NOT_COMPLIANT"`, its certificate belongs to temporary
+compliance credentials, and the command warns you. Only sign your sample invoices with it. To sign real ones, get the
+production credentials first.
+
+The command never prints the token or the secret, not in an error either. So its errors leave out paths and wrong
+values. Protect `credentials.json` like a password. The certificate is not secret.
 
 ## qr-read
 

@@ -6,7 +6,10 @@
 //! ```
 use anyhow::{Context, Result, bail};
 use base64ct::{Base64, Encoding};
-use clap::{ArgGroup, Parser, Subcommand, ValueEnum};
+use clap::{
+    ArgGroup, Parser, Subcommand, ValueEnum,
+    error::{ContextKind, ContextValue},
+};
 use fatoora_core::{
     certificate::{Certificate, PublicKey},
     config::Environment,
@@ -254,7 +257,7 @@ enum CertificateOutput {
 }
 
 fn main() -> Result<ExitCode> {
-    let cli = Cli::parse();
+    let cli = Cli::try_parse().unwrap_or_else(|error| without_values(error).exit());
 
     match cli.command {
         Commands::Csr {
@@ -352,7 +355,7 @@ fn main() -> Result<ExitCode> {
             let signer = match (cert_format, key_format) {
                 (KeyFormat::Pem, KeyFormat::Pem) => {
                     let cert_pem = std::fs::read_to_string(&cert)
-                        .with_context(|| format!("failed to read cert file {cert}"))?;
+                        .context("failed to read cert file given with --cert")?;
                     let key_pem = std::fs::read_to_string(&key)
                         .with_context(|| format!("failed to read key file {key}"))?;
                     fatoora_core::invoice::sign::InvoiceSigner::from_pem(
@@ -362,7 +365,7 @@ fn main() -> Result<ExitCode> {
                 }
                 (KeyFormat::Der, KeyFormat::Der) => {
                     let cert_der = std::fs::read(&cert)
-                        .with_context(|| format!("failed to read cert file {cert}"))?;
+                        .context("failed to read cert file given with --cert")?;
                     let key_der = std::fs::read(&key)
                         .with_context(|| format!("failed to read key file {key}"))?;
                     fatoora_core::invoice::sign::InvoiceSigner::from_der(&cert_der, &key_der)?
@@ -559,6 +562,26 @@ impl ExternalSignature {
     }
 }
 
+/// The error for wrong arguments of `cert-info`, without their values: someone may paste the
+/// token or the secret there.
+fn without_values(mut error: clap::Error) -> clap::Error {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|command| command == "cert-info")
+    {
+        let hidden = || ContextValue::String("<value>".into());
+        if error.get(ContextKind::InvalidValue).is_some() {
+            error.insert(ContextKind::InvalidValue, hidden());
+        }
+        // An option starts with a hyphen, and helps to find the mistake.
+        if matches!(error.get(ContextKind::InvalidArg), Some(ContextValue::String(argument)) if !argument.starts_with('-'))
+        {
+            error.insert(ContextKind::InvalidArg, hidden());
+        }
+    }
+    error
+}
+
 fn read_csr_config(path: &str) -> Result<CsrProperties> {
     std::fs::read_to_string(path)
         .with_context(|| format!("failed to read CSR config from {path}"))?
@@ -566,21 +589,21 @@ fn read_csr_config(path: &str) -> Result<CsrProperties> {
         .context("failed to parse CSR config")
 }
 
+/// The errors leave out the path: someone may paste the token in its place.
 fn read_certificate(path: &str, format: KeyFormat) -> Result<Certificate> {
     let certificate = match format {
         KeyFormat::Pem => Certificate::from_pem(
-            &std::fs::read_to_string(path)
-                .with_context(|| format!("failed to read cert file {path}"))?,
+            &std::fs::read_to_string(path).context("failed to read cert file given with --cert")?,
         ),
         KeyFormat::Der => Certificate::from_der(
-            &std::fs::read(path).with_context(|| format!("failed to read cert file {path}"))?,
+            &std::fs::read(path).context("failed to read cert file given with --cert")?,
         ),
     };
-    certificate.with_context(|| format!("failed to parse certificate {path}"))
+    certificate.context("failed to parse certificate given with --cert")
 }
 
 /// The certificate in ZATCA's answer to a request for credentials, or to a renewal, which can
-/// have the fields in a `value` object.
+/// have the fields in a `value` object. Says so if it belongs to temporary credentials.
 ///
 /// The errors leave out the path too: someone may paste the credentials in its place.
 fn read_credentials_certificate(path: &str) -> Result<Certificate> {
@@ -588,15 +611,31 @@ fn read_credentials_certificate(path: &str) -> Result<Certificate> {
     let json = std::fs::read_to_string(path).context("failed to read the --credentials file")?;
     let answer: serde_json::Value =
         serde_json::from_str(&json).context("the --credentials file is not valid JSON")?;
-    let token = answer
+    let nested = answer
+        .get("value")
+        .filter(|value| value.get(TOKEN).is_some());
+    if nested.is_some() && answer.get(TOKEN).is_some() {
+        bail!("the --credentials file has two `binarySecurityToken` fields, which could disagree");
+    }
+    let credentials = nested.unwrap_or(&answer);
+    let token = credentials
         .get(TOKEN)
-        .or_else(|| answer.get("value")?.get(TOKEN))
         .and_then(|token| token.as_str())
         .context(
             "the --credentials file has no `binarySecurityToken`; it must be ZATCA's answer to a request for credentials",
         )?;
-    Certificate::from_binary_security_token(token)
-        .context("failed to read the certificate in the --credentials file")
+    let certificate = Certificate::from_binary_security_token(token)
+        .context("failed to read the certificate in the --credentials file")?;
+    if credentials
+        .get("dispositionMessage")
+        .and_then(|text| text.as_str())
+        == Some("NOT_COMPLIANT")
+    {
+        eprintln!(
+            "warning: this renewal answer is NOT_COMPLIANT, so it has the certificate of temporary compliance credentials. Only sign your sample invoices with it."
+        );
+    }
+    Ok(certificate)
 }
 
 fn read_public_key(path: &str, format: KeyFormat) -> Result<PublicKey> {

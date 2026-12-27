@@ -599,7 +599,17 @@ test('an oversized credential error is decoded from its status', async () => {
     [400, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
   ]) {
     await assert.rejects(send(client(status)), (e) => {
-      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: false, unsent: false, resend_to_confirm: true });
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: false, unsent: false, resend_to_confirm: status === 200 });
+      return true;
+    });
+  }
+  // The body breaks off: a refusal stays one.
+  for (const [status, resend] of [[200, true], [400, false]]) {
+    const body = () => new ReadableStream({ start(c) { c.error(new Error('broken')); } });
+    const broken = new sdk.ZatcaClient(config, { fetch: async () => new Response(body(), { status }) });
+    await assert.rejects(broken.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled), (e) => {
+      assert.deepEqual([e.details.type, e.httpStatus, e.cause.message], ['api_response_read', status, 'broken']);
+      assert.deepEqual([e.shouldResendToConfirm, e.isTransient], [resend, true]);
       return true;
     });
   }
