@@ -652,8 +652,8 @@ fn native_occurrences_preserve_details_coalesced_by_the_sdk_cli() {
             "BR-KSA-F-06-C19",
             2,
         ),
-        ("vat", "round-1.005-0.99", "BR-KSA-84", 4),
-        ("ksa-adjustments", "tax-percent-100.00", "BR-KSA-84", 5),
+        ("vat", "round-1.005-0.99", "BR-KSA-84", 1),
+        ("ksa-adjustments", "tax-percent-100.00", "BR-KSA-84", 1),
         ("ksa-fields", "subtotal-total-repeated", "BR-KSA-69", 2),
     ] {
         let directory = fixture_root().join(family).join("cases").join(id);

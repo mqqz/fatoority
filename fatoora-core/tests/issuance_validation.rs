@@ -554,3 +554,13 @@ fn an_invoice_issued_after_midnight_in_riyadh_is_not_in_the_future() {
             .any(|finding| finding.code() == "BR-KSA-04")
     );
 }
+
+/// The sandbox accepts an invoice with 500 lines. Validation stopped after 315.
+#[test]
+fn an_invoice_can_have_many_standard_rated_lines() {
+    let kind = InvoiceType::Tax(InvoiceSubType::Simplified);
+    let line = common::dummy_finalized_invoice().data().line_items()[0].clone();
+    let invoice =
+        sign(builder(kind, CERTIFICATE_VAT, Some(OTHER_VAT)).line_items(vec![line; 1000]));
+    assert!(validate(&invoice).is_ok());
+}

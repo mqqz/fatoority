@@ -181,6 +181,11 @@ The old names still work and are deprecated.
   `evaluated_at` in the report then has the offset `+03:00`. This applies to every binding
   and the command line. A `Date` in JavaScript and a `DateTime` in Dart have no offset of their
   own, so as `evaluatedAt` they get the one of Riyadh. Other values keep theirs.
+- `validate_zatca` and `validate_for_issuance` accept invoices with more than 315
+  standard-rated lines. They stopped with `CapacityExceeded`. The rules for VAT categories
+  (such as BR-KSA-84) now report a problem once, and not again for every standard-rated line,
+  and validating an invoice with thousands of lines is several times faster. This applies to every
+  binding and the command line.
 - A renewal that ZATCA answers with HTTP 428 gives compliance credentials. They
   were returned as `CsidCredentials<Production>`, so the client let you report and
   clear invoices with them and offered no way to finish the renewal. With 0.8.0,
