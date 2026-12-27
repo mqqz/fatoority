@@ -32,11 +32,9 @@ cover what is their own: types, errors, ownership and each call of these workflo
 JavaScript, Dart and `AsyncZatcaClient` in Python send with the HTTP client of the language, so each of them has a test for the
 workflow that depends on it most: a lost answer, a restart and the same document again.
 
-The Rust examples of the guides now run against this checkout, in the workflow `rust`. A change only to the quickstart, the
-Axum example (`docs/assets/examples/sdk/rust`) or the sandbox walkthrough (`docs/assets/examples/journey`) does not start
-it, because those folders are not in its path filter. Such a change is checked with the next change to the Rust code,
-or by hand with `cargo test --manifest-path interop/consumer/Cargo.toml`. The examples of the other languages only run
-against the published packages, so the ones that need 0.9 are skipped until it is out.
+The Rust examples of the guides now run against this checkout, in the workflow `rust`, also when a change touches only
+them. The examples of the other languages only run against the published packages, so the ones that need 0.9 are skipped
+until it is out.
 `scripts/check_docs_examples.py` lists them.
 
 ## Changed because of this audit
