@@ -216,6 +216,29 @@ fn clearance_can_only_be_disabled_in_the_sandbox() {
             rejected(builder, ClientConfigProblem::SandboxOnly, "sandbox_only");
         }
     }
+    // Nor does the environment, if the address is ZATCA's own for real invoices.
+    for endpoint in [
+        Environment::Simulation.endpoint_url(),
+        Environment::Production.endpoint_url(),
+        "https://gw-fatoora.zatca.gov.sa/e-invoicing/core",
+        "https://GW-Fatoora.zatca.gov.sa.:443/e-invoicing/core/",
+        "https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal/../core/",
+        "https://gw-fatoora.zatca.gov.sa",
+    ] {
+        rejected(
+            builder().endpoint(endpoint).disable_sandbox_clearance(),
+            ClientConfigProblem::SandboxOnly,
+            "sandbox_only",
+        );
+        assert!(builder().endpoint(endpoint).build().is_ok(), "{endpoint}");
+    }
+    for endpoint in [
+        "http://127.0.0.1:8080/e-invoicing/core",
+        "https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal",
+    ] {
+        let client = builder().endpoint(endpoint).disable_sandbox_clearance();
+        assert_eq!(client.build().unwrap().endpoint(), format!("{endpoint}/"));
+    }
     let client = builder().disable_sandbox_clearance().build().unwrap();
     assert_eq!(client.endpoint(), Environment::NonProduction.endpoint_url());
     let printed = format!("{:?} {client:?}", builder().disable_sandbox_clearance());

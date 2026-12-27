@@ -31,7 +31,7 @@ pub enum ClientConfigProblem {
     /// [`ZatcaClientBuilder::endpoint`], or unset the variable.
     EndpointVariable,
     /// [`ZatcaClientBuilder::disable_sandbox_clearance`] was used for simulation or
-    /// production.
+    /// production, or with one of their addresses as the endpoint.
     SandboxOnly,
 }
 
@@ -206,7 +206,8 @@ impl ZatcaClientBuilder {
     /// [`ZatcaError::ClearanceDisabled`], and [`report_standard_invoice`] works as always.
     ///
     /// Only for tests: [`build`](Self::build) refuses it for every environment except
-    /// [`Environment::NonProduction`]. It sends the clearance with the header
+    /// [`Environment::NonProduction`], and for an [`endpoint`](Self::endpoint) on ZATCA's
+    /// server that is not the sandbox. It sends the clearance with the header
     /// `Clearance-Status: 0` in place of `1` and changes nothing at ZATCA.
     ///
     /// [`clear_standard_invoice`]: ZatcaClient::clear_standard_invoice
@@ -248,9 +249,6 @@ impl ZatcaClientBuilder {
         {
             return Err(ZatcaError::ClientConfig(ClientConfigProblem::InvalidProxy));
         }
-        if self.sandbox_clearance_disabled && self.config.env() != Environment::NonProduction {
-            return Err(ZatcaError::ClientConfig(ClientConfigProblem::SandboxOnly));
-        }
         let base_url = match &self.endpoint {
             Some(url) => {
                 let proxied = matches!(self.proxy, ProxyChoice::Url(_));
@@ -265,6 +263,12 @@ impl ZatcaClientBuilder {
             }
             None => self.config.env().endpoint_url().to_string(),
         };
+        if self.sandbox_clearance_disabled
+            && (self.config.env() != Environment::NonProduction
+                || is_zatca_beyond_sandbox(&base_url))
+        {
+            return Err(ZatcaError::ClientConfig(ClientConfigProblem::SandboxOnly));
+        }
         Ok(ZatcaClient {
             #[cfg(not(target_arch = "wasm32"))]
             _client: self
@@ -368,6 +372,20 @@ fn custom_endpoint(url: &str, env: Environment, proxied: bool) -> Result<String,
         base
     } else {
         format!("{base}/")
+    })
+}
+
+/// Whether a base URL is on ZATCA's own server but is not the sandbox there, so the
+/// environment of the client is wrong. It cannot see where another server forwards to.
+fn is_zatca_beyond_sandbox(base_url: &str) -> bool {
+    let sandbox = http::Uri::from_static(Environment::NonProduction.endpoint_url());
+    base_url.parse::<http::Uri>().is_ok_and(|uri| {
+        // A host can end with the dot of the DNS root.
+        let host = uri.host().unwrap_or_default().trim_end_matches('.');
+        sandbox
+            .host()
+            .is_some_and(|zatca| host.eq_ignore_ascii_case(zatca))
+            && uri.path() != sandbox.path()
     })
 }
 
