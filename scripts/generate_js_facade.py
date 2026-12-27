@@ -69,6 +69,13 @@ INTERNAL = {("ZatcaClient", "ensureEndpoint")} | {
     (name, "endpoint")
     for name in ("InvoiceRequest", "ComplianceRequest", "ProductionRequest", "RenewalRequest")
 }
+# The instance methods that make a new document. Its own factories only read an existing one,
+# so `new` names these first.
+MAIN_PRODUCERS = {
+    "Csr": "CsrProperties.build",
+    "FinalizedInvoice": "InvoiceBuilder.build",
+    "SignedInvoice": "InvoiceSigner.sign",
+}
 VERB_PREFIXES = ("to", "as", "into", "with", "build", "ensure", "compute")
 VERBS = {"len", "isEmpty"}
 SCALARS = {"string", "number", "bigint", "boolean"}
@@ -148,11 +155,13 @@ def is_property(name, static, params, ret, enums):
 def constructor_errors(directory):
     """Return what ``new`` says for each generated class, by its public factories.
 
+    A static method can be called as the message has it. A class that only instance methods
+    return is a result, not something to make, and the message says so.
     ``scripts/generate_bindings.py`` writes them into the generated constructors.
     """
     classes = {path.name.removesuffix(".d.mts"): parsed[1]
                for path in sorted(directory.glob("*.d.mts")) if (parsed := parse(path))}
-    factories = {name: ([], []) for name in classes}  # its own ones, those of other classes
+    own, statics, results = ({name: [] for name in classes} for _ in range(3))
     for owner, members in classes.items():
         for _, static, method, params, ret in members:
             if owner in UNCHANGED or (owner, method) in DEPRECATED or (owner, method) in INTERNAL:
@@ -165,14 +174,28 @@ def constructor_errors(directory):
             public = "create" if method == "new_" else method
             if params.endswith(HOST_TIME):
                 public = public.removesuffix("At")
-            factories[made][made != owner].append(f"{owner}.{public}")
+            table = results if not static else own if made == owner else statics
+            table[made].append(f"{owner}.{public}")
+    for name, producer in MAIN_PRODUCERS.items():
+        if producer not in results.get(name, []):
+            raise SystemExit(f"{producer} does not return a {name}; update MAIN_PRODUCERS")
+
+    def listed(names, last):
+        return last.join(filter(None, [", ".join(names[:-1]), names[-1]]))
+
     errors = {}
-    for name, (own, others) in factories.items():
-        names = sorted(own, key=lambda method: not method.endswith(".create")) or others
-        if names and len(names) <= 4:
-            hint = "; use " + " or ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
-        elif names:
-            hint = f"; use a method that returns one, such as {names[0]}"
+    for name in classes:
+        factories = sorted(own[name], key=lambda method: not method.endswith(".create")) or statics[name]
+        if producer := MAIN_PRODUCERS.get(name):
+            owner, method = producer.split(".")
+            factories = [f"{method}() on {'an' if owner[0] in 'AEIOU' else 'a'} {owner}", *factories]
+        returned = [f"{method}()" for method in results[name]]
+        if factories:
+            hint = f"; use {listed(factories, ' or ')}"
+        elif len(returned) > 4:
+            hint = f"; it is returned by several methods, such as {returned[0]}"
+        elif returned:
+            hint = f"; it is returned by {listed(returned, ' and ')}"
         elif classes[name] and all(static for _, static, *_ in classes[name]):
             errors[name] = f"{name} has only static methods"
             continue

@@ -18,7 +18,7 @@ export class BytesList {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("BytesList has no public constructor; use Csr.extensionValuesDer");
+            throw new TypeError("BytesList has no public constructor; it is returned by Csr.extensionValuesDer()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

@@ -17,7 +17,7 @@ export class OtherId {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("OtherId has no public constructor; use a method that returns one, such as InvoiceLineItem.itemSellerIdentifier");
+            throw new TypeError("OtherId has no public constructor; it is returned by several methods, such as InvoiceLineItem.itemSellerIdentifier()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

@@ -24,7 +24,7 @@ export class InvoiceRequest {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("InvoiceRequest has no public constructor; use ZatcaClient.prepareCheckInvoiceCompliance, ZatcaClient.prepareReportSimplifiedInvoice, ZatcaClient.prepareClearStandardInvoice or ZatcaClient.prepareReportStandardInvoice");
+            throw new TypeError("InvoiceRequest has no public constructor; it is returned by ZatcaClient.prepareCheckInvoiceCompliance(), ZatcaClient.prepareReportSimplifiedInvoice(), ZatcaClient.prepareClearStandardInvoice() and ZatcaClient.prepareReportStandardInvoice()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

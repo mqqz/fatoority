@@ -23,7 +23,7 @@ export class ClearedInvoice {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("ClearedInvoice has no public constructor; use ValidationResponse.matchClearedInvoice");
+            throw new TypeError("ClearedInvoice has no public constructor; it is returned by ValidationResponse.matchClearedInvoice()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

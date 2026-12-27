@@ -51,13 +51,17 @@ test('new fails on every class without a public constructor and names its factor
           assert.throws(() => new value(...args), (error) => {
             assert.equal(error.constructor, TypeError, name);
             if (messages[name]) return messages[name].test(error.message);
-            const [, factories] = error.message.match(new RegExp(`^${name} has no public constructor; use (.+)$`)) ?? [];
-            assert.ok(factories, error.message);
-            for (const factory of factories.replace('a method that returns one, such as ', '').split(/, | or /)) {
-              const [owner, method] = factory.split('.');
+            const [, kind, methods] = error.message.match(
+              new RegExp(`^${name} has no public constructor; (use|it is returned by) (.+)$`)) ?? [];
+            assert.ok(methods, error.message);
+            for (const text of methods.replace('several methods, such as ', '').split(/, or |, | or | and /)) {
+              const instance = text.match(/^(\w+)\(\) on an? (\w+)$/);
+              const [owner, method] = instance ? [instance[2], instance[1]] : text.replace(/\(\)$/, '').split('.');
               // The native HttpResponse is replaced by a class with a constructor.
               const target = owner === 'HttpResponse' ? generated[owner] : raw[owner];
-              assert.equal(typeof (target[method] ?? target.prototype[method]), 'function', `${name}: ${factory}`);
+              // Only a static method is written so that it can be called like that.
+              const callable = kind === 'use' && !instance ? target : target.prototype;
+              assert.equal(typeof callable[method], 'function', `${name}: ${text}`);
             }
             return true;
           });
@@ -74,9 +78,11 @@ test('new fails on every class without a public constructor and names its factor
     && isClass(generated[name]));
   assert.deepEqual([...checked].sort(), opaque.sort());
   assert.throws(() => new sdk.SignedInvoice('<Invoice/>'), {
-    message: 'SignedInvoice has no public constructor; use SignedInvoice.fromXml or SignedInvoice.fromSubmissionJson',
+    message: 'SignedInvoice has no public constructor; use sign() on an InvoiceSigner, SignedInvoice.fromXml or SignedInvoice.fromSubmissionJson',
   });
-  assert.throws(() => new sdk.PendingInvoiceSignature(), /use FinalizedInvoice\.beginSigning$/);
+  assert.throws(() => new sdk.Csr(), /; use build\(\) on a CsrProperties, Csr\.fromDer or Csr\.fromPem$/);
+  assert.throws(() => new sdk.FinalizedInvoice(), /; use build\(\) on an InvoiceBuilder or FinalizedInvoice\.fromXml$/);
+  assert.throws(() => new sdk.Party('Acme'), /; it is returned by InvoiceData\.seller\(\) and InvoiceData\.buyer\(\)$/);
 });
 
 test('optional strings preserve absent, empty and Arabic across repeated calls', () => {
@@ -728,6 +734,8 @@ test('each call sends its own Clearance-Status', async () => {
     assert.throws(() => new sdk.ZatcaClient(sdk.Config.create(environment), { disableSandboxClearance: true }),
       e => e instanceof sdk.InvalidInputError && e.details.reason === 'sandbox_only');
   }
+  assert.throws(() => new sdk.ZatcaClient(config, { disableSandboxClearance: true, endpoint: 'https://gw-fatoora.zatca.gov.sa/e-invoicing/core' }),
+    e => e instanceof sdk.InvalidInputError && e.details.reason === 'sandbox_only');
   assert.throws(() => new sdk.ZatcaClient(config, { disableSandboxClearance: 1 }), TypeError);
 });
 
@@ -823,7 +831,14 @@ test('send keeps the response as it arrived, and the request decodes it', async 
   assert.equal((await decode(issuing.prepareRenewCsid(pcsid(), csr, '123456'))).kind, 'Renewed');
   assert.equal((await decode(issuing.prepareCheckInvoiceCompliance(invoice(), ccsid()))).outcome, sdk.InvoiceOutcome.Accepted);
   assert.equal((await decode(issuing.prepareClearStandardInvoice(standard, pcsid()))).httpStatus, 200);
-  assert.throws(() => issuing.prepareClearStandardInvoice(standard, pcsid(), true), TypeError);
+  const language = { name: 'TypeError', message: "acceptLanguage must be 'en', 'ar' or null; the options come after it" };
+  for (const wrong of [true, {}, { signal: new AbortController().signal }]) {
+    assert.throws(() => issuing.prepareRenewCsid(pcsid(), csr, '123456', wrong), language);
+    for (const [method, document] of [['ClearStandardInvoice', standard], ['ReportStandardInvoice', standard], ['ReportSimplifiedInvoice', invoice()]]) {
+      assert.throws(() => issuing[`prepare${method}`](document, pcsid(), wrong), language);
+      await assert.rejects(issuing[method[0].toLowerCase() + method.slice(1)](document, pcsid(), wrong), language);
+    }
+  }
 
   // A request for another address is not sent.
   const other = new sdk.ZatcaClient(config, { fetch, endpoint: 'http://mock:8080' });
@@ -1029,8 +1044,9 @@ test('clearance and compliance use their own acceptance fields', async () => {
   assert.equal((await client.checkInvoiceCompliance(invoice(), ccsid())).outcome.value, 'Accepted');
   await assert.rejects(client.clearStandardInvoice(invoice(), pcsid()), code(1));
   assert.equal((await client.clearStandardInvoice(standard, pcsid())).clearanceStatus, sdk.ClearanceStatus.Cleared);
+  const language = { name: 'TypeError', message: /^acceptLanguage must be/ };
   // Code from 0.8 that still passes a clearance mode fails, before anything is sent.
-  for (const [mode, expected] of [[true, TypeError], [false, TypeError], ['Enabled', sdk.InvalidInputError], ['Disabled', sdk.InvalidInputError]]) {
+  for (const [mode, expected] of [[true, language], [false, language], ['Enabled', sdk.InvalidInputError], ['Disabled', sdk.InvalidInputError]]) {
     await assert.rejects(client.clearStandardInvoice(standard, pcsid(), mode), expected);
     await assert.rejects(client.reportSimplifiedInvoice(invoice(), pcsid(), mode), expected);
   }

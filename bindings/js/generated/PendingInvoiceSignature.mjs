@@ -21,7 +21,7 @@ export class PendingInvoiceSignature {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("PendingInvoiceSignature has no public constructor; use FinalizedInvoice.beginSigning");
+            throw new TypeError("PendingInvoiceSignature has no public constructor; it is returned by FinalizedInvoice.beginSigning()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

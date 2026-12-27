@@ -17,7 +17,7 @@ export class VatId {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("VatId has no public constructor; use Party.vatId");
+            throw new TypeError("VatId has no public constructor; it is returned by Party.vatId()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

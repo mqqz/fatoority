@@ -24,7 +24,7 @@ export class ComplianceRequest {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("ComplianceRequest has no public constructor; use ZatcaClient.prepareRequestComplianceCsid");
+            throw new TypeError("ComplianceRequest has no public constructor; it is returned by ZatcaClient.prepareRequestComplianceCsid()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

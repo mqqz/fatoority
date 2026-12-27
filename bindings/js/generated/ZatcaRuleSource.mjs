@@ -20,7 +20,7 @@ export class ZatcaRuleSource {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("ZatcaRuleSource has no public constructor; use ZatcaStageReport.provenance");
+            throw new TypeError("ZatcaRuleSource has no public constructor; it is returned by ZatcaStageReport.provenance()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

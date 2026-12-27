@@ -17,7 +17,7 @@ export class InvoiceNote {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("InvoiceNote has no public constructor; use InvoiceData.note or InvoiceData.noteAt");
+            throw new TypeError("InvoiceNote has no public constructor; it is returned by InvoiceData.note() and InvoiceData.noteAt()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

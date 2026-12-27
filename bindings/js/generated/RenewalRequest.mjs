@@ -24,7 +24,7 @@ export class RenewalRequest {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("RenewalRequest has no public constructor; use ZatcaClient.prepareRenewCsid");
+            throw new TypeError("RenewalRequest has no public constructor; it is returned by ZatcaClient.prepareRenewCsid()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

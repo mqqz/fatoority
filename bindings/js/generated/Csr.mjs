@@ -19,7 +19,7 @@ export class Csr {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("Csr has no public constructor; use Csr.fromDer or Csr.fromPem");
+            throw new TypeError("Csr has no public constructor; use build() on a CsrProperties, Csr.fromDer or Csr.fromPem");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

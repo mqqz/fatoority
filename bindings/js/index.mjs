@@ -51,6 +51,12 @@ function requireLimit(value) {
   throw new RangeError('maxResponseBytes must be an integer from 1 to 4294967295');
 }
 
+function requireLanguage(value) {
+  // Without this, the options in its place give an error about an argument `src`.
+  if (value === null || typeof value === 'string') return value;
+  throw new TypeError("acceptLanguage must be 'en', 'ar' or null; the options come after it");
+}
+
 /** The parts of a body. Leaving a loop over them early, or an abort, closes the body. */
 async function* parts(body, signal) {
   // A custom fetch can return a Node stream, which has no `getReader`.
@@ -235,19 +241,19 @@ export class ZatcaClient {
     return this.#native.prepareRequestProductionCsid(credentials);
   }
   prepareRenewCsid(credentials, csr, otp, acceptLanguage = null) {
-    return this.#native.prepareRenewCsid(credentials, csr, otp, acceptLanguage);
+    return this.#native.prepareRenewCsid(credentials, csr, otp, requireLanguage(acceptLanguage));
   }
   prepareCheckInvoiceCompliance(invoice, credentials) {
     return this.#native.prepareCheckInvoiceCompliance(invoice, credentials);
   }
   prepareReportSimplifiedInvoice(invoice, credentials, acceptLanguage = null) {
-    return this.#native.prepareReportSimplifiedInvoice(invoice, credentials, acceptLanguage);
+    return this.#native.prepareReportSimplifiedInvoice(invoice, credentials, requireLanguage(acceptLanguage));
   }
   prepareClearStandardInvoice(invoice, credentials, acceptLanguage = null) {
-    return this.#native.prepareClearStandardInvoice(invoice, credentials, acceptLanguage);
+    return this.#native.prepareClearStandardInvoice(invoice, credentials, requireLanguage(acceptLanguage));
   }
   prepareReportStandardInvoice(invoice, credentials, acceptLanguage = null) {
-    return this.#native.prepareReportStandardInvoice(invoice, credentials, acceptLanguage);
+    return this.#native.prepareReportStandardInvoice(invoice, credentials, requireLanguage(acceptLanguage));
   }
   async send(request, options = {}) {
     this.#native.ensureEndpoint(request.endpoint());

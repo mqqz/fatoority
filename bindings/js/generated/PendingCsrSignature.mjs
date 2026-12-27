@@ -21,7 +21,7 @@ export class PendingCsrSignature {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("PendingCsrSignature has no public constructor; use CsrProperties.beginSigning");
+            throw new TypeError("PendingCsrSignature has no public constructor; it is returned by CsrProperties.beginSigning()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

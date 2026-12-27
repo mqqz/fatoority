@@ -20,7 +20,7 @@ export class Party {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("Party has no public constructor; use InvoiceData.seller or InvoiceData.buyer");
+            throw new TypeError("Party has no public constructor; it is returned by InvoiceData.seller() and InvoiceData.buyer()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

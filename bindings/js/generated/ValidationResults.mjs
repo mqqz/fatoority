@@ -19,7 +19,7 @@ export class ValidationResults {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("ValidationResults has no public constructor; use ValidationResponse.validationResults");
+            throw new TypeError("ValidationResults has no public constructor; it is returned by ValidationResponse.validationResults()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

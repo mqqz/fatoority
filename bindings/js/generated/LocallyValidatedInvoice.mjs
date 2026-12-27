@@ -27,7 +27,7 @@ export class LocallyValidatedInvoice {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("LocallyValidatedInvoice has no public constructor; use SignedInvoice.validateForIssuance");
+            throw new TypeError("LocallyValidatedInvoice has no public constructor; it is returned by SignedInvoice.validateForIssuance()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

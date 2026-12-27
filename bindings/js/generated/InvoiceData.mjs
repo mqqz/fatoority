@@ -26,7 +26,7 @@ export class InvoiceData {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("InvoiceData has no public constructor; use FinalizedInvoice.data or SignedInvoice.data");
+            throw new TypeError("InvoiceData has no public constructor; it is returned by FinalizedInvoice.data() and SignedInvoice.data()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

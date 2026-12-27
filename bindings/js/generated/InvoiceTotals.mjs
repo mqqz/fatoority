@@ -18,7 +18,7 @@ export class InvoiceTotals {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("InvoiceTotals has no public constructor; use FinalizedInvoice.totals or SignedInvoice.totals");
+            throw new TypeError("InvoiceTotals has no public constructor; it is returned by FinalizedInvoice.totals() and SignedInvoice.totals()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

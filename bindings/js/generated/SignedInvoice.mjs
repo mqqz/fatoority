@@ -21,7 +21,7 @@ export class SignedInvoice {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("SignedInvoice has no public constructor; use SignedInvoice.fromXml or SignedInvoice.fromSubmissionJson");
+            throw new TypeError("SignedInvoice has no public constructor; use sign() on an InvoiceSigner, SignedInvoice.fromXml or SignedInvoice.fromSubmissionJson");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

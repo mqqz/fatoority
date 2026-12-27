@@ -22,7 +22,7 @@ export class FinalizedInvoice {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("FinalizedInvoice has no public constructor; use FinalizedInvoice.fromXml");
+            throw new TypeError("FinalizedInvoice has no public constructor; use build() on an InvoiceBuilder or FinalizedInvoice.fromXml");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

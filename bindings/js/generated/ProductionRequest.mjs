@@ -24,7 +24,7 @@ export class ProductionRequest {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("ProductionRequest has no public constructor; use ZatcaClient.prepareRequestProductionCsid");
+            throw new TypeError("ProductionRequest has no public constructor; it is returned by ZatcaClient.prepareRequestProductionCsid()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
