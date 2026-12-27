@@ -450,6 +450,27 @@ public partial class Certificate: IDisposable
         }
     }
 
+    /// <returns>
+    /// A <c>Bytes</c> allocated on Rust side.
+    /// </returns>
+    public Bytes PublicKeySpkiDer()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.Certificate>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                Raw.Bytes* result = Raw.Certificate.PublicKeySpkiDer(selfLease!.Ptr);
+                return new Bytes(result);
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>PublicKey</c> allocated on Rust side.

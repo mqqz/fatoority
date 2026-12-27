@@ -556,3 +556,56 @@ fn errors_name_the_problem_and_never_show_the_invoice() {
     assert!(debug.contains(cleared.uuid().as_str()));
     assert!(!debug.contains("Invoice-2") && !debug.contains(cleared.qr_code()));
 }
+
+/// Issue 163: the certificate next to the new signature can be recorded and compared.
+#[test]
+fn the_signer_certificate_is_the_one_in_the_xml() {
+    let cleared = returning(200, &stamped())
+        .match_cleared_invoice(&submitted())
+        .unwrap();
+    cleared.verify_signature().unwrap();
+    let certificate = cleared.signer_certificate().unwrap();
+    let der = Base64::decode_vec(CERTIFICATE.trim()).unwrap();
+    assert_eq!(certificate.to_der(), der);
+
+    // A P-256 key, like that of the simulation: it has bytes to compare, but is no key that
+    // the library signs with.
+    let expected = x509_cert::Certificate::from_der(&der).unwrap();
+    let expected = expected.tbs_certificate().subject_public_key_info();
+    assert_eq!(
+        certificate.public_key_spki_der(),
+        expected.to_der().unwrap()
+    );
+    assert!(matches!(
+        certificate.public_key(),
+        Err(crate::certificate::CertificateError::UnsupportedKey(_))
+    ));
+
+    // The sandbox has the sample certificate of the SDK, which did not sign: reading it does
+    // not check the signature.
+    let sandbox = sandbox().match_cleared_invoice(&submitted()).unwrap();
+    let sample = sandbox.signer_certificate().unwrap();
+    assert_ne!(
+        sample.public_key_spki_der(),
+        certificate.public_key_spki_der()
+    );
+    assert_eq!(
+        sample.public_key().unwrap().to_spki_der(),
+        sample.public_key_spki_der()
+    );
+    assert!(sandbox.verify_signature().is_err());
+}
+
+#[test]
+fn a_certificate_that_cannot_be_read_is_unsupported() {
+    let xml = stamped();
+    for changed in [
+        with_text(&xml, "<ds:X509Certificate>", 0, "AQID"),
+        with_text(&xml, "<ds:X509Certificate>", 0, "not Base64"),
+        xml.replacen("ds:X509Certificate>", "ds:X509Other>", 2),
+    ] {
+        assert_ne!(changed, xml);
+        let error = cleared::signer_certificate(&changed).unwrap_err();
+        assert_eq!(error, Problem::UnsupportedSignature);
+    }
+}

@@ -199,6 +199,14 @@ final class Certificate implements ffi.Finalizable {
     return result;
   }
 
+  /// The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two
+  /// certificates have the same key when these bytes are the same. `public_key` only
+  /// reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+  Bytes publicKeySpkiDer() {
+    final result = _fatoora_Certificate_public_key_spki_der(_ffi);
+    return Bytes._fromFfi(result, []);
+  }
+
   /// The public key. An error if it is not a secp256k1 key.
   ///
   /// Throws [BindingError] on failure.
@@ -301,6 +309,12 @@ external bool _fatoora_Certificate_permits_standard_invoices(ffi.Pointer<ffi.Opa
 @ffi.Native<ffi.Bool Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_Certificate_permits_simplified_invoices')
 // ignore: non_constant_identifier_names
 external bool _fatoora_Certificate_permits_simplified_invoices(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<ffi.Pointer<ffi.Opaque> Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_Certificate_public_key_spki_der')
+// ignore: non_constant_identifier_names
+external ffi.Pointer<ffi.Opaque> _fatoora_Certificate_public_key_spki_der(ffi.Pointer<ffi.Opaque> self);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

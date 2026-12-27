@@ -22,6 +22,7 @@ void add_Certificate_binding(nb::module_ mod) {
         .def("permits_simplified_invoices", &_native::Certificate::permits_simplified_invoices)
         .def("permits_standard_invoices", &_native::Certificate::permits_standard_invoices)
         .def("public_key", std::move(maybe_op_unwrap(&_native::Certificate::public_key)), "The public key. An error if it is not a secp256k1 key.")
+        .def("public_key_spki_der", std::move(maybe_op_unwrap(&_native::Certificate::public_key_spki_der)), "The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two\ncertificates have the same key when these bytes are the same. `public_key` only\nreads a secp256k1 key; the certificate on a cleared invoice can have another kind.")
         .def("serial_number", std::move(maybe_op_unwrap(&_native::Certificate::serial_number)), "Serial number in decimal.")
         .def("subject", std::move(maybe_op_unwrap(&_native::Certificate::subject)), "Subject distinguished name (RFC 4514).")
         .def("to_der", std::move(maybe_op_unwrap(&_native::Certificate::to_der)))

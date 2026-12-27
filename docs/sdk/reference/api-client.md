@@ -401,6 +401,20 @@ Matching only checks that the new signature is not made with your key. To check 
     The sandbox puts a sample certificate in the invoice that does not belong to its signature, so you
     get {{ "`InvalidSignature`" if slug == "rust" else "`invalid_signature`" }}. Only check the signature in simulation and production.
 
+### Who signed { #cleared-invoice-signer }
+
+`{{ "fatoora_cleared_invoice_" if slug == "c" }}{{ name("signer_certificate") }}` gives the certificate that is next to the new
+signature in the XML. Use it to record who signed, or to notice that ZATCA signs with another key
+than before. It is read and not checked: checking the signature says whether its key made the
+signature, and nothing says that the certificate is ZATCA's.
+
+To compare two certificates, compare `{{ "fatoora_certificate_" if slug == "c" }}{{ name("public_key_spki_der") }}`, the bytes of the key. It
+works for every kind of key. The simulation signs with a P-256 key, for which
+`{{ name("public_key") }}` on the certificate is an error, because the library only signs with secp256k1.
+
+It fails with {{ "`UnsupportedSignature`" if slug == "rust" else "`unsupported_signature`" }} if the XML does not have exactly one certificate that can
+be read.
+
 ### What these checks do not prove
 
 - **That the certificate is ZATCA's.** The library checks no issuer, expiry or revocation, because we know of
@@ -1213,6 +1227,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `cleared.xml()` / `into_xml()` | `&str` / `String` |
     | `cleared.uuid()` / `invoice_hash()` / `qr_code()` | `&InvoiceUuid` / `&InvoiceHash` / `&str` |
     | `cleared.verify_signature()` | `Result<(), ZatcaError>` |
+    | `cleared.signer_certificate()` | `Result<Certificate, ZatcaError>`: see [who signed](#cleared-invoice-signer) |
     | `response.cleared_invoice_base64()` | `Option<&str>` |
     | `response.cleared_invoice_xml()` | `Result<Option<String>, ZatcaError>` |
     | `results.status()` | `Option<&ValidationStatus>`: `Pass`, `Warning`, `Error`, `Other(String)` |
@@ -1310,6 +1325,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `response.match_cleared_invoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice) |
     | `cleared.xml` / `uuid` / `invoice_hash` / `qr_code` | `str` |
     | `cleared.verify_signature()` | `None`; raises `ClearedInvoiceError` if the check fails. |
+    | `cleared.signer_certificate` | `Certificate` (property): see [who signed](#cleared-invoice-signer) |
     | `response.cleared_invoice_base64` | `Optional[str]` |
     | `response.cleared_invoice_xml` | `Optional[str]`; raises `ClearedInvoiceError` for invalid content. |
     | `results.status` | `Optional[ValidationStatus]`: `PASS`, `WARNING`, `ERROR` |
@@ -1409,6 +1425,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `response.matchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice) |
     | `cleared.xml` / `uuid` / `invoiceHash` / `qrCode` | String |
     | `cleared.verifySignature()` | `undefined`; throws `ClearedInvoiceError` if the check fails. |
+    | `cleared.signerCertificate()` | `Certificate`: see [who signed](#cleared-invoice-signer) |
     | `response.clearedInvoiceBase64` / `clearedInvoiceXml` | String or `null`; reading the XML can throw. |
     | `results.status` | `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) or `null` |
     | `results.statusRaw` | String or `null` |
@@ -1511,6 +1528,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `response.MatchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice). Dispose it. |
     | `cleared.Xml` / `Uuid` / `InvoiceHash` / `QrCode` | `string` |
     | `cleared.VerifySignature()` | No value; throws if the check fails. |
+    | `cleared.SignerCertificate()` | `Certificate`: see [who signed](#cleared-invoice-signer). Dispose it. |
     | `response.ClearedInvoiceBase64` / `ClearedInvoiceXml` | `string?`; XML decoding can throw. |
     | `results.Status` | `ValidationStatus?` (`Pass`, `Warning`, `Error`, `Unknown`) |
     | `results.StatusRaw` | `string?` |
@@ -1611,6 +1629,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `response.matchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice). Close it. |
     | `cleared.xml` / `uuid` / `invoiceHash` / `qrCode` | `String` |
     | `cleared.verifySignature()` | No value; throws `ClearedInvoiceException` if the check fails. |
+    | `cleared.signerCertificate()` | `Certificate`: see [who signed](#cleared-invoice-signer). Close it. |
     | `response.clearedInvoiceBase64` / `clearedInvoiceXml` | `String?`; XML decoding can throw. |
     | `results.status` | Nullable `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) |
     | `results.statusRaw` | `String?` |
@@ -1707,6 +1726,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `response.matchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice). Close it. |
     | `cleared.getXml()` / `getUuid()` / `getInvoiceHash()` / `getQrCode()` | `String` |
     | `cleared.verifySignature()` | No value; throws `ClearedInvoiceException` if the check fails. |
+    | `cleared.signerCertificate()` | `Certificate`: see [who signed](#cleared-invoice-signer). Close it. |
     | `response.getClearedInvoiceBase64()` / `getClearedInvoiceXml()` | Nullable `String`; XML decoding can throw. |
     | `results.getStatus()` | Nullable `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) |
     | `results.getStatusRaw()` | Nullable `String` |
@@ -1806,6 +1826,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `matchClearedInvoice(submitted)` | `ClearedInvoice`: see [the cleared invoice](#cleared-invoice) |
     | `cleared.xml` / `uuid` / `invoiceHash` / `qrCode` | `String` |
     | `cleared.verifySignature()` | No value; throws `ClearedInvoiceException` if the check fails |
+    | `cleared.signerCertificate()` | `Certificate`: see [who signed](#cleared-invoice-signer) |
     | `clearedInvoiceBase64` / `clearedInvoiceXml` | `String?`; XML decoding can throw |
     | `validationResults.status` / `statusRaw` | `ValidationStatus?` / `String?` |
     | `validationResults.infos` / `warnings` / `errors` | `List<ValidationMessage>` |
@@ -1934,7 +1955,8 @@ If the answer broke off, say so when you make the response: see [an answer that 
     [the cleared invoice](#cleared-invoice). It is yours: free it with
     `fatoora_cleared_invoice_free`. It stays valid after you free the response. Its functions use
     the prefix `fatoora_cleared_invoice_`: `xml`, `uuid`, `invoice_hash` and `qr_code` write a
-    `char **out`, and `verify_signature` takes only `self` and `error`.
+    `char **out`, `verify_signature` takes only `self` and `error`, and `signer_certificate`
+    writes a `FatooraCertificate **out` that you free: see [who signed](#cleared-invoice-signer).
 
     Optional text returns `NULL` for absence, distinct from a present empty string.
     Status enum getters set `*has_value` to `false` when the field is absent; a present

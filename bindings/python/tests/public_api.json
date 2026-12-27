@@ -165,6 +165,7 @@
     "permits_simplified_invoices": "property",
     "permits_standard_invoices": "property",
     "public_key": "property",
+    "public_key_spki_der": "property",
     "serial_number": "property",
     "subject": "property",
     "to_der": [],
@@ -193,6 +194,7 @@
     "close": [],
     "invoice_hash": "property",
     "qr_code": "property",
+    "signer_certificate": "property",
     "uuid": "property",
     "verify_signature": [],
     "xml": "property"

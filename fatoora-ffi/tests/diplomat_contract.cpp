@@ -248,6 +248,13 @@ static void cleared_contract(const std::string &fixture) {
     assert(cleared->invoice_hash().ok().value() == submitted->invoice_hash().ok().value());
     assert(cleared->qr_code().ok().value() != submitted->qr_code().ok().value());
     assert(cleared->verify_signature().is_ok());
+    {
+        // The certificate next to the new signature: a P-256 key, with bytes to compare.
+        auto stamp_signer = cleared->signer_certificate().ok().value();
+        auto stamp_key = stamp_signer->public_key_spki_der();
+        assert(stamp_key->as_slice().size() > 0 && stamp_key->as_slice().data()[0] == 0x30);
+        assert(stamp_signer->public_key().is_err());
+    }
     assert(decode(208, "{}")->match_cleared_invoice(*submitted).err().value()->code() == 3);
     const auto disabled = read_file(folder + "specification-303.json");
     for (const auto operation : {fatoora::InvoiceOperation::Clearance, fatoora::InvoiceOperation::StandardReporting}) {

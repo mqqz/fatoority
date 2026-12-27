@@ -57,6 +57,8 @@ bool fatoora_Certificate_permits_standard_invoices(const Certificate* self);
 
 bool fatoora_Certificate_permits_simplified_invoices(const Certificate* self);
 
+Bytes* fatoora_Certificate_public_key_spki_der(const Certificate* self);
+
 typedef struct fatoora_Certificate_public_key_result {union {PublicKey* ok; BindingError* err;}; bool is_ok;} fatoora_Certificate_public_key_result;
 fatoora_Certificate_public_key_result fatoora_Certificate_public_key(const Certificate* self);
 

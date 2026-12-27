@@ -113,6 +113,22 @@ final class ClearedInvoice implements ffi.Finalizable {
     }
   }
 
+  /// The certificate that is next to the new signature in the XML, to record who signed
+  /// or to notice that the key changed. It is read and not checked: `verify_signature`
+  /// says whether its key made the signature, and nothing says that it is ZATCA's.
+  /// Compare `public_key_spki_der` of the certificates: the simulation signs with a
+  /// P-256 key, for which `public_key` is an error. An error if the XML does not have
+  /// exactly one certificate that can be read.
+  ///
+  /// Throws [BindingError] on failure.
+  Certificate signerCertificate() {
+    final result = _fatoora_ClearedInvoice_signer_certificate(_ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return Certificate._fromFfi(result.union.ok, []);
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -150,5 +166,11 @@ external _ResultVoidOpaque _fatoora_ClearedInvoice_qr_code(ffi.Pointer<ffi.Opaqu
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ClearedInvoice_verify_signature')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_ClearedInvoice_verify_signature(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ClearedInvoice_signer_certificate')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_ClearedInvoice_signer_certificate(ffi.Pointer<ffi.Opaque> self);
 
 // dart format on

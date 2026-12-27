@@ -405,6 +405,13 @@ test('a cleared invoice is matched with the submitted one', () => {
     assert.equal(cleared.uuid, submitted.data().uuid);
     assert.equal(cleared.invoiceHash, submitted.invoiceHash);
     assert.notEqual(cleared.qrCode, submitted.qrCode);
+    const signer = cleared.signerCertificate();
+    assert(cleared.xml.includes(Buffer.from(signer.toDer().toUint8Array()).toString('base64')));
+    const spki = signer.publicKeySpkiDer().toUint8Array();
+    assert.equal(spki[0], 0x30);
+    // A P-256 key, like that of the simulation: bytes to compare, but no key to sign with.
+    if (body === synthetic) assert.throws(() => signer.publicKey(), e => e instanceof sdk.InvalidInputError);
+    else assert.deepEqual(signer.publicKey().toSpkiDer().toUint8Array(), spki);
     if (body === synthetic) cleared.verifySignature();
     else assert.throws(() => cleared.verifySignature(), e => e instanceof sdk.ClearedInvoiceError && e.reason === 'invalid_signature' && e.httpStatus === null);
   }

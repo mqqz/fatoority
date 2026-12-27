@@ -262,6 +262,11 @@ final class Certificate {
   /// Whether the certificate may sign simplified invoices. False when it does not say.
   bool get permitsSimplifiedInvoices => _native(() => _raw.permitsSimplifiedInvoices());
 
+  /// The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two
+  /// certificates have the same key when these bytes are the same. `publicKey` only
+  /// reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+  Uint8List publicKeySpkiDer() => _native(() => _takeBytes(_raw.publicKeySpkiDer()));
+
   /// The public key. An error if it is not a secp256k1 key.
   PublicKey publicKey() => _native(() => PublicKey._(_raw.publicKey()));
 
@@ -337,6 +342,14 @@ final class ClearedInvoice {
   /// revocation are not checked. This always fails for an invoice from the developer
   /// sandbox, whose sample certificate does not belong to the signature.
   void verifySignature() => _native(() => _raw.verifySignature());
+
+  /// The certificate that is next to the new signature in the XML, to record who signed
+  /// or to notice that the key changed. It is read and not checked: `verifySignature`
+  /// says whether its key made the signature, and nothing says that it is ZATCA's.
+  /// Compare `publicKeySpkiDer` of the certificates: the simulation signs with a
+  /// P-256 key, for which `publicKey` is an error. An error if the XML does not have
+  /// exactly one certificate that can be read.
+  Certificate signerCertificate() => _native(() => Certificate._(_raw.signerCertificate()));
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].

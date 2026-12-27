@@ -166,6 +166,7 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     Certificate::from_binary_security_token(token: &str) -> Result<Certificate, CertificateError>
     credentials.certificate() -> Result<Certificate, CertificateError> // compliance or production
     cert.public_key() -> Result<PublicKey, CertificateError>
+    cert.public_key_spki_der() -> Vec<u8> // any kind of key, to compare two certificates
     cert.to_pem() -> String
     cert.to_der() -> Vec<u8>
     cert.subject() / issuer() / serial_number() -> &str
@@ -197,6 +198,7 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     | `Certificate.from_pem(pem: str)` / `from_der(der: bytes)` | `Certificate` |
     | `credentials.certificate` / `Certificate.from_binary_security_token(token: str)` | `Certificate` (property) / `Certificate` |
     | `certificate.public_key` | [`PublicKey`](#public-key) (property) |
+    | `certificate.public_key_spki_der` | `bytes` (property): the key of any kind, to compare two certificates |
 
     `Certificate` properties: `subject`, `issuer`, `serial_number` (`str`), `not_before` and `not_after` (aware UTC `datetime`), `vat_number` and `invoice_types` (`str | None`), `permits_standard_invoices` and `permits_simplified_invoices` (`bool`); `to_pem()` and `to_der()` are methods.
 
@@ -219,6 +221,7 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     | `Certificate.fromPem(pem: string)` / `fromDer(der: Uint8Array)` | `Certificate` |
     | `credentials.certificate()` / `Certificate.fromBinarySecurityToken(token: string)` | `Certificate` |
     | `certificate.publicKey()` | [`PublicKey`](#public-key) |
+    | `certificate.publicKeySpkiDer()` | The key of any kind as bytes, to compare two certificates |
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (RFC 3339 `string`), `vatNumber` and `invoiceTypes` (`string | null`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`boolean`); `toPem()` and `toDer()` are methods. Signing and `beginSigning` use the host clock for the certificate validity check.
 
@@ -243,6 +246,7 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     | `Certificate.FromPem(string pem)` / `FromDer(byte[] der)` | `Certificate` |
     | `credentials.Certificate()` / `Certificate.FromBinarySecurityToken(string token)` | `Certificate` |
     | `certificate.PublicKey()` | [`PublicKey`](#public-key). Dispose it. |
+    | `certificate.PublicKeySpkiDer()` | `Bytes`: the key of any kind, to compare two certificates. Dispose it. |
 
     `Certificate` properties: `Subject`, `Issuer`, `SerialNumber`, `NotBefore`, `NotAfter` (RFC 3339 `string`), `VatNumber` and `InvoiceTypes` (`string?`), `PermitsStandardInvoices` and `PermitsSimplifiedInvoices` (`bool`); `ToPem()` and `ToDer()` are methods.
 
@@ -268,6 +272,7 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     | `Certificate.fromPem(pem: String)` / `fromDer(der: ByteArray)` | `Certificate` |
     | `credentials.certificate()` / `Certificate.fromBinarySecurityToken(token: String)` | `Certificate` |
     | `certificate.publicKey()` | [`PublicKey`](#public-key). Close it. |
+    | `certificate.publicKeySpkiDer()` | `Bytes`: the key of any kind, to compare two certificates. Close it. |
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (RFC 3339 `String`), `vatNumber` and `invoiceTypes` (`String?`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`Boolean`); `toPem()` and `toDer()` are methods.
 
@@ -293,6 +298,7 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     | `Certificate.fromPem(String)` / `fromDer(byte[])` | `Certificate`; getters such as `getVatNumber()` and `getPermitsSimplifiedInvoices()` |
     | `credentials.certificate()` / `Certificate.fromBinarySecurityToken(String token)` | `Certificate` |
     | `certificate.publicKey()` | [`PublicKey`](#public-key). Close it. |
+    | `certificate.publicKeySpkiDer()` | `Bytes`: the key of any kind, to compare two certificates. Close it. |
 
     `SignedInvoice` text getters: `getXml()`, `toXmlBase64()`, `getQrCode()`, `getInvoiceHash()`, `getSignature()`, `getPublicKey()`, `getIssuer()`, `getSerial()`, `getCertHash()`, `getSignedPropsHash()`, `getSigningTime()`. Each returns `String`. `getZatcaKeySignature()` returns a nullable `String`.
 
@@ -316,6 +322,7 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     | `Certificate.fromPem(String pem)` / `fromDer(List<int> der)` | `Certificate` |
     | `credentials.certificate()` / `Certificate.fromBinarySecurityToken(String token)` | `Certificate` |
     | `certificate.publicKey()` | [`PublicKey`](#public-key) |
+    | `certificate.publicKeySpkiDer()` | The key of any kind as bytes, to compare two certificates |
 
     `Certificate` properties: `subject`, `issuer`, `serialNumber`, `notBefore`, `notAfter` (UTC `DateTime`), `vatNumber` and `invoiceTypes` (`String?`), `permitsStandardInvoices` and `permitsSimplifiedInvoices` (`bool`); `toPem()` and `toDer()` are methods.
 
@@ -347,6 +354,8 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
         const FatooraProductionCsid *self, FatooraCertificate **out, FatooraError **error);
     FatooraStatus fatoora_certificate_public_key(
         const FatooraCertificate *self, FatooraPublicKey **out, FatooraError **error);
+    FatooraStatus fatoora_certificate_public_key_spki_der(
+        const FatooraCertificate *self, FatooraBytes **out, FatooraError **error);
     FatooraStatus fatoora_certificate_vat_number(
         const FatooraCertificate *self, char **out, FatooraError **error);
     FatooraStatus fatoora_xml_begin_signing(

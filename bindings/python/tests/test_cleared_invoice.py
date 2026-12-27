@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from fatoora import ClearedInvoice, InvoiceOperation, SignedInvoice, ValidationResponse
-from fatoora.errors import ApiError, ClearedInvoiceError, ErrorKind, FatooraError, ParseError
+from fatoora.errors import ApiError, ClearedInvoiceError, ErrorKind, FatooraError, InvalidInputError, ParseError
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures/clearance"
 SUBMITTED = (FIXTURES / "submitted.xml").read_bytes().decode()
@@ -29,6 +29,16 @@ def test_cleared_invoice_matches(status, body):
     assert cleared.invoice_hash == submitted.invoice_hash
     assert cleared.qr_code in cleared.xml and cleared.qr_code != submitted.qr_code
     assert repr(cleared) == f"ClearedInvoice(uuid='{cleared.uuid}', invoice_hash='{cleared.invoice_hash}')"
+    with cleared.signer_certificate as signer:
+        assert base64.b64encode(signer.to_der()).decode() in cleared.xml
+        key = signer.public_key_spki_der
+        assert key[0] == 0x30 and key in signer.to_der()
+        if body is SYNTHETIC:
+            # A P-256 key, like that of the simulation: bytes to compare, but no key to sign with.
+            with pytest.raises(InvalidInputError):
+                signer.public_key
+        else:
+            assert signer.public_key.to_spki_der() == key
     if body is SYNTHETIC:
         assert cleared.verify_signature() is None
     else:

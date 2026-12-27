@@ -506,6 +506,11 @@ fn a_cleared_invoice_is_matched_with_the_submitted_one() {
     );
     assert!(!written(|out| ok(cleared.qr_code(out))).is_empty());
     ok(cleared.verify_signature());
+    let signer = ok(cleared.signer_certificate());
+    let key = signer.public_key_spki_der();
+    assert_eq!(key.as_slice().first(), Some(&0x30));
+    // A P-256 key, like that of the simulation: bytes to compare, but no key to sign with.
+    assert!(signer.public_key().is_err());
 
     let sandbox = ok(decode(202, sandbox).match_cleared_invoice(&submitted));
     let error = sandbox.verify_signature().err().unwrap();

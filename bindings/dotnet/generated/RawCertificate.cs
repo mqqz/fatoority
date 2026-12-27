@@ -53,6 +53,9 @@ internal partial struct Certificate
     [return: MarshalAs(UnmanagedType.U1)]
     internal static unsafe extern bool PermitsSimplifiedInvoices(Certificate* handle);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Certificate_public_key_spki_der", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern Bytes* PublicKeySpkiDer(Certificate* handle);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Certificate_public_key", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultPublicKeyBindingError PublicKey(Certificate* handle);
 

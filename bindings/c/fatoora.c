@@ -1085,6 +1085,16 @@ FatooraStatus fatoora_certificate_permits_simplified_invoices(const FatooraCerti
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_certificate_public_key_spki_der(const FatooraCertificate *self, FatooraBytes **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    Bytes* value = fatoora_Certificate_public_key_spki_der(self);
+    *out = value;
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_certificate_public_key(const FatooraCertificate *self, FatooraPublicKey **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -1240,6 +1250,19 @@ FatooraStatus fatoora_cleared_invoice_verify_signature(const FatooraClearedInvoi
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_cleared_invoice_signer_certificate(const FatooraClearedInvoice *self, FatooraCertificate **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ClearedInvoice_signer_certificate_result result = fatoora_ClearedInvoice_signer_certificate(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
     return FATOORA_OK;
 }
 

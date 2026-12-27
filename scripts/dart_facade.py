@@ -89,6 +89,7 @@ RENAMED_ARGUMENTS = {
 # Zero-argument members that stay methods: conversions, actions and new native objects.
 METHODS = {
     ("Certificate", "publicKey"), ("Certificate", "toDer"), ("Certificate", "toPem"),
+    ("Certificate", "publicKeySpkiDer"), ("ClearedInvoice", "signerCertificate"),
     ("ClearedInvoice", "verifySignature"), ("ComplianceCsid", "certificate"),
     ("ProductionCsid", "certificate"), ("Csr", "toBase64"), ("Csr", "toDer"),
     ("Csr", "toPem"), ("Csr", "toPemBase64"), ("Csr", "publicKey"), ("Csr", "verify"),

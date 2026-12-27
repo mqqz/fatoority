@@ -106,6 +106,13 @@ public:
   inline bool permits_simplified_invoices() const;
 
   /**
+   * The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two
+   * certificates have the same key when these bytes are the same. `public_key` only
+   * reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+   */
+  inline std::unique_ptr<_native::Bytes> public_key_spki_der() const;
+
+  /**
    * The public key. An error if it is not a secp256k1 key.
    */
   inline _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>> public_key() const;

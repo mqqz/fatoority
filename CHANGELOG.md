@@ -105,6 +105,10 @@ The old names still work and are deprecated.
   XML, UUID, invoice hash and QR code. `ClearedInvoice::verify_signature` checks the new
   signature with the certificate in the invoice. It does not check whose certificate that
   is, and always fails in the sandbox, which returns a certificate that does not match.
+- `ClearedInvoice::signer_certificate` gives the certificate next to ZATCA's signature, to record
+  who signed or to notice that the key changed. It is read and not checked.
+  `Certificate::public_key_spki_der` gives the bytes of the key of any certificate, to compare
+  two: `public_key` only reads a secp256k1 key, and the simulation signs with P-256.
 - `ZatcaClient::report_standard_invoice` and `prepare_report_standard_invoice` report a
   standard invoice, credit note or debit note after `ZatcaError::ClearanceDisabled`. The
   client never does that by itself: pass the same signed invoice. The new
@@ -373,6 +377,8 @@ The old names still work and are deprecated.
   (`ClearedInvoiceException` in C#, Kotlin, Java and Dart) with a `reason`, and a `field` if
   one differs. It extends the parse error that 0.8 gave. In C and C++ the details type
   `api_cleared_invoice` has both.
+- `signer_certificate` on a cleared invoice and `public_key_spki_der` on a certificate, as in
+  Rust and in each language's spelling.
 - `report_standard_invoice` and `prepare_report_standard_invoice`, as in Rust and in each
   language's spelling, for when ZATCA has disabled clearance. The clearance then fails with a
   `ClearanceDisabledError` (`ClearanceDisabledException` in C#, Kotlin, Java and Dart), which

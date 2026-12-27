@@ -67,6 +67,20 @@ pub(crate) fn verify_signature(input: &str) -> Result<(), Problem> {
     qr_for_profile(&xml, &verified, QrProfile::Cleared).map_err(|_| Problem::InvalidSignature)
 }
 
+/// The one certificate next to the signature. Nothing is verified.
+pub(crate) fn signer_certificate(input: &str) -> Result<Certificate, Problem> {
+    let xml = Xml::parse(input).map_err(|_| Problem::InvalidXml)?;
+    let certificates = xml.all(DS, "X509Certificate").0;
+    let [certificate] = certificates.as_slice() else {
+        // None, or several signatures: which one signed is not for this function to guess.
+        return Err(Problem::UnsupportedSignature);
+    };
+    lexical::decode_base64(&nav::content(*certificate), 16 * 1024)
+        .ok()
+        .and_then(|der| Certificate::from_der(&der).ok())
+        .ok_or(Problem::UnsupportedSignature)
+}
+
 /// ZATCA's simulation signs with a P-256 key, unlike the certificates it gives to taxpayers.
 fn verify_platform_key(spki: &[u8], message: &[u8], signature: &[u8]) -> Checked<()> {
     use p256::ecdsa::{Signature, VerifyingKey};

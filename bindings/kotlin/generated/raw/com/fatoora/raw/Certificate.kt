@@ -21,6 +21,7 @@ internal interface CertificateLib: Library {
     fun fatoora_Certificate_invoice_types(handle: Pointer, write: Pointer): OptionUnit
     fun fatoora_Certificate_permits_standard_invoices(handle: Pointer): Byte
     fun fatoora_Certificate_permits_simplified_invoices(handle: Pointer): Byte
+    fun fatoora_Certificate_public_key_spki_der(handle: Pointer): Pointer
     fun fatoora_Certificate_public_key(handle: Pointer): ResultPointerPointer
 }
 /**
@@ -299,6 +300,20 @@ class Certificate internal constructor (
 
         val returnVal = lib.fatoora_Certificate_permits_simplified_invoices(handle);
         return (returnVal > 0)
+    }
+
+    /**
+     * The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two
+     * certificates have the same key when these bytes are the same. `public_key` only
+     * reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+     */
+    fun publicKeySpkiDer(): Bytes {
+
+        val returnVal = lib.fatoora_Certificate_public_key_spki_der(handle);
+        val selfEdges: List<Any> = listOf()
+        val handle = returnVal
+        val returnOpaque = Bytes(handle, selfEdges, true)
+        return returnOpaque
     }
 
     /**
