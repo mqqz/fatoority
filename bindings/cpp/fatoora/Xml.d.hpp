@@ -50,6 +50,15 @@ public:
   inline static diplomat::result<std::unique_ptr<fatoora::ZatcaValidationReport>, std::unique_ptr<fatoora::BindingError>> validate_zatca(std::string_view xml, std::optional<std::string_view> options_json);
 
   /**
+   * `validate_zatca` with the options as arguments instead of JSON.
+   *
+   * `previous_invoice_hash` is the hash of the invoice before this one: without it the
+   * stage that needs it reports `ContextRequired`, and the report is incomplete.
+   * `evaluated_at` is the RFC 3339 time for the time-dependent rules, now if absent.
+   */
+  inline static diplomat::result<std::unique_ptr<fatoora::ZatcaValidationReport>, std::unique_ptr<fatoora::BindingError>> validate_zatca_with_previous_invoice_hash(std::string_view xml, std::optional<std::string_view> previous_invoice_hash, std::optional<std::string_view> evaluated_at);
+
+  /**
    * Check the XML against the UBL schema and business rules, mirroring core
    * `Validator::validate_xml`. Returns true or a validation error.
    */

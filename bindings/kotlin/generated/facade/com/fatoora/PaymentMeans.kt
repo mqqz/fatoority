@@ -17,6 +17,18 @@ class PaymentMeans internal constructor(internal val raw: com.fatoora.raw.Paymen
         }
     }
 
+    /**
+     * Notes, such as the reason for a credit note.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val instructionNotes: List<String>
+        get() = nativeCall(listOf(this)) {
+            instructionNotesCopy ?: plainList(raw.instructionNotesLen()) { unwrap(raw.instructionNoteAt(it)) }.also { instructionNotesCopy = it }
+        }
+    private var instructionNotesCopy: List<String>? = null
+
+    @Deprecated("Use instructionNotes")
     val instructionNotesLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.instructionNotesLen().toString())
@@ -52,6 +64,7 @@ class PaymentMeans internal constructor(internal val raw: com.fatoora.raw.Paymen
         PaymentMeans(unwrap(raw.withInstructionNote(checkedText(value))))
     }
 
+    @Deprecated("Use instructionNotes")
     fun instructionNoteAt(index: java.math.BigInteger): String = nativeCall(listOfNotNull(this)) {
         unwrap(raw.instructionNoteAt(checkedCounter(index)))
     }

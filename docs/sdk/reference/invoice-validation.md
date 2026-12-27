@@ -102,50 +102,55 @@ Give both checks the whole XML, exactly as you will send it. They work offline.
 
     ```csharp
     bool Xml.Validate(string xml)
-    ZatcaValidationReport Xml.ValidateZatca(string xml, string? optionsJson)
+    ZatcaValidationReport Xml.ValidateZatca(string xml, ZatcaValidationOptions? options = null)
     ```
 
     `Xml.Validate` returns `true`, or throws when the XML breaks the schema. It never returns
     `false`.
 
     `Xml.ValidateZatca` returns a report, also for a rejected invoice, so check `report.IsValid`.
-    Pass `null` or the options as JSON. `report.ToJson()` gives the whole report as JSON.
+    Set the options by name: `new ZatcaValidationOptions { PreviousInvoiceHash = hash }`. `report.ToJson()`
+    gives the whole report as JSON.
 
-    Dispose the report with `using`. The stages and findings you read from it are separate
-    objects, which stay valid after that.
+    Dispose the report with `using`. The stages and findings are copies: they stay valid after that, and have
+    nothing to dispose.
 
 === "Kotlin"
 
     ```kotlin
     Xml.validate(xml: String): Boolean
-    Xml.validateZatca(xml: String, optionsJson: String? = null): ZatcaValidationReport
+    Xml.validateZatca(xml: String, options: ZatcaValidationOptions? = null): ZatcaValidationReport
     ```
 
     `Xml.validate` returns `true`, or throws when the XML breaks the schema. It never returns
     `false`.
 
     `Xml.validateZatca` returns a report, also for a rejected invoice, so check `report.isValid`.
-    Pass the options as JSON. `report.toJson()` gives the whole report as JSON.
+    Set the options by name: `ZatcaValidationOptions(previousInvoiceHash = hash)`. `report.toJson()`
+    gives the whole report as JSON.
 
-    Close the report with `use`. The stages and findings you read from it are separate objects,
-    which stay valid after that.
+    Close the report with `use`. The stages and findings are copies: they stay valid after that, and have
+    nothing to close.
 
 === "Java"
 
     ```java
     boolean Xml.validate(String xml)
     ZatcaValidationReport Xml.validateZatca(String xml)
-    ZatcaValidationReport Xml.validateZatca(String xml, String optionsJson)
+    ZatcaValidationReport Xml.validateZatca(String xml, ZatcaValidationOptions options)
+    new ZatcaValidationOptions(String previousInvoiceHash)
+    new ZatcaValidationOptions(String previousInvoiceHash, OffsetDateTime evaluatedAt)
     ```
 
     `Xml.validate` returns `true`, or throws when the XML breaks the schema. It never returns
     `false`.
 
     `Xml.validateZatca` returns a report, also for a rejected invoice, so check
-    `report.isValid()`. Pass the options as JSON. `report.toJson()` gives the whole report as JSON.
+    `report.isValid()`. Pass `null` for an option that you do not have. `report.toJson()` gives the whole
+    report as JSON.
 
-    Close the report with try-with-resources. The stages and findings you read from it are separate
-    objects, which stay valid after that.
+    Close the report with try-with-resources. The stages and findings are copies: they stay valid after that,
+    and have nothing to close.
 
 === "Dart"
 
@@ -169,6 +174,9 @@ Give both checks the whole XML, exactly as you will send it. They work offline.
 
     ```c
     FatooraStatus fatoora_xml_validate(const char *xml, bool *out, FatooraError **error);
+    FatooraStatus fatoora_xml_validate_zatca_with_previous_invoice_hash(const char *xml,
+        const char *previous_invoice_hash, const char *evaluated_at,
+        FatooraZatcaValidationReport **out, FatooraError **error);
     FatooraStatus fatoora_xml_validate_zatca(const char *xml, const char *options_json,
         FatooraZatcaValidationReport **out, FatooraError **error);
     ```
@@ -176,8 +184,10 @@ Give both checks the whole XML, exactly as you will send it. They work offline.
     `fatoora_xml_validate` returns `FATOORA_OK` when the XML follows the schema and an error status
     when it does not. It never writes `false`.
 
-    `fatoora_xml_validate_zatca` returns `FATOORA_OK` for a rejected invoice too, so read
-    `fatoora_zatca_validation_report_is_valid`. Pass `NULL` or the options as JSON.
+    `fatoora_xml_validate_zatca_with_previous_invoice_hash` returns `FATOORA_OK` for a rejected invoice too, so read
+    `fatoora_zatca_validation_report_is_valid`. Pass `NULL` for an option that you do not have.
+    `fatoora_xml_validate_zatca` does the same with options that you keep as JSON, such as in a file: an object
+    of at most 4096 bytes with the two names below, or `NULL`.
     `fatoora_zatca_validation_report_to_json` gives the whole report as JSON.
 
     Free the report with `fatoora_zatca_validation_report_free`. The stages and findings you read
@@ -203,15 +213,12 @@ Give both checks the whole XML, exactly as you will send it. They work offline.
 ## Options
 
 Both options belong to the ZATCA check.
-{% if slug in ("csharp", "kotlin", "java", "c") %}
-Pass them as a JSON object of at most 4096 bytes. Other keys are an error.
-{% endif %}
 
-{% set hash, time = ("--previous-invoice-hash", "--evaluated-at") if slug == "cli" else ("previousInvoiceHash", "evaluatedAt") if slug in ("javascript", "dart") else ("previous_invoice_hash", "evaluated_at") %}
+{% set hash, time = ("--previous-invoice-hash", "--evaluated-at") if slug == "cli" else ("PreviousInvoiceHash", "EvaluatedAt") if slug == "csharp" else ("previousInvoiceHash", "evaluatedAt") if slug in ("javascript", "dart", "kotlin", "java") else ("previous_invoice_hash", "evaluated_at") %}
 | Option | Value | Without it |
 | --- | --- | --- |
 | `{{ hash }}` | The hash of the invoice before this one | The last stage cannot run, so the report is incomplete and not valid |
-| `{{ time }}` | The moment to check against, with its time zone, such as `2026-10-15T12:30:00+03:00` | The current time |
+| `{{ time }}` | The moment to check against, {{ "a `DateTimeOffset`" if slug == "csharp" else "a `java.time.OffsetDateTime`" if slug in ("kotlin", "java") else "with its time zone, such as `2026-10-15T12:30:00+03:00`" }} | The current time |
 
 The library cannot know your earlier invoices, so take the hash from your own records.
 
@@ -228,8 +235,8 @@ Each function takes the object, a pointer for the result and `FatooraError **err
 | {{ f("validation_report", "is_valid") }} | Every stage ran, and there are no errors. Warnings are allowed. |
 | {{ f("validation_report", "is_complete") }} | Every stage that applies ran to the end |
 | {{ f("validation_report", "has_errors") }} | There is at least one error |
-{% if slug in ("csharp", "kotlin", "java", "c") %}
-| {{ f("validation_report", "stages_len") }}, `{{ "fatoora_zatca_validation_report_stage" if slug == "c" else name("stage") ~ "(index)" }}` | The stages, in the order below |
+{% if slug == "c" %}
+| {{ f("validation_report", "stages_len") }}, `fatoora_zatca_validation_report_stage` | The stages, in the order below |
 {% else %}
 | {{ f("validation_report", "stages") }} | The stages, in the order below |
 {% endif %}
@@ -246,10 +253,10 @@ A report without errors can still be incomplete, so always look at
 | --- | --- |
 | {{ f("stage_report", "stage") }} | Which stage it is |
 | {{ f("stage_report", "status") }} | How far it got |
-{% if slug in ("csharp", "kotlin", "java", "c") %}
-| {{ f("stage_report", "findings_len") }}, `{{ "fatoora_zatca_stage_report_finding" if slug == "c" else name("finding") ~ "(index)" }}` | The problems it found |
-| {{ f("stage_report", "evaluated_assertions_len") }}, `{{ "fatoora_zatca_stage_report_evaluated_assertion" if slug == "c" else name("evaluated_assertion") ~ "(index)" }}` | The rules it ran |
-| `{{ "fatoora_zatca_stage_report_provenance" if slug == "c" else name("provenance") ~ "()" }}` | The rule file it used and its SHA-256, if any |
+{% if slug == "c" %}
+| {{ f("stage_report", "findings_len") }}, `fatoora_zatca_stage_report_finding` | The problems it found |
+| {{ f("stage_report", "evaluated_assertions_len") }}, `fatoora_zatca_stage_report_evaluated_assertion` | The rules it ran |
+| `fatoora_zatca_stage_report_provenance` | The rule file it used and its SHA-256, if any |
 {% else %}
 | {{ f("stage_report", "findings") }} | The problems it found |
 | {{ f("stage_report", "evaluated_assertions") }} | The rules it ran |
@@ -370,11 +377,11 @@ invoice must have, from your own records.
 
     SignedInvoice validated.Invoice()
     ZatcaValidationReport validated.Report()
-    nuint validated.WarningsLen
-    ZatcaFinding validated.Warning(nuint index)
+    IReadOnlyList<ZatcaFindingData> validated.Warnings
     ```
 
-    Dispose the result, and each object you read from it. They do not depend on each other.
+    Dispose the result, the invoice and the report. They do not depend on each other. The warnings have
+    nothing to dispose.
 
 === "Kotlin"
 
@@ -383,12 +390,11 @@ invoice must have, from your own records.
 
     validated.invoice(): SignedInvoice
     validated.report(): ZatcaValidationReport
-    validated.warningsLen: BigInteger
-    validated.warning(index: BigInteger): ZatcaFinding
+    validated.warnings: List<ZatcaFindingData>
     ```
 
-    `evaluatedAt` is a `java.time.OffsetDateTime`. Close the result, and each object you read from it.
-    They do not depend on each other.
+    `evaluatedAt` is a `java.time.OffsetDateTime`. Close the result, the invoice and the report.
+    They do not depend on each other. The warnings have nothing to close.
 
 === "Java"
 
@@ -398,12 +404,11 @@ invoice must have, from your own records.
 
     SignedInvoice validated.invoice()
     ZatcaValidationReport validated.report()
-    BigInteger validated.getWarningsLen()
-    ZatcaFinding validated.warning(BigInteger index)
+    List<ZatcaFindingData> validated.getWarnings()
     ```
 
-    `evaluatedAt` is a `java.time.OffsetDateTime`. Close the result, and each object you read from it.
-    They do not depend on each other.
+    `evaluatedAt` is a `java.time.OffsetDateTime`. Close the result, the invoice and the report.
+    They do not depend on each other. The warnings have nothing to close.
 
 === "Dart"
 

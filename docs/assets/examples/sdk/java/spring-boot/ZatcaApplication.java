@@ -6,8 +6,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -84,7 +83,7 @@ class InvoiceIssuer {
              PaymentMeans cash = PaymentMeans.create("10")) {
             builder.setId(sale.invoiceId());
             builder.setUuid(UUID.randomUUID().toString());
-            builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
+            builder.setIssueDatetime(OffsetDateTime.now());
             builder.setCurrency("SAR");
             builder.setChainPosition(position);
             builder.setVatCategory(VatCategory.Standard);

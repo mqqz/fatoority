@@ -1,5 +1,4 @@
 // An ASP.NET Core minimal API that issues signed ZATCA simplified invoices.
-using System.Globalization;
 using Fatoora;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -40,16 +39,16 @@ public sealed class InvoiceIssuer : IDisposable
         {
             using var position = _last is { } last
                 ? ChainPosition.After(last.Counter, last.Hash) : ChainPosition.First();
-            using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+            using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
             builder.SetId(sale.InvoiceId);
             builder.SetUuid(Guid.NewGuid().ToString());
-            builder.SetIssueDatetime(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+            builder.SetIssueDatetime(DateTimeOffset.UtcNow);
             builder.SetCurrency("SAR");
             builder.SetChainPosition(position);
             builder.SetVatCategory(VatCategory.Standard);
             using var address = Address.Create("SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
             builder.SetSeller("Example Store", address, "399999999900003", "7003339333", "CRN");
-            using (var cash = PaymentMeans.Create("10", null))
+            using (var cash = PaymentMeans.Create("10"))
                 builder.AddPaymentMeans(cash);
             foreach (var line in sale.Lines)
                 builder.AddLineItem(line.Description, line.Quantity, "PCE", line.UnitPrice, 15m, VatCategory.Standard);

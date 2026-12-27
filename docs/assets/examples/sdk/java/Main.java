@@ -1,11 +1,9 @@
 // Build, sign and validate a ZATCA Phase 2 simplified invoice, offline.
 import com.fatoora.*;
 import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 public class Main {
@@ -21,7 +19,7 @@ public class Main {
              PaymentMeans cash = PaymentMeans.create("10")) { // 10 = cash
             builder.setId("INV-1001");
             builder.setUuid(UUID.randomUUID().toString());
-            builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
+            builder.setIssueDatetime(OffsetDateTime.now());
             builder.setCurrency("SAR");
             builder.setChainPosition(position);
             builder.setVatCategory(VatCategory.Standard);
@@ -38,10 +36,8 @@ public class Main {
     static String validate(SignedInvoice signed, ChainPosition position) {
         try (LocallyValidatedInvoice validated = signed.validateForIssuance(position);
              SignedInvoice invoice = validated.invoice()) {
-            for (int i = 0; i < validated.getWarningsLen().intValue(); i++) {
-                try (ZatcaFinding warning = validated.warning(BigInteger.valueOf(i))) {
-                    System.out.println("Warning: " + warning.getCode() + " " + warning.getMessage());
-                }
+            for (ZatcaFindingData warning : validated.getWarnings()) {
+                System.out.println("Warning: " + warning.getCode() + " " + warning.getMessage());
             }
             return invoice.getXml();
         }
@@ -67,7 +63,7 @@ public class Main {
                 System.out.println("Saved signed.xml");
             }
         } catch (IssuanceValidationException error) {
-            for (ZatcaFinding finding : error.getFindings()) {
+            for (ZatcaFindingData finding : error.getFindings()) {
                 System.err.println(finding.getSeverity() + ": " + finding.getCode() + " " + finding.getMessage());
             }
             System.err.println("Local ZATCA validation failed; nothing was saved");

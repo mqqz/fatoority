@@ -1673,8 +1673,17 @@ FatooraStatus fatoora_xml_begin_signing(const char *xml,
     const FatooraCertificate *certificate,
     FatooraPendingXmlSignature **out,
     FatooraError **error);
+/* Run the ZATCA check with its options as JSON text, such as from a file: an object with
+ * "previous_invoice_hash" and "evaluated_at", or NULL. The next function takes the two as arguments. */
 FatooraStatus fatoora_xml_validate_zatca(const char *xml,
     const char *options_json,
+    FatooraZatcaValidationReport **out,
+    FatooraError **error);
+/* Run the ZATCA check. previous_invoice_hash is the hash of the invoice before this one:
+ * with NULL the report is incomplete. evaluated_at is the RFC 3339 time to check against: now, if NULL. */
+FatooraStatus fatoora_xml_validate_zatca_with_previous_invoice_hash(const char *xml,
+    const char *previous_invoice_hash,
+    const char *evaluated_at,
     FatooraZatcaValidationReport **out,
     FatooraError **error);
 FatooraStatus fatoora_xml_validate(const char *xml,

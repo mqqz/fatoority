@@ -1,11 +1,11 @@
 using Fatoora;
 
 using var address = Address.Create("SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
-using var cash = PaymentMeans.Create("10", null); // 10 = cash
-using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+using var cash = PaymentMeans.Create("10"); // 10 = cash
+using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
 builder.SetId("INV-1001");
 builder.SetUuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d");
-builder.SetIssueDatetime("2026-10-26T09:00:00Z");
+builder.SetIssueDatetime(new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.FromHours(3)));
 builder.SetCurrency("SAR");
 // Demonstration predecessor; use your own invoice history in production.
 builder.SetPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==");

@@ -2,8 +2,7 @@
 import com.fatoora.*
 import java.math.BigDecimal
 import java.math.BigInteger
-import java.time.Instant
-import java.time.temporal.ChronoUnit
+import java.time.OffsetDateTime
 import java.util.UUID
 
 data class SaleLine(val description: String, val quantity: BigDecimal, val unitPrice: BigDecimal)
@@ -38,7 +37,7 @@ class InvoiceIssuer(certificatePem: String, privateKeyPem: String) : AutoCloseab
         val invoice = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
             builder.setId(invoiceId)
             builder.setUuid(uuid)
-            builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
+            builder.setIssueDatetime(OffsetDateTime.now())
             builder.setCurrency("SAR")
             builder.setChainPosition(position)
             builder.setVatCategory(VatCategory.Standard)

@@ -13,10 +13,6 @@ Find mistakes before ZATCA does. There are two checks, and both work offline:
 You need [{{ "the command line installed" if slug == "cli" else "a project with the package installed" }}](../index.md#set-up-a-project) and
 a sample invoice:
 
-=== "C"
-
-    {{ files("signed.xml", "invoice.xml", "validation-options.json") }}
-
 === "Other languages"
 
     {{ files("signed.xml", "invoice.xml", "previous-hash.txt") }}
@@ -70,7 +66,7 @@ a sample invoice:
 === "C"
 
     ```sh
-    ./validation invoice.xml validation-options.json
+    ./validation invoice.xml previous-hash.txt
     ```
 
 === "Other languages"
@@ -197,11 +193,8 @@ strict check instead:
     try
     {
         using var validated = signed.ValidateForIssuance(position);
-        for (nuint i = 0; i < validated.WarningsLen; i++)
-        {
-            using var warning = validated.Warning(i);
+        foreach (var warning in validated.Warnings)
             Console.WriteLine($"{warning.Code}: {warning.Message}");
-        }
         using var invoice = validated.Invoice(); // store its Xml, then send it
     }
     catch (IssuanceValidationException error)
@@ -216,9 +209,7 @@ strict check instead:
     ```kotlin
     try {
         signed.validateForIssuance(position).use { validated ->
-            for (i in 0 until validated.warningsLen.toLong()) {
-                validated.warning(BigInteger.valueOf(i)).use { println("${it.code}: ${it.message}") }
-            }
+            for (warning in validated.warnings) println("${warning.code}: ${warning.message}")
             val invoice = validated.invoice() // store its xml, then send it and close it
         }
     } catch (error: IssuanceValidationException) {
@@ -231,14 +222,12 @@ strict check instead:
     ```java
     try (LocallyValidatedInvoice validated = signed.validateForIssuance(position);
          SignedInvoice invoice = validated.invoice()) {
-        for (int i = 0; i < validated.getWarningsLen().intValue(); i++) {
-            try (ZatcaFinding warning = validated.warning(BigInteger.valueOf(i))) {
-                System.out.println(warning.getCode() + ": " + warning.getMessage());
-            }
+        for (ZatcaFindingData warning : validated.getWarnings()) {
+            System.out.println(warning.getCode() + ": " + warning.getMessage());
         }
         // Store invoice.getXml(), then send invoice.
     } catch (IssuanceValidationException error) {
-        for (ZatcaFinding finding : error.getFindings()) {
+        for (ZatcaFindingData finding : error.getFindings()) {
             System.err.println(finding.getCode() + ": " + finding.getMessage());
         }
     }

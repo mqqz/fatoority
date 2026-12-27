@@ -31,6 +31,7 @@ internal interface InvoiceBuilderLib: Library {
     fun fatoora_InvoiceBuilder_set_id(handle: Pointer, value: Slice): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_uuid(handle: Pointer, value: Slice): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_issue_datetime(handle: Pointer, value: Slice): ResultUnitPointer
+    fun fatoora_InvoiceBuilder_set_issue_datetime_rfc3339(handle: Pointer, value: Slice): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_currency(handle: Pointer, value: Slice): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_previous_invoice_hash(handle: Pointer, value: Slice): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_invoice_counter(handle: Pointer, value: FFIUint64): ResultUnitPointer
@@ -528,6 +529,30 @@ class InvoiceBuilder internal constructor (
         val valueSliceMemory = PrimitiveArrayTools.borrowUtf8(value)
 
         val returnVal = lib.fatoora_InvoiceBuilder_set_issue_datetime(handle, valueSliceMemory.slice);
+        try {
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                return Unit.ok()
+            } else {
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal.getNativeErr()!!
+                val returnOpaque = BindingError(handle, selfEdges, true)
+                return returnOpaque.err()
+            }
+        } finally {
+            valueSliceMemory.close()
+        }
+    }
+
+    /**
+     * `set_issue_datetime` for a time type of the language, as RFC 3339 text with any
+     * offset and fraction. ZATCA's format is UTC in whole seconds: the time is converted
+     * to UTC, and a fraction of a second is dropped, not rounded.
+     */
+    fun setIssueDatetimeRfc3339(value: String): Result<Unit> {
+        val valueSliceMemory = PrimitiveArrayTools.borrowUtf8(value)
+
+        val returnVal = lib.fatoora_InvoiceBuilder_set_issue_datetime_rfc3339(handle, valueSliceMemory.slice);
         try {
             val nativeOkVal = returnVal.getNativeOk();
             if (nativeOkVal != null) {

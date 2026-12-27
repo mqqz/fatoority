@@ -10,7 +10,7 @@ Source files in https://github.com/mqqz/fatoority:
 - sample-invoice.xml: fatoora-core/tests/fixtures/invoices/sample-simplified-invoice.xml
 - certificate.der and private-key.der: fatoora-core/tests/fixtures/sdk-parity/credentials/
 - certificate.pem and private-key.pem: PEM encodings of those same DER files
-- previous-hash.txt and validation-options.json: predecessor value used by invoice.xml
+- previous-hash.txt: predecessor value used by invoice.xml
 
 Third-party inputs retain their upstream terms. See THIRD_PARTY_NOTICES.md and
 the fixture notices in the repository. The project's license does not relicense

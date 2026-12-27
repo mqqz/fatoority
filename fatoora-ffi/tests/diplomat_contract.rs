@@ -371,6 +371,36 @@ fn configured_without_payment_code(mut b: Box<InvoiceBuilder>) -> Box<InvoiceBui
 }
 
 #[test]
+fn an_issue_time_with_an_offset_and_a_fraction_becomes_utc_seconds() {
+    for (value, expected) in [
+        (
+            "2026-01-01T01:30:00.999999999+03:00",
+            "2025-12-31T22:30:00Z",
+        ),
+        ("2026-06-30T23:59:59.5-00:30", "2026-07-01T00:29:59Z"),
+        ("2026-01-01T09:00:00Z", "2026-01-01T09:00:00Z"),
+        // Before 1970 a fraction is dropped too, not rounded towards 1970.
+        ("1969-12-31T23:59:58.9Z", "1969-12-31T23:59:58Z"),
+    ] {
+        let mut b = builder();
+        ok(b.set_issue_datetime_rfc3339(value.as_bytes()));
+        ok(b.add_line_item(b"Item", b"1", b"PCE", b"10", b"15", VatCategory::Standard));
+        let data = ok(ok(b.build()).data());
+        assert_eq!(written(|out| ok(data.issue_datetime(out))), expected);
+    }
+    let mut b = builder();
+    for invalid in [
+        &b"2026-01-01T09:00:00"[..],
+        b"9999-12-31T23:30:00-01:00",
+        b"0000-01-01T00:30:00+01:00",
+        b"\xff",
+    ] {
+        let error = b.set_issue_datetime_rfc3339(invalid).err().unwrap();
+        assert!(matches!(error.code(), 1 | 2), "{}", error.code());
+    }
+}
+
+#[test]
 fn rejected_setters_leave_previous_values_and_totals_intact() {
     let mut b = builder();
     ok(b.add_note(Some(b"ar"), "خصم & خدمة".as_bytes()));

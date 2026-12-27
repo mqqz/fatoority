@@ -57,6 +57,59 @@ public partial class AllowanceCharge: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    internal string ToJson()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.AllowanceCharge>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    var result = Raw.AllowanceCharge.ToJson(selfLease!.Ptr, &writeable);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>AllowanceCharge</c> allocated on Rust side.
+    /// </returns>
+    internal static AllowanceCharge FromJson(string json)
+    {
+        unsafe
+        {
+            if (json == null) throw new ArgumentNullException(nameof(json));
+            byte[] jsonBytes = Diplomat.Utf8.Clone(json);
+            fixed (byte* jsonPtr = jsonBytes)
+            {
+                var result = Raw.AllowanceCharge.FromJson(new DiplomatSliceU8 { Ptr = jsonPtr, Len = (nuint)jsonBytes.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new AllowanceCharge(result.Ok);
+            }
+        }
+    }
+
     public bool HasVatRate
     {
         get
@@ -238,6 +291,18 @@ public partial class AllowanceCharge: IDisposable
                 exemptionLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>Create</c>, for a copy of <see cref="TaxExemption"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public static AllowanceCharge Create(AdjustmentKind kind, decimal amount, string? reason, string? reasonCode, VatCategory category, decimal rate, TaxExemptionData exemption)
+    {
+        ArgumentNullException.ThrowIfNull(exemption);
+        using var exemptionObject = exemption.ToNative();
+        return Create(kind, amount, reason, reasonCode, category, rate, exemptionObject);
     }
 
     public AdjustmentKind Kind

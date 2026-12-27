@@ -75,8 +75,7 @@ offline. To try it without onboarding, use the demonstration
 import com.fatoora.*
 import java.io.File
 import java.math.BigDecimal
-import java.time.Instant
-import java.time.temporal.ChronoUnit
+import java.time.OffsetDateTime
 import java.util.UUID
 
 fun main() {
@@ -86,7 +85,7 @@ fun main() {
     val invoice = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
         builder.setId("INV-1001")
         builder.setUuid(UUID.randomUUID().toString())
-        builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
+        builder.setIssueDatetime(OffsetDateTime.now())
         builder.setCurrency("SAR")
         builder.setChainPosition(position)
         builder.setVatCategory(VatCategory.Standard)
@@ -203,7 +202,8 @@ CsrProperties.fromStr(File("csr.properties").readText()).use { properties ->
   values; unsigned counters are `BigInteger`; byte data is `ByteArray` / `byte[]`.
   Getters that return copied values are Kotlin properties (`getX()`, `isX()` or
   `hasX()` from Java); getters that return native objects stay methods so
-  ownership is explicit. Codes are enums such as `Environment.NonProduction` and
+  ownership is explicit. Lists are properties (`results.warnings`) of plain objects,
+  which have nothing to close. Codes are enums such as `Environment.NonProduction` and
   `VatCategory.Standard`. Response statuses are a nullable enum, with the exact
   text in the matching `*Raw` property. `null` and empty strings stay distinct.
 - **Errors.** Failures throw a `FatooraException` subclass per kind, such as

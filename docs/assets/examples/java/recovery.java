@@ -1,6 +1,5 @@
 import com.fatoora.*;
 import java.io.IOException;
-import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.Collections;
@@ -30,10 +29,8 @@ public class Main {
         if (Files.exists(DETAILS)) {
             try (ValidationResponse response = load(); ValidationResults results = response.validationResults()) {
                 System.out.println("Outcome: " + response.getOutcome());
-                for (int i = 0; i < results.getWarningLen().intValue(); i++) {
-                    try (ValidationMessage message = results.warningMessage(BigInteger.valueOf(i))) {
-                        System.out.println("Warning: " + message.getCode());
-                    }
+                for (ValidationMessageData message : results.getWarnings()) {
+                    System.out.println("Warning: " + message.getCode());
                 }
             }
         } else {

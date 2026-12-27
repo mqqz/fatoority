@@ -10,7 +10,7 @@ import * as raw from '../raw.mjs';
 import * as generated from '../generated/index.mjs';
 import wasm from '../generated/diplomat-wasm.mjs';
 import { integerBooleanMethods } from '../patch.mjs';
-import { optionalResults, properties } from '../members.mjs';
+import { lists, optionalResults, properties } from '../members.mjs';
 const loadFixture = (path) => readFileSync(new URL(`../../../fatoora-core/tests/fixtures/${path}`, import.meta.url), 'utf8');
 const config = sdk.Config.create(sdk.Environment.NonProduction);
 const ccsid = () => sdk.ComplianceCsid.create(sdk.Environment.NonProduction, '123', 'token', 'secret');
@@ -134,6 +134,38 @@ test('decimal values remain exact and consumed builders fail safely', () => {
   assert.equal(inv.totals().taxInclusive, '1.15');
   assert.match(inv.xml, />0.3333<\/cbc:PriceAmount>/);
   assert.throws(() => b.build(), code(1));
+});
+
+test('an issue time is a Date or strict text', () => {
+  const issued = (value) => {
+    const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified);
+    b.setId('JS-1'); b.setUuid('js-uuid'); b.setCurrency('SAR'); b.setPreviousInvoiceHash('hash'); b.setInvoiceCounter(1n);
+    b.addPaymentMeans(sdk.PaymentMeans.create('10')); b.setVatCategory(sdk.VatCategory.Standard);
+    b.setSeller('Acme Inc', sdk.Address.create('SAU', 'Riyadh', 'King Fahd', '1234', '12222'), '301121971500003');
+    b.addLineItem('Item', '1', 'PCE', '1', '15', sdk.VatCategory.Standard);
+    b.setIssueDatetime(value);
+    return b.build().data().issueDatetime;
+  };
+  assert.equal(issued(new Date('2026-01-01T01:30:59.999+03:00')), '2025-12-31T22:30:59Z');
+  assert.equal(issued(runInNewContext('new Date(0)')), '1970-01-01T00:00:00Z');
+  assert.equal(issued('2026-01-01T09:00:00Z'), '2026-01-01T09:00:00Z');
+  for (const text of ['2026-01-01T09:00:00.500Z', '2026-01-01T09:00:00+03:00']) assert.throws(() => issued(text), sdk.FatooraError);
+  assert.throws(() => issued(new Date(NaN)), RangeError);
+  assert.throws(() => issued(new Date(8.64e15)), sdk.InvalidInputError);
+  assert.equal('setIssueDatetimeRfc3339' in sdk.InvoiceBuilder.prototype, false);
+});
+
+test('every length and index has a list', () => {
+  for (const [name, value] of Object.entries(raw)) {
+    if (typeof value !== 'function' || !value.prototype) continue;
+    const lengths = Object.getOwnPropertyNames(value.prototype).filter(member => member.endsWith('Len'));
+    assert.ok(lengths.length === 0 || lists[name] !== undefined || name === 'BindingError', name);
+    for (const length of lengths) if (name !== 'BindingError') assert.ok(Object.values(lists[name]).some(([source]) => source === length), `${name}.${length}`);
+  }
+  const report = raw.Xml.validateZatca('<wrong/>', '{"evaluated_at":"2025-01-01T00:00:00Z"}');
+  assert.equal(report.stages().length, 6);
+  assert.equal(report.stages()[0].findings()[0].code, 'XSD_INVALID');
+  assert.deepEqual(report.stages()[0].evaluatedAssertions(), []);
 });
 
 test('validateForIssuance returns evidence or throws every finding', () => {
@@ -1239,6 +1271,16 @@ test('optional line fields and repeated identifiers survive WASM import', () => 
   assert.equal(parsed.data().seller().identifier(1).value, 'second');
   assert.equal(parsed.data().paymentMeans(0).instructionNotesLen, 2);
   assert.equal(parsed.data().paymentMeans(0).instructionNoteAt(1), 'two');
+  // The lists that replace the lengths and indexes.
+  const [item, ...others] = parsed.data().lineItems();
+  assert.ok(item instanceof sdk.InvoiceLineItem);
+  assert.equal(others.length, 0);
+  assert.deepEqual(item.allowances().map(({ value, reason, reasonCode }) => [value, reason, reasonCode]), [['25', 'rebate', '95']]);
+  assert.deepEqual(item.charges(), []);
+  assert.deepEqual(parsed.data().seller().identifiers().map(({ value }) => value), ['first', 'second']);
+  assert.deepEqual(parsed.data().paymentMeans().map(means => means.instructionNotes()), [['one', 'two']]);
+  assert.deepEqual(parsed.totals().vatBreakdown().map(({ taxableAmount }) => taxableAmount), [parsed.totals().vatBreakdown(0).taxableAmount]);
+  assert.throws(() => parsed.data().paymentMeans(1), sdk.InvalidInputError);
   assert.equal(parsed.xml, invoice.xml);
 });
 
@@ -1450,6 +1492,9 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
   // Node uses a random nonce, so compare the signed request body; finish verified the signature.
   const csr = csrPending.finishDer(sign('sha256', info, privateKey));
   assert.deepEqual(csr.toDer().toUint8Array().subarray(header, header + infoLength), info);
+  const extensions = csr.extensionValuesDer();
+  assert.ok(extensions.toArray().length > 0);
+  assert.deepEqual(extensions.toArray()[0], extensions.get(0).toUint8Array());
 
   const examples = await import('../examples/sdk.mjs');
   assert.equal(await examples.signWithExternalKey(xml, certificate.toPem(), async () => hsmDer), software.xml);

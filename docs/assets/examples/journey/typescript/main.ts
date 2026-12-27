@@ -24,11 +24,8 @@ function required(name: string): string {
 function saveJson(path: string, value: unknown): void {
   writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
 }
-function messages(count: number, get: (index: number) => ValidationMessage) {
-  return Array.from({ length: count }, (_, index) => {
-    const item = get(index);
-    return { code: item.code, message: item.message };
-  });
+function messages(items: ValidationMessage[]) {
+  return items.map(({ code, message }) => ({ code, message }));
 }
 export function handleResponse(response: ValidationResponse, output: string): void {
   const results = response.validationResults();
@@ -36,9 +33,9 @@ export function handleResponse(response: ValidationResponse, output: string): vo
     http_status: response.httpStatus, outcome: response.outcome.value,
     reporting_status: response.reportingStatusRaw,
     validation_status: results.statusRaw,
-    info: messages(results.infoLen, i => results.infoMessage(i)),
-    warnings: messages(results.warningLen, i => results.warningMessage(i)),
-    errors: messages(results.errorLen, i => results.errorMessage(i)),
+    info: messages(results.infos()),
+    warnings: messages(results.warnings()),
+    errors: messages(results.errors()),
   };
   saveJson(`${output}/response.json`, summary);
   console.log(JSON.stringify(summary, null, 2));
@@ -82,13 +79,13 @@ export async function run(inputPath: string, submit: boolean, transport?: typeof
     if (last === undefined) throw new Error('Missing input field: last_invoice');
     const position = last === null ? ChainPosition.first() : ChainPosition.after(BigInt(last.counter), last.hash);
     state.invoice_counter = String(position.invoiceCounter);
-    const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+    const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
     builder.setId(data.invoice_id);
     builder.setUuid(uuid);
-    builder.setIssueDatetime(new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
+    builder.setIssueDatetime(new Date());
     builder.setCurrency('SAR');
     builder.setChainPosition(position);
-    builder.addPaymentMeans(PaymentMeans.create('10', null));
+    builder.addPaymentMeans(PaymentMeans.create('10'));
     builder.setVatCategory(VatCategory.Standard);
     const address = Address.create('SA', seller.city, seller.street, seller.building_number,
       seller.postal_code, null, seller.additional_number, seller.district);

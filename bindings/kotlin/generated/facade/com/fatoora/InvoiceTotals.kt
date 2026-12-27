@@ -10,6 +10,18 @@ class InvoiceTotals internal constructor(internal val raw: com.fatoora.raw.Invoi
         attach { com.fatoora.raw.InvoiceTotals.lib.fatoora_InvoiceTotals_destroy(handle) }
     }
 
+    /**
+     * The VAT for each category and rate.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val vatBreakdown: List<VatBreakdownData>
+        get() = nativeCall(listOf(this)) {
+            vatBreakdownCopy ?: plainList(raw.vatBreakdownLen()) { VatBreakdown(unwrap(raw.vatBreakdown(it))).use(::VatBreakdownData) }.also { vatBreakdownCopy = it }
+        }
+    private var vatBreakdownCopy: List<VatBreakdownData>? = null
+
+    @Deprecated("Use vatBreakdown")
     val vatBreakdownLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.vatBreakdownLen().toString())
@@ -60,6 +72,7 @@ class InvoiceTotals internal constructor(internal val raw: com.fatoora.raw.Invoi
             decimalOf(unwrap(raw.payableAmount()))
         }
 
+    @Deprecated("Use vatBreakdown")
     fun vatBreakdown(index: java.math.BigInteger): VatBreakdown = nativeCall(listOfNotNull(this)) {
         VatBreakdown(unwrap(raw.vatBreakdown(checkedCounter(index))))
     }

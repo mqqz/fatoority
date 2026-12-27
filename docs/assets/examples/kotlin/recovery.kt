@@ -1,6 +1,5 @@
 import com.fatoora.*
 import java.io.File
-import java.math.BigInteger
 
 // --8<-- [start:store]
 /** Keeps an answer. A database row with three columns works as well. */
@@ -23,9 +22,7 @@ fun main() {
         load().use { response ->
             println("Outcome: ${response.outcome}")
             response.validationResults().use { results ->
-                for (i in 0 until results.warningLen.toInt()) {
-                    results.warningMessage(BigInteger.valueOf(i.toLong())).use { println("Warning: ${it.code}") }
-                }
+                results.warnings.forEach { println("Warning: ${it.code}") }
             }
         }
     } else {

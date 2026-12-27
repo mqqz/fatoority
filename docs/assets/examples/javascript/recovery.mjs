@@ -21,7 +21,7 @@ if (existsSync('response.txt')) {
   const response = load();
   console.log('Outcome:', response.outcome.value);
   const results = response.validationResults();
-  for (let i = 0; i < results.warningLen; i++) console.log('Warning:', results.warningMessage(i).code);
+  for (const message of results.warnings()) console.log('Warning:', message.code);
 } else {
   // `client.send(request)` gives you ZATCA's answer. We made this one up.
   const body = `{"validationResults": {"status": "WARNING", "warningMessages": [{"code": "BR-KSA-98"}]},

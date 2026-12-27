@@ -65,6 +65,18 @@ class ZatcaValidationReport internal constructor(internal val raw: com.fatoora.r
             raw.isValid()
         }
 
+    /**
+     * The report of each stage, in order.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val stages: List<ZatcaStageReportData>
+        get() = nativeCall(listOf(this)) {
+            stagesCopy ?: plainList(raw.stagesLen()) { ZatcaStageReport(unwrap(raw.stage(it))).use(::ZatcaStageReportData) }.also { stagesCopy = it }
+        }
+    private var stagesCopy: List<ZatcaStageReportData>? = null
+
+    @Deprecated("Use stages")
     val stagesLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.stagesLen().toString())
@@ -73,6 +85,7 @@ class ZatcaValidationReport internal constructor(internal val raw: com.fatoora.r
     /**
      * The stage report at `index`, in stage order.
      */
+    @Deprecated("Use stages")
     fun stage(index: java.math.BigInteger): ZatcaStageReport = nativeCall(listOfNotNull(this)) {
         ZatcaStageReport(unwrap(raw.stage(checkedCounter(index))))
     }

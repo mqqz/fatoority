@@ -7,6 +7,8 @@ import com.sun.jna.Structure
 
 internal interface InvoiceLineItemLib: Library {
     fun fatoora_InvoiceLineItem_destroy(handle: Pointer)
+    fun fatoora_InvoiceLineItem_to_json(handle: Pointer, write: Pointer): ResultUnitPointer
+    fun fatoora_InvoiceLineItem_from_json(json: Slice): ResultPointerPointer
     fun fatoora_InvoiceLineItem_item_gross_price(handle: Pointer, write: Pointer): OptionUnit
     fun fatoora_InvoiceLineItem_item_price_discount(handle: Pointer, write: Pointer): OptionUnit
     fun fatoora_InvoiceLineItem_item_price_base_quantity(handle: Pointer, write: Pointer): OptionUnit
@@ -70,6 +72,32 @@ class InvoiceLineItem internal constructor (
         internal val lib: InvoiceLineItemLib = Native.load("fatoora_ffi", libClass)
         @JvmStatic
 
+        /**
+         * Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
+         */
+        fun fromJson(json: String): Result<InvoiceLineItem> {
+            val jsonSliceMemory = PrimitiveArrayTools.borrowUtf8(json)
+
+            val returnVal = lib.fatoora_InvoiceLineItem_from_json(jsonSliceMemory.slice);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = InvoiceLineItem(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                jsonSliceMemory.close()
+            }
+        }
+        @JvmStatic
+
         fun new_(description: String, quantity: String, unitCode: String, unitPrice: String, rate: String, category: VatCategory): Result<InvoiceLineItem> {
             val descriptionSliceMemory = PrimitiveArrayTools.borrowUtf8(description)
             val quantitySliceMemory = PrimitiveArrayTools.borrowUtf8(quantity)
@@ -98,6 +126,26 @@ class InvoiceLineItem internal constructor (
                 unitPriceSliceMemory.close()
                 rateSliceMemory.close()
             }
+        }
+    }
+
+    /**
+     * The exact value as JSON, for a binding that keeps no native object.
+     */
+    fun toJson(): Result<String> {
+        val write = DW.lib.diplomat_buffer_write_create(0)
+        val returnVal = lib.fatoora_InvoiceLineItem_to_json(handle, write);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+
+            val returnString = DW.writeToString(write)
+            return returnString.ok()
+        } else {
+            DW.lib.diplomat_buffer_write_destroy(write)
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
         }
     }
 

@@ -17,6 +17,18 @@ class LocallyValidatedInvoice internal constructor(internal val raw: com.fatoora
         attach { com.fatoora.raw.LocallyValidatedInvoice.lib.fatoora_LocallyValidatedInvoice_destroy(handle) }
     }
 
+    /**
+     * Every warning: those of the report, then those about the certificate.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val warnings: List<ZatcaFindingData>
+        get() = nativeCall(listOf(this)) {
+            warningsCopy ?: plainList(raw.warningsLen()) { ZatcaFinding(unwrap(raw.warning(it))).use(::ZatcaFindingData) }.also { warningsCopy = it }
+        }
+    private var warningsCopy: List<ZatcaFindingData>? = null
+
+    @Deprecated("Use warnings")
     val warningsLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.warningsLen().toString())
@@ -40,6 +52,7 @@ class LocallyValidatedInvoice internal constructor(internal val raw: com.fatoora
     /**
      * The warning at `index`: those of the report, then those about the certificate.
      */
+    @Deprecated("Use warnings")
     fun warning(index: java.math.BigInteger): ZatcaFinding = nativeCall(listOfNotNull(this)) {
         ZatcaFinding(unwrap(raw.warning(checkedCounter(index))))
     }

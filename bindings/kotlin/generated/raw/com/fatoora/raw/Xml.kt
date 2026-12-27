@@ -8,7 +8,7 @@ import com.sun.jna.Structure
 internal interface XmlLib: Library {
     fun fatoora_Xml_destroy(handle: Pointer)
     fun fatoora_Xml_begin_signing(xml: Slice, certificate: Pointer): ResultPointerPointer
-    fun fatoora_Xml_validate_zatca(xml: Slice, optionsJson: OptionSlice): ResultPointerPointer
+    fun fatoora_Xml_validate_zatca_with_previous_invoice_hash(xml: Slice, previousInvoiceHash: OptionSlice, evaluatedAt: OptionSlice): ResultPointerPointer
     fun fatoora_Xml_validate(xml: Slice): ResultBytePointer
     fun fatoora_Xml_compute_invoice_hash(xml: Slice, write: Pointer): ResultUnitPointer
     fun fatoora_Xml_hash(xml: Slice, write: Pointer): ResultUnitPointer
@@ -71,17 +71,18 @@ class Xml internal constructor (
         @JvmStatic
 
         /**
-         * Run the local ZATCA validation profile and return its owned report.
+         * `validate_zatca` with the options as arguments instead of JSON.
          *
-         * Inspect `is_valid` before acceptance. Options default when absent;
-         * `options_json` is limited to 4 KiB. Validation needs no configuration:
-         * it mirrors the stateless core `Validator::validate_zatca`.
+         * `previous_invoice_hash` is the hash of the invoice before this one: without it the
+         * stage that needs it reports `ContextRequired`, and the report is incomplete.
+         * `evaluated_at` is the RFC 3339 time for the time-dependent rules, now if absent.
          */
-        fun validateZatca(xml: String, optionsJson: String?): Result<ZatcaValidationReport> {
+        fun validateZatcaWithPreviousInvoiceHash(xml: String, previousInvoiceHash: String?, evaluatedAt: String?): Result<ZatcaValidationReport> {
             val xmlSliceMemory = PrimitiveArrayTools.borrowUtf8(xml)
-            val optionsJsonSliceMemory = optionsJson?.let { PrimitiveArrayTools.borrowUtf8(it) }
+            val previousInvoiceHashSliceMemory = previousInvoiceHash?.let { PrimitiveArrayTools.borrowUtf8(it) }
+            val evaluatedAtSliceMemory = evaluatedAt?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
-            val returnVal = lib.fatoora_Xml_validate_zatca(xmlSliceMemory.slice, optionsJsonSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
+            val returnVal = lib.fatoora_Xml_validate_zatca_with_previous_invoice_hash(xmlSliceMemory.slice, previousInvoiceHashSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none(), evaluatedAtSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
             try {
                 val nativeOkVal = returnVal.getNativeOk();
                 if (nativeOkVal != null) {
@@ -97,7 +98,8 @@ class Xml internal constructor (
                 }
             } finally {
                 xmlSliceMemory.close()
-                optionsJsonSliceMemory?.close()
+                previousInvoiceHashSliceMemory?.close()
+                evaluatedAtSliceMemory?.close()
             }
         }
         @JvmStatic

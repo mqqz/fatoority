@@ -25,6 +25,9 @@ fatoora_Xml_begin_signing_result fatoora_Xml_begin_signing(DiplomatStringView xm
 typedef struct fatoora_Xml_validate_zatca_result {union {ZatcaValidationReport* ok; BindingError* err;}; bool is_ok;} fatoora_Xml_validate_zatca_result;
 fatoora_Xml_validate_zatca_result fatoora_Xml_validate_zatca(DiplomatStringView xml, OptionStringView options_json);
 
+typedef struct fatoora_Xml_validate_zatca_with_previous_invoice_hash_result {union {ZatcaValidationReport* ok; BindingError* err;}; bool is_ok;} fatoora_Xml_validate_zatca_with_previous_invoice_hash_result;
+fatoora_Xml_validate_zatca_with_previous_invoice_hash_result fatoora_Xml_validate_zatca_with_previous_invoice_hash(DiplomatStringView xml, OptionStringView previous_invoice_hash, OptionStringView evaluated_at);
+
 typedef struct fatoora_Xml_validate_result {union {bool ok; BindingError* err;}; bool is_ok;} fatoora_Xml_validate_result;
 fatoora_Xml_validate_result fatoora_Xml_validate(DiplomatStringView xml);
 

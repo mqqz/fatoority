@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 
 namespace Fatoora;
 
@@ -20,5 +19,5 @@ public partial class SignedInvoice
     /// <exception cref="IssuanceValidationException">A check found an error. It has every finding and the report.</exception>
     /// <exception cref="FatooraException">Validation could not be completed.</exception>
     public LocallyValidatedInvoice ValidateForIssuance(ChainPosition position, DateTimeOffset? evaluatedAt = null) =>
-        ValidateForIssuanceAt(position, evaluatedAt?.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffffzzz", CultureInfo.InvariantCulture));
+        ValidateForIssuanceAt(position, evaluatedAt is { } time ? FatooraTime.Format(time) : null);
 }

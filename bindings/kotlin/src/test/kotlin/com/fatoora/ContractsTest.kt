@@ -86,9 +86,13 @@ class ContractsTest {
                         assertTrue(it.isValid)
                         assertEquals("2026-09-23T12:00:00+03:00", it.evaluatedAt)
                     }
-                    assertTrue(validated.warningsLen > java.math.BigInteger.ZERO)
-                    validated.warning(java.math.BigInteger.ZERO).use { assertEquals(Severity.Warning, it.severity) }
-                    assertFailsWith<InvalidInputException> { validated.warning(validated.warningsLen) }
+                    assertTrue(validated.warnings.isNotEmpty() && validated.warnings.all { it.severity == Severity.Warning })
+                    validated.report().use { report -> assertEquals(report.stages.flatMap { it.findings }, validated.warnings) }
+                    @Suppress("DEPRECATION") // The former members still work.
+                    run {
+                        validated.warning(java.math.BigInteger.ZERO).use { assertEquals(validated.warnings[0].code, it.code) }
+                        assertFailsWith<InvalidInputException> { validated.warning(validated.warningsLen) }
+                    }
                 }
                 signed.validateForIssuance(first).use { now -> now.report().use { assertTrue(it.isValid) } }
             }
@@ -106,22 +110,160 @@ class ContractsTest {
     }
 
     @Test fun zatcaValidationReturnsTypedReport() {
-        Xml.validateZatca("<wrong/>", """{"evaluated_at":"2026-09-23T12:00:00+03:00"}""").use { report ->
+        val time = java.time.OffsetDateTime.parse("2026-09-23T12:00+03:00")
+        Xml.validateZatca("<wrong/>", ZatcaValidationOptions(evaluatedAt = time)).use { report ->
             assertFalse(report.isValid)
             assertTrue(report.hasErrors)
             assertEquals("2026-09-23T12:00:00+03:00", report.evaluatedAt)
-            assertEquals(java.math.BigInteger.valueOf(6), report.stagesLen)
-            report.stage(java.math.BigInteger.ZERO).use { stage ->
-                assertEquals(ZatcaStage.Xsd, stage.stage)
-                assertEquals(ZatcaStageStatus.Completed, stage.status)
-                stage.finding(java.math.BigInteger.ZERO).use { finding ->
-                    assertEquals("XSD_INVALID", finding.code)
-                    assertEquals(Severity.Error, finding.severity)
-                }
-            }
+            assertEquals(6, report.stages.size)
+            val stage = report.stages[0]
+            assertEquals(ZatcaStage.Xsd, stage.stage)
+            assertEquals(ZatcaStageStatus.Completed, stage.status)
+            assertNull(stage.provenance)
+            assertEquals("XSD_INVALID", stage.findings[0].code)
+            assertEquals(Severity.Error, stage.findings[0].severity)
             assertTrue(report.toJson().contains("\"is_valid\":false"))
         }
+        val xml = File(System.getProperty("fatoora.fixtures"), "../issuance/first-invoice.xml").readText()
+        val hash = ChainPosition.first().use { it.previousInvoiceHash }
+        Xml.validateZatca(xml, ZatcaValidationOptions(previousInvoiceHash = hash)).use { report ->
+            assertTrue(report.isComplete && report.isValid)
+            assertTrue(report.stages[1].provenance!!.stylesheet.isNotEmpty())
+            assertTrue(report.stages[1].evaluatedAssertions.isNotEmpty())
+        }
+        Xml.validateZatca(xml).use { assertFalse(it.isComplete) }
+        assertFailsWith<ValidationException> { Xml.validateZatca(xml, ZatcaValidationOptions(" ")) }
         ComplianceCsid.create(Environment.Simulation, null, "token", "secret").use { assertNull(it.requestId) }
+    }
+
+    @Test fun listsArePlainCopies() {
+        val item = LineItemBuilder.create().use { line ->
+            line.setItemName("case")
+            line.setInvoicedQuantity(BigDecimal("3"))
+            line.setItemNetPrice(BigDecimal("100"))
+            line.setVatRate(BigDecimal("15"))
+            line.setVatCategory(VatCategory.Standard)
+            line.setItemSellerIdentifier("SKU-1")
+            Adjustment.percentOf(BigDecimal("300"), BigDecimal("10")).use { percentage ->
+                percentage.withReason("rebate", "95").use(line::addAllowance)
+            }
+            Adjustment.amount(BigDecimal("5")).use(line::addCharge)
+            line.build()
+        }
+        val note = OriginalInvoiceRef.create("INV-1", date = "2026-09-01").use {
+            InvoiceBuilder.newWithReference(InvoiceTypeKind.CreditNote, InvoiceSubType.Simplified, it, "return")
+        }
+        val finalized = note.use { builder ->
+            builder.setId("CN-1")
+            builder.setUuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d")
+            builder.setIssueDatetime(java.time.OffsetDateTime.parse("2026-01-01T01:30:59.999999999+03:00"))
+            builder.setCurrency("SAR")
+            builder.setPreviousInvoiceHash("hash")
+            builder.setInvoiceCounter(java.math.BigInteger.ONE)
+            builder.setVatCategory(VatCategory.Standard)
+            Address.create("SA", "Riyadh", "Street", "1234", "12345").use {
+                builder.setSeller("Seller", it, "301121971500003", "first", "CRN")
+            }
+            builder.addSellerIdentifier("second")
+            PaymentMeans.create("10", "by cash").use { means ->
+                means.withInstructionNote("second note").use(builder::addPaymentMeans)
+            }
+            builder.addNote("en", "Thank you")
+            builder.addNote("ar", "شكرا")
+            TaxExemption.create().use { none ->
+                Adjustment.amount(BigDecimal("5")).use { builder.addCharge(it, VatCategory.Standard, BigDecimal("15"), none) }
+            }
+            item.use(builder::addItem)
+            builder.build()
+        }
+        finalized.use {
+            val data = finalized.data()
+            assertEquals("2025-12-31T22:30:59Z", data.issueDatetime)
+            val line = data.lineItems.single()
+            assertEquals("case" to 0, line.description to line.totalAmount.compareTo(BigDecimal("275")))
+            assertEquals(listOf("rebate" to "95"), line.allowances.map { it.reason to it.reasonCode })
+            assertEquals(0, line.allowances[0].value.compareTo(BigDecimal("30")))
+            assertEquals(0, line.charges.single().value.compareTo(BigDecimal("5")))
+            assertEquals("SKU-1", line.itemSellerIdentifier?.value)
+            assertNull(line.itemBuyerIdentifier)
+            assertNull(line.exemption.reason)
+            assertEquals(AdjustmentKind.Charge to 1, data.adjustments.single().let { it.kind to it.taxCategoryCount })
+            assertEquals("INV-1" to "2026-09-01", data.billingReferences.single().let { it.id to it.issueDate })
+            assertEquals(listOf("en" to "Thank you", "ar" to "شكرا"), data.notes.map { it.languageId to it.text })
+            assertEquals(listOf("return", "by cash", "second note"), data.paymentMeans.single().instructionNotes)
+            data.seller().use { seller -> assertEquals(listOf("first", "second"), seller.identifiers.map { it.value }) }
+            finalized.totals().use { totals ->
+                assertEquals(0, totals.vatBreakdown.single().taxAmount.compareTo(BigDecimal("42")))
+            }
+            finalized.data().use { again ->
+                assertEquals(data.lineItems, again.lineItems)
+                assertEquals(line.hashCode(), again.lineItems[0].hashCode())
+                assertFalse(line.equals(line.charges[0]))
+            }
+            assertTrue(line.toString().startsWith("InvoiceLineItemData(itemGrossPrice="))
+            assertFailsWith<UnsupportedOperationException> { (data.lineItems as MutableList).clear() }
+            @Suppress("DEPRECATION") // The former members still work.
+            run {
+                assertEquals(java.math.BigInteger.ONE, data.lineItemsLen)
+                data.lineItem(java.math.BigInteger.ZERO).use { former ->
+                    assertEquals(line.description, former.description)
+                    assertEquals(AdjustmentKind.Allowance, former.adjustmentKind(java.math.BigInteger.ZERO))
+                }
+            }
+            val (references, payments) = data.billingReferences to data.paymentMeans
+            val (notes, adjustments) = data.notes to data.adjustments
+            data.close()
+            assertEquals(1, line.charges.size)
+            // The items of the lists go into another invoice, although the native objects are gone.
+            InvoiceBuilder.create(InvoiceTypeKind.CreditNote, InvoiceSubType.Simplified).use { copied ->
+                copied.setId("CN-1")
+                copied.setUuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d")
+                copied.setIssueDatetime("2025-12-31T22:30:59Z")
+                copied.setCurrency("SAR")
+                copied.setPreviousInvoiceHash("hash")
+                copied.setInvoiceCounter(java.math.BigInteger.ONE)
+                copied.setVatCategory(VatCategory.Standard)
+                Address.create("SA", "Riyadh", "Street", "1234", "12345").use {
+                    copied.setSeller("Seller", it, "301121971500003", "first", "CRN")
+                }
+                copied.addSellerIdentifier("second")
+                references.forEach(copied::addBillingReference)
+                payments.forEach(copied::addPaymentMeans)
+                notes.forEach { copied.addNote(it.languageId, it.text) }
+                adjustments.forEach(copied::addAdjustment)
+                copied.addItem(line)
+                copied.build().use { copy -> assertEquals(finalized.xml, copy.xml) }
+                assertFailsWith<FatooraException> { copied.addItem(line) } // Consumed by build.
+            }
+            InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use {
+                it.addAllowance(line.allowances[0], VatCategory.Standard, BigDecimal("15"), line.exemption)
+            }
+            assertFailsWith<IllegalStateException> { data.lineItems }
+        }
+        InvoiceLineItem.create("Item", BigDecimal.ONE, "PCE", BigDecimal.TEN, BigDecimal("15"), VatCategory.Standard).use { simple ->
+            assertTrue(simple.documentReferences.isEmpty() && simple.allowances.isEmpty())
+            OriginalInvoiceRef.create("PRE-1").use(simple::withDocumentReference).use { referring ->
+                simple.withDocumentReference(referring.documentReferences[0]).use {
+                    assertEquals(referring.documentReferences, it.documentReferences)
+                }
+            }
+            OriginalInvoiceRef.create("PRE-1").use(simple::withDocumentReference).use { referring ->
+                assertEquals("PRE-1", referring.documentReferences.single().id)
+            }
+            TaxExemption.create().use { none ->
+                VatBreakdown.create(VatCategory.Standard, BigDecimal("15"), BigDecimal.TEN, BigDecimal("1.5"), none)
+            }.use(simple::withTaxSubtotal).use { prepaid -> assertEquals(1, prepaid.taxSubtotals.size) }
+        }
+    }
+
+    @Test fun binaryListsAreCopied() {
+        val properties = File(System.getProperty("fatoora.fixtures"), "../csr-configs/csr-config-example-EN.properties").readText()
+        val csr = CsrProperties.fromStr(properties).use { csr -> SigningKey.generate().use { csr.build(it, Environment.NonProduction) } }
+        val owner = csr.use { it.extensionValuesDer() }
+        val values = owner.toList()
+        owner.close()
+        assertTrue(values.isNotEmpty() && values.all { it.isNotEmpty() })
+        assertFailsWith<IllegalStateException> { owner.toList() }
     }
 
     @Test fun amountsAreExactBigDecimals() {

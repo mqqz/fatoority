@@ -2,6 +2,7 @@
 import com.fatoora.*
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.time.OffsetDateTime
 
 fun pricePerPack(builder: InvoiceBuilder) {
     // --8<-- [start:price-per-pack]
@@ -87,7 +88,7 @@ fun newInvoice() = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Sim
 fun setHeader(builder: InvoiceBuilder) {
     builder.setId("INV-1002")
     builder.setUuid("0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11")
-    builder.setIssueDatetime("2026-10-26T09:30:00Z")
+    builder.setIssueDatetime(OffsetDateTime.parse("2026-10-26T12:30:00+03:00"))
     builder.setCurrency("SAR")
     builder.setInvoiceCounter(BigInteger.TWO)
     builder.setPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==")

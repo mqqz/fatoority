@@ -125,7 +125,7 @@ public partial class Address: IDisposable
     /// <returns>
     /// A <c>Address</c> allocated on Rust side.
     /// </returns>
-    public static Address Create(string countryCode, string city, string street, string buildingNumber, string postalCode, string? additionalStreet, string? additionalNumber, string? district)
+    public static Address Create(string countryCode, string city, string street, string buildingNumber, string postalCode, string? additionalStreet = null, string? additionalNumber = null, string? district = null)
     {
         unsafe
         {

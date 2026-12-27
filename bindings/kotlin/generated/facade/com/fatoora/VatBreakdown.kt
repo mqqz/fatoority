@@ -14,6 +14,11 @@ class VatBreakdown internal constructor(internal val raw: com.fatoora.raw.VatBre
         fun create(category: VatCategory, rate: java.math.BigDecimal, taxableAmount: java.math.BigDecimal, taxAmount: java.math.BigDecimal, exemption: TaxExemption): VatBreakdown = nativeCall(listOfNotNull(exemption)) {
             VatBreakdown(unwrap(com.fatoora.raw.VatBreakdown.new_(com.fatoora.raw.VatCategory.valueOf(category.name), decimalText(rate), decimalText(taxableAmount), decimalText(taxAmount), exemption.raw)))
         }
+
+        /** Like the other `create`, for a copy of [TaxExemption], such as an item of a list. */
+        @JvmStatic
+        fun create(category: VatCategory, rate: java.math.BigDecimal, taxableAmount: java.math.BigDecimal, taxAmount: java.math.BigDecimal, exemption: TaxExemptionData): VatBreakdown =
+            exemption.toNative().use { exemptionObject -> create(category, rate, taxableAmount, taxAmount, exemptionObject) }
     }
 
     @get:JvmName("hasVatRate")

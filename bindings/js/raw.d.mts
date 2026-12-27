@@ -604,7 +604,7 @@ export declare class Address {
   private constructor();
   withProvince(value: string): Address;
   get province(): string | null;
-  static create(countryCode: string, city: string, street: string, buildingNumber: string, postalCode: string, additionalStreet: string | null, additionalNumber: string | null, district: string | null): Address;
+  static create(countryCode: string, city: string, street: string, buildingNumber: string, postalCode: string, additionalStreet?: string | null, additionalNumber?: string | null, district?: string | null): Address;
   get city(): string;
   get street(): string;
   get buildingNumber(): string;
@@ -627,7 +627,7 @@ export declare class Adjustment {
    * Return a copy with an explicit amount, checked against the percentage calculation.
    */
   suppliedAmount(value: string): Adjustment;
-  withReason(reason: string | null, code: string | null): Adjustment;
+  withReason(reason?: string | null, code?: string | null): Adjustment;
   get value(): string;
   get baseAmount(): string | null;
   get percentage(): string | null;
@@ -671,8 +671,12 @@ export declare class Bytes {
 export declare class BytesList {
   #private;
   private constructor();
+  /** Copy all the values into new arrays. */
+  toArray(): Uint8Array[];
+  /** @deprecated Use `toArray()`. */
   len(): number;
   isEmpty(): boolean;
+  /** @deprecated Use `toArray()`. */
   get(index: number): Bytes;
 }
 
@@ -913,8 +917,8 @@ export declare class FinalizedInvoice {
 export declare class InvoiceBuilder {
   #private;
   private constructor();
-  addSellerIdentifier(value: string, scheme: string | null): void;
-  addBuyerIdentifier(value: string, scheme: string | null): void;
+  addSellerIdentifier(value: string, scheme?: string | null): void;
+  addBuyerIdentifier(value: string, scheme?: string | null): void;
   addVatBreakdown(value: VatBreakdown): void;
   addPaymentMeans(value: PaymentMeans): void;
   addNote(language: string | null, value: string): void;
@@ -926,7 +930,7 @@ export declare class InvoiceBuilder {
    * Append a document-level charge, mirroring core `InvoiceBuilder::charge`.
    */
   addCharge(value: Adjustment, category: VatCategory, rate: string, exemption: TaxExemption): void;
-  setBuyerWithoutAddress(name: string, vatId: string | null, otherId: string | null, scheme: string | null): void;
+  setBuyerWithoutAddress(name: string, vatId?: string | null, otherId?: string | null, scheme?: string | null): void;
   /**
    * Construct a credit or debit note with a complete billing reference.
    */
@@ -934,18 +938,23 @@ export declare class InvoiceBuilder {
   setPaymentInstruction(instruction: string): void;
   setPrepaidAmount(amount: string): void;
   setPayableRoundingAmount(amount: string): void;
-  setDelivery(actual: string | null, latest: string | null): void;
+  setDelivery(actual?: string | null, latest?: string | null): void;
   setTaxCurrency(currency: string, amount: string): void;
   addTaxExemption(category: VatCategory, rate: string, exemption: TaxExemption): void;
   addAdjustment(adjustment: AllowanceCharge): void;
   addItem(item: InvoiceLineItem): void;
-  static create(kind: InvoiceTypeKind, subtype: InvoiceSubType, originalId: string | null, originalUuid: string | null, originalDate: string | null, reason: string | null): InvoiceBuilder;
+  static create(kind: InvoiceTypeKind, subtype: InvoiceSubType, originalId?: string | null, originalUuid?: string | null, originalDate?: string | null, reason?: string | null): InvoiceBuilder;
   addBillingReference(value: OriginalInvoiceRef): void;
   setPurchaseOrderId(value: string): void;
   setContractId(value: string): void;
   setId(value: string): void;
   setUuid(value: string): void;
-  setIssueDatetime(value: string): void;
+  /**
+   * Set the time of issue. ZATCA's format is UTC in whole seconds, such as
+   * `2026-10-15T09:30:00Z`. A `Date` is converted to it, and its milliseconds are dropped, not
+   * rounded. A string must already have this format.
+   */
+  setIssueDatetime(value: Date | string): void;
   setCurrency(value: string): void;
   /**
    * Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
@@ -961,8 +970,8 @@ export declare class InvoiceBuilder {
   setChainPosition(value: ChainPosition): void;
   setVatCategory(value: VatCategory): void;
   setFlags(value: number): void;
-  setSeller(name: string, address: Address, vatId: string, otherId: string | null, scheme: string | null): void;
-  setBuyer(name: string, address: Address, vatId: string | null, otherId: string | null, scheme: string | null): void;
+  setSeller(name: string, address: Address, vatId: string, otherId?: string | null, scheme?: string | null): void;
+  setBuyer(name: string, address: Address, vatId?: string | null, otherId?: string | null, scheme?: string | null): void;
   addLineItem(description: string, quantity: string, unitCode: string, unitPrice: string, vatRate: string, category: VatCategory): void;
   build(): FinalizedInvoice;
 }
@@ -972,7 +981,11 @@ export declare class InvoiceData {
   private constructor();
   get issueTime(): string;
   get issueDate(): string;
+  /** The means of payment, in order. */
+  paymentMeans(): PaymentMeans[];
+  /** @deprecated Use `paymentMeans()`. */
   get paymentMeansLen(): number;
+  /** @deprecated Use `paymentMeans()`. */
   paymentMeans(index: number): PaymentMeans;
   get purchaseOrderId(): string | null;
   get contractId(): string | null;
@@ -981,7 +994,11 @@ export declare class InvoiceData {
   get latestDeliveryDate(): string | null;
   get taxCurrency(): string | null;
   get taxCurrencyAmount(): string | null;
+  /** Document-level discounts and charges. */
+  adjustments(): AllowanceCharge[];
+  /** @deprecated Use `adjustments()`. */
   get adjustmentsLen(): number;
+  /** @deprecated Use `adjustments()`. */
   adjustment(index: number): AllowanceCharge;
   get id(): string;
   get uuid(): string;
@@ -1000,13 +1017,25 @@ export declare class InvoiceData {
   seller(): Party;
   buyer(): Party | null;
   note(): InvoiceNote | null;
+  /** The invoice lines, in order. */
+  lineItems(): InvoiceLineItem[];
+  /** @deprecated Use `lineItems()`. */
   get lineItemsLen(): number;
+  /** @deprecated Use `lineItems()`. */
   lineItem(index: number): InvoiceLineItem;
   originalInvoiceRef(): OriginalInvoiceRef | null;
   get originalInvoiceReason(): string | null;
+  /** The invoice notes, in order. */
+  notes(): InvoiceNote[];
+  /** @deprecated Use `notes()`. */
   get notesLen(): number;
+  /** @deprecated Use `notes()`. */
   noteAt(index: number): InvoiceNote;
+  /** The earlier invoices this one refers to. A note starts with the invoice it corrects. */
+  billingReferences(): OriginalInvoiceRef[];
+  /** @deprecated Use `billingReferences()`. */
   get billingReferencesLen(): number;
+  /** @deprecated Use `billingReferences()`. */
   billingReference(index: number): OriginalInvoiceRef;
 }
 
@@ -1017,17 +1046,32 @@ export declare class InvoiceLineItem {
   get itemPriceDiscount(): string | null;
   get itemPriceBaseQuantity(): string | null;
   get itemPriceBaseQuantityUnitCode(): string | null;
+  /** The discounts on this line. */
+  allowances(): Adjustment[];
+  /** The charges on this line. */
+  charges(): Adjustment[];
+  /** @deprecated Use `allowances()` or `charges()`. */
   get adjustmentsLen(): number;
+  /** @deprecated Use `allowances()` or `charges()`. */
   adjustment(index: number): Adjustment;
+  /** @deprecated Use `allowances()` or `charges()`. */
   adjustmentKind(index: number): AdjustmentKind;
   itemSellerIdentifier(): OtherId | null;
   itemBuyerIdentifier(): OtherId | null;
   itemStandardIdentifier(): OtherId | null;
   withDocumentReference(reference: OriginalInvoiceRef): InvoiceLineItem;
   withTaxSubtotal(subtotal: VatBreakdown): InvoiceLineItem;
+  /** The documents this line refers to, such as a prepayment invoice. */
+  documentReferences(): OriginalInvoiceRef[];
+  /** @deprecated Use `documentReferences()`. */
   get documentReferencesLen(): number;
+  /** @deprecated Use `documentReferences()`. */
   documentReference(index: number): OriginalInvoiceRef;
+  /** VAT subtotals of the line, used for prepayments. */
+  taxSubtotals(): VatBreakdown[];
+  /** @deprecated Use `taxSubtotals()`. */
   get taxSubtotalsLen(): number;
+  /** @deprecated Use `taxSubtotals()`. */
   taxSubtotal(index: number): VatBreakdown;
   static create(description: string, quantity: string, unitCode: string, unitPrice: string, rate: string, category: VatCategory): InvoiceLineItem;
   withMetadata(id: string | null, exemption: TaxExemption): InvoiceLineItem;
@@ -1099,7 +1143,11 @@ export declare class InvoiceSigner {
 export declare class InvoiceTotals {
   #private;
   private constructor();
+  /** The VAT for each category and rate. */
+  vatBreakdown(): VatBreakdown[];
+  /** @deprecated Use `vatBreakdown()`. */
   get vatBreakdownLen(): number;
+  /** @deprecated Use `vatBreakdown()`. */
   vatBreakdown(index: number): VatBreakdown;
   get taxInclusive(): string;
   get taxAmount(): string;
@@ -1138,9 +1186,9 @@ export declare class LineItemBuilder {
   addCharge(value: Adjustment): void;
   addDocumentReference(value: OriginalInvoiceRef): void;
   addTaxSubtotal(value: VatBreakdown): void;
-  setItemSellerIdentifier(value: string, scheme: string | null): void;
-  setItemBuyerIdentifier(value: string, scheme: string | null): void;
-  setItemStandardIdentifier(value: string, scheme: string | null): void;
+  setItemSellerIdentifier(value: string, scheme?: string | null): void;
+  setItemBuyerIdentifier(value: string, scheme?: string | null): void;
+  setItemStandardIdentifier(value: string, scheme?: string | null): void;
 }
 
 /**
@@ -1169,7 +1217,7 @@ export declare class LocallyValidatedInvoice {
 export declare class OriginalInvoiceRef {
   #private;
   private constructor();
-  static create(id: string, uuid: string | null, date: string | null, time: string | null, typeCode: string | null): OriginalInvoiceRef;
+  static create(id: string, uuid?: string | null, date?: string | null, time?: string | null, typeCode?: string | null): OriginalInvoiceRef;
   get issueTime(): string | null;
   get documentTypeCode(): string | null;
   get id(): string;
@@ -1187,7 +1235,11 @@ export declare class OtherId {
 export declare class Party {
   #private;
   private constructor();
+  /** Identifiers other than the VAT number. */
+  identifiers(): OtherId[];
+  /** @deprecated Use `identifiers()`. */
   get identifiersLen(): number;
+  /** @deprecated Use `identifiers()`. */
   identifier(index: number): OtherId;
   address(): Address | null;
   vatId(): VatId | null;
@@ -1199,10 +1251,14 @@ export declare class PaymentMeans {
   #private;
   private constructor();
   withInstructionNote(value: string): PaymentMeans;
+  /** Notes, such as the reason for a credit note. */
+  instructionNotes(): string[];
+  /** @deprecated Use `instructionNotes()`. */
   get instructionNotesLen(): number;
+  /** @deprecated Use `instructionNotes()`. */
   instructionNoteAt(index: number): string;
-  static create(code: string, instruction: string | null): PaymentMeans;
-  withAccount(id: string | null, terms: string | null): PaymentMeans;
+  static create(code: string, instruction?: string | null): PaymentMeans;
+  withAccount(id?: string | null, terms?: string | null): PaymentMeans;
   get code(): string;
   get instructionNote(): string | null;
   get hasAccount(): boolean;
@@ -1483,7 +1539,7 @@ export declare class SigningKey {
 export declare class TaxExemption {
   #private;
   private constructor();
-  static create(code: string | null, reason: string | null): TaxExemption;
+  static create(code?: string | null, reason?: string | null): TaxExemption;
   get reasonCode(): string | null;
   get reason(): string | null;
 }
@@ -1580,11 +1636,23 @@ export declare class ValidationResults {
    * The overall status exactly as ZATCA sent it, or null when absent.
    */
   get statusRaw(): string | null;
+  /** Information that needs no action. */
+  infos(): ValidationMessage[];
+  /** @deprecated Use `infos()`. */
   get infoLen(): number;
+  /** @deprecated Use `infos()`. */
   infoMessage(index: number): ValidationMessage;
+  /** Problems that did not make ZATCA reject the invoice. */
+  warnings(): ValidationMessage[];
+  /** @deprecated Use `warnings()`. */
   get warningLen(): number;
+  /** @deprecated Use `warnings()`. */
   warningMessage(index: number): ValidationMessage;
+  /** Problems that made ZATCA reject the invoice. */
+  errors(): ValidationMessage[];
+  /** @deprecated Use `errors()`. */
   get errorLen(): number;
+  /** @deprecated Use `errors()`. */
   errorMessage(index: number): ValidationMessage;
 }
 
@@ -1619,7 +1687,7 @@ export declare class Xml {
    * `options_json` is limited to 4 KiB. Validation needs no configuration:
    * it mirrors the stateless core `Validator::validate_zatca`.
    */
-  static validateZatca(xml: string, optionsJson: string | null): ZatcaValidationReport;
+  static validateZatca(xml: string, optionsJson?: string | null): ZatcaValidationReport;
   /**
    * Check the XML against the UBL schema and business rules, mirroring core
    * `Validator::validate_xml`. Returns true or a validation error.
@@ -1649,7 +1717,7 @@ export declare class ZatcaClient {
    * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
    * or without a region. Another value is an invalid input error.
    */
-  prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage: string | null): RenewalRequest;
+  prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage?: string | null): RenewalRequest;
   prepareCheckInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid): InvoiceRequest;
   /**
    * Prepare the report of a simplified invoice, to send it yourself.
@@ -1657,13 +1725,13 @@ export declare class ZatcaClient {
    * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
    * or without a region. Another value is an invalid input error.
    */
-  prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: string | null): InvoiceRequest;
+  prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null): InvoiceRequest;
   /**
    * Prepare the clearance of a standard invoice, to send it yourself. Leave
    * `accept_language` unset, or `en`: that clearance is disabled is only recognised in
    * English.
    */
-  prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: string | null): InvoiceRequest;
+  prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null): InvoiceRequest;
   /**
    * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
    * it yourself. Use it only after the clearance of this invoice failed with an error for
@@ -1673,7 +1741,7 @@ export declare class ZatcaClient {
    * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
    * or without a region. Another value is an invalid input error.
    */
-  prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: string | null): InvoiceRequest;
+  prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null): InvoiceRequest;
 }
 
 /**
@@ -1780,12 +1848,17 @@ export declare class ZatcaStageReport {
    * Pinned rule source, for the CEN and KSA business-rule stages.
    */
   provenance(): ZatcaRuleSource | null;
+  /** Rules whose selected contexts were all evaluated. */
+  evaluatedAssertions(): string[];
+  /** @deprecated Use `evaluatedAssertions()`. */
   get evaluatedAssertionsLen(): number;
-  /**
-   * Assertion site at `index` whose selected contexts were all evaluated.
-   */
+  /** @deprecated Use `evaluatedAssertions()`. */
   evaluatedAssertion(index: number): string;
+  /** The problems found. */
+  findings(): ZatcaFinding[];
+  /** @deprecated Use `findings()`. */
   get findingsLen(): number;
+  /** @deprecated Use `findings()`. */
   finding(index: number): ZatcaFinding;
 }
 
@@ -1822,10 +1895,11 @@ export declare class ZatcaValidationReport {
    * Whether validation is complete and contains no error findings.
    */
   get isValid(): boolean;
+  /** The report of each stage, in order. */
+  stages(): ZatcaStageReport[];
+  /** @deprecated Use `stages()`. */
   get stagesLen(): number;
-  /**
-   * The stage report at `index`, in stage order.
-   */
+  /** @deprecated Use `stages()`. */
   stage(index: number): ZatcaStageReport;
   /**
    * The report serialized as JSON, including the derived `is_complete`,

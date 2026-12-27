@@ -11,8 +11,11 @@ import html
 import json
 from pathlib import Path
 import re
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import bridge_lists  # noqa: E402
 BINDINGS = ROOT / "bindings"
 
 
@@ -146,10 +149,13 @@ def python_api():
 def _block_comment(lines, index):
     """The `/** ... */` comment that ends just above `lines[index]`."""
     index -= 1
+    replacement = ""
     while index >= 0 and lines[index].strip().startswith("@"):
+        if used := re.match(r'\s*@Deprecated\("Use (.+)"\)$', lines[index]):
+            replacement = "Deprecated: use " + " or ".join(f"`{name}`" for name in used[1].split(" or ")) + "."
         index -= 1
-    if index < 0 or not lines[index].rstrip().endswith("*/"):
-        return ""
+    if replacement or index < 0 or not lines[index].rstrip().endswith("*/"):
+        return replacement
     end = index
     while "/**" not in lines[index]:
         index -= 1
@@ -230,7 +236,7 @@ def _typescript_members(entry, body, constants):
         if not text or text.startswith(("*", "/", "#", "private ")):
             continue
         doc = _block_comment(body, index)
-        doc = doc.replace("@deprecated Renamed", "Deprecated: renamed")
+        doc = doc.replace("@deprecated Renamed", "Deprecated: renamed").replace("@deprecated Use", "Deprecated: use")
         if "@internal" in doc or not re.match(r"(static |get |readonly |constructor|\w+\??[(:])", text):
             continue
         text = _balanced(body, index, ";")
@@ -295,8 +301,9 @@ def _xml_doc(lines, index):
     remarks = re.search(r"<remarks>(.*?)</remarks>", text, re.S)
     parts = [m[1].strip() for m in (summary, remarks) if m]
     if obsolete := next((m for line in lines[index + 1:start]
-                         if (m := re.match(r'\s*\[Obsolete\("Renamed to (\w+)\."\)\]', line))), None):
-        parts.insert(0, f"Deprecated: renamed to `{obsolete[1]}`.")
+                         if (m := re.match(r'\s*\[Obsolete\("(Renamed to|Use) (.+)\."\)\]', line))), None):
+        names = " or ".join(f"`{name}`" for name in obsolete[2].split(" or "))
+        parts.insert(0, f"Deprecated: {obsolete[1].lower()} {names}.")
     parts += [f"Throws `{name}` when {detail.strip()[0].lower() + detail.strip()[1:]}" if not detail.strip().startswith("`")
               else f"Throws `{name}`: {detail.strip()}" for name, detail in exceptions if detail.strip()]
     return "\n\n".join(p for p in parts if p)
@@ -365,7 +372,8 @@ def kotlin_api():
     types = {}
     facade = sorted((package / "generated/facade/com/fatoora").glob("*.kt"))
     source = package / "src/main/kotlin/com/fatoora"
-    for path in facade + [source / "Errors.kt", source / "RenewalOutcome.kt", source / "ZatcaClientBuilder.kt"]:
+    for path in facade + [source / "Errors.kt", source / "RenewalOutcome.kt", source / "ZatcaClientBuilder.kt",
+                          source / "ZatcaValidationOptions.kt"]:
         lines, current, companion = path.read_text().split("\n"), None, False
         for index, line in enumerate(lines):
             header = re.match(r"(?:open )?(enum class|sealed class|class|object|data class) (\w+)", line)
@@ -379,11 +387,18 @@ def kotlin_api():
                     current.members.append(Member("close", "method", "fun close()", "Release the native object. Safe to call twice."))
                 constructor = re.search(r"constructor\(", line)
                 if constructor and not re.search(r"(internal|private) constructor", line):
-                    parameters = _balanced([line[constructor.end():] if ") :" in line else line[constructor.end():] + " " + lines[index + 1]], 0, ")")
+                    if line.endswith("("):  # One property a line, each with its own comment: they are read below.
+                        code = [text for text in lines[index + 1:lines.index(")", index)]
+                                if not text.strip().startswith(("/**", "*"))]
+                        parameters = " ".join(text.strip() for text in code).rstrip(",")
+                    else:
+                        parameters = _balanced([line[constructor.end():] if ") :" in line else line[constructor.end():] + " " + lines[index + 1]], 0, ")")
                     clean = re.sub(r"\b(override )?val ", "", parameters)
-                    current.members.append(Member(name, "constructor", f"{name}({clean})"))
-                    for item in re.findall(r"(?:override )?val (\w+: \w+)", parameters):
-                        current.members.append(Member(item.split(":")[0], "property", "val " + item))
+                    entry = Member(name, "constructor", f"{name}({clean})".replace("java.time.", ""))
+                    entry.overloads = "@JvmOverloads" in line
+                    current.members.append(entry)
+                    for item in re.findall(r"(?:override )?val (\w+: [\w.]+\??)", "" if line.endswith("(") else parameters):
+                        current.members.append(Member(item.split(":")[0], "property", "val " + item.replace("java.time.", "")))
                 inline = re.search(r"\{ ([^}]+) \}$", line) if current.kind == "enum" else None
                 for value in inline[1].split(", ") if inline else ():
                     current.members.append(Member(value, "value", f"{name}.{value}"))
@@ -412,7 +427,7 @@ def kotlin_api():
             if not member or (member[1] == "        ") != companion:
                 continue
             text = _balanced(lines, index, "={" if member[2] == "val" else "{") if "(" not in line else _kotlin_function(lines, index)
-            text = re.sub(r" get\(\).*", "", text)
+            text = re.sub(r" get\(\).*", "", text).removesuffix(",")
             kind = "static" if companion else "property" if member[2] == "val" else "method"
             text = text.replace("java.math.", "").replace("java.time.", "")
             synthetic = any("@JvmSynthetic" in lines[i] for i in range(max(0, index - 2), index))
@@ -447,6 +462,8 @@ JAVA_TYPES = {"Int": "int", "Long": "long", "Boolean": "boolean", "ByteArray": "
 
 
 def _java_type(name):
+    if generic := re.fullmatch(r"List<(.+)>\??", name):
+        return f"List<{_java_type(generic[1])}>"
     return JAVA_TYPES.get(name.removesuffix("?"), name.removesuffix("?"))
 
 
@@ -482,7 +499,7 @@ def java_api():
                                            f"{type_} get{name[0].upper() + name[1:]}()", member.doc))
                 continue
             if member.kind == "property":
-                name, type_ = re.match(r"val (\w+): ([\w.?]+)", member.signature).groups()
+                name, type_ = re.match(r"val (\w+): ([\w.<>?]+)", member.signature).groups()
                 getter = name if re.match(r"(is|has)[A-Z]", name) and type_ == "Boolean" else "get" + name[0].upper() + name[1:]
                 if type_ == "Boolean" and name.startswith("has"):
                     getter = "get" + name[0].upper() + name[1:]
@@ -491,15 +508,22 @@ def java_api():
                 continue
             if member.kind == "constructor":
                 inner = member.signature[len(kotlin.name) + 1:-1]
-                java.members.append(Member(kotlin.name, "constructor", f"new {kotlin.name}({_java_parameters(inner)})", member.doc))
+                parameters = inner.split(", ")
+                required = sum(" = " not in part for part in parameters)
+                counts = range(required if member.overloads else len(parameters), len(parameters) + 1)
+                forms = [f"new {kotlin.name}({_java_parameters(', '.join(parameters[:count]))})" for count in counts]
+                java.members.append(Member(kotlin.name, "constructor", "\n".join(forms), member.doc))
                 continue
-            match = re.match(r"fun (\w+)\((.*)\)(?:: ([\w.?]+))?$", member.signature)
+            match = re.match(r"fun (\w+)\((.*)\)(?:: ([\w.<>?]+))?$", member.signature)
             prefix = "static " if member.kind == "static" else ""
             returns = _java_type(match[3] or "Unit")
             forms = [f"{prefix}{returns} {match[1]}({_java_parameters(match[2])})"]
             if getattr(member, "overloads", False) and " = " in match[2]:
                 forms.insert(0, f"{prefix}{returns} {match[1]}({_java_parameters(match[2], skip_defaults=True)})")
             java.members.append(Member(match[1], member.kind, "\n".join(forms), member.doc))
+        for member in java.members:  # The new lists are properties in Kotlin.
+            if member.doc.startswith("Deprecated: use"):
+                member.doc = re.sub(r"`(\w)(\w*)`", lambda m: f"`get{m[1].upper()}{m[2]}()`", member.doc)
         result.append(java)
     return result
 
@@ -667,12 +691,18 @@ SUMMARIES = {
 EXPLICIT = {"InvoiceFlag", "Environment", "ZatcaEnvironment", "Config"}  # Source comments describe the FFI, not the type.
 
 
+# Plain copies in C#, Kotlin and Java, next to the class that they are copied from.
+COPIES = {f"{name}Data" for name in bridge_lists.DATA}
+
+
 def canonical(name):
     return name if name.startswith("fatoora_") else name.removeprefix("Fatoora") or name
 
 
 def group_of(name):
     short = canonical(name)
+    if short in COPIES:
+        short = short.removesuffix("Data")
     for group, names in GROUPS.items():
         if short in names.split():
             return group

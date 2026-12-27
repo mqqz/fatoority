@@ -58,6 +58,59 @@ public partial class Adjustment: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    internal string ToJson()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.Adjustment>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    var result = Raw.Adjustment.ToJson(selfLease!.Ptr, &writeable);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>Adjustment</c> allocated on Rust side.
+    /// </returns>
+    internal static Adjustment FromJson(string json)
+    {
+        unsafe
+        {
+            if (json == null) throw new ArgumentNullException(nameof(json));
+            byte[] jsonBytes = Diplomat.Utf8.Clone(json);
+            fixed (byte* jsonPtr = jsonBytes)
+            {
+                var result = Raw.Adjustment.FromJson(new DiplomatSliceU8 { Ptr = jsonPtr, Len = (nuint)jsonBytes.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new Adjustment(result.Ok);
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>Adjustment</c> allocated on Rust side.
     /// </returns>
@@ -135,7 +188,7 @@ public partial class Adjustment: IDisposable
     /// <returns>
     /// A <c>Adjustment</c> allocated on Rust side.
     /// </returns>
-    public Adjustment WithReason(string? reason, string? code)
+    public Adjustment WithReason(string? reason = null, string? code = null)
     {
         unsafe
         {

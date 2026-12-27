@@ -20,6 +20,10 @@ VERSION = "0.8.0"
 # Examples that need a later release than VERSION are skipped until it catches up.
 SINCE = {"api": "0.9.0", "api_async": "0.9.0", "qr.rs": "0.9.0", "framework": "0.9.0", "journey": "0.9.0", "onboarding": "0.9.0",
          "quickstart": "0.9.0", "recovery": "0.9.0", "renewal": "0.9.0"}
+# These take the issue time or the validation options as types in these languages.
+SINCE |= {f"{stem}.{suffix}": "0.9.0" for stem, suffixes in (
+    ("creation", ("cs", "java", "kt", "mjs")), ("recipes", ("cs", "java", "kt", "mjs")), ("validation", ("cs", "java", "kt", "c")),
+) for suffix in suffixes}
 # Examples without an entry point.
 FUNCTIONS_ONLY = ("onboarding", "renewal")
 SAVED = ("Saved signed.xml",)
@@ -44,7 +48,7 @@ EXPECTED = {
 }
 # C examples take their files as arguments and write documents to standard output.
 C_ARGS = {"signing": "invoice.xml certificate.pem private-key.pem", "qr": "signed.xml", "csr": "csr.properties",
-          "validation": "invoice.xml", "validation --zatca": "invoice.xml validation-options.json"}
+          "validation": "invoice.xml", "validation --zatca": "invoice.xml previous-hash.txt"}
 
 
 def tool(name, default):
@@ -356,7 +360,9 @@ def check_language(name, workdir):
         for label in ("recovery", "recovery after a restart"):
             run(label, source / f"recovery.{language.suffix}")
     # The sample is unsigned, so the full profile reports findings and exits 1.
-    run("validation --zatca", source / f"validation.{language.suffix}", "--zatca", ok=(1,))
+    path = source / f"validation.{language.suffix}"
+    if released("validation", path):
+        run("validation --zatca", path, "--zatca", ok=(1,))
     for path in (p for stem in ("api*", *FUNCTIONS_ONLY) for p in sorted(source.glob(f"{stem}.{language.suffix}"))):
         if released(path.stem, path):
             example(f"{path.stem} (compiled only)", lambda path=path: language.check(folder, path))

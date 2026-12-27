@@ -32,10 +32,10 @@ export class InvoiceService implements OnModuleInit {
     } = this.sdk;
     try {
       const position = this.last ? ChainPosition.after(this.last.counter, this.last.hash) : ChainPosition.first();
-      const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+      const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
       builder.setId(invoiceId);
       builder.setUuid(randomUUID());
-      builder.setIssueDatetime(new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
+      builder.setIssueDatetime(new Date());
       builder.setCurrency('SAR');
       builder.setChainPosition(position);
       builder.setVatCategory(VatCategory.Standard);
@@ -44,7 +44,7 @@ export class InvoiceService implements OnModuleInit {
         Address.create('SA', 'Riyadh', 'King Fahd Road', '1234', '12222', null, '5678', 'Olaya'),
         '399999999900003', '7003339333', 'CRN',
       );
-      builder.addPaymentMeans(PaymentMeans.create('10', null));
+      builder.addPaymentMeans(PaymentMeans.create('10'));
       for (const line of lines) {
         builder.addLineItem(line.description, line.quantity, 'PCE', line.unitPrice, '15', VatCategory.Standard);
       }

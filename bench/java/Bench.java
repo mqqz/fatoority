@@ -2,6 +2,7 @@
 // service classes on the frozen sdk-parity fixtures. Run through run.py.
 import com.fatoora.InvoiceSigner;
 import com.fatoora.Xml;
+import com.fatoora.ZatcaValidationOptions;
 import com.fatoora.ZatcaValidationReport;
 import com.gazt.einvoicing.hashing.generation.service.impl.HashingGenerationServiceImpl;
 import com.gazt.einvoicing.signing.service.impl.SigningServiceImpl;
@@ -50,8 +51,8 @@ public final class Bench {
         return matcher.group(1).trim();
     }
 
-    private static String options(String pih) {
-        return "{\"previous_invoice_hash\":\"" + pih + "\"}";
+    private static ZatcaValidationOptions options(String pih) {
+        return new ZatcaValidationOptions(pih);
     }
 
     private static PrivateKey officialKey(byte[] pkcs8) throws Exception {
@@ -67,7 +68,7 @@ public final class Bench {
         return "valid";
     }
 
-    private static String oursValidate(String xml, String options) {
+    private static String oursValidate(String xml, ZatcaValidationOptions options) {
         try (ZatcaValidationReport report = Xml.validateZatca(xml, options)) {
             if (!report.isValid()) {
                 throw new IllegalStateException("our validation failed: " + report.toJson());
@@ -122,7 +123,7 @@ public final class Bench {
         String cert = Base64.getEncoder().encodeToString(certDer);
         PrivateKey key = officialKey(keyDer);
         String pih = match(PIH, xml, "PIH");
-        String options = options(pih);
+        ZatcaValidationOptions options = options(pih);
 
         try (InvoiceSigner signer = InvoiceSigner.fromDer(certDer, keyDer)) {
             HashingGenerationServiceImpl officialHash = new HashingGenerationServiceImpl();

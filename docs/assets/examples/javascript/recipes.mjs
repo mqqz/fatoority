@@ -8,20 +8,20 @@ import {
 function setHeader(builder) {
   builder.setId('INV-1002');
   builder.setUuid('0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11');
-  builder.setIssueDatetime('2026-10-26T09:30:00Z');
+  builder.setIssueDatetime(new Date('2026-10-26T12:30:00+03:00'));
   builder.setCurrency('SAR');
   builder.setInvoiceCounter(2n);
   builder.setPreviousInvoiceHash('NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==');
   builder.setVatCategory(VatCategory.Standard);
   builder.setSeller('Example Store', Address.create(
     'SA', 'Riyadh', 'King Fahd Road', '1234', '12222', null, '5678', 'Olaya',
-  ), '399999999900003', null, null);
-  builder.addPaymentMeans(PaymentMeans.create('10', null));
+  ), '399999999900003');
+  builder.addPaymentMeans(PaymentMeans.create('10'));
   return builder;
 }
 
 const newInvoice = () => setHeader(
-  InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null),
+  InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified),
 );
 
 const recipes = {
@@ -36,7 +36,7 @@ const recipes = {
     line.setItemPriceBaseQuantity('10'); // ... every 10 units
     line.setVatCategory(VatCategory.Standard);
     line.setVatRate('15');
-    line.addAllowance(Adjustment.amount('10').withReason('Volume discount', null));
+    line.addAllowance(Adjustment.amount('10').withReason('Volume discount'));
     builder.addItem(line.build());
     // --8<-- [end:price-per-pack]
     return builder;
@@ -47,8 +47,8 @@ const recipes = {
     builder.addLineItem('Notebook', '2', 'PCE', '50', '15', VatCategory.Standard);
     // --8<-- [start:document-discount]
     builder.addAllowance(
-      Adjustment.amount('10').withReason('Loyalty discount', null),
-      VatCategory.Standard, '15', TaxExemption.create(null, null),
+      Adjustment.amount('10').withReason('Loyalty discount'),
+      VatCategory.Standard, '15', TaxExemption.create(),
     );
     // --8<-- [end:document-discount]
     return builder;
@@ -71,7 +71,7 @@ const recipes = {
     // --8<-- [start:credit-note]
     const builder = InvoiceBuilder.newWithReference(
       InvoiceTypeKind.CreditNote, InvoiceSubType.Simplified,
-      OriginalInvoiceRef.create('INV-1001', null, null, null, null),
+      OriginalInvoiceRef.create('INV-1001'),
       'Return of goods',
     );
     // --8<-- [end:credit-note]
@@ -95,7 +95,7 @@ const recipes = {
       'PRE-1001', 'b2a43c49-3aab-4e3b-9d67-0da45a5e33cc', '2026-10-25', '09:00:00Z', '386',
     ));
     advance.addTaxSubtotal(VatBreakdown.create(
-      VatCategory.Standard, '15', '20', '3', TaxExemption.create(null, null),
+      VatCategory.Standard, '15', '20', '3', TaxExemption.create(),
     ));
     builder.addItem(advance.build());
     builder.setPrepaidAmount('23');

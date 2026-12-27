@@ -131,12 +131,9 @@ public class FatooraException : Exception
             {
                 return FromCode(error.Code, error.Message, error.DetailsJson);
             }
-            var findings = new ZatcaFinding[error.IssuanceFindingsLen];
-            for (int i = 0; i < findings.Length; i++)
-            {
-                findings[i] = error.IssuanceFinding((nuint)i)!;
-            }
-            return new IssuanceValidationException(error.Message, error.DetailsJson, Array.AsReadOnly(findings), report);
+            var findings = PlainData.List(
+                error.IssuanceFindingsLen, index => error.IssuanceFinding(index)!, item => new ZatcaFindingData(item));
+            return new IssuanceValidationException(error.Message, error.DetailsJson, findings, report);
         }
     }
 
@@ -174,11 +171,11 @@ public class ValidationException : FatooraException
 }
 
 /// <summary>A signed invoice did not pass <see cref="SignedInvoice.ValidateForIssuance"/> (code 2).</summary>
-/// <remarks>The finalizer releases the findings and the report, so you do not have to dispose them.</remarks>
+/// <remarks>The finalizer releases the report, so you do not have to dispose it.</remarks>
 public class IssuanceValidationException : ValidationException
 {
     internal IssuanceValidationException(
-        string message, string detailsJson, IReadOnlyList<ZatcaFinding> findings, ZatcaValidationReport report)
+        string message, string detailsJson, IReadOnlyList<ZatcaFindingData> findings, ZatcaValidationReport report)
         : base(message, detailsJson)
     {
         Findings = findings;
@@ -188,7 +185,7 @@ public class IssuanceValidationException : ValidationException
     /// <summary>
     /// Every finding, errors and warnings: those of the report, then those of the checks that it does not cover.
     /// </summary>
-    public IReadOnlyList<ZatcaFinding> Findings { get; }
+    public IReadOnlyList<ZatcaFindingData> Findings { get; }
 
     /// <summary>
     /// The report of the ZATCA profile. It can be valid, if only one of the other checks found an error.

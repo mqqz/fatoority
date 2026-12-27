@@ -36,12 +36,13 @@ not know it. Then the property that ends in `Raw`, such as `ReportingStatusRaw`,
 text.
 
 Simple values are properties, such as `invoice.Xml`. Anything that returns another object is a
-method, such as `signed.Totals()` or `response.ValidationResults()`.
+method, such as `signed.Totals()` or `response.ValidationResults()`. [Lists](invoice-model.md#lists) are
+properties too, such as `results.Warnings`.
 
 ## Disposing objects
 
 Almost every object holds memory outside .NET. Dispose them all with `using`, also the ones you
-get from a method:
+get from a method. The items of a list are plain records and have nothing to dispose:
 
 ```csharp
 using var key = SigningKey.Generate();

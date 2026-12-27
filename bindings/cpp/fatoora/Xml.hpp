@@ -28,6 +28,9 @@ namespace capi {
     typedef struct fatoora_Xml_validate_zatca_result {union {fatoora::capi::ZatcaValidationReport* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_validate_zatca_result;
     fatoora_Xml_validate_zatca_result fatoora_Xml_validate_zatca(diplomat::capi::DiplomatStringView xml, diplomat::capi::OptionStringView options_json);
 
+    typedef struct fatoora_Xml_validate_zatca_with_previous_invoice_hash_result {union {fatoora::capi::ZatcaValidationReport* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_validate_zatca_with_previous_invoice_hash_result;
+    fatoora_Xml_validate_zatca_with_previous_invoice_hash_result fatoora_Xml_validate_zatca_with_previous_invoice_hash(diplomat::capi::DiplomatStringView xml, diplomat::capi::OptionStringView previous_invoice_hash, diplomat::capi::OptionStringView evaluated_at);
+
     typedef struct fatoora_Xml_validate_result {union {bool ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_validate_result;
     fatoora_Xml_validate_result fatoora_Xml_validate(diplomat::capi::DiplomatStringView xml);
 
@@ -52,6 +55,13 @@ inline diplomat::result<std::unique_ptr<fatoora::PendingXmlSignature>, std::uniq
 inline diplomat::result<std::unique_ptr<fatoora::ZatcaValidationReport>, std::unique_ptr<fatoora::BindingError>> fatoora::Xml::validate_zatca(std::string_view xml, std::optional<std::string_view> options_json) {
     auto result = fatoora::capi::fatoora_Xml_validate_zatca({xml.data(), xml.size()},
         options_json.has_value() ? (diplomat::capi::OptionStringView{ { {options_json.value().data(), options_json.value().size()} }, true }) : (diplomat::capi::OptionStringView{ {}, false }));
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ZatcaValidationReport>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ZatcaValidationReport>>(std::unique_ptr<fatoora::ZatcaValidationReport>(fatoora::ZatcaValidationReport::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ZatcaValidationReport>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::ZatcaValidationReport>, std::unique_ptr<fatoora::BindingError>> fatoora::Xml::validate_zatca_with_previous_invoice_hash(std::string_view xml, std::optional<std::string_view> previous_invoice_hash, std::optional<std::string_view> evaluated_at) {
+    auto result = fatoora::capi::fatoora_Xml_validate_zatca_with_previous_invoice_hash({xml.data(), xml.size()},
+        previous_invoice_hash.has_value() ? (diplomat::capi::OptionStringView{ { {previous_invoice_hash.value().data(), previous_invoice_hash.value().size()} }, true }) : (diplomat::capi::OptionStringView{ {}, false }),
+        evaluated_at.has_value() ? (diplomat::capi::OptionStringView{ { {evaluated_at.value().data(), evaluated_at.value().size()} }, true }) : (diplomat::capi::OptionStringView{ {}, false }));
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ZatcaValidationReport>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ZatcaValidationReport>>(std::unique_ptr<fatoora::ZatcaValidationReport>(fatoora::ZatcaValidationReport::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ZatcaValidationReport>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
