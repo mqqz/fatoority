@@ -663,3 +663,43 @@ fn a_request_with_another_signature_algorithm_does_not_verify() {
     // The key is still the one that the request names.
     assert_eq!(changed.public_key().unwrap(), key.public_key());
 }
+
+/// A request that can be read, but whose key or signature the library cannot use.
+#[test]
+fn a_request_with_another_curve_or_a_broken_signature_does_not_verify() {
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&SigningKey::generate(), Environment::NonProduction)
+        .unwrap();
+    let der = csr.to_der().unwrap();
+
+    // secp256k1 (1.3.132.0.10) becomes secp224r1 (1.3.132.0.33) in the public key.
+    let curve = [0x06, 0x05, 0x2b, 0x81, 0x04, 0x00, 0x0a];
+    let at = der
+        .windows(curve.len())
+        .position(|window| window == curve)
+        .unwrap();
+    let mut other_curve = der.clone();
+    other_curve[at + curve.len() - 1] = 0x21;
+    let changed = Csr::from_der(&other_curve).unwrap();
+    assert!(changed.public_key().is_err());
+    let error = changed.verify().unwrap_err();
+    assert!(error.to_string().contains("public key"), "{error}");
+
+    // The signature is the last bit string: its content is no longer a DER sequence.
+    let start = (0..der.len() - 3)
+        .rev()
+        .find(|&i| {
+            der[i] == 0x03 && usize::from(der[i + 1]) == der.len() - i - 2 && der[i + 2] == 0
+        })
+        .unwrap();
+    let mut broken = der.clone();
+    assert_eq!(broken[start + 3], 0x30);
+    broken[start + 3] = 0x31;
+    let error = Csr::from_der(&broken).unwrap().verify().unwrap_err();
+    assert!(
+        matches!(error, CsrError::InvalidSignature { .. }),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("malformed"), "{error}");
+}
