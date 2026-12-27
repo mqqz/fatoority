@@ -75,6 +75,19 @@ For local XML output, start with [invoice creation](https://docs.fatoority.com/g
 | 📩 [CSR Generation](https://docs.fatoority.com/guides/csr/) | Generate signing keys and certificate requests for device onboarding. |
 | 📨 [API Requests](https://docs.fatoority.com/guides/api/) | Obtain and renew credentials, check compliance, report simplified invoices, and request standard-invoice clearance. |
 
+## 🧰 Free ZATCA tools
+
+Try fatoority in your browser before you install anything. Nothing you paste is uploaded.
+
+- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): check an invoice against the UBL schema and all 257 business rules
+- [ZATCA QR code decoder](https://fatoority.com/tools/qr-decoder/): read the seller, VAT number and totals in a QR code
+- [Invoice hash calculator](https://fatoority.com/tools/invoice-hash/): compute the hash and compare it with the one in the XML
+- [Sample invoice generator](https://fatoority.com/tools/sample-invoice/): get a valid invoice XML to test with
+- [Invoice XML viewer](https://fatoority.com/tools/xml-visualiser/): see the XML as a readable invoice
+- [CSR decoder](https://fatoority.com/tools/csr-decoder/) and [CSID certificate inspector](https://fatoority.com/tools/certificate-inspector/): see what a CSR or certificate contains
+
+Got an error from ZATCA? Look it up in [ZATCA errors explained](https://fatoority.com/errors/).
+
 ## 📥 Installation
 <details>
 <summary>Rust</summary>
