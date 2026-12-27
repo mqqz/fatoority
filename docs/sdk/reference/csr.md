@@ -17,16 +17,17 @@ All nine are required. The middle column is the name in a properties file, like 
 | Property | In a file | Value |
 | --- | --- | --- |
 | `{{ name("common_name") }}` | `csr.common.name` | A name for the device or program |
-| `{{ name("serial_number") }}` | `csr.serial.number` | Its serial number, in the form `1-Maker|2-Model|3-Number` |
-| `{{ name("organization_identifier") }}` | `csr.organization.identifier` | The VAT number of the business |
-| `{{ name("organization_unit_name") }}` | `csr.organization.unit.name` | The branch |
+| `{{ name("serial_number") }}` | `csr.serial.number` | Its serial number, in the form <code>1-Maker&#124;2-Model&#124;3-Number</code>, with something in each part |
+| `{{ name("organization_identifier") }}` | `csr.organization.identifier` | The VAT number of the business: 15 digits that start and end with `3` |
+| `{{ name("organization_unit_name") }}` | `csr.organization.unit.name` | The branch. For a member of a VAT group, whose VAT number has `1` as its 11th digit, the 10-digit TIN of the member. |
 | `{{ name("organization_name") }}` | `csr.organization.name` | The registered name |
 | `{{ name("country_name") }}` | `csr.country.name` | Two letters, such as `SA` |
-| `{{ name("invoice_type") }}` | `csr.invoice.type` | Four digits, each `0` or `1`. `1000` is standard invoices, `0100` simplified, `1100` both. |
+| `{{ name("invoice_type") }}` | `csr.invoice.type` | Four digits, each `0` or `1`. `1000` is standard invoices, `0100` simplified, `1100` both. One of the first two has to be `1`. |
 | `{{ name("location_address") }}` | `csr.location.address` | The address |
 | `{{ name("industry_business_category") }}` | `csr.industry.business.category` | The kind of business |
 
-Text cannot be blank or contain `! @ # $ % & * _ <`. ZATCA can still refuse values that pass
+Text cannot be blank or contain `! @ # $ % & * _ <`, and the formats in the table are checked, so
+that a mistake does not cost you a one-time password. ZATCA can still refuse values that pass
 these checks: the library does not look up your VAT number or serial number.
 
 A file has one `key=value` per line, in UTF-8. Unknown keys are ignored, and the last of two

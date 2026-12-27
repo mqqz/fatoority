@@ -68,6 +68,12 @@ The old names still work and are deprecated.
   and load as either type: save them again to add it. In a format without field names, such as
   `bincode`, load them as the new `LegacyCsidCredentials` and say which they are. `Serialize`
   and `Deserialize` are only implemented for `ComplianceCsid` and `ProductionCsid`.
+- `CsrProperties` checks the formats of ZATCA's guideline, in `new`, `from_str` and
+  `from_file`: the VAT number has 15 digits that start and end with 3, the serial number has
+  the form `1-...|2-...|3-...`, the invoice type permits standard or simplified documents, and
+  the unit of a VAT group member is its 10-digit TIN. Such values were accepted, and ZATCA
+  refused the request, which cost a one-time password. The error is `CsrError::Validation`
+  with the field.
 - A failed connection is the new `ZatcaError::ConnectFailed` instead of `NetworkError`.
   Nothing was sent then. `is_transient()` and the kind are the same as before.
 - `ZatcaError::ClientState` has a `ClientStateProblem`, such as `EnvironmentMismatch`,
@@ -278,6 +284,10 @@ The old names still work and are deprecated.
   invalid-input error with the reason `unsupported_language`.
 - A renewal whose answer is not clear is a parse error of the type
   `api_renewal_response`, and credential errors never contain the token or secret.
+- CSR properties are checked for the formats of ZATCA's guideline: a VAT number of 15 digits
+  that starts and ends with 3, a serial number of the form `1-...|2-...|3-...`, an invoice type
+  that permits standard or simplified documents, and the 10-digit TIN as the unit of a VAT group
+  member. Such values were accepted before, and ZATCA refused the request.
 - A request with an OTP, for first credentials or a renewal, that gets no complete answer is a
   network error of the type `api_credentials_response_lost`. It was `network`,
   `api_response_read` or `api_response_too_large`, and said that the same request can be sent

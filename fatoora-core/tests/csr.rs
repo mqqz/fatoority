@@ -166,6 +166,92 @@ fn validation_errors_name_the_failing_field() {
     }
 }
 
+/// Issue 155: ZATCA refuses these, which costs a one-time password.
+#[test]
+fn the_formats_of_the_guideline_are_checked() {
+    fn refused(edit: fn(&mut CsrFields)) -> (&'static str, String) {
+        let mut input = fields();
+        edit(&mut input);
+        match CsrProperties::new(input) {
+            Err(CsrError::Validation { field, message }) => (field, message),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    for edit in [
+        (|f| f.organization_identifier = "12".into()) as fn(&mut CsrFields),
+        |f| f.organization_identifier = "39999999990000".into(),
+        |f| f.organization_identifier = "3999999999000033".into(),
+        |f| f.organization_identifier = "299999999900003".into(),
+        |f| f.organization_identifier = "399999999900002".into(),
+        |f| f.organization_identifier = "3999999999000a3".into(),
+        // Not ASCII digits.
+        |f| f.organization_identifier = "٣99999999900003".into(),
+    ] {
+        let (field, message) = refused(edit);
+        assert_eq!(field, "organization_identifier");
+        assert!(
+            message.contains("15-digit VAT registration number"),
+            "{message}"
+        );
+    }
+    for edit in [
+        (|f| f.serial_number = "nonsense".into()) as fn(&mut CsrFields),
+        |f| f.serial_number = "1-TST|2-TST".into(),
+        |f| f.serial_number = "1-TST|3-123|2-TST".into(),
+        |f| f.serial_number = "1-|2-TST|3-123".into(),
+        |f| f.serial_number = "1-TST|2- |3-123".into(),
+        |f| f.serial_number = "1-TST|2-TST|3-".into(),
+        |f| f.serial_number = " 1-TST|2-TST|3-123".into(),
+    ] {
+        let (field, message) = refused(edit);
+        assert_eq!(field, "serial_number");
+        assert!(message.contains("1-<solution name>|2-<model or version>|3-<serial number>"));
+    }
+    for edit in [
+        (|f| f.invoice_type = "0000".into()) as fn(&mut CsrFields),
+        |f| f.invoice_type = "0011".into(),
+    ] {
+        let (field, message) = refused(edit);
+        assert_eq!(field, "invoice_type");
+        assert!(message.contains("permits no invoice"), "{message}");
+    }
+    // The 11th digit of the VAT number says that it is a group.
+    for edit in [
+        (|f| f.organization_identifier = "399999999910003".into()) as fn(&mut CsrFields),
+        |f| {
+            f.organization_identifier = "399999999910003".into();
+            f.organization_unit_name = "399999999".into();
+        },
+        |f| {
+            f.organization_identifier = "399999999910003".into();
+            f.organization_unit_name = "39999999990".into();
+        },
+    ] {
+        let (field, message) = refused(edit);
+        assert_eq!(field, "organization_unit_name");
+        assert!(message.contains("10-digit TIN"), "{message}");
+    }
+
+    for accepted in [
+        (|f| f.invoice_type = "1000".into()) as fn(&mut CsrFields),
+        |f| f.invoice_type = "0100".into(),
+        |f| f.invoice_type = "1111".into(),
+        |f| f.serial_number = "1-My Solution|2-v1.2|3-ed22f1d8-e6a2-1118".into(),
+        // A part can have the separator of the next one in it.
+        |f| f.serial_number = "1-A|B|2-C|3-D|E".into(),
+        |f| {
+            f.organization_identifier = "399999999910003".into();
+            f.organization_unit_name = "3999999999".into();
+        },
+        // Outside a group the unit is any text, also ten digits.
+        |f| f.organization_unit_name = "1234567890".into(),
+    ] {
+        let mut input = fields();
+        accepted(&mut input);
+        CsrProperties::new(input).unwrap();
+    }
+}
+
 #[test]
 fn test_parse_csr_config() {
     let config_path = Path::new(env!("CARGO_MANIFEST_DIR"))

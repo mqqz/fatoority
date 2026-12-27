@@ -4,6 +4,7 @@ use super::{
     FailureKind,
     xml::{NodeId, XmlView, a, b, normalize_space},
 };
+use crate::identifier::{ascii_digits, is_vat_number};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum IdentityCheck {
@@ -197,8 +198,7 @@ impl IdentityCheck {
                     "AccountingCustomerParty"
                 };
                 let value = global(&[a(role), a("Party"), a("PartyTaxScheme"), b("CompanyID")])?;
-                Ok((matches!(self, BuyerVat) && value.is_empty())
-                    || (ascii_digits(value, 15) && value.starts_with('3') && value.ends_with('3')))
+                Ok((matches!(self, BuyerVat) && value.is_empty()) || is_vat_number(value))
             }
             BuyerPhone => {
                 let value = global(&[
@@ -262,9 +262,6 @@ pub(super) fn optional_length(
         .is_none_or(|value| (min..=max).contains(&value.chars().count())))
 }
 
-fn ascii_digits(value: &str, len: usize) -> bool {
-    value.len() == len && value.bytes().all(|b| b.is_ascii_digit())
-}
 fn valid_identifier(value: &str, prefix: Option<char>) -> bool {
     ascii_digits(value, 10) && prefix.is_none_or(|p| value.starts_with(p))
 }
