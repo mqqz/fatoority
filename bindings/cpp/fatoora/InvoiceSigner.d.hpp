@@ -55,9 +55,29 @@ public:
 
   inline diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>> sign(fatoora::FinalizedInvoice& invoice) const;
 
+  /**
+   * `sign` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `sign` passes the time of the host,
+   * because WASM has no clock.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>> sign_at(fatoora::FinalizedInvoice& invoice, std::string_view signing_time) const;
+
   inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> sign_xml(std::string_view xml) const;
   template<typename W>
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> sign_xml_write(std::string_view xml, W& writeable_output) const;
+
+  /**
+   * `sign_xml` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `sign_xml` passes the time of the host,
+   * because WASM has no clock.
+   */
+  inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> sign_xml_at(std::string_view xml, std::string_view signing_time) const;
+  template<typename W>
+  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> sign_xml_at_write(std::string_view xml, std::string_view signing_time, W& writeable_output) const;
 
     inline const fatoora::capi::InvoiceSigner* AsFFI() const;
     inline fatoora::capi::InvoiceSigner* AsFFI();

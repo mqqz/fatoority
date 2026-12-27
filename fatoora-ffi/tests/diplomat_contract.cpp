@@ -231,6 +231,24 @@ static void certificate_contract(const std::string &path) {
     assert(fatoora::PublicKey::from_sec1(point->as_slice()).ok().value()->to_spki_pem().ok().value() == pem);
     auto p256 = fatoora::Certificate::from_pem(read_file(certs + "synthetic_p256.pem")).ok().value();
     assert(p256->public_key().err().value()->code() == 1);
+
+    // Issue 164: preparing at a time from the caller. The bytes to sign are the invoice hash,
+    // which has no time in it.
+    const auto parity = path.substr(0, path.find("sdk-parity/")) + "sdk-parity/";
+    const auto signing_der = read_file(parity + "credentials/certificate.der");
+    auto signing = fatoora::Certificate::from_der(
+        {reinterpret_cast<const uint8_t *>(signing_der.data()), signing_der.size()}).ok().value();
+    const auto unsigned_xml = read_file(parity + "cases/simplified-invoice/input.xml");
+    const auto prehash = [&](std::string_view time) {
+        auto pending = fatoora::Xml::begin_signing_at(unsigned_xml, *signing, time).ok().value();
+        auto bytes = pending->prehash();
+        return std::string(bytes.begin(), bytes.end());
+    };
+    assert(prehash("2026-12-23T12:00:00+03:00") == prehash("2026-12-23T09:00:00Z"));
+    assert(prehash("2026-12-23T09:00:00Z").size() == 32);
+    // The certificate is not valid then, and this is no time.
+    assert(fatoora::Xml::begin_signing_at(unsigned_xml, *signing, "1999-01-01T00:00:00Z").is_err());
+    assert(fatoora::Xml::begin_signing_at(unsigned_xml, *signing, "yesterday").err().value()->code() == 1);
 }
 
 static void cleared_contract(const std::string &fixture) {

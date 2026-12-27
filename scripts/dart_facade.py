@@ -115,6 +115,8 @@ DATE_TIMES = {
     ("Certificate", "notAfter"), ("Certificate", "notBefore"),
     ("InvoiceData", "issueDatetime"),
     ("SignedInvoice", "validateForIssuance", "evaluatedAt"),
+    ("InvoiceSigner", "signAt", "signingTime"), ("InvoiceSigner", "signXmlAt", "signingTime"),
+    ("FinalizedInvoice", "beginSigningAt", "signingTime"),
     ("ZatcaValidationReport", "evaluatedAt"),
 }
 # Methods that use up a native object, even when they fail. The value is the
@@ -122,6 +124,7 @@ DATE_TIMES = {
 CONSUMING = {
     ("InvoiceBuilder", "build"): None, ("LineItemBuilder", "build"): None,
     ("InvoiceSigner", "sign"): "invoice",
+    ("InvoiceSigner", "signAt"): "invoice",
 } | {(f"Pending{kind}Signature", method): None
      for kind in ("Csr", "Invoice", "Xml") for method in ("finishDer", "finishRaw")}
 # What a used-up object has been, for the error message.
@@ -232,6 +235,24 @@ Builds a line item from explicit values, for amounts [InvoiceLineItem.new] would
 
 [build] consumes the builder, even when it fails.""",
     ("Certificate", "notBefore"): "Start of the validity period.",
+    ("InvoiceSigner", "signAt"): """\
+[sign] at a time that you give instead of the time of the system clock, for an
+application that decides with another clock, such as its database, and for tests.
+
+The certificate must be valid at [signingTime], and it is the signing time in the
+invoice, which states it in UTC and whole seconds.""",
+    ("InvoiceSigner", "signXmlAt"): """\
+[signXml] at a time that you give instead of the time of the system clock, for an
+application that decides with another clock, such as its database, and for tests.
+
+The certificate must be valid at [signingTime], and it is the signing time in the
+invoice, which states it in UTC and whole seconds.""",
+    ("FinalizedInvoice", "beginSigningAt"): """\
+[beginSigning] at a time that you give instead of the time of the system clock, for an
+application that decides with another clock, such as its database, and for tests.
+
+The certificate must be valid at [signingTime], and it is the signing time in the
+invoice, which states it in UTC and whole seconds.""",
     ("Certificate", "notAfter"): "End of the validity period, inclusive.",
     ("CsrProperties", "parse"): "Parses `csr.*` properties text.",
     ("CsrProperties", "fromFile"): "Loads a `csr.*` properties file.",

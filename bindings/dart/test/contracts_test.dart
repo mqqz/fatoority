@@ -508,6 +508,34 @@ void main() {
   });
 
   group('signing', () {
+    test('signing at a time uses that time', () {
+      // Issue 164: the caller gives the time, so two signings are the same.
+      final signer = newSigner();
+      final at = DateTime.utc(2026, 12, 23, 9);
+      final signed = signer.signXmlAt(invoiceXml, at);
+      expect(signed, contains('2026-12-23T09:00:00'));
+      expect(signer.signXmlAt(invoiceXml, at.toLocal()), signed);
+      expect(
+        signer.signXmlAt(invoiceXml, at.add(const Duration(seconds: 1))),
+        isNot(signed),
+      );
+      final invoice = FinalizedInvoice.fromXml(invoiceXml);
+      final certificate = signer.certificate();
+      final prehash = invoice.beginSigningAt(certificate, at).prehash;
+      expect(
+        Xml.beginSigningAt(invoice.xml, certificate, at).prehash,
+        prehash,
+      );
+      expect(signer.signAt(invoice, at).signingTime, '2026-12-23T09:00:00');
+      // It used up the invoice, like sign.
+      expect(() => signer.signAt(invoice, at), throwsStateError);
+      // The certificate is not valid then.
+      expect(
+        () => signer.signXmlAt(invoiceXml, DateTime.utc(1999)),
+        throwsA(isA<FatooraException>()),
+      );
+    });
+
     test('a signed invoice cannot be signed again', () {
       final invoice = FinalizedInvoice.fromXml(invoiceXml);
       final signer = newSigner();

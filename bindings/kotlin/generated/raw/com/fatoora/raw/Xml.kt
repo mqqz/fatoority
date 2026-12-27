@@ -8,6 +8,7 @@ import com.sun.jna.Structure
 internal interface XmlLib: Library {
     fun fatoora_Xml_destroy(handle: Pointer)
     fun fatoora_Xml_begin_signing(xml: Slice, certificate: Pointer): ResultPointerPointer
+    fun fatoora_Xml_begin_signing_at(xml: Slice, certificate: Pointer, signingTime: Slice): ResultPointerPointer
     fun fatoora_Xml_validate_zatca_with_previous_invoice_hash(xml: Slice, previousInvoiceHash: OptionSlice, evaluatedAt: OptionSlice): ResultPointerPointer
     fun fatoora_Xml_validate(xml: Slice): ResultBytePointer
     fun fatoora_Xml_compute_invoice_hash(xml: Slice, write: Pointer): ResultUnitPointer
@@ -66,6 +67,38 @@ class Xml internal constructor (
                 }
             } finally {
                 xmlSliceMemory.close()
+            }
+        }
+        @JvmStatic
+
+        /**
+         * `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+         * clock. The certificate must be valid at that time, and it is the signing time in
+         * the invoice. For an application that decides with another clock, such as its
+         * database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+         * because WASM has no clock.
+         */
+        fun beginSigningAt(xml: String, certificate: Certificate, signingTime: String): Result<PendingXmlSignature> {
+            val xmlSliceMemory = PrimitiveArrayTools.borrowUtf8(xml)
+            val signingTimeSliceMemory = PrimitiveArrayTools.borrowUtf8(signingTime)
+
+            val returnVal = lib.fatoora_Xml_begin_signing_at(xmlSliceMemory.slice, certificate.handle, signingTimeSliceMemory.slice);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = PendingXmlSignature(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                xmlSliceMemory.close()
+                signingTimeSliceMemory.close()
             }
         }
         @JvmStatic

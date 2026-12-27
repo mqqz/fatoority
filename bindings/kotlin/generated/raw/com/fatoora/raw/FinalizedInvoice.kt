@@ -16,6 +16,7 @@ internal interface FinalizedInvoiceLib: Library {
     fun fatoora_FinalizedInvoice_hash(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_FinalizedInvoice_xml(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_FinalizedInvoice_begin_signing(handle: Pointer, certificate: Pointer): ResultPointerPointer
+    fun fatoora_FinalizedInvoice_begin_signing_at(handle: Pointer, certificate: Pointer, signingTime: Slice): ResultPointerPointer
 }
 
 class FinalizedInvoice internal constructor (
@@ -223,6 +224,35 @@ class FinalizedInvoice internal constructor (
             val handle = returnVal.getNativeErr()!!
             val returnOpaque = BindingError(handle, selfEdges, true)
             return returnOpaque.err()
+        }
+    }
+
+    /**
+     * `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+     * clock. The certificate must be valid at that time, and it is the signing time in
+     * the invoice. For an application that decides with another clock, such as its
+     * database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+     * because WASM has no clock.
+     */
+    fun beginSigningAt(certificate: Certificate, signingTime: String): Result<PendingInvoiceSignature> {
+        val signingTimeSliceMemory = PrimitiveArrayTools.borrowUtf8(signingTime)
+
+        val returnVal = lib.fatoora_FinalizedInvoice_begin_signing_at(handle, certificate.handle, signingTimeSliceMemory.slice);
+        try {
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                val selfEdges: List<Any> = listOf()
+                val handle = nativeOkVal
+                val returnOpaque = PendingInvoiceSignature(handle, selfEdges, true)
+                return returnOpaque.ok()
+            } else {
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal.getNativeErr()!!
+                val returnOpaque = BindingError(handle, selfEdges, true)
+                return returnOpaque.err()
+            }
+        } finally {
+            signingTimeSliceMemory.close()
         }
     }
 

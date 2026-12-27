@@ -65,6 +65,26 @@ abstract final class Xml {
   ) => PendingXmlSignature._(
     _native(() => raw.Xml.beginSigning(_text(xml), certificate._raw)),
   );
+
+  /// [beginSigning] at a time that you give instead of the time of the system clock,
+  /// for an application that decides with another clock, such as its database, and for
+  /// tests.
+  ///
+  /// The certificate must be valid at [signingTime], and it is the signing time in the
+  /// invoice, which states it in UTC and whole seconds.
+  static PendingXmlSignature beginSigningAt(
+    String xml,
+    Certificate certificate,
+    DateTime signingTime,
+  ) => PendingXmlSignature._(
+    _native(
+      () => raw.Xml.beginSigningAt(
+        _text(xml),
+        certificate._raw,
+        _timestamp(signingTime),
+      ),
+    ),
+  );
 }
 
 typedef _ZatcaInput = ({

@@ -1017,7 +1017,34 @@ impl FinalizedInvoice {
     /// # Errors
     /// Returns [`SigningError`] if signing or XML generation fails.
     pub fn sign(self, signer: &InvoiceSigner) -> Result<SignedInvoice, SigningError> {
-        signer.sign(self)
+        signer.sign(self, None)
+    }
+
+    /// [`sign`](Self::sign) at a time that you give, instead of the time of the system clock.
+    ///
+    /// The certificate must be valid at `at`, and `at` is the signing time that the signature
+    /// states. Use it if your application decides with another clock, such as that of its
+    /// database, so that signing and
+    /// [`validate_for_issuance`](super::validation::Validator::validate_for_issuance) see
+    /// the same instant, or to fix the time in a test. The issue time of the invoice is not
+    /// changed.
+    ///
+    /// ```
+    /// # fn run(invoice: fatoora_core::invoice::FinalizedInvoice, signer: &fatoora_core::invoice::sign::InvoiceSigner) -> Result<(), Box<dyn std::error::Error>> {
+    /// let now = "2026-12-27T09:00:00+03:00".parse()?; // from your own clock
+    /// let signed = invoice.sign_at(signer, now)?;
+    /// # let _ = signed; Ok(()) }
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`SigningError`] if signing or XML generation fails, or the certificate is
+    /// outside its validity period at `at`.
+    pub fn sign_at(
+        self,
+        signer: &InvoiceSigner,
+        at: super::sign::SigningInstant,
+    ) -> Result<SignedInvoice, SigningError> {
+        signer.sign(self, Some(at))
     }
 
     /// Prepare the invoice for signing by an external signer (HSM, KMS, ...).
@@ -1033,7 +1060,21 @@ impl FinalizedInvoice {
         &self,
         certificate: &crate::certificate::Certificate,
     ) -> Result<super::sign::PendingInvoiceSignature, SigningError> {
-        super::sign::PendingInvoiceSignature::prepare(self.clone(), certificate)
+        super::sign::PendingInvoiceSignature::prepare(self.clone(), certificate, None)
+    }
+
+    /// [`begin_signing`](Self::begin_signing) at a time that you give, instead of the time of
+    /// the system clock: see [`sign_at`](Self::sign_at).
+    ///
+    /// # Errors
+    /// Returns [`SigningError`] if XML generation fails, the certificate does not
+    /// hold a secp256k1 key, or the certificate is outside its validity period at `at`.
+    pub fn begin_signing_at(
+        &self,
+        certificate: &crate::certificate::Certificate,
+        at: super::sign::SigningInstant,
+    ) -> Result<super::sign::PendingInvoiceSignature, SigningError> {
+        super::sign::PendingInvoiceSignature::prepare(self.clone(), certificate, Some(at))
     }
 
     pub(crate) fn sign_with_bundle(

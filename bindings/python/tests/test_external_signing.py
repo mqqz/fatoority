@@ -1,5 +1,5 @@
 """Two-phase signing for keys held in an HSM or KMS."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import base64
 import hashlib
@@ -22,6 +22,7 @@ from fatoora import (
     SignedInvoice,
     SigningKey,
     begin_signing_xml,
+    begin_signing_xml_at,
     compute_invoice_hash,
 )
 
@@ -231,3 +232,35 @@ def test_certificate_with_another_kind_of_key_still_parses():
     with pytest.raises(InvalidInputError) as caught:
         certificate.public_key
     assert caught.value.details["type"] == "unsupported_key"
+
+
+def test_signing_at_a_time_uses_that_time():
+    """Issue 164: the caller gives the time, so two signings are the same."""
+    signer = InvoiceSigner.from_der(CERT, KEY)
+    at = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone(timedelta(hours=3)))
+    signed = signer.sign_xml_at(XML, at)
+    assert SignedInvoice.from_xml(signed).signing_time == at
+    assert "2026-12-23T09:00:00" in signed
+    assert signer.sign_xml_at(XML, "2026-12-23T09:00:00Z") == signed
+    assert signer.sign_xml_at(XML, at + timedelta(seconds=1)) != signed
+
+    invoice = FinalizedInvoice.from_xml(XML)
+    pending = invoice.begin_signing_at(signer.certificate, at)
+    assert pending.prehash == invoice.begin_signing_at(signer.certificate, at).prehash
+    assert pending.prehash == begin_signing_xml_at(invoice.xml, signer.certificate, at).prehash
+    by_signer = invoice.sign_at(signer, at)
+    assert by_signer.signing_time == at
+    assert pending.finish_der(_signature(by_signer)).xml == by_signer.xml
+    # It used up the invoice, like sign.
+    with pytest.raises(Exception):
+        invoice.sign_at(signer, at)
+
+    # The certificate is not valid then.
+    with pytest.raises(InvalidInputError):
+        signer.sign_xml_at(XML, "1999-01-01T00:00:00Z")
+    with pytest.raises(ValueError, match="timezone-aware"):
+        signer.sign_xml_at(XML, datetime(2026, 12, 23))
+    with pytest.raises(TypeError):
+        signer.sign_xml_at(XML, None)
+    with pytest.raises(InvalidInputError):
+        signer.sign_xml_at(XML, "yesterday")

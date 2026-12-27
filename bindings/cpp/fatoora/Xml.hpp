@@ -25,6 +25,9 @@ namespace capi {
     typedef struct fatoora_Xml_begin_signing_result {union {fatoora::capi::PendingXmlSignature* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_begin_signing_result;
     fatoora_Xml_begin_signing_result fatoora_Xml_begin_signing(diplomat::capi::DiplomatStringView xml, const fatoora::capi::Certificate* certificate);
 
+    typedef struct fatoora_Xml_begin_signing_at_result {union {fatoora::capi::PendingXmlSignature* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_begin_signing_at_result;
+    fatoora_Xml_begin_signing_at_result fatoora_Xml_begin_signing_at(diplomat::capi::DiplomatStringView xml, const fatoora::capi::Certificate* certificate, diplomat::capi::DiplomatStringView signing_time);
+
     typedef struct fatoora_Xml_validate_zatca_result {union {fatoora::capi::ZatcaValidationReport* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Xml_validate_zatca_result;
     fatoora_Xml_validate_zatca_result fatoora_Xml_validate_zatca(diplomat::capi::DiplomatStringView xml, diplomat::capi::OptionStringView options_json);
 
@@ -49,6 +52,13 @@ namespace capi {
 inline diplomat::result<std::unique_ptr<fatoora::PendingXmlSignature>, std::unique_ptr<fatoora::BindingError>> fatoora::Xml::begin_signing(std::string_view xml, const fatoora::Certificate& certificate) {
     auto result = fatoora::capi::fatoora_Xml_begin_signing({xml.data(), xml.size()},
         certificate.AsFFI());
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::PendingXmlSignature>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::PendingXmlSignature>>(std::unique_ptr<fatoora::PendingXmlSignature>(fatoora::PendingXmlSignature::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::PendingXmlSignature>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::PendingXmlSignature>, std::unique_ptr<fatoora::BindingError>> fatoora::Xml::begin_signing_at(std::string_view xml, const fatoora::Certificate& certificate, std::string_view signing_time) {
+    auto result = fatoora::capi::fatoora_Xml_begin_signing_at({xml.data(), xml.size()},
+        certificate.AsFFI(),
+        {signing_time.data(), signing_time.size()});
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::PendingXmlSignature>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::PendingXmlSignature>>(std::unique_ptr<fatoora::PendingXmlSignature>(fatoora::PendingXmlSignature::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::PendingXmlSignature>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 

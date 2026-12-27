@@ -11,6 +11,10 @@ use std::fmt::Write;
 use thiserror::Error;
 use x509_cert::der::Encode;
 
+/// The time at which an invoice is signed, for the functions that take it from the caller, such
+/// as [`FinalizedInvoice::sign_at`].
+pub type SigningInstant = chrono::DateTime<chrono::FixedOffset>;
+
 /// Errors emitted by signing operations.
 #[derive(Debug, Error)]
 #[non_exhaustive]
@@ -280,8 +284,12 @@ impl InvoiceSigner {
         &self.certificate
     }
 
-    pub(crate) fn sign(&self, invoice: FinalizedInvoice) -> Result<SignedInvoice, SigningError> {
-        let pending = PendingInvoiceSignature::prepare(invoice, &self.certificate)?;
+    pub(crate) fn sign(
+        &self,
+        invoice: FinalizedInvoice,
+        at: Option<SigningInstant>,
+    ) -> Result<SignedInvoice, SigningError> {
+        let pending = PendingInvoiceSignature::prepare(invoice, &self.certificate, at)?;
         let signature = self.sign_prehash(pending.prehash())?;
         pending.finish(signature)
     }
@@ -298,7 +306,21 @@ impl InvoiceSigner {
     /// Returns [`SigningError`] if XML parsing or signature application fails, or
     /// the certificate is outside its validity period.
     pub fn sign_xml(&self, xml: &str) -> Result<String, SigningError> {
-        let pending = PendingXmlSignature::prepare(xml, &self.certificate)?;
+        self.sign_xml_with(xml, None)
+    }
+
+    /// [`sign_xml`](Self::sign_xml) at a time that you give, instead of the time of the system
+    /// clock: see [`FinalizedInvoice::sign_at`].
+    ///
+    /// # Errors
+    /// Returns [`SigningError`] if XML parsing or signature application fails, or
+    /// the certificate is outside its validity period at `at`.
+    pub fn sign_xml_at(&self, xml: &str, at: SigningInstant) -> Result<String, SigningError> {
+        self.sign_xml_with(xml, Some(at))
+    }
+
+    fn sign_xml_with(&self, xml: &str, at: Option<SigningInstant>) -> Result<String, SigningError> {
+        let pending = PendingXmlSignature::prepare(xml, &self.certificate, at)?;
         let signature = self.sign_prehash(pending.prehash())?;
         pending.finish(signature)
     }
@@ -308,7 +330,7 @@ impl InvoiceSigner {
         &self,
         xml: &str,
     ) -> Result<(SignedProperties, String), SigningError> {
-        let pending = PendingXmlSignature::prepare(xml, &self.certificate)?;
+        let pending = PendingXmlSignature::prepare(xml, &self.certificate, None)?;
         let signature = self.sign_prehash(pending.prehash())?;
         pending.prepared.finish(signature)
     }
@@ -357,9 +379,10 @@ impl PendingInvoiceSignature {
     pub(crate) fn prepare(
         invoice: FinalizedInvoice,
         certificate: &Certificate,
+        at: Option<SigningInstant>,
     ) -> Result<Self, SigningError> {
         let xml = invoice.to_xml()?;
-        let prepared = Prepared::new(xml, certificate)?;
+        let prepared = Prepared::new(xml, certificate, at)?;
         Ok(Self { invoice, prepared })
     }
 
@@ -414,9 +437,13 @@ impl std::fmt::Debug for PendingXmlSignature {
 }
 
 impl PendingXmlSignature {
-    pub(crate) fn prepare(xml: &str, certificate: &Certificate) -> Result<Self, SigningError> {
+    pub(crate) fn prepare(
+        xml: &str,
+        certificate: &Certificate,
+        at: Option<SigningInstant>,
+    ) -> Result<Self, SigningError> {
         Ok(Self {
-            prepared: Prepared::new(xml.to_owned(), certificate)?,
+            prepared: Prepared::new(xml.to_owned(), certificate, at)?,
         })
     }
 
@@ -495,7 +522,11 @@ struct Prepared {
 }
 
 impl Prepared {
-    fn new(xml: String, certificate: &Certificate) -> Result<Self, SigningError> {
+    fn new(
+        xml: String,
+        certificate: &Certificate,
+        at: Option<SigningInstant>,
+    ) -> Result<Self, SigningError> {
         use super::xml::{XmlLimit, fragments, lexical};
         lexical::document(&xml).map_err(|error| match XmlLimit::of(&error) {
             Some(limit) => SigningError::TooLarge { limit },
@@ -506,7 +537,10 @@ impl Prepared {
             .map_err(certificate_input)?
             .verifying_key();
         // One reading of the clock: the certificate is valid at the stated signing time.
-        let now = crate::clock::now()?;
+        let now = match at {
+            Some(at) => at,
+            None => crate::clock::now()?,
+        };
         certificate.ensure_valid_at(now)?;
         let signing_time =
             match fragments::signing_time(&xml, certificate.der()).map_err(invalid_input)? {
@@ -795,7 +829,7 @@ mod tests {
         let invoice = super::super::FinalizedInvoice::from_xml(xml).unwrap();
         let (uuid, name) = (invoice.data().uuid(), invoice.data().seller().name());
         let pending = invoice.clone().begin_signing(signer.certificate()).unwrap();
-        let pending_xml = PendingXmlSignature::prepare(xml, signer.certificate()).unwrap();
+        let pending_xml = PendingXmlSignature::prepare(xml, signer.certificate(), None).unwrap();
         for (shown, expected) in [
             (format!("{invoice:?}"), vec![uuid.as_str()]),
             (format!("{:?}", invoice.data()), vec![uuid.as_str()]),
@@ -881,8 +915,9 @@ mod tests {
             for zone in [at, at.with_timezone(&riyadh), at.with_timezone(&minus_ten)] {
                 let result = crate::clock::with_test_time(zone, || signer.sign_xml(xml));
                 assert_eq!(result.is_ok(), ok, "{zone}: {result:?}");
-                let pending =
-                    crate::clock::with_test_time(zone, || PendingXmlSignature::prepare(xml, &cert));
+                let pending = crate::clock::with_test_time(zone, || {
+                    PendingXmlSignature::prepare(xml, &cert, None)
+                });
                 assert_eq!(pending.is_ok(), ok, "{zone}");
             }
         }
@@ -905,7 +940,7 @@ mod tests {
 
         // Signing begins with `begin_signing`. The external signer can take its time.
         let pending = crate::clock::with_test_time(now, || {
-            PendingXmlSignature::prepare(xml, signer.certificate())
+            PendingXmlSignature::prepare(xml, signer.certificate(), None)
         })
         .unwrap();
         let signature = signer.sign_prehash(pending.prehash()).unwrap();

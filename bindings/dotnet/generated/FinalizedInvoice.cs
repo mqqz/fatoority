@@ -310,6 +310,41 @@ public partial class FinalizedInvoice: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>PendingInvoiceSignature</c> allocated on Rust side.
+    /// </returns>
+    private PendingInvoiceSignature BeginSigningAtText(Certificate certificate, string signingTime)
+    {
+        unsafe
+        {
+            if (certificate == null) throw new ArgumentNullException(nameof(certificate));
+            if (signingTime == null) throw new ArgumentNullException(nameof(signingTime));
+            byte[] signingTimeBytes = Diplomat.Utf8.Clone(signingTime);
+            BorrowLease<Raw.FinalizedInvoice>? selfLease = null;
+            BorrowLease<Raw.Certificate>? certificateLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                certificateLease = certificate._diplomatHandle.Lease(BorrowKind.Shared);
+                fixed (byte* signingTimePtr = signingTimeBytes)
+                {
+                    var result = Raw.FinalizedInvoice.BeginSigningAt(selfLease!.Ptr, certificateLease!.Ptr, new DiplomatSliceU8 { Ptr = signingTimePtr, Len = (nuint)signingTimeBytes.Length });
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return new PendingInvoiceSignature(result.Ok);
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+                certificateLease?.Release();
+            }
+        }
+    }
+
     private void Cleanup()
     {
         unsafe

@@ -506,6 +506,13 @@ final class FinalizedInvoice {
   /// Prepare the invoice for an external signer (HSM, KMS, ...). The invoice stays usable.
   PendingInvoiceSignature beginSigning(Certificate certificate) => _native(() => PendingInvoiceSignature._(_raw.beginSigning(certificate._raw)));
 
+  /// [beginSigning] at a time that you give instead of the time of the system clock, for an
+  /// application that decides with another clock, such as its database, and for tests.
+  ///
+  /// The certificate must be valid at [signingTime], and it is the signing time in the
+  /// invoice, which states it in UTC and whole seconds.
+  PendingInvoiceSignature beginSigningAt(Certificate certificate, DateTime signingTime) => _native(() => PendingInvoiceSignature._(_raw.beginSigningAt(certificate._raw, _timestamp(signingTime))));
+
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
   void dispose() => _handle.dispose();
@@ -987,8 +994,22 @@ final class InvoiceSigner {
   /// Signs [invoice] and adds its QR code. Uses the invoice up, even when signing fails.
   SignedInvoice sign(FinalizedInvoice invoice) => _native(() => invoice._consume((native) => SignedInvoice._(_raw.sign(native))));
 
+  /// [sign] at a time that you give instead of the time of the system clock, for an
+  /// application that decides with another clock, such as its database, and for tests.
+  ///
+  /// The certificate must be valid at [signingTime], and it is the signing time in the
+  /// invoice, which states it in UTC and whole seconds.
+  SignedInvoice signAt(FinalizedInvoice invoice, DateTime signingTime) => _native(() => invoice._consume((native) => SignedInvoice._(_raw.signAt(native, _timestamp(signingTime)))));
+
   /// Signs invoice XML and returns the signed XML, with its QR code.
   String signXml(String xml) => _native(() => _raw.signXml(_text(xml)));
+
+  /// [signXml] at a time that you give instead of the time of the system clock, for an
+  /// application that decides with another clock, such as its database, and for tests.
+  ///
+  /// The certificate must be valid at [signingTime], and it is the signing time in the
+  /// invoice, which states it in UTC and whole seconds.
+  String signXmlAt(String xml, DateTime signingTime) => _native(() => _raw.signXmlAt(_text(xml), _timestamp(signingTime)));
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].

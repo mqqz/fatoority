@@ -65,4 +65,16 @@ class FinalizedInvoice internal constructor(internal val raw: com.fatoora.raw.Fi
     fun beginSigning(certificate: Certificate): PendingInvoiceSignature = nativeCall(listOfNotNull(this, certificate)) {
         PendingInvoiceSignature(unwrap(raw.beginSigning(certificate.raw)))
     }
+
+    /**
+     * [beginSigning] at a time that you give instead of the time of the system clock, for an
+     * application that decides with another clock, such as its database, and for tests.
+     *
+     * @param signingTime The certificate must be valid then, and it is the signing time in the
+     *   invoice, which states it in UTC and whole seconds.
+     * @throws FatooraException if the certificate is not valid at [signingTime], and as [beginSigning].
+     */
+    fun beginSigningAt(certificate: Certificate, signingTime: java.time.OffsetDateTime): PendingInvoiceSignature = nativeCall(listOfNotNull(this, certificate)) {
+        PendingInvoiceSignature(unwrap(raw.beginSigningAt(certificate.raw, timeText(signingTime))))
+    }
 }

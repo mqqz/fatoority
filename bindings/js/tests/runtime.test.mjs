@@ -1272,8 +1272,30 @@ test('documented examples and signing work in the optimized artifact', async () 
   const signed = examples.signInvoice(xml, signer.certificate().toPem(), sdk.SigningKey.fromDer(key).toPem());
   assert.equal(sdk.Xml.computeInvoiceHash(signed), sdk.Xml.computeInvoiceHash(xml));
   assert.ok(sdk.SignedInvoice.fromXml(signed).signature);
-  // WASM has no clock: the facade supplies the host time and hides the `*At` forms.
-  for (const name of ['signAt', 'signXmlAt']) assert.equal(name in sdk.InvoiceSigner.prototype, false, name);
+  // WASM has no clock: `sign` passes the host time, and `signAt` takes the time from the caller.
+  {
+    const input = loadFixture('sdk-parity/cases/simplified-invoice/input.xml');
+    const at = new Date('2026-12-23T09:00:00Z');
+    const fixed = signer.signXmlAt(input, at);
+    assert.equal(sdk.SignedInvoice.fromXml(fixed).signingTime, '2026-12-23T09:00:00');
+    assert.equal(signer.signXmlAt(input, '2026-12-23T12:00:00+03:00'), fixed);
+    assert.notEqual(signer.signXmlAt(input, new Date(at.getTime() + 1000)), fixed);
+    // A Date of another realm, such as an iframe, is no instance of this realm's Date.
+    const foreign = runInNewContext("new Date('2026-12-23T09:00:00Z')");
+    assert.equal(foreign instanceof Date, false);
+    assert.equal(signer.signXmlAt(input, foreign), fixed);
+    const invoice = sdk.FinalizedInvoice.fromXml(input);
+    const prehash = invoice.beginSigningAt(signer.certificate(), at).prehash();
+    assert.deepEqual(invoice.beginSigningAt(signer.certificate(), at).prehash(), prehash);
+    assert.deepEqual(sdk.Xml.beginSigningAt(invoice.xml, signer.certificate(), at).prehash(), prehash);
+    assert.equal(signer.signAt(invoice, at).signingTime, '2026-12-23T09:00:00');
+    // The certificate is not valid then.
+    assert.throws(() => signer.signXmlAt(input, '1999-01-01T00:00:00Z'), e => e instanceof sdk.FatooraError);
+    assert.throws(() => signer.signXmlAt(input, 'yesterday'), e => e instanceof sdk.FatooraError);
+    assert.throws(() => signer.signXmlAt(input, 5), TypeError);
+    assert.throws(() => signer.signXmlAt(input, new Date(NaN)), TypeError);
+    assert.throws(() => signer.signXmlAt(input), TypeError);
+  }
   const finalized = sdk.FinalizedInvoice.fromXml(loadFixture('sdk-parity/cases/simplified-invoice/input.xml'));
   // Two signings differ only in the time. The QR code has the hash, signature and key.
   const now = signer.sign(finalized);
@@ -1588,8 +1610,9 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
   assert.deepEqual(Buffer.from(prehash), hash, 'prehash = SHA-256(invoice hash)');
   assert.equal(sdk.SignedInvoice.fromXml(pending.finishDer(hsmDer)).qrCode, software.qrCode);
   assert.throws(() => pending.finishDer(hsmDer), sdk.InvalidInputError, 'consumed');
-  assert.equal('beginSigningAt' in sdk.FinalizedInvoice.prototype, false);
-  assert.equal('beginSigningAt' in sdk.Xml, false);
+  // `beginSigning` passes the host time, and `beginSigningAt` takes the time from the caller.
+  assert.equal(typeof sdk.FinalizedInvoice.prototype.beginSigningAt, 'function');
+  assert.equal(typeof sdk.Xml.beginSigningAt, 'function');
 
   // Node's crypto.sign hashes EC input again: the classic mistake, caught by finish.
   const doubleHashed = sdk.Xml.beginSigning(xml, certificate);

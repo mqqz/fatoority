@@ -56,6 +56,23 @@ final class Xml implements ffi.Finalizable {
     return PendingXmlSignature._fromFfi(result.union.ok, []);
   }
 
+  /// `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+  /// clock. The certificate must be valid at that time, and it is the signing time in
+  /// the invoice. For an application that decides with another clock, such as its
+  /// database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+  /// because WASM has no clock.
+  ///
+  /// Throws [BindingError] on failure.
+  static PendingXmlSignature beginSigningAt(String xml, Certificate certificate, String signingTime) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_Xml_begin_signing_at(xml._utf8AllocIn(temp.arena), certificate._ffi, signingTime._utf8AllocIn(temp.arena));
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return PendingXmlSignature._fromFfi(result.union.ok, []);
+  }
+
   /// Run the local ZATCA validation profile and return its owned report.
   ///
   /// Inspect `is_valid` before acceptance. Options default when absent;
@@ -132,6 +149,12 @@ external void _internal_fatoora_Xml_destroy(ffi.Pointer<ffi.Void> self);
 @ffi.Native<_ResultOpaqueOpaque Function(_SliceUtf8, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_Xml_begin_signing')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_Xml_begin_signing(_SliceUtf8 xml, ffi.Pointer<ffi.Opaque> certificate);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(_SliceUtf8, ffi.Pointer<ffi.Opaque>, _SliceUtf8)>(isLeaf: false, symbol: 'fatoora_Xml_begin_signing_at')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_Xml_begin_signing_at(_SliceUtf8 xml, ffi.Pointer<ffi.Opaque> certificate, _SliceUtf8 signingTime);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

@@ -636,6 +636,11 @@ FatooraStatus fatoora_finalized_invoice_begin_signing(const FatooraFinalizedInvo
     const FatooraCertificate *certificate,
     FatooraPendingInvoiceSignature **out,
     FatooraError **error);
+FatooraStatus fatoora_finalized_invoice_begin_signing_at(const FatooraFinalizedInvoice *self,
+    const FatooraCertificate *certificate,
+    const char *signing_time,
+    FatooraPendingInvoiceSignature **out,
+    FatooraError **error);
 void fatoora_finalized_invoice_free(FatooraFinalizedInvoice *self);
 FatooraStatus fatoora_http_response_new(uint16_t status,
     const uint8_t *body,
@@ -1075,8 +1080,18 @@ FatooraStatus fatoora_invoice_signer_sign(const FatooraInvoiceSigner *self,
     FatooraFinalizedInvoice *invoice,
     FatooraSignedInvoice **out,
     FatooraError **error);
+FatooraStatus fatoora_invoice_signer_sign_at(const FatooraInvoiceSigner *self,
+    FatooraFinalizedInvoice *invoice,
+    const char *signing_time,
+    FatooraSignedInvoice **out,
+    FatooraError **error);
 FatooraStatus fatoora_invoice_signer_sign_xml(const FatooraInvoiceSigner *self,
     const char *xml,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_invoice_signer_sign_xml_at(const FatooraInvoiceSigner *self,
+    const char *xml,
+    const char *signing_time,
     char **out,
     FatooraError **error);
 void fatoora_invoice_signer_free(FatooraInvoiceSigner *self);
@@ -1699,6 +1714,11 @@ FatooraStatus fatoora_vat_id_value(const FatooraVatId *self,
 void fatoora_vat_id_free(FatooraVatId *self);
 FatooraStatus fatoora_xml_begin_signing(const char *xml,
     const FatooraCertificate *certificate,
+    FatooraPendingXmlSignature **out,
+    FatooraError **error);
+FatooraStatus fatoora_xml_begin_signing_at(const char *xml,
+    const FatooraCertificate *certificate,
+    const char *signing_time,
     FatooraPendingXmlSignature **out,
     FatooraError **error);
 /* Run the ZATCA check with its options as JSON text, such as from a file: an object with

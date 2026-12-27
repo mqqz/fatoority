@@ -26,9 +26,10 @@ The shape matches the Kotlin and .NET facades:
   one ``string | null`` property; patch.mjs removes ``xPresent``;
 * the Rust ``new`` constructor is ``create``; patch.mjs removes ``new_``. JavaScript's own
   ``new`` throws for every generated class (``constructor_errors``);
-* a method ``xAt(..., hostTime: string)``, static or not (an FFI ``x_at``
-  taking the host's current time, which WASM cannot read itself), is
-  ``x(...)``: patch.mjs passes ``new Date().toISOString()`` as the last argument;
+* a method ``xAt(..., signingTime: string)``, static or not (an FFI ``x_at``
+  that signs at a given time), also gives ``x(...)``, because WASM cannot read
+  the time itself: patch.mjs passes ``new Date().toISOString()`` as the last
+  argument. ``xAt`` itself takes a ``Date`` or RFC 3339 text;
 * binary data is a ``Uint8Array``: the ``&[u8]`` getter ``Bytes::as_slice``
   (Diplomat's ``asSlice(): Array<number>``) is ``toUint8Array()`` and the
   pending signatures' ``prehash()`` keeps its name, each returning an
@@ -95,8 +96,9 @@ BYTE_RESULTS = {
 BYTE_RESULT_DOC = "  /** Copy the bytes into a new `Uint8Array`, independent of this object. */\n"
 # Diplomat declares `u64` and `i64` alike; the FFI has no `i64`.
 U64 = "bigint"
-HOST_TIME = ", hostTime: string"
-HOST_TIME_DOC = "  /** Uses the host's current time for the certificate validity check. */\n"
+HOST_TIME = ", signingTime: string"
+HOST_TIME_DOC = "  /** Signs at the host's current time: the certificate must be valid then. */\n"
+GIVEN_TIME = ", signingTime: Date | string"
 DEPRECATED = deprecations.by_name(lambda name: re.sub(r"_(\w)", lambda m: m[1].upper(), name))
 # Members that patch.mjs replaces, with their declarations; None if it removes the member.
 # The report is plain data, as from `Xml.validateZatca` of the package root.
@@ -347,6 +349,9 @@ def facade():
                 host_clock.setdefault(name, {})[key] = public
                 body.append(f"{HOST_TIME_DOC}  {'static ' if static else ''}{public}"
                             f"({params.removesuffix(HOST_TIME)}): {shown};")
+                # The same at a time that the caller gives: a `Date` or RFC 3339 text.
+                body.append(f"{prefix}  {'static ' if static else ''}{method}"
+                            f"({params.removesuffix(HOST_TIME)}{GIVEN_TIME}): {shown};")
             elif ret == BYTE_SLICE:
                 renamed = BYTE_RESULTS.get(name, {}).get(method)
                 if renamed is None or static or params:

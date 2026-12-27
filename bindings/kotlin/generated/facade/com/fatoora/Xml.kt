@@ -18,6 +18,19 @@ class Xml internal constructor(internal val raw: com.fatoora.raw.Xml) : NativeRe
             PendingXmlSignature(unwrap(com.fatoora.raw.Xml.beginSigning(checkedText(xml), certificate.raw)))
         }
 
+        /**
+         * [beginSigning] at a time that you give instead of the time of the system clock, for an
+         * application that decides with another clock, such as its database, and for tests.
+         *
+         * @param signingTime The certificate must be valid then, and it is the signing time in the
+         *   invoice, which states it in UTC and whole seconds.
+         * @throws FatooraException if the certificate is not valid at [signingTime], and as [beginSigning].
+         */
+        @JvmStatic
+        fun beginSigningAt(xml: String, certificate: Certificate, signingTime: java.time.OffsetDateTime): PendingXmlSignature = nativeCall(listOfNotNull(certificate)) {
+            PendingXmlSignature(unwrap(com.fatoora.raw.Xml.beginSigningAt(checkedText(xml), certificate.raw, timeText(signingTime))))
+        }
+
         private fun validateZatcaWithPreviousInvoiceHash(xml: String, previousInvoiceHash: String? = null, evaluatedAt: String? = null): ZatcaValidationReport = nativeCall(listOfNotNull()) {
             ZatcaValidationReport(unwrap(com.fatoora.raw.Xml.validateZatcaWithPreviousInvoiceHash(checkedText(xml), previousInvoiceHash?.let(::checkedText), evaluatedAt?.let(::checkedText))))
         }

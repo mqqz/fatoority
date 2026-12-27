@@ -123,6 +123,19 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
 {% if slug == "rust" %}`fatoora_core::invoice::xml::XmlLimit` names the limits, and `XmlLimit::Nodes.max()` gives the value.{% else %}The details give the limit as `limit` and its value as `max`.{% endif %}
 [Strict validation](invoice-validation.md) has limits of its own.
 
+## Signing at a time that you give { #signing-time }
+
+Signing reads the clock once. The certificate must be valid at that time, and it is the signing time
+that the invoice states. By default it is the clock of the system{% if slug == "javascript" %}, which JavaScript passes in because WASM has none{% endif %}.
+
+To decide the time yourself, use the calls that end in `{% if slug in ("rust", "python", "c", "cpp") %}_at{% else %}At{% endif %}`: for signing with a key in memory and for
+[an external key](../guides/external-signing.md). Use them when your application takes the time from another clock, such as its
+database, so that signing and [the check before issuing](invoice-validation.md) agree, and in tests, where
+the same time gives the same signed invoice.
+
+The invoice states the time in UTC and whole seconds, whatever offset you give. If the certificate is not
+valid at that time, signing fails and nothing is signed.
+
 ## Calls
 
 === "Rust"
@@ -138,7 +151,9 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     InvoiceSigner::from_der(cert_der: &[u8], key_der: &[u8]) -> Result<InvoiceSigner, SigningError>
     signer.certificate() -> &Certificate
     signer.sign_xml(xml: &str) -> Result<String, SigningError>
+    signer.sign_xml_at(xml: &str, at: SigningInstant) -> Result<String, SigningError>
     invoice.sign(signer: &InvoiceSigner) -> Result<SignedInvoice, SigningError>
+    invoice.sign_at(signer: &InvoiceSigner, at: SigningInstant) -> Result<SignedInvoice, SigningError>
     compute_invoice_hash(xml: &str) -> Result<InvoiceHash, SigningError>
     invoice.compute_invoice_hash() -> Result<InvoiceHash, SigningError> // also on a signed invoice
     signed.invoice_hash() -> &InvoiceHash
@@ -149,6 +164,8 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     ```rust
     invoice.begin_signing(certificate: &Certificate) -> Result<PendingInvoiceSignature, SigningError>
     fatoora_core::invoice::xml::begin_signing(xml: &str, certificate: &Certificate) -> Result<PendingXmlSignature, SigningError>
+    invoice.begin_signing_at(certificate: &Certificate, at: SigningInstant) -> Result<PendingInvoiceSignature, SigningError>
+    fatoora_core::invoice::xml::begin_signing_at(xml: &str, certificate: &Certificate, at: SigningInstant) -> Result<PendingXmlSignature, SigningError>
     pending.prehash() -> &[u8; 32]
     pending.finish_der(signature: &[u8]) -> Result<SignedInvoice, SigningError> // String for XML
     pending.finish_raw(signature: &[u8]) -> Result<SignedInvoice, SigningError> // 64-byte r ‖ s
@@ -193,6 +210,8 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     | `invoice.compute_invoice_hash()` | `str`; on signed and unsigned invoices |
     | `compute_invoice_hash(xml: str)` | `str` |
     | `finalized.begin_signing(certificate)` / `begin_signing_xml(xml, certificate)` | `PendingInvoiceSignature` / `PendingXmlSignature`; the invoice stays usable |
+    | `finalized.sign_at(signer, signing_time)` / `signer.sign_xml_at(xml, signing_time)` | As `sign` and `sign_xml`, [at a time that you give](#signing-time): an aware `datetime` or RFC 3339 text |
+    | `finalized.begin_signing_at(certificate, signing_time)` / `begin_signing_xml_at(xml, certificate, signing_time)` | As `begin_signing` and `begin_signing_xml`, at a time that you give |
     | `pending.prehash` | `bytes` (property), the 32 bytes to sign |
     | `pending.finish_der(signature: bytes)` / `finish_raw(signature: bytes)` | `SignedInvoice` / `str`; works once |
     | `Certificate.from_pem(pem: str)` / `from_der(der: bytes)` | `Certificate` |
@@ -216,6 +235,8 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     | `signer.sign(invoice: FinalizedInvoice)` | `SignedInvoice`; uses up the invoice |
     | `Xml.computeInvoiceHash(xml: string)` / `invoice.computeInvoiceHash()` | `string` |
     | `invoice.beginSigning(certificate)` / `Xml.beginSigning(xml, certificate)` | `PendingInvoiceSignature` / `PendingXmlSignature` |
+    | `signer.signAt(invoice, signingTime)` / `signer.signXmlAt(xml, signingTime)` | As `sign` and `signXml`, [at a time that you give](#signing-time) |
+    | `invoice.beginSigningAt(certificate, signingTime)` / `Xml.beginSigningAt(xml, certificate, signingTime)` | As `beginSigning`, at a time that you give |
     | `pending.prehash()` | `Uint8Array`, the 32 bytes to sign |
     | `pending.finishDer(signature)` / `finishRaw(signature)` | `SignedInvoice` / `string`; works once |
     | `Certificate.fromPem(pem: string)` / `fromDer(der: Uint8Array)` | `Certificate` |
@@ -241,6 +262,8 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     | `signer.Sign(FinalizedInvoice invoice)` | `SignedInvoice`; uses up the invoice |
     | `Xml.ComputeInvoiceHash(string xml)` / `invoice.ComputeInvoiceHash()` | `string` |
     | `invoice.BeginSigning(certificate)` / `Xml.BeginSigning(xml, certificate)` | `PendingInvoiceSignature` / `PendingXmlSignature` |
+    | `signer.SignAt(invoice, signingTime)` / `signer.SignXmlAt(xml, signingTime)` | As `Sign` and `SignXml`, [at a time that you give](#signing-time): a `DateTimeOffset` |
+    | `invoice.BeginSigningAt(certificate, signingTime)` / `Xml.BeginSigningAt(xml, certificate, signingTime)` | As `BeginSigning`, at a time that you give |
     | `pending.Prehash()` | `byte[]`, the 32 bytes to sign |
     | `pending.FinishDer(byte[] signature)` / `FinishRaw(byte[] signature)` | `SignedInvoice` / `string`; works once |
     | `Certificate.FromPem(string pem)` / `FromDer(byte[] der)` | `Certificate` |
@@ -267,6 +290,8 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     | `signer.sign(invoice: FinalizedInvoice)` | `SignedInvoice`; uses up the invoice |
     | `Xml.computeInvoiceHash(xml: String)` / `invoice.computeInvoiceHash()` | `String` |
     | `invoice.beginSigning(certificate)` / `Xml.beginSigning(xml, certificate)` | `PendingInvoiceSignature` / `PendingXmlSignature` |
+    | `signer.signAt(invoice, signingTime)` / `signer.signXmlAt(xml, signingTime)` | As `sign` and `signXml`, [at a time that you give](#signing-time) |
+    | `invoice.beginSigningAt(certificate, signingTime)` / `Xml.beginSigningAt(xml, certificate, signingTime)` | As `beginSigning`, at a time that you give |
     | `pending.prehash()` | `ByteArray`, the 32 bytes to sign |
     | `pending.finishDer(signature: ByteArray)` / `finishRaw(...)` | `SignedInvoice` / `String`; works once |
     | `Certificate.fromPem(pem: String)` / `fromDer(der: ByteArray)` | `Certificate` |
@@ -293,6 +318,8 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     | `signer.sign(FinalizedInvoice invoice)` | `SignedInvoice`; uses up the invoice |
     | `Xml.computeInvoiceHash(String xml)` / `invoice.computeInvoiceHash()` | `String` |
     | `invoice.beginSigning(certificate)` / `Xml.beginSigning(xml, certificate)` | `PendingInvoiceSignature` / `PendingXmlSignature` |
+    | `signer.signAt(invoice, signingTime)` / `signer.signXmlAt(xml, signingTime)` | As `sign` and `signXml`, [at a time that you give](#signing-time) |
+    | `invoice.beginSigningAt(certificate, signingTime)` / `Xml.beginSigningAt(xml, certificate, signingTime)` | As `beginSigning`, at a time that you give |
     | `pending.prehash()` | `byte[]`, the 32 bytes to sign |
     | `pending.finishDer(byte[])` / `finishRaw(byte[])` | `SignedInvoice` / `String`; works once |
     | `Certificate.fromPem(String)` / `fromDer(byte[])` | `Certificate`; getters such as `getVatNumber()` and `getPermitsSimplifiedInvoices()` |
@@ -317,6 +344,8 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
     | `signer.sign(FinalizedInvoice invoice)` | `SignedInvoice`; uses up the invoice |
     | `Xml.computeInvoiceHash(String xml)` / `invoice.computeInvoiceHash()` | `String` |
     | `invoice.beginSigning(certificate)` / `Xml.beginSigning(xml, certificate)` | `PendingInvoiceSignature` / `PendingXmlSignature` |
+    | `signer.signAt(invoice, signingTime)` / `signer.signXmlAt(xml, signingTime)` | As `sign` and `signXml`, [at a time that you give](#signing-time) |
+    | `invoice.beginSigningAt(certificate, signingTime)` / `Xml.beginSigningAt(xml, certificate, signingTime)` | As `beginSigning`, at a time that you give |
     | `pending.prehash` | `Uint8List`, the 32 bytes to sign |
     | `pending.finishDer(signature)` / `finishRaw(signature)` | `SignedInvoice` / `String`; works once |
     | `Certificate.fromPem(String pem)` / `fromDer(List<int> der)` | `Certificate` |
@@ -374,6 +403,12 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
         FatooraSignedInvoice **out, FatooraError **error);
     FatooraStatus fatoora_invoice_signer_sign_xml(
         const FatooraInvoiceSigner *self, const char *xml, char **out, FatooraError **error);
+    /* At a time that you give, as RFC 3339 text. There are also fatoora_invoice_signer_sign_at,
+       fatoora_xml_begin_signing_at and fatoora_finalized_invoice_begin_signing_at, with
+       signing_time before out. */
+    FatooraStatus fatoora_invoice_signer_sign_xml_at(
+        const FatooraInvoiceSigner *self, const char *xml, const char *signing_time, char **out,
+        FatooraError **error);
     FatooraStatus fatoora_xml_compute_invoice_hash(
         const char *xml, char **out, FatooraError **error);
     FatooraStatus fatoora_finalized_invoice_compute_invoice_hash(

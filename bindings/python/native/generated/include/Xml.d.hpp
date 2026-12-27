@@ -39,6 +39,15 @@ public:
   inline static _native::diplomat::result<std::unique_ptr<_native::PendingXmlSignature>, std::unique_ptr<_native::BindingError>> begin_signing(std::string_view xml, const _native::Certificate& certificate);
 
   /**
+   * `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+   * because WASM has no clock.
+   */
+  inline static _native::diplomat::result<std::unique_ptr<_native::PendingXmlSignature>, std::unique_ptr<_native::BindingError>> begin_signing_at(std::string_view xml, const _native::Certificate& certificate, std::string_view signing_time);
+
+  /**
    * Run the local ZATCA validation profile and return its owned report.
    *
    * Inspect `is_valid` before acceptance. Options default when absent;

@@ -91,6 +91,41 @@ public partial class Xml: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
+    /// A <c>PendingXmlSignature</c> allocated on Rust side.
+    /// </returns>
+    private static PendingXmlSignature BeginSigningAtText(string xml, Certificate certificate, string signingTime)
+    {
+        unsafe
+        {
+            if (xml == null) throw new ArgumentNullException(nameof(xml));
+            if (certificate == null) throw new ArgumentNullException(nameof(certificate));
+            if (signingTime == null) throw new ArgumentNullException(nameof(signingTime));
+            byte[] xmlBytes = Diplomat.Utf8.Clone(xml);
+            byte[] signingTimeBytes = Diplomat.Utf8.Clone(signingTime);
+            BorrowLease<Raw.Certificate>? certificateLease = null;
+            try
+            {
+                certificateLease = certificate._diplomatHandle.Lease(BorrowKind.Shared);
+                fixed (byte* xmlPtr = xmlBytes)
+                fixed (byte* signingTimePtr = signingTimeBytes)
+                {
+                    var result = Raw.Xml.BeginSigningAt(new DiplomatSliceU8 { Ptr = xmlPtr, Len = (nuint)xmlBytes.Length }, certificateLease!.Ptr, new DiplomatSliceU8 { Ptr = signingTimePtr, Len = (nuint)signingTimeBytes.Length });
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return new PendingXmlSignature(result.Ok);
+                }
+            }
+            finally
+            {
+                certificateLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
     /// A <c>ZatcaValidationReport</c> allocated on Rust side.
     /// </returns>
     private static ZatcaValidationReport ValidateZatcaWithPreviousInvoiceHash(string xml, string? previousInvoiceHash, string? evaluatedAt)

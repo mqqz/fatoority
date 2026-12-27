@@ -48,6 +48,9 @@ fatoora_FinalizedInvoice_xml_result fatoora_FinalizedInvoice_xml(const Finalized
 typedef struct fatoora_FinalizedInvoice_begin_signing_result {union {PendingInvoiceSignature* ok; BindingError* err;}; bool is_ok;} fatoora_FinalizedInvoice_begin_signing_result;
 fatoora_FinalizedInvoice_begin_signing_result fatoora_FinalizedInvoice_begin_signing(const FinalizedInvoice* self, const Certificate* certificate);
 
+typedef struct fatoora_FinalizedInvoice_begin_signing_at_result {union {PendingInvoiceSignature* ok; BindingError* err;}; bool is_ok;} fatoora_FinalizedInvoice_begin_signing_at_result;
+fatoora_FinalizedInvoice_begin_signing_at_result fatoora_FinalizedInvoice_begin_signing_at(const FinalizedInvoice* self, const Certificate* certificate, DiplomatStringView signing_time);
+
 void fatoora_FinalizedInvoice_destroy(FinalizedInvoice* self);
 
 

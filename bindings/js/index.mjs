@@ -311,4 +311,7 @@ export class Xml {
     return report(NativeXml.validateZatca(xml, withClock(optionsJson(options))));
   }
   static beginSigning(xml, certificate) { return NativeXml.beginSigning(xml, certificate); }
+  static beginSigningAt(xml, certificate, signingTime) {
+    return NativeXml.beginSigningAt(xml, certificate, signingTime);
+  }
 }

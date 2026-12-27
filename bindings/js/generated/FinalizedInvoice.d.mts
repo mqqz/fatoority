@@ -44,8 +44,11 @@ export class FinalizedInvoice {
     xml(): string;
 
     /**
-     * `begin_signing` with the host's current time (RFC 3339) for the certificate
-     * validity check; JavaScript supplies it, as WASM has no clock.
+     * `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+     * clock. The certificate must be valid at that time, and it is the signing time in
+     * the invoice. For an application that decides with another clock, such as its
+     * database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+     * because WASM has no clock.
      */
-    beginSigningAt(certificate: Certificate, hostTime: string): PendingInvoiceSignature;
+    beginSigningAt(certificate: Certificate, signingTime: string): PendingInvoiceSignature;
 }

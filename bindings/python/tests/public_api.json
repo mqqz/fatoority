@@ -309,6 +309,10 @@
     "begin_signing": [
       "certificate"
     ],
+    "begin_signing_at": [
+      "certificate",
+      "signing_time"
+    ],
     "billing_references": "property",
     "buyer": "property",
     "close": [],
@@ -360,6 +364,10 @@
     "seller": "property",
     "sign": [
       "signer"
+    ],
+    "sign_at": [
+      "signer",
+      "signing_time"
     ],
     "tax_currency": "property",
     "tax_currency_amount": "property",
@@ -677,6 +685,10 @@
     ],
     "sign_xml": [
       "xml"
+    ],
+    "sign_xml_at": [
+      "xml",
+      "signing_time"
     ]
   },
   "InvoiceSubType": {
@@ -1346,6 +1358,11 @@
   "begin_signing_xml": [
     "xml",
     "certificate"
+  ],
+  "begin_signing_xml_at": [
+    "xml",
+    "certificate",
+    "signing_time"
   ],
   "compute_invoice_hash": [
     "xml"
