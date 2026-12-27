@@ -587,6 +587,68 @@ fn check_invoice_type(field: &'static str, value: &str) -> Result<(), CsrError> 
             format!("{field} must contain exactly four binary digits"),
         ));
     }
+    // The first digit permits standard documents, the second simplified ones.
+    if !value.starts_with('1') && !value[1..].starts_with('1') {
+        return Err(invalid(
+            field,
+            format!("{field} permits no invoice: the first or the second digit must be 1"),
+        ));
+    }
+    Ok(())
+}
+
+/// The VAT registration number: 15 digits that start and end with 3.
+fn check_vat_number(field: &'static str, value: &str) -> Result<(), CsrError> {
+    check_text(field, value)?;
+    let digits = value.len() == 15 && value.bytes().all(|byte| byte.is_ascii_digit());
+    if !digits || !value.starts_with('3') || !value.ends_with('3') {
+        return Err(invalid(
+            field,
+            format!(
+                "{field} must be the 15-digit VAT registration number, which starts and ends with 3"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// `1-<solution>|2-<model>|3-<serial>`, with something in each part.
+fn check_serial_number(field: &'static str, value: &str) -> Result<(), CsrError> {
+    check_text(field, value)?;
+    let parts = value
+        .strip_prefix("1-")
+        .and_then(|rest| rest.split_once("|2-"))
+        .and_then(|(solution, rest)| Some((solution, rest.split_once("|3-")?)));
+    let filled = |part: &str| !part.trim().is_empty();
+    match parts {
+        Some((solution, (model, serial)))
+            if filled(solution) && filled(model) && filled(serial) =>
+        {
+            Ok(())
+        }
+        _ => Err(invalid(
+            field,
+            format!(
+                "{field} must have the form 1-<solution name>|2-<model or version>|3-<serial number>"
+            ),
+        )),
+    }
+}
+
+/// A member of a VAT group, whose VAT number has 1 as its 11th digit, states its own
+/// 10-digit TIN as the unit.
+fn check_unit_name(field: &'static str, value: &str, vat_number: &str) -> Result<(), CsrError> {
+    check_text(field, value)?;
+    let in_group = vat_number.as_bytes()[10] == b'1';
+    let is_tin = value.len() == 10 && value.bytes().all(|byte| byte.is_ascii_digit());
+    if in_group && !is_tin {
+        return Err(invalid(
+            field,
+            format!(
+                "{field} must be the 10-digit TIN of the group member, because the 11th digit of the VAT number is 1"
+            ),
+        ));
+    }
     Ok(())
 }
 
@@ -604,8 +666,18 @@ fn dn_value(value: &str) -> String {
 impl CsrProperties {
     /// Validate named CSR inputs.
     ///
-    /// Text fields must be non-empty and free of `!@#$%&*_<`; `country_name`
-    /// must be two ASCII letters; `invoice_type` must be four binary digits.
+    /// Text fields must be non-empty and free of `!@#$%&*_<`, and these have a format,
+    /// from section 3.3.3 of ZATCA's Detailed Technical Guideline:
+    ///
+    /// | Field | Rule |
+    /// | --- | --- |
+    /// | `country_name` | Two ASCII letters |
+    /// | `invoice_type` | Four binary digits, of which the first (standard) or the second (simplified) is 1 |
+    /// | `organization_identifier` | The VAT registration number: 15 digits that start and end with 3 |
+    /// | `serial_number` | `1-<solution>\|2-<model>\|3-<serial>`, with something in each part |
+    /// | `organization_unit_name` | The 10-digit TIN of the group member, if the 11th digit of the VAT number is 1 |
+    ///
+    /// ZATCA refuses a request that breaks one of them, which costs a one-time password.
     ///
     /// # Errors
     /// Returns [`CsrError::Validation`] naming the first field that fails.
@@ -622,9 +694,13 @@ impl CsrProperties {
             industry_business_category,
         } = fields;
         check_text("common_name", &common_name)?;
-        check_text("serial_number", &serial_number)?;
-        check_text("organization_identifier", &organization_identifier)?;
-        check_text("organization_unit_name", &organization_unit_name)?;
+        check_serial_number("serial_number", &serial_number)?;
+        check_vat_number("organization_identifier", &organization_identifier)?;
+        check_unit_name(
+            "organization_unit_name",
+            &organization_unit_name,
+            &organization_identifier,
+        )?;
         check_text("organization_name", &organization_name)?;
         check_country("country_name", &country_name)?;
         check_invoice_type("invoice_type", &invoice_type)?;
