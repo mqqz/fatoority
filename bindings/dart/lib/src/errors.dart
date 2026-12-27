@@ -116,6 +116,21 @@ class FatooraException implements Exception {
   /// a connection, so such a failure is false here.
   bool get isUnsent => details['unsent'] == true;
 
+  /// Whether ZATCA may have the invoice of this request, and sending the same
+  /// signed XML again is the way to find out: no answer arrived, it broke off or
+  /// cannot be read, it was HTTP 429 or 5xx, or it does not clearly say what
+  /// ZATCA decided.
+  ///
+  /// False does not mean that the outcome is known, or that there is nothing to
+  /// send. A request that [isUnsent] has nothing to confirm: send it later if it
+  /// [isTransient]. A standard invoice that was reported with HTTP 409 may be
+  /// reported already, but sending it again does not settle that.
+  ///
+  /// Only ask about the exception of a report or a clearance. ZATCA only
+  /// recognises a duplicate for 24 hours. The library never sends anything again
+  /// on its own.
+  bool get shouldResendToConfirm => details['resend_to_confirm'] == true;
+
   /// How long the server asked to wait, from the `Retry-After` header, or null.
   Duration? get retryAfter => switch (details['retry_after_seconds']) {
     final int seconds => Duration(seconds: seconds),

@@ -1,7 +1,7 @@
 use super::*;
 use crate::ErrorKind;
 use crate::api::{ClearanceMode, ProductionCsid, ValidationResponse};
-use crate::invoice::{SignedInvoice, xml::parse::parse_signed_invoice_xml};
+use crate::invoice::SignedInvoice;
 use std::io::{ErrorKind as IoErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
@@ -34,7 +34,7 @@ fn assert_config_error(error: ZatcaError, problem: ClientConfigProblem, reason: 
     assert_eq!(source, Some(&problem));
     assert_eq!(
         details(error),
-        serde_json::json!({"type": "client_config", "reason": reason, "transient": false, "unsent": true})
+        serde_json::json!({"type": "client_config", "reason": reason, "transient": false, "unsent": true, "resend_to_confirm": false})
     );
 }
 
@@ -313,7 +313,7 @@ fn stall() -> bool {
 }
 
 fn invoice() -> SignedInvoice {
-    parse_signed_invoice_xml(STANDARD).unwrap()
+    SignedInvoice::from_xml(STANDARD).unwrap()
 }
 
 fn production() -> ProductionCsid {
@@ -406,7 +406,7 @@ async fn a_response_may_be_exactly_as_large_as_the_limit() {
         details(error),
         serde_json::json!({
             "type": "api_response_too_large", "http_status": 200,
-            "limit": CLEARED.len() - 1, "transient": false, "unsent": false,
+            "limit": CLEARED.len() - 1, "transient": false, "unsent": false, "resend_to_confirm": true,
         })
     );
 }

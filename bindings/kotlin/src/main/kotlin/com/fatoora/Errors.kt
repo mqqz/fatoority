@@ -65,6 +65,22 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
      */
     val isUnsent: Boolean get() = topLevelValue(detailsJson, "unsent") == "true"
 
+    /**
+     * Whether ZATCA may have the invoice of this request, and sending the same signed XML
+     * again is the way to find out: no answer arrived, it broke off or cannot be read, it was
+     * HTTP 429 or 5xx, or it does not clearly say what ZATCA decided.
+     *
+     * `false` does not mean that the outcome is known, or that there is nothing to send. A
+     * request that [isUnsent] has nothing to confirm: send it later if it [isTransient]. A
+     * standard invoice that was reported with HTTP 409 may be reported already, but sending
+     * it again does not settle that.
+     *
+     * Only ask about the error of a report or a clearance. ZATCA only recognises a duplicate
+     * for 24 hours. The library never sends anything again on its own.
+     */
+    @get:JvmName("shouldResendToConfirm")
+    val shouldResendToConfirm: Boolean get() = topLevelValue(detailsJson, "resend_to_confirm") == "true"
+
     /** How long the server asked to wait, from the `Retry-After` header, or `null`. */
     val retryAfter: java.time.Duration?
         get() = topLevelValue(detailsJson, "retry_after_seconds")?.toLongOrNull()?.let(java.time.Duration::ofSeconds)

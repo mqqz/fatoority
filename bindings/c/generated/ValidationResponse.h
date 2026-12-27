@@ -31,6 +31,8 @@ fatoora_ValidationResponse_http_status_result fatoora_ValidationResponse_http_st
 
 InvoiceOutcome fatoora_ValidationResponse_outcome(const ValidationResponse* self);
 
+bool fatoora_ValidationResponse_should_resend_to_confirm(const ValidationResponse* self);
+
 typedef struct fatoora_ValidationResponse_ensure_accepted_result {union { BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_ensure_accepted_result;
 fatoora_ValidationResponse_ensure_accepted_result fatoora_ValidationResponse_ensure_accepted(const ValidationResponse* self);
 

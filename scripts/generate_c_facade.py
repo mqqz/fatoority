@@ -117,6 +117,14 @@ uint16_t fatoora_error_http_status(const FatooraError *error);
 bool fatoora_error_is_transient(const FatooraError *error);
 bool fatoora_error_is_unsent(const FatooraError *error);
 bool fatoora_error_retry_after_seconds(const FatooraError *error, uint32_t *out);
+/* Whether ZATCA may have the reported or cleared invoice, and sending the same signed XML
+ * again is the way to find out: no answer, one that broke off or cannot be read, HTTP 429 or
+ * 5xx, or an unknown outcome. False does not mean that the outcome is known, or that there is
+ * nothing to send: an unsent request has nothing to confirm, but send it later if it is
+ * transient. A standard invoice that was reported with HTTP 409 may be reported already, but
+ * sending it again does not settle that. ZATCA only recognises a duplicate for 24 hours.
+ * Only ask about the error of a report or a clearance. Nothing is sent again for you. */
+bool fatoora_error_should_resend_to_confirm(const FatooraError *error);
 /* Whether ZATCA answered a clearance with its message that clearance is disabled. The
  * invoice is neither cleared nor reported: pass the same signed invoice to
  * fatoora_zatca_client_report_standard_invoice. False for any other HTTP 303, and for a

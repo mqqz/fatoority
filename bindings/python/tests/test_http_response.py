@@ -145,8 +145,9 @@ def test_a_language_is_understood_or_refused():
 def test_a_saved_csr_is_read_again():
     saved = csr().to_pem()
     assert Csr.from_pem(saved).to_pem() == saved
-    with pytest.raises(FatooraError, match="certificate request"):
+    with pytest.raises(InvalidInputError, match="certificate request") as caught:
         Csr.from_pem("no PEM")
+    assert caught.value.details["type"] == "csr_decode"
 
 
 @both
@@ -174,6 +175,7 @@ def test_an_incomplete_body_is_kept_but_not_decoded(monkeypatch, client, cut):
     assert caught.value.http_status == 200
     assert not caught.value.is_unsent
     assert caught.value.is_transient == (cut != "limit")
+    assert caught.value.should_resend_to_confirm
     if client is Async and cut == "broken":
         assert isinstance(caught.value.__cause__, httpx.HTTPError)
 
@@ -200,10 +202,41 @@ def test_a_refused_connection_is_unsent(monkeypatch, client):
         client(endpoint=f"http://127.0.0.1:{port}").call("report_simplified_invoice")
     error = caught.value
     assert (error.is_unsent, error.is_transient, error.http_status, error.retry_after) == (True, True, None, None)
+    assert not error.should_resend_to_confirm  # ZATCA cannot have it, so there is nothing to confirm.
     # The same server hangs up after it has read the request: ZATCA could have it.
     with raw_gateway(monkeypatch), pytest.raises(NetworkError) as caught:
         client().call("report_simplified_invoice")
     assert not caught.value.is_unsent and caught.value.is_transient
+    assert caught.value.should_resend_to_confirm
+
+
+@pytest.mark.parametrize("operation,status,body,expected", [
+    ("REPORTING", 200, INVOICE_BODY, False),
+    ("REPORTING", 409, "", False),
+    ("REPORTING", 200, '{"validationResults": {}}', True),
+    ("STANDARD_REPORTING", 200, '{"validationResults": {}}', True),
+    ("CLEARANCE", 200, '{"validationResults": {}}', True),
+    ("COMPLIANCE", 200, '{"validationResults": {}}', False),  # A check neither reports nor clears.
+    ("REPORTING", 200, "<html>", True),
+    ("REPORTING", 503, "", True),
+    ("REPORTING", 429, "", True),
+    ("REPORTING", 400, "", False),
+    ("REPORTING", 401, "", False),
+    ("STANDARD_REPORTING", 409, "", False),  # Uncertain, but sending it again does not settle that.
+])
+def test_when_to_send_the_same_invoice_again(operation, status, body, expected):
+    try:
+        response = ValidationResponse.decode_response(InvoiceOperation[operation], status, body.encode())
+    except FatooraError as error:
+        assert error.should_resend_to_confirm is expected
+        return
+    assert response.should_resend_to_confirm is expected
+    try:
+        response.ensure_accepted()
+    except ApiError as error:
+        assert error.should_resend_to_confirm is expected
+    else:
+        assert not expected
 
 
 def test_a_failure_of_an_injected_client_may_have_been_sent_before():
@@ -329,6 +362,7 @@ def test_an_invoice_error_needs_no_body(monkeypatch, client):
 def test_errors_that_are_not_about_a_request():
     error = FatooraError("mine")
     assert (error.http_status, error.is_transient, error.is_unsent, error.retry_after) == (None, False, False, None)
+    assert not error.should_resend_to_confirm
 
 
 @both

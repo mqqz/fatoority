@@ -1133,6 +1133,7 @@
     "qr_buyer_status": "property",
     "qr_seller_status": "property",
     "reporting_status": "property",
+    "should_resend_to_confirm": "property",
     "validation_results": "property"
   },
   "ValidationResults": {

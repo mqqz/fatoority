@@ -81,6 +81,21 @@ public class FatooraException : Exception
     public bool IsUnsent => Detail("unsent") is { ValueKind: JsonValueKind.True };
 
     /// <summary>
+    /// Whether ZATCA may have the invoice of this request, and sending the same signed XML
+    /// again is the way to find out: no answer arrived, it broke off or cannot be read, it was
+    /// HTTP 429 or 5xx, or it does not clearly say what ZATCA decided.
+    /// </summary>
+    /// <remarks>
+    /// <c>false</c> does not mean that the outcome is known, or that there is nothing to send.
+    /// A request with <see cref="IsUnsent"/> has nothing to confirm: send it later if
+    /// <see cref="IsTransient"/> is true. A standard invoice that was reported with HTTP 409 may
+    /// be reported already, but sending it again does not settle that.
+    /// Only ask about the error of a report or a clearance. ZATCA only recognises a duplicate
+    /// for 24 hours. The library never sends anything again on its own.
+    /// </remarks>
+    public bool ShouldResendToConfirm => Detail("resend_to_confirm") is { ValueKind: JsonValueKind.True };
+
+    /// <summary>
     /// How long the server asked to wait, from the <c>Retry-After</c> header, or <c>null</c>.
     /// </summary>
     public TimeSpan? RetryAfter =>

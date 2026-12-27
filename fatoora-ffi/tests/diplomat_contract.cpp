@@ -255,6 +255,10 @@ static void request_contract() {
     auto error = client->send_production_request(*request).err().value();
     assert(error->code() == 7 && error->is_unsent() && error->is_transient());
     assert(!error->http_status().has_value() && !error->retry_after_seconds().has_value());
+    assert(!error->should_resend_to_confirm());
+    const uint8_t html[] = {'<', 'p', '>'};
+    auto unread = fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Reporting, 200, html).err().value();
+    assert(unread->should_resend_to_confirm() && !unread->is_transient());
 }
 
 int main(int argc, char **argv) {

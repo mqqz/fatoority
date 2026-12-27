@@ -210,7 +210,8 @@ impl ZatcaError {
     ///
     /// It says nothing about what happened to this request. For an invoice submission,
     /// ZATCA may already have accepted the invoice, unless
-    /// [`is_unsent`](Self::is_unsent) is `true`.
+    /// [`is_unsent`](Self::is_unsent) is `true`. That is also possible for some errors that are
+    /// not transient: see [`should_resend_to_confirm`](Self::should_resend_to_confirm).
     /// Resend the exact same signed XML: ZATCA detects the repeated invoice hash and answers
     /// with [`InvoiceOutcome::Duplicate`]. A copy that you sign again keeps the hash, but it is
     /// not the document that ZATCA may already have.
@@ -227,6 +228,50 @@ impl ZatcaError {
             Self::Response(response) => {
                 matches!(response.http_status(), 429 | 500..=599)
             }
+            _ => false,
+        }
+    }
+
+    /// Whether ZATCA may have the invoice of this request, and sending the same signed XML
+    /// again is the way to find out: no answer arrived, it broke off or cannot be read, it was
+    /// HTTP 429 or 5xx, or it does not clearly say what ZATCA decided.
+    ///
+    /// The answer to the second request then tells you. It is
+    /// [`InvoiceOutcome::Duplicate`] if ZATCA had the invoice already, or an error with HTTP 409
+    /// for [`ZatcaClient::report_standard_invoice`]. For
+    /// [`ResponseTooLarge`](Self::ResponseTooLarge), raise the limit first. ZATCA only recognises
+    /// a duplicate for 24 hours: ask ZATCA about an older one. The client never sends anything
+    /// again on its own.
+    ///
+    /// `false` does **not** mean that the outcome is known, or that there is nothing to send:
+    /// - An [unsent](Self::is_unsent) request has nothing to confirm. Send it later if it
+    ///   [is transient](Self::is_transient).
+    /// - A standard invoice that was reported with HTTP 409 may be reported already, but
+    ///   sending it again does not settle that. Read the message, or ask ZATCA.
+    /// - After HTTP 401 or 403, fix the credentials first.
+    ///
+    /// Only ask about the error of a report or a clearance. The error does not know its
+    /// request, so a timeout is `true` for every other request too.
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::api::ZatcaError;
+    ///
+    /// /// Whether the same signed XML goes back into the queue.
+    /// fn send_again(error: &ZatcaError) -> bool {
+    ///     error.should_resend_to_confirm() || error.is_transient()
+    /// }
+    /// assert!(send_again(&ZatcaError::NetworkError("timed out".into())));
+    /// ```
+    pub fn should_resend_to_confirm(&self) -> bool {
+        match self {
+            Self::NetworkError(_)
+            | Self::ResponseRead { .. }
+            | Self::ResponseTooLarge { .. }
+            | Self::ResponseDecode { .. }
+            | Self::ResponseEncoding(_) => true,
+            Self::Response(_) => self.is_transient(),
+            Self::NotAccepted(response) => response.should_resend_to_confirm(),
             _ => false,
         }
     }

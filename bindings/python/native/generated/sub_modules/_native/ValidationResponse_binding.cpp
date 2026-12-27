@@ -28,6 +28,7 @@ void add_ValidationResponse_binding(nb::module_ mod) {
         .def("qr_seller_status", &_native::ValidationResponse::qr_seller_status)
         .def("reporting_status", &_native::ValidationResponse::reporting_status, "The parsed `reportingStatus`, or null when the response has none.")
         .def("reporting_status_raw", &_native::ValidationResponse::reporting_status_raw, "The `reportingStatus` exactly as ZATCA sent it, or null when absent.")
+        .def("should_resend_to_confirm", &_native::ValidationResponse::should_resend_to_confirm, "Whether ZATCA may have the reported or cleared invoice, and sending the same signed\nXML again is the way to find out: the outcome is unknown. If the second answer is the\nsame, look into it yourself. ZATCA only recognises a duplicate for 24 hours. False\nfor a compliance check, which neither reports nor clears the invoice. The library\nnever sends anything again on its own.")
         .def("validation_results", std::move(maybe_op_unwrap(&_native::ValidationResponse::validation_results)));
 }
 

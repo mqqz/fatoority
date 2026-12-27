@@ -388,6 +388,30 @@ impl ValidationResponse {
         InvoiceOutcome::Unknown
     }
 
+    /// Whether ZATCA may have the reported or cleared invoice, and sending the same signed XML
+    /// again is the way to find out: the [outcome](Self::outcome) is
+    /// [`InvoiceOutcome::Unknown`].
+    ///
+    /// If the second answer is the same, look into it yourself. ZATCA only recognises a
+    /// duplicate for 24 hours: ask ZATCA about an older one. The client never sends anything
+    /// again on its own. For a request without a response, see
+    /// [`ZatcaError::should_resend_to_confirm`].
+    ///
+    /// It is `false` for a compliance check, which neither reports nor clears the invoice. It is
+    /// also `false` for a deserialized response, which has lost its HTTP status and operation:
+    /// use [`decode_response`](Self::decode_response) for a stored one.
+    pub fn should_resend_to_confirm(&self) -> bool {
+        let submitted = matches!(
+            self.operation,
+            Some(
+                InvoiceOperation::Reporting
+                    | InvoiceOperation::Clearance
+                    | InvoiceOperation::StandardReporting
+            )
+        );
+        submitted && self.outcome() == InvoiceOutcome::Unknown
+    }
+
     /// Fail for rejected or unknown outcomes, retaining the response for inspection.
     /// A [`InvoiceOutcome::Duplicate`] counts as accepted.
     ///

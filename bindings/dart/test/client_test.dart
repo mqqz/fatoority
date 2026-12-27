@@ -137,6 +137,8 @@ void main() {
     isA<NetworkException>()
         .having((e) => e.message, 'message', contains(message))
         .having((e) => e.isTransient, 'isTransient', transient)
+        // ZATCA may have it, also after a request that was stopped here.
+        .having((e) => e.shouldResendToConfirm, 'resend', isTrue)
         .having((e) => '$e ${e.details}', 'secrets', isNot(contains('SECRET')))
         .having((e) => '$e ${e.details}', 'token', isNot(contains('TOKEN'))),
   );
@@ -590,6 +592,7 @@ void main() {
                 'reason': reason,
                 'transient': false,
                 'unsent': true,
+                'resend_to_confirm': false,
               })
               .having((e) => '$e', 'text', isNot(contains('SECRET'))),
         ),
@@ -652,6 +655,7 @@ void main() {
         'limit': limit,
         'transient': false,
         'unsent': false,
+        'resend_to_confirm': true,
       }),
     );
 
@@ -798,7 +802,13 @@ void main() {
         expect(utf8.decode(response.body), accepted);
         expect(
           () => request.decodeResponse(response),
-          throwsA(failure(status, transient: true)),
+          throwsA(
+            failure(status, transient: true).having(
+              (e) => e.shouldResendToConfirm,
+              'shouldResendToConfirm',
+              isTrue,
+            ),
+          ),
         );
         request.dispose();
       }
@@ -1232,7 +1242,8 @@ void main() {
         isA<NetworkException>()
             .having((error) => error.httpStatus, 'httpStatus', isNull)
             .having((error) => error.isUnsent, 'isUnsent', isFalse)
-            .having((error) => error.isTransient, 'isTransient', isTrue),
+            .having((error) => error.isTransient, 'isTransient', isTrue)
+            .having((error) => error.shouldResendToConfirm, 'resend', isTrue),
       ),
     );
     expect(received, hasLength(1)); // It was not sent again by itself.

@@ -32,6 +32,19 @@ class ValidationResponse internal constructor(internal val raw: com.fatoora.raw.
         }
 
     /**
+     * Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+     * XML again is the way to find out: the outcome is unknown. If the second answer is the
+     * same, look into it yourself. ZATCA only recognises a duplicate for 24 hours. False
+     * for a compliance check, which neither reports nor clears the invoice. The library
+     * never sends anything again on its own.
+     */
+    @get:JvmName("shouldResendToConfirm")
+    val shouldResendToConfirm: Boolean
+        get() = nativeCall(listOfNotNull(this)) {
+            raw.shouldResendToConfirm()
+        }
+
+    /**
      * The decoded cleared invoice, or null when the response has none.
      * Fails when the content is not base64-encoded UTF-8 text without NUL.
      */

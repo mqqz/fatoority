@@ -240,6 +240,7 @@ impl ZatcaError {
         let mut details = self.base_details();
         details["transient"] = Value::Bool(self.is_transient());
         details["unsent"] = Value::Bool(self.is_unsent());
+        details["resend_to_confirm"] = Value::Bool(self.should_resend_to_confirm());
         if let Some(wait) = self.retry_after() {
             details["retry_after_seconds"] = wait.as_secs().into();
         }

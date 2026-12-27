@@ -81,6 +81,7 @@ export const integerBooleanMethods = {
   HttpResponse: ['isComplete'],
   InvoiceLineItem: ['hasVatRate', 'hasTaxTotal', 'hasGrossAmount'],
   PaymentMeans: ['hasAccount'],
+  ValidationResponse: ['shouldResendToConfirm'],
   VatBreakdown: ['hasVatRate'],
   ZatcaValidationReport: ['isComplete', 'hasErrors', 'isValid'],
 };

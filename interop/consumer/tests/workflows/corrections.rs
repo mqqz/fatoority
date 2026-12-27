@@ -27,13 +27,14 @@ fn next_step(result: std::result::Result<ValidationResponse, ZatcaError>) -> Nex
             InvoiceOutcome::Accepted | InvoiceOutcome::Duplicate => NextStep::Done,
             InvoiceOutcome::Rejected => NextStep::Correct,
             // ZATCA answered, but not clearly. That is no rejection.
-            _ => NextStep::SendAgain(None),
+            _ if response.should_resend_to_confirm() => NextStep::SendAgain(None),
+            _ => NextStep::Investigate,
         },
-        Err(error) if error.is_transient() => NextStep::SendAgain(error.retry_after()),
-        Err(error) if error.http_status() == Some(400) => NextStep::Correct,
-        Err(ZatcaError::ResponseDecode { .. } | ZatcaError::ResponseEncoding(_)) => {
-            NextStep::SendAgain(None)
+        // ZATCA may have it, or it never left.
+        Err(error) if error.should_resend_to_confirm() || error.is_transient() => {
+            NextStep::SendAgain(error.retry_after())
         }
+        Err(error) if error.http_status() == Some(400) => NextStep::Correct,
         Err(_) => NextStep::Investigate,
     }
 }
@@ -69,7 +70,7 @@ fn a_local_failure_uses_no_place_in_the_chain() -> Result<()> {
     let IssuanceValidationError::Invalid { .. } = &error else {
         panic!("{error}")
     };
-    let codes: Vec<_> = error.findings().map(|f| f.finding.code.as_str()).collect();
+    let codes: Vec<_> = error.findings().map(|f| f.code()).collect();
     assert_eq!(codes, ["PIH_MISMATCH", "ICV_MISMATCH"]);
 
     let corrected = sale(SIMPLIFIED, taken.clone())?
@@ -159,6 +160,8 @@ async fn an_unsent_request_is_not_an_uncertain_one() -> Result<()> {
         .unwrap_err();
     assert!(matches!(error, ZatcaError::ConnectFailed(_)), "{error}");
     assert!(error.is_unsent() && error.is_transient());
+    assert!(!error.should_resend_to_confirm());
+    assert_eq!(next_step(Err(error)), NextStep::SendAgain(None));
 
     // The wrong kind of invoice is refused before anything is sent, and stays wrong.
     let standard = sale(STANDARD, ChainPosition::first())?

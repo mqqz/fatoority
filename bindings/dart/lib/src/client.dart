@@ -607,6 +607,7 @@ final class _Exchange {
         'http_status': head.statusCode,
         'transient': transient,
         'unsent': false,
+        'resend_to_confirm': true,
         'message': '${cause ?? message}',
       },
     ),
@@ -641,6 +642,7 @@ NetworkException _transportError(
     'type': 'network',
     'transient': transient,
     'unsent': false,
+    'resend_to_confirm': true,
     'diagnostics': [
       {'message': '${cause ?? message}'},
     ],

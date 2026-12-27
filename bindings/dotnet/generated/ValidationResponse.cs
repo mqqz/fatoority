@@ -120,6 +120,26 @@ public partial class ValidationResponse: IDisposable
         }
     }
 
+    public bool ShouldResendToConfirm
+    {
+        get
+        {
+            unsafe
+            {
+                BorrowLease<Raw.ValidationResponse>? selfLease = null;
+                try
+                {
+                    selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                    return Raw.ValidationResponse.ShouldResendToConfirm(selfLease!.Ptr);
+                }
+                finally
+                {
+                    selfLease?.Release();
+                }
+            }
+        }
+    }
+
     /// <exception cref="FatooraException"></exception>
     public void EnsureAccepted()
     {

@@ -438,7 +438,7 @@ test('the timeout includes the body and closes it', async () => {
     await assert.rejects(new sdk.ZatcaClient(config, { fetch, timeoutMs: 5 }).requestProductionCsid(ccsid()), (e) => {
       assert.ok(e instanceof sdk.NetworkError);
       assert.equal(e.cause.name, 'TimeoutError');
-      assert.deepEqual(e.details, { type: 'api_response_read', http_status: 200, transient: true, unsent: false, message: e.cause.message });
+      assert.deepEqual(e.details, { type: 'api_response_read', http_status: 200, transient: true, unsent: false, resend_to_confirm: true, message: e.cause.message });
       return true;
     });
   }
@@ -499,7 +499,7 @@ test('the endpoint replaces the address of the environment', async () => {
   ]) {
     assert.throws(() => new sdk.ZatcaClient(chosen, { endpoint }), (e) => {
       assert.ok(e instanceof sdk.InvalidInputError);
-      assert.deepEqual(e.details, { type: 'client_config', reason, transient: false, unsent: true });
+      assert.deepEqual(e.details, { type: 'client_config', reason, transient: false, unsent: true, resend_to_confirm: false });
       return !e.message.includes('hidden');
     });
   }
@@ -529,7 +529,7 @@ test('responses are read up to the limit', async () => {
   ]) {
     await assert.rejects(send(response, limit), (e) => {
       assert.ok(e instanceof sdk.NetworkError);
-      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit, transient: false, unsent: false });
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit, transient: false, unsent: false, resend_to_confirm: true });
       return true;
     });
   }
@@ -544,7 +544,7 @@ test('responses are read up to the limit', async () => {
 test('a custom fetch without web streams has the same limit', async () => {
   const send = (response) => new sdk.ZatcaClient(config, { fetch: async () => response, maxResponseBytes: 1000 }).requestProductionCsid(ccsid());
   const tooLarge = (e) => {
-    assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: 200, limit: 1000, transient: false, unsent: false });
+    assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: 200, limit: 1000, transient: false, unsent: false, resend_to_confirm: true });
     return true;
   };
   let produced = 0;
@@ -599,7 +599,7 @@ test('an oversized credential error is decoded from its status', async () => {
     [400, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
   ]) {
     await assert.rejects(send(client(status)), (e) => {
-      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: false, unsent: false });
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: false, unsent: false, resend_to_confirm: true });
       return true;
     });
   }
@@ -687,7 +687,8 @@ test('a redirect is a response and is not followed', async () => {
   await assert.rejects(hidden.requestProductionCsid(ccsid()), (e) => {
     assert.match(e.message, /redirect/);
     assert.ok(e instanceof sdk.NetworkError);
-    assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent], [null, false, false]);
+    // The same request gives the same answer.
+    assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent, e.shouldResendToConfirm], [null, false, false, false]);
     return true;
   });
 });
@@ -819,7 +820,7 @@ test('a lost answer is resolved by sending the same document after a restart', a
   try {
     await assert.rejects(submit(), (e) => {
       assert.ok(e instanceof sdk.NetworkError);
-      assert.deepEqual([e.httpStatus, e.isUnsent, e.isTransient], [null, false, true]);
+      assert.deepEqual([e.httpStatus, e.isUnsent, e.isTransient, e.shouldResendToConfirm], [null, false, true, true]);
       return true;
     });
     assert.equal(received.length, 1); // It was not sent again by itself.
@@ -847,7 +848,7 @@ test('a saved CSR is read again', () => {
   const pem = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'))
     .build(sdk.SigningKey.generate(), sdk.Environment.NonProduction).toPem();
   assert.equal(sdk.Csr.fromPem(pem).toPem(), pem);
-  assert.throws(() => sdk.Csr.fromPem('no PEM'), sdk.FatooraError);
+  assert.throws(() => sdk.Csr.fromPem('no PEM'), (e) => e instanceof sdk.InvalidInputError && e.details.type === 'csr_decode');
 });
 
 test('an incomplete body is a response, and only its status can still be decoded', async () => {
@@ -866,7 +867,7 @@ test('an incomplete body is a response, and only its status can still be decoded
   assert.throws(() => request.decodeResponse(response), (e) => {
     assert.ok(e instanceof sdk.NetworkError);
     assert.equal(e.cause, cause);
-    assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent], [200, true, false]);
+    assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent, e.shouldResendToConfirm], [200, true, false, true]);
     return true;
   });
   for (const [status, expected] of [[400, sdk.ApiError], [401, sdk.UnauthorizedError], [428, sdk.ApiError], [503, sdk.ApiError]]) {
@@ -881,12 +882,45 @@ test('an incomplete body is a response, and only its status can still be decoded
   await assert.rejects(client(503).renewCsid(pcsid(), csr, '123456'), (e) => e instanceof sdk.ApiError && e.retryAfterMs === 5_000);
 });
 
+test('a response and its error agree on sending the same invoice again', () => {
+  const { Reporting, StandardReporting, Clearance, Compliance } = sdk.InvoiceOperation;
+  const unclear = '{"validationResults":{}}';
+  for (const [operation, status, body, expected] of [
+    [Reporting, 200, '{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}', false],
+    [Reporting, 409, '', false],
+    [Reporting, 200, unclear, true],
+    [StandardReporting, 200, unclear, true],
+    [Clearance, 200, unclear, true],
+    [Compliance, 200, unclear, false],
+    [Reporting, 200, '<html>', true],
+    [Reporting, 503, '', true],
+    [Reporting, 400, '', false],
+    [StandardReporting, 409, '', false],
+  ]) {
+    const context = `${operation.value} ${status} ${body}`;
+    try {
+      const response = sdk.ValidationResponse.decodeResponse(operation, status, new TextEncoder().encode(body));
+      assert.equal(response.shouldResendToConfirm, expected, context);
+      response.ensureAccepted();
+      assert.equal(expected, false, context);
+    } catch (error) {
+      if (!(error instanceof sdk.FatooraError)) throw error;
+      assert.equal(error.shouldResendToConfirm, expected, context);
+    }
+  }
+});
+
 test('only a request that fetch never saw is unsent', async () => {
   let calls = 0;
   const fetch = async () => { calls += 1; throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }); };
   const client = new sdk.ZatcaClient(config, { fetch });
   await assert.rejects(client.requestProductionCsid(ccsid()), (e) => e.isTransient && !e.isUnsent && e.httpStatus === null && e.retryAfterMs === null);
-  await assert.rejects(client.requestProductionCsid(ccsid(), { signal: AbortSignal.abort() }), (e) => !e.isTransient && e.isUnsent);
+  await assert.rejects(client.requestProductionCsid(ccsid(), { signal: AbortSignal.abort() }), (e) => !e.isTransient && e.isUnsent && !e.shouldResendToConfirm);
+  // Cancelled after it left: the caller did not want to wait, but ZATCA may have the invoice.
+  const abort = new AbortController();
+  const waiting = new sdk.ZatcaClient(config, { fetch: () => new Promise(() => { abort.abort(); }) });
+  await assert.rejects(waiting.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled, undefined, { signal: abort.signal }),
+    (e) => !e.isTransient && !e.isUnsent && e.shouldResendToConfirm);
   assert.equal(calls, 1);
   const wrong = sdk.ProductionCsid.create(sdk.Environment.Simulation, null, 'token', 'secret');
   await assert.rejects(client.reportSimplifiedInvoice(invoice(), wrong, sdk.ClearanceMode.Disabled),

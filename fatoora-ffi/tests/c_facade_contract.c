@@ -1026,6 +1026,8 @@ static void sent_responses(void) {
     seconds = 0;
     assert(fatoora_error_http_status(error) == 503 && fatoora_error_is_transient(error) && !fatoora_error_is_unsent(error));
     assert(fatoora_error_retry_after_seconds(error, &seconds) && seconds == 30);
+    /* A refused request for credentials is not about an invoice. */
+    assert(!fatoora_error_should_resend_to_confirm(error));
     fatoora_error_free(error);
     error = NULL;
     fatoora_http_response_free(response);
@@ -1034,6 +1036,7 @@ static void sent_responses(void) {
     assert(fatoora_http_response_is_complete(response, &complete, &error) == FATOORA_OK && !complete);
     assert(fatoora_production_request_decode_response(request, response, &production, &error) == FATOORA_NETWORK);
     assert(fatoora_error_http_status(error) == 200 && !fatoora_error_retry_after_seconds(error, &seconds) && !seconds);
+    assert(fatoora_error_should_resend_to_confirm(error));
     fatoora_error_free(error);
     error = NULL;
     fatoora_http_response_free(response);
@@ -1043,7 +1046,19 @@ static void sent_responses(void) {
     /* Nothing listens any more, so nothing was sent. */
     assert(fatoora_zatca_client_send_production_request(client, request, &response, &error) == FATOORA_NETWORK && !response);
     assert(!fatoora_error_http_status(error) && fatoora_error_is_transient(error) && fatoora_error_is_unsent(error));
+    assert(!fatoora_error_should_resend_to_confirm(error) && !fatoora_error_should_resend_to_confirm(NULL));
     fatoora_error_free(error);
+    error = NULL;
+    const char *unclear = "{\"validationResults\":{}}";
+    FatooraValidationResponse *invoice_response = NULL;
+    bool resend = false;
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 200, (const uint8_t *)unclear,
+        strlen(unclear), &invoice_response, &error) == FATOORA_OK);
+    assert(fatoora_validation_response_should_resend_to_confirm(invoice_response, &resend, &error) == FATOORA_OK && resend);
+    assert(fatoora_validation_response_ensure_accepted(invoice_response, &error) == FATOORA_API);
+    assert(fatoora_error_should_resend_to_confirm(error) && !fatoora_error_is_transient(error));
+    fatoora_error_free(error);
+    fatoora_validation_response_free(invoice_response);
     assert(!fatoora_error_http_status(NULL) && !fatoora_error_is_transient(NULL) && !fatoora_error_is_unsent(NULL));
     assert(!fatoora_error_retry_after_seconds(NULL, &seconds) && !fatoora_error_retry_after_seconds(NULL, NULL));
     fatoora_production_request_free(request);

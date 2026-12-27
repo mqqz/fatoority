@@ -11,6 +11,7 @@ final class ValidationResponse {
     this._body,
   ) : httpStatus = native.httpStatus(),
       outcome = InvoiceOutcome.values[native.outcome().index],
+      shouldResendToConfirm = native.shouldResendToConfirm(),
       validationResults = ValidationResults._from(native.validationResults()),
       reportingStatus = switch (native.reportingStatus()) {
         final value? => ReportingStatus.values[value.index],
@@ -75,6 +76,16 @@ final class ValidationResponse {
 
   /// Whether ZATCA accepted the invoice.
   final InvoiceOutcome outcome;
+
+  /// Whether ZATCA may have the reported or cleared invoice, and sending the same
+  /// signed XML again is the way to find out: the [outcome] is unknown.
+  ///
+  /// If the second answer is the same, look into it yourself. ZATCA only
+  /// recognises a duplicate for 24 hours. It is false for a compliance check, which
+  /// neither reports nor clears the invoice. The library never sends anything again
+  /// on its own. For a request without a response, see
+  /// [FatooraException.shouldResendToConfirm].
+  final bool shouldResendToConfirm;
 
   /// Messages from ZATCA's checks.
   final ValidationResults validationResults;

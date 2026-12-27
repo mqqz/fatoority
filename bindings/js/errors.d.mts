@@ -55,6 +55,20 @@ export declare class FatooraError extends Error {
    * failure is `false` here.
    */
   get isUnsent(): boolean;
+  /**
+   * Whether ZATCA may have the invoice of this request, and sending the same signed XML
+   * again is the way to find out: no answer arrived, it broke off or cannot be read, it was
+   * HTTP 429 or 5xx, or it does not clearly say what ZATCA decided.
+   *
+   * `false` does not mean that the outcome is known, or that there is nothing to send. An
+   * `isUnsent` request has nothing to confirm: send it later if it `isTransient`. A standard
+   * invoice that was reported with HTTP 409 may be reported already, but sending it again
+   * does not settle that. Nor does it after a redirect whose status a browser does not show.
+   *
+   * Only ask about the error of a report or a clearance. ZATCA only recognises a duplicate
+   * for 24 hours. The library never sends anything again on its own.
+   */
+  get shouldResendToConfirm(): boolean;
   /** How long the server asked to wait, from the `Retry-After` header, in milliseconds, or `null`. */
   get retryAfterMs(): number | null;
   /** Create the subclass that matches `code`; `FatooraError` for an unrecognized code. */
