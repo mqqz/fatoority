@@ -41,6 +41,15 @@ fn high_s(signature: &Signature) -> Signature {
     Signature::from_scalars(signature.r().to_bytes(), negated.to_bytes()).unwrap()
 }
 
+/// Two signings of one invoice differ only in the time. The QR code has everything else:
+/// the invoice hash, the signature, the public key and the stamp of the certificate.
+fn assert_same_signature(
+    left: &fatoora_core::invoice::SignedInvoice,
+    right: &fatoora_core::invoice::SignedInvoice,
+) {
+    assert_eq!(left.qr_code(), right.qr_code());
+}
+
 #[test]
 fn invoice_prehash_is_sha256_of_the_invoice_hash() {
     let (cert, _, signer) = fixture();
@@ -74,12 +83,11 @@ fn external_invoice_signing_matches_software_signing() {
     let pending = invoice.begin_signing(&cert).unwrap();
     let der = hsm_sign(&key, pending.prehash()).to_der();
     let external = pending.finish_der(der.as_bytes()).unwrap();
-    assert_eq!(external.xml(), software.xml());
-    assert_eq!(external.signed_properties(), software.signed_properties());
+    assert_same_signature(&external, &software);
 
     let pending = invoice.begin_signing(&cert).unwrap();
     let raw = hsm_sign(&key, pending.prehash()).to_bytes();
-    assert_eq!(pending.finish_raw(&raw).unwrap().xml(), software.xml());
+    assert_same_signature(&pending.finish_raw(&raw).unwrap(), &software);
 }
 
 #[test]
@@ -184,7 +192,7 @@ fn preparation_is_repeatable_and_leaves_the_invoice_usable() {
     let signed = retry
         .finish_der(hsm_sign(&key, &prehash).to_der().as_bytes())
         .unwrap();
-    assert_eq!(signed.xml(), invoice.sign(&signer).unwrap().xml());
+    assert_same_signature(&signed, &invoice.sign(&signer).unwrap());
 }
 
 #[test]
@@ -206,9 +214,10 @@ fn raw_xml_signing_matches_sign_xml() {
     let pending = xml::begin_signing(&unsigned, &cert).unwrap();
     let signature = hsm_sign(&key, pending.prehash()).to_bytes();
     let signed = pending.finish_raw(&signature).unwrap();
-    assert_eq!(signed, signer.sign_xml(&unsigned).unwrap());
-    // Signing time comes from the document, so delayed signing yields the same bytes.
-    let later = xml::begin_signing(&unsigned, &cert).unwrap();
+    let read = |xml: &str| fatoora_core::invoice::SignedInvoice::from_xml(xml).unwrap();
+    assert_same_signature(&read(&signed), &read(&signer.sign_xml(&unsigned).unwrap()));
+    // The XML now states its signing time, so signing it again yields the same bytes.
+    let later = xml::begin_signing(&signed, &cert).unwrap();
     let signature = hsm_sign(&key, later.prehash()).to_bytes();
     assert_eq!(later.finish_raw(&signature).unwrap(), signed);
 }

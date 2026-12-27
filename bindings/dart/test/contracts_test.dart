@@ -514,11 +514,17 @@ void main() {
       final released = newSigner()..dispose();
       // The signer failed before it used the invoice.
       expect(() => released.sign(invoice), throwsStateError);
+      final before = DateTime.now().toUtc();
       final signed = signer.sign(invoice);
       expect(signed.computeInvoiceHash(), signed.invoiceHash);
       // The XML states 12:30 without a time zone, which means Saudi time.
-      expect(signed.signingTime, '2024-01-01T12:30:00');
       expect(signed.data.issueDateTime, DateTime.utc(2024, 1, 1, 9, 30));
+      // The time of signing in UTC, and not the issue time.
+      final signingTime = DateTime.parse('${signed.signingTime}Z');
+      expect(
+        signingTime.difference(before).abs(),
+        lessThan(const Duration(minutes: 5)),
+      );
       expect(
         signed.serialNumber,
         Certificate.fromDer(certificateDer).serialNumber,
@@ -615,9 +621,14 @@ void main() {
       // The pending signatures own everything they need.
       invoice.dispose();
       certificate.dispose();
-      expect(pending.finishDer(signature).xml, software.xml);
+      // Two signings differ only in the time. The QR code has the hash,
+      // signature and key.
+      expect(pending.finishDer(signature).qrCode, software.qrCode);
       expect(pendingXml.prehash, pending.prehash);
-      expect(pendingXml.finishDer(signature), software.xml);
+      expect(
+        SignedInvoice.fromXml(pendingXml.finishDer(signature)).qrCode,
+        software.qrCode,
+      );
       expect(
         () => pendingXml.finishDer(signature),
         throwsUsed('PendingXmlSignature', 'finished'),
