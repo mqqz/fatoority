@@ -137,3 +137,28 @@ fn old_credentials_in_a_binary_format_load_through_the_legacy_type() {
     let legacy: LegacyCsidCredentials = serde_json::from_value(saved(None)).unwrap();
     assert_eq!(legacy.into_production(), production);
 }
+
+/// RON can write the name of the struct, and then checks it when it reads.
+#[test]
+fn old_ron_credentials_with_their_struct_name_still_load() {
+    let named = ron::ser::PrettyConfig::new().struct_names(true);
+    let old = ron::ser::to_string_pretty(&before_0_9(), named.clone()).unwrap();
+    assert!(old.starts_with("CsidCredentials("), "{old}");
+
+    let production: ProductionCsid = ron::from_str(&old).unwrap();
+    assert_eq!(
+        production,
+        ProductionCsid::new(ENV, Some("1".into()), "TOKEN", "SECRET")
+    );
+    let compliance: ComplianceCsid = ron::from_str(&old).unwrap();
+    assert_eq!(
+        compliance,
+        ComplianceCsid::new(ENV, Some("1".into()), "TOKEN", "SECRET")
+    );
+
+    // The name is the same as before 0.9.
+    let new = ron::ser::to_string_pretty(&production, named).unwrap();
+    assert!(new.starts_with("CsidCredentials("), "{new}");
+    assert_eq!(ron::from_str::<ProductionCsid>(&new).unwrap(), production);
+    assert!(ron::from_str::<ComplianceCsid>(&new).is_err());
+}

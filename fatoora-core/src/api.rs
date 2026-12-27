@@ -735,6 +735,7 @@ pub struct CsidCredentials<T> {
 
 /// The saved form of [`CsidCredentials`]. `kind` is missing in credentials from before 0.9.
 #[derive(Serialize, Deserialize)]
+#[serde(rename = "CsidCredentials")]
 struct SavedCredentials<S, K> {
     env: Environment,
     request_id: Option<S>,
