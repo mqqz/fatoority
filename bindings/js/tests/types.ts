@@ -75,7 +75,11 @@ Config.create(VatCategory.Standard);
 // @ts-expect-error a class without public members accepts only its instances
 CsrProperties.fromStr('').beginSigning('public key', Environment.Production);
 
-const builder: InvoiceBuilder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+const builder: InvoiceBuilder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
+builder.setIssueDatetime(new Date());
+builder.setIssueDatetime('2026-01-01T09:00:00Z');
+// @ts-expect-error A number is not a time.
+builder.setIssueDatetime(0);
 builder.addPaymentMeans(PaymentMeans.create('10', null));
 builder.setSeller('Seller', Address.create('SA', 'Riyadh', 'Street', '1234', '12222', null, null, null), '301121971500003', null, null);
 const position: ChainPosition = ChainPosition.after(41n, 'hash');

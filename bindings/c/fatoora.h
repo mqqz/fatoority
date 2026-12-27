@@ -1666,6 +1666,11 @@ FatooraStatus fatoora_xml_validate_zatca(const char *xml,
     const char *options_json,
     FatooraZatcaValidationReport **out,
     FatooraError **error);
+FatooraStatus fatoora_xml_validate_zatca_with_options(const char *xml,
+    const char *previous_invoice_hash,
+    const char *evaluated_at,
+    FatooraZatcaValidationReport **out,
+    FatooraError **error);
 FatooraStatus fatoora_xml_validate(const char *xml,
     bool *out,
     FatooraError **error);

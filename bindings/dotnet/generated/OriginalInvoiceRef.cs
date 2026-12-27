@@ -61,7 +61,7 @@ public partial class OriginalInvoiceRef: IDisposable
     /// <returns>
     /// A <c>OriginalInvoiceRef</c> allocated on Rust side.
     /// </returns>
-    public static OriginalInvoiceRef Create(string id, string? uuid, string? date, string? time, string? typeCode)
+    public static OriginalInvoiceRef Create(string id, string? uuid = null, string? date = null, string? time = null, string? typeCode = null)
     {
         unsafe
         {

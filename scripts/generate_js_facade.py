@@ -18,6 +18,9 @@ The shape matches the Kotlin and .NET facades:
   conversions, ``with*`` copies, ``build*``, ``ensure*``, ``compute*``, ``len`` and
   ``isEmpty``;
 * a method in ``scripts/deprecations.py`` is marked ``@deprecated``;
+* a length and the item at an index (``scripts/bridge_lists.py``) become one method that
+  returns an array, and the pair is marked ``@deprecated``;
+* the last nullable parameters are optional;
 * a fallible ``x(): string`` getter with an ``xPresent(): boolean`` sibling
   (the FFI's ``x_present``/``x`` pair, see docs/development/diplomat.md) is
   one ``string | null`` property; patch.mjs removes ``xPresent``;
@@ -47,6 +50,7 @@ import argparse
 from pathlib import Path
 import re
 
+import bridge_lists
 import deprecations
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +93,8 @@ DEPRECATED = deprecations.by_name(lambda name: re.sub(r"_(\w)", lambda m: m[1].u
 # Members that patch.mjs replaces, with their declarations; None if it removes the member.
 # The report is plain data, as from `Xml.validateZatca` of the package root.
 REPLACED = {
+    ("InvoiceBuilder", "setIssueDatetime"): "setIssueDatetime(value: Date | string): void;",
+    ("InvoiceBuilder", "setIssueDatetimeRfc3339"): None,
     ("SignedInvoice", "validateForIssuance"):
         "validateForIssuance(position: ChainPosition, options?: IssuanceValidationOptions | null): LocallyValidatedInvoice;",
     ("LocallyValidatedInvoice", "report"): "report(): ZatcaReportData;",
@@ -96,6 +102,13 @@ REPLACED = {
     ("LocallyValidatedInvoice", "warning"): "warnings(): readonly ZatcaFindingData[];",
 }
 REPLACED_DOCS = {
+    ("InvoiceBuilder", "setIssueDatetime"): """\
+  /**
+   * Set the time of issue. ZATCA's format is UTC in whole seconds, such as
+   * `2026-10-15T09:30:00Z`. A `Date` is converted to it, and its milliseconds are dropped, not
+   * rounded. A string must already have this format.
+   */
+""",
     ("SignedInvoice", "validateForIssuance"): """\
   /**
    * Check the invoice strictly, as the last step before you issue and send it.
@@ -144,6 +157,26 @@ def is_property(name, static, params, ret, enums):
             and ret.removesuffix(" | null") in SCALARS | enums)
 
 
+def optional_arguments(params):
+    """Make the last nullable parameters optional: the generated code treats `undefined` as null."""
+    result = params.split(", ") if params else []
+    for index in reversed(range(len(result))):
+        if not result[index].endswith(" | null"):
+            break
+        result[index] = result[index].replace(": ", "?: ", 1)
+    return ", ".join(result)
+
+
+def list_declarations(owner, returned, docs):
+    """The list methods of a class: {length method: declarations}. `returned`: {method: its type}."""
+    result = {}
+    for entry in (e for e in bridge_lists.LISTS if e.owner == owner):
+        length, item, name = map(bridge_lists.camel, (entry.length, entry.item, entry.name))
+        lines = "\n".join(docs(owner, entry.name).splitlines())
+        result.setdefault(length, []).append(f"  /** {lines} */\n  {name}(): {returned[item]}[];")
+    return result
+
+
 def argument_check(param):
     """Return the check in patch.mjs for a declared parameter, or None."""
     declared = param.partition(": ")[2]
@@ -155,6 +188,14 @@ def argument_check(param):
 
 
 def facade():
+    bridge_lists.check()
+    docs = bridge_lists.documentation()
+    camel = bridge_lists.camel
+    replaced_by_list = {(owner, camel(method)): " or ".join(f"`{camel(item)}()`" for item in names)
+                        for (owner, method), names in bridge_lists.deprecated().items()}
+    owner, *old = bridge_lists.BYTES_LIST
+    replaced_by_list |= {(owner, method): "`toArray()`" for method in old}
+    lists = {}
     enums, classes, properties = set(), {}, {}
     for path in sorted(GENERATED.glob("*.d.mts")):
         name = path.name.removesuffix(".d.mts")
@@ -199,6 +240,13 @@ def facade():
                  if r == "string" and getters.get(m + "Present") == "boolean"}
         if pairs:
             optionals[name] = pairs
+        list_methods = list_declarations(name, {m: r for _, _, m, _, r in members}, docs)
+        for entry in (e for e in bridge_lists.LISTS if e.owner == name):
+            if (name, camel(entry.length)) not in REPLACED:
+                kind = entry.kind and (camel(entry.kind[0]), entry.kind[1])
+                lists.setdefault(name, {})[camel(entry.name)] = (camel(entry.length), camel(entry.item), *(kind or ()))
+        if name == bridge_lists.BYTES_LIST[0]:
+            list_methods["len"] = ["  /** Copy all the values into new arrays. */\n  toArray(): Uint8Array[];"]
         for doc, static, method, params, ret in members:
             if method in ("new_",) and not static:
                 raise SystemExit(f"{name}.{method}: unexpected instance constructor")
@@ -215,12 +263,17 @@ def facade():
             if replacement := DEPRECATED.get((name, method)):
                 renamed_methods.add((name, method))
                 prefix = f"  /** @deprecated Renamed to `{replacement}`. */\n"
+            elif replacement := replaced_by_list.get((name, method)):
+                body.extend(list_methods.pop(method, []))
+                prefix = f"  /** @deprecated Use {replacement}. */\n"
             checked = {index: kind for index, param in enumerate(params.split(", "))
                        if (kind := argument_check(param))}
             if checked:
                 key = f"static {method}" if static else method
                 checks.setdefault(name, {})[key] = checked
             params = params.replace(BYTE_SLICE, BYTE_INPUT)
+            if not params.endswith(HOST_TIME):
+                params = optional_arguments(params)
             if method.endswith("At") and params.endswith(HOST_TIME):
                 public = method.removesuffix("At")
                 key = f"static {method}" if static else method
@@ -264,6 +317,11 @@ def facade():
                 for m, arguments in sorted(methods.items())) + " },\n"
             for name, methods in sorted(entries.items())) + "}"
 
+    def lists_table(entries):
+        return "{\n" + "".join(
+            f"  {name}: {{\n" + "".join(f"    {m}: [{', '.join(map(repr, source))}],\n" for m, source in methods.items()) + "  },\n"
+            for name, methods in sorted(entries.items())) + "}"
+
     members_mjs = (
         HEADER
         + "// Read by patch.mjs; see scripts/generate_js_facade.py for the rules.\n\n"
@@ -279,7 +337,9 @@ def facade():
         + "/** Methods taking the host's current time last, by generated name: the public name supplies it. */\n"
         + f"export const hostTimeMethods = {pairs_table(host_clock)};\n\n"
         + "/** Arguments to check before the call, by their index: an unsigned 64-bit integer, an HTTP status or bytes. */\n"
-        + f"export const checkedArguments = {checks_table(checks)};\n"
+        + f"export const checkedArguments = {checks_table(checks)};\n\n"
+        + "/** Lists by class and name: the getter of the length, the method for the item at an index, and an enum getter with its value. */\n"
+        + f"export const lists = {lists_table(lists)};\n"
     )
     raw_dts = (
         HEADER

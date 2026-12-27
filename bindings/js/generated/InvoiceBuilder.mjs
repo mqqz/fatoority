@@ -610,6 +610,35 @@ export class InvoiceBuilder {
         }
     }
 
+    /**
+     * `set_issue_datetime` for a time type of the language, as RFC 3339 text with any
+     * offset and fraction. ZATCA's format is UTC in whole seconds: the time is converted
+     * to UTC, and a fraction of a second is dropped, not rounded.
+     */
+    setIssueDatetimeRfc3339(value) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const valueSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, value)));
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_InvoiceBuilder_set_issue_datetime_rfc3339(diplomatReceive.buffer, this.ffiValue, valueSlice.ptr);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
+            diplomatReceive.free();
+        }
+    }
+
     setCurrency(value) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 

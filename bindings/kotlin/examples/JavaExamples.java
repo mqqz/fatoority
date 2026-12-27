@@ -30,7 +30,7 @@ public final class JavaExamples {
     // --8<-- [start:validation]
     public static boolean validateInvoice(String xml) {
         try (ZatcaValidationReport report = Xml.validateZatca(xml)) {
-            return report.isValid(); // isComplete(), stage(i) and toJson() add detail
+            return report.isValid(); // isComplete(), getStages() and toJson() add detail
         }
     }
     // --8<-- [end:validation]

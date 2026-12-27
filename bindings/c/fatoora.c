@@ -5973,6 +5973,19 @@ FatooraStatus fatoora_xml_validate_zatca(const char *xml, const char *options_js
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_xml_validate_zatca_with_options(const char *xml, const char *previous_invoice_hash, const char *evaluated_at, FatooraZatcaValidationReport **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!xml || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_Xml_validate_zatca_with_options_result result = fatoora_Xml_validate_zatca_with_options(fatoora_private_string(xml), fatoora_private_optional(previous_invoice_hash), fatoora_private_optional(evaluated_at));
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_xml_validate(const char *xml, bool *out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;

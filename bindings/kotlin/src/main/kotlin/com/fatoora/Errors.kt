@@ -105,13 +105,13 @@ open class ValidationException @JvmOverloads constructor(message: String, detail
 /**
  * A signed invoice did not pass [SignedInvoice.validateForIssuance] (code 2).
  *
- * The findings and the report are released with the exception, so you do not have to close them.
+ * The report is released with the exception, so you do not have to close it.
  */
 class IssuanceValidationException internal constructor(
     message: String,
     detailsJson: String,
     /** Every finding, errors and warnings: those of the report, then those of the checks that it does not cover. */
-    val findings: List<ZatcaFinding>,
+    val findings: List<ZatcaFindingData>,
     /** The report of the ZATCA profile. It can be valid, if only one of the other checks found an error. */
     val report: ZatcaValidationReport,
 ) : ValidationException(message, detailsJson)

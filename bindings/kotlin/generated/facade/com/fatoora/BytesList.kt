@@ -10,6 +10,7 @@ class BytesList internal constructor(internal val raw: com.fatoora.raw.BytesList
         attach { com.fatoora.raw.BytesList.lib.fatoora_BytesList_destroy(handle) }
     }
 
+    @Deprecated("Use toList()")
     fun len(): java.math.BigInteger = nativeCall(listOfNotNull(this)) {
         java.math.BigInteger(raw.len().toString())
     }
@@ -18,7 +19,13 @@ class BytesList internal constructor(internal val raw: com.fatoora.raw.BytesList
         raw.isEmpty()
     }
 
+    @Deprecated("Use toList()")
     fun get(index: java.math.BigInteger): Bytes = nativeCall(listOfNotNull(this)) {
         Bytes(unwrap(raw.get(checkedCounter(index))))
+    }
+
+    /** Copy all the values. The arrays stay valid after [close]. */
+    fun toList(): List<ByteArray> = nativeCall(listOf(this)) {
+        plainList(raw.len()) { Bytes(unwrap(raw.get(it))).use(Bytes::toByteArray) }
     }
 }

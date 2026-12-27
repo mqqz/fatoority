@@ -36,16 +36,63 @@ class InvoiceLineItem internal constructor(internal val raw: com.fatoora.raw.Inv
             raw.itemPriceBaseQuantityUnitCode()
         }
 
+    /**
+     * The discounts on this line.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val allowances: List<AdjustmentData>
+        get() = nativeCall(listOf(this)) {
+            allowancesCopy ?: plainList(raw.adjustmentsLen(), { unwrap(raw.adjustmentKind(it)).name == "Allowance" }) { Adjustment(unwrap(raw.adjustment(it))).use(::AdjustmentData) }.also { allowancesCopy = it }
+        }
+    private var allowancesCopy: List<AdjustmentData>? = null
+
+    /**
+     * The charges on this line.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val charges: List<AdjustmentData>
+        get() = nativeCall(listOf(this)) {
+            chargesCopy ?: plainList(raw.adjustmentsLen(), { unwrap(raw.adjustmentKind(it)).name == "Charge" }) { Adjustment(unwrap(raw.adjustment(it))).use(::AdjustmentData) }.also { chargesCopy = it }
+        }
+    private var chargesCopy: List<AdjustmentData>? = null
+
+    @Deprecated("Use allowances or charges")
     val adjustmentsLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.adjustmentsLen().toString())
         }
 
+    /**
+     * The documents this line refers to, such as a prepayment invoice.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val documentReferences: List<OriginalInvoiceRefData>
+        get() = nativeCall(listOf(this)) {
+            documentReferencesCopy ?: plainList(raw.documentReferencesLen()) { OriginalInvoiceRef(unwrap(raw.documentReference(it))).use(::OriginalInvoiceRefData) }.also { documentReferencesCopy = it }
+        }
+    private var documentReferencesCopy: List<OriginalInvoiceRefData>? = null
+
+    @Deprecated("Use documentReferences")
     val documentReferencesLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.documentReferencesLen().toString())
         }
 
+    /**
+     * VAT subtotals of the line, used for prepayments.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val taxSubtotals: List<VatBreakdownData>
+        get() = nativeCall(listOf(this)) {
+            taxSubtotalsCopy ?: plainList(raw.taxSubtotalsLen()) { VatBreakdown(unwrap(raw.taxSubtotal(it))).use(::VatBreakdownData) }.also { taxSubtotalsCopy = it }
+        }
+    private var taxSubtotalsCopy: List<VatBreakdownData>? = null
+
+    @Deprecated("Use taxSubtotals")
     val taxSubtotalsLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.taxSubtotalsLen().toString())
@@ -114,10 +161,12 @@ class InvoiceLineItem internal constructor(internal val raw: com.fatoora.raw.Inv
             VatCategory.valueOf(raw.vatCategory().name)
         }
 
+    @Deprecated("Use allowances or charges")
     fun adjustment(index: java.math.BigInteger): Adjustment = nativeCall(listOfNotNull(this)) {
         Adjustment(unwrap(raw.adjustment(checkedCounter(index))))
     }
 
+    @Deprecated("Use allowances or charges")
     fun adjustmentKind(index: java.math.BigInteger): AdjustmentKind = nativeCall(listOfNotNull(this)) {
         AdjustmentKind.valueOf(unwrap(raw.adjustmentKind(checkedCounter(index))).name)
     }
@@ -142,10 +191,12 @@ class InvoiceLineItem internal constructor(internal val raw: com.fatoora.raw.Inv
         InvoiceLineItem(unwrap(raw.withTaxSubtotal(subtotal.raw)))
     }
 
+    @Deprecated("Use documentReferences")
     fun documentReference(index: java.math.BigInteger): OriginalInvoiceRef = nativeCall(listOfNotNull(this)) {
         OriginalInvoiceRef(unwrap(raw.documentReference(checkedCounter(index))))
     }
 
+    @Deprecated("Use taxSubtotals")
     fun taxSubtotal(index: java.math.BigInteger): VatBreakdown = nativeCall(listOfNotNull(this)) {
         VatBreakdown(unwrap(raw.taxSubtotal(checkedCounter(index))))
     }

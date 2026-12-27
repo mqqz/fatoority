@@ -88,3 +88,41 @@ export const checkedArguments = {
   SigningKey: { 'static fromDer': { 0: 'bytes' } },
   ValidationResponse: { 'static decodeResponse': { 1: 'status', 2: 'bytes' } },
 };
+
+/** Lists by class and name: the getter of the length, the method for the item at an index, and an enum getter with its value. */
+export const lists = {
+  InvoiceData: {
+    adjustments: ['adjustmentsLen', 'adjustment'],
+    billingReferences: ['billingReferencesLen', 'billingReference'],
+    lineItems: ['lineItemsLen', 'lineItem'],
+    notes: ['notesLen', 'noteAt'],
+    paymentMeans: ['paymentMeansLen', 'paymentMeans'],
+  },
+  InvoiceLineItem: {
+    allowances: ['adjustmentsLen', 'adjustment', 'adjustmentKind', 'Allowance'],
+    charges: ['adjustmentsLen', 'adjustment', 'adjustmentKind', 'Charge'],
+    documentReferences: ['documentReferencesLen', 'documentReference'],
+    taxSubtotals: ['taxSubtotalsLen', 'taxSubtotal'],
+  },
+  InvoiceTotals: {
+    vatBreakdown: ['vatBreakdownLen', 'vatBreakdown'],
+  },
+  Party: {
+    identifiers: ['identifiersLen', 'identifier'],
+  },
+  PaymentMeans: {
+    instructionNotes: ['instructionNotesLen', 'instructionNoteAt'],
+  },
+  ValidationResults: {
+    errors: ['errorLen', 'errorMessage'],
+    infos: ['infoLen', 'infoMessage'],
+    warnings: ['warningLen', 'warningMessage'],
+  },
+  ZatcaStageReport: {
+    evaluatedAssertions: ['evaluatedAssertionsLen', 'evaluatedAssertion'],
+    findings: ['findingsLen', 'finding'],
+  },
+  ZatcaValidationReport: {
+    stages: ['stagesLen', 'stage'],
+  },
+};

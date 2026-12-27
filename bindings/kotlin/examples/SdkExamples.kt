@@ -32,9 +32,9 @@ object SdkExamples {
     // --8<-- [end:external-signing]
 
     // --8<-- [start:validation]
-    fun validateInvoice(xml: String, optionsJson: String? = null): Boolean =
-        Xml.validateZatca(xml, optionsJson).use { report -> report.isValid }
-    // The report also exposes isComplete, stage(i) findings and toJson().
+    fun validateInvoice(xml: String, previousHash: String): Boolean =
+        Xml.validateZatca(xml, ZatcaValidationOptions(previousInvoiceHash = previousHash)).use { report -> report.isValid }
+    // The report also has isComplete, the findings of its stages and toJson().
     // --8<-- [end:validation]
 
     // --8<-- [start:qr]

@@ -145,10 +145,13 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
     {
         Check(checkedInvoice.Xml == issuedXml, "Validated invoice keeps its exact XML");
         Check(report.IsValid && DateTimeOffset.Parse(report.EvaluatedAt) == time, "Issuance report");
-        Check(validated.WarningsLen > 0, "Issuance warnings");
+        Check(validated.Warnings.Count > 0 && validated.Warnings.All(w => w.Severity == Severity.Warning), "Issuance warnings");
+        Check(validated.Warnings.SequenceEqual(report.Stages.SelectMany(stage => stage.Findings)), "Issuance warnings are those of the report");
+#pragma warning disable CS0618 // The former members still work.
         using var warning = validated.Warning(0);
-        Check(warning.Severity == Severity.Warning, "Issuance warning severity");
+        Check(warning.Code == validated.Warnings[0].Code, "Former issuance warning");
         NativeError(() => validated.Warning(validated.WarningsLen), 1);
+#pragma warning restore CS0618
     }
     using (var now = issued.ValidateForIssuance(first))
     using (var report = now.Report())
@@ -468,9 +471,15 @@ foreach (var kind in new[] { "simplified", "standard" })
     using var results = response.ValidationResults();
     Check(results.Status == ValidationStatus.Pass, "Validation status enum");
     response.Dispose();
+    var warnings = results.Warnings;
+    Check(ReferenceEquals(warnings, results.Warnings) && results.Errors.Count == 0 && results.Infos.Count == 0, "Message lists");
+#pragma warning disable CS0618 // The former members still work.
+    Check(results.WarningLen == 1, "Former warning count");
     using var warning = results.WarningMessage(0);
+#pragma warning restore CS0618
     results.Dispose();
-    Check(warning.Code == "WARN", "Response snapshots survive disposal");
+    Check(warnings.Single().Code == "WARN" && warning.Code == "WARN", "Response snapshots survive disposal");
+    Throws<ObjectDisposedException>(() => _ = results.Warnings);
     NativeError(() => request.Decode(401, Encoding.UTF8.GetBytes("{}")), 8);
     NativeError(() => request.Decode(200, Encoding.UTF8.GetBytes("invalid json")), 3);
     using var invalid = request.Decode(200, Encoding.UTF8.GetBytes("{\"validationResults\":{},\"clearedInvoice\":\"!!!\"}"));
@@ -649,6 +658,13 @@ compliance.Dispose(); client.Dispose();
     }
     using (var savedCsr = Csr.FromPem(otpCsr.ToPem()))
         Check(savedCsr.ToPem() == otpCsr.ToPem(), "Saved CSR");
+    using (var extensions = otpCsr.ExtensionValuesDer())
+    {
+        var values = extensions.ToList();
+        extensions.Dispose();
+        Check(values.Count > 0 && values.All(value => value.Length > 0), "CSR extension values");
+        Throws<ObjectDisposedException>(() => extensions.ToList());
+    }
     NativeError(() => Csr.FromPem("no PEM"), 5);
     using (var renewing = ProductionCsid.Create(ZatcaEnvironment.NonProduction, null, "token", "secret"))
     {
@@ -669,16 +685,96 @@ Check(production.Secret == "new-secret", "Credential decode");
 Check(production.RequestId == "123", "Decoded request id");
 using (var anonymous = ComplianceCsid.Create(ZatcaEnvironment.Simulation, null, "token", "secret"))
     Check(anonymous.RequestId == null, "Absent request id is null");
-using (var report = Xml.ValidateZatca("<wrong/>", "{\"evaluated_at\":\"2026-09-23T12:00:00+03:00\"}"))
+{
+    // Every list of an invoice. The items are plain copies, equal by their content.
+    using var riyadh = Address.Create("SA", "Riyadh", "Street", "1234", "12345");
+    using var lineBuilder = LineItemBuilder.Create();
+    lineBuilder.SetItemName("case");
+    lineBuilder.SetInvoicedQuantity(3m);
+    lineBuilder.SetItemNetPrice(100m);
+    lineBuilder.SetVatRate(15m);
+    lineBuilder.SetVatCategory(VatCategory.Standard);
+    lineBuilder.SetItemSellerIdentifier("SKU-1");
+    using var percentage = Adjustment.PercentOf(300m, 10m);
+    using var rebate = percentage.WithReason("rebate", "95");
+    using var packing = Adjustment.Amount(5m);
+    lineBuilder.AddAllowance(rebate);
+    lineBuilder.AddCharge(packing);
+    using var itemLine = lineBuilder.Build();
+    using var none = TaxExemption.Create();
+    using var cash = PaymentMeans.Create("10", "by cash");
+    using var means = cash.WithInstructionNote("second note");
+    using var correctedInvoice = OriginalInvoiceRef.Create("INV-1", date: "2026-09-01");
+    using var note = InvoiceBuilder.NewWithReference(InvoiceTypeKind.CreditNote, InvoiceSubType.Simplified, correctedInvoice, "return");
+    note.SetId("CN-1");
+    note.SetUuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d");
+    note.SetIssueDatetime(new DateTimeOffset(2026, 1, 1, 1, 30, 59, 999, TimeSpan.FromHours(3)));
+    note.SetCurrency("SAR");
+    note.SetPreviousInvoiceHash("hash");
+    note.SetInvoiceCounter(1);
+    note.SetVatCategory(VatCategory.Standard);
+    note.SetSeller("Seller", riyadh, "301121971500003", "first", "CRN");
+    note.AddSellerIdentifier("second");
+    note.AddPaymentMeans(means);
+    note.AddNote("en", "Thank you");
+    note.AddNote("ar", "شكرا");
+    note.AddCharge(packing, VatCategory.Standard, 15m, none);
+    note.AddItem(itemLine);
+    using var finalized = note.Build();
+    using var data = finalized.Data();
+    using var totals = finalized.Totals();
+    using var seller = data.Seller();
+    Check(data.IssueDatetime == "2025-12-31T22:30:59Z", "Issue time in UTC, without the fraction");
+    var item = data.LineItems.Single();
+    Check(item.Description == "case" && item.Quantity == 3m && item.TotalAmount == 275m, "Line item list");
+    Check(item.Allowances.Single() is { Value: 30m, BaseAmount: 300m, Percentage: 10m, Reason: "rebate", ReasonCode: "95" }, "Line allowances");
+    Check(item.Charges.Single() is { Value: 5m, BaseAmount: null }, "Line charges");
+    Check(item.ItemSellerIdentifier is { Value: "SKU-1", Scheme: null } && item.ItemBuyerIdentifier is null, "Optional parts of a line");
+    Check(item.Exemption is { Reason: null, ReasonCode: null }, "Tax exemption of a line");
+    Check(data.Adjustments.Single() is { Kind: AdjustmentKind.Charge, Amount: 5m, TaxCategoryCount: 1 }, "Document adjustments");
+    Check(data.BillingReferences.Single() is { Id: "INV-1", IssueDate: "2026-09-01", Uuid: null }, "Billing references");
+    Check(data.Notes.Select(n => (n.LanguageId, n.Text)).SequenceEqual(new[] { ((string?)"en", "Thank you"), ("ar", "شكرا") }), "Notes in order");
+    Check(data.PaymentMeansList.Single().InstructionNotes.SequenceEqual(new[] { "return", "by cash", "second note" }), "Payment means and their notes");
+    Check(seller.Identifiers.Select(i => i.Value).SequenceEqual(new[] { "first", "second" }), "Party identifiers");
+    Check(totals.VatBreakdownList.Single() is { Rate: 15m, TaxableAmount: 280m, TaxAmount: 42m }, "VAT breakdown");
+    using (var again = finalized.Data())
+        Check(again.LineItems.SequenceEqual(data.LineItems) && again.LineItems.Equals(data.LineItems)
+            && again.LineItems[0].GetHashCode() == item.GetHashCode(), "Copies are equal by content");
+    Check(item.ToString().Contains("Allowances = [AdjustmentData { Value = 30"), "Text of a copy");
+    Throws<NotSupportedException>(() => ((System.Collections.Generic.IList<InvoiceLineItemData>)data.LineItems).Clear());
+    data.Dispose();
+    Check(item.Charges.Count == 1, "Copies outlive the invoice");
+    Throws<ObjectDisposedException>(() => _ = data.LineItems);
+
+    using var simple = InvoiceLineItem.Create("Item", 1m, "PCE", 10m, 15m, VatCategory.Standard);
+    using var subtotal = VatBreakdown.Create(VatCategory.Standard, 15m, 10m, 1.5m, none);
+    using var referring = simple.WithDocumentReference(correctedInvoice);
+    using var prepaid = referring.WithTaxSubtotal(subtotal);
+    Check(prepaid.DocumentReferences.Single().Id == "INV-1" && prepaid.TaxSubtotals.Single().TaxAmount == 1.5m, "Prepayment lists of a line");
+    Check(simple.DocumentReferences.Count == 0 && simple.Allowances.Count == 0, "Empty lists");
+}
+using (var report = Xml.ValidateZatca("<wrong/>", new ZatcaValidationOptions
+{
+    EvaluatedAt = new DateTimeOffset(2026, 9, 23, 12, 0, 0, TimeSpan.FromHours(3)),
+}))
 {
     Check(!report.IsValid && report.HasErrors, "Typed ZATCA report outcome");
     Check(report.EvaluatedAt == "2026-09-23T12:00:00+03:00", "Typed ZATCA report clock");
-    Check(report.StagesLen == 6, "Typed ZATCA report stages");
-    using var stage = report.Stage(0);
-    Check(stage.Stage == ZatcaStage.Xsd && stage.Status == ZatcaStageStatus.Completed, "Typed ZATCA stage");
-    using var finding = stage.Finding(0);
-    Check(finding.Code == "XSD_INVALID" && finding.Severity == Severity.Error, "Typed ZATCA finding");
+    Check(report.Stages.Count == 6, "Typed ZATCA report stages");
+    Check(report.Stages[0] is { Stage: ZatcaStage.Xsd, Status: ZatcaStageStatus.Completed, Provenance: null }, "Typed ZATCA stage");
+    Check(report.Stages[0].Findings[0] is { Code: "XSD_INVALID", Severity: Severity.Error }, "Typed ZATCA finding");
     using var json = JsonDocument.Parse(report.ToJson());
     Check(!json.RootElement.GetProperty("is_valid").GetBoolean(), "ZATCA report JSON");
+}
+{
+    var issuedXml = File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/issuance/first-invoice.xml"));
+    using var first = ChainPosition.First();
+    using var complete = Xml.ValidateZatca(issuedXml, new() { PreviousInvoiceHash = first.PreviousInvoiceHash });
+    using var incomplete = Xml.ValidateZatca(issuedXml);
+    using var alsoIncomplete = Xml.ValidateZatca(issuedXml, null);
+    Check(complete.IsComplete && complete.IsValid, "ZATCA check with the previous hash");
+    Check(complete.Stages[1] is { Provenance.Stylesheet.Length: > 0 } cen && cen.EvaluatedAssertions.Count > 0, "Evaluated rules");
+    Check(!incomplete.IsComplete && !alsoIncomplete.IsComplete, "ZATCA check without options");
+    NativeError(() => Xml.ValidateZatca(issuedXml, new() { PreviousInvoiceHash = " " }).Dispose(), 2);
 }
 Console.WriteLine("C# contracts passed: strings, decimals, properties, errors, disposal, crypto, signing, SDK hash parity, requests, responses, validation reports");

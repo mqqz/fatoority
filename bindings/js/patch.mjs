@@ -7,9 +7,9 @@
 // share one prototype.
 import * as generated from './generated/index.mjs';
 import { FatooraError, fromBindingError } from './errors.mjs';
-import { checkedOptions, evaluatedAtText, finding, report } from './report.mjs';
+import { checkedOptions, evaluatedAtText, finding, isDate, report } from './report.mjs';
 import { installDecodeResponse, installRenewalOutcome } from './http.mjs';
-import { byteResults, checkedArguments, hostTimeMethods, optionalResults, properties } from './members.mjs';
+import { byteResults, checkedArguments, hostTimeMethods, lists, optionalResults, properties } from './members.mjs';
 
 const { BindingError } = generated;
 const wrapped = Symbol('fatoority.wrapped');
@@ -177,6 +177,37 @@ function replaceMethods(target, methods) {
     Object.defineProperty(target, name, { value, writable: true, configurable: true });
   }
 }
+
+// Each pair of a length and an item by index gets one method that returns an array.
+for (const [className, methods] of Object.entries(lists)) {
+  const { prototype } = generated[className];
+  for (const [name, [length, item, kind, variant]] of Object.entries(methods)) {
+    const itemAt = prototype[item];
+    if (typeof itemAt !== 'function' || !(length in prototype)) throw new Error(`${className}.${item} is missing`);
+    replaceMethods(prototype, {
+      [name](only) {
+        // `paymentMeans(index)` is one item, and `paymentMeans()` the list.
+        if (name === item && only !== undefined) return itemAt.call(this, only);
+        const items = [];
+        for (let index = 0, end = this[length]; index < end; index++) {
+          if (!kind || this[kind](index).value === variant) items.push(itemAt.call(this, index));
+        }
+        return items;
+      },
+    });
+  }
+}
+replaceMethods(generated.BytesList.prototype, {
+  toArray() { return Array.from({ length: this.len() }, (_, index) => this.get(index).toUint8Array()); },
+});
+
+const { setIssueDatetime, setIssueDatetimeRfc3339 } = generated.InvoiceBuilder.prototype;
+delete generated.InvoiceBuilder.prototype.setIssueDatetimeRfc3339;
+replaceMethods(generated.InvoiceBuilder.prototype, {
+  setIssueDatetime(value) {
+    return isDate(value) ? setIssueDatetimeRfc3339.call(this, Date.prototype.toISOString.call(value)) : setIssueDatetime.call(this, value);
+  },
+});
 
 const { LocallyValidatedInvoice, SignedInvoice } = generated;
 const { validateForIssuance } = SignedInvoice.prototype;

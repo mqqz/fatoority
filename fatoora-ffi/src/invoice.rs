@@ -1,10 +1,28 @@
 //! Invoice construction and owned snapshots shared by all generated bindings.
 use crate::common::ffi::BindingError;
 use crate::common::{local_error, text};
+use crate::validation::ffi::ZatcaValidationReport;
 use fatoora_core::invoice as inv_core;
 
 fn decimal(value: &[u8], label: &str) -> Result<fatoora_core::Decimal, Box<BindingError>> {
     fatoora_core::Decimal::parse(text(value)?).map_err(|e| crate::common::context_error(e, label))
+}
+/// An RFC 3339 time with any offset and fraction, for the argument `label`.
+fn instant(
+    value: &[u8],
+    label: &str,
+) -> Result<chrono::DateTime<chrono::FixedOffset>, Box<BindingError>> {
+    chrono::DateTime::parse_from_rfc3339(text(value)?)
+        .map_err(|_| local_error(1, &format!("{label} must be an RFC 3339 time")))
+}
+fn validate_zatca(
+    xml: &[u8],
+    options: &inv_core::validation::ZatcaValidationOptions,
+) -> Result<Box<ZatcaValidationReport>, Box<BindingError>> {
+    inv_core::validation::Validator::new()
+        .validate_zatca(text(xml)?, options)
+        .map(|report| Box::new(ZatcaValidationReport(report)))
+        .map_err(crate::common::core_error)
 }
 struct PartyData {
     name: String,
@@ -25,7 +43,7 @@ fn party<R: inv_core::PartyRole>(p: &inv_core::Party<R>) -> ffi::Party {
 #[diplomat::abi_rename = "fatoora_{0}"]
 #[diplomat::attr(cpp, namespace = "fatoora")]
 pub mod ffi {
-    use super::{PartyData, decimal, inv_core, party};
+    use super::{PartyData, decimal, instant, inv_core, party, validate_zatca};
     use crate::common::ffi::BindingError;
     use crate::common::{
         boundary, core_error, local_error, optional_text, read_json, text, with_host_time, write,
@@ -1270,6 +1288,25 @@ pub mod ffi {
                 self.update(|b| b.issue_datetime(value))
             })
         }
+        /// `set_issue_datetime` for a time type of the language, as RFC 3339 text with any
+        /// offset and fraction. ZATCA's format is UTC in whole seconds: the time is converted
+        /// to UTC, and a fraction of a second is dropped, not rounded.
+        #[diplomat::attr(not(any(dotnet, kotlin, js)), disable)]
+        pub fn set_issue_datetime_rfc3339(
+            &mut self,
+            value: &DiplomatStr,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                let time = instant(value, "issue_datetime")?.to_utc();
+                // The year has four digits, and an offset can move the time out of them.
+                if !(0..=9999).contains(&chrono::Datelike::year(&time)) {
+                    return Err(core_error(inv_core::InvoiceError::InvalidTimestamp(
+                        text(value)?.into(),
+                    )));
+                }
+                self.update(|b| b.issue_datetime(time.into()))
+            })
+        }
         pub fn set_currency(&mut self, value: &DiplomatStr) -> Result<(), Box<BindingError>> {
             boundary(|| {
                 let value = inv_core::CurrencyCode::parse(text(value)?).map_err(core_error)?;
@@ -1541,8 +1578,7 @@ pub mod ffi {
         ) -> Result<Box<LocallyValidatedInvoice>, Box<BindingError>> {
             boundary(|| {
                 let evaluated_at = match evaluated_at {
-                    Some(value) => chrono::DateTime::parse_from_rfc3339(text(value)?)
-                        .map_err(|_| local_error(1, "evaluated_at must be an RFC 3339 time"))?,
+                    Some(value) => instant(value, "evaluated_at")?,
                     #[cfg(not(target_arch = "wasm32"))]
                     None => chrono::Utc::now().fixed_offset(),
                     #[cfg(target_arch = "wasm32")]
@@ -2137,6 +2173,7 @@ pub mod ffi {
         /// Inspect `is_valid` before acceptance. Options default when absent;
         /// `options_json` is limited to 4 KiB. Validation needs no configuration:
         /// it mirrors the stateless core `Validator::validate_zatca`.
+        #[diplomat::attr(any(dotnet, kotlin), disable)]
         pub fn validate_zatca(
             xml: &DiplomatStr,
             options_json: Option<&DiplomatStr>,
@@ -2153,10 +2190,31 @@ pub mod ffi {
                         })?
                     }
                 };
-                inv_core::validation::Validator::new()
-                    .validate_zatca(text(xml)?, &options)
-                    .map(|report| Box::new(ZatcaValidationReport(report)))
-                    .map_err(core_error)
+                validate_zatca(xml, &options)
+            })
+        }
+        /// `validate_zatca` with the options as arguments instead of JSON.
+        ///
+        /// `previous_invoice_hash` is the hash of the invoice before this one: without it the
+        /// stage that needs it reports `ContextRequired`, and the report is incomplete.
+        /// `evaluated_at` is the RFC 3339 time for the time-dependent rules, now if absent.
+        #[diplomat::attr(not(any(c, cpp, dotnet, kotlin)), disable)]
+        pub fn validate_zatca_with_options(
+            xml: &DiplomatStr,
+            previous_invoice_hash: Option<&DiplomatStr>,
+            evaluated_at: Option<&DiplomatStr>,
+        ) -> Result<Box<ZatcaValidationReport>, Box<BindingError>> {
+            boundary(|| {
+                let options = inv_core::validation::ZatcaValidationOptions {
+                    previous_invoice_hash: optional_text(previous_invoice_hash)?
+                        .map(inv_core::InvoiceHash::parse)
+                        .transpose()
+                        .map_err(core_error)?,
+                    evaluated_at: evaluated_at
+                        .map(|value| instant(value, "evaluated_at"))
+                        .transpose()?,
+                };
+                validate_zatca(xml, &options)
             })
         }
 

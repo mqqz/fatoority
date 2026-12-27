@@ -57,6 +57,7 @@ public partial class BytesList: IDisposable
         }
     }
 
+    [Obsolete("Use ToList().")]
     public nuint Len
     {
         get
@@ -101,6 +102,7 @@ public partial class BytesList: IDisposable
     /// <returns>
     /// A <c>Bytes</c> allocated on Rust side.
     /// </returns>
+    [Obsolete("Use ToList().")]
     public Bytes Get(nuint index)
     {
         unsafe

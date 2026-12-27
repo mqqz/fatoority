@@ -22,7 +22,7 @@ serde = "1.0.228"
 serde_json = "1.0.145"
 diplomat = "=0.17.0"
 diplomat-runtime = "=0.16.1"
-fatoora-core = { path = "../fatoora-core", version = "0.8.0" }
+fatoora-core = { path = "../fatoora-core", version = "0.8.0", features = ["chrono"] }
 chrono = { version = "0.4.42", default-features = false }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 chrono = { version = "0.4.42", default-features = false, features = ["clock"] }

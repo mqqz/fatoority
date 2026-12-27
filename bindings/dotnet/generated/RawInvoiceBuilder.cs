@@ -81,6 +81,9 @@ internal partial struct InvoiceBuilder
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceBuilder_set_issue_datetime", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError SetIssueDatetime(InvoiceBuilder* handle, DiplomatSliceU8 value);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceBuilder_set_issue_datetime_rfc3339", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError SetIssueDatetimeRfc3339(InvoiceBuilder* handle, DiplomatSliceU8 value);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceBuilder_set_currency", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError SetCurrency(InvoiceBuilder* handle, DiplomatSliceU8 value);
 

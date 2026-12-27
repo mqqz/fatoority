@@ -58,7 +58,7 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void AddSellerIdentifier(string value, string? scheme)
+    public void AddSellerIdentifier(string value, string? scheme = null)
     {
         unsafe
         {
@@ -88,7 +88,7 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void AddBuyerIdentifier(string value, string? scheme)
+    public void AddBuyerIdentifier(string value, string? scheme = null)
     {
         unsafe
         {
@@ -274,7 +274,7 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetBuyerWithoutAddress(string name, string? vatId, string? otherId, string? scheme)
+    public void SetBuyerWithoutAddress(string name, string? vatId = null, string? otherId = null, string? scheme = null)
     {
         unsafe
         {
@@ -424,7 +424,7 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetDelivery(string? actual, string? latest)
+    public void SetDelivery(string? actual = null, string? latest = null)
     {
         unsafe
         {
@@ -572,7 +572,7 @@ public partial class InvoiceBuilder: IDisposable
     /// <returns>
     /// A <c>InvoiceBuilder</c> allocated on Rust side.
     /// </returns>
-    public static InvoiceBuilder Create(InvoiceTypeKind kind, InvoiceSubType subtype, string? originalId, string? originalUuid, string? originalDate, string? reason)
+    public static InvoiceBuilder Create(InvoiceTypeKind kind, InvoiceSubType subtype, string? originalId = null, string? originalUuid = null, string? originalDate = null, string? reason = null)
     {
         if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
         if (!Enum.IsDefined(subtype)) throw new ArgumentOutOfRangeException(nameof(subtype));
@@ -765,6 +765,34 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    private void SetIssueDatetimeRfc3339(string value)
+    {
+        unsafe
+        {
+            if (value == null) throw new ArgumentNullException(nameof(value));
+            byte[] valueBytes = Diplomat.Utf8.Clone(value);
+            BorrowLease<Raw.InvoiceBuilder>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Exclusive);
+                fixed (byte* valuePtr = valueBytes)
+                {
+                    var result = Raw.InvoiceBuilder.SetIssueDatetimeRfc3339(selfLease!.Ptr, new DiplomatSliceU8 { Ptr = valuePtr, Len = (nuint)valueBytes.Length });
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return;
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     public void SetCurrency(string value)
     {
         unsafe
@@ -918,7 +946,7 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetSeller(string name, Address address, string vatId, string? otherId, string? scheme)
+    public void SetSeller(string name, Address address, string vatId, string? otherId = null, string? scheme = null)
     {
         unsafe
         {
@@ -957,7 +985,7 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetBuyer(string name, Address address, string? vatId, string? otherId, string? scheme)
+    public void SetBuyer(string name, Address address, string? vatId = null, string? otherId = null, string? scheme = null)
     {
         unsafe
         {

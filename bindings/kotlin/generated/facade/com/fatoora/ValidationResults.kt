@@ -26,29 +26,68 @@ class ValidationResults internal constructor(internal val raw: com.fatoora.raw.V
             raw.statusRaw()
         }
 
+    /**
+     * Information that needs no action.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val infos: List<ValidationMessageData>
+        get() = nativeCall(listOf(this)) {
+            infosCopy ?: plainList(raw.infoLen()) { ValidationMessage(unwrap(raw.infoMessage(it))).use(::ValidationMessageData) }.also { infosCopy = it }
+        }
+    private var infosCopy: List<ValidationMessageData>? = null
+
+    @Deprecated("Use infos")
     val infoLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.infoLen().toString())
         }
 
+    /**
+     * Problems that did not make ZATCA reject the invoice.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val warnings: List<ValidationMessageData>
+        get() = nativeCall(listOf(this)) {
+            warningsCopy ?: plainList(raw.warningLen()) { ValidationMessage(unwrap(raw.warningMessage(it))).use(::ValidationMessageData) }.also { warningsCopy = it }
+        }
+    private var warningsCopy: List<ValidationMessageData>? = null
+
+    @Deprecated("Use warnings")
     val warningLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.warningLen().toString())
         }
 
+    /**
+     * Problems that made ZATCA reject the invoice.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val errors: List<ValidationMessageData>
+        get() = nativeCall(listOf(this)) {
+            errorsCopy ?: plainList(raw.errorLen()) { ValidationMessage(unwrap(raw.errorMessage(it))).use(::ValidationMessageData) }.also { errorsCopy = it }
+        }
+    private var errorsCopy: List<ValidationMessageData>? = null
+
+    @Deprecated("Use errors")
     val errorLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.errorLen().toString())
         }
 
+    @Deprecated("Use infos")
     fun infoMessage(index: java.math.BigInteger): ValidationMessage = nativeCall(listOfNotNull(this)) {
         ValidationMessage(unwrap(raw.infoMessage(checkedCounter(index))))
     }
 
+    @Deprecated("Use warnings")
     fun warningMessage(index: java.math.BigInteger): ValidationMessage = nativeCall(listOfNotNull(this)) {
         ValidationMessage(unwrap(raw.warningMessage(checkedCounter(index))))
     }
 
+    @Deprecated("Use errors")
     fun errorMessage(index: java.math.BigInteger): ValidationMessage = nativeCall(listOfNotNull(this)) {
         ValidationMessage(unwrap(raw.errorMessage(checkedCounter(index))))
     }

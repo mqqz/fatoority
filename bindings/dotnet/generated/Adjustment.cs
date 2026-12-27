@@ -135,7 +135,7 @@ public partial class Adjustment: IDisposable
     /// <returns>
     /// A <c>Adjustment</c> allocated on Rust side.
     /// </returns>
-    public Adjustment WithReason(string? reason, string? code)
+    public Adjustment WithReason(string? reason = null, string? code = null)
     {
         unsafe
         {

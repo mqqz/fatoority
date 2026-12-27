@@ -656,7 +656,7 @@ public partial class LineItemBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetItemSellerIdentifier(string value, string? scheme)
+    public void SetItemSellerIdentifier(string value, string? scheme = null)
     {
         unsafe
         {
@@ -686,7 +686,7 @@ public partial class LineItemBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetItemBuyerIdentifier(string value, string? scheme)
+    public void SetItemBuyerIdentifier(string value, string? scheme = null)
     {
         unsafe
         {
@@ -716,7 +716,7 @@ public partial class LineItemBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetItemStandardIdentifier(string value, string? scheme)
+    public void SetItemStandardIdentifier(string value, string? scheme = null)
     {
         unsafe
         {

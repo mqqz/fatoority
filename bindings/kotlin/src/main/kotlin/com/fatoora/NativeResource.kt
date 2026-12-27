@@ -89,9 +89,9 @@ internal fun <T> unwrap(result: Result<T>): T = result.getOrElse { error ->
 private fun exception(error: com.fatoora.raw.BindingError): FatooraException {
     val report = error.issuanceReport()
         ?: return FatooraException.fromCode(error.code(), error.message(), error.detailsJson())
-    val findings = List(error.issuanceFindingsLen().toInt()) { ZatcaFinding(error.issuanceFinding(it.toULong())!!) }
+    val findings = plainList(error.issuanceFindingsLen()) { ZatcaFinding(error.issuanceFinding(it)!!).use(::ZatcaFindingData) }
     return IssuanceValidationException(
-        error.message(), error.detailsJson(), java.util.Collections.unmodifiableList(findings), ZatcaValidationReport(report),
+        error.message(), error.detailsJson(), findings, ZatcaValidationReport(report),
     )
 }
 

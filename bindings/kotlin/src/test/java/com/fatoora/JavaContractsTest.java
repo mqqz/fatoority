@@ -74,7 +74,16 @@ public class JavaContractsTest {
              ZatcaValidationReport report = again.report()) {
             assertEquals(xml, invoice.getXml());
             assertTrue(report.isValid());
-            assertTrue(again.getWarningsLen().signum() > 0);
+            java.util.List<ZatcaFindingData> warnings = again.getWarnings();
+            assertFalse(warnings.isEmpty());
+            for (ZatcaFindingData warning : warnings) assertEquals(Severity.Warning, warning.getSeverity());
+            String hash = first.getPreviousInvoiceHash();
+            OffsetDateTime time = OffsetDateTime.parse("2026-09-23T12:00+03:00");
+            try (ZatcaValidationReport complete = Xml.validateZatca(xml, new ZatcaValidationOptions(hash));
+                 ZatcaValidationReport dated = Xml.validateZatca(xml, new ZatcaValidationOptions(hash, time))) {
+                assertTrue(complete.isValid() && dated.isValid());
+                assertEquals(6, dated.getStages().size());
+            }
             try (ChainPosition next = ChainPosition.afterInvoice(signed)) {
                 signed.validateForIssuance(next).close();
                 fail("The invoice has another chain position");
@@ -319,6 +328,17 @@ public class JavaContractsTest {
         catch (FatooraException e) { assertTrue(e instanceof InvalidInputException); }
     }
 
+    @Test public void issueTimesTakeAnOffsetDateTime() {
+        try (InvoiceBuilder builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified)) {
+            builder.setIssueDatetime(OffsetDateTime.now());
+            builder.setIssueDatetime("2026-01-01T09:00:00Z");
+            try { builder.setIssueDatetime("2026-01-01T09:00:00.5Z"); fail("The text form is strict"); }
+            catch (FatooraException e) { assertNotNull(e.getMessage()); }
+            try { builder.setIssueDatetime(OffsetDateTime.MAX); fail("The year has more than four digits"); }
+            catch (InvalidInputException e) { assertNotNull(e.getMessage()); }
+        }
+    }
+
     @Test public void javaSeesAmountsAndPropertyGetters() {
         try (InvoiceLineItem item = InvoiceLineItem.create("Item", new BigDecimal("2"), "PCE",
                  new BigDecimal("10.50"), new BigDecimal("15"), VatCategory.Standard);
@@ -330,6 +350,7 @@ public class JavaContractsTest {
             assertFalse(report.isValid());
             assertTrue(report.hasErrors());
             assertEquals(4, InvoiceFlag.Export.getBit());
+            assertEquals("XSD_INVALID", report.getStages().get(0).getFindings().get(0).getCode());
         }
     }
 }

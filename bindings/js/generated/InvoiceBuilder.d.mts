@@ -81,6 +81,13 @@ export class InvoiceBuilder {
 
     setIssueDatetime(value: string): void;
 
+    /**
+     * `set_issue_datetime` for a time type of the language, as RFC 3339 text with any
+     * offset and fraction. ZATCA's format is UTC in whole seconds: the time is converted
+     * to UTC, and a fraction of a second is dropped, not rounded.
+     */
+    setIssueDatetimeRfc3339(value: string): void;
+
     setCurrency(value: string): void;
 
     /**

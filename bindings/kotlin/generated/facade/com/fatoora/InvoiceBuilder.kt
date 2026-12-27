@@ -123,6 +123,14 @@ class InvoiceBuilder internal constructor(internal val raw: com.fatoora.raw.Invo
         unwrap(raw.setIssueDatetime(checkedText(value)))
     }
 
+    /**
+     * Set the time of issue. ZATCA's format is UTC in whole seconds: [value] is converted to
+     * UTC, and a fraction of a second is dropped, not rounded.
+     */
+    fun setIssueDatetime(value: java.time.OffsetDateTime): Unit = nativeCall(listOfNotNull(this)) {
+        unwrap(raw.setIssueDatetimeRfc3339(timeText(value)))
+    }
+
     fun setCurrency(value: String): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.setCurrency(checkedText(value)))
     }

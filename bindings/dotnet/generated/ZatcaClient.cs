@@ -185,7 +185,7 @@ public partial class ZatcaClient: IDisposable
     /// <returns>
     /// A <c>RenewalOutcome</c> allocated on Rust side.
     /// </returns>
-    public RenewalOutcome RenewCsid(ProductionCsid credentials, Csr csr, string otp, string? acceptLanguage)
+    public RenewalOutcome RenewCsid(ProductionCsid credentials, Csr csr, string otp, string? acceptLanguage = null)
     {
         unsafe
         {
@@ -265,7 +265,7 @@ public partial class ZatcaClient: IDisposable
     /// <returns>
     /// A <c>ValidationResponse</c> allocated on Rust side.
     /// </returns>
-    public ValidationResponse ReportSimplifiedInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, string? acceptLanguage)
+    public ValidationResponse ReportSimplifiedInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, string? acceptLanguage = null)
     {
         if (!Enum.IsDefined(clearanceMode)) throw new ArgumentOutOfRangeException(nameof(clearanceMode));
         unsafe
@@ -310,7 +310,7 @@ public partial class ZatcaClient: IDisposable
     /// <returns>
     /// A <c>ValidationResponse</c> allocated on Rust side.
     /// </returns>
-    public ValidationResponse ClearStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, string? acceptLanguage)
+    public ValidationResponse ClearStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, string? acceptLanguage = null)
     {
         if (!Enum.IsDefined(clearanceMode)) throw new ArgumentOutOfRangeException(nameof(clearanceMode));
         unsafe
@@ -358,7 +358,7 @@ public partial class ZatcaClient: IDisposable
     /// <returns>
     /// A <c>ValidationResponse</c> allocated on Rust side.
     /// </returns>
-    public ValidationResponse ReportStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, string? acceptLanguage)
+    public ValidationResponse ReportStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, string? acceptLanguage = null)
     {
         unsafe
         {
@@ -586,7 +586,7 @@ public partial class ZatcaClient: IDisposable
     /// <returns>
     /// A <c>RenewalRequest</c> allocated on Rust side.
     /// </returns>
-    public RenewalRequest PrepareRenewCsid(ProductionCsid credentials, Csr csr, string otp, string? acceptLanguage)
+    public RenewalRequest PrepareRenewCsid(ProductionCsid credentials, Csr csr, string otp, string? acceptLanguage = null)
     {
         unsafe
         {
@@ -666,7 +666,7 @@ public partial class ZatcaClient: IDisposable
     /// <returns>
     /// A <c>InvoiceRequest</c> allocated on Rust side.
     /// </returns>
-    public InvoiceRequest PrepareReportSimplifiedInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, string? acceptLanguage)
+    public InvoiceRequest PrepareReportSimplifiedInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, string? acceptLanguage = null)
     {
         if (!Enum.IsDefined(clearanceMode)) throw new ArgumentOutOfRangeException(nameof(clearanceMode));
         unsafe
@@ -710,7 +710,7 @@ public partial class ZatcaClient: IDisposable
     /// <returns>
     /// A <c>InvoiceRequest</c> allocated on Rust side.
     /// </returns>
-    public InvoiceRequest PrepareClearStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, string? acceptLanguage)
+    public InvoiceRequest PrepareClearStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, string? acceptLanguage = null)
     {
         if (!Enum.IsDefined(clearanceMode)) throw new ArgumentOutOfRangeException(nameof(clearanceMode));
         unsafe
@@ -755,7 +755,7 @@ public partial class ZatcaClient: IDisposable
     /// <returns>
     /// A <c>InvoiceRequest</c> allocated on Rust side.
     /// </returns>
-    public InvoiceRequest PrepareReportStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, string? acceptLanguage)
+    public InvoiceRequest PrepareReportStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, string? acceptLanguage = null)
     {
         unsafe
         {

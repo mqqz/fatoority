@@ -12,6 +12,9 @@ them a second time this script rewrites the generated wrappers in place:
   ownership (``using``) remains explicit, as do ``To*``/``Into*`` conversions and
   ``Compute*`` calculations;
 * a method in ``scripts/deprecations.py`` is marked ``[Obsolete]``;
+* a length and the item at an index (``scripts/bridge_lists.py``) become one read-only list
+  of plain ``<Class>Data`` records, and the pair is marked ``[Obsolete]``;
+* the last nullable parameters are optional;
 * a fallible string getter ``X`` with an ``XPresent`` sibling (the FFI's
   ``x_present``/``x`` pair, see docs/development/diplomat.md) becomes one
   ``string?`` property that is null when ``XPresent`` is false; ``XPresent``
@@ -44,6 +47,7 @@ import re
 import subprocess
 import tempfile
 
+import bridge_lists
 import deprecations
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,7 +60,9 @@ SIGNATURE = re.compile(
     r"^    public (?P<static>static )?(?P<ret>[\w<>\[\]?]+) (?P<name>\w+)\((?P<params>.*)\)$")
 # Raw members wrapped by hand-written idiomatic overloads: (Class, Method) -> private name.
 PRIVATE_METHODS = {
+    ("InvoiceBuilder", "SetIssueDatetimeRfc3339"): "SetIssueDatetimeRfc3339",
     ("SignedInvoice", "ValidateForIssuance"): "ValidateForIssuanceAt",
+    ("Xml", "ValidateZatcaWithOptions"): "ValidateZatcaWithOptions",
     ("ZatcaClient", "WithTimeout"): "WithTimeoutMilliseconds",
     ("ZatcaHttpResponse", "AddHeader"): "AddHeader",
     ("ZatcaHttpResponse", "New"): "CreateWithoutHeaders",
@@ -103,6 +109,8 @@ INTERNAL = {"BindingError", "ZatcaClientBuilder"}
 # Raw classes hidden behind a hand-written type of the same name in bindings/dotnet/src:
 # the wrapper becomes the internal Native<Name>, converted with <Name>.FromNative.
 HANDWRITTEN = ("RenewalOutcome",)
+# A list cannot have the name of the method that it replaces.
+LIST_NAMES = {("InvoiceData", "payment_means"): "PaymentMeansList", ("InvoiceTotals", "vat_breakdown"): "VatBreakdownList"}
 THROW = "throw new BindingErrorException(new BindingError(result.Err));"
 
 
@@ -111,6 +119,11 @@ def pascal(snake):
 
 
 DEPRECATED = deprecations.by_name(pascal)
+ITEM_TYPES = {}  # {(Class, item method): the class of the items}, filled from the generated methods.
+
+
+def list_name(owner, name):
+    return LIST_NAMES.get((owner, name), pascal(name))
 
 
 def camel(snake):
@@ -183,15 +196,108 @@ def split_params(params):
     return [p.strip() for p in params.split(",")] if params.strip() else []
 
 
+def documented(text):
+    """Shared documentation text as lines of C# XML documentation."""
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    text = re.sub(r"`null`|\bnull\b", '<see langword="null"/>', text)
+    text = re.sub(r"\[(\w+)\]", lambda m: f'<see cref="{pascal(m[1])}"/>', text)
+    return re.sub(r"`([^`]+)`", r"<c>\1</c>", text).splitlines()
+
+
+def list_members(owner, docs):
+    """The list properties of a class: {length method: lines}."""
+    result = {}
+    for entry in (e for e in bridge_lists.LISTS if e.owner == owner):
+        length, item, name = pascal(entry.length), pascal(entry.item), list_name(owner, entry.name)
+        field = f"_{name[:1].lower()}{name[1:]}"
+        kind = ""
+        if entry.kind:
+            method, variant = map(pascal, entry.kind)
+            kind = f", index => {method}(index) == global::Fatoora.{method}.{variant}"
+        element = ITEM_TYPES[owner, item]
+        copy = "item => item" if element == "string" else f"item => new {element}Data(item)"
+        element = element if element == "string" else f"{element}Data"
+        result.setdefault(length, []).extend((
+            f"    private IReadOnlyList<{element}>? {field};",
+            "",
+            *summary(documented(docs(owner, entry.name))),
+            "    /// <remarks>The items are copies: they stay valid after <see cref=\"Dispose\"/>, and have nothing to dispose.</remarks>",
+            "    /// <exception cref=\"FatooraException\"></exception>",
+            f"    public IReadOnlyList<{element}> {name}",
+            "    {",
+            "        get",
+            "        {",
+            "#pragma warning disable CS0618 // The list replaces these members.",
+            f"            var length = {length}; // Throws after Dispose, also when the copy exists.",
+            f"            return {field} ??= PlainData.List(length, {item}, {copy}{kind});",
+            "#pragma warning restore CS0618",
+            "        }",
+            "    }",
+            "",
+        ))
+    return result
+
+
+def data_record(name, members, docs):
+    """A plain copy of a class. `members`: {method: (type, whether it is a property)}, without parameters."""
+    lists = {pascal(e.length) for e in bridge_lists.LISTS if e.owner == name}
+    fields = []
+    for method, (ret, is_property) in members.items():
+        base, optional = ret.rstrip("?"), "?" if ret.endswith("?") else ""
+        if method in lists:
+            continue
+        if base in bridge_lists.DATA:
+            if base == name:
+                continue  # A changed copy of the object itself.
+            wrap = "Optional" if optional else "Copy"
+            fields.append((method, f"{base}Data{optional}", f"PlainData.{wrap}(native.{method}(), item => new {base}Data(item))"))
+        elif not is_property:
+            raise SystemExit(f"{name}.{method}: unexpected member of a plain copy")
+        elif base == "nuint":
+            fields.append((method, "int", f"checked((int)native.{method})"))
+        else:
+            fields.append((method, ret, f"native.{method}"))
+    snake = {method: re.sub(r"(?<!^)([A-Z])", r"_\1", method).lower() for method, *_ in fields}
+    for entry in (e for e in bridge_lists.LISTS if e.owner == name):
+        element = ITEM_TYPES[name, pascal(entry.item)]
+        element = element if element == "string" else f"{element}Data"
+        exposed = list_name(name, entry.name)
+        snake[exposed] = entry.name
+        fields.append((exposed, f"IReadOnlyList<{element}>", f"native.{exposed}"))
+    about = documented(docs(name, None))
+    lines = [
+        "// <auto-generated/> by scripts/generate_dotnet.py", "", "using System.Collections.Generic;", "",
+        "namespace Fatoora;", "", "#nullable enable", "",
+        *(line[4:] for line in summary(about)),
+        f"/// <remarks>Plain data copied from <see cref=\"{name}\"/>, with nothing to dispose.</remarks>",
+        f"public sealed record {name}Data", "{",
+        f"    internal {name}Data({name} native)", "    {",
+        *(f"        {field} = {value};" for field, _, value in fields), "    }",
+    ]
+    for field, kind, _ in fields:
+        lines += ["", *summary(documented(docs(name, snake[field]))), f"    public {kind} {field} {{ get; }}"]
+    return "\n".join([*lines, "}", ""])
+
+
 def summary(lines):
     return [f"    /// {line}" for line in ("<summary>", *lines, "</summary>")]
 
 
-def transform_class(name, text, inputs, outputs, enums):
+def transform_class(name, text, inputs, outputs, enums, docs):
+    """Return the text, the methods found, and the members without parameters."""
     lines = text.split("\n")
     result = []
     index = 0
     seen = set()
+    members = {}
+    for entry in (e for e in bridge_lists.LISTS if e.owner == name):
+        ITEM_TYPES[name, pascal(entry.item)] = next(
+            m["ret"] for m in map(SIGNATURE.match, lines) if m and m["name"] == pascal(entry.item))
+    lists = list_members(name, docs)
+    replaced = {pascal(method): " or ".join(list_name(name, item) for item in names)
+                for (owner, method), names in bridge_lists.deprecated().items() if owner == name}
+    if name == bridge_lists.BYTES_LIST[0]:
+        replaced = {pascal(method): "ToList()" for method in bridge_lists.BYTES_LIST[1:]}
     methods = {m["name"]: m["ret"] for m in map(SIGNATURE.match, lines) if m and not m["params"]}
     # `x_present`/`x` pairs: a fallible optional string the FFI cannot return as Option.
     optional_pairs = {m for m, ret in methods.items() if ret == "string" and methods.get(m + "Present") == "bool"}
@@ -264,8 +370,23 @@ def transform_class(name, text, inputs, outputs, enums):
                        and not any(method.startswith(p) and method[len(p):][:1].isupper()
                                    for p in METHOD_PREFIXES)
                        and (base in VALUE_TYPES or base == "decimal" or base in enums))
+        if not match["static"] and not params:
+            members[method] = (ret, is_property)
+        if visibility == "public":
+            # Before a parameter without a default, C# allows none.
+            for position in reversed(range(len(params))):
+                if not params[position].split()[0].endswith("?"):
+                    break
+                params[position] += " = null"
         if replacement := DEPRECATED.get(key):
             result.append(f'    [Obsolete("Renamed to {replacement}.")]')
+        elif replacement := replaced.get(method):
+            if method in lists:
+                start = len(result)
+                while result[start - 1].startswith("    ///"):
+                    start -= 1
+                result[start:start] = lists[method]
+            result.append(f'    [Obsolete("Use {replacement}.")]')
         if is_property:
             if method == name:
                 raise SystemExit(f"{name}.{method}: property would share its class name")
@@ -286,7 +407,9 @@ def transform_class(name, text, inputs, outputs, enums):
     text = text.replace(THROW, "throw FatooraException.FromNative(new BindingError(result.Err));")
     text = text.replace('/// <exception cref="BindingErrorException"></exception>',
                         '/// <exception cref="FatooraException"></exception>')
-    return text, seen
+    if lists:
+        text = text.replace("using System;\n", "using System;\nusing System.Collections.Generic;\n", 1)
+    return text, seen, members
 
 
 def transform(sources):
@@ -296,15 +419,24 @@ def transform(sources):
     sources = dict(sources)
     del sources["BindingErrorException.cs"]
     seen = set()
-    for file, text in sources.items():
+    records = {}
+    bridge_lists.check()
+    docs = bridge_lists.documentation()
+    for file, text in list(sources.items()):
         if file.startswith(("Raw", "Diplomat")) or "\npublic partial class " not in text:
             continue
         name = file[:-3]
-        text, members = transform_class(name, text, inputs, outputs, enums)
-        seen |= members
+        text, found, members = transform_class(name, text, inputs, outputs, enums, docs)
+        seen |= found
+        if name in bridge_lists.DATA:
+            records[name] = members
         if name in INTERNAL:
             text = text.replace(f"public partial class {name}", f"internal partial class {name}")
         sources[file] = text
+    if missing := set(bridge_lists.DATA) - set(records):
+        raise SystemExit(f"Classes missing from C# output: {sorted(missing)}")
+    for name, members in records.items():
+        sources[f"{name}Data.cs"] = data_record(name, members, docs)
     for (name, member), lines in SUMMARIES.items():
         if name in enums:
             text, declaration = sources[f"{name}.cs"], f"    {member} = "

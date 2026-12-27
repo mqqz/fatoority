@@ -8,6 +8,7 @@ import re
 import subprocess
 import tempfile
 
+import bridge_lists
 import deprecations
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,8 +89,16 @@ DURATION_DOCS = {
 }
 # RFC 3339 arguments the facade takes as a java.time.OffsetDateTime, keyed by
 # (class, raw method). The KDoc replaces the FFI's.
-TIME_INPUTS = {("SignedInvoice", "validateForIssuance"): {"evaluatedAt"}}
+TIME_INPUTS = {
+    ("InvoiceBuilder", "setIssueDatetimeRfc3339"): {"value"},
+    ("SignedInvoice", "validateForIssuance"): {"evaluatedAt"},
+}
 TIME_DOCS = {
+    ("InvoiceBuilder", "setIssueDatetimeRfc3339"): """/**
+ * Set the time of issue. ZATCA's format is UTC in whole seconds: [value] is converted to
+ * UTC, and a fraction of a second is dropped, not rounded.
+ */
+""",
     ("SignedInvoice", "validateForIssuance"): """/**
  * Check the invoice strictly, as the last step before you issue and send it.
  *
@@ -188,6 +197,7 @@ RENAMED_METHODS = {
  * stays valid after it is closed.
  */
 """),
+    ("InvoiceBuilder", "setIssueDatetimeRfc3339"): ("setIssueDatetime", TIME_DOCS["InvoiceBuilder", "setIssueDatetimeRfc3339"]),
 } | {("ZatcaClient", f"send{kind}Request"): ("send", f"""/**
  * Send a prepared request once and return the response as it arrived, whatever its status
  * is. Store it, then pass it to [{kind}Request.decodeResponse].
@@ -198,15 +208,25 @@ RENAMED_METHODS = {
 """) for kind in ("Compliance", "Invoice", "Production", "Renewal")}
 # Raw methods behind a factory in FACTORIES, private under this name.
 PRIVATE_METHODS = {
+    ("Xml", "validateZatcaWithOptions"): "validateZatcaWithOptions",
     ("ZatcaHttpResponse", "addHeader"): "addHeader",
     ("ZatcaHttpResponse", "new_"): "createWithoutHeaders",
 }
 # Raw classes whose facade is written by hand in src/main/kotlin. `Name(raw)`
 # converts the ones that a raw method returns, as it does for the generated classes.
 HANDWRITTEN = {"RenewalOutcome", "ZatcaClientBuilder"}
-# Factories added to a companion object. The one of ZatcaClient is for Kotlin only: Java would
+# Functions added to a companion object. The one of ZatcaClient is for Kotlin only: Java would
 # see a mangled name because of kotlin.time.Duration, and has ZatcaClientBuilder instead.
 FACTORIES = {
+    "Xml": """/**
+ * Run ZATCA's validation rules locally and report every finding.
+ *
+ * An invoice with errors does not throw: check [ZatcaValidationReport.isValid].
+ */
+@JvmStatic
+@JvmOverloads
+fun validateZatca(xml: String, options: ZatcaValidationOptions? = null): ZatcaValidationReport =
+    validateZatcaWithOptions(xml, options?.previousInvoiceHash, options?.evaluatedAt?.let(::timeText))""",
     "ZatcaHttpResponse": """/**
  * A complete response that you received with your own HTTP client, or for a test. Pass it
  * to `decodeResponse` of the request. With its headers, an exception has
@@ -269,6 +289,10 @@ fun create(
     maxResponseBytes?.let { responseLimit(it) }, endpoint, proxy, useProxy,
 )""",
 }
+BYTES_TO_LIST = """/** Copy all the values. The arrays stay valid after [close]. */
+fun toList(): List<ByteArray> = nativeCall(listOf(this)) {
+    plainList(raw.len()) { Bytes(unwrap(raw.get(it))).use(Bytes::toByteArray) }
+}"""
 # Zero-argument accessors with these prefixes are conversions or operations,
 # not properties.
 VERB_PREFIXES = ("to", "as", "into", "with", "build", "ensure", "compute")
@@ -313,7 +337,90 @@ def kdoc(content, position, indent):
     return "\n".join(indent + line for line in body) + "\n"
 
 
+def list_properties(owner, getters, docs):
+    """The lists of a class: {length method: Kotlin declarations}."""
+    result = {}
+    for entry in (e for e in bridge_lists.LISTS if e.owner == owner):
+        length, item, name = camel(entry.length), camel(entry.item), camel(entry.name)
+        native = getters[item].removeprefix("Result<").removesuffix(">")
+        element = "String" if native == "String" else f"{native}Data"
+        call = f"unwrap(raw.{item}(it))"
+        read = call if native == "String" else f"{native}({call}).use(::{element})"
+        include = ""
+        if entry.kind:
+            method, variant = entry.kind
+            include = f", {{ unwrap(raw.{camel(method)}(it)).name == \"{variant}\" }}"
+        result.setdefault(length, []).append(f"""{kdoc_text(docs(owner, entry.name), "The items are copies: they stay valid after [close], and have nothing to close.")}\
+val {name}: List<{element}>
+    get() = nativeCall(listOf(this)) {{
+        {name}Copy ?: plainList(raw.{length}(){include}) {{ {read} }}.also {{ {name}Copy = it }}
+    }}
+private var {name}Copy: List<{element}>? = null""")
+    return result
+
+
+def data_class(name, members, items, docs):
+    """A plain copy of a class. `members`: {method: (facade type, whether it is a property)}, without
+    parameters. `items`: {item method of a list: facade type}."""
+    lists = {camel(e.length) for e in bridge_lists.LISTS if e.owner == name}
+    fields = []
+    for method, (ty, is_property) in members.items():
+        base, optional = ty.rstrip("?"), "?" if ty.endswith("?") else ""
+        if method in lists:
+            continue
+        if base in bridge_lists.DATA:
+            if base == name:
+                continue  # A changed copy of the object itself.
+            fields.append((method, f"{base}Data{optional}", f"native.{method}(){optional}.use(::{base}Data)"))
+        elif not is_property:
+            raise SystemExit(f"{name}.{method}: unexpected member of a plain copy")
+        elif base == "java.math.BigInteger":
+            fields.append((method, "Int", f"native.{method}.intValueExact()"))
+        else:
+            fields.append((method, ty, f"native.{method}"))
+    snake = {method: re.sub(r"([A-Z])", r"_\1", method).lower() for method, *_ in fields}
+    for entry in (e for e in bridge_lists.LISTS if e.owner == name):
+        element = items[camel(entry.item)]
+        element = element if element == "String" else f"{element}Data"
+        snake[camel(entry.name)] = entry.name
+        fields.append((camel(entry.name), f"List<{element}>", f"native.{camel(entry.name)}"))
+    names = [field for field, *_ in fields]
+    text = f"""// Generated by scripts/generate_kotlin.py; do not edit.
+package com.fatoora
+
+{kdoc_text(docs(name, None), f"Plain data copied from [{name}], with nothing to close.")}\
+class {name}Data internal constructor(native: {name}) {{
+"""
+    for field, ty, value in fields:
+        doc = kdoc_text(docs(name, snake[field]))
+        annotation = f'@get:JvmName("{field}")\n' if re.match(r"has[A-Z]", field) else ""
+        text += "    " + f"{doc}{annotation}val {field}: {ty} = {value}".replace("\n", "\n    ") + "\n\n"
+    return text + f"""    private val fields: List<Any?> get() = listOf({", ".join(names)})
+
+    override fun equals(other: Any?): Boolean = other is {name}Data && fields == other.fields
+
+    override fun hashCode(): Int = fields.hashCode()
+
+    override fun toString(): String =
+        "{name}Data({", ".join(f"{field}=${field}" for field in names)})"
+}}
+"""
+
+
+def kdoc_text(*paragraphs):
+    lines = "\n\n".join(paragraphs).splitlines()
+    if len(lines) == 1:
+        return f"/** {lines[0]} */\n"
+    return "/**\n" + "".join(f" * {line}".rstrip() + "\n" for line in lines) + " */\n"
+
+
 def facade(sources):
+    bridge_lists.check()
+    docs = bridge_lists.documentation()
+    replaced_by_list = {(owner, camel(method)): " or ".join(map(camel, names))
+                        for (owner, method), names in bridge_lists.deprecated().items()}
+    owner, *old = bridge_lists.BYTES_LIST
+    replaced_by_list |= {(owner, method): "toList()" for method in old}
     owners = {p.stem for p in sources if "internal val handle: Pointer" in sources[p]}
     public = owners - {"BindingError"}
     if missing := (HANDWRITTEN | set(FACTORIES)) - public:
@@ -428,6 +535,8 @@ def facade(sources):
             r"^(    |        )fun (\w+)\(([^\n]*)\): ([^\n{]+) \{", content, re.M
         ))
         getters = {m.group(2): m.group(4).strip() for m in members if len(m.group(1)) == 4 and not m.group(3)}
+        lists = list_properties(name, {m.group(2): m.group(4).strip() for m in members}, docs)
+        plain_members, item_types = {}, {}
         # `x_present`/`x` pairs: a fallible optional string the FFI cannot return
         # as Option<()>; the facade merges them into one nullable `x` and hides
         # `xPresent`.
@@ -457,8 +566,8 @@ def facade(sources):
                 doc = DURATION_DOCS[(name, method)]
             times = TIME_INPUTS.get((name, method), set())
             if times:
-                if {t for n, t in pairs if n in times} != {"String?"} or not times <= {n for n, _ in pairs}:
-                    raise SystemExit(f"{name}.{method} has no optional text argument(s) {sorted(times)}")
+                if not {t for n, t in pairs if n in times} <= {"String", "String?"} or not times <= {n for n, _ in pairs}:
+                    raise SystemExit(f"{name}.{method} has no text argument(s) {sorted(times)}")
                 seen_times.add((name, method))
                 doc = TIME_DOCS[(name, method)]
             unknown = decimal_args - {n for n, _ in pairs}
@@ -495,14 +604,14 @@ def facade(sources):
             decl = ", ".join(
                 (
                     f"{durations[n]}: java.time.Duration" if n in durations
-                    else f"{n}: java.time.OffsetDateTime?" if n in times
+                    else f"{n}: java.time.OffsetDateTime{'?' if t.endswith('?') else ''}" if n in times
                     else f"{n}: {managed(t, n in decimal_args)}"
                 ) + (" = null" if i >= optional else "")
                 for i, (n, t) in enumerate(pairs)
             )
             args = ", ".join(
                 f"timeoutMillis({durations[n]})" if n in durations
-                else f"{n}?.let(::timeText)" if n in times
+                else (f"{n}?.let(::timeText)" if t.endswith("?") else f"timeText({n})") if n in times
                 else argument(n, t, n in decimal_args)
                 for n, t in pairs
             )
@@ -524,6 +633,13 @@ def facade(sources):
                 target = f"{replacement}({', '.join(n for n, _ in pairs)})" if verb else replacement
                 doc = (f"/** The former name of [{replacement}]. */\n"
                        f'@Deprecated("Renamed to {replacement}", ReplaceWith("{target}"))\n')
+            if replacement := replaced_by_list.get((name, method)):
+                properties.extend(lists.pop(method, []))
+                doc += f'@Deprecated("Use {replacement}")\n'
+            if not is_static and not pairs:
+                plain_members[method] = (returns, is_property(method, pairs, ty, is_static))
+            elif not is_static:
+                item_types[method] = returns
             if seconds := DURATION_OUTPUTS.get((name, method)):
                 seen_durations.add((name, method))
                 if ty != "UInt?":
@@ -541,7 +657,7 @@ def facade(sources):
             lines = []
             if is_static and not private:
                 lines.append("@JvmStatic")
-            if optional < len(pairs):
+            if optional < len(pairs) and not private:
                 lines.append("@JvmOverloads")
             lines.append(f"{'private ' if private else ''}fun {exposed}({decl}): {returns} = {body}")
             (statics if is_static else methods).append(doc + "\n".join(lines))
@@ -559,6 +675,11 @@ def facade(sources):
                     f"/** [{exposed}] taking a [kotlin.time.Duration]. */\n"
                     f"@JvmSynthetic\nfun {exposed}({kotlin_decl}): {returns} = {exposed}({forwarded})"
                 )
+        if name == bridge_lists.BYTES_LIST[0]:
+            methods.append(BYTES_TO_LIST)
+        if name in bridge_lists.DATA:
+            output[Path("facade/com/fatoora") / f"{name}Data.kt"] = (
+                data_class(name, plain_members, item_types, docs).encode())
         if name in FACTORIES:
             statics.append(FACTORIES[name])
         # A class renamed for Kotlin keeps the native name of its functions.

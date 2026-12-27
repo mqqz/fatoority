@@ -18,17 +18,8 @@ class Xml internal constructor(internal val raw: com.fatoora.raw.Xml) : NativeRe
             PendingXmlSignature(unwrap(com.fatoora.raw.Xml.beginSigning(checkedText(xml), certificate.raw)))
         }
 
-        /**
-         * Run the local ZATCA validation profile and return its owned report.
-         *
-         * Inspect `is_valid` before acceptance. Options default when absent;
-         * `options_json` is limited to 4 KiB. Validation needs no configuration:
-         * it mirrors the stateless core `Validator::validate_zatca`.
-         */
-        @JvmStatic
-        @JvmOverloads
-        fun validateZatca(xml: String, optionsJson: String? = null): ZatcaValidationReport = nativeCall(listOfNotNull()) {
-            ZatcaValidationReport(unwrap(com.fatoora.raw.Xml.validateZatca(checkedText(xml), optionsJson?.let(::checkedText))))
+        private fun validateZatcaWithOptions(xml: String, previousInvoiceHash: String? = null, evaluatedAt: String? = null): ZatcaValidationReport = nativeCall(listOfNotNull()) {
+            ZatcaValidationReport(unwrap(com.fatoora.raw.Xml.validateZatcaWithOptions(checkedText(xml), previousInvoiceHash?.let(::checkedText), evaluatedAt?.let(::checkedText))))
         }
 
         /**
@@ -56,5 +47,15 @@ class Xml internal constructor(internal val raw: com.fatoora.raw.Xml) : NativeRe
         fun hash(xml: String): String = nativeCall(listOfNotNull()) {
             unwrap(com.fatoora.raw.Xml.hash(checkedText(xml)))
         }
+
+        /**
+         * Run ZATCA's validation rules locally and report every finding.
+         *
+         * An invoice with errors does not throw: check [ZatcaValidationReport.isValid].
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun validateZatca(xml: String, options: ZatcaValidationOptions? = null): ZatcaValidationReport =
+            validateZatcaWithOptions(xml, options?.previousInvoiceHash, options?.evaluatedAt?.let(::timeText))
     }
 }

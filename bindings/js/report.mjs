@@ -2,7 +2,7 @@
 // both validations, for errors.mjs, index.mjs and patch.mjs.
 
 // By tag: a `Date` of another realm is not an instance of this one's.
-const isDate = (value) => Object.prototype.toString.call(value) === '[object Date]';
+export const isDate = (value) => Object.prototype.toString.call(value) === '[object Date]';
 
 /** Options as an object. A time passed directly must not be taken for "now". */
 export function checkedOptions(options, expected) {
@@ -43,8 +43,8 @@ function stage(native) {
     stage: native.stage.value,
     status: native.status.value,
     provenance: provenance === null ? null : { stylesheet: provenance.stylesheet, sha256: provenance.sha256 },
-    evaluatedAssertions: Array.from({ length: native.evaluatedAssertionsLen }, (_, i) => native.evaluatedAssertion(i)),
-    findings: Array.from({ length: native.findingsLen }, (_, i) => finding(native.finding(i))),
+    evaluatedAssertions: native.evaluatedAssertions(),
+    findings: native.findings().map(finding),
   };
 }
 
@@ -57,6 +57,6 @@ export function report(native) {
     isComplete: native.isComplete,
     hasErrors: native.hasErrors,
     isValid: native.isValid,
-    stages: Array.from({ length: native.stagesLen }, (_, i) => stage(native.stage(i))),
+    stages: native.stages().map(stage),
   };
 }

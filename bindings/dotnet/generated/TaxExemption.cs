@@ -61,7 +61,7 @@ public partial class TaxExemption: IDisposable
     /// <returns>
     /// A <c>TaxExemption</c> allocated on Rust side.
     /// </returns>
-    public static TaxExemption Create(string? code, string? reason)
+    public static TaxExemption Create(string? code = null, string? reason = null)
     {
         unsafe
         {
