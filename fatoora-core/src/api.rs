@@ -404,6 +404,19 @@ pub struct Compliance;
 /// Production (PCSID) token scope.
 pub struct Production;
 
+mod scope {
+    /// What the credentials are for, as saved with them.
+    pub trait Scope {
+        const KIND: &'static str;
+    }
+    impl Scope for super::Compliance {
+        const KIND: &'static str = "compliance";
+    }
+    impl Scope for super::Production {
+        const KIND: &'static str = "production";
+    }
+}
+
 /// ZATCA API client.
 ///
 /// # Examples
@@ -678,6 +691,23 @@ impl ServerErrorResponse {
 /// **not erased from memory** when the credentials are dropped; sending a request also
 /// copies them into its headers.
 ///
+/// # Saving and loading
+/// Serialized credentials say what they are, in `kind`: `"compliance"` or `"production"`.
+/// Loading them as the other type is an error, so compliance credentials are not taken for
+/// production ones. Credentials that were saved before 0.9 have no `kind` and load as either
+/// type: nothing in them says which they are. Save them again to add it.
+///
+/// ```rust
+/// use fatoora_core::api::{ComplianceCsid, ProductionCsid};
+/// use fatoora_core::config::Environment;
+///
+/// let compliance = ComplianceCsid::new(Environment::Simulation, Some("1".into()), "token", "secret");
+/// let saved = serde_json::to_string(&compliance)?;
+/// assert!(serde_json::from_str::<ComplianceCsid>(&saved).is_ok());
+/// assert!(serde_json::from_str::<ProductionCsid>(&saved).is_err());
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+///
 /// # Examples
 /// ```rust
 /// use fatoora_core::api::{CsidCredentials, Compliance};
@@ -690,14 +720,63 @@ impl ServerErrorResponse {
 ///     "Dehvg1fc8GF6Jwt5bOxXwC6en....",   // secret field
 /// );
 /// ```
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct CsidCredentials<T> {
     env: Environment,
     request_id: Option<String>,
     binary_security_token: String,
     secret: String,
-    #[serde(skip)]
     _marker: PhantomData<T>,
+}
+
+/// The saved form of [`CsidCredentials`]. `kind` is missing in credentials from before 0.9.
+#[derive(Serialize, Deserialize)]
+struct SavedCredentials<S, K> {
+    env: Environment,
+    request_id: Option<S>,
+    binary_security_token: S,
+    secret: S,
+    #[serde(default)]
+    kind: Option<K>,
+}
+
+impl<T: scope::Scope> Serialize for CsidCredentials<T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        SavedCredentials {
+            env: self.env,
+            request_id: self.request_id.as_deref(),
+            binary_security_token: self.binary_security_token.as_str(),
+            secret: self.secret.as_str(),
+            kind: Some(T::KIND),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de, T: scope::Scope> Deserialize<'de> for CsidCredentials<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        let saved = SavedCredentials::<String, String>::deserialize(deserializer)?;
+        match saved.kind.as_deref() {
+            None => {}
+            Some(kind) if kind == T::KIND => {}
+            Some(kind @ ("compliance" | "production")) => {
+                return Err(D::Error::custom(format_args!(
+                    "these are {kind} credentials, not {} credentials",
+                    T::KIND
+                )));
+            }
+            // The value is not shown: a damaged record can have anything here.
+            Some(_) => return Err(D::Error::custom("the kind of the credentials is not known")),
+        }
+        Ok(Self {
+            env: saved.env,
+            request_id: saved.request_id,
+            binary_security_token: saved.binary_security_token,
+            secret: saved.secret,
+            _marker: PhantomData,
+        })
+    }
 }
 
 impl<T> CsidCredentials<T> {
