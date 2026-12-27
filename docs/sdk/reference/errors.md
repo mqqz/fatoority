@@ -336,6 +336,7 @@ A missing or wrong invoice field looks like this:
 | `issuance_validation` | `findings`: every finding of the [check before issuing](#issuance-validation), with its `code`, `severity`, `layer`, `message` and `location`; `report` |
 | `zatca_validation_execution` | `kind`, optional `stage`, `assertion_site`, `location`, `diagnostics`, and partial `report` |
 | `xml_serialize`, `signing_xml`, `signing_input` | `diagnostics` |
+| `invoice_too_large` | `limit`: `nodes`, `bytes`, `elements` or `depth`; `max`: the largest value that the library takes; `diagnostics`. The invoice is [too large to write or sign](invoice-signing.md#size-limits). |
 | `api_response` | `http_status`: actual HTTP status; `body`: response text; `response`: complete parsed JSON or null |
 | `api_clearance_disabled` | The same as `api_response`, with ZATCA's text in `message` of `response`. ZATCA says that [clearance is disabled](api-client.md#clearance-disabled). |
 | `api_response_decode` | `http_status`, `body`, `message` for a malformed 2xx response |

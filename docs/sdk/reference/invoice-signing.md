@@ -107,6 +107,22 @@ Pass the hash on exactly as you got it: do not decode it, encode it again or cha
 hexadecimal. {% if slug == "rust" %}`InvoiceHash::parse`{% else %}The builder{% endif %} accepts any text that is not blank, and a wrong format only shows up as `PIH_FORMAT` when
 you [validate the invoice](invoice-validation.md). A [chain position](invoice-model.md#chain-position) refuses it at once. The first invoice of a device has a fixed previous hash of 88 characters instead of 44.
 
+## Size limits { #size-limits }
+
+The library signs an invoice of up to about 2,000 lines. These are limits of the library,
+not of ZATCA, and an invoice above one of them fails with an invalid-input error
+{% if slug == "rust" %}(`SigningError::TooLarge`, or `InvoiceXmlError::TooLarge` when you only write the XML){% else %}of the details type [`invoice_too_large`](errors.md#details){% endif %} that names the limit.
+
+| Limit | Largest value | Reached by |
+| --- | --- | --- |
+| `nodes` | 100,000 nodes: the elements, texts and comments of the invoice, without its signature and QR code | About 2,075 lines of an invoice that the library builds. A line with more fields uses more nodes. |
+| `bytes` | 8 MiB of XML | Far more lines than the node limit allows, or very long texts |
+| `elements` | 100,000 elements | Never before the node limit in an invoice that the library builds |
+| `depth` | 128 nested elements | Only XML that you pass in yourself |
+
+{% if slug == "rust" %}`fatoora_core::invoice::xml::XmlLimit` names the limits, and `XmlLimit::Nodes.max()` gives the value.{% else %}The details give the limit as `limit` and its value as `max`.{% endif %}
+[Strict validation](invoice-validation.md) has limits of its own.
+
 ## Calls
 
 === "Rust"

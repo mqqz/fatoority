@@ -1,4 +1,5 @@
 //! Digest preimages isolated from application navigation and cryptography.
+use super::XmlLimit;
 use super::constants::{CAC_NS, CBC_NS, DS_NS, EXT_NS, XADES_NS};
 use super::{
     edit::{self, Edit},
@@ -22,9 +23,56 @@ fn excluded(node: Node<'_, '_>) -> bool {
                 .any(|id| nav::is(id, CBC_NS, "ID") && nav::content(id) == "QR"))
 }
 
-pub(crate) fn prepare_invoice_digest_input(xml: &str) -> Result<Vec<u8>, String> {
+/// The most XML nodes that the canonicalizer takes: elements, texts (also the white space
+/// between elements), comments and the document itself.
+pub(crate) const MAX_NODES: usize = 100_000;
+
+/// Why the bytes that the invoice hash is made of could not be produced.
+#[derive(Debug)]
+pub(crate) enum DigestInputError {
+    TooLarge(XmlLimit),
+    Other(String),
+}
+
+impl std::fmt::Display for DigestInputError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooLarge(limit) => write!(f, "the invoice is too large: {limit}"),
+            Self::Other(message) => f.write_str(message),
+        }
+    }
+}
+
+impl From<lexical::XmlError> for DigestInputError {
+    fn from(error: lexical::XmlError) -> Self {
+        match XmlLimit::of(&error) {
+            Some(limit) => Self::TooLarge(limit),
+            None => Self::Other(error.to_string()),
+        }
+    }
+}
+
+impl From<String> for DigestInputError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
+impl From<&str> for DigestInputError {
+    fn from(message: &str) -> Self {
+        Self::Other(message.to_owned())
+    }
+}
+
+impl From<DigestInputError> for String {
+    fn from(error: DigestInputError) -> Self {
+        error.to_string()
+    }
+}
+
+pub(crate) fn prepare_invoice_digest_input(xml: &str) -> Result<Vec<u8>, DigestInputError> {
     let filtered = {
-        let doc = lexical::document(xml).map_err(|e| e.to_string())?;
+        let doc = lexical::document(xml)?;
         let edits = doc
             .descendants()
             .filter(Node::is_element)
@@ -41,7 +89,11 @@ pub(crate) fn prepare_invoice_digest_input(xml: &str) -> Result<Vec<u8>, String>
     };
     // C14N rejects relative namespace URIs, including unused declarations.
     // Check the filtered tree: excluded declarations must not affect the digest.
-    let filtered_doc = lexical::document(&filtered).map_err(|e| e.to_string())?;
+    let filtered_doc = lexical::document(&filtered)?;
+    // The canonicalizer has this limit and only says "nodes limit reached".
+    if filtered_doc.descendants().count() > MAX_NODES {
+        return Err(DigestInputError::TooLarge(XmlLimit::Nodes));
+    }
     let mut checked = std::collections::HashSet::new();
     for node in filtered_doc.descendants().filter(Node::is_element) {
         for namespace in node.namespaces() {
@@ -68,7 +120,7 @@ pub(crate) fn prepare_invoice_digest_input(xml: &str) -> Result<Vec<u8>, String>
         &xml_sec::c14n::C14nAlgorithm::new(xml_sec::c14n::C14nMode::Inclusive1_1, false),
         xml_sec::XmlBackend::Roxmltree,
     )
-    .map_err(|e| format!("invoice canonicalization: {e}"))
+    .map_err(|e| format!("invoice canonicalization: {e}").into())
 }
 
 pub(crate) fn properties_preimage(xml: &str) -> Result<String, String> {
@@ -377,5 +429,52 @@ mod tests {
                 "{case}"
             );
         }
+    }
+
+    #[test]
+    fn the_node_limit_is_that_of_the_canonicalizer() {
+        let with_children = |children: usize| {
+            format!(
+                "<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\">{}</Invoice>",
+                "<a>b</a>".repeat(children)
+            )
+        };
+        // The document, the invoice element, and an element and a text for each child.
+        let largest = (MAX_NODES - 2) / 2;
+        for children in (largest - 2)..=(largest + 2) {
+            let outcome = prepare_invoice_digest_input(&with_children(children));
+            if children > largest {
+                let too_large = matches!(outcome, Err(DigestInputError::TooLarge(XmlLimit::Nodes)));
+                assert!(too_large, "{children}");
+            } else {
+                assert!(outcome.is_ok(), "{children}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_limit_of_the_parser_is_too_large_and_not_bad_xml() {
+        let xml = format!(
+            "<Invoice>{}</Invoice>",
+            "<a/>".repeat(lexical::MAX_ELEMENTS)
+        );
+        assert!(matches!(
+            prepare_invoice_digest_input(&xml),
+            Err(DigestInputError::TooLarge(XmlLimit::Elements))
+        ));
+    }
+
+    #[test]
+    fn validation_gets_the_limit_as_text() {
+        let too_large = DigestInputError::TooLarge(XmlLimit::Nodes);
+        assert_eq!(
+            String::from(too_large),
+            "the invoice is too large: its XML has more than 100000 nodes"
+        );
+        assert_eq!(DigestInputError::from("other").to_string(), "other");
+        assert_eq!(
+            String::from(DigestInputError::from("other".to_owned())),
+            "other"
+        );
     }
 }

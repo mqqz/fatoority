@@ -574,7 +574,15 @@ fn signing_rejects_output_that_exceeds_the_complete_document_limit() {
     input.insert_str(at, &comment);
     assert_eq!(input.len(), target);
     let error = signer.sign_xml(&input).unwrap_err();
-    assert!(error.to_string().contains("document byte limit"), "{error}");
+    assert!(
+        matches!(
+            error,
+            fatoora_core::invoice::sign::SigningError::TooLarge {
+                limit: fatoora_core::invoice::xml::XmlLimit::Bytes
+            }
+        ),
+        "{error}"
+    );
     assert!(
         signer
             .sign_xml(&common::dummy_finalized_invoice().to_xml().unwrap())
@@ -686,29 +694,25 @@ fn signing_document_limits_apply_before_parsing_and_after_generation() {
         .note(InvoiceNote::new("en", "x".repeat(limit)))
         .build()
         .unwrap();
-    assert!(
-        typed
-            .to_xml()
-            .unwrap_err()
-            .to_string()
-            .contains("XML output exceeds document byte limit")
-    );
-    let error = typed.sign(&signer).unwrap_err().to_string();
-    assert!(
-        error.contains("XML output exceeds document byte limit"),
-        "{error}"
-    );
-    assert!(!error.contains("XML parse error"));
+    use fatoora_core::invoice::sign::SigningError;
+    use fatoora_core::invoice::xml::{InvoiceXmlError, XmlLimit};
+    let bytes = XmlLimit::Bytes;
+    assert_eq!(bytes.max(), limit);
+    assert!(matches!(
+        typed.to_xml(),
+        Err(InvoiceXmlError::TooLarge { limit }) if limit == bytes
+    ));
+    assert!(matches!(
+        typed.sign(&signer),
+        Err(SigningError::TooLarge { limit }) if limit == bytes
+    ));
 
     // Invalid XML proves the byte boundary is checked before parser diagnostics.
     let oversized = "!".repeat(limit + 1);
-    assert!(
-        signer
-            .sign_xml(&oversized)
-            .unwrap_err()
-            .to_string()
-            .contains("XML input bytes")
-    );
+    assert!(matches!(
+        signer.sign_xml(&oversized),
+        Err(SigningError::TooLarge { limit }) if limit == bytes
+    ));
     let xml = common::dummy_finalized_invoice().to_xml().unwrap();
     let signed_size = signer.sign_xml(&xml).unwrap().len();
     let remaining = limit - signed_size + 256 - "<!---->".len();
@@ -718,8 +722,11 @@ fn signing_document_limits_apply_before_parsing_and_after_generation() {
         1,
     );
     assert!(near_limit.len() < limit);
-    let error = signer.sign_xml(&near_limit).unwrap_err().to_string();
-    assert!(error.contains("document byte limit"), "{error}");
+    // The input fits, and the signature takes it above the limit.
+    assert!(matches!(
+        signer.sign_xml(&near_limit),
+        Err(SigningError::TooLarge { limit }) if limit == bytes
+    ));
     assert!(signer.sign_xml(&xml).is_ok());
 }
 
