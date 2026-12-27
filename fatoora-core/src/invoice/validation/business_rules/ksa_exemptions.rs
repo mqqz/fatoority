@@ -1,5 +1,6 @@
 //! Pinned KSA exemption/category predicates; translated expressions retain LGPL-3.0.
-//! Template039 deliberately repeats its global loops for every outer S context.
+//! Template039 repeats its global loops for every outer S context. The loops do not depend
+//! on that context, so each inner context is evaluated and reported once here.
 use super::{
     FailureKind,
     decimal::parse_double,
@@ -32,7 +33,6 @@ pub(super) enum KsaExemptionCheck {
 
 impl KsaExemptionCheck {
     /// Context selection itself evaluates singleton/cast predicates and can fail.
-    /// Repeated node IDs are distinct source occurrences and must not be deduped.
     pub fn contexts(self, xml: &XmlView) -> Result<Vec<NodeId>, FailureKind> {
         use KsaExemptionCheck::*;
         match self {
@@ -64,8 +64,7 @@ impl KsaExemptionCheck {
             _ => {
                 // The outer union is unanchored, unlike each inner for-each.
                 // Evaluate its guards even when the selected inner loop is empty.
-                let outer = standard_contexts(xml)?;
-                if outer.is_empty() || !xml.is(0, UBL, "Invoice") {
+                if standard_contexts(xml)?.is_empty() || !xml.is(0, UBL, "Invoice") {
                     return Ok(Vec::new());
                 }
                 let (path, categories) = match self {
@@ -81,19 +80,7 @@ impl KsaExemptionCheck {
                     | PrepaymentExemptionReasonLength => (PREPAYMENT, "ZEO"),
                     _ => unreachable!(),
                 };
-                let inner = select_categories(xml, xml.path(0, path), categories, true)?;
-                // Until the public Limits contract gains an occurrence bound,
-                // bound this Cartesian allocation independently of finding count.
-                let count = outer
-                    .len()
-                    .checked_mul(inner.len())
-                    .filter(|&count| count <= 100_000)
-                    .ok_or(FailureKind::Limit("rule context occurrences"))?;
-                let mut occurrences = Vec::with_capacity(count);
-                for _ in outer {
-                    occurrences.extend_from_slice(&inner);
-                }
-                Ok(occurrences)
+                select_categories(xml, xml.path(0, path), categories, true)
             }
         }
     }
