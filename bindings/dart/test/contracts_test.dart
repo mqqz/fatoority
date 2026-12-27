@@ -361,6 +361,17 @@ void main() {
       expect(() => signed.validateForIssuance(first), throwsStateError);
     });
 
+    test('issued after midnight in Riyadh is not in the future', () {
+      final xml = builder().build().xml;
+      bool future(DateTime evaluatedAt) =>
+          Xml.validateZatca(xml, evaluatedAt: evaluatedAt).stages
+              .expand((stage) => stage.findings)
+              .any((finding) => finding.code == 'BR-KSA-04');
+      // The invoice is from 02:30 on 1 March in Riyadh.
+      expect(future(DateTime.utc(2024, 2, 29, 23, 31)), isFalse);
+      expect(future(DateTime.utc(2024, 2, 29, 20, 59)), isTrue);
+    });
+
     test('builds and reads back as plain data', () {
       final invoice = builder().build();
       final data = invoice.data;

@@ -172,6 +172,14 @@ String _timestamp(DateTime value) => '${_seconds(value.toUtc())}Z';
 String _riyadhTime(DateTime value) =>
     _seconds(value.toUtc().add(const Duration(hours: 3)));
 
+/// The same moment with the offset of Riyadh. The rules read dates without a
+/// zone in the offset of the clock, and a [DateTime] cannot have this one.
+String _riyadhInstant(DateTime value) => value
+    .toUtc()
+    .add(const Duration(hours: 3))
+    .toIso8601String()
+    .replaceFirst('Z', '+03:00');
+
 String _seconds(DateTime utc) {
   RangeError.checkValueInInterval(utc.year, 0, 9999, 'year');
   return utc.toIso8601String().substring(0, 19);

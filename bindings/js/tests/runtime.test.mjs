@@ -173,6 +173,22 @@ test('an issue time is a Date or strict text', () => {
   assert.equal('setIssueDatetimeRfc3339' in sdk.InvoiceBuilder.prototype, false);
 });
 
+test('an invoice issued after midnight in Riyadh is not in the future', (t) => {
+  const now = new Date('2026-02-28T21:30:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified);
+  b.setId('JS-1'); b.setUuid('8e6000cf-1a98-4174-b3e7-b5d5954bc10d'); b.setCurrency('SAR'); b.setPreviousInvoiceHash('hash'); b.setInvoiceCounter(1n);
+  b.addPaymentMeans(sdk.PaymentMeans.create('10')); b.setVatCategory(sdk.VatCategory.Standard);
+  b.setSeller('Acme Inc', sdk.Address.create('SAU', 'Riyadh', 'King Fahd', '1234', '12222'), '301121971500003');
+  b.addLineItem('Item', '1', 'PCE', '1', '15', sdk.VatCategory.Standard);
+  b.setIssueDatetime(new Date());
+  const { xml } = b.build();
+  const future = (options) => sdk.Xml.validateZatca(xml, options).stages.some(({ findings }) => findings.some(({ code }) => code === 'BR-KSA-04'));
+  for (const options of [undefined, null, {}, '{}', { evaluatedAt: now }]) assert.equal(future(options), false);
+  // Explicit text keeps its offset, and in UTC it is still 28 February.
+  assert.equal(future({ evaluatedAt: now.toISOString() }), true);
+});
+
 test('every length and index has a list', () => {
   for (const [name, value] of Object.entries(raw)) {
     if (typeof value !== 'function' || !value.prototype) continue;
@@ -1089,7 +1105,9 @@ test('validation uses supplied time and the public facade supplies a default', (
   assert.equal(typeof a.isValid, 'boolean');
   assert.ok(sdk.Xml.validateZatca(xml).evaluatedAt);
   for (const options of [{evaluatedAt: '2025-01-01T00:00:00Z'}, {evaluatedAt: new Date('2025-01-01T00:00:00Z')}]) {
-    assert.match(sdk.Xml.validateZatca(xml, options).evaluatedAt, /^2025-01-01T00:00:00(\.000)?Z$/);
+    const { evaluatedAt } = sdk.Xml.validateZatca(xml, options);
+    // Text keeps its offset. A Date has none, so it gets that of Riyadh.
+    assert.match(evaluatedAt, typeof options.evaluatedAt === 'string' ? /^2025-01-01T00:00:00Z$/ : /^2025-01-01T03:00:00(\.000)?\+03:00$/);
   }
   const unchained = sdk.Xml.validateZatca(xml, {evaluatedAt: '2025-01-01T00:00:00Z'});
   const chained = sdk.Xml.validateZatca(xml, {previousInvoiceHash: 'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==', evaluatedAt: '2025-01-01T00:00:00Z'});

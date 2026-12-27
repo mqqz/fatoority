@@ -179,7 +179,8 @@ The old names still work and are deprecated.
   clock, an invoice in Riyadh time was dated in the future (BR-KSA-04) between 00:00 and
   03:00, and the 24 hours for simplified invoices (BR-KSA-98) ended three hours late.
   `evaluated_at` in the report then has the offset `+03:00`. This applies to every binding
-  and the command line.
+  and the command line. A `Date` in JavaScript and a `DateTime` in Dart have no offset of their
+  own, so as `evaluatedAt` they get the one of Riyadh. Other values keep theirs.
 - A renewal that ZATCA answers with HTTP 428 gives compliance credentials. They
   were returned as `CsidCredentials<Production>`, so the client let you report and
   clear invoices with them and offered no way to finish the renewal. With 0.8.0,
