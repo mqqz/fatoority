@@ -16,7 +16,7 @@ export class HttpResponse {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static received(status: number, headersJson: string, body: Array<number>): HttpResponse;

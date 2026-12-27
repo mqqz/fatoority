@@ -586,7 +586,7 @@ async fn response_contract_all_invoice_endpoints_reject_http_400() {
     let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
     assert_eq!(
         client
-            .report_simplified_invoice(&simplified, &pcsid, ClearanceMode::Disabled, None)
+            .report_simplified_invoice(&simplified, &pcsid, None)
             .await
             .unwrap_err()
             .http_status(),
@@ -594,7 +594,7 @@ async fn response_contract_all_invoice_endpoints_reject_http_400() {
     );
     assert_eq!(
         client
-            .clear_standard_invoice(&standard, &pcsid, ClearanceMode::Enabled, None)
+            .clear_standard_invoice(&standard, &pcsid, None)
             .await
             .unwrap_err()
             .http_status(),
@@ -885,19 +885,16 @@ async fn invoice_decoders_agree_on_every_kind_of_response() {
         ] {
             let context = format!("{operation:?} {status} {body}");
             let (client, _server) = client_answering(status, body).await;
-            let mode = ClearanceMode::Enabled;
             let (native, prepared) = match operation {
                 Reporting => (
                     client
-                        .report_simplified_invoice(&simplified, &pcsid, mode, None)
+                        .report_simplified_invoice(&simplified, &pcsid, None)
                         .await,
-                    client.prepare_report_simplified_invoice(&simplified, &pcsid, mode, None),
+                    client.prepare_report_simplified_invoice(&simplified, &pcsid, None),
                 ),
                 Clearance => (
-                    client
-                        .clear_standard_invoice(&standard, &pcsid, mode, None)
-                        .await,
-                    client.prepare_clear_standard_invoice(&standard, &pcsid, mode, None),
+                    client.clear_standard_invoice(&standard, &pcsid, None).await,
+                    client.prepare_clear_standard_invoice(&standard, &pcsid, None),
                 ),
                 StandardReporting => (
                     client

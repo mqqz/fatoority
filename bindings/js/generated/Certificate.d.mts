@@ -13,7 +13,7 @@ export class Certificate {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static fromPem(pem: string): Certificate;

@@ -13,7 +13,7 @@ import json
 from typing import TYPE_CHECKING, Any, Literal, Optional, Union
 
 from . import _native
-from .api import (ClearanceMode, ComplianceCsid, Config, Csr, HttpResponse, PreparedRequest, ProductionCsid,
+from .api import (ComplianceCsid, Config, Csr, HttpResponse, PreparedRequest, ProductionCsid,
                   RenewalOutcome, SignedInvoice, ValidationResponse, ZatcaClient, _call, _PreparedRequest,
                   _RequestPreparation)
 from .errors import InvalidInputError, NetworkError
@@ -62,8 +62,8 @@ class AsyncZatcaClient(_RequestPreparation):
     builds and decodes each request; httpx sends it, without following
     redirects.
 
-    ``timeout``, ``connect_timeout``, ``max_response_bytes``, ``endpoint`` and
-    ``proxy`` are the settings of :class:`~fatoora.ZatcaClient`, with the same defaults.
+    ``timeout``, ``connect_timeout``, ``max_response_bytes``, ``endpoint``,
+    ``proxy`` and ``disable_sandbox_clearance`` are the settings of :class:`~fatoora.ZatcaClient`, with the same defaults.
 
     Pass ``http_client`` to send through your own ``httpx.AsyncClient`` (to
     share its connection pool, proxies or TLS settings). Its own timeouts also
@@ -79,6 +79,7 @@ class AsyncZatcaClient(_RequestPreparation):
                  connect_timeout: Optional[Union[float, timedelta]] = None,
                  max_response_bytes: Optional[int] = None, endpoint: Optional[str] = None,
                  proxy: Union[str, Literal[False], None] = None,
+                 disable_sandbox_clearance: bool = False,
                  http_client: Optional["httpx.AsyncClient"] = None) -> None:
         httpx = _import_httpx()
         if http_client is not None:
@@ -89,7 +90,8 @@ class AsyncZatcaClient(_RequestPreparation):
                     raise ValueError(f"set {name} on the http_client instead")
         self._httpx = httpx
         native = ZatcaClient(config, timeout=timeout, connect_timeout=connect_timeout,
-                             max_response_bytes=max_response_bytes, endpoint=endpoint, proxy=proxy)
+                             max_response_bytes=max_response_bytes, endpoint=endpoint, proxy=proxy,
+                             disable_sandbox_clearance=disable_sandbox_clearance)
         self._native: Optional[ZatcaClient] = native
         self._timeout: float = native._invoke("timeout_ms") / 1000
         self._limit: int = native._invoke("max_response_bytes")
@@ -158,28 +160,26 @@ class AsyncZatcaClient(_RequestPreparation):
         return request.decode_response(await self.send(request))
 
     async def report_simplified_invoice(self, invoice: SignedInvoice, pcsid: ProductionCsid, *,
-                                        clearance: ClearanceMode,
                                         accept_language: Optional[str] = None) -> ValidationResponse:
-        """Report a simplified invoice. ``clearance`` sets the ``Clearance-Status`` header.
+        """Report a simplified invoice.
 
         ``accept_language`` is the language of ZATCA's messages: ``en``, the default, or ``ar``,
         with or without a region. Another value raises ``InvalidInputError``.
         """
         request = self.prepare_report_simplified_invoice(
-            invoice, pcsid, clearance=clearance, accept_language=accept_language)
+            invoice, pcsid, accept_language=accept_language)
         return request.decode_response(await self.send(request))
 
     async def clear_standard_invoice(self, invoice: SignedInvoice, pcsid: ProductionCsid, *,
-                                     clearance: ClearanceMode,
                                      accept_language: Optional[str] = None) -> ValidationResponse:
-        """Clear a standard invoice. ``clearance`` sets the ``Clearance-Status`` header.
+        """Clear a standard invoice.
 
         Raises ``ClearanceDisabledError`` if ZATCA says that clearance is disabled. Then pass
         the same invoice to ``report_standard_invoice``. Only the English message is
         recognised, so leave ``accept_language`` unset, or ``en``.
         """
         request = self.prepare_clear_standard_invoice(
-            invoice, pcsid, clearance=clearance, accept_language=accept_language)
+            invoice, pcsid, accept_language=accept_language)
         return request.decode_response(await self.send(request))
 
     async def report_standard_invoice(self, invoice: SignedInvoice, pcsid: ProductionCsid, *,

@@ -1,7 +1,6 @@
 //! Portable binding contracts run natively so LLVM coverage includes the JS API.
 mod support;
 use base64ct::{Base64, Encoding};
-use fatoora_ffi::api::ffi::ClearanceMode;
 use fatoora_ffi::common::ffi::Environment;
 use fatoora_ffi::{
     api::ffi::*,
@@ -64,12 +63,7 @@ fn prepared_invoices_own_wire_data_and_decode_operation_specific_outcomes() {
     let standard = ok(SignedInvoice::from_xml(STANDARD));
     let requests = [
         (
-            ok(client.prepare_report_simplified_invoice(
-                &simple,
-                &production,
-                ClearanceMode::Disabled,
-                Some(b"ar"),
-            )),
+            ok(client.prepare_report_simplified_invoice(&simple, &production, Some(b"ar"))),
             SIMPLE,
             "/invoices/reporting/single",
             "ar",
@@ -79,12 +73,7 @@ fn prepared_invoices_own_wire_data_and_decode_operation_specific_outcomes() {
             "NOT_REPORTED",
         ),
         (
-            ok(client.prepare_clear_standard_invoice(
-                &standard,
-                &production,
-                ClearanceMode::Enabled,
-                None,
-            )),
+            ok(client.prepare_clear_standard_invoice(&standard, &production, None)),
             STANDARD,
             "/invoices/clearance/single",
             "en",
@@ -336,22 +325,12 @@ fn prepare_rejects_bad_inputs_and_consumed_owners_without_transport() {
     for invalid in [b"\xff".as_slice(), b"a\0b"] {
         assert!(
             client
-                .prepare_report_simplified_invoice(
-                    &simple,
-                    &production,
-                    ClearanceMode::Disabled,
-                    Some(invalid)
-                )
+                .prepare_report_simplified_invoice(&simple, &production, Some(invalid))
                 .is_err()
         );
         assert!(
             client
-                .prepare_clear_standard_invoice(
-                    &standard,
-                    &production,
-                    ClearanceMode::Disabled,
-                    Some(invalid)
-                )
+                .prepare_clear_standard_invoice(&standard, &production, Some(invalid))
                 .is_err()
         );
         assert!(
@@ -362,17 +341,12 @@ fn prepare_rejects_bad_inputs_and_consumed_owners_without_transport() {
     }
     assert!(
         client
-            .prepare_report_simplified_invoice(
-                &standard,
-                &production,
-                ClearanceMode::Disabled,
-                None
-            )
+            .prepare_report_simplified_invoice(&standard, &production, None)
             .is_err()
     );
     assert!(
         client
-            .prepare_clear_standard_invoice(&simple, &production, ClearanceMode::Disabled, None)
+            .prepare_clear_standard_invoice(&simple, &production, None)
             .is_err()
     );
     let foreign = ok(ProductionCsid::new(
@@ -389,12 +363,12 @@ fn prepare_rejects_bad_inputs_and_consumed_owners_without_transport() {
     ));
     assert!(
         client
-            .prepare_report_simplified_invoice(&simple, &foreign, ClearanceMode::Disabled, None)
+            .prepare_report_simplified_invoice(&simple, &foreign, None)
             .is_err()
     );
     assert!(
         client
-            .prepare_clear_standard_invoice(&standard, &foreign, ClearanceMode::Disabled, None)
+            .prepare_clear_standard_invoice(&standard, &foreign, None)
             .is_err()
     );
     assert!(
@@ -412,12 +386,7 @@ fn prepare_rejects_bad_inputs_and_consumed_owners_without_transport() {
             .prepare_request_production_csid(&foreign_compliance)
             .is_err()
     );
-    let prepared = ok(client.prepare_report_simplified_invoice(
-        &simple,
-        &production,
-        ClearanceMode::Disabled,
-        None,
-    ));
+    let prepared = ok(client.prepare_report_simplified_invoice(&simple, &production, None));
     written(|out| ok(simple.into_xml(out)));
     assert!(
         client
@@ -426,12 +395,12 @@ fn prepare_rejects_bad_inputs_and_consumed_owners_without_transport() {
     );
     assert!(
         client
-            .prepare_report_simplified_invoice(&simple, &production, ClearanceMode::Disabled, None)
+            .prepare_report_simplified_invoice(&simple, &production, None)
             .is_err()
     );
     assert!(
         client
-            .prepare_clear_standard_invoice(&simple, &production, ClearanceMode::Disabled, None)
+            .prepare_clear_standard_invoice(&simple, &production, None)
             .is_err()
     );
     assert!(!ok(prepared.body()).as_slice().is_empty());
@@ -565,8 +534,7 @@ fn a_standard_invoice_is_reported_after_clearance_is_disabled() {
     ));
     let simple = ok(SignedInvoice::from_xml(SIMPLE));
     let standard = ok(SignedInvoice::from_xml(STANDARD));
-    let mode = ClearanceMode::Enabled;
-    let clearance = ok(client.prepare_clear_standard_invoice(&standard, &production, mode, None));
+    let clearance = ok(client.prepare_clear_standard_invoice(&standard, &production, None));
 
     let disabled =
         include_bytes!("../../fatoora-core/tests/fixtures/clearance/specification-303.json");
@@ -650,9 +618,8 @@ fn a_language_is_understood_or_refused() {
         b"secret",
     ));
     let invoice = ok(SignedInvoice::from_xml(SIMPLE));
-    let mode = ClearanceMode::Disabled;
     let prepare = |language: &'static [u8]| {
-        client.prepare_report_simplified_invoice(&invoice, &credentials, mode, Some(language))
+        client.prepare_report_simplified_invoice(&invoice, &credentials, Some(language))
     };
     let request = ok(prepare(b"AR"));
     let values = headers(written(|out| ok(request.headers_json(out))));

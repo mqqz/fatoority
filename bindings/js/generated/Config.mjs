@@ -18,8 +18,7 @@ export class Config {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("Config is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("Config has no public constructor; use Config.create");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

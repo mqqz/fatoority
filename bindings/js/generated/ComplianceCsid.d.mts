@@ -10,7 +10,7 @@ export class ComplianceCsid {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static new_(environment: Environment, requestId: string | null, token: string, secret: string): ComplianceCsid;

@@ -21,10 +21,6 @@ typedef enum FatooraAdjustmentKind {
     FATOORA_ADJUSTMENT_ALLOWANCE = 0,
     FATOORA_ADJUSTMENT_CHARGE = 1
 } FatooraAdjustmentKind;
-typedef enum FatooraClearanceMode {
-    FATOORA_CLEARANCE_DISABLED = 0,
-    FATOORA_CLEARANCE_ENABLED = 1
-} FatooraClearanceMode;
 typedef enum FatooraClearanceStatus {
     FATOORA_CLEARANCE_STATUS_UNKNOWN = 0,
     FATOORA_CLEARANCE_STATUS_CLEARED = 1,
@@ -1722,14 +1718,12 @@ FatooraStatus fatoora_zatca_client_check_invoice_compliance(const FatooraZatcaCl
 FatooraStatus fatoora_zatca_client_report_simplified_invoice(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
-    FatooraClearanceMode clearance_mode,
     const char *accept_language,
     FatooraValidationResponse **out,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_clear_standard_invoice(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
-    FatooraClearanceMode clearance_mode,
     const char *accept_language,
     FatooraValidationResponse **out,
     FatooraError **error);
@@ -1779,14 +1773,12 @@ FatooraStatus fatoora_zatca_client_prepare_check_invoice_compliance(const Fatoor
 FatooraStatus fatoora_zatca_client_prepare_report_simplified_invoice(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
-    FatooraClearanceMode clearance_mode,
     const char *accept_language,
     FatooraInvoiceRequest **out,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_prepare_clear_standard_invoice(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
-    FatooraClearanceMode clearance_mode,
     const char *accept_language,
     FatooraInvoiceRequest **out,
     FatooraError **error);
@@ -1816,6 +1808,8 @@ FatooraStatus fatoora_zatca_client_builder_set_proxy(FatooraZatcaClientBuilder *
     const char *url,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_builder_disable_proxy(FatooraZatcaClientBuilder *self,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_disable_sandbox_clearance(FatooraZatcaClientBuilder *self,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_builder_build(const FatooraZatcaClientBuilder *self,
     FatooraZatcaClient **out,

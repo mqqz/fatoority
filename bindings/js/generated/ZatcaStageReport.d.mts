@@ -15,7 +15,7 @@ export class ZatcaStageReport {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     stage(): ZatcaStage;

@@ -1,7 +1,7 @@
 //! Submission through the public client against a local HTTP server.
 //! A child process isolates the base-URL environment variable from other tests.
 use fatoora_core::api::{
-    ClearanceMode, Compliance, CsidCredentials, InvoiceOutcome, Production, ZatcaClient, ZatcaError,
+    Compliance, CsidCredentials, InvoiceOutcome, Production, ZatcaClient, ZatcaError,
 };
 use fatoora_core::config::Environment;
 use fatoora_core::invoice::ChainPosition;
@@ -109,12 +109,7 @@ fn submission_worker() {
         let result = match case.as_str() {
             "clearance" => {
                 client
-                    .clear_standard_invoice(
-                        &invoice,
-                        &credentials,
-                        ClearanceMode::Enabled,
-                        Some("en"),
-                    )
+                    .clear_standard_invoice(&invoice, &credentials, Some("en"))
                     .await
             }
             "compliance" => {
@@ -127,12 +122,7 @@ fn submission_worker() {
             }
             _ => {
                 client
-                    .report_simplified_invoice(
-                        &invoice,
-                        &credentials,
-                        ClearanceMode::Disabled,
-                        Some("en"),
-                    )
+                    .report_simplified_invoice(&invoice, &credentials, Some("en"))
                     .await
             }
         };

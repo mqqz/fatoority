@@ -8,7 +8,7 @@ export class TaxExemption {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static new_(code: string | null, reason: string | null): TaxExemption;

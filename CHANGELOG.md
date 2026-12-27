@@ -34,6 +34,9 @@ The old names still work and are deprecated.
 - `accept_language` takes `en` or `ar`, in any case and with or without a region, such as
   `ar-SA`. Another value is `ClientStateProblem::UnsupportedLanguage`, before anything is
   sent. Everything except a lowercase `ar` silently asked for English, also `AR`.
+- `ClearanceMode` is removed, and `report_simplified_invoice`, `clear_standard_invoice` and
+  their `prepare_*` forms no longer take one. The call decides the `Clearance-Status` header:
+  `1` for a clearance and `0` for a report. With the right mode the requests are the same as before.
 - `ZatcaError::ClearedInvoice` has a `ClearedInvoiceProblem` in the field `problem`,
   instead of the text in `message`. The error also covers the new checks below. Its kind
   is always `Parse`.
@@ -64,6 +67,10 @@ The old names still work and are deprecated.
 
 #### Added
 
+- `ZatcaClientBuilder::disable_sandbox_clearance` makes the sandbox answer every clearance as
+  if ZATCA had disabled clearance, to try what your application does then. For simulation and
+  production, or with their address as the endpoint, `build` fails with
+  `ClientConfigProblem::SandboxOnly`.
 - `ValidationResponse::match_cleared_invoice` checks that the cleared invoice in a
   response is the one you submitted, and returns it as a `ClearedInvoice` with the exact
   XML, UUID, invoice hash and QR code. `ClearedInvoice::verify_signature` checks the new
@@ -212,6 +219,12 @@ The old names still work and are deprecated.
   have an opaque `FatooraRenewalOutcome` with a getter for each kind of credentials.
 - A prepared renewal is a `RenewalRequest` instead of a `ProductionRequest`. In Dart
   it is a `PreparedRequest<RenewalOutcome>`.
+- `ClearanceMode` is removed, and so is the argument for it, as in Rust. In C the constants
+  `FATOORA_CLEARANCE_DISABLED` and `FATOORA_CLEARANCE_ENABLED` are gone too.
+- In JavaScript, `new` throws a `TypeError` for every class without a public constructor, and names
+  the factory, such as `SignedInvoice.fromXml`. It wrote to the console and gave an empty
+  object, whose invoice hash was `""`. `ZatcaClient`, `HttpResponse`, the enums and the errors
+  keep their constructors.
 - The language for ZATCA's messages is `en` or `ar`, as in Rust. Another value is an
   invalid-input error with the reason `unsupported_language`.
 - A renewal whose answer is not clear is a parse error of the type
@@ -243,6 +256,8 @@ The old names still work and are deprecated.
 
 #### Added
 
+- The client setting `disable_sandbox_clearance`, in each language's spelling, as in Rust. For
+  simulation and production it is an invalid-input error with the reason `sandbox_only`.
 - `match_cleared_invoice` on a response and the class `ClearedInvoice`, as in Rust and in
   each language's spelling. Every problem with a cleared invoice is a `ClearedInvoiceError`
   (`ClearedInvoiceException` in C#, Kotlin, Java and Dart) with a `reason`, and a `field` if

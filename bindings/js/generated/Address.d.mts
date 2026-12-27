@@ -8,7 +8,7 @@ export class Address {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     withProvince(value: string): Address;

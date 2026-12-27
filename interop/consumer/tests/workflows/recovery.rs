@@ -4,8 +4,7 @@
 //! gateway and, only where it sends, the credentials. Nothing else survives.
 use crate::support::*;
 use fatoora_core::api::{
-    ClearanceMode, HttpResponse, InvoiceOperation, InvoiceOutcome, ProductionCsid,
-    ValidationResponse, ZatcaError,
+    HttpResponse, InvoiceOperation, InvoiceOutcome, ProductionCsid, ValidationResponse, ZatcaError,
 };
 use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{ChainPosition, SignedInvoice};
@@ -42,8 +41,7 @@ async fn submit(
 ) -> Result<std::result::Result<InvoiceOutcome, ZatcaError>> {
     let client = gateway.client();
     let invoice = stored_invoice(folder)?;
-    let mode = ClearanceMode::Disabled;
-    let request = client.prepare_report_simplified_invoice(&invoice, credentials, mode, None)?;
+    let request = client.prepare_report_simplified_invoice(&invoice, credentials, None)?;
     let response = match client.send(&request).await {
         Ok(response) => response,
         Err(error) => return Ok(Err(error)),
@@ -150,8 +148,7 @@ fn an_answer_from_another_http_client_keeps_the_time_to_wait() -> Result<()> {
     let credentials = issue(folder.path())?;
     let invoice = stored_invoice(folder.path())?;
     let client = offline_client();
-    let mode = ClearanceMode::Disabled;
-    let request = client.prepare_report_simplified_invoice(&invoice, &credentials, mode, None)?;
+    let request = client.prepare_report_simplified_invoice(&invoice, &credentials, None)?;
 
     let headers = [("Retry-After".to_owned(), "120".to_owned())];
     let response = HttpResponse::new(429, headers, "");

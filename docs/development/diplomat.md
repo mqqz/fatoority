@@ -113,6 +113,8 @@ The combined check covers all generators, including C#, Kotlin and Dart. It skip
 
     `bindings/js/http.mjs` replaces the generated `HttpResponse` with a plain object, and makes both decoders of a `RenewalRequest` return the union of the package root.
 
+    In the generated classes `new` throws a `TypeError` that names the factories, or the methods that return such an object. `scripts/generate_bindings.py` writes it for every class with a handle, so a new one needs nothing. Only if the way to make a new object is a method of another object, such as `InvoiceBuilder.build`, add it to `MAIN_PRODUCERS` in `scripts/generate_js_facade.py`.
+
     `scripts/generate_bindings.py` also runs `scripts/generate_js_facade.py`, which derives `bindings/js/members.mjs` (the property and optional-string tables `patch.mjs` applies) and `bindings/js/raw.d.mts` (the adapted declarations) from the generated JavaScript. Change that script, not its output, to adjust which getters are properties.
 
 === "C#"

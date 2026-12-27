@@ -14,7 +14,7 @@ export class LineItemBuilder {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     setTaxTotalPresent(present: boolean): void;

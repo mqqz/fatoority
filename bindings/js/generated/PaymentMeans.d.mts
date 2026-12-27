@@ -8,7 +8,7 @@ export class PaymentMeans {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     withInstructionNote(value: string): PaymentMeans;

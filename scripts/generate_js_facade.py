@@ -21,7 +21,8 @@ The shape matches the Kotlin and .NET facades:
 * a fallible ``x(): string`` getter with an ``xPresent(): boolean`` sibling
   (the FFI's ``x_present``/``x`` pair, see docs/development/diplomat.md) is
   one ``string | null`` property; patch.mjs removes ``xPresent``;
-* the Rust ``new`` constructor is ``create``; patch.mjs removes ``new_``;
+* the Rust ``new`` constructor is ``create``; patch.mjs removes ``new_``. JavaScript's own
+  ``new`` throws for every generated class (``constructor_errors``);
 * a method ``xAt(..., hostTime: string)``, static or not (an FFI ``x_at``
   taking the host's current time, which WASM cannot read itself), is
   ``x(...)``: patch.mjs passes ``new Date().toISOString()`` as the last argument;
@@ -67,6 +68,13 @@ RETURN_TYPES = {("RenewalRequest", method): "import('./http.mjs').RenewalOutcome
 INTERNAL = {("ZatcaClient", "ensureEndpoint")} | {
     (name, "endpoint")
     for name in ("InvoiceRequest", "ComplianceRequest", "ProductionRequest", "RenewalRequest")
+}
+# The instance methods that make a new document. Its own factories only read an existing one,
+# so `new` names these first.
+MAIN_PRODUCERS = {
+    "Csr": "CsrProperties.build",
+    "FinalizedInvoice": "InvoiceBuilder.build",
+    "SignedInvoice": "InvoiceSigner.sign",
 }
 VERB_PREFIXES = ("to", "as", "into", "with", "build", "ensure", "compute")
 VERBS = {"len", "isEmpty"}
@@ -142,6 +150,59 @@ def is_property(name, static, params, ret, enums):
             and name not in VERB_PREFIXES
             and not re.match(rf"(?:{'|'.join(VERB_PREFIXES)})[A-Z]", name)
             and ret.removesuffix(" | null") in SCALARS | enums)
+
+
+def constructor_errors(directory):
+    """Return what ``new`` says for each generated class, by its public factories.
+
+    A static method can be called as the message has it. A class that only instance methods
+    return is a result, not something to make, and the message says so.
+    ``scripts/generate_bindings.py`` writes them into the generated constructors.
+    """
+    classes = {path.name.removesuffix(".d.mts"): parsed[1]
+               for path in sorted(directory.glob("*.d.mts")) if (parsed := parse(path))}
+    own, statics, results = ({name: [] for name in classes} for _ in range(3))
+    for owner, members in classes.items():
+        for _, static, method, params, ret in members:
+            if owner in UNCHANGED or (owner, method) in DEPRECATED or (owner, method) in INTERNAL:
+                continue
+            if (owner, method) in REPLACED:
+                ret = (REPLACED[owner, method] or "").rpartition("): ")[2].removesuffix(";")
+            made = ret.removesuffix(" | null")
+            if made not in classes or made == owner and not static:
+                continue
+            public = "create" if method == "new_" else method
+            if params.endswith(HOST_TIME):
+                public = public.removesuffix("At")
+            table = results if not static else own if made == owner else statics
+            table[made].append(f"{owner}.{public}")
+    for name, producer in MAIN_PRODUCERS.items():
+        if producer not in results.get(name, []):
+            raise SystemExit(f"{producer} does not return a {name}; update MAIN_PRODUCERS")
+
+    def listed(names, last):
+        return last.join(filter(None, [", ".join(names[:-1]), names[-1]]))
+
+    errors = {}
+    for name in classes:
+        factories = sorted(own[name], key=lambda method: not method.endswith(".create")) or statics[name]
+        if producer := MAIN_PRODUCERS.get(name):
+            owner, method = producer.split(".")
+            factories = [f"{method}() on {'an' if owner[0] in 'AEIOU' else 'a'} {owner}", *factories]
+        returned = [f"{method}()" for method in results[name]]
+        if factories:
+            hint = f"; use {listed(factories, ' or ')}"
+        elif len(returned) > 4:
+            hint = f"; it is returned by several methods, such as {returned[0]}"
+        elif returned:
+            hint = f"; it is returned by {listed(returned, ' and ')}"
+        elif classes[name] and all(static for _, static, *_ in classes[name]):
+            errors[name] = f"{name} has only static methods"
+            continue
+        else:
+            hint = ""
+        errors[name] = f"{name} has no public constructor{hint}"
+    return errors
 
 
 def argument_check(param):

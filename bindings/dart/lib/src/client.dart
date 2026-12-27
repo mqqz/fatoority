@@ -24,6 +24,10 @@ final class ZatcaClient {
   /// another address: a test server, or a gateway that you are allowed to use. A
   /// production client only takes an `https` address, or `http` to this machine.
   ///
+  /// [disableSandboxClearance] makes the sandbox answer every clearance as if ZATCA had
+  /// disabled clearance, to try what your application does then. It changes nothing at
+  /// ZATCA. For simulation and production it throws an [InvalidInputException].
+  ///
   /// Pass [httpClient] to control proxies, certificates or logging, and set its
   /// connect timeout there. [dispose] does not close it, and it should not retry or
   /// log request headers, which contain credentials.
@@ -33,6 +37,7 @@ final class ZatcaClient {
     Duration? connectTimeout,
     int? maxResponseBytes,
     Uri? endpoint,
+    bool disableSandboxClearance = false,
     http.Client? httpClient,
   }) {
     final limit = _checkedTimeout(timeout);
@@ -59,6 +64,7 @@ final class ZatcaClient {
         );
       }
       if (endpoint != null) builder.setEndpoint(_text('$endpoint'));
+      if (disableSandboxClearance) builder.disableSandboxClearance();
       return builder.build();
     });
     return ZatcaClient._(
@@ -139,19 +145,16 @@ final class ZatcaClient {
 
   /// Reports a simplified invoice.
   ///
-  /// [clearanceMode] is the `Clearance-Status` header, which rarely needs another
-  /// value. [acceptLanguage] is the language of ZATCA's messages: `en`, the default, or
+  /// [acceptLanguage] is the language of ZATCA's messages: `en`, the default, or
   /// `ar`, with or without a region. Another value throws an [InvalidInputException].
   Future<ValidationResponse> reportSimplifiedInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {
-    ClearanceMode clearanceMode = ClearanceMode.disabled,
     String? acceptLanguage,
   }) async => _send(
     prepareReportSimplifiedInvoice(
       invoice,
       credentials,
-      clearanceMode: clearanceMode,
       acceptLanguage: acceptLanguage,
     ),
   );
@@ -159,8 +162,8 @@ final class ZatcaClient {
   /// Submits a standard invoice for clearance.
   ///
   /// Give the buyer the invoice ZATCA returns in
-  /// [ValidationResponse.matchClearedInvoice]. See [reportSimplifiedInvoice] for the
-  /// optional arguments.
+  /// [ValidationResponse.matchClearedInvoice]. See [reportSimplifiedInvoice] for
+  /// [acceptLanguage].
   ///
   /// Throws a [ClearanceDisabledException] if ZATCA says that clearance is disabled.
   /// Then pass the same invoice to [reportStandardInvoice]. Only the English message is
@@ -168,13 +171,11 @@ final class ZatcaClient {
   Future<ValidationResponse> clearStandardInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {
-    ClearanceMode clearanceMode = ClearanceMode.enabled,
     String? acceptLanguage,
   }) async => _send(
     prepareClearStandardInvoice(
       invoice,
       credentials,
-      clearanceMode: clearanceMode,
       acceptLanguage: acceptLanguage,
     ),
   );
@@ -250,7 +251,6 @@ final class ZatcaClient {
   PreparedRequest<ValidationResponse> prepareReportSimplifiedInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {
-    ClearanceMode clearanceMode = ClearanceMode.disabled,
     String? acceptLanguage,
   }) => PreparedRequest._invoice(
     environment,
@@ -258,7 +258,6 @@ final class ZatcaClient {
       () => _raw.prepareReportSimplifiedInvoice(
         invoice._raw,
         credentials._raw,
-        raw.ClearanceMode.values[clearanceMode.index],
         _optionalText(acceptLanguage),
       ),
     ),
@@ -270,7 +269,6 @@ final class ZatcaClient {
   PreparedRequest<ValidationResponse> prepareClearStandardInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {
-    ClearanceMode clearanceMode = ClearanceMode.enabled,
     String? acceptLanguage,
   }) => PreparedRequest._invoice(
     environment,
@@ -278,7 +276,6 @@ final class ZatcaClient {
       () => _raw.prepareClearStandardInvoice(
         invoice._raw,
         credentials._raw,
-        raw.ClearanceMode.values[clearanceMode.index],
         _optionalText(acceptLanguage),
       ),
     ),

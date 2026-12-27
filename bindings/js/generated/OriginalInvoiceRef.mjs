@@ -17,8 +17,7 @@ export class OriginalInvoiceRef {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("OriginalInvoiceRef is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("OriginalInvoiceRef has no public constructor; use OriginalInvoiceRef.create");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

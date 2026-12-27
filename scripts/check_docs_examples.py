@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "docs/assets/examples"
 VERSION = "0.8.0"
 # Examples that need a later release than VERSION are skipped until it catches up.
-SINCE = {"api.dart": "0.9.0", "api.rs": "0.9.0", "qr.rs": "0.9.0", "framework": "0.9.0", "journey": "0.9.0", "onboarding": "0.9.0",
+SINCE = {"api": "0.9.0", "api_async": "0.9.0", "qr.rs": "0.9.0", "framework": "0.9.0", "journey": "0.9.0", "onboarding": "0.9.0",
          "quickstart": "0.9.0", "recovery": "0.9.0", "renewal": "0.9.0"}
 # Examples without an entry point.
 FUNCTIONS_ONLY = ("onboarding", "renewal")

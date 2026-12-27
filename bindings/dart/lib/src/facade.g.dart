@@ -1952,15 +1952,6 @@ enum AdjustmentKind {
   charge
 }
 
-/// Value of the `Clearance-Status` header sent with reporting and clearance requests. It
-/// does not switch clearance on or off: only ZATCA does that.
-enum ClearanceMode {
-  /// Header value `0` (clearance is disabled).
-  disabled,
-  /// Header value `1` (clearance is enabled).
-  enabled
-}
-
 /// The `clearanceStatus` of a ZATCA response.
 ///
 /// [unknown] is a value this version does not recognize; its text is in the

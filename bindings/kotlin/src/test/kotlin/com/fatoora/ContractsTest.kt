@@ -415,6 +415,7 @@ class ContractsTest {
             rejected("invalid_endpoint") { ZatcaClient.create(config, endpoint = "gateway.example") }
             rejected("insecure_endpoint") { ZatcaClient.create(config, endpoint = "http://gateway.example") }
             rejected("invalid_proxy") { ZatcaClient.create(config, proxy = "gateway.example:8080") }
+            rejected("sandbox_only") { ZatcaClient.create(config, disableSandboxClearance = true) }
             fun named(setting: String, create: () -> ZatcaClient) {
                 val message = assertFailsWith<IllegalArgumentException> { create() }.message!!
                 assertTrue(message.startsWith("$setting must be "), message)
@@ -623,7 +624,7 @@ class ContractsTest {
             fun submit(): ValidationResponse {
                 sent.clear()
                 return try {
-                    client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled)
+                    client.clearStandardInvoice(invoice, credentials)
                 } catch (error: ClearanceDisabledException) {
                     assertEquals(listOf(303, false, false), listOf(error.httpStatus, error.isTransient, error.isUnsent))
                     client.reportStandardInvoice(invoice, credentials)
@@ -639,6 +640,16 @@ class ContractsTest {
             assertEquals(invoice.toSubmissionJson(), sent[0].third)
             assertEquals(sent[0].third, sent[1].third)
             runBlocking { client.reportStandardInvoiceAsync(invoice, credentials, "ar").use { assertEquals(200, it.httpStatus) } }
+
+            // Each call has its own header. The setting for the sandbox only changes the clearance.
+            sent.clear()
+            ZatcaClient.create(config, endpoint = "http://127.0.0.1:${server.address.port}", disableSandboxClearance = true).use {
+                it.reportSimplifiedInvoice(simplified, credentials).close()
+                assertFailsWith<ClearanceDisabledException> { it.clearStandardInvoice(invoice, credentials) }
+                it.reportStandardInvoice(invoice, credentials).close()
+            }
+            runBlocking { client.reportSimplifiedInvoiceAsync(simplified, credentials).close() }
+            assertEquals(listOf("0", "0", "0", "0"), sent.map { it.second })
 
             // Reporting never leads to a third request.
             reporting = 303 to disabled
@@ -674,7 +685,7 @@ class ContractsTest {
             assertTrue(invoice.toXmlBase64() in stored && invoice.invoiceHash in stored)
             Config.create(Environment.NonProduction).use { config -> ZatcaClient.create(config).use { client ->
                 ProductionCsid.create(Environment.NonProduction, null, "token", "secret").use { credentials ->
-                    client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled).use { request ->
+                    client.prepareReportSimplifiedInvoice(invoice, credentials).use { request ->
                         request.body().use { assertEquals(json, String(it.toByteArray())) }
                     }
                 }
@@ -742,7 +753,7 @@ class ContractsTest {
                 val invoice = SignedInvoice.fromXml(signed)
                 assertEquals(Xml.computeInvoiceHash(signed), invoice.computeInvoiceHash())
                 assertTrue(invoice.zatcaKeySignature!!.isNotEmpty())
-                val request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled)
+                val request = client.prepareReportSimplifiedInvoice(invoice, credentials)
                 credentials.close(); invoice.close()
                 request.use {
                     assertEquals("POST", it.method)

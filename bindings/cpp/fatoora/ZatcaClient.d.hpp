@@ -40,7 +40,6 @@ namespace capi { struct ValidationResponse; }
 class ValidationResponse;
 namespace capi { struct ZatcaClient; }
 class ZatcaClient;
-class ClearanceMode;
 } // namespace fatoora
 
 
@@ -84,7 +83,7 @@ public:
    * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
    * or without a region. Another value is an invalid input error.
    */
-  inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> report_simplified_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, fatoora::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
+  inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> report_simplified_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 
   /**
    * Clear a standard invoice, credit note or debit note.
@@ -93,7 +92,7 @@ public:
    * true for the error. Then pass the same invoice to `report_standard_invoice`. Only the
    * English message is recognised, so leave `accept_language` unset, or `en`.
    */
-  inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> clear_standard_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, fatoora::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
+  inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> clear_standard_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 
   /**
    * Report a standard invoice, credit note or debit note while ZATCA has disabled
@@ -153,14 +152,14 @@ public:
    * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
    * or without a region. Another value is an invalid input error.
    */
-  inline diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>> prepare_report_simplified_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, fatoora::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
+  inline diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>> prepare_report_simplified_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 
   /**
    * Prepare the clearance of a standard invoice, to send it yourself. Leave
    * `accept_language` unset, or `en`: that clearance is disabled is only recognised in
    * English.
    */
-  inline diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>> prepare_clear_standard_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, fatoora::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
+  inline diplomat::result<std::unique_ptr<fatoora::InvoiceRequest>, std::unique_ptr<fatoora::BindingError>> prepare_clear_standard_invoice(const fatoora::SignedInvoice& invoice, const fatoora::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 
   /**
    * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send

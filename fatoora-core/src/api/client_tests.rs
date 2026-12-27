@@ -1,6 +1,6 @@
 use super::*;
 use crate::ErrorKind;
-use crate::api::{ClearanceMode, ProductionCsid, ValidationResponse};
+use crate::api::{ProductionCsid, ValidationResponse};
 use crate::invoice::SignedInvoice;
 use std::io::{ErrorKind as IoErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -205,6 +205,50 @@ fn the_retired_variable_never_moves_a_client() {
 }
 
 #[test]
+fn clearance_can_only_be_disabled_in_the_sandbox() {
+    for env in [Environment::Simulation, Environment::Production] {
+        // Another address does not change what the credentials are for.
+        for endpoint in [None, Some("https://gateway.example")] {
+            let mut builder = ZatcaClient::builder(env).disable_sandbox_clearance();
+            if let Some(url) = endpoint {
+                builder = builder.endpoint(url);
+            }
+            rejected(builder, ClientConfigProblem::SandboxOnly, "sandbox_only");
+        }
+    }
+    // Nor does the environment, if the address is ZATCA's own for real invoices.
+    for endpoint in [
+        Environment::Simulation.endpoint_url(),
+        Environment::Production.endpoint_url(),
+        "https://gw-fatoora.zatca.gov.sa/e-invoicing/core",
+        "https://GW-Fatoora.zatca.gov.sa.:443/e-invoicing/core/",
+        "https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal/../core/",
+        "https://gw-fatoora.zatca.gov.sa",
+    ] {
+        rejected(
+            builder().endpoint(endpoint).disable_sandbox_clearance(),
+            ClientConfigProblem::SandboxOnly,
+            "sandbox_only",
+        );
+        assert!(builder().endpoint(endpoint).build().is_ok(), "{endpoint}");
+    }
+    for endpoint in [
+        "http://127.0.0.1:8080/e-invoicing/core",
+        "https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal",
+    ] {
+        let client = builder().endpoint(endpoint).disable_sandbox_clearance();
+        assert_eq!(client.build().unwrap().endpoint(), format!("{endpoint}/"));
+    }
+    let client = builder().disable_sandbox_clearance().build().unwrap();
+    assert_eq!(client.endpoint(), Environment::NonProduction.endpoint_url());
+    let printed = format!("{:?} {client:?}", builder().disable_sandbox_clearance());
+    assert_eq!(
+        printed.matches("sandbox_clearance_disabled: true").count(),
+        2
+    );
+}
+
+#[test]
 fn proxies_are_checked_and_their_passwords_stay_hidden() {
     for url in [
         "",
@@ -322,7 +366,7 @@ fn production() -> ProductionCsid {
 
 async fn clear(client: &ZatcaClient) -> Result<ValidationResponse, ZatcaError> {
     client
-        .clear_standard_invoice(&invoice(), &production(), ClearanceMode::Enabled, None)
+        .clear_standard_invoice(&invoice(), &production(), None)
         .await
 }
 

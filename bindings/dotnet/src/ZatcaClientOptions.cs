@@ -51,4 +51,11 @@ public sealed class ZatcaClientOptions
     /// <see cref="Proxy"/> nor the proxy of the system is used.
     /// </summary>
     public bool UseProxy { get; init; } = true;
+
+    /// <summary>
+    /// Makes the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+    /// what your application does then. It changes nothing at ZATCA. For simulation and
+    /// production, creating the client throws an <see cref="InvalidInputException"/>.
+    /// </summary>
+    public bool DisableSandboxClearance { get; init; }
 }

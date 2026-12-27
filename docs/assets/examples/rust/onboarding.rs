@@ -1,4 +1,4 @@
-use fatoora_core::api::{ClearanceMode, ProductionCsid, ValidationResponse, ZatcaClient, ZatcaError};
+use fatoora_core::api::{ProductionCsid, ValidationResponse, ZatcaClient, ZatcaError};
 use fatoora_core::csr::{Csr, SigningKey};
 use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice, sign::InvoiceSigner};
 
@@ -39,7 +39,7 @@ pub async fn clear(
     credentials: &ProductionCsid,
 ) -> Result<Option<String>, ZatcaError> {
     let response = client
-        .clear_standard_invoice(invoice, credentials, ClearanceMode::Enabled, Some("en"))
+        .clear_standard_invoice(invoice, credentials, Some("en"))
         .await?;
     response.ensure_accepted()?;
     if response.cleared_invoice_base64().is_none() {
@@ -57,7 +57,7 @@ pub async fn clear_or_report(
     credentials: &ProductionCsid,
 ) -> Result<ValidationResponse, ZatcaError> {
     let cleared = client
-        .clear_standard_invoice(invoice, credentials, ClearanceMode::Enabled, Some("en"))
+        .clear_standard_invoice(invoice, credentials, Some("en"))
         .await;
     let response = match cleared {
         Err(ZatcaError::ClearanceDisabled(_)) => {

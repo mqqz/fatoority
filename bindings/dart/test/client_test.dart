@@ -1074,7 +1074,10 @@ void main() {
         [clearance, reporting],
       );
       expect(received[1].body, received[0].body);
-      expect(received[1].headers.value('Clearance-Status'), '0');
+      expect(
+        [for (final it in received) it.headers.value('Clearance-Status')],
+        ['1', '0'],
+      );
       expect(response.outcome, InvoiceOutcome.accepted);
       expect(response.clearedInvoiceXml, isNull);
       expect(
@@ -1087,6 +1090,44 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('the sandbox can answer as if clearance were disabled', () async {
+      answers({
+        clearance: (303, clearanceDisabled),
+        reporting: (200, accepted),
+      });
+      final client = ZatcaClient(
+        Environment.nonProduction,
+        endpoint: Uri.parse(
+          'http://127.0.0.1:${server.port}/e-invoicing/developer-portal',
+        ),
+        disableSandboxClearance: true,
+      );
+      addTearDown(client.dispose);
+      await submit(client, standard());
+      await report(client);
+      // Only the clearance has another header than usual.
+      expect(
+        [for (final it in received) it.headers.value('Clearance-Status')],
+        ['0', '0', '0'],
+      );
+
+      for (final environment in [
+        Environment.simulation,
+        Environment.production,
+      ]) {
+        expect(
+          () => ZatcaClient(environment, disableSandboxClearance: true),
+          throwsA(
+            isA<InvalidInputException>().having(
+              (e) => e.details['reason'],
+              'reason',
+              'sandbox_only',
+            ),
+          ),
+        );
+      }
     });
 
     test('is not reported after any other answer', () async {

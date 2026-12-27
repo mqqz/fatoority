@@ -14,7 +14,7 @@ export class ZatcaFinding {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

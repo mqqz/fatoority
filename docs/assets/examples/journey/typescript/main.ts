@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import {
-  Address, ChainPosition, ClearanceMode, Config, Environment, FatooraError, InvoiceBuilder,
+  Address, ChainPosition, Config, Environment, FatooraError, InvoiceBuilder,
   InvoiceSigner, InvoiceSubType, InvoiceTypeKind, IssuanceValidationError, PaymentMeans,
   ProductionCsid, VatCategory, ZatcaClient, type SignedInvoice, type ValidationResponse,
   type ValidationMessage,
@@ -114,7 +114,7 @@ export async function run(inputPath: string, submit: boolean, transport?: typeof
     saveJson(`${output}/state.json`, state);
     const client = new ZatcaClient(Config.create(ENVIRONMENT), transport ? { fetch: transport } : {});
     const credentials = ProductionCsid.create(ENVIRONMENT, null, token, secret);
-    const response = await client.reportSimplifiedInvoice(signed, credentials, ClearanceMode.Disabled, 'en');
+    const response = await client.reportSimplifiedInvoice(signed, credentials, 'en');
     handleResponse(response, output);
     state.stage = 'accepted';
   } catch (error) {

@@ -17,8 +17,7 @@ export class PaymentMeans {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("PaymentMeans is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("PaymentMeans has no public constructor; use PaymentMeans.create");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

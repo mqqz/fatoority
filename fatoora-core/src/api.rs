@@ -42,8 +42,9 @@ pub enum ZatcaError {
     /// disabled. The invoice is neither cleared nor reported. Send the same signed invoice with
     /// [`ZatcaClient::report_standard_invoice`]; the client never does that on its own.
     ///
-    /// Only the English message is recognised, and it only means something if the clearance was
-    /// sent with [`ClearanceMode::Enabled`]. Any other HTTP 303 is [`Self::Response`], because another server can redirect too.
+    /// Only the English message is recognised. Any other HTTP 303 is [`Self::Response`], because
+    /// another server can redirect too. To see this error in the sandbox, use
+    /// [`ZatcaClientBuilder::disable_sandbox_clearance`].
     #[error("ZATCA did not clear the invoice: clearance is disabled (HTTP {0})")]
     ClearanceDisabled(Box<HttpResponseError>),
     /// A successful HTTP response whose body could not be decoded.
@@ -333,50 +334,6 @@ pub struct Compliance;
 /// Production (PCSID) token scope.
 pub struct Production;
 
-/// Value of the `Clearance-Status` request header sent with reporting and
-/// clearance submissions.
-///
-/// [`Enabled`](Self::Enabled) sends `Clearance-Status: 1` and
-/// [`Disabled`](Self::Disabled) sends `Clearance-Status: 0`. ZATCA describes the header only
-/// for its sandbox. It does not switch clearance on or off elsewhere: only ZATCA does that, and
-/// its answer to a clearance says so ([`ZatcaError::ClearanceDisabled`]).
-///
-/// # Examples
-/// ```rust
-/// use fatoora_core::api::ClearanceMode;
-///
-/// assert_eq!(ClearanceMode::from(true), ClearanceMode::Enabled);
-/// assert_eq!(ClearanceMode::from(false), ClearanceMode::Disabled);
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ClearanceMode {
-    /// Clearance is enabled; sends `Clearance-Status: 1`.
-    Enabled,
-    /// Clearance is disabled; sends `Clearance-Status: 0`.
-    Disabled,
-}
-
-impl ClearanceMode {
-    /// The `Clearance-Status` header value for this mode.
-    pub(crate) const fn header_value(self) -> &'static str {
-        match self {
-            Self::Enabled => "1",
-            Self::Disabled => "0",
-        }
-    }
-}
-
-impl From<bool> for ClearanceMode {
-    /// Maps `true` to [`ClearanceMode::Enabled`] and `false` to [`ClearanceMode::Disabled`].
-    fn from(enabled: bool) -> Self {
-        if enabled {
-            Self::Enabled
-        } else {
-            Self::Disabled
-        }
-    }
-}
-
 /// ZATCA API client.
 ///
 /// # Examples
@@ -397,6 +354,7 @@ pub struct ZatcaClient {
     timeout: std::time::Duration,
     connect_timeout: std::time::Duration,
     max_response_bytes: usize,
+    sandbox_clearance_disabled: bool,
 }
 
 // Manual impl: the HTTP client could print its proxy.
@@ -408,6 +366,10 @@ impl std::fmt::Debug for ZatcaClient {
             .field("timeout", &self.timeout)
             .field("connect_timeout", &self.connect_timeout)
             .field("max_response_bytes", &self.max_response_bytes)
+            .field(
+                "sandbox_clearance_disabled",
+                &self.sandbox_clearance_disabled,
+            )
             .finish_non_exhaustive()
     }
 }
@@ -888,7 +850,6 @@ impl ZatcaClient {
         &self,
         invoice: &SignedInvoice,
         credentials: &CsidCredentials<Production>,
-        clearance_mode: ClearanceMode,
         accept_language: Option<&str>,
     ) -> Result<InvoiceRequest, ZatcaError> {
         self.ensure_env(credentials)?;
@@ -902,7 +863,6 @@ impl ZatcaClient {
             InvoiceOperation::Reporting,
             invoice,
             credentials,
-            clearance_mode,
             accept_language,
         )
     }
@@ -921,7 +881,6 @@ impl ZatcaClient {
         &self,
         invoice: &SignedInvoice,
         credentials: &CsidCredentials<Production>,
-        clearance_mode: ClearanceMode,
         accept_language: Option<&str>,
     ) -> Result<InvoiceRequest, ZatcaError> {
         self.ensure_env(credentials)?;
@@ -935,7 +894,6 @@ impl ZatcaClient {
             InvoiceOperation::Clearance,
             invoice,
             credentials,
-            clearance_mode,
             accept_language,
         )
     }
@@ -954,7 +912,7 @@ impl ZatcaClient {
     /// first time: read its message, and do not make a new invoice.
     ///
     /// The invoice is then reported, not cleared: the response has no cleared invoice, and
-    /// ZATCA adds no stamp or QR code. The request always has `Clearance-Status: 0`.
+    /// ZATCA adds no stamp or QR code.
     ///
     /// Prepare an owned request without sending it; decode through the returned request.
     ///
@@ -981,7 +939,6 @@ impl ZatcaClient {
             InvoiceOperation::StandardReporting,
             invoice,
             credentials,
-            ClearanceMode::Disabled,
             accept_language,
         )
     }
@@ -1265,15 +1222,10 @@ impl ZatcaClient {
         &self,
         invoice: &SignedInvoice,
         credentials: &CsidCredentials<Production>,
-        clearance_mode: ClearanceMode,
         accept_language: Option<&str>,
     ) -> Result<ValidationResponse, ZatcaError> {
-        let prepared = self.prepare_report_simplified_invoice(
-            invoice,
-            credentials,
-            clearance_mode,
-            accept_language,
-        )?;
+        let prepared =
+            self.prepare_report_simplified_invoice(invoice, credentials, accept_language)?;
         let response = self.send(&prepared).await?;
         prepared.decode_response(&response)
     }
@@ -1304,15 +1256,10 @@ impl ZatcaClient {
         &self,
         invoice: &SignedInvoice,
         credentials: &CsidCredentials<Production>,
-        clearance_mode: ClearanceMode,
         accept_language: Option<&str>,
     ) -> Result<ValidationResponse, ZatcaError> {
-        let prepared = self.prepare_clear_standard_invoice(
-            invoice,
-            credentials,
-            clearance_mode,
-            accept_language,
-        )?;
+        let prepared =
+            self.prepare_clear_standard_invoice(invoice, credentials, accept_language)?;
         let response = self.send(&prepared).await?;
         prepared.decode_response(&response)
     }
@@ -1348,9 +1295,7 @@ impl ZatcaClient {
     ///
     /// # Examples
     /// ```rust
-    /// use fatoora_core::api::{
-    ///     ClearanceMode, ProductionCsid, ValidationResponse, ZatcaClient, ZatcaError,
-    /// };
+    /// use fatoora_core::api::{ProductionCsid, ValidationResponse, ZatcaClient, ZatcaError};
     /// use fatoora_core::invoice::SignedInvoice;
     ///
     /// async fn submit(
@@ -1358,10 +1303,7 @@ impl ZatcaClient {
     ///     invoice: &SignedInvoice,
     ///     credentials: &ProductionCsid,
     /// ) -> Result<ValidationResponse, ZatcaError> {
-    ///     match client
-    ///         .clear_standard_invoice(invoice, credentials, ClearanceMode::Enabled, None)
-    ///         .await
-    ///     {
+    ///     match client.clear_standard_invoice(invoice, credentials, None).await {
     ///         Err(ZatcaError::ClearanceDisabled(_)) => {
     ///             client.report_standard_invoice(invoice, credentials, None).await
     ///         }
@@ -1509,7 +1451,6 @@ impl ZatcaClient {
         operation: InvoiceOperation,
         invoice: &SignedInvoice,
         credentials: &CsidCredentials<Production>,
-        clearance_mode: ClearanceMode,
         accept_language: Option<&str>,
     ) -> Result<InvoiceRequest, ZatcaError> {
         let language = message_language(accept_language)?;
@@ -1518,7 +1459,7 @@ impl ZatcaClient {
             .header("Accept", "application/json")
             .header("Accept-Version", "V2")
             .header("Content-Type", "application/json")
-            .header("Clearance-Status", clearance_mode.header_value())
+            .header("Clearance-Status", self.clearance_status(operation))
             .basic_auth(
                 credentials.binary_security_token().to_string(),
                 Some(credentials.secret().to_string()),
@@ -1527,6 +1468,16 @@ impl ZatcaClient {
             .header("accept-language", language)
             .finish()?;
         Ok(InvoiceRequest::new(request, operation))
+    }
+
+    /// The `Clearance-Status` header: "1" asks for clearance, and every report says "0". The
+    /// reasons are in `docs/development/clearance-disabled-evidence.md`.
+    fn clearance_status(&self, operation: InvoiceOperation) -> &'static str {
+        if operation == InvoiceOperation::Clearance && !self.sandbox_clearance_disabled {
+            "1"
+        } else {
+            "0"
+        }
     }
 
     fn new_request(&self, method: &'static str, path: &str) -> HttpRequest {
@@ -1830,7 +1781,7 @@ mod tests {
         let client = ZatcaClient::new(Config::default()).expect("client");
 
         let result = client
-            .report_simplified_invoice(&signed_invoice, &creds, ClearanceMode::Disabled, None)
+            .report_simplified_invoice(&signed_invoice, &creds, None)
             .await;
         assert!(matches!(
             result,
@@ -1848,7 +1799,7 @@ mod tests {
         let client = ZatcaClient::new(Config::default()).expect("client");
 
         let result = client
-            .clear_standard_invoice(&signed_invoice, &creds, ClearanceMode::Enabled, None)
+            .clear_standard_invoice(&signed_invoice, &creds, None)
             .await;
         assert!(matches!(
             result,
@@ -2106,12 +2057,10 @@ mod tests {
             let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
             let report = client
-                .report_simplified_invoice(&simplified, &pcsid, ClearanceMode::Disabled, Some("ar"))
+                .report_simplified_invoice(&simplified, &pcsid, Some("ar"))
                 .await;
             assert!(report.is_ok());
-            let clear = client
-                .clear_standard_invoice(&standard, &pcsid, ClearanceMode::Enabled, None)
-                .await;
+            let clear = client.clear_standard_invoice(&standard, &pcsid, None).await;
             assert!(clear.is_ok());
             let compliance = client.check_invoice_compliance(&simplified, &ccsid).await;
             assert!(compliance.is_ok());
@@ -2266,14 +2215,14 @@ mod tests {
             let creds = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
             let result = client
-                .report_simplified_invoice(&invoice, &creds, ClearanceMode::Disabled, None)
+                .report_simplified_invoice(&invoice, &creds, None)
                 .await;
             assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 401));
 
             unauthorized_mock.delete();
 
             let result = client
-                .report_simplified_invoice(&invoice, &creds, ClearanceMode::Disabled, None)
+                .report_simplified_invoice(&invoice, &creds, None)
                 .await;
             assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 406));
 
@@ -2311,13 +2260,11 @@ mod tests {
             let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
             let result = client
-                .report_simplified_invoice(&simplified, &pcsid, ClearanceMode::Disabled, None)
+                .report_simplified_invoice(&simplified, &pcsid, None)
                 .await;
             assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 500));
 
-            let result = client
-                .clear_standard_invoice(&standard, &pcsid, ClearanceMode::Enabled, None)
-                .await;
+            let result = client.clear_standard_invoice(&standard, &pcsid, None).await;
             assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 401));
 
             report_mock.assert();
@@ -2353,9 +2300,7 @@ mod tests {
             let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
             let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
-            let result = client
-                .clear_standard_invoice(&standard, &pcsid, ClearanceMode::Enabled, None)
-                .await;
+            let result = client.clear_standard_invoice(&standard, &pcsid, None).await;
             assert!(matches!(result, Err(ZatcaError::ResponseDecode { .. })));
 
             let result = client.check_invoice_compliance(&simplified, &ccsid).await;
@@ -2400,7 +2345,7 @@ mod tests {
             let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
             let result = client
-                .report_simplified_invoice(&invoice, &pcsid, ClearanceMode::Disabled, None)
+                .report_simplified_invoice(&invoice, &pcsid, None)
                 .await;
             let response = result.expect("duplicate is not an error");
             assert_eq!(response.http_status(), Some(409));
@@ -2434,9 +2379,7 @@ mod tests {
             let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
             let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
-            let result = client
-                .clear_standard_invoice(&invoice, &pcsid, ClearanceMode::Enabled, None)
-                .await;
+            let result = client.clear_standard_invoice(&invoice, &pcsid, None).await;
             assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 500));
 
             clear_mock.assert();

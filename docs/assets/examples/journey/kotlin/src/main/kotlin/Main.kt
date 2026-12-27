@@ -95,7 +95,7 @@ fun report(signed: SignedInvoice, token: String, secret: String, output: File) =
     Config.create(ENVIRONMENT).use { config ->
         ZatcaClient.create(config).use { client ->
             ProductionCsid.create(ENVIRONMENT, null, token, secret).use { credentials ->
-                client.reportSimplifiedInvoice(signed, credentials, ClearanceMode.Disabled, "en")
+                client.reportSimplifiedInvoice(signed, credentials, "en")
                     .use { handleResponse(it, output) }
             }
         }

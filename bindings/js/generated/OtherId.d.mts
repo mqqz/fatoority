@@ -8,7 +8,7 @@ export class OtherId {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     value(): string;
