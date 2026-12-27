@@ -697,6 +697,10 @@ impl ServerErrorResponse {
 /// production ones. Credentials that were saved before 0.9 have no `kind` and load as either
 /// type: nothing in them says which they are. Save them again to add it.
 ///
+/// That works in a format that names its fields, such as JSON. A format that does not, such
+/// as `bincode`, cannot tell that the kind is missing and fails. Load old credentials in such
+/// a format as [`LegacyCsidCredentials`].
+///
 /// ```rust
 /// use fatoora_core::api::{ComplianceCsid, ProductionCsid};
 /// use fatoora_core::config::Environment;
@@ -738,6 +742,65 @@ struct SavedCredentials<S, K> {
     secret: S,
     #[serde(default)]
     kind: Option<K>,
+}
+
+/// Credentials as they were serialized before 0.9, without their kind.
+///
+/// Use it to load old credentials in a format that does not name its fields, such as
+/// `bincode`: [`CsidCredentials`] cannot read those. You say what they are, because the record
+/// does not. Save the result again, so that the next load checks the kind.
+///
+/// # Examples
+/// ```rust
+/// use fatoora_core::api::{LegacyCsidCredentials, ProductionCsid};
+///
+/// fn migrate(old: &str) -> Result<String, serde_json::Error> {
+///     let legacy: LegacyCsidCredentials = serde_json::from_str(old)?;
+///     // Your own records say that these are the production credentials.
+///     let production: ProductionCsid = legacy.into_production();
+///     serde_json::to_string(&production)
+/// }
+/// let old = r#"{"env":"Simulation","request_id":null,"binary_security_token":"t","secret":"s"}"#;
+/// assert!(migrate(old)?.contains(r#""kind":"production""#));
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Clone, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename = "CsidCredentials")]
+pub struct LegacyCsidCredentials {
+    env: Environment,
+    request_id: Option<String>,
+    binary_security_token: String,
+    secret: String,
+}
+
+impl LegacyCsidCredentials {
+    /// These are compliance credentials.
+    pub fn into_compliance(self) -> ComplianceCsid {
+        self.into_credentials()
+    }
+
+    /// These are production credentials.
+    pub fn into_production(self) -> ProductionCsid {
+        self.into_credentials()
+    }
+
+    fn into_credentials<T>(self) -> CsidCredentials<T> {
+        CsidCredentials::new(
+            self.env,
+            self.request_id,
+            self.binary_security_token,
+            self.secret,
+        )
+    }
+}
+
+impl std::fmt::Debug for LegacyCsidCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LegacyCsidCredentials")
+            .field("env", &self.env)
+            .field("request_id", &self.request_id)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<T: scope::Scope> Serialize for CsidCredentials<T> {

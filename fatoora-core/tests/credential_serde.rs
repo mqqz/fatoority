@@ -83,3 +83,57 @@ fn an_unknown_kind_is_refused_without_repeating_it() {
     record["kind"] = Value::Null;
     assert!(serde_json::from_value::<ProductionCsid>(record).is_ok());
 }
+
+/// What 0.8 serialized: the four fields, in this order, without a kind.
+#[derive(serde::Serialize)]
+#[serde(rename = "CsidCredentials")]
+struct Before09 {
+    env: Environment,
+    request_id: Option<String>,
+    binary_security_token: String,
+    secret: String,
+}
+
+fn before_0_9() -> Before09 {
+    Before09 {
+        env: ENV,
+        request_id: Some("1".into()),
+        binary_security_token: "TOKEN".into(),
+        secret: "SECRET".into(),
+    }
+}
+
+/// A format without field names cannot tell that the kind is missing.
+#[test]
+fn old_credentials_in_a_binary_format_load_through_the_legacy_type() {
+    use fatoora_core::api::LegacyCsidCredentials;
+    let old = bincode::serialize(&before_0_9()).unwrap();
+    assert!(bincode::deserialize::<ProductionCsid>(&old).is_err());
+
+    let legacy: LegacyCsidCredentials = bincode::deserialize(&old).unwrap();
+    assert!(!format!("{legacy:?}").contains("SECRET") && !format!("{legacy:?}").contains("TOKEN"));
+    let production = legacy.clone().into_production();
+    assert_eq!(
+        production,
+        ProductionCsid::new(ENV, Some("1".into()), "TOKEN", "SECRET")
+    );
+    assert_eq!(
+        legacy.into_compliance(),
+        ComplianceCsid::new(ENV, Some("1".into()), "TOKEN", "SECRET")
+    );
+
+    // Saved again, they have their kind in this format too.
+    let new = bincode::serialize(&production).unwrap();
+    assert_eq!(
+        bincode::deserialize::<ProductionCsid>(&new).unwrap(),
+        production
+    );
+    assert!(bincode::deserialize::<ComplianceCsid>(&new).is_err());
+
+    // The same type reads old records of the other formats.
+    let ron = ron::to_string(&before_0_9()).unwrap();
+    let legacy: LegacyCsidCredentials = ron::from_str(&ron).unwrap();
+    assert_eq!(legacy.into_production(), production);
+    let legacy: LegacyCsidCredentials = serde_json::from_value(saved(None)).unwrap();
+    assert_eq!(legacy.into_production(), production);
+}

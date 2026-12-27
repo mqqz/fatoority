@@ -65,8 +65,9 @@ The old names still work and are deprecated.
 - Serialized `CsidCredentials` have a `kind`, `"compliance"` or `"production"`, and loading them
   as the other type is an error. Before, compliance credentials loaded as production ones, and
   the client then reported and cleared with them. Credentials saved before 0.9 have no `kind`
-  and load as either type: save them again to add it. `Serialize` and `Deserialize` are only
-  implemented for `ComplianceCsid` and `ProductionCsid`.
+  and load as either type: save them again to add it. In a format without field names, such as
+  `bincode`, load them as the new `LegacyCsidCredentials` and say which they are. `Serialize`
+  and `Deserialize` are only implemented for `ComplianceCsid` and `ProductionCsid`.
 - A failed connection is the new `ZatcaError::ConnectFailed` instead of `NetworkError`.
   Nothing was sent then. `is_transient()` and the kind are the same as before.
 - `ZatcaError::ClientState` has a `ClientStateProblem`, such as `EnvironmentMismatch`,
