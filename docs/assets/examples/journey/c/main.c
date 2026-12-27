@@ -153,8 +153,8 @@ static FatooraStatus build_invoice(const char *uuid, const FatooraChainPosition 
     FatooraPaymentMeans *cash = NULL;
     FatooraStatus status = FATOORA_OK;
     char now[32];
-    time_t seconds = time(NULL);
-    strftime(now, sizeof now, "%Y-%m-%dT%H:%M:%SZ", gmtime(&seconds));
+    time_t seconds = time(NULL) + 3 * 60 * 60; /* Riyadh is three hours ahead of UTC. */
+    strftime(now, sizeof now, "%Y-%m-%dT%H:%M:%S", gmtime(&seconds));
     FatooraInvoiceOptions options = {.kind = FATOORA_TAX, .subtype = FATOORA_SIMPLIFIED};
     FatooraLineItemOptions item = {
         .description = "دفتر", .quantity = "2", .unit_code = "PCE",

@@ -147,8 +147,11 @@ impl Validator {
     /// `report.is_valid()` requires every applicable stage to complete without
     /// errors; an empty finding list alone never establishes success.
     ///
-    /// The default clock is UTC, captured once. Supply `evaluated_at` to
-    /// reproduce a result or specify an implicit timezone. `previous_invoice_hash`
+    /// The default clock is the current time in Riyadh, captured once. Supply
+    /// `evaluated_at` to reproduce a result. Its offset is the time zone of dates and
+    /// times without one, so use `+03:00` for invoices in Riyadh time: with UTC, an
+    /// invoice issued there between 00:00 and 03:00 is dated in the future.
+    /// `previous_invoice_hash`
     /// is required to verify chain continuity; omitting it leaves that stage
     /// `context_required`. The SDK profile omits signature/QR checks for standard
     /// invoices. Local signature checks establish content/key integrity, not
@@ -184,8 +187,9 @@ impl Validator {
     /// signed or parsed, also a standard one, for which the profile skips these stages.
     ///
     /// `evaluated_at` is the time for the time-dependent rules and the certificate; pass
-    /// `chrono::Utc::now().into()` when you issue the invoice now. The same arguments always
-    /// give the same result.
+    /// `chrono::Utc::now().into()` when you issue the invoice now. Its offset does not matter:
+    /// dates and times without a zone are read as Riyadh time. The same arguments always give
+    /// the same result.
     ///
     /// Success is a statement about these local checks only. ZATCA can still reject the
     /// invoice, and nothing here tells whether the certificate is trusted or revoked.

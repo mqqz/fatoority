@@ -253,7 +253,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
     builder = builder
         .id(id)
         .uuid(InvoiceUuid::parse(uuid)?)
-        .issue_datetime(InvoiceTimestamp::parse(issue_datetime)?)
+        .issue_datetime(InvoiceTimestamp::parse(issue_datetime)?.into())
         .currency(currency_code.clone())
         .previous_invoice_hash(InvoiceHash::parse(previous_invoice_hash)?)
         .invoice_counter(invoice_counter)

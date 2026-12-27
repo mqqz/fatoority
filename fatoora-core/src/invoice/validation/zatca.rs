@@ -8,6 +8,16 @@ use super::{
 };
 use crate::invoice::InvoiceHash;
 
+/// The rules read dates and times without a zone in the offset of the clock. On an invoice
+/// those are Riyadh time, so with a UTC clock an invoice issued between 00:00 and 03:00
+/// would be dated in the future.
+pub(super) fn riyadh_time<Tz: chrono::TimeZone>(
+    time: chrono::DateTime<Tz>,
+) -> chrono::DateTime<chrono::FixedOffset> {
+    let riyadh = chrono::FixedOffset::east_opt(3 * 3600).expect("valid offset");
+    time.with_timezone(&riyadh)
+}
+
 /// Implementation of [`Validator::validate_zatca`].
 pub(super) fn validate_zatca(
     validator: &Validator,
@@ -17,7 +27,7 @@ pub(super) fn validate_zatca(
     #[cfg(not(target_arch = "wasm32"))]
     let instant = options
         .evaluated_at
-        .unwrap_or_else(|| chrono::Utc::now().fixed_offset());
+        .unwrap_or_else(|| riyadh_time(chrono::Utc::now()));
     #[cfg(target_arch = "wasm32")]
     let instant = options
         .evaluated_at

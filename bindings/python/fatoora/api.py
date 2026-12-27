@@ -393,15 +393,18 @@ def _date_text(value: Optional[_DateIn], name: str) -> Optional[str]:
     raise TypeError(f"{name} must be a datetime.date or str")
 
 
+_RIYADH = timezone(timedelta(hours=3))
+
+
 def _timestamp_text(value: Optional[_DateTimeIn], name: str) -> Optional[str]:
-    """Aware ``datetime`` -> ZATCA UTC text ``YYYY-MM-DDTHH:MM:SSZ``."""
+    """Aware ``datetime`` -> Riyadh time as ``YYYY-MM-DDTHH:MM:SS``."""
     if value is None or isinstance(value, str):
         return value
     if not isinstance(value, datetime):
         raise TypeError(f"{name} must be a timezone-aware datetime or str")
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{name} must be timezone-aware (for example tzinfo=timezone.utc)")
-    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return value.astimezone(_RIYADH).strftime("%Y-%m-%dT%H:%M:%S")
 
 
 def _parse_date(text: Optional[str]) -> Optional[date]:
@@ -2456,7 +2459,12 @@ class InvoiceBuilder(_Owned):
         return self._set("set_uuid", _uuid_text(uuid))
 
     def set_issue_datetime(self, issue_datetime: _DateTimeIn) -> "InvoiceBuilder":
-        """Accepts a timezone-aware ``datetime`` (converted to UTC) or ``YYYY-MM-DDTHH:MM:SSZ`` text."""
+        """Accepts a timezone-aware ``datetime``, which is written in Riyadh time, or text.
+
+        Text is ``YYYY-MM-DDTHH:MM:SS`` in Riyadh time, or with a final ``Z`` in UTC. Between
+        00:00 and 03:00 in Riyadh, the UTC date is the day before, which can be in another
+        tax period.
+        """
         return self._set("set_issue_datetime", _timestamp_text(issue_datetime, "issue_datetime"))
 
     def set_currency(self, currency_code: str) -> "InvoiceBuilder":

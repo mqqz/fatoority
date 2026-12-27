@@ -156,13 +156,18 @@ class InvoiceBuilder internal constructor(internal val raw: com.fatoora.raw.Invo
         unwrap(raw.setUuid(checkedText(value)))
     }
 
+    /**
+     * Sets the issue time: `YYYY-MM-DDTHH:MM:SS` in Riyadh time, or with a final `Z` in
+     * UTC. The invoice states the same clock. Between 00:00 and 03:00 in Riyadh, the UTC
+     * date is the day before, which can be in another tax period.
+     */
     fun setIssueDatetime(value: String): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.setIssueDatetime(checkedText(value)))
     }
 
     /**
-     * Set the time of issue. ZATCA's format is UTC in whole seconds: [value] is converted to
-     * UTC, and a fraction of a second is dropped, not rounded.
+     * Set the time of issue. The invoice states [value] in Riyadh time and whole seconds,
+     * whatever its offset. A fraction of a second is dropped, not rounded.
      */
     fun setIssueDatetime(value: java.time.OffsetDateTime): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.setIssueDatetimeRfc3339(timeText(value)))

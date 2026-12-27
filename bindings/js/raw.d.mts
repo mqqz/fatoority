@@ -950,9 +950,9 @@ export declare class InvoiceBuilder {
   setId(value: string): void;
   setUuid(value: string): void;
   /**
-   * Set the time of issue. ZATCA's format is UTC in whole seconds, such as
-   * `2026-10-15T09:30:00Z`. A `Date` is converted to it, and its milliseconds are dropped, not
-   * rounded. A string must already have this format.
+   * Set the time of issue. The invoice states a `Date` in Riyadh time, and its milliseconds
+   * are dropped, not rounded. A string is Riyadh time, such as `2026-03-01T00:30:00`, or UTC,
+   * such as `2026-02-28T21:30:00Z`.
    */
   setIssueDatetime(value: Date | string): void;
   setCurrency(value: string): void;

@@ -29,7 +29,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let invoice = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .id("INV-1001")
         .uuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d".parse()?)
-        .issue_datetime("2026-10-26T09:00:00Z".parse()?)
+        .issue_datetime("2026-10-26T12:00:00".parse()?)
         .currency("SAR".parse()?)
         // Demonstration predecessor; use your own invoice history in production.
         .previous_invoice_hash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==".parse()?)

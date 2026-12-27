@@ -19,7 +19,7 @@ int main(void) {
     TRY(fatoora_invoice_builder_new(&options, &builder, &error));
     TRY(fatoora_invoice_builder_set_id(builder, "INV-1001", &error));
     TRY(fatoora_invoice_builder_set_uuid(builder, "8e6000cf-1a98-4174-b3e7-b5d5954bc10d", &error));
-    TRY(fatoora_invoice_builder_set_issue_datetime(builder, "2026-10-26T09:00:00Z", &error));
+    TRY(fatoora_invoice_builder_set_issue_datetime(builder, "2026-10-26T12:00:00", &error));
     TRY(fatoora_invoice_builder_set_currency(builder, "SAR", &error));
     /* Demonstration predecessor; use your own invoice history in production. */
     TRY(fatoora_invoice_builder_set_previous_invoice_hash(builder,

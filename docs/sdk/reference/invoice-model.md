@@ -22,7 +22,7 @@ Building checks formats and amounts. It does not run ZATCA's business rules; use
 | Type and subtype | The constructor | Tax invoice, prepayment, credit note or debit note; standard or simplified. Credit and debit notes also need the original invoice and a reason. |
 | ID | {{ b("set_id", "id") }} | Your invoice number, such as `INV-1001`. Not blank. |
 | UUID | {{ b("set_uuid", "uuid") }} | A new UUID for each invoice.{% if slug != "rust" %} Only checked for blank text.{% endif %} |
-| Issue time | {{ b("set_issue_datetime", "issue_datetime", "setIssueDateTime") }} | {% if slug in ("csharp", "kotlin", "java", "javascript", "python", "dart", "rust") %}A {{ {"csharp": "`DateTimeOffset`", "kotlin": "`java.time.OffsetDateTime`", "java": "`java.time.OffsetDateTime`", "javascript": "`Date`", "python": "`datetime` with a time zone", "dart": "`DateTime`", "rust": "chrono `DateTime<Utc>` (feature `chrono`), as `value.into()`"}[slug] }}{% if slug != "dart" %}, or text in UTC such as `2026-10-15T09:30:00Z`{% endif %}. See [time of issue](#issue-time).{% else %}Text in UTC, such as `2026-10-15T09:30:00Z`. See [time of issue](#issue-time).{% endif %} |
+| Issue time | {{ b("set_issue_datetime", "issue_datetime", "setIssueDateTime") }} | {% if slug in ("csharp", "kotlin", "java", "javascript", "python", "dart", "rust") %}A {{ {"csharp": "`DateTimeOffset`", "kotlin": "`java.time.OffsetDateTime`", "java": "`java.time.OffsetDateTime`", "javascript": "`Date`", "python": "`datetime` with a time zone", "dart": "`DateTime`", "rust": "chrono `DateTime` (feature `chrono`), as `value.into()`"}[slug] }}{% if slug != "dart" %}, or text in Riyadh time such as `2026-10-15T12:30:00`{% endif %}. See [time of issue](#issue-time).{% else %}Text in Riyadh time, such as `2026-10-15T12:30:00`. See [time of issue](#issue-time).{% endif %} |
 | Currency | {{ b("set_currency", "currency") }} | An ISO code, such as `SAR`. |
 | Previous invoice hash | {{ b("set_previous_invoice_hash", "previous_invoice_hash") }} | The [invoice hash](invoice-signing.md#invoice-hash) of this device's previous invoice, not a checksum of its file. The builder does not check the chain; a [chain position](#chain-position) sets this and the counter together. |
 | Invoice counter | {{ b("set_invoice_counter", "invoice_counter") }} | A whole number that goes up by one per invoice. |
@@ -41,13 +41,22 @@ number is only checked for blank text here; validation checks its format.
 
 ## Time of issue { #issue-time }
 
-An invoice states its time of issue in UTC and whole seconds, as `YYYY-MM-DDTHH:MM:SSZ`.
-{% if slug == "c" %}
-Pass exactly this form. An offset such as `+03:00` or a fraction of a second is an error.
-{% else %}
-A time value is converted to UTC, so 01:30 on 1 January in Riyadh is 22:30 on 31 December. A fraction of a second
-is dropped, not rounded.{% if slug != "dart" %} Text is never converted: an offset such as `+03:00` or a fraction in it is an error.{% endif %}
+An invoice states its date and time of issue in Riyadh time, such as `00:30:00`, or in UTC,
+such as `21:30:00Z`. **Use Riyadh time.** Between 00:00 and 03:00 in Riyadh, the date in UTC is the
+day before. A sale at 00:30 on 1 March would then have the date 28 February, which can put it into
+the wrong VAT period.
+
+{% if slug != "c" %}
+A time value is written in Riyadh time, whatever its time zone, and a fraction of a second is
+dropped, not rounded.
 {% endif %}
+{% if slug != "dart" %}
+Text without a zone, such as `2026-03-01T00:30:00`, is Riyadh time. Text with a `Z`, such as
+`2026-02-28T21:30:00Z`, stays in UTC. An offset such as `+03:00` or a fraction in text is an error.
+{% endif %}
+
+The issue time that you read back as one value is in UTC. The separate date and time are as the
+invoice states them.
 {% if slug == "csharp" %}
 
 A `DateTime` works too if its `Kind` is `Utc` or `Local`. With `Unspecified`, as many values from a database have, it is
@@ -286,7 +295,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
     | `Delivery` | `Delivery::default()`, then `with_actual_date`, `with_latest_date` |
 
     Parse the checked text types with `"SAR".parse()?` or `CurrencyCode::parse("SAR")?`:
-    `CountryCode`, `CurrencyCode`, `InvoiceTimestamp`, `InvoiceDate`, `InvoiceTime`,
+    `CountryCode`, `CurrencyCode`, `InvoiceTimestamp`, `IssueTimestamp`, `InvoiceDate`, `InvoiceTime`,
     `InvoiceUuid`, `InvoiceHash` and `VatId`. The `chrono` and `uuid` features add `From`
     conversions. Fields are private and have getters without a `get_` prefix.
 
@@ -300,7 +309,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 
     ### Create an invoice
 
-    Import from `fatoora`. Enum values are `InvoiceTypeKind.TAX`, `PREPAYMENT`, `CREDIT_NOTE`, `DEBIT_NOTE`; `InvoiceSubType.STANDARD` / `SIMPLIFIED`; and `VatCategory.EXEMPT`, `STANDARD`, `ZERO`, `OUT_OF_SCOPE`. Decimal inputs accept `decimal.Decimal`, a decimal string, or an integer; binary floats are rejected. Timestamps accept a timezone-aware `datetime` (converted to UTC) or `"YYYY-MM-DDTHH:MM:SSZ"` text; dates accept `datetime.date` or `"YYYY-MM-DD"`; UUIDs accept `uuid.UUID` or text.
+    Import from `fatoora`. Enum values are `InvoiceTypeKind.TAX`, `PREPAYMENT`, `CREDIT_NOTE`, `DEBIT_NOTE`; `InvoiceSubType.STANDARD` / `SIMPLIFIED`; and `VatCategory.EXEMPT`, `STANDARD`, `ZERO`, `OUT_OF_SCOPE`. Decimal inputs accept `decimal.Decimal`, a decimal string, or an integer; binary floats are rejected. Timestamps accept a timezone-aware `datetime` or text; see [time of issue](#issue-time); dates accept `datetime.date` or `"YYYY-MM-DD"`; UUIDs accept `uuid.UUID` or text.
 
     ```python
     InvoiceBuilder(
@@ -686,7 +695,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
     | --- | --- |
     | `InvoiceBuilder(kind, subtype, {OriginalInvoiceRef? originalInvoice, String? reason})` | Credit and debit notes need the original invoice and a reason; other kinds reject them |
     | `setId(String)`, `setUuid(String)`, `setCurrency(String)`, `setPreviousInvoiceHash(String)` | |
-    | `setIssueDateTime(DateTime)` | Converted to UTC; fractions of a second are dropped |
+    | `setIssueDateTime(DateTime)` | Written in Riyadh time; fractions of a second are dropped |
     | `setInvoiceCounter(int)`, `setVatCategory(VatCategory)`, `setFlags(Set<InvoiceFlag>)` | |
     | `setChainPosition(ChainPosition)` | The counter and the previous hash [together](#chain-position) |
     | `setSeller({name, address, vatId, otherId, scheme})` | `otherId` and `scheme` are optional |

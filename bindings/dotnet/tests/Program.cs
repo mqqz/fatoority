@@ -763,6 +763,7 @@ using (var anonymous = ComplianceCsid.Create(ZatcaEnvironment.Simulation, null, 
     using var totals = finalized.Totals();
     using var seller = data.Seller();
     Check(data.IssueDatetime == "2025-12-31T22:30:59Z", "Issue time in UTC, without the fraction");
+    Check(data.IssueDate == "2026-01-01" && data.IssueTime == "01:30:59", "The invoice states Riyadh time");
     var item = data.LineItems.Single();
     var (references, payments, notes, adjustments) = (data.BillingReferences, data.PaymentMeansList, data.Notes, data.Adjustments);
     Check(item.Description == "case" && item.Quantity == 3m && item.TotalAmount == 275m, "Line item list");

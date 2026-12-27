@@ -597,8 +597,8 @@ final class InvoiceBuilder {
   /// Sets the invoice UUID.
   void setUuid(String value) => _native(() => _raw.setUuid(_text(value)));
 
-  /// Sets the issue time, stored in UTC without fractions of a second.
-  void setIssueDateTime(DateTime value) => _native(() => _raw.setIssueDatetime(_timestamp(value)));
+  /// Sets the issue time, written in Riyadh time without fractions of a second.
+  void setIssueDateTime(DateTime value) => _native(() => _raw.setIssueDatetime(_riyadhTime(value)));
 
   /// Sets the document currency, an ISO 4217 code such as `SAR`.
   void setCurrency(String value) => _native(() => _raw.setCurrency(_text(value)));

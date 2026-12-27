@@ -6,7 +6,7 @@ from fatoora import (Address, Adjustment, InvoiceBuilder, InvoiceSubType, Invoic
 
 HEADER = dict(
     id="INV-1002", uuid="0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11",
-    issue_datetime="2026-10-26T09:30:00Z", currency="SAR", invoice_counter=2,
+    issue_datetime="2026-10-26T12:30:00", currency="SAR", invoice_counter=2,
     previous_invoice_hash="NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==",
     vat_category=VatCategory.STANDARD,
     seller=Party("Example Store", Address("SA", "Riyadh", "King Fahd Road", "1234", "12222",

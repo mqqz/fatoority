@@ -585,6 +585,11 @@ export class InvoiceBuilder {
         }
     }
 
+    /**
+     * Sets the issue time: `YYYY-MM-DDTHH:MM:SS` in Riyadh time, or with a final `Z` in
+     * UTC. The invoice states the same clock. Between 00:00 and 03:00 in Riyadh, the UTC
+     * date is the day before, which can be in another tax period.
+     */
     setIssueDatetime(value) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
@@ -611,8 +616,8 @@ export class InvoiceBuilder {
 
     /**
      * `set_issue_datetime` for a time type of the language, as RFC 3339 text with any
-     * offset and fraction. ZATCA's format is UTC in whole seconds: the time is converted
-     * to UTC, and a fraction of a second is dropped, not rounded.
+     * offset and fraction. The invoice states it in Riyadh time and whole seconds: a
+     * fraction of a second is dropped, not rounded.
      */
     setIssueDatetimeRfc3339(value) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();

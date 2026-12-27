@@ -150,15 +150,20 @@ test('decimal values remain exact and consumed builders fail safely', () => {
 });
 
 test('an issue time is a Date or strict text', () => {
-  const issued = (value) => {
+  const build = (value) => {
     const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified);
     b.setId('JS-1'); b.setUuid('js-uuid'); b.setCurrency('SAR'); b.setPreviousInvoiceHash('hash'); b.setInvoiceCounter(1n);
     b.addPaymentMeans(sdk.PaymentMeans.create('10')); b.setVatCategory(sdk.VatCategory.Standard);
     b.setSeller('Acme Inc', sdk.Address.create('SAU', 'Riyadh', 'King Fahd', '1234', '12222'), '301121971500003');
     b.addLineItem('Item', '1', 'PCE', '1', '15', sdk.VatCategory.Standard);
     b.setIssueDatetime(value);
-    return b.build().data().issueDatetime;
+    return b.build().data();
   };
+  const issued = (value) => build(value).issueDatetime;
+  const stated = (value) => { const data = build(value); return `${data.issueDate} ${data.issueTime}`; };
+  assert.equal(stated(new Date('2026-02-28T21:30:00Z')), '2026-03-01 00:30:00');
+  assert.equal(stated('2026-03-01T00:30:00'), '2026-03-01 00:30:00');
+  assert.equal(stated('2026-02-28T21:30:00Z'), '2026-02-28 21:30:00Z');
   assert.equal(issued(new Date('2026-01-01T01:30:59.999+03:00')), '2025-12-31T22:30:59Z');
   assert.equal(issued(runInNewContext('new Date(0)')), '1970-01-01T00:00:00Z');
   assert.equal(issued('2026-01-01T09:00:00Z'), '2026-01-01T09:00:00Z');

@@ -4,7 +4,8 @@ mod common;
 use fatoora_core::invoice::{
     Address, Buyer, CountryCode, CurrencyCode, InvoiceBuilder, InvoiceDate, InvoiceError,
     InvoiceField, InvoiceHash, InvoiceSubType, InvoiceTime, InvoiceTimestamp, InvoiceType,
-    InvoiceUuid, LineItem, OriginalInvoiceRef, OtherId, Seller, ValidationKind, VatCategory, VatId,
+    InvoiceUuid, IssueTimestamp, LineItem, OriginalInvoiceRef, OtherId, Seller, ValidationKind,
+    VatCategory, VatId,
 };
 
 const UUID: &str = "8e6000cf-1a98-4174-b3e7-b5d5954bc10d";
@@ -48,7 +49,11 @@ fn typed_builder() -> InvoiceBuilder {
     InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .id("INV-1")
         .uuid(InvoiceUuid::parse(UUID).unwrap())
-        .issue_datetime(InvoiceTimestamp::parse("2024-01-01T12:30:00Z").unwrap())
+        .issue_datetime(
+            InvoiceTimestamp::parse("2024-01-01T12:30:00Z")
+                .unwrap()
+                .into(),
+        )
         .currency(CurrencyCode::parse("sar").unwrap())
         .previous_invoice_hash(InvoiceHash::parse(HASH).unwrap())
         .invoice_counter(1)
@@ -243,4 +248,123 @@ fn signed_getters_return_typed_values() {
     let parsed = fatoora_core::invoice::SignedInvoice::from_xml(signed.xml()).unwrap();
     assert_eq!(parsed.signed_properties().signing_time(), signing_time);
     assert_eq!(parsed.invoice_hash(), hash);
+}
+
+#[test]
+fn riyadh_issue_time_keeps_the_local_date_through_xml_and_import() {
+    for (issued_at, date, time, utc) in [
+        (
+            "2026-03-01T00:30:00",
+            "2026-03-01",
+            "00:30:00",
+            "2026-02-28T21:30:00Z",
+        ),
+        (
+            "2026-03-01T02:59:59",
+            "2026-03-01",
+            "02:59:59",
+            "2026-02-28T23:59:59Z",
+        ),
+        (
+            "2026-03-01T03:00:00",
+            "2026-03-01",
+            "03:00:00",
+            "2026-03-01T00:00:00Z",
+        ),
+        (
+            "2026-01-01T01:30:00",
+            "2026-01-01",
+            "01:30:00",
+            "2025-12-31T22:30:00Z",
+        ),
+        (
+            "2026-02-28T21:30:00Z",
+            "2026-02-28",
+            "21:30:00Z",
+            "2026-02-28T21:30:00Z",
+        ),
+    ] {
+        let invoice = typed_builder()
+            .issue_datetime(issued_at.parse().unwrap())
+            .build()
+            .unwrap();
+        let xml = invoice.to_xml().unwrap();
+        assert!(xml.contains(&format!("<cbc:IssueDate>{date}</cbc:IssueDate>")));
+        assert!(xml.contains(&format!("<cbc:IssueTime>{time}</cbc:IssueTime>")));
+        let parsed = fatoora_core::invoice::FinalizedInvoice::from_xml(&xml).unwrap();
+        for data in [invoice.data(), parsed.data()] {
+            assert_eq!(data.issue_date().as_str(), date);
+            assert_eq!(data.issue_time().as_str(), time);
+            assert_eq!(data.issue_datetime().as_str(), utc);
+        }
+    }
+}
+
+#[test]
+fn the_last_issue_time_set_wins() {
+    let utc = InvoiceTimestamp::parse("2024-01-01T12:30:00Z").unwrap();
+    let riyadh = IssueTimestamp::parse("2024-01-01T00:30:00").unwrap();
+    let invoice = typed_builder()
+        .issue_datetime(riyadh)
+        .issue_datetime(utc.into())
+        .build()
+        .unwrap();
+    assert_eq!(invoice.data().issue_time().as_str(), "12:30:00Z");
+}
+
+#[test]
+fn issue_timestamp_accepts_riyadh_time_and_utc_only() {
+    let riyadh = IssueTimestamp::parse(" 2026-03-01T00:30:00 ").unwrap();
+    assert_eq!(riyadh.utc().as_str(), "2026-02-28T21:30:00Z");
+    assert_eq!(
+        IssueTimestamp::try_from("2026-03-01T00:30:00").unwrap(),
+        riyadh
+    );
+    assert_eq!(
+        IssueTimestamp::try_from(String::from("2026-03-01T00:30:00")).unwrap(),
+        riyadh
+    );
+    // The same moment, but the invoice states another clock.
+    assert_ne!(
+        IssueTimestamp::parse("2026-02-28T21:30:00Z").unwrap(),
+        riyadh
+    );
+    for invalid in [
+        "2026-03-01T00:30:00+03:00",
+        "2026-03-01T00:30:00.5",
+        "2026-02-30T00:30:00",
+        "2026-02-30T00:30:00Z",
+        "2026-03-01",
+        "",
+    ] {
+        assert!(
+            matches!(
+                IssueTimestamp::parse(invalid),
+                Err(InvoiceError::InvalidTimestamp(value)) if value == invalid
+            ),
+            "{invalid}"
+        );
+    }
+}
+
+#[cfg(feature = "chrono")]
+#[test]
+fn chrono_times_become_riyadh_time() {
+    use chrono::{DateTime, FixedOffset, Utc};
+    let expected = IssueTimestamp::parse("2026-03-01T00:30:00").unwrap();
+    for source in [
+        "2026-02-28T21:30:00.999Z",
+        "2026-03-01T00:30:00+03:00",
+        "2026-02-28T16:30:00-05:00",
+    ] {
+        let source: DateTime<FixedOffset> = source.parse().unwrap();
+        assert_eq!(IssueTimestamp::from(source), expected);
+        assert_eq!(IssueTimestamp::from(source.with_timezone(&Utc)), expected);
+    }
+    // chrono's last moment has no Riyadh time, and must not panic.
+    let last = IssueTimestamp::from(DateTime::<Utc>::MAX_UTC);
+    assert_eq!(
+        last.utc(),
+        &InvoiceTimestamp::from(DateTime::<Utc>::MAX_UTC)
+    );
 }

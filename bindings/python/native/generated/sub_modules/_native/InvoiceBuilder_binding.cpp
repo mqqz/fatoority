@@ -48,7 +48,7 @@ void add_InvoiceBuilder_binding(nb::module_ mod) {
         .def("set_flags", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_flags)), "value"_a)
         .def("set_id", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_id)), "value"_a)
         .def("set_invoice_counter", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_invoice_counter)), "value"_a)
-        .def("set_issue_datetime", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_issue_datetime)), "value"_a)
+        .def("set_issue_datetime", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_issue_datetime)), "value"_a, "Sets the issue time: `YYYY-MM-DDTHH:MM:SS` in Riyadh time, or with a final `Z` in\nUTC. The invoice states the same clock. Between 00:00 and 03:00 in Riyadh, the UTC\ndate is the day before, which can be in another tax period.")
         .def("set_payable_rounding_amount", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_payable_rounding_amount)), "amount"_a)
         .def("set_payment_instruction", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_payment_instruction)), "instruction"_a)
         .def("set_prepaid_amount", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_prepaid_amount)), "amount"_a)

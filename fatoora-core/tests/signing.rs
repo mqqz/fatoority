@@ -960,3 +960,40 @@ fn signed_import_keeps_noncanonical_but_valid_money_spelling() {
         assert_eq!(signed.qr_code(), test_xml::text(&doc, "//cac:AdditionalDocumentReference[cbc:ID='QR']/cac:Attachment/cbc:EmbeddedDocumentBinaryObject").unwrap());
     }
 }
+
+#[test]
+fn riyadh_issue_time_is_the_same_in_the_invoice_and_the_qr_code() {
+    let (_, key_der, cert_der) = build_test_signing_material();
+    let signer = InvoiceSigner::from_der(&cert_der, &key_der).expect("signer");
+    use fatoora_core::invoice::{InvoiceBuilder, InvoiceSubType, InvoiceType, VatCategory};
+    let sample = common::dummy_finalized_invoice();
+    let signed = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
+        .id("INV-MIDNIGHT")
+        .uuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d".parse().unwrap())
+        .issue_datetime("2026-03-01T00:30:00".parse().unwrap())
+        .currency("SAR".parse().unwrap())
+        .previous_invoice_hash(sample.data().previous_invoice_hash().clone())
+        .invoice_counter(1)
+        .seller(sample.data().seller().clone())
+        .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
+        .vat_category(VatCategory::Standard)
+        .line_item(sample.data().line_items()[0].clone())
+        .build()
+        .unwrap()
+        .sign(&signer)
+        .expect("sign invoice");
+    assert!(
+        signed
+            .xml()
+            .contains("<cbc:IssueDate>2026-03-01</cbc:IssueDate>")
+    );
+    assert!(
+        signed
+            .xml()
+            .contains("<cbc:IssueTime>00:30:00</cbc:IssueTime>")
+    );
+    // Tag 3, 19 bytes: a `Z` would make it 20.
+    let qr = Base64::decode_vec(signed.qr_code()).unwrap();
+    let expected = b"\x03\x132026-03-01T00:30:00";
+    assert!(qr.windows(expected.len()).any(|bytes| bytes == expected));
+}

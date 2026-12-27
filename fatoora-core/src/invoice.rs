@@ -512,6 +512,98 @@ impl TryFrom<&str> for InvoiceTimestamp {
     }
 }
 
+/// Riyadh is three hours ahead of UTC all year.
+const RIYADH_OFFSET: chrono::Duration = chrono::Duration::hours(3);
+
+/// Issue time of an invoice, stated in Riyadh time or in UTC.
+///
+/// `cbc:IssueDate` and `cbc:IssueTime` state the same clock, so between 00:00 and 03:00
+/// in Riyadh an issue time in UTC has the date of the day before. At the end of a month,
+/// that date is in another tax period. Riyadh time avoids this.
+///
+/// Pass it to [`InvoiceBuilder::issue_datetime`]. With the `chrono` feature, a
+/// `chrono::DateTime` in any time zone converts to Riyadh time via `From`. An
+/// [`InvoiceTimestamp`] converts too, and stays in UTC.
+///
+/// # Examples
+/// ```rust
+/// use fatoora_core::invoice::IssueTimestamp;
+///
+/// let riyadh: IssueTimestamp = "2026-03-01T00:30:00".parse()?;
+/// assert_eq!(riyadh.utc().as_str(), "2026-02-28T21:30:00Z");
+/// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct IssueTimestamp {
+    utc: InvoiceTimestamp,
+    /// The date and time as written on the invoice, if that is not UTC.
+    riyadh: Option<(InvoiceDate, InvoiceTime)>,
+}
+
+impl IssueTimestamp {
+    /// Parses a trimmed `YYYY-MM-DDTHH:MM:SS` time in Riyadh, or `YYYY-MM-DDTHH:MM:SSZ` in UTC.
+    ///
+    /// # Errors
+    /// Returns [`InvoiceError::InvalidTimestamp`] if the input matches neither format or
+    /// is not a real date and time.
+    pub fn parse<S: Into<String>>(s: S) -> Result<Self> {
+        let value = s.into();
+        let value = value.trim();
+        if value.ends_with('Z') {
+            return InvoiceTimestamp::parse(value).map(Self::from);
+        }
+        NaiveDateTime::parse_from_str(value, XADES_FORMAT)
+            .ok()
+            .and_then(Self::from_riyadh)
+            .ok_or_else(|| InvoiceError::InvalidTimestamp(value.to_owned()))
+    }
+
+    /// Returns the same moment in UTC.
+    pub fn utc(&self) -> &InvoiceTimestamp {
+        &self.utc
+    }
+
+    /// Wraps a Riyadh wall-clock value, truncating sub-second precision.
+    fn from_riyadh(value: NaiveDateTime) -> Option<Self> {
+        let utc = value.checked_sub_signed(RIYADH_OFFSET)?;
+        Some(Self {
+            utc: InvoiceTimestamp::from_naive_utc(utc),
+            riyadh: Some((
+                InvoiceDate(value.format(DATE_FORMAT).to_string()),
+                InvoiceTime(value.format("%H:%M:%S").to_string()),
+            )),
+        })
+    }
+}
+
+impl From<InvoiceTimestamp> for IssueTimestamp {
+    /// Keeps the time in UTC.
+    fn from(utc: InvoiceTimestamp) -> Self {
+        Self { utc, riyadh: None }
+    }
+}
+
+impl FromStr for IssueTimestamp {
+    type Err = InvoiceError;
+    fn from_str(s: &str) -> Result<Self> {
+        IssueTimestamp::parse(s)
+    }
+}
+
+impl TryFrom<String> for IssueTimestamp {
+    type Error = InvoiceError;
+    fn try_from(value: String) -> Result<Self> {
+        IssueTimestamp::parse(value)
+    }
+}
+
+impl TryFrom<&str> for IssueTimestamp {
+    type Error = InvoiceError;
+    fn try_from(value: &str) -> Result<Self> {
+        IssueTimestamp::parse(value)
+    }
+}
+
 /// Invoice date in `YYYY-MM-DD` format.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct InvoiceDate(String);
@@ -644,6 +736,18 @@ impl From<chrono::DateTime<chrono::Utc>> for InvoiceTimestamp {
     /// Format as `YYYY-MM-DDTHH:MM:SSZ`, truncating sub-second precision.
     fn from(value: chrono::DateTime<chrono::Utc>) -> Self {
         Self::from_naive_utc(value.naive_utc())
+    }
+}
+
+#[cfg(feature = "chrono")]
+impl<Tz: chrono::TimeZone> From<chrono::DateTime<Tz>> for IssueTimestamp {
+    /// Convert to Riyadh time, truncating sub-second precision.
+    fn from(value: chrono::DateTime<Tz>) -> Self {
+        let utc = value.naive_utc();
+        // Only the last three hours that chrono can represent have no Riyadh time.
+        utc.checked_add_signed(RIYADH_OFFSET)
+            .and_then(Self::from_riyadh)
+            .unwrap_or_else(|| InvoiceTimestamp::from_naive_utc(utc).into())
     }
 }
 
@@ -2669,14 +2773,14 @@ impl InvoiceData {
     /// Returns the issue time (`cbc:IssueTime`) in its original clock representation;
     /// a missing suffix denotes AST, `Z` denotes UTC.
     ///
-    /// Built invoices report the clock part of [`issue_datetime`](Self::issue_datetime);
+    /// Built invoices report the time given to the builder, in Riyadh time or UTC;
     /// parsed invoices keep the value from the XML.
     pub fn issue_time(&self) -> InvoiceTime {
         self.issue_time_override
             .clone()
             .unwrap_or_else(|| InvoiceTime(self.issue_datetime.time_str().to_owned()))
     }
-    /// Returns the issue date (`cbc:IssueDate`), preserving the original value for imported documents.
+    /// Returns the issue date (`cbc:IssueDate`), on the same clock as [`issue_time`](Self::issue_time).
     pub fn issue_date(&self) -> InvoiceDate {
         self.issue_date_override
             .clone()

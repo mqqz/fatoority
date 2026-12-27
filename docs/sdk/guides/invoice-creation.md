@@ -16,7 +16,8 @@ You need [{{ "the command line installed" if slug == "cli" else "a project with 
 ## What you provide
 
 - **An ID and a UUID.** The ID is yours, such as `INV-1001`. Use a new random UUID each time.
-- **The issue time**, in UTC.
+- **The issue time.** Between midnight and 03:00 in Riyadh, the date in UTC is the day
+  before; see [time of issue](../reference/invoice-model.md#issue-time).
 - **A counter and the previous invoice's hash.** They link the invoices of one
   device; see [the invoice chain](../concepts/e-invoicing.md#invoices-form-a-chain).
 - **The seller**, with a VAT number and address. Add a buyer for a standard (B2B) invoice.

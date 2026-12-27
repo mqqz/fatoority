@@ -534,3 +534,23 @@ fn debug_output_leaves_the_invoice_out() {
         "{text}"
     );
 }
+
+/// Between midnight and 03:00 in Riyadh, the UTC date is still the day before.
+#[test]
+fn an_invoice_issued_after_midnight_in_riyadh_is_not_in_the_future() {
+    let kind = InvoiceType::Tax(InvoiceSubType::Simplified);
+    let invoice = sign(
+        builder(kind, CERTIFICATE_VAT, Some(OTHER_VAT))
+            .issue_datetime("2026-03-01T00:30:00".parse().unwrap()),
+    );
+    let check = |time| Validator::new().validate_for_issuance(&invoice, &position(), at(time));
+    for now in ["2026-02-28T21:30:00Z", "2026-03-01T00:30:00+03:00"] {
+        assert!(check(now).is_ok(), "{now}");
+    }
+    let error = check("2026-02-28T20:59:59Z").unwrap_err();
+    assert!(
+        error
+            .findings()
+            .any(|finding| finding.code() == "BR-KSA-04")
+    );
+}

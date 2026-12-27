@@ -234,7 +234,7 @@ void main() {
           )
           ..setId('INV-1')
           ..setUuid('8e6000cf-1a98-4174-b3e7-b5d5954bc10d')
-          // Riyadh wall-clock time; stored in UTC.
+          // Written in Riyadh time, whatever the offset of the value.
           ..setIssueDateTime(DateTime.parse('2024-03-01T02:30:15.999+03:00'))
           ..setCurrency('SAR')
           ..setPreviousInvoiceHash(previousInvoiceHash)
@@ -368,7 +368,8 @@ void main() {
       invoice.dispose();
       expect(data.id, 'INV-1');
       expect(data.issueDateTime, DateTime.utc(2024, 2, 29, 23, 30, 15));
-      expect(data.issueDate, '2024-02-29');
+      expect(data.issueDate, '2024-03-01');
+      expect(data.issueTime, '02:30:15');
       expect(data.invoiceCounter, 7);
       expect(data.flags, {InvoiceFlag.thirdParty, InvoiceFlag.selfBilled});
       expect(data.seller.name, 'Seller');

@@ -106,6 +106,18 @@ def test_strings_are_still_accepted():
     assert invoice.issue_datetime == datetime(2024, 1, 1, 12, 30, tzinfo=timezone.utc)
 
 
+@pytest.mark.parametrize("value, day, clock", [
+    (datetime(2026, 2, 28, 21, 30, tzinfo=timezone.utc), date(2026, 3, 1), "00:30:00"),
+    (datetime(2026, 3, 1, 0, 30, tzinfo=timezone(timedelta(hours=3))), date(2026, 3, 1), "00:30:00"),
+    ("2026-03-01T00:30:00", date(2026, 3, 1), "00:30:00"),
+    ("2026-02-28T21:30:00Z", date(2026, 2, 28), "21:30:00Z"),
+])
+def test_issue_time_is_written_in_riyadh_time_unless_text_says_utc(value, day, clock):
+    invoice = complete(header(issue_datetime=value)).build()
+    assert (invoice.issue_date, invoice.issue_time) == (day, clock)
+    assert invoice.issue_datetime == datetime(2026, 2, 28, 21, 30, tzinfo=timezone.utc)
+
+
 def test_naive_and_wrongly_typed_values_are_rejected():
     with pytest.raises(ValueError, match="timezone-aware"):
         header(issue_datetime=datetime(2024, 1, 1, 12, 30))
@@ -225,7 +237,7 @@ def test_default_evaluation_clock_parses_on_every_python():
 
     # The default clock snapshot carries nanoseconds; datetime keeps microseconds.
     report = validate_zatca("<wrong/>")
-    assert report.evaluated_at.utcoffset() == timedelta(0)
+    assert report.evaluated_at.utcoffset() == timedelta(hours=3)  # Riyadh
     assert abs(datetime.now(timezone.utc) - report.evaluated_at) < timedelta(minutes=5)
 
 
