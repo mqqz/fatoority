@@ -586,7 +586,7 @@ GROUPS = {
     "Reading invoices": "FinalizedInvoice SignedInvoice InvoiceData InvoiceLineItem InvoiceTotals",
     "Invoice codes": "InvoiceTypeKind InvoiceSubType InvoiceFlag VatCategory AdjustmentKind",
     "Keys, certificates and CSRs": "SigningKey PublicKey Certificate CsrProperties CsrOptions Csr PendingCsrSignature",
-    "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml",
+    "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml begin_signing_xml_at",
     "XML and validation": "Xml fatoora_xml validate_xml validate_zatca LocallyValidatedInvoice IssuanceValidationOptions compute_invoice_hash hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
                           "ZatcaFinding ZatcaRuleSource ZatcaFindingLocation ValidationLocation ZatcaStage ZatcaStageStatus Severity ValidationLayer ValidationLocationKind",
     "ZATCA API": "ZatcaClient ZatcaClientBuilder ZatcaClientOptions AsyncZatcaClient Config Environment ZatcaEnvironment ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed decode_renewal_response decodeRenewalResponse ValidationResponse ClearedInvoice "
