@@ -20,14 +20,14 @@ trusted or that ZATCA cleared the invoice.
 
 === "Rust"
 
-    The functions are in `fatoora_core::invoice::xml::parse`, and `XmlFormat` is in
-    `fatoora_core::invoice::xml`.
+    The types are in `fatoora_core::invoice`, `XmlFormat` is in `fatoora_core::invoice::xml`, and
+    `ParseError` is in `fatoora_core::invoice::xml::parse`.
 
     ```rust
-    parse_finalized_invoice_xml(xml: &str) -> Result<FinalizedInvoice, ParseError>
-    parse_finalized_invoice_xml_file(path: impl AsRef<Path>) -> Result<FinalizedInvoice, ParseError>
-    parse_signed_invoice_xml(xml: &str) -> Result<SignedInvoice, ParseError>
-    parse_signed_invoice_xml_file(path: impl AsRef<Path>) -> Result<SignedInvoice, ParseError>
+    FinalizedInvoice::from_xml(xml: &str) -> Result<FinalizedInvoice, ParseError>
+    FinalizedInvoice::from_file(path: impl AsRef<Path>) -> Result<FinalizedInvoice, ParseError>
+    SignedInvoice::from_xml(xml: &str) -> Result<SignedInvoice, ParseError>
+    SignedInvoice::from_file(path: impl AsRef<Path>) -> Result<SignedInvoice, ParseError>
 
     FinalizedInvoice::to_xml(&self) -> Result<String, InvoiceXmlError>
     FinalizedInvoice::to_xml_with_format(&self, format: XmlFormat) -> Result<String, InvoiceXmlError>

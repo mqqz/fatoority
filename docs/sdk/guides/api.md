@@ -37,9 +37,7 @@ You do this once per device.
       --json "{\"csr\": \"$(base64 < csr.pem | tr -d '\n')\"}" > compliance.json
 
     # 2. Sign each sample invoice with the temporary certificate, and send it
-    { echo '-----BEGIN CERTIFICATE-----'
-      jq -r .binarySecurityToken compliance.json | base64 -d | fold -w 64
-      echo; echo '-----END CERTIFICATE-----'; } > compliance.pem
+    fatoora cert-info --credentials compliance.json --format pem > compliance.pem
     fatoora sign --invoice sample.xml --cert compliance.pem --key key.pem --signed-invoice sample-signed.xml
     fatoora invoice-request --invoice sample-signed.xml --api-request request.json
     curl -s $API/compliance/invoices -H 'Accept-Version: V2' \
@@ -73,10 +71,8 @@ separately. Real invoices need the certificate of the **final** credentials:
 === "CLI"
 
     ```sh
-    { echo '-----BEGIN CERTIFICATE-----'
-      jq -r .binarySecurityToken credentials.json | base64 -d | fold -w 64
-      echo; echo '-----END CERTIFICATE-----'; } > certificate.pem
-    fatoora cert-info --cert certificate.pem
+    fatoora cert-info --credentials credentials.json --format pem > certificate.pem
+    fatoora cert-info --cert certificate.pem # its expiry, VAT number and invoice types
     fatoora sign --invoice invoice.xml --cert certificate.pem --key key.pem --signed-invoice signed.xml
     ```
 
@@ -195,11 +191,13 @@ an accepted one can come without the cleared invoice.
 | Accepted | Store the answer with the invoice. Look at any warnings. |
 | Duplicate | ZATCA already has it. Treat it as sent. |
 | Rejected | Read the messages, fix the data, and issue a **new** invoice. |
-| Unknown: an answer without a status that you know | This is no rejection. Send **the same signed XML** again, or look into it. |
+| Unknown: an answer without a status that you know | This is no rejection. Send **the same signed XML** again. If the answer is the same, look into it. |
 | No answer, a timeout or a server error | ZATCA may have the invoice. Send **the same signed XML** again later. |
 
 {% if slug != "cli" %}
-[Sending an invoice again](../reference/api-client.md#resubmission) has the other cases.
+`{{ "fatoora_validation_response_" if slug == "c" }}{{ name("should_resend_to_confirm") }}` {{ "and `fatoora_error_should_resend_to_confirm`" if slug == "c" else "on the response and on the error" }} {{ "tell" if slug == "c" else "tells" }} you when ZATCA may have the
+invoice and the same XML has to be sent again. The library never does that by itself.
+[Sending an invoice again](../reference/api-client.md#resubmission) shows how to use {{ "them" if slug == "c" else "it" }}, and has the other cases.
 {% endif %}
 
 !!! warning "Never build or sign an invoice twice"

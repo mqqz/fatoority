@@ -61,26 +61,112 @@ Every field of a message (type, code, category, text and status) can be missing.
 ## Sending an invoice again { #resubmission }
 
 The client never tries again by itself, because only you can decide that. When a request fails, ZATCA may
-still have received the invoice. A program that sends invoices from a queue needs to know three things:
+still have received the invoice. A program that sends invoices from a queue needs to know four things:
 
 {% set asks = {
-  "rust": ["error.http_status()", "error.is_unsent()", "error.is_transient()", "error.retry_after()", "None"],
-  "python": ["error.http_status", "error.is_unsent", "error.is_transient", "error.retry_after", "None"],
-  "javascript": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfterMs", "null"],
-  "csharp": ["error.HttpStatus", "error.IsUnsent", "error.IsTransient", "error.RetryAfter", "null"],
-  "kotlin": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfter", "null"],
-  "java": ["error.getHttpStatus()", "error.isUnsent()", "error.isTransient()", "error.getRetryAfter()", "null"],
-  "dart": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfter", "null"],
-  "c": ["fatoora_error_http_status(error)", "fatoora_error_is_unsent(error)", "fatoora_error_is_transient(error)", "fatoora_error_retry_after_seconds(error, &seconds)", "0"],
+  "rust": ["error.http_status()", "error.is_unsent()", "error.is_transient()", "error.retry_after()", "None", "error.should_resend_to_confirm()"],
+  "python": ["error.http_status", "error.is_unsent", "error.is_transient", "error.retry_after", "None", "error.should_resend_to_confirm"],
+  "javascript": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfterMs", "null", "error.shouldResendToConfirm"],
+  "csharp": ["error.HttpStatus", "error.IsUnsent", "error.IsTransient", "error.RetryAfter", "null", "error.ShouldResendToConfirm"],
+  "kotlin": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfter", "null", "error.shouldResendToConfirm"],
+  "java": ["error.getHttpStatus()", "error.isUnsent()", "error.isTransient()", "error.getRetryAfter()", "null", "error.shouldResendToConfirm()"],
+  "dart": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfter", "null", "error.shouldResendToConfirm"],
+  "c": ["fatoora_error_http_status(error)", "fatoora_error_is_unsent(error)", "fatoora_error_is_transient(error)", "fatoora_error_retry_after_seconds(error, &seconds)", "0", "fatoora_error_should_resend_to_confirm(error)"],
 }[slug] %}
 | Question | Ask | |
 | --- | --- | --- |
 | Did ZATCA answer? | `{{ asks[0] }}` | The HTTP status, or `{{ asks[4] }}` if no answer came |
 | Did the request leave at all? | `{{ asks[1] }}` | True only if it certainly did not |
 | Can the same request work later? | `{{ asks[2] }}` | True if the connection failed or broke, or for a timeout, HTTP 429 and HTTP 5xx |
+| Can ZATCA have the invoice, and does sending it again tell me? | `{{ asks[5] }}` | True for the rows with **yes** in the table below |
 
 **None of them says "ZATCA has the invoice".** Only the outcome of a response does. If a request has no
 answer and is not unsent, nobody knows.
+
+**Put the same signed XML back into the queue if one of the last two is true.** A response has the
+last one too: `{{ "fatoora_validation_response_should_resend_to_confirm" if slug == "c" else "response." ~ asks[5].split(".")[1] }}`. It is true if the outcome is unknown, except
+for a compliance check, which neither reports nor clears anything:
+
+{% if slug == "rust" %}
+```rust
+let send_again = match &result {
+    Ok(response) => response.should_resend_to_confirm(),
+    Err(error) => error.should_resend_to_confirm() || error.is_transient(),
+};
+```
+{% elif slug == "python" %}
+```python
+try:
+    response = client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+    send_again = response.should_resend_to_confirm
+except FatooraError as error:
+    send_again = error.should_resend_to_confirm or error.is_transient
+```
+{% elif slug == "javascript" %}
+```javascript
+let sendAgain;
+try {
+  const response = await client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+  sendAgain = response.shouldResendToConfirm;
+} catch (error) {
+  if (!(error instanceof FatooraError)) throw error;
+  sendAgain = error.shouldResendToConfirm || error.isTransient;
+}
+```
+{% elif slug == "csharp" %}
+```csharp
+bool sendAgain;
+try
+{
+    using var response = client.ReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, null);
+    sendAgain = response.ShouldResendToConfirm;
+}
+catch (FatooraException error)
+{
+    sendAgain = error.ShouldResendToConfirm || error.IsTransient;
+}
+```
+{% elif slug == "kotlin" %}
+```kotlin
+val sendAgain = try {
+    client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled).use { it.shouldResendToConfirm }
+} catch (error: FatooraException) {
+    error.shouldResendToConfirm || error.isTransient
+}
+```
+{% elif slug == "java" %}
+```java
+boolean sendAgain;
+try (ValidationResponse response = client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled)) {
+    sendAgain = response.shouldResendToConfirm();
+} catch (FatooraException error) {
+    sendAgain = error.shouldResendToConfirm() || error.isTransient();
+}
+```
+{% elif slug == "dart" %}
+```dart
+bool sendAgain;
+try {
+  final response = await client.reportSimplifiedInvoice(invoice, credentials);
+  sendAgain = response.shouldResendToConfirm;
+} on FatooraException catch (error) {
+  sendAgain = error.shouldResendToConfirm || error.isTransient;
+}
+```
+{% elif slug == "c" %}
+```c
+bool send_again = false;
+FatooraStatus status = fatoora_zatca_client_report_simplified_invoice(
+    client, invoice, credentials, FATOORA_CLEARANCE_DISABLED, NULL, &response, &error);
+if (status == FATOORA_OK) {
+    status = fatoora_validation_response_should_resend_to_confirm(response, &send_again, &error);
+} else {
+    send_again = fatoora_error_should_resend_to_confirm(error) || fatoora_error_is_transient(error);
+}
+```
+{% endif %}
+
+If it is false, the outcome can still be open. The table has the cases, such as HTTP 409 for a standard invoice.
 
 Only ask about errors of a request. Loading an invoice, a certificate or credentials gives errors that
 {% if slug == "rust" %}are not a `ZatcaError`{% else %}say nothing about a request: they have no status and are not unsent{% endif %}. Keep that code out of the part that handles a failed request.
@@ -89,29 +175,29 @@ Working with the [cleared invoice](#cleared-invoice) can fail after ZATCA accept
 either. If you read or match it, the error has the HTTP status of the answer. If you check its signature, there is no
 status, because nothing is sent. The outcome of the response is what counts, so store the response first.
 
-| You have | What happened | What to do |
-| --- | --- | --- |
-| An accepted or duplicate response | ZATCA has the invoice | Store the response, and the cleared XML if there is any. Do not send it again. The only exception is a [missing cleared invoice](#no-cleared-invoice). |
-| A rejected response, or HTTP 400 | ZATCA refused it | Correct it as [a new invoice](#corrections) |
-| HTTP 400 when you clear, and the message sends you to the other endpoint or says that the document has the wrong type | Nothing in the invoice is wrong | Do not correct or replace it. [Keep the answer](#send) and ask ZATCA. |
-| HTTP 400 when you [report a standard invoice](#clearance-disabled), and the message says that it is not a simplified document | Not reported. Clearance is probably on again. Developers report this answer, but ZATCA does not document it. | Ask for clearance with the same signed invoice. If an earlier report of it got no answer, ask ZATCA first. |
-| An unknown response | ZATCA answered, but not clearly | Send the same signed XML again, or look into it yourself |
-| An unsent request | Nothing reached ZATCA | If it is transient, send it later. If not, fix the cause: the settings, the credentials, the input or the kind of invoice. |
-| A network error without an HTTP status | **Not known**: ZATCA may have it | Wait, then send the same signed XML again |
-| A network error with an HTTP status | **Not known**: an answer came, but broke off or was too large | The same. If it was too large, raise the [limit](#client-settings). |
-| HTTP 401 or 403 | The credentials were refused | Fix them, then send the same signed XML |
-| HTTP 429 or 5xx | ZATCA or its gateway has a problem now. Treat it as **not known**. | Wait for `{{ asks[3] }}` if it is there, then send the same signed XML again |
-| A successful status that cannot be read | **Not known** | [Keep the answer](#send) and send the same signed XML again |
-| HTTP 303 when you clear, and the error says that clearance is disabled | ZATCA neither cleared nor reported it | [Report the same signed invoice](#clearance-disabled) |
-| Any other HTTP 303 when you clear | Not cleared, and the status does not say why. Another server on the way can redirect too. | [Keep the answer](#send) and ask ZATCA. Do not report the invoice only because of this status, and do not make a new one. |
-| HTTP 409 when you [report a standard invoice](#clearance-disabled) | **Not known**: it may already be reported | Keep the answer and read its message. Do not make a new invoice. If the message does not say that the invoice was reported, ask ZATCA. |
-| HTTP 413 | The invoice is too large, and ZATCA did not receive it | Make it smaller, as a new invoice |
-| Any other HTTP status | ZATCA or its gateway refused the request | Fix the cause first. [Troubleshooting](../guides/troubleshooting.md#send-to-zatca) has the common ones. |
+| You have | What happened | Does sending it again tell you? | What to do |
+| --- | --- | --- | --- |
+| An accepted or duplicate response | ZATCA has the invoice | No | Store the response, and the cleared XML if there is any. Do not send it again. The only exception is a [missing cleared invoice](#no-cleared-invoice). |
+| A rejected response, or HTTP 400 | ZATCA refused it | No | Correct it as [a new invoice](#corrections) |
+| HTTP 400 when you clear, and the message sends you to the other endpoint or says that the document has the wrong type | Nothing in the invoice is wrong | No | Do not correct or replace it. [Keep the answer](#send) and ask ZATCA. |
+| HTTP 400 when you [report a standard invoice](#clearance-disabled), and the message says that it is not a simplified document | Not reported. Clearance is probably on again. Developers report this answer, but ZATCA does not document it. | No | Ask for clearance with the same signed invoice. If an earlier report of it got no answer, ask ZATCA first. |
+| An unknown response | ZATCA answered, but not clearly | **Yes** | Send the same signed XML again. If the answer is the same, look into it yourself. |
+| An unsent request | Nothing reached ZATCA | No | If it is transient, send it later. If not, fix the cause: the settings, the credentials, the input or the kind of invoice. |
+| A network error without an HTTP status | **Not known**: ZATCA may have it | **Yes** | Wait, then send the same signed XML again |
+| A network error with an HTTP status | **Not known**: an answer came, but broke off or was too large | **Yes** | The same. If it was too large, raise the [limit](#client-settings). |
+| HTTP 401 or 403 | The credentials were refused | No | Fix them, then send the same signed XML |
+| HTTP 429 or 5xx | ZATCA or its gateway has a problem now. Treat it as **not known**. | **Yes** | Wait for `{{ asks[3] }}` if it is there, then send the same signed XML again |
+| A successful status that cannot be read | **Not known** | **Yes** | [Keep the answer](#send) and send the same signed XML again |
+| HTTP 303 when you clear, and the error says that clearance is disabled | ZATCA neither cleared nor reported it | No | [Report the same signed invoice](#clearance-disabled) |
+| Any other HTTP 303 when you clear | Not cleared, and the status does not say why. Another server on the way can redirect too. | No | [Keep the answer](#send) and ask ZATCA. Do not report the invoice only because of this status, and do not make a new one. |
+| HTTP 409 when you [report a standard invoice](#clearance-disabled) | **Not known**: it may already be reported. Sending it again does not settle that. | No | Keep the answer and read its message. Do not make a new invoice. If the message does not say that the invoice was reported, ask ZATCA. |
+| HTTP 413 | The invoice is too large, and ZATCA did not receive it | No | Make it smaller, as a new invoice |
+| Any other HTTP status | ZATCA or its gateway refused the request | No | Fix the cause first. [Troubleshooting](../guides/troubleshooting.md#send-to-zatca) has the common ones. |
 
 Limit how often you try.{% if slug in ("javascript", "dart") %} In {{ language }}, a failed connection counts as "not known", because the HTTP client does not
 say whether it was connected. That is the safe side: the next step is the same.{% if slug == "javascript" %} A browser hides the status
 of a redirect such as HTTP 303. There you get a network error without a status that is not transient, and the same request gives
-it again.{% endif %}{% elif slug == "python" %} `AsyncZatcaClient` with your own `http_client` counts a failed connection as "not known",
+it again, so `shouldResendToConfirm` is false too.{% endif %}{% elif slug == "python" %} `AsyncZatcaClient` with your own `http_client` counts a failed connection as "not known",
 because that client may have tried before.{% endif %}
 
 **Send the exact signed XML that you stored.** ZATCA knows an invoice by its UUID and its hash, so
@@ -120,7 +206,8 @@ new hash and counts as a second invoice. If you only sign the same invoice again
 [keeps its hash](xml-and-schemas.md#the-invoice-hash), but the signature and the QR code are new. ZATCA may then
 have another document than the one in your records or in the buyer's hands, and the hash does not show it.
 
-**ZATCA only recognises a duplicate for 24 hours**, and says that it investigates repeated ones. If the
+**ZATCA only recognises a duplicate for 24 hours**, and says that it investigates repeated ones. The library does not
+know when you sent the invoice first. If the
 first time was longer ago, ask ZATCA what happened to the invoice before you send it again.
 
 ### A corrected invoice { #corrections }
@@ -143,7 +230,7 @@ send it. This needs credentials, but not the signing key, and ZATCA gets the exa
 === "Rust"
 
     ```rust
-    let invoice = parse_signed_invoice_xml(&stored_xml)?;
+    let invoice = SignedInvoice::from_xml(&stored_xml)?;
     let response = client
         .report_simplified_invoice(&invoice, &credentials, ClearanceMode::Disabled, None)
         .await?;
@@ -989,6 +1076,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `response.http_status()` | `Option<u16>` |
     | `response.outcome()` | `InvoiceOutcome::{Accepted, Rejected, Unknown, Duplicate}` |
+    | `response.should_resend_to_confirm()` | `bool`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `response.ensure_accepted()` | `Result<(), ZatcaError>` |
     | `response.validation_results()` | `&ValidationResults` |
     | `response.reporting_status()` | `Option<&ReportingStatus>`: `Reported`, `NotReported`, `Other(String)` |
@@ -1087,6 +1175,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `response.http_status` | `Optional[int]` |
     | `response.outcome` | `InvoiceOutcome.ACCEPTED`, `.REJECTED`, `.UNKNOWN`, or `.DUPLICATE` |
+    | `response.should_resend_to_confirm` | `bool`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `response.ensure_accepted()` | `None`; raises `ApiError` if not accepted. |
     | `response.validation_results` | `ValidationResults` |
     | `response.reporting_status` | `Optional[ReportingStatus]`: `REPORTED`, `NOT_REPORTED` |
@@ -1185,6 +1274,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `response.httpStatus` | Number or `null` |
     | `response.outcome` | `InvoiceOutcome.Accepted`, `.Rejected`, `.Unknown`, or `.Duplicate` |
+    | `response.shouldResendToConfirm` | `boolean`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `response.ensureAccepted()` | `undefined`; throws unless accepted. |
     | `response.validationResults()` | `ValidationResults` |
     | `response.reportingStatus` | `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) or `null` |
@@ -1288,6 +1378,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `response.HttpStatus` | `ushort?` |
     | `response.Outcome` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`, `Duplicate`) |
+    | `response.ShouldResendToConfirm` | `bool`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `response.EnsureAccepted()` | No value; throws unless accepted. |
     | `response.ValidationResults()` | `ValidationResults` |
     | `response.ReportingStatus` | `ReportingStatus?` (`Reported`, `NotReported`, `Unknown`) |
@@ -1389,6 +1480,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `response.httpStatus` | `Int?` |
     | `response.outcome` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`, `Duplicate`) |
+    | `response.shouldResendToConfirm` | `Boolean`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `response.ensureAccepted()` | No value; throws unless accepted. |
     | `response.validationResults()` | `ValidationResults` |
     | `response.reportingStatus` | Nullable `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) |
@@ -1486,6 +1578,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `response.getHttpStatus()` | `Integer`, or `null` |
     | `response.getOutcome()` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`, `Duplicate`) |
+    | `response.shouldResendToConfirm()` | `boolean`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `response.ensureAccepted()` | No value; throws unless accepted. |
     | `response.validationResults()` | `ValidationResults` |
     | `response.getReportingStatus()` | Nullable `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) |
@@ -1590,6 +1683,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `httpStatus` | `int?` |
     | `outcome` | `InvoiceOutcome` (`accepted`, `rejected`, `unknown`, `duplicate`) |
+    | `shouldResendToConfirm` | `bool`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `ensureAccepted()` | No value; throws `ApiException` unless accepted |
     | `reportingStatus` / `clearanceStatus` | `ReportingStatus?` / `ClearanceStatus?` |
     | `reportingStatusRaw` / `clearanceStatusRaw` / `qrSellerStatus` / `qrBuyerStatus` | `String?` |
@@ -1708,6 +1802,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `fatoora_validation_response_http_status` | `uint16_t *out`, `bool *has_value` |
     | `fatoora_validation_response_outcome` | `FatooraInvoiceOutcome *out` |
+    | `fatoora_validation_response_should_resend_to_confirm` | `bool *out`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `fatoora_validation_response_ensure_accepted` | No output; `FATOORA_OK` only if accepted. |
     | `fatoora_validation_response_validation_results` | `FatooraValidationResults **out` |
     | `fatoora_validation_response_reporting_status` | `FatooraReportingStatus *out`, `bool *has_value` |
