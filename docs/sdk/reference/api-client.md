@@ -736,7 +736,13 @@ missing, you get an error of the type
 wrong, but never shows the token or the secret.
 
 The new credentials are also lost when the connection breaks before the answer is complete. In both
-cases, keep using the old ones and renew again with a new OTP.
+cases, renew again with a new OTP: ZATCA takes an OTP only once, also when the request failed, so
+the same request does not work a second time, whatever the error says about sending again.
+
+The old credentials may be gone as well. They are expected to keep working if the lost answer
+asked for compliance checks, because ZATCA revokes them when it issues the final ones. If the lost
+answer had the final ones, as in the sandbox, the old ones are revoked. The device list of the Fatoora
+portal shows the state of the device.
 
 To keep ZATCA's answer whatever it says, [send the request in steps](#send) and store the answer before you
 decode it.

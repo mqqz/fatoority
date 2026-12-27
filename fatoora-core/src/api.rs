@@ -218,8 +218,14 @@ impl ZatcaError {
     /// again keeps the hash, but it is not the document that ZATCA may already have.
     /// The client never retries on its own.
     ///
-    /// A renewal is different: the new credentials may be lost with the response.
-    /// The current ones still work, so renew again with a new OTP.
+    /// A request for credentials is different, and `true` does not mean that the same
+    /// request can work later. ZATCA takes an OTP once, also for a request that failed, so
+    /// get a new OTP before you ask again.
+    ///
+    /// After a renewal without a complete answer, the new credentials are lost with it, and
+    /// the current ones may be gone too. They are expected to keep working if the lost answer
+    /// was the HTTP 428 that asks for compliance checks. If it was the final answer, ZATCA has
+    /// revoked them. The device list of the Fatoora portal shows the state of the device.
     pub fn is_transient(&self) -> bool {
         match self {
             Self::ConnectFailed(_)
