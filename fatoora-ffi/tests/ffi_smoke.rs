@@ -559,6 +559,11 @@ fn signer_new_validates_the_key_pair_and_exposes_its_certificate() {
     );
 }
 
+/// Two signings of one invoice differ only in the time. The QR code has everything else.
+fn qr_code(invoice: &SignedInvoice) -> String {
+    written(|out| ok(invoice.qr_code(out)))
+}
+
 #[test]
 fn two_phase_invoice_signing_matches_software_signing_and_consumes() {
     let certificate = ok(FfiCertificate::from_der(CERT));
@@ -583,8 +588,7 @@ fn two_phase_invoice_signing_matches_software_signing_and_consumes() {
 
     let mut copy = ok(FinalizedInvoice::from_xml(INVOICE));
     let software = ok(signer.sign(&mut copy));
-    let xml = |invoice: &SignedInvoice| written(|out| ok(invoice.xml(out)));
-    assert_eq!(xml(&signed), xml(&software));
+    assert_eq!(qr_code(&signed), qr_code(&software));
 
     // begin_signing borrows: the original invoice can be prepared again.
     let mut again = ok(invoice.begin_signing(&certificate));
@@ -599,13 +603,19 @@ fn two_phase_invoice_signing_matches_software_signing_and_consumes() {
 fn two_phase_xml_signing_matches_sign_xml() {
     let certificate = ok(FfiCertificate::from_der(CERT));
     let signer = ok(InvoiceSigner::from_der(CERT, KEY));
-    let expected = written(|out| ok(signer.sign_xml(INVOICE, out)));
+    let read = |xml: String| {
+        let signed = ok(SignedInvoice::from_xml(xml.as_bytes()));
+        qr_code(&signed)
+    };
+    let expected = read(written(|out| ok(signer.sign_xml(INVOICE, out))));
     let mut pending = ok(Xml::begin_signing(INVOICE, &certificate));
     assert_eq!(pending.prehash_copy().as_ref(), pending.prehash());
     assert_eq!(pending.prehash_bytes().as_slice(), pending.prehash());
     let signature = hsm_sign(pending.prehash());
     assert_eq!(
-        written(|out| ok(pending.finish_der(signature.to_der().as_bytes(), out))),
+        read(written(|out| ok(
+            pending.finish_der(signature.to_der().as_bytes(), out)
+        ))),
         expected
     );
     written(|out| assert!(pending.finish_raw(&signature.to_bytes(), out).is_err()));
@@ -615,7 +625,7 @@ fn two_phase_xml_signing_matches_sign_xml() {
         b"2026-12-23T12:00:00Z",
     ));
     assert_eq!(
-        written(|out| ok(at.finish_raw(&signature.to_bytes(), out))),
+        read(written(|out| ok(at.finish_raw(&signature.to_bytes(), out)))),
         expected
     );
     assert!(Xml::begin_signing(b"<broken", &certificate).is_err());

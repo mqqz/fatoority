@@ -1212,7 +1212,10 @@ test('documented examples and signing work in the optimized artifact', async () 
   // WASM has no clock: the facade supplies the host time and hides the `*At` forms.
   for (const name of ['signAt', 'signXmlAt']) assert.equal(name in sdk.InvoiceSigner.prototype, false, name);
   const finalized = sdk.FinalizedInvoice.fromXml(loadFixture('sdk-parity/cases/simplified-invoice/input.xml'));
-  assert.equal(signer.sign(finalized).xml, signer.signXml(loadFixture('sdk-parity/cases/simplified-invoice/input.xml')));
+  // Two signings differ only in the time. The QR code has the hash, signature and key.
+  const now = signer.sign(finalized);
+  assert.equal(now.qrCode, sdk.SignedInvoice.fromXml(signer.signXml(loadFixture('sdk-parity/cases/simplified-invoice/input.xml'))).qrCode);
+  assert.ok(Math.abs(Date.parse(`${now.signingTime}Z`) - Date.now()) < 300_000, now.signingTime);
 });
 
 test('binary data is a Uint8Array copy in and out', () => {
@@ -1520,7 +1523,7 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
   assert.ok(prehash instanceof Uint8Array);
   const hash = createHash('sha256').update(Buffer.from(sdk.Xml.computeInvoiceHash(xml), 'base64')).digest();
   assert.deepEqual(Buffer.from(prehash), hash, 'prehash = SHA-256(invoice hash)');
-  assert.equal(pending.finishDer(hsmDer), software.xml);
+  assert.equal(sdk.SignedInvoice.fromXml(pending.finishDer(hsmDer)).qrCode, software.qrCode);
   assert.throws(() => pending.finishDer(hsmDer), sdk.InvalidInputError, 'consumed');
   assert.equal('beginSigningAt' in sdk.FinalizedInvoice.prototype, false);
   assert.equal('beginSigningAt' in sdk.Xml, false);
@@ -1531,7 +1534,7 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
 
   const finalized = sdk.FinalizedInvoice.fromXml(xml);
   const invoicePending = finalized.beginSigning(certificate);
-  assert.equal(invoicePending.finishRaw(rawSignature(hsmDer)).xml, software.xml);
+  assert.equal(invoicePending.finishRaw(rawSignature(hsmDer)).qrCode, software.qrCode);
   assert.deepEqual(finalized.beginSigning(certificate).prehash(), prehash, 'the invoice stays usable');
 
   // CSR: ECDSA-SHA256 over CertificationRequestInfo equals ECDSA over the prehash.

@@ -19,6 +19,7 @@ from fatoora import (
     PendingXmlSignature,
     ProductionCsid,
     PublicKey,
+    SignedInvoice,
     SigningKey,
     begin_signing_xml,
     compute_invoice_hash,
@@ -105,7 +106,8 @@ def test_xml_two_phase_matches_software_signing_and_consumes():
     prehash = pending.prehash
     assert isinstance(prehash, bytes) and len(prehash) == 32
     assert prehash == hashlib.sha256(base64.b64decode(compute_invoice_hash(XML))).digest()
-    assert pending.finish_der(_signature(software)) == software.xml
+    # Two signings differ only in the time. The QR code has the hash, signature and key.
+    assert SignedInvoice.from_xml(pending.finish_der(_signature(software))).qr_code == software.qr_code
     with pytest.raises(InvalidInputError, match="consumed"):
         pending.finish_der(_signature(software))
     assert pending.prehash == prehash
@@ -120,7 +122,7 @@ def test_invoice_two_phase_raw_and_retry():
     with pytest.raises(InvalidInputError, match="64 bytes"):
         pending.finish_raw(b"short")
     retry = invoice.begin_signing(certificate)  # the invoice stays usable
-    assert retry.finish_raw(_raw(_signature(software))).xml == software.xml
+    assert retry.finish_raw(_raw(_signature(software))).qr_code == software.qr_code
     with pytest.raises(InvalidInputError, match="without hashing it again"):
         invoice.begin_signing(certificate).finish_der(_wrong_signature())
 

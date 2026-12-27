@@ -161,7 +161,10 @@ public class JavaContractsTest {
             assertTrue(certificate.getPermitsSimplifiedInvoices());
             assertEquals(32, pending.prehash().length);
             byte[] signature = java.util.Base64.getDecoder().decode(software.getSignature());
-            assertEquals(software.getXml(), pending.finishDer(signature));
+            // Two signings differ only in the time. The QR code has the hash, signature and key.
+            try (SignedInvoice external = SignedInvoice.fromXml(pending.finishDer(signature))) {
+                assertEquals(software.getQrCode(), external.getQrCode());
+            }
             try {
                 pending.finishDer(signature);
                 fail("a finished signature is consumed");

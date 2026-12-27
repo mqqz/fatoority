@@ -613,12 +613,13 @@ class ContractsTest {
             SigningKey.fromDer(keyDer).use { key -> InvoiceSigner.create(certificate, key).use { signer ->
                 signer.certificate().use { own -> own.toDer().use { assertContentEquals(certDer, it.toByteArray()) } }
                 // Deterministic ECDSA: the software signature stands in for an HSM.
-                val software = FinalizedInvoice.fromXml(xml).use { signer.sign(it) }.use { it.xml to java.util.Base64.getDecoder().decode(it.signature) }
+                val software = FinalizedInvoice.fromXml(xml).use { signer.sign(it) }.use { it.qrCode to java.util.Base64.getDecoder().decode(it.signature) }
                 Xml.beginSigning(xml, certificate).use { pending ->
                     val prehash = pending.prehash()
                     val expected = java.security.MessageDigest.getInstance("SHA-256").digest(java.util.Base64.getDecoder().decode(Xml.computeInvoiceHash(xml)))
                     assertContentEquals(expected, prehash)
-                    assertEquals(software.first, pending.finishDer(software.second))
+                    // Two signings differ only in the time. The QR code has the hash, signature and key.
+                    SignedInvoice.fromXml(pending.finishDer(software.second)).use { assertEquals(software.first, it.qrCode) }
                     assertFailsWith<InvalidInputException> { pending.finishDer(software.second) }
                     assertContentEquals(prehash, pending.prehash())
                 }
@@ -627,7 +628,7 @@ class ContractsTest {
                         assertFailsWith<InvalidInputException> { failed.finishRaw(ByteArray(10)) }
                     }
                     invoice.beginSigning(certificate).use { retry ->
-                        retry.finishDer(software.second).use { assertEquals(software.first, it.xml) }
+                        retry.finishDer(software.second).use { assertEquals(software.first, it.qrCode) }
                     }
                 }
                 val properties = CsrProperties.fromStr(File(root, "../csr-configs/csr-config-example-EN.properties").readText())

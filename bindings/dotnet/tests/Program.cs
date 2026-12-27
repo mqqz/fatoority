@@ -44,6 +44,12 @@ static void NativeError(Action action, int code, string? message = null)
     }
     throw new Exception("Expected native error");
 }
+static string QrCodeOf(string signedXml)
+{
+    using var signed = SignedInvoice.FromXml(signedXml);
+    return signed.QrCode;
+}
+
 static byte[] Copy(Bytes bytes)
 {
     using (bytes) return bytes.ToArray();
@@ -220,16 +226,17 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
         NativeError(() => p256.PublicKey().Dispose(), 1, "secp256k1");
     using (var signingKey = SigningKey.FromDer(keyDer))
     using (var created = InvoiceSigner.Create(certificate, signingKey))
-        Check(created.SignXml(unsigned) == signer.SignXml(unsigned), "InvoiceSigner.Create signs");
+        Check(QrCodeOf(created.SignXml(unsigned)) == QrCodeOf(signer.SignXml(unsigned)), "InvoiceSigner.Create signs");
     using (var otherKey = SigningKey.Generate())
         NativeError(() => InvoiceSigner.Create(certificate, otherKey).Dispose(), 1, "does not match");
 
-    string softwareXml;
+    // Two signings differ only in the time. The QR code has the hash, signature and key.
+    string softwareQrCode;
     byte[] softwareSignature;
     using (var finalized = FinalizedInvoice.FromXml(unsigned))
     using (var softwareSigned = signer.Sign(finalized))
     {
-        softwareXml = softwareSigned.Xml;
+        softwareQrCode = softwareSigned.QrCode;
         softwareSignature = Convert.FromBase64String(softwareSigned.Signature);
     }
     using (var pending = Xml.BeginSigning(unsigned, certificate))
@@ -237,7 +244,7 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
         var prehash = pending.Prehash();
         var expectedPrehash = System.Security.Cryptography.SHA256.HashData(Convert.FromBase64String(Xml.ComputeInvoiceHash(unsigned)));
         Check(prehash.SequenceEqual(expectedPrehash), "Prehash is SHA-256 of the invoice hash");
-        Check(pending.FinishDer(softwareSignature) == softwareXml, "XML two-phase signing");
+        Check(QrCodeOf(pending.FinishDer(softwareSignature)) == softwareQrCode, "XML two-phase signing");
         NativeError(() => pending.FinishDer(softwareSignature), 1, "consumed");
         Check(pending.Prehash().SequenceEqual(prehash), "Prehash readable after finish");
     }
@@ -247,7 +254,7 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
             NativeError(() => failed.FinishRaw(new byte[10]), 1, "64 bytes");
         using var retry = finalized.BeginSigning(certificate);
         using var externallySigned = retry.FinishDer(softwareSignature);
-        Check(externallySigned.Xml == softwareXml, "Invoice two-phase signing after retry");
+        Check(externallySigned.QrCode == softwareQrCode, "Invoice two-phase signing after retry");
     }
     using (var properties = CsrProperties.FromStr(File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/csr-configs/csr-config-example-EN.properties"))))
     using (var signingKey = SigningKey.FromDer(keyDer))

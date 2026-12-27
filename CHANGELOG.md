@@ -186,6 +186,11 @@ The old names still work and are deprecated.
   `evaluated_at` in the report then has the offset `+03:00`. This applies to every binding
   and the command line. A `Date` in JavaScript and a `DateTime` in Dart have no offset of their
   own, so as `evaluatedAt` they get the one of Riyadh. Other values keep theirs.
+- The `SigningTime` of a signature is the time when signing began, in UTC. It was the issue
+  time of the invoice without its time zone, so it was wrong for an invoice signed later, and
+  three hours off for one with an issue time in Riyadh time. XML that already states a signing
+  time keeps it, and signing it again still gives the same bytes. Signing an invoice twice from
+  the start now gives two signing times. This applies to every binding and the command line.
 - Validating an invoice with thousands of VAT breakdowns takes about a second. It took up to a
   minute, because the rules BR-S-08 and BR-S-10 went through the whole invoice again for each
   breakdown. The findings are the same. This applies to every binding and the command line.
