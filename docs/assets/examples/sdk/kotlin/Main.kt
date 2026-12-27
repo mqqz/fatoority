@@ -2,7 +2,6 @@
 import com.fatoora.*
 import java.io.File
 import java.math.BigDecimal
-import java.math.BigInteger
 import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.system.exitProcess
@@ -30,9 +29,7 @@ fun buildInvoice(position: ChainPosition): FinalizedInvoice =
 // certificate. It throws if a check fails, and returns the XML to store and send.
 fun validate(signed: SignedInvoice, position: ChainPosition): String =
     signed.validateForIssuance(position).use { validated ->
-        for (i in 0 until validated.warningsLen.toLong()) {
-            validated.warning(BigInteger.valueOf(i)).use { println("Warning: ${it.code} ${it.message}") }
-        }
+        for (warning in validated.warnings) println("Warning: ${warning.code} ${warning.message}")
         validated.invoice().use { it.xml }
     }
 

@@ -136,6 +136,9 @@ static void signed_contract(const char *path) {
     auto validated = issued->validate_for_issuance(*fatoora::ChainPosition::first(), time).ok().value();
     assert(validated->report()->is_valid() && validated->warnings_len() > 0);
     assert(validated->invoice()->xml().ok().value() == issued_xml);
+    auto first_hash = fatoora::ChainPosition::first()->previous_invoice_hash().ok().value();
+    assert(fatoora::Xml::validate_zatca_with_options(issued_xml, first_hash, time).ok().value()->is_valid());
+    assert(!fatoora::Xml::validate_zatca_with_options(issued_xml, std::nullopt, std::nullopt).ok().value()->is_complete());
     auto json = invoice->to_submission_json().ok().value();
     auto restored = fatoora::SignedInvoice::from_submission_json(json).ok().value();
     assert(restored->xml().ok().value() == xml);

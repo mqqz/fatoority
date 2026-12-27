@@ -34,11 +34,8 @@ try
     // 3. Validate locally: UBL schema, ZATCA business rules, signature, QR, hash chain and
     // certificate. It throws if a check fails.
     using var validated = signed.ValidateForIssuance(position);
-    for (nuint i = 0; i < validated.WarningsLen; i++)
-    {
-        using var warning = validated.Warning(i);
+    foreach (var warning in validated.Warnings)
         Console.WriteLine($"Warning: {warning.Code} {warning.Message}");
-    }
     Console.WriteLine("Local ZATCA validation: passed");
 
     using var checkedInvoice = validated.Invoice();
