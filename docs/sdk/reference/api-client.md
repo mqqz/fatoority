@@ -43,6 +43,16 @@ passes for accepted and duplicate invoices, and fails for the others.
 | Duplicate | ZATCA already has an invoice with this hash | |
 | Unknown | The status is missing or not known, or it is good but there are errors | The same |
 
+{% set error_outcome = {
+  "rust": "error.outcome()", "python": "error.outcome", "javascript": "error.outcome", "csharp": "error.Outcome",
+  "kotlin": "error.outcome", "java": "error.getOutcome()", "dart": "error.outcome",
+  "c": "fatoora_error_outcome(error, &outcome)",
+}[slug] %}
+**A rejection comes in two forms.** With HTTP 200 it is a response with the outcome rejected. With HTTP 400 it is
+an error. Ask the error in the same way: `{{ error_outcome }}` is the outcome that ZATCA gave with it, {% if slug == "c" %}and returns false{% elif slug == "rust" %}or `None`{% elif slug == "python" %}or `None`{% else %}or `null`{% endif %} if the
+error is no answer that could be read: nothing arrived, it broke off, or it had another error status than 400, whatever its body
+says. Then see [sending an invoice again](#resubmission).
+
 A duplicate is HTTP 409 when you report a simplified invoice and HTTP 208 when you clear. Treat it as accepted,
 whatever the other statuses say. A 208 normally contains the cleared invoice. If it does not,
 look for it in an earlier response. See [no usable invoice](#no-cleared-invoice).
@@ -186,7 +196,7 @@ status, because nothing is sent. The outcome of the response is what counts, so 
 | You have | What happened | Does sending it again tell you? | What to do |
 | --- | --- | --- | --- |
 | An accepted or duplicate response | ZATCA has the invoice | No | Store the response, and the cleared XML if there is any. Do not send it again. The only exception is a [missing cleared invoice](#no-cleared-invoice). |
-| A rejected response, or HTTP 400 | ZATCA refused it | No | Correct it as [a new invoice](#corrections) |
+| A rejected response, or HTTP 400 (`{{ error_outcome }}` is rejected for both) | ZATCA refused it | No | Correct it as [a new invoice](#corrections) |
 | HTTP 400 when you clear, and the message sends you to the other endpoint or says that the document has the wrong type | Nothing in the invoice is wrong | No | Do not correct or replace it. [Keep the answer](#send) and ask ZATCA. |
 | HTTP 400 when you [report a standard invoice](#clearance-disabled), and the message says that it is not a simplified document | Not reported. Clearance is probably on again. Developers report this answer, but ZATCA does not document it. | No | Ask for clearance with the same signed invoice. If an earlier report of it got no answer, ask ZATCA first. |
 | An unknown response | ZATCA answered, but not clearly | **Yes** | Send the same signed XML again. If the answer is the same, look into it yourself. |

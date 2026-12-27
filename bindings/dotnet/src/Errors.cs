@@ -101,6 +101,24 @@ public class FatooraException : Exception
     public bool ShouldResendToConfirm => Detail("resend_to_confirm") is { ValueKind: JsonValueKind.True };
 
     /// <summary>
+    /// What ZATCA decided about the invoice, if this error is an answer of ZATCA that could be
+    /// read: the same value as <see cref="ValidationResponse.Outcome"/>.
+    /// </summary>
+    /// <remarks>
+    /// A rejection with HTTP 400 is an exception with the outcome
+    /// <see cref="InvoiceOutcome.Rejected"/>, and one with HTTP 200 is a response with that
+    /// outcome, so ask both in the same way. <see cref="InvoiceOutcome.Unknown"/> means that
+    /// ZATCA answered and did not clearly say what it decided.
+    /// <c>null</c> means that there is no answer to read: nothing arrived, it broke off, or it
+    /// had another error status than 400, whatever its body says. See <see cref="ShouldResendToConfirm"/> and
+    /// <see cref="IsTransient"/> then.
+    /// </remarks>
+    public InvoiceOutcome? Outcome =>
+        Detail("outcome") is { ValueKind: JsonValueKind.String } name
+            && Enum.TryParse<InvoiceOutcome>(name.GetString(), ignoreCase: true, out var outcome)
+            && Enum.IsDefined(outcome) ? outcome : null;
+
+    /// <summary>
     /// How long the server asked to wait, from the <c>Retry-After</c> header, or <c>null</c>.
     /// </summary>
     public TimeSpan? RetryAfter =>

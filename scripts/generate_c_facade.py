@@ -141,6 +141,14 @@ bool fatoora_error_should_resend_to_confirm(const FatooraError *error);
  * message that is not in English: when you clear, pass NULL or "en" as accept_language.
  * HTTP 409 for that report is FATOORA_API, although the invoice may already be reported. */
 bool fatoora_error_is_clearance_disabled(const FatooraError *error);
+/* What ZATCA decided about the invoice, if this error is an answer of ZATCA that could be
+ * read: the same value as fatoora_validation_response_outcome. A rejection with HTTP 400 is
+ * FATOORA_OUTCOME_REJECTED, like one with HTTP 200, so ask both in the same way.
+ * FATOORA_OUTCOME_UNKNOWN means that ZATCA answered and did not clearly say what it decided.
+ * Returns false, and sets out to FATOORA_OUTCOME_UNKNOWN, if there is no answer to read:
+ * nothing arrived, it broke off, or it had another error status than 400, whatever its body says. See
+ * fatoora_error_should_resend_to_confirm then. out may be NULL. */
+bool fatoora_error_outcome(const FatooraError *error, FatooraInvoiceOutcome *out);
 
 /* UTF-8 inputs are NUL-terminated. Nullable inputs represent optional values.
  * Decimal inputs/outputs are exact decimal strings. All output pointers are

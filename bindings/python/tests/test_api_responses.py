@@ -66,6 +66,8 @@ def test_http_error_details_survive_native_boundary(monkeypatch, status):
     details = caught.value.details
     assert details["http_status"] == status
     assert details["transient"] == (status >= 429)
+    # A rejection with HTTP 400 has the outcome of one with HTTP 200.
+    assert caught.value.outcome == (InvoiceOutcome.REJECTED if status == 400 else None)
     assert details["body"] == body
     assert details["response"]["futureField"] == "preserved"
     assert details["response"]["validationResults"]["errorMessages"][0]["code"] == "BR-KSA-37"

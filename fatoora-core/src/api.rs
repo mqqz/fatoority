@@ -324,6 +324,61 @@ impl ZatcaError {
         }
     }
 
+    /// What ZATCA decided about the invoice, if this error is an answer of ZATCA that the
+    /// library could read. It is the same value as [`ValidationResponse::outcome`], so that a
+    /// rejection is found in one way, whether it came as a response or as an error:
+    ///
+    /// - A rejection with HTTP 200 is a response with the outcome
+    ///   [`Rejected`](InvoiceOutcome::Rejected). So is the [`NotAccepted`](Self::NotAccepted)
+    ///   that [`ValidationResponse::ensure_accepted`] makes of it.
+    /// - A rejection with HTTP 400 is the error [`Response`](Self::Response), and its outcome
+    ///   is `Rejected` too.
+    ///
+    /// [`Unknown`](InvoiceOutcome::Unknown) means that ZATCA answered and did not clearly say
+    /// what it decided, for example an HTTP 400 without a status of the invoice, or with a
+    /// status that says that it is accepted. An error status never gives
+    /// [`Accepted`](InvoiceOutcome::Accepted). `None` means
+    /// that there is no answer about the invoice to read: nothing arrived, the answer broke
+    /// off, or it had another error status than 400, whatever its body says. HTTP 401 is about
+    /// the credentials, and after HTTP 429 or 5xx ZATCA may have the invoice. Ask
+    /// [`should_resend_to_confirm`](Self::should_resend_to_confirm) and
+    /// [`is_transient`](Self::is_transient) then. Only ask about the error of a report, a
+    /// clearance or a compliance check.
+    ///
+    /// ```rust
+    /// use fatoora_core::api::{InvoiceOperation, InvoiceOutcome, ValidationResponse};
+    ///
+    /// /// The verdict on an invoice, from a response or from an error.
+    /// fn verdict(result: &Result<ValidationResponse, fatoora_core::api::ZatcaError>) -> Option<InvoiceOutcome> {
+    ///     match result {
+    ///         Ok(response) => Some(response.outcome()),
+    ///         Err(error) => error.outcome(),
+    ///     }
+    /// }
+    ///
+    /// let operation = InvoiceOperation::Reporting;
+    /// let body = br#"{"reportingStatus":"NOT_REPORTED","validationResults":{"status":"ERROR"}}"#;
+    /// for status in [200, 400] {
+    ///     let result = ValidationResponse::decode_response(operation, status, body);
+    ///     assert_eq!(verdict(&result), Some(InvoiceOutcome::Rejected));
+    /// }
+    /// ```
+    pub fn outcome(&self) -> Option<InvoiceOutcome> {
+        match self {
+            // Another status is about the request, such as the credentials of an HTTP 401.
+            Self::Response(response) if response.http_status() == 400 => {
+                let outcome = response.validation_response()?.outcome();
+                // A refusal whose body says that the invoice is accepted contradicts itself.
+                Some(match outcome {
+                    InvoiceOutcome::Rejected => InvoiceOutcome::Rejected,
+                    _ => InvoiceOutcome::Unknown,
+                })
+            }
+            Self::NotAccepted(response) => Some(response.outcome()),
+            _ => None,
+        }
+    }
+
     /// How long the server asked to wait, for an HTTP error with a `Retry-After` header:
     /// see [`HttpResponse::retry_after`].
     ///

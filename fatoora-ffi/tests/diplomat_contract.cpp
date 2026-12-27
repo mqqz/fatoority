@@ -265,6 +265,15 @@ static void request_contract() {
     const uint8_t html[] = {'<', 'p', '>'};
     auto unread = fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Reporting, 200, html).err().value();
     assert(unread->should_resend_to_confirm() && !unread->is_transient());
+    assert(!unread->outcome().has_value());
+    // A rejection has the same outcome with HTTP 400 as with HTTP 200.
+    const std::string_view rejected = R"({"validationResults":{"status":"ERROR"},"reportingStatus":"NOT_REPORTED"})";
+    const diplomat::span<const uint8_t> body(reinterpret_cast<const uint8_t *>(rejected.data()), rejected.size());
+    auto refused = fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Reporting, 400, body).err().value();
+    assert(refused->outcome() == fatoora::InvoiceOutcome::Rejected);
+    auto answered = fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Reporting, 200, body).ok().value();
+    assert(answered->outcome() == fatoora::InvoiceOutcome::Rejected);
+    assert(answered->ensure_accepted().err().value()->outcome() == fatoora::InvoiceOutcome::Rejected);
 }
 
 int main(int argc, char **argv) {

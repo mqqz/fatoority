@@ -545,6 +545,21 @@ class ContractsTest {
         }
     }
 
+    @Test fun aRejectionHasTheSameOutcomeAsAResponseAndAsAnError() {
+        val rejected = """{"validationResults":{"status":"ERROR"},"reportingStatus":"NOT_REPORTED"}""".toByteArray()
+        ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, rejected).use {
+            assertEquals(InvoiceOutcome.Rejected, it.outcome)
+            assertEquals(InvoiceOutcome.Rejected, assertFailsWith<ApiException> { it.ensureAccepted() }.outcome)
+        }
+        for ((status, expected) in listOf(400 to InvoiceOutcome.Rejected, 503 to null)) {
+            val error = assertFailsWith<FatooraException> {
+                ValidationResponse.decodeResponse(InvoiceOperation.Reporting, status, rejected).close()
+            }
+            assertEquals(expected, error.outcome, "$status")
+        }
+        assertNull(FatooraException.fromCode(10, "m", "not json").outcome)
+    }
+
     @Test fun unusableClientSettingsAreRejected() {
         Config.create(Environment.Production).use { config ->
             fun rejected(reason: String, create: () -> ZatcaClient) {

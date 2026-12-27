@@ -738,7 +738,21 @@ compliance.Dispose(); client.Dispose();
     }
     using var elsewhere = ZatcaClient.Create(local);
     NativeError(() => elsewhere.Send(prepared), 1, "another endpoint");
+    // A rejection has the same outcome with HTTP 400 as with HTTP 200.
+    var rejectedBody = Encoding.UTF8.GetBytes("{\"validationResults\":{\"status\":\"ERROR\"},\"reportingStatus\":\"NOT_REPORTED\"}");
+    using (var rejectedAnswer = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, 200, rejectedBody))
+    {
+        Check(rejectedAnswer.Outcome == InvoiceOutcome.Rejected, "A rejected response");
+        try { rejectedAnswer.EnsureAccepted(); Check(false, "A rejected response is not accepted"); }
+        catch (FatooraException error) { Check(error.Outcome == InvoiceOutcome.Rejected, "The outcome of a response that is not accepted"); }
+    }
+    foreach (var (status, expected) in new (int, InvoiceOutcome?)[] { (400, InvoiceOutcome.Rejected), (503, null) })
+    {
+        try { ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, (ushort)status, rejectedBody).Dispose(); Check(false, $"HTTP {status} is an error"); }
+        catch (FatooraException error) { Check(error.Outcome == expected, $"The outcome of the error of HTTP {status}"); }
+    }
     var manual = FatooraException.FromCode(10, "m", "not json");
+    Check(manual.Outcome == null, "No outcome in details that are not JSON");
     Check(manual.HttpStatus == null && !manual.IsTransient && !manual.IsUnsent && !manual.ShouldResendToConfirm && manual.RetryAfter == null, "Details that are not JSON");
 }
 Check(productionRequest.Method == "POST", "Request owns dependencies");

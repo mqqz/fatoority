@@ -13,7 +13,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar
 
 if TYPE_CHECKING:
-    from .api import ZatcaFinding, ZatcaReport
+    from .api import InvoiceOutcome, ZatcaFinding, ZatcaReport
 
 
 class ErrorKind(IntEnum):
@@ -114,6 +114,24 @@ class FatooraError(RuntimeError):
         for 24 hours. The library never sends anything again on its own.
         """
         return self.details.get("resend_to_confirm") is True
+
+    @property
+    def outcome(self) -> InvoiceOutcome | None:
+        """What ZATCA decided about the invoice, if this error is an answer of ZATCA that
+        could be read: the same value as ``ValidationResponse.outcome``.
+
+        A rejection with HTTP 400 is an error with the outcome ``REJECTED``, and one with HTTP
+        200 is a response with that outcome, so ask both in the same way. ``UNKNOWN`` means
+        that ZATCA answered and did not clearly say what it decided.
+
+        ``None`` means that there is no answer to read: nothing arrived, it broke off, or it
+        had another error status than 400, whatever its body says. See :attr:`should_resend_to_confirm`
+        and :attr:`is_transient` then.
+        """
+        from .api import InvoiceOutcome
+
+        name = self.details.get("outcome")
+        return InvoiceOutcome[name.upper()] if isinstance(name, str) and name.upper() in InvoiceOutcome.__members__ else None
 
     @property
     def retry_after(self) -> timedelta | None:

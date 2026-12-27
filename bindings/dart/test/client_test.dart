@@ -470,7 +470,17 @@ void main() {
     expect(rejected.validationResults.errors.single.code, 'X');
     expect(rejected.validationResults.errors.single.status, isNull);
     expect(rejected.outcome, InvoiceOutcome.rejected);
-    expect(rejected.ensureAccepted, throwsA(isA<ApiException>()));
+    final outcome = isA<ApiException>().having((e) => e.outcome, 'outcome', InvoiceOutcome.rejected);
+    expect(rejected.ensureAccepted, throwsA(outcome));
+    // A rejection with HTTP 400 has the same outcome, and one with HTTP 503 has none.
+    const refusal = '{"validationResults":{"status":"ERROR"},"reportingStatus":"NOT_REPORTED"}';
+    answer(400, refusal);
+    await expectLater(withClient(report), throwsA(outcome));
+    answer(503, refusal);
+    await expectLater(
+      withClient(report),
+      throwsA(isA<FatooraException>().having((e) => e.outcome, 'outcome', isNull)),
+    );
     answer(200, '{"validationResults":{},"clearedInvoice":"PEludm9pY2UvPg=="}');
     expect((await withClient(report)).clearedInvoiceXml, '<Invoice/>');
     answer(200, '{"validationResults":{},"clearedInvoice":"!!!"}');

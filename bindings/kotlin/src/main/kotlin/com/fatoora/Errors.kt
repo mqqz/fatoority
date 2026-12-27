@@ -86,6 +86,24 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
     @get:JvmName("shouldResendToConfirm")
     val shouldResendToConfirm: Boolean get() = topLevelValue(detailsJson, "resend_to_confirm") == "true"
 
+    /**
+     * What ZATCA decided about the invoice, if this error is an answer of ZATCA that could be
+     * read: the same value as [ValidationResponse.outcome].
+     *
+     * A rejection with HTTP 400 is an exception with the outcome [InvoiceOutcome.Rejected],
+     * and one with HTTP 200 is a response with that outcome, so ask both in the same way.
+     * [InvoiceOutcome.Unknown] means that ZATCA answered and did not clearly say what it
+     * decided.
+     *
+     * `null` means that there is no answer to read: nothing arrived, it broke off, or it had
+     * another error status than 400, whatever its body says. See [shouldResendToConfirm] and [isTransient]
+     * then.
+     */
+    val outcome: InvoiceOutcome?
+        get() = topLevelText(detailsJson, "outcome")?.let { name ->
+            InvoiceOutcome.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        }
+
     /** How long the server asked to wait, from the `Retry-After` header, or `null`. */
     val retryAfter: java.time.Duration?
         get() = topLevelValue(detailsJson, "retry_after_seconds")?.toLongOrNull()?.let(java.time.Duration::ofSeconds)

@@ -156,6 +156,8 @@ struct FatooraError {
     bool is_clearance_disabled;
     bool has_retry_after;
     uint32_t retry_after_seconds;
+    bool has_outcome;
+    FatooraInvoiceOutcome outcome;
 };
 
 void fatoora_string_free(char *value) { free(value); }
@@ -192,6 +194,11 @@ bool fatoora_error_is_clearance_disabled(const FatooraError *error) {
 bool fatoora_error_retry_after_seconds(const FatooraError *error, uint32_t *out) {
     if (out) *out = error ? error->retry_after_seconds : 0;
     return error && error->has_retry_after;
+}
+
+bool fatoora_error_outcome(const FatooraError *error, FatooraInvoiceOutcome *out) {
+    if (out) *out = error && error->has_outcome ? error->outcome : FATOORA_OUTCOME_UNKNOWN;
+    return error && error->has_outcome;
 }
 
 /* Allocate with the facade's C allocator, never free Rust allocations in C. */
@@ -262,6 +269,9 @@ static FatooraStatus fatoora_private_error(BindingError *native, FatooraError **
             (*error)->is_unsent = fatoora_BindingError_is_unsent(native);
             (*error)->should_resend_to_confirm = fatoora_BindingError_should_resend_to_confirm(native);
             (*error)->is_clearance_disabled = fatoora_BindingError_is_clearance_disabled(native);
+            fatoora_BindingError_outcome_result outcome = fatoora_BindingError_outcome(native);
+            (*error)->has_outcome = outcome.is_ok;
+            (*error)->outcome = outcome.is_ok ? (FatooraInvoiceOutcome)outcome.ok : FATOORA_OUTCOME_UNKNOWN;
             (*error)->has_retry_after = wait.is_ok;
             (*error)->retry_after_seconds = wait.is_ok ? wait.ok : 0;
             (*error)->code = code;
