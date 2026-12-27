@@ -20,9 +20,10 @@ VERSION = "0.8.0"
 # Examples that need a later release than VERSION are skipped until it catches up.
 SINCE = {"api.dart": "0.9.0", "framework": "0.9.0", "journey": "0.9.0", "onboarding": "0.9.0",
          "quickstart": "0.9.0", "recovery": "0.9.0", "renewal": "0.9.0"}
-# These take the issue time and the validation options as types in these languages.
-SINCE |= {f"{stem}.{suffix}": "0.9.0" for stem in ("creation", "recipes", "validation") for suffix in ("cs", "java", "kt", "mjs")
-          if (stem, suffix) != ("validation", "mjs")}
+# These take the issue time or the validation options as types in these languages.
+SINCE |= {f"{stem}.{suffix}": "0.9.0" for stem, suffixes in (
+    ("creation", ("cs", "java", "kt", "mjs")), ("recipes", ("cs", "java", "kt", "mjs")), ("validation", ("cs", "java", "kt", "c")),
+) for suffix in suffixes}
 # Examples without an entry point.
 FUNCTIONS_ONLY = ("onboarding", "renewal")
 SAVED = ("Saved signed.xml",)
