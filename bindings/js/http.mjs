@@ -24,12 +24,15 @@ export class HttpResponse {
   #headers;
   #body;
   #unread = null;
-  constructor(status, headers, body) {
+  constructor(status, headers, body, { isComplete = true } = {}) {
     // By tag: a `Uint8Array` of another realm is not an instance of this one's.
     if (Object.prototype.toString.call(body) !== '[object Uint8Array]') throw new TypeError('body must be a Uint8Array');
+    // A database can give 0 or 1. Do not guess: a wrong answer would pass for ZATCA's.
+    if (typeof isComplete !== 'boolean') throw new TypeError('isComplete must be a boolean');
     this.#status = status;
     this.#headers = toHeaders(headers);
     this.#body = body;
+    if (!isComplete) this.#unread = {};
     this.#native([]); // Checks the status.
   }
   get status() { return this.#status; }
@@ -45,9 +48,9 @@ export class HttpResponse {
   #native(body) {
     const headers = JSON.stringify([...this.#headers]);
     if (this.#unread === null) return NativeResponse.received(this.#status, headers, body);
-    const { limit } = this.#unread;
+    const { limit, failure } = this.#unread;
     return limit === undefined
-      ? NativeResponse.interrupted(this.#status, headers, body, '')
+      ? NativeResponse.interrupted(this.#status, headers, body, failure ? '' : 'the body is incomplete')
       : NativeResponse.tooLarge(this.#status, headers, body, limit);
   }
 
@@ -62,8 +65,8 @@ export class HttpResponse {
       try { return read(response.#native(response.#body)); }
       catch (error) {
         // The library's own error does not know what broke the connection.
-        if (error.details?.type === 'api_response_read') {
-          const { failure } = response.#unread;
+        const failure = response.#unread?.failure;
+        if (failure && error.details?.type === 'api_response_read') {
           // But only the library knows what the status says about the invoice.
           failure.details.resend_to_confirm = error.details.resend_to_confirm;
           throw failure;
@@ -74,7 +77,10 @@ export class HttpResponse {
   }
 }
 
-/** `unread` is `null` for a complete body, `{ limit }` for one larger than that, or `{ failure }`. */
+/**
+ * `unread` is `null` for a complete body, `{ limit }` for one larger than that, or `{ failure }`.
+ * It is `{}` if the application says that the body is not complete.
+ */
 export function httpResponse(status, headers, body, unread) {
   return construct(status, headers, body, unread);
 }
@@ -90,6 +96,14 @@ export function installDecodeResponse({ prototype }) {
   const native = prototype.decodeResponse;
   replaceMethods(prototype, { decodeResponse(response) {
     return decode(response, (value) => native.call(this, value));
+  } });
+}
+
+/** Make `ValidationResponse.decodeHttpResponse` take an `HttpResponse`. */
+export function installDecodeHttpResponse(ValidationResponse) {
+  const native = ValidationResponse.decodeHttpResponse;
+  replaceMethods(ValidationResponse, { decodeHttpResponse(operation, response) {
+    return decode(response, (value) => native.call(this, operation, value));
   } });
 }
 

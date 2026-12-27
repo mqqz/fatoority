@@ -9,6 +9,7 @@ internal interface ZatcaHttpResponseLib: Library {
     fun fatoora_HttpResponse_destroy(handle: Pointer)
     fun fatoora_HttpResponse_new(status: FFIUint16, body: Slice): ResultPointerPointer
     fun fatoora_HttpResponse_add_header(handle: Pointer, name: Slice, value: Slice): ResultUnitPointer
+    fun fatoora_HttpResponse_mark_incomplete(handle: Pointer): ResultUnitPointer
     fun fatoora_HttpResponse_status(handle: Pointer): FFIUint16
     fun fatoora_HttpResponse_headers_json(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_HttpResponse_header(handle: Pointer, name: Slice, write: Pointer): OptionUnit
@@ -54,8 +55,10 @@ class ZatcaHttpResponse internal constructor (
         @JvmStatic
 
         /**
-         * A complete response that you received with your own HTTP client, for `decode_response`
-         * of the request. Then add its headers: they say how long to wait.
+         * A response that you received with your own HTTP client or stored, for
+         * `decode_response` of the request or `ValidationResponse::decode_http_response`. Then
+         * add its headers: they say how long to wait. If part of the body is missing, call
+         * `mark_incomplete`.
          */
         fun new_(status: UShort, body: UByteArray): Result<ZatcaHttpResponse> {
             val bodySliceMemory = PrimitiveArrayTools.borrow(body)
@@ -101,6 +104,24 @@ class ZatcaHttpResponse internal constructor (
         } finally {
             nameSliceMemory.close()
             valueSliceMemory.close()
+        }
+    }
+
+    /**
+     * Say that part of the body is missing in a response that you made yourself, because
+     * the connection broke, for example. It is then never decoded as ZATCA's whole answer.
+     */
+    fun markIncomplete(): Result<Unit> {
+
+        val returnVal = lib.fatoora_HttpResponse_mark_incomplete(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            return Unit.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
         }
     }
 
@@ -177,8 +198,8 @@ class ZatcaHttpResponse internal constructor (
 
     /**
      * Whether the whole body was read. It is not if the connection broke, the request
-     * timed out or the body is larger than the limit. Do not store an incomplete
-     * response as ZATCA's answer.
+     * timed out or the body is larger than the limit. If you store an incomplete response,
+     * store that it is incomplete too.
      */
     fun isComplete(): Boolean {
 

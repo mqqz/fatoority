@@ -7,14 +7,19 @@ part of 'facade.dart';
 /// request, to decode it again later. The body can have an invoice, or the token
 /// and secret of new credentials, so protect it and keep it out of your logs.
 final class ZatcaHttpResponse {
-  /// A complete response that you received with your own HTTP code, or for a test.
+  /// A response that you received with your own HTTP code or stored, or for a
+  /// test.
   ///
-  /// Pass it to [PreparedRequest.decodeResponse]. With its [headers], an exception
-  /// has [FatooraException.retryAfter], which [PreparedRequest.decode] cannot know.
+  /// Pass it to [PreparedRequest.decodeResponse] or
+  /// [ValidationResponse.decodeHttpResponse]. With its [headers], an exception has
+  /// [FatooraException.retryAfter], which [PreparedRequest.decode] cannot know.
+  /// Set [isComplete] to false if part of the body is missing, because the
+  /// connection broke, for example.
   factory ZatcaHttpResponse({
     required int status,
     required Map<String, String> headers,
     required List<int> body,
+    bool isComplete = true,
   }) => ZatcaHttpResponse._(
     _unsigned(status, 0xFFFF, 'status'),
     Map.unmodifiable({
@@ -22,6 +27,7 @@ final class ZatcaHttpResponse {
         key.toLowerCase(): value,
     }),
     body is Uint8List ? body : Uint8List.fromList(_bytes(body)),
+    isCut: !isComplete,
   );
 
   ZatcaHttpResponse._(
@@ -30,8 +36,10 @@ final class ZatcaHttpResponse {
     this.body, {
     NetworkException? failure,
     int? exceededLimit,
+    bool isCut = false,
   }) : _failure = failure,
-       _exceededLimit = exceededLimit;
+       _exceededLimit = exceededLimit,
+       isComplete = !isCut && failure == null && exceededLimit == null;
 
   /// The HTTP status.
   final int status;
@@ -52,8 +60,8 @@ final class ZatcaHttpResponse {
   /// Whether the whole body was read.
   ///
   /// It is not if the connection broke, the request timed out or the body is
-  /// larger than the limit. Do not store an incomplete response as ZATCA's answer.
-  bool get isComplete => _failure == null && _exceededLimit == null;
+  /// larger than the limit. If you store an incomplete response, store this too.
+  final bool isComplete;
 
   /// How long the server asks you to wait, from the `Retry-After` header, or null
   /// when it does not say.
@@ -73,11 +81,11 @@ final class ZatcaHttpResponse {
     ]);
     final native = switch (_exceededLimit) {
       final limit? => raw.HttpResponse.tooLarge(status, headers, body, limit),
-      null when _failure != null => raw.HttpResponse.interrupted(
+      null when !isComplete => raw.HttpResponse.interrupted(
         status,
         headers,
         body,
-        '',
+        _failure == null ? 'the body is incomplete' : '',
       ),
       null => raw.HttpResponse.received(status, headers, body),
     };

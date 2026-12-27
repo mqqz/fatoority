@@ -465,6 +465,7 @@ result. Store the answer, and read it again whenever you need it:
 | The operation: reporting, clearance, compliance check or standard reporting | The body does not say which request it answers, and the same body can mean different things |
 | The HTTP status | A duplicate, for example, only shows in the status. Its body can be empty. |
 | The body, byte for byte | It has everything else |
+| Whether the body is complete | The connection can break in the middle. What arrived is not ZATCA's answer, but it shows that ZATCA answered. |
 
 Reading needs no client, no credentials and no invoice, and sends nothing. You get the same
 response as the first time, or the same error. If the body claims to have another status or operation, that is
@@ -487,7 +488,8 @@ Run it a second time to see the outcome.
 `{{ {"python": "client.report_simplified_invoice", "rust": "client.report_simplified_invoice", "csharp": "client.ReportSimplifiedInvoice", "c": "fatoora_zatca_client_report_simplified_invoice"}.get(slug, "client.reportSimplifiedInvoice") }}`
 and the other calls only give you the decoded result. To get the answer itself, do the same in three steps:
 prepare the request, send it, and decode the response. `{{ {"csharp": "Store"}.get(slug, "store") }}` is the function of the
-example above. It leaves out an answer that broke off.
+example above. It keeps [an answer that broke off](#incomplete-responses) too, marked as not complete.
+If the gateway sends a request ID in the headers, keep that as well: it helps when you ask ZATCA for support.
 
 === "Rust"
 
@@ -594,30 +596,93 @@ you decode it.
 | --- | --- |
 | `{{ names[0] }}` | The HTTP status |
 | `{{ names[1] }}` | The bytes of the body, unchanged. If the body is not complete, the part that arrived. |
-| `{{ names[2] }}` | Whether the whole body arrived. {% if slug == "rust" %}If you store an answer that broke off, [store this too](#incomplete-responses).{% else %}Do not store the answer if it did not.{% endif %} |
+| `{{ names[2] }}` | Whether the whole body arrived. If you store an answer that broke off, [store this too](#incomplete-responses). |
 | `{{ names[3] }}` | All headers. If the gateway sends a request ID, it is here, and it helps when you ask ZATCA for support. |
 | `{{ names[4] }}` | How long the server asks you to wait, from the `Retry-After` header, if it is there |
 
-{% if slug == "rust" %}
 #### An answer that broke off { #incomplete-responses }
 
-An answer without its whole body still has a status, and that can tell you what to do next. To read it after a
-restart, store that it is incomplete, and say so when you decode it:
+An answer without its whole body still has a status, and that can tell you what to do next. So store it too, with
+the fact that it is not complete, and say so when you decode it:
 
-```rust
-let mut response = HttpResponse::new(status, [], body);
-if !is_complete {
-    response = response.interrupted("the stored body is incomplete");
-}
-let result = ValidationResponse::decode_http_response(operation, &response);
-```
+=== "Rust"
 
-This follows the same rules as `decode_response` of the request. An incomplete answer is never accepted and never
-a duplicate. You get `ZatcaError::ResponseRead` if the body matters, and the error of the status if it does not,
-such as for HTTP 503. `should_resend_to_confirm` tells you whether to send the same signed XML again.
-`ValidationResponse::decode_response` cannot know that a part is missing, so only use it for a complete body.
+    ```rust
+    let mut response = HttpResponse::new(status, [], body);
+    if !is_complete {
+        response = response.interrupted("the stored body is incomplete");
+    }
+    let result = ValidationResponse::decode_http_response(operation, &response);
+    ```
 
-{% endif %}
+=== "Python"
+
+    ```python
+    response = HttpResponse(status, {}, body, is_complete=is_complete)
+    result = ValidationResponse.decode_http_response(operation, response)
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    const response = new HttpResponse(status, {}, body, { isComplete });
+    const result = ValidationResponse.decodeHttpResponse(operation, response);
+    ```
+
+=== "C#"
+
+    ```csharp
+    using var response = ZatcaHttpResponse.Create(status, [], body, isComplete);
+    using var result = ValidationResponse.DecodeResponse(operation, response);
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    ZatcaHttpResponse.create(status, emptyMap(), body, isComplete).use { response ->
+        val result = ValidationResponse.decodeResponse(operation, response)
+    }
+    ```
+
+=== "Java"
+
+    ```java
+    try (ZatcaHttpResponse response = ZatcaHttpResponse.create(status, Collections.emptyMap(), body, isComplete);
+         ValidationResponse result = ValidationResponse.decodeResponse(operation, response)) {
+        // Use the result.
+    }
+    ```
+
+=== "Dart"
+
+    ```dart
+    final response = ZatcaHttpResponse(
+      status: status,
+      headers: {},
+      body: body,
+      isComplete: isComplete,
+    );
+    final result = ValidationResponse.decodeHttpResponse(operation, response);
+    ```
+
+=== "C"
+
+    ```c
+    FatooraHttpResponse *response = NULL;
+    FatooraValidationResponse *result = NULL;
+    if (fatoora_http_response_new(status, body, body_len, &response, &error) == FATOORA_OK &&
+        (is_complete || fatoora_http_response_mark_incomplete(response, &error) == FATOORA_OK)) {
+        fatoora_validation_response_decode_http_response(operation, response, &result, &error);
+    }
+    fatoora_validation_response_free(result);
+    fatoora_http_response_free(response);
+    ```
+
+This follows the same rules as decoding with the prepared request. An incomplete answer is never accepted and
+never a duplicate. If the body matters, you get {% if slug == "rust" %}`ZatcaError::ResponseRead`{% elif slug == "c" %}`FATOORA_NETWORK`{% else %}a `Network{{ "Error" if slug in ("python", "javascript") else "Exception" }}`{% endif %}. If it does not, such as for HTTP 503,
+you get the error of the status. The error [says whether to send the same signed XML again](#resubmission). Decoding from only
+the status and the body cannot know that a part is missing, so only do that with a complete body.
+
 A request only goes to the address it was prepared for. A client with another endpoint refuses it.
 
 {% if slug not in ("python", "dart") %}
@@ -1050,8 +1115,8 @@ Give the library the headers of the answer too. Only they say how long to wait b
     Call `fatoora_http_response_add_header` once for each header that the answer has. `Retry-After` and `Date` are the
     ones that matter here. Decode the answer even if a header cannot be added.
 
-Only do this with a whole answer. If it broke off, treat it like no answer.
-{% if slug == "c" %}`fatoora_invoice_request_decode`{% else %}`{{ name("decode") }}`{% endif %} is shorter and only takes the status and the body, so its error never says how long to wait.
+If the answer broke off, say so when you make the response: see [an answer that broke off](#incomplete-responses).
+{% if slug == "c" %}`fatoora_invoice_request_decode`{% else %}`{{ name("decode") }}`{% endif %} is shorter and only takes the status and the body. So its error never says how long to wait, and the body has to be complete.
 
 ## Calls
 
@@ -1133,6 +1198,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | Function | Returns |
     | --- | --- |
     | `ValidationResponse::decode_response(operation: InvoiceOperation, status: u16, body: &[u8])` | `Result<ValidationResponse, ZatcaError>` |
+    | `ValidationResponse::decode_http_response(operation: InvoiceOperation, response: &HttpResponse)` | The same, also if [the body broke off](#incomplete-responses) |
     | `ComplianceCsid::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<ComplianceCsid, ZatcaError>` |
     | `ProductionCsid::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<ProductionCsid, ZatcaError>` |
     | `RenewalOutcome::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<RenewalOutcome, ZatcaError>` |
@@ -1224,6 +1290,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | Function | Returns |
     | --- | --- |
     | `ValidationResponse.decode_response(operation: InvoiceOperation, status: int, body: bytes)` | `ValidationResponse` |
+    | `ValidationResponse.decode_http_response(operation: InvoiceOperation, response: HttpResponse)` | The same, also if [the body broke off](#incomplete-responses) |
     | `ComplianceCsid.decode_response(env: Environment, status: int, body: bytes)` | `ComplianceCsid` |
     | `ProductionCsid.decode_response(env: Environment, status: int, body: bytes)` | `ProductionCsid` |
     | `decode_renewal_response(env: Environment, status: int, body: bytes)` | `RenewalOutcome` |
@@ -1242,7 +1309,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `client.send(request)` | `HttpResponse`: [the answer as it came](#send) |
     | `request.decode_response(response)` | What the HTTP method returns, from an `HttpResponse` |
-    | `HttpResponse(status: int, headers, body: bytes)` | An answer to [your own HTTP client](#http-failures-and-custom-transport). `headers` has `items()`, like those of most HTTP libraries, or is pairs of a name and a value. |
+    | `HttpResponse(status: int, headers, body: bytes, *, is_complete: bool = True)` | An answer to [your own HTTP client](#http-failures-and-custom-transport). `headers` has `items()`, like those of most HTTP libraries, or is pairs of a name and a value. |
     | `request.decode(status: int, body: bytes)` | What the HTTP method returns, without the headers |
     | `request.method` / `url` / `body` | `str` / `str` / `bytes` |
     | `request.headers` | `list[tuple[str, str]]`. They contain your credentials, so do not log them. |
@@ -1323,6 +1390,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | Function | Returns |
     | --- | --- |
     | `ValidationResponse.decodeResponse(operation, status, body)` | `ValidationResponse` |
+    | `ValidationResponse.decodeHttpResponse(operation, response)` | The same, also if [the body broke off](#incomplete-responses) |
     | `ComplianceCsid.decodeResponse(environment, status, body)` | `ComplianceCsid` |
     | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
     | `decodeRenewalResponse(environment, status, body)` | `RenewalOutcome` |
@@ -1343,7 +1411,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
 
     `await client.send(request, options = {})` gives you [the answer as it came](#send), an `HttpResponse`.
     `request.decodeResponse(response)` returns what the method above returns.
-    `new HttpResponse(status, headers, body)` makes one from [your own HTTP code](#http-failures-and-custom-transport).
+    `new HttpResponse(status, headers, body, { isComplete: true })` makes one from [your own HTTP code](#http-failures-and-custom-transport). You can leave out the options.
 
     `request.method`, `url`, and `headersJson` are strings; `body()` returns
     `Bytes`; `toUint8Array()` copies it. `request.operation` is the `InvoiceOperation` of an
@@ -1423,6 +1491,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | Method | Returns |
     | --- | --- |
     | `ValidationResponse.DecodeResponse(operation, status, body)` | `ValidationResponse` |
+    | `ValidationResponse.DecodeResponse(operation, response)` | The same, also if [the body broke off](#incomplete-responses) |
     | `ComplianceCsid.DecodeResponse(environment, status, body)` | `ComplianceCsid` |
     | `ProductionCsid.DecodeResponse(environment, status, body)` | `ProductionCsid` |
     | `RenewalOutcome.DecodeResponse(environment, status, body)` | `RenewalOutcome` |
@@ -1448,7 +1517,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     `byte[]` response body, and returns what the HTTP counterpart returns.
     `client.Send(request)` returns a `ZatcaHttpResponse`, [the answer as it came](#send), and
     `request.DecodeResponse(response)` decodes it. Dispose both.
-    `ZatcaHttpResponse.Create(status, headers, body)` makes one from
+    `ZatcaHttpResponse.Create(status, headers, body, isComplete = true)` makes one from
     [your own HTTP client](#http-failures-and-custom-transport), with
     `IEnumerable<KeyValuePair<string, IEnumerable<string>>>` for the headers.
     A prepared request owns its data, so you can dispose the inputs first.
@@ -1522,6 +1591,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | Method | Returns |
     | --- | --- |
     | `ValidationResponse.decodeResponse(operation, status, body)` | `ValidationResponse` |
+    | `ValidationResponse.decodeResponse(operation, response)` | The same, also if [the body broke off](#incomplete-responses) |
     | `ComplianceCsid.decodeResponse(environment, status, body)` | `ComplianceCsid` |
     | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
     | `RenewalOutcome.decodeResponse(environment, status, body)` | `RenewalOutcome` |
@@ -1547,7 +1617,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     `ByteArray` response body, and returns what the HTTP counterpart returns.
     `client.send(request)`, or `client.sendAsync(request)` in a coroutine, returns a `ZatcaHttpResponse`,
     [the answer as it came](#send), and `request.decodeResponse(response)` decodes it. Close both.
-    `ZatcaHttpResponse.create(status, headers, body)` makes one from
+    `ZatcaHttpResponse.create(status, headers, body)` makes one, complete unless you add `false`, from
     [your own HTTP client](#http-failures-and-custom-transport), with a `Map<String, List<String>>` for the headers.
     A prepared request owns its data, so you can close the client and inputs first.
 
@@ -1617,6 +1687,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | Method | Returns |
     | --- | --- |
     | `ValidationResponse.decodeResponse(operation, status, body)` | `ValidationResponse` |
+    | `ValidationResponse.decodeResponse(operation, response)` | The same, also if [the body broke off](#incomplete-responses) |
     | `ComplianceCsid.decodeResponse(environment, status, body)` | `ComplianceCsid` |
     | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
     | `RenewalOutcome.decodeResponse(environment, status, body)` | `RenewalOutcome` |
@@ -1642,7 +1713,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     `byte[]` response body, and returns what the HTTP counterpart returns.
     `client.send(request)` returns a `ZatcaHttpResponse`, [the answer as it came](#send), and
     `request.decodeResponse(response)` decodes it. Close both.
-    `ZatcaHttpResponse.create(status, headers, body)` makes one from
+    `ZatcaHttpResponse.create(status, headers, body)` makes one, complete unless you add `false`, from
     [your own HTTP client](#http-failures-and-custom-transport), with a `Map<String, List<String>>` for the headers.
     A prepared request owns its data, so you can close the client and inputs first.
 
@@ -1712,6 +1783,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | Constructor | Creates |
     | --- | --- |
     | `ValidationResponse.decodeResponse(operation, status, body)` | `ValidationResponse` |
+    | `ValidationResponse.decodeHttpResponse(operation, response)` | The same, also if [the body broke off](#incomplete-responses) |
     | `ComplianceCsid.decodeResponse(environment, status, body)` | `ComplianceCsid` |
     | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
     | `RenewalOutcome.decodeResponse(environment, status, body)` | `RenewalOutcome` |
@@ -1887,7 +1959,9 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     [the answer as it came](#send). `decode_response` of the request takes `self`,
     `const FatooraHttpResponse *response`, the output pointer of the HTTP function, and `error`.
     `fatoora_http_response_new` and `fatoora_http_response_add_header` make a response from
-    [your own HTTP code](#http-failures-and-custom-transport).
+    [your own HTTP code](#http-failures-and-custom-transport), and `fatoora_http_response_mark_incomplete` says that
+    [its body broke off](#incomplete-responses). `fatoora_validation_response_decode_http_response` decodes it with
+    a `FatooraInvoiceOperation` instead of the request.
     `fatoora_http_response_retry_after_seconds` writes `uint32_t *out` and `bool *has_value`.
     The request owns its data, so you can free the client and inputs first.
 

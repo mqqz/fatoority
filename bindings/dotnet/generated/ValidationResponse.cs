@@ -79,6 +79,34 @@ public partial class ValidationResponse: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ValidationResponse</c> allocated on Rust side.
+    /// </returns>
+    private static ValidationResponse DecodeHttpResponse(InvoiceOperation operation, ZatcaHttpResponse response)
+    {
+        if (!Enum.IsDefined(operation)) throw new ArgumentOutOfRangeException(nameof(operation));
+        unsafe
+        {
+            if (response == null) throw new ArgumentNullException(nameof(response));
+            BorrowLease<Raw.ZatcaHttpResponse>? responseLease = null;
+            try
+            {
+                responseLease = response._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ValidationResponse.DecodeHttpResponse(operation, responseLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ValidationResponse(result.Ok);
+            }
+            finally
+            {
+                responseLease?.Release();
+            }
+        }
+    }
+
     public ushort? HttpStatus
     {
         get

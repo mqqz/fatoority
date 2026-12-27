@@ -131,8 +131,8 @@ final class HttpResponse implements ffi.Finalizable {
   }
 
   /// Whether the whole body was read. It is not if the connection broke, the request
-  /// timed out or the body is larger than the limit. Do not store an incomplete
-  /// response as ZATCA's answer.
+  /// timed out or the body is larger than the limit. If you store an incomplete response,
+  /// store that it is incomplete too.
   bool isComplete() {
     final result = _fatoora_HttpResponse_is_complete(_ffi);
     return result;

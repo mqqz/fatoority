@@ -22,23 +22,27 @@ class ZatcaHttpResponse internal constructor(internal val raw: com.fatoora.raw.Z
         }
 
         /**
-         * A complete response that you received with your own HTTP client, or for a test. Pass it
-         * to `decodeResponse` of the request. With its headers, an exception has
-         * [FatooraException.retryAfter], which `decode(status, body)` cannot know.
+         * A response that you received with your own HTTP client or stored, or for a test. Pass it
+         * to `decodeResponse` of the request or of [ValidationResponse]. With its headers, an
+         * exception has [FatooraException.retryAfter], which `decode(status, body)` cannot know.
          *
          * @param headers The values of each header, such as `response.headers().map()` of the Java
          *   HTTP client or `response.headers.toMultimap()` of OkHttp. The null key that
          *   `HttpURLConnection` has for the status line is left out.
+         * @param isComplete Set this to `false` if part of the body is missing, because the connection
+         *   broke, for example.
          */
         @JvmStatic
+        @JvmOverloads
         fun create(
-            status: Int, headers: Map<out String?, List<String>>, body: ByteArray,
+            status: Int, headers: Map<out String?, List<String>>, body: ByteArray, isComplete: Boolean = true,
         ): ZatcaHttpResponse {
             val response = createWithoutHeaders(status, body)
             try {
                 for ((name, values) in headers) {
                     if (name != null) values.forEach { response.addHeader(name, it) }
                 }
+                if (!isComplete) response.markIncomplete()
                 return response
             } catch (error: Throwable) {
                 response.close()
@@ -65,8 +69,8 @@ class ZatcaHttpResponse internal constructor(internal val raw: com.fatoora.raw.Z
 
     /**
      * Whether the whole body was read. It is not if the connection broke, the request
-     * timed out or the body is larger than the limit. Do not store an incomplete
-     * response as ZATCA's answer.
+     * timed out or the body is larger than the limit. If you store an incomplete response,
+     * store that it is incomplete too.
      */
     val isComplete: Boolean
         get() = nativeCall(listOfNotNull(this)) {
@@ -84,6 +88,10 @@ class ZatcaHttpResponse internal constructor(internal val raw: com.fatoora.raw.Z
 
     private fun addHeader(name: String, value: String): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.addHeader(checkedText(name), checkedText(value)))
+    }
+
+    private fun markIncomplete(): Unit = nativeCall(listOfNotNull(this)) {
+        unwrap(raw.markIncomplete())
     }
 
     /**

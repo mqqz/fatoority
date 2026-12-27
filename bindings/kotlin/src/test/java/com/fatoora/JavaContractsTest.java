@@ -238,6 +238,23 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void aStoredIncompleteResponseIsDecodedWithoutItsRequest() {
+        byte[] accepted = "{\"validationResults\":{\"status\":\"PASS\"},\"clearanceStatus\":\"CLEARED\"}".getBytes(StandardCharsets.UTF_8);
+        java.util.Map<String, java.util.List<String>> none = java.util.Collections.emptyMap();
+        try (ZatcaHttpResponse stored = ZatcaHttpResponse.create(200, none, accepted);
+             ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Clearance, stored)) {
+            assertEquals(InvoiceOutcome.Accepted, response.getOutcome());
+        }
+        // Not the whole answer, even if it looks like one.
+        for (int status : new int[] {200, 208}) {
+            try (ZatcaHttpResponse stored = ZatcaHttpResponse.create(status, none, accepted, false)) {
+                assertFalse(stored.isComplete());
+                try { ValidationResponse.decodeResponse(InvoiceOperation.Clearance, stored).close(); fail("Expected NetworkException"); }
+                catch (NetworkException e) { assertEquals(Integer.valueOf(status), e.getHttpStatus()); assertTrue(e.shouldResendToConfirm()); }
+            }
+        }
+    }
+
     @Test public void aResponseFromAnotherHttpClientKeepsItsHeaders() {
         // HttpURLConnection has the status line under the key null.
         java.util.Map<String, java.util.List<String>> headers = new java.util.HashMap<>();

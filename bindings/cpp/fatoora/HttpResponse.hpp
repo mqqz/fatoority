@@ -26,6 +26,9 @@ namespace capi {
     typedef struct fatoora_HttpResponse_add_header_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_HttpResponse_add_header_result;
     fatoora_HttpResponse_add_header_result fatoora_HttpResponse_add_header(fatoora::capi::HttpResponse* self, diplomat::capi::DiplomatStringView name, diplomat::capi::DiplomatStringView value);
 
+    typedef struct fatoora_HttpResponse_mark_incomplete_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_HttpResponse_mark_incomplete_result;
+    fatoora_HttpResponse_mark_incomplete_result fatoora_HttpResponse_mark_incomplete(fatoora::capi::HttpResponse* self);
+
     uint16_t fatoora_HttpResponse_status(const fatoora::capi::HttpResponse* self);
 
     typedef struct fatoora_HttpResponse_headers_json_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_HttpResponse_headers_json_result;
@@ -58,6 +61,11 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
     auto result = fatoora::capi::fatoora_HttpResponse_add_header(this->AsFFI(),
         {name.data(), name.size()},
         {value.data(), value.size()});
+    return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::HttpResponse::mark_incomplete() {
+    auto result = fatoora::capi::fatoora_HttpResponse_mark_incomplete(this->AsFFI());
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 

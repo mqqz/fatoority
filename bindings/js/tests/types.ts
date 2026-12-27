@@ -48,6 +48,10 @@ declare const nodeHeaders: IncomingHeaders;
 declare const http2Headers: IncomingHeaders & { ':status'?: number };
 new HttpResponse(429, nodeHeaders, new Uint8Array());
 new HttpResponse(429, http2Headers, new Uint8Array());
+const storedAnswer: ValidationResponse = ValidationResponse.decodeHttpResponse(
+  InvoiceOperation.Reporting, new HttpResponse(200, {}, new Uint8Array(), { isComplete: false }));
+// @ts-expect-error SQLite has 0 and 1, which are no booleans
+new HttpResponse(200, {}, new Uint8Array(), { isComplete: 0 });
 // @ts-expect-error a response needs its headers and body
 new HttpResponse(429);
 // @ts-expect-error a status and body alone go to `decode`

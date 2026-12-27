@@ -182,6 +182,9 @@ static void crypto_contract() {
     auto own = fatoora::HttpResponse::new_(429, {}).ok().value();
     assert(own->add_header("Retry-After", "120").is_ok());
     assert(own->retry_after_seconds() == 120u && own->is_complete());
+    assert(own->mark_incomplete().is_ok() && !own->is_complete());
+    auto cut = fatoora::ValidationResponse::decode_http_response(fatoora::InvoiceOperation::Reporting, *own).err().value();
+    assert(cut->retry_after_seconds() == 120u && cut->should_resend_to_confirm());
     auto client_config = fatoora::Config::new_(fatoora::Environment::NonProduction).ok().value();
     auto offline = fatoora::ZatcaClient::new_(*client_config).ok().value();
     auto wrong_otp = offline->prepare_request_compliance_csid(*parsed_csr, std::string_view("12\0003", 4)).err().value();

@@ -8,7 +8,7 @@
 import * as generated from './generated/index.mjs';
 import { FatooraError, fromBindingError } from './errors.mjs';
 import { checkedOptions, evaluatedAtText, finding, isDate, report } from './report.mjs';
-import { installDecodeResponse, installRenewalOutcome } from './http.mjs';
+import { installDecodeHttpResponse, installDecodeResponse, installRenewalOutcome } from './http.mjs';
 import { byteResults, checkedArguments, hostTimeMethods, lists, optionalResults, properties } from './members.mjs';
 
 const { BindingError } = generated;
@@ -234,3 +234,4 @@ installDecodeResponse(generated.ComplianceRequest);
 installDecodeResponse(generated.ProductionRequest);
 installDecodeResponse(generated.RenewalRequest);
 installRenewalOutcome(generated.RenewalRequest);
+installDecodeHttpResponse(generated.ValidationResponse);

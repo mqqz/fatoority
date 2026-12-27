@@ -4,10 +4,11 @@ use std::time::Duration;
 
 /// An HTTP response as it arrived, from [`ZatcaClient::send`](super::ZatcaClient::send).
 ///
-/// Store the [status](Self::status) and [body](Self::body) before you decode them. With
-/// the operation of the request (or the environment, for credentials), they give the same
-/// result again later: see
-/// [`ValidationResponse::decode_response`](super::ValidationResponse::decode_response).
+/// Store the [status](Self::status), the [body](Self::body) and whether it is
+/// [complete](Self::is_complete) before you decode the response. With the operation of the
+/// request, they give the same result again later: see
+/// [`ValidationResponse::decode_http_response`](super::ValidationResponse::decode_http_response).
+/// For credentials, store the environment instead of the operation.
 ///
 /// The body of a response with credentials has the token and secret, and the body of a
 /// clearance has the invoice. `Debug` shows neither the body nor the headers.
@@ -15,16 +16,14 @@ use std::time::Duration;
 /// # Examples
 /// ```rust
 /// use fatoora_core::api::{InvoiceRequest, ValidationResponse, ZatcaClient, ZatcaError};
-/// # fn store(_: fatoora_core::api::InvoiceOperation, _: u16, _: &[u8]) {}
+/// # fn store(_: fatoora_core::api::InvoiceOperation, _: u16, _: &[u8], _: bool) {}
 ///
 /// async fn submit(
 ///     client: &ZatcaClient,
 ///     request: &InvoiceRequest, // from client.prepare_report_simplified_invoice(...)
 /// ) -> Result<ValidationResponse, ZatcaError> {
 ///     let response = client.send(request).await?;
-///     if response.is_complete() {
-///         store(request.operation(), response.status(), response.body());
-///     }
+///     store(request.operation(), response.status(), response.body(), response.is_complete());
 ///     request.decode_response(&response)
 /// }
 /// ```

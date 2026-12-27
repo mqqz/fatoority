@@ -124,6 +124,26 @@ def test_a_response_from_another_http_client_keeps_its_headers(headers):
     assert caught.value.retry_after is None
 
 
+def test_a_stored_incomplete_response_is_decoded_without_its_request():
+    accepted = b'{"validationResults":{"status":"PASS"},"clearanceStatus":"CLEARED"}'
+    decode, clearance = ValidationResponse.decode_http_response, InvoiceOperation.CLEARANCE
+    assert decode(clearance, HttpResponse(200, {}, accepted)).outcome is InvoiceOutcome.ACCEPTED
+    assert decode(clearance, HttpResponse(208, {}, b"")).outcome is InvoiceOutcome.DUPLICATE
+    # Not the whole answer, even if it looks like one.
+    for status, body in [(200, accepted), (208, b""), (208, accepted)]:
+        response = HttpResponse(status, {}, body, is_complete=False)
+        assert (response.is_complete, response.body) == (False, body)
+        with pytest.raises(NetworkError, match="the body is incomplete") as caught:
+            decode(clearance, response)
+        assert caught.value.http_status == status and caught.value.should_resend_to_confirm
+    # This status says enough, and the headers say how long to wait.
+    with pytest.raises(ApiError) as caught:
+        decode(InvoiceOperation.REPORTING, HttpResponse(503, {"Retry-After": "7"}, b"{", is_complete=False))
+    assert (caught.value.http_status, caught.value.retry_after) == (503, timedelta(seconds=7))
+    with pytest.raises(TypeError):
+        HttpResponse(200, {}, b"", False)  # Named, so that a call says what it means.
+
+
 @pytest.mark.parametrize("status, headers, body", [(-1, {}, b""), (70000, {}, b""), (200, {"a": 1}, b""), (200, {}, "text")])
 def test_a_response_needs_a_status_text_headers_and_bytes(status, headers, body):
     with pytest.raises((TypeError, InvalidInputError)):
