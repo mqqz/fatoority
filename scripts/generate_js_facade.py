@@ -195,6 +195,10 @@ def constructor_errors(directory):
     classes = {path.name.removesuffix(".d.mts"): parsed[1]
                for path in sorted(directory.glob("*.d.mts")) if (parsed := parse(path))}
     own, statics, results = ({name: [] for name in classes} for _ in range(3))
+    # `BytesList.toArray` gives plain `Uint8Array`s, not `Bytes`.
+    lists = {bridge_lists.BYTES_LIST[::2]: []}
+    for entry in bridge_lists.LISTS:
+        lists.setdefault((entry.owner, bridge_lists.camel(entry.item)), []).append(bridge_lists.camel(entry.name))
     for owner, members in classes.items():
         for _, static, method, params, ret in members:
             if owner in UNCHANGED or (owner, method) in DEPRECATED or (owner, method) in INTERNAL:
@@ -208,7 +212,9 @@ def constructor_errors(directory):
             if params.endswith(HOST_TIME):
                 public = public.removesuffix("At")
             table = results if not static else own if made == owner else statics
-            table[made].append(f"{owner}.{public}")
+            # The item at an index is deprecated: name the list instead.
+            for public in lists.get((owner, method), [public]):
+                table[made].append(f"{owner}.{public}")
     for name, producer in MAIN_PRODUCERS.items():
         if producer not in results.get(name, []):
             raise SystemExit(f"{producer} does not return a {name}; update MAIN_PRODUCERS")

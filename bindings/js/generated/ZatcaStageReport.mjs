@@ -24,7 +24,7 @@ export class ZatcaStageReport {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("ZatcaStageReport has no public constructor; it is returned by ZatcaValidationReport.stage()");
+            throw new TypeError("ZatcaStageReport has no public constructor; it is returned by ZatcaValidationReport.stages()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

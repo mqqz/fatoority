@@ -18,7 +18,7 @@ export class ValidationMessage {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("ValidationMessage has no public constructor; it is returned by ValidationResults.infoMessage(), ValidationResults.warningMessage() and ValidationResults.errorMessage()");
+            throw new TypeError("ValidationMessage has no public constructor; it is returned by ValidationResults.infos(), ValidationResults.warnings() and ValidationResults.errors()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
