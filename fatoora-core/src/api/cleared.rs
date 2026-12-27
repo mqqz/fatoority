@@ -76,10 +76,7 @@ impl ClearedInvoice {
     ///   cannot check this kind of signature, for example when there are two. That says
     ///   nothing about the signature.
     pub fn verify_signature(&self) -> Result<(), ZatcaError> {
-        cleared::verify_signature(&self.xml).map_err(|problem| ZatcaError::ClearedInvoice {
-            http_status: None,
-            problem,
-        })
+        cleared::verify_signature(&self.xml).map_err(not_from_a_request)
     }
 
     /// The certificate that is next to the new signature in the XML, to record who signed or
@@ -109,10 +106,15 @@ impl ClearedInvoice {
     /// [`UnsupportedSignature`](ClearedInvoiceProblem::UnsupportedSignature) if the XML does
     /// not have exactly one certificate that can be read.
     pub fn signer_certificate(&self) -> Result<crate::certificate::Certificate, ZatcaError> {
-        cleared::signer_certificate(&self.xml).map_err(|problem| ZatcaError::ClearedInvoice {
-            http_status: None,
-            problem,
-        })
+        cleared::signer_certificate(&self.xml).map_err(not_from_a_request)
+    }
+}
+
+/// A problem that reading the stored invoice found: nothing was sent, so it has no status.
+fn not_from_a_request(problem: ClearedInvoiceProblem) -> ZatcaError {
+    ZatcaError::ClearedInvoice {
+        http_status: None,
+        problem,
     }
 }
 
