@@ -105,6 +105,9 @@ The old names still work and are deprecated.
   XML, UUID, invoice hash and QR code. `ClearedInvoice::verify_signature` checks the new
   signature with the certificate in the invoice. It does not check whose certificate that
   is, and always fails in the sandbox, which returns a certificate that does not match.
+- `LineItem::gross_amount` gives the amount of a line with VAT (KSA-12), as the XML states it,
+  and `None` if the line leaves it out. Before, only `has_gross_amount` said whether it was
+  there, and `Decimal` has no arithmetic to add the two amounts.
 - `ClearedInvoice::signer_certificate` gives the certificate next to ZATCA's signature, to record
   who signed or to notice that the key changed. It is read and not checked.
   `Certificate::public_key_spki_der` gives the bytes of the key of any certificate, to compare
@@ -382,6 +385,9 @@ The old names still work and are deprecated.
   (`ClearedInvoiceException` in C#, Kotlin, Java and Dart) with a `reason`, and a `field` if
   one differs. It extends the parse error that 0.8 gave. In C and C++ the details type
   `api_cleared_invoice` has both.
+- The amount of a line with VAT, as in Rust: `gross_amount` in each language's spelling and
+  decimal type, and null if the line leaves it out. In Python it is a field of a line that
+  is read from an invoice, and no argument.
 - `signer_certificate` on a cleared invoice and `public_key_spki_der` on a certificate, as in
   Rust and in each language's spelling.
 - Signing at a time that you give, as in Rust: `sign_at`, `sign_xml_at` and `begin_signing_at`

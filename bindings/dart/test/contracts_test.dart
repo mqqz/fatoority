@@ -157,6 +157,8 @@ void main() {
       expect(item.unitPrice, d('10.5'));
       expect(item.totalAmount, d('21'));
       expect(item.vatAmount, d('3.15'));
+      // Issue 201: the amount with VAT, as the XML states it.
+      expect(item.grossAmount, d('24.15'));
       expect(item.hasVatRate, isTrue);
       const precise = '1234.567890123456789';
       expect(lineItem(quantity: precise).quantity.toString(), precise);

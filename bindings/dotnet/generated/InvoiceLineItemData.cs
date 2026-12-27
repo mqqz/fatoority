@@ -33,6 +33,7 @@ public sealed record InvoiceLineItemData
         HasVatRate = native.HasVatRate;
         HasTaxTotal = native.HasTaxTotal;
         HasGrossAmount = native.HasGrossAmount;
+        GrossAmount = native.GrossAmount;
         VatCategory = native.VatCategory;
         Allowances = native.Allowances;
         Charges = native.Charges;
@@ -139,6 +140,12 @@ public sealed record InvoiceLineItemData
     /// Whether the XML states the line amount including VAT.
     /// </summary>
     public bool HasGrossAmount { get; }
+
+    /// <summary>
+    /// The line amount with VAT (KSA-12, <c>cbc:RoundingAmount</c>), as the XML states it: the
+    /// total amount plus the VAT amount. Absent if the line leaves it out of the XML.
+    /// </summary>
+    public decimal? GrossAmount { get; }
 
     /// <summary>
     /// The VAT category.

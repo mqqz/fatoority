@@ -217,6 +217,8 @@ def test_line_tax_presence_survives_python_value_rebuild():
         assert item.omitted_vat_rate == (not rate_present)
         assert item.omitted_tax_amount == (not tax_present)
         assert item.omitted_gross_amount == (not gross_present)
+        # Issue 201: the amount with VAT is the one in the XML, and None without one.
+        assert item.gross_amount == (item.total_amount + item.vat_amount if gross_present else None)
         rebuilt = builder()
         rebuilt.add_item(item)
         result = rebuilt.build()

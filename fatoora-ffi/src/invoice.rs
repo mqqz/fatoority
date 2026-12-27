@@ -2100,6 +2100,11 @@ pub mod ffi {
         pub fn has_gross_amount(&self) -> bool {
             self.0.has_gross_amount()
         }
+        /// The line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it: the
+        /// total amount plus the VAT amount. Absent if the line leaves it out of the XML.
+        pub fn gross_amount(&self, out: &mut DiplomatWrite) -> Option<()> {
+            write_optional(self.0.gross_amount().map(|v| v.to_string()), out)
+        }
         pub fn vat_category(&self) -> VatCategory {
             self.0.vat_category().into()
         }

@@ -17,7 +17,7 @@ export const properties = {
   HttpResponse: ['status', 'headersJson', 'isComplete', 'retryAfterSeconds'],
   InvoiceData: ['issueTime', 'issueDate', 'paymentMeansLen', 'purchaseOrderId', 'contractId', 'paymentInstruction', 'actualDeliveryDate', 'latestDeliveryDate', 'taxCurrency', 'taxCurrencyAmount', 'adjustmentsLen', 'id', 'uuid', 'previousInvoiceHash', 'paymentMeansCode', 'currency', 'issueDatetime', 'invoiceLevelCharge', 'invoiceLevelDiscount', 'allowanceReason', 'invoiceCounter', 'vatCategory', 'flags', 'invoiceTypeKind', 'invoiceSubType', 'lineItemsLen', 'originalInvoiceReason', 'notesLen', 'billingReferencesLen'],
   InvoiceFlag: ['bit'],
-  InvoiceLineItem: ['itemGrossPrice', 'itemPriceDiscount', 'itemPriceBaseQuantity', 'itemPriceBaseQuantityUnitCode', 'adjustmentsLen', 'documentReferencesLen', 'taxSubtotalsLen', 'id', 'description', 'unitCode', 'quantity', 'unitPrice', 'totalAmount', 'vatRate', 'vatAmount', 'hasVatRate', 'hasTaxTotal', 'hasGrossAmount', 'vatCategory'],
+  InvoiceLineItem: ['itemGrossPrice', 'itemPriceDiscount', 'itemPriceBaseQuantity', 'itemPriceBaseQuantityUnitCode', 'adjustmentsLen', 'documentReferencesLen', 'taxSubtotalsLen', 'id', 'description', 'unitCode', 'quantity', 'unitPrice', 'totalAmount', 'vatRate', 'vatAmount', 'hasVatRate', 'hasTaxTotal', 'hasGrossAmount', 'grossAmount', 'vatCategory'],
   InvoiceNote: ['languageId', 'language', 'text'],
   InvoiceRequest: ['method', 'url', 'headersJson', 'operation'],
   InvoiceTotals: ['vatBreakdownLen', 'taxInclusive', 'taxAmount', 'lineExtension', 'allowanceTotal', 'chargeTotal', 'taxableAmount', 'prepaidAmount', 'payableRoundingAmount', 'payableAmount'],

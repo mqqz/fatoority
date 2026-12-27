@@ -1019,6 +1019,9 @@ FatooraStatus fatoora_invoice_line_item_has_tax_total(const FatooraInvoiceLineIt
 FatooraStatus fatoora_invoice_line_item_has_gross_amount(const FatooraInvoiceLineItem *self,
     bool *out,
     FatooraError **error);
+FatooraStatus fatoora_invoice_line_item_gross_amount(const FatooraInvoiceLineItem *self,
+    char **out,
+    FatooraError **error);
 FatooraStatus fatoora_invoice_line_item_vat_category(const FatooraInvoiceLineItem *self,
     FatooraVatCategory *out,
     FatooraError **error);

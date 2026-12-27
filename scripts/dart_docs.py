@@ -168,6 +168,7 @@ totalAmount: The net amount, excluding VAT.
 unitCode: The unit of [quantity], such as `PCE`.
 unitPrice: The net price, excluding VAT.
 vatAmount: The VAT amount.
+grossAmount: The amount with VAT (KSA-12), as the XML states it: [totalAmount] plus [vatAmount]. Null if the line leaves it out of the XML.
 vatCategory: The VAT category.
 vatRate: The VAT rate in percent. Zero when the XML does not state one.
 withDocumentReference: Returns a copy that also refers to [reference], such as a prepayment invoice.

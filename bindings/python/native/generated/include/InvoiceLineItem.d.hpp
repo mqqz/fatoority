@@ -125,6 +125,14 @@ public:
 
   inline bool has_gross_amount() const;
 
+  /**
+   * The line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it: the
+   * total amount plus the VAT amount. Absent if the line leaves it out of the XML.
+   */
+  inline std::optional<std::string> gross_amount() const;
+  template<typename W>
+  inline std::optional<std::monostate> gross_amount_write(W& writeable_output) const;
+
   inline _native::VatCategory vat_category() const;
 
     inline const _native::capi::InvoiceLineItem* AsFFI() const;

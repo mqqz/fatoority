@@ -1545,6 +1545,13 @@ fn tax_presence_crosses_binding_snapshots_without_hiding_amounts() {
         assert!(!item.has_vat_rate());
         assert_eq!(item.has_tax_total(), tax);
         assert_eq!(item.has_gross_amount(), gross);
+        // Issue 201: the amount with VAT, as the XML states it, and nothing without one.
+        let mut stated = None;
+        let amount = written(|out| stated = item.gross_amount(out));
+        assert_eq!(
+            (stated.is_some(), amount.as_str()),
+            (gross, if gross { "100" } else { "" })
+        );
         let mut b = builder();
         ok(b.add_item(&item));
         let invoice = ok(b.build());

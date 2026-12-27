@@ -52,7 +52,7 @@ DECIMAL_OUTPUTS = {
     "InvoiceData": {"invoiceLevelCharge", "invoiceLevelDiscount", "taxCurrencyAmount"},
     "InvoiceLineItem": {
         "itemGrossPrice", "itemPriceBaseQuantity", "itemPriceDiscount", "quantity",
-        "totalAmount", "unitPrice", "vatAmount", "vatRate",
+        "grossAmount", "totalAmount", "unitPrice", "vatAmount", "vatRate",
     },
     "InvoiceTotals": {
         "allowanceTotal", "chargeTotal", "lineExtension", "payableAmount",

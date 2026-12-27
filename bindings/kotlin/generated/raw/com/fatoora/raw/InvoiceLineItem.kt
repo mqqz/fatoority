@@ -39,6 +39,7 @@ internal interface InvoiceLineItemLib: Library {
     fun fatoora_InvoiceLineItem_has_vat_rate(handle: Pointer): Byte
     fun fatoora_InvoiceLineItem_has_tax_total(handle: Pointer): Byte
     fun fatoora_InvoiceLineItem_has_gross_amount(handle: Pointer): Byte
+    fun fatoora_InvoiceLineItem_gross_amount(handle: Pointer, write: Pointer): OptionUnit
     fun fatoora_InvoiceLineItem_vat_category(handle: Pointer): Int
 }
 
@@ -561,6 +562,24 @@ class InvoiceLineItem internal constructor (
 
         val returnVal = lib.fatoora_InvoiceLineItem_has_gross_amount(handle);
         return (returnVal > 0)
+    }
+
+    /**
+     * The line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it: the
+     * total amount plus the VAT amount. Absent if the line leaves it out of the XML.
+     */
+    fun grossAmount(): String? {
+        val write = DW.lib.diplomat_buffer_write_create(0)
+        val returnVal = lib.fatoora_InvoiceLineItem_gross_amount(handle, write);
+
+        if (returnVal.option() == null) {
+            DW.lib.diplomat_buffer_write_destroy(write)
+            return null
+        }
+
+        val returnString = DW.writeToString(write)
+        return returnString
+
     }
 
     fun vatCategory(): VatCategory {

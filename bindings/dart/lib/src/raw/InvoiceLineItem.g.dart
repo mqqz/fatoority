@@ -376,6 +376,18 @@ final class InvoiceLineItem implements ffi.Finalizable {
     return result;
   }
 
+  /// The line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it: the
+  /// total amount plus the VAT amount. Absent if the line leaves it out of the XML.
+  String? grossAmount() {
+    final write = _Write();
+    final result = _fatoora_InvoiceLineItem_gross_amount(_ffi, write._ffi);
+    if (!result.isOk) {
+      write.discard();
+      return null;
+    }
+    return write.finalize();
+  }
+
   VatCategory vatCategory() {
     final result = _fatoora_InvoiceLineItem_vat_category(_ffi);
     return VatCategory.values[result];
@@ -580,6 +592,12 @@ external bool _fatoora_InvoiceLineItem_has_tax_total(ffi.Pointer<ffi.Opaque> sel
 @ffi.Native<ffi.Bool Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceLineItem_has_gross_amount')
 // ignore: non_constant_identifier_names
 external bool _fatoora_InvoiceLineItem_has_gross_amount(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidVoid Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceLineItem_gross_amount')
+// ignore: non_constant_identifier_names
+external _ResultVoidVoid _fatoora_InvoiceLineItem_gross_amount(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

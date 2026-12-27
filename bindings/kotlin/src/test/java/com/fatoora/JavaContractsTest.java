@@ -398,6 +398,7 @@ public class JavaContractsTest {
             BigDecimal total = item.getTotalAmount();
             assertEquals(0, new BigDecimal("21").compareTo(total));
             assertEquals(0, new BigDecimal("3.15").compareTo(item.getVatAmount()));
+            assertEquals(0, new BigDecimal("24.15").compareTo(item.getGrossAmount()));
             assertTrue(item.hasVatRate());
             assertFalse(report.isValid());
             assertTrue(report.hasErrors());

@@ -1080,6 +1080,39 @@ public partial class InvoiceLineItem: IDisposable
         }
     }
 
+    public decimal? GrossAmount
+    {
+        get
+        {
+            unsafe
+            {
+                BorrowLease<Raw.InvoiceLineItem>? selfLease = null;
+                try
+                {
+                    selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                    DiplomatWrite writeable = new DiplomatWrite();
+                    try
+                    {
+                        var result = Raw.InvoiceLineItem.GrossAmount(selfLease!.Ptr, &writeable);
+                        if (!result.IsSome)
+                        {
+                            return null;
+                        }
+                        return FatooraDecimal.Parse(writeable.ToUnicode());
+                    }
+                    finally
+                    {
+                        writeable.Dispose();
+                    }
+                }
+                finally
+                {
+                    selfLease?.Release();
+                }
+            }
+        }
+    }
+
     public VatCategory VatCategory
     {
         get

@@ -848,6 +848,7 @@ using (var anonymous = ComplianceCsid.Create(ZatcaEnvironment.Simulation, null, 
     var item = data.LineItems.Single();
     var (references, payments, notes, adjustments) = (data.BillingReferences, data.PaymentMeansList, data.Notes, data.Adjustments);
     Check(item.Description == "case" && item.Quantity == 3m && item.TotalAmount == 275m, "Line item list");
+    Check(item.HasGrossAmount && item.GrossAmount == item.TotalAmount + item.VatAmount, "Line amount with VAT");
     Check(item.Allowances.Single() is { Value: 30m, BaseAmount: 300m, Percentage: 10m, Reason: "rebate", ReasonCode: "95" }, "Line allowances");
     Check(item.Charges.Single() is { Value: 5m, BaseAmount: null }, "Line charges");
     Check(item.ItemSellerIdentifier is { Value: "SKU-1", Scheme: null } && item.ItemBuyerIdentifier is null, "Optional parts of a line");

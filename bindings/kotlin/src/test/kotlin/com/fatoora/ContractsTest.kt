@@ -269,6 +269,8 @@ class ContractsTest {
             assertEquals(0, BigDecimal("10.5").compareTo(item.unitPrice))
             assertEquals(0, BigDecimal("21").compareTo(item.totalAmount))
             assertEquals(0, BigDecimal("3.15").compareTo(item.vatAmount))
+            // Issue 201: the amount with VAT, as the XML states it.
+            assertEquals(0, BigDecimal("24.15").compareTo(item.grossAmount))
             assertEquals(0, BigDecimal("15").compareTo(item.vatRate))
             assertTrue(item.hasVatRate)
         }

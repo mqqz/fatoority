@@ -614,6 +614,26 @@ export class InvoiceLineItem {
         }
     }
 
+    /**
+     * The line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it: the
+     * total amount plus the VAT amount. Absent if the line leaves it out of the XML.
+     */
+    grossAmount() {
+        const write = new diplomatRuntime.DiplomatWriteBuf(wasm);
+
+
+        const result = wasm.fatoora_InvoiceLineItem_gross_amount(this.ffiValue, write.buffer);
+
+        try {
+            return result === 0 ? null : write.readString8();
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            write.free();
+        }
+    }
+
     vatCategory() {
 
         const result = wasm.fatoora_InvoiceLineItem_vat_category(this.ffiValue);

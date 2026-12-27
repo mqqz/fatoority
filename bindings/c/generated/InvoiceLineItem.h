@@ -107,6 +107,9 @@ bool fatoora_InvoiceLineItem_has_tax_total(const InvoiceLineItem* self);
 
 bool fatoora_InvoiceLineItem_has_gross_amount(const InvoiceLineItem* self);
 
+typedef struct fatoora_InvoiceLineItem_gross_amount_result { bool is_ok;} fatoora_InvoiceLineItem_gross_amount_result;
+fatoora_InvoiceLineItem_gross_amount_result fatoora_InvoiceLineItem_gross_amount(const InvoiceLineItem* self, DiplomatWrite* write);
+
 VatCategory fatoora_InvoiceLineItem_vat_category(const InvoiceLineItem* self);
 
 void fatoora_InvoiceLineItem_destroy(InvoiceLineItem* self);
