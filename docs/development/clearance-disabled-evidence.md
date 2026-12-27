@@ -26,7 +26,8 @@ too. So is this message with another status, or in the answer to another request
 The error only means something if the clearance was sent with `Clearance-Status: 1`, as `clear_standard_invoice` always does
 outside the sandbox. The sandbox [gives the same answer](#captured-from-the-sandbox) to `Clearance-Status: 0`, although
 clearance works there. That is the only known way to try the workflow, so `ZatcaClientBuilder::disable_sandbox_clearance` sends
-it. A client for simulation or production cannot be built with that setting. `decode_response` does not know which header was sent.
+it. A client for simulation or production cannot be built with that setting, and neither can one whose endpoint is on
+ZATCA's server but is not the sandbox. The library cannot see where a server of your own forwards the requests. `decode_response` does not know which header was sent.
 
 If the body of the 303 breaks off, the error is `ResponseRead`, and the caller asks for clearance again.
 
@@ -80,11 +81,12 @@ The caller's header caused this 303. It shows what the answer looks like, not th
   | --- | --- | --- |
   | `clear_standard_invoice` | `1` | The specification: "1" when clearance is enabled. With `0` the sandbox answers 303. |
   | `report_standard_invoice` | `0` | The specification: "0" when clearance is disabled, the only time for this call. The sandbox accepted it. |
-  | `report_simplified_invoice` | `0` | We found no document that says what the header means for an invoice that is never cleared. The sandbox accepted `0`, which the examples and live tests of the library always sent. |
+  | `report_simplified_invoice` | `0` | Not settled by the documents. Read literally, the specification gives `1` while clearance is enabled, but it does not say what the header means for an invoice that is never cleared. We keep `0`: the examples and live tests of the library always sent it, and the sandbox accepted it. |
 
   Requests that developers posted have the same values: [`0` for a report](https://zatca1.discourse.group/t/3648) and
-  [`1` for a clearance](https://zatca1.discourse.group/t/3381). Another one reports with `1`, and ZATCA staff say that
-  neither API needs the header, so a report with `1` may work as well.
+  [`1` for a clearance](https://zatca1.discourse.group/t/3381). Another developer in the first thread reports with `1`, and
+  ZATCA staff [say that neither API needs the header](https://zatca1.discourse.group/t/clearance-flag-enable-and-disable/7905),
+  so a report with `1` may work as well.
 - **HTTP 409 is an error**, not `InvoiceOutcome::Duplicate`, because ZATCA describes it only for simplified (B2C)
   invoices. This is why there is an `InvoiceOperation::StandardReporting`.
 - **The client never sends the second request.** A 303 from the Reporting API is an ordinary error, so nothing can

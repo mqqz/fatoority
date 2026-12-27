@@ -66,7 +66,8 @@ The old names still work and are deprecated.
 
 - `ZatcaClientBuilder::disable_sandbox_clearance` makes the sandbox answer every clearance as
   if ZATCA had disabled clearance, to try what your application does then. For simulation and
-  production `build` fails with `ClientConfigProblem::SandboxOnly`.
+  production, or with their address as the endpoint, `build` fails with
+  `ClientConfigProblem::SandboxOnly`.
 - `ValidationResponse::match_cleared_invoice` checks that the cleared invoice in a
   response is the one you submitted, and returns it as a `ClearedInvoice` with the exact
   XML, UUID, invoice hash and QR code. `ClearedInvoice::verify_signature` checks the new

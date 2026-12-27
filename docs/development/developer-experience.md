@@ -53,8 +53,8 @@ against the published packages, so the ones that need 0.9 are skipped until it i
 | Some examples expected `REPORTED` after `ensure_accepted`, but a duplicate passes too, with any status | They print the outcome |
 | The guides told you to correct the invoice after every error from `ensure_accepted`, also for an unknown answer | They tell the two apart, and say when a correction, the next place in the chain or a credit note is right |
 | "Never sign it again" came without the reason | The hash stays the same, so it does not show that your copy is no longer the document that ZATCA has |
-| In JavaScript, `new` on a class with a factory gave an empty object that still worked: the hash of an empty `SignedInvoice` was `""` | It throws a `TypeError` that names the factory |
-| Every call to report or clear needed a `ClearanceMode`, only one value was right for each, and the wrong one was sent | The call decides. `disable_sandbox_clearance` on the client shows what the sandbox answers while clearance is disabled. |
+| In JavaScript, `new` on a class with a factory gave an empty object that still worked: the hash of an empty `SignedInvoice` was `""` | It throws a `TypeError` that names the factory, or the method that returns such an object |
+| Every call to report or clear needed a `ClearanceMode`, although our examples always used the same value for the same call. The other one made the sandbox refuse a clearance. | The call decides. `disable_sandbox_clearance` on the client shows what the sandbox answers while clearance is disabled. |
 
 ## What an application still has to do itself
 

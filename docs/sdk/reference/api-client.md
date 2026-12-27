@@ -346,7 +346,8 @@ pass **the same signed invoice** to `{{ "fatoora_zatca_client_" if slug == "c" }
 
 **You can try this in the sandbox**, although clearance works there. Create the client with the
 [setting](#client-settings) `{{ {"rust": "ZatcaClientBuilder::disable_sandbox_clearance", "python": "disable_sandbox_clearance=True", "csharp": "DisableSandboxClearance = true", "java": "disableSandboxClearance()", "kotlin": "disableSandboxClearance = true", "c": "fatoora_zatca_client_builder_disable_sandbox_clearance"}.get(slug, "disableSandboxClearance: true") }}`. Every clearance then gets this error, and the
-sandbox accepts the report of the same signed invoice. For simulation and production you cannot create such a client.
+sandbox accepts the report of the same signed invoice. You cannot create such a client for simulation or
+production, nor with their address as its endpoint.
 
 An HTTP 303 alone does not prove that clearance is disabled, because a proxy can redirect too. The library also looks for
 the English message of ZATCA's API documentation. Any other 303 is an ordinary {% if slug == "rust" %}`ZatcaError::Response`{% elif slug == "c" %}`FATOORA_API` error{% elif slug in ("python", "javascript") %}`ApiError`{% else %}`ApiException`{% endif %}. So do not
