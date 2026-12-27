@@ -297,10 +297,15 @@ impl ZatcaError {
     /// request, so a timeout is `true` for every other request too.
     ///
     /// # Examples
+    /// The example is the answer for one error, not a retry policy. A queue also needs a limit
+    /// on the attempts, a pause between them ([`retry_after`](Self::retry_after) if ZATCA gave
+    /// one), the time of the first attempt, because of the 24 hours above, and the earlier
+    /// attempts without an answer: one of them may have reached ZATCA, whatever a later
+    /// attempt says.
     /// ```rust
     /// use fatoora_core::api::ZatcaError;
     ///
-    /// /// Whether the same signed XML goes back into the queue.
+    /// /// Whether this error alone asks for the same signed XML once more.
     /// fn send_again(error: &ZatcaError) -> bool {
     ///     error.should_resend_to_confirm() || error.is_transient()
     /// }
@@ -976,6 +981,10 @@ impl ZatcaClient {
     /// invoice for clearance again. Another redirect does not allow a report either: keep the
     /// answer and ask ZATCA.
     ///
+    /// Every clearance of this invoice counts, not only the last. If an earlier one got no
+    /// answer, ZATCA may have cleared the invoice then, and a report would make it cleared and
+    /// reported. Ask ZATCA what happened to it before you report.
+    ///
     /// If the report itself gets no answer, ZATCA may have the invoice. Report the same signed
     /// invoice again. HTTP 409 is an error here and can mean that the invoice was reported the
     /// first time: read its message, and do not make a new invoice.
@@ -1366,10 +1375,14 @@ impl ZatcaClient {
     ///   is not a valid validation response.
     ///
     /// # Examples
+    /// The example is for the first clearance of an invoice. It reports as soon as ZATCA says
+    /// that clearance is disabled, which is only right if no earlier clearance of the same
+    /// invoice is without an answer.
     /// ```rust
     /// use fatoora_core::api::{ProductionCsid, ValidationResponse, ZatcaClient, ZatcaError};
     /// use fatoora_core::invoice::SignedInvoice;
     ///
+    /// /// Call it for an invoice that was not sent before.
     /// async fn submit(
     ///     client: &ZatcaClient,
     ///     invoice: &SignedInvoice,
