@@ -196,3 +196,25 @@ fn a_stored_incomplete_response_never_gives_an_outcome() {
         }
     }
 }
+
+/// Issue 153: the 409 of a simplified report is a duplicate only with its whole body.
+#[test]
+fn a_report_409_that_broke_off_asks_for_the_same_request_once_more() {
+    let operation = InvoiceOperation::Reporting;
+    let cut = HttpResponse::new(409, [], "{").interrupted("lost");
+    let error = ValidationResponse::decode_http_response(operation, &cut).unwrap_err();
+    assert!(matches!(
+        error,
+        ZatcaError::ResponseRead {
+            http_status: 409,
+            ..
+        }
+    ));
+    // Nothing is left to find out about the invoice, but the same request gets the answer.
+    assert!(!error.should_resend_to_confirm());
+    assert!(error.is_transient());
+
+    let complete =
+        ValidationResponse::decode_http_response(operation, &HttpResponse::new(409, [], ""));
+    assert_eq!(complete.unwrap().outcome(), InvoiceOutcome::Duplicate);
+}

@@ -253,9 +253,14 @@ impl ZatcaError {
     /// - A standard invoice that was reported with HTTP 409 may be reported already, but
     ///   sending it again does not settle that. Read the message, or ask ZATCA.
     /// - After HTTP 401 or 403, fix the credentials first.
-    /// - After HTTP 303, 400 or 409, the status counts even if the body is lost
-    ///   ([`ResponseRead`](Self::ResponseRead), [`ResponseTooLarge`](Self::ResponseTooLarge)).
-    ///   Sending the same request again only gets you the message.
+    /// - After HTTP 303, 400 or 409 without its whole body
+    ///   ([`ResponseRead`](Self::ResponseRead), [`ResponseTooLarge`](Self::ResponseTooLarge)),
+    ///   the status says what a complete answer of that status would, and only its message
+    ///   is lost. Send the same request once more to get it:
+    ///   [`is_transient`](Self::is_transient) is `true` if the body broke off. An incomplete
+    ///   answer is never decoded to an outcome, so the HTTP 409 for a simplified invoice
+    ///   that was already reported is [`InvoiceOutcome::Duplicate`] only on that second,
+    ///   complete answer.
     ///
     /// Only ask about the error of a report or a clearance. The error does not know its
     /// request, so a timeout is `true` for every other request too.

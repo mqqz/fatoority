@@ -184,7 +184,7 @@ status, because nothing is sent. The outcome of the response is what counts, so 
 | An unsent request | Nothing reached ZATCA | No | If it is transient, send it later. If not, fix the cause: the settings, the credentials, the input or the kind of invoice. |
 | A network error without an HTTP status | **Not known**: ZATCA may have it | **Yes** | Wait, then send the same signed XML again |
 | A network error with an HTTP status of 2xx | **Not known**: an answer came, but broke off or was too large | **Yes** | The same. If it was too large, raise the [limit](#client-settings) first. |
-| A network error with HTTP 303, 400 or 409 | What the row of that status says, but its message is lost | No | Send the same signed XML once more to get the message. If the answer was too large, raise the [limit](#client-settings) first. |
+| A network error with HTTP 303, 400 or 409 | What the row of that status says, but its message is lost | No | Send the same signed XML once more to get the message. If the answer was too large, raise the [limit](#client-settings) first. For a simplified invoice with HTTP 409, the complete answer is the duplicate response: ZATCA has it. |
 | HTTP 401 or 403 | The credentials were refused | No | Fix them, then send the same signed XML |
 | HTTP 429 or 5xx | ZATCA or its gateway has a problem now. Treat it as **not known**. | **Yes** | Wait for `{{ asks[3] }}` if it is there, then send the same signed XML again |
 | A successful status that cannot be read | **Not known** | **Yes** | [Keep the answer](#send) and send the same signed XML again |
