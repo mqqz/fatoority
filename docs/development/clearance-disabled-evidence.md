@@ -23,10 +23,10 @@ The specification has a spelling mistake: "Clearance is deactiviated. Please use
 corrects it. Every other 303 is an ordinary `ZatcaError::Response`, because a proxy or a login page can redirect
 too. So is this message with another status, or in the answer to another request.
 
-The error only means something if the clearance was sent with `ClearanceMode::Enabled`. The sandbox
-[gives the same answer](#captured-from-the-sandbox) to `Clearance-Status: 0`, although clearance works there. The
-library does not check this, because `decode_response` does not know which header was sent. That header is also the only
-known way to try the workflow in the sandbox.
+The error only means something if the clearance was sent with `Clearance-Status: 1`, as `clear_standard_invoice` always does
+outside the sandbox. The sandbox [gives the same answer](#captured-from-the-sandbox) to `Clearance-Status: 0`, although
+clearance works there. That is the only known way to try the workflow, so `ZatcaClientBuilder::disable_sandbox_clearance` sends
+it. A client for simulation or production cannot be built with that setting. `decode_response` does not know which header was sent.
 
 If the body of the 303 breaks off, the error is `ResponseRead`, and the caller asks for clearance again.
 
@@ -74,7 +74,17 @@ The caller's header caused this 303. It shows what the answer looks like, not th
 
 - **The same document goes in both requests.** The bodies are the same, and the message asks for "the document" to be
   sent to the other API. Nothing asks for a new UUID, counter or hash.
-- **`report_standard_invoice` always sends `Clearance-Status: 0`**, so there is no setting for it.
+- **The call decides the `Clearance-Status`**, so no call has a setting for it:
+
+  | Call | Sends | Why |
+  | --- | --- | --- |
+  | `clear_standard_invoice` | `1` | The specification: "1" when clearance is enabled. With `0` the sandbox answers 303. |
+  | `report_standard_invoice` | `0` | The specification: "0" when clearance is disabled, the only time for this call. The sandbox accepted it. |
+  | `report_simplified_invoice` | `0` | We found no document that says what the header means for an invoice that is never cleared. The sandbox accepted `0`, which the examples and live tests of the library always sent. |
+
+  Requests that developers posted have the same values: [`0` for a report](https://zatca1.discourse.group/t/3648) and
+  [`1` for a clearance](https://zatca1.discourse.group/t/3381). Another one reports with `1`, and ZATCA staff say that
+  neither API needs the header, so a report with `1` may work as well.
 - **HTTP 409 is an error**, not `InvoiceOutcome::Duplicate`, because ZATCA describes it only for simplified (B2C)
   invoices. This is why there is an `InvoiceOperation::StandardReporting`.
 - **The client never sends the second request.** A 303 from the Reporting API is an ordinary error, so nothing can

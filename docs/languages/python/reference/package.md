@@ -39,7 +39,6 @@ These are `IntEnum` classes:
 | `VatCategory` | `EXEMPT`, `STANDARD`, `ZERO`, `OUT_OF_SCOPE` |
 | `InvoiceFlag` | `THIRD_PARTY`, `NOMINAL`, `EXPORT`, `SUMMARY`, `SELF_BILLED` |
 | `InvoiceOutcome` | `ACCEPTED`, `REJECTED`, `DUPLICATE`, `UNKNOWN` |
-| `ClearanceMode` | `DISABLED`, `ENABLED` |
 | `InvoiceOperation` | `REPORTING`, `CLEARANCE`, `COMPLIANCE`, `STANDARD_REPORTING` |
 
 The statuses in a ZATCA response are `str` enums, so
@@ -124,18 +123,17 @@ python -m pip install "fatoority[async]"
 ```
 
 ```python
-from fatoora import AsyncZatcaClient, ClearanceMode, Config, Environment
+from fatoora import AsyncZatcaClient, Config, Environment
 
 async def report(invoice, pcsid):
     async with AsyncZatcaClient(Config(Environment.SIMULATION), timeout=30) as client:
-        response = await client.report_simplified_invoice(
-            invoice, pcsid, clearance=ClearanceMode.DISABLED)
+        response = await client.report_simplified_invoice(invoice, pcsid)
     response.ensure_accepted()
     return response
 ```
 
-- The settings are those of `ZatcaClient`: `timeout`, `connect_timeout`, `max_response_bytes`, `endpoint`
-  and `proxy`. You can also cancel a call, for example with `asyncio.wait_for`.
+- The settings are those of `ZatcaClient`: `timeout`, `connect_timeout`, `max_response_bytes`, `endpoint`,
+  `proxy` and `disable_sandbox_clearance`. You can also cancel a call, for example with `asyncio.wait_for`.
 - To set TLS options or your own connection pool, pass an `httpx.AsyncClient` as `http_client`. You
   close it yourself. It decides about proxies and connecting, so set those there. `proxy` or
   `connect_timeout` together with `http_client` raises `ValueError`. Its own timeouts count too.
