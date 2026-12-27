@@ -9,7 +9,7 @@ export class ValidationMessage {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

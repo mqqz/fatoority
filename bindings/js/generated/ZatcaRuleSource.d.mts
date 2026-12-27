@@ -11,7 +11,7 @@ export class ZatcaRuleSource {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

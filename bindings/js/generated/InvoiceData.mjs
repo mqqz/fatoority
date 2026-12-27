@@ -26,8 +26,7 @@ export class InvoiceData {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("InvoiceData is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("InvoiceData has no public constructor; use FinalizedInvoice.data or SignedInvoice.data");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

@@ -24,8 +24,7 @@ export class ComplianceRequest {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("ComplianceRequest is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("ComplianceRequest has no public constructor; use ZatcaClient.prepareRequestComplianceCsid");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

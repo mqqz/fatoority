@@ -28,8 +28,7 @@ export class ChainPosition {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("ChainPosition is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("ChainPosition has no public constructor; use ChainPosition.first, ChainPosition.after or ChainPosition.afterInvoice");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

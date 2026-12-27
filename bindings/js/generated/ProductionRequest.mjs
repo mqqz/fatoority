@@ -24,8 +24,7 @@ export class ProductionRequest {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("ProductionRequest is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("ProductionRequest has no public constructor; use ZatcaClient.prepareRequestProductionCsid");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

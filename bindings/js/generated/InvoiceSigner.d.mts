@@ -12,7 +12,7 @@ export class InvoiceSigner {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static fromPem(certPem: string, keyPem: string): InvoiceSigner;

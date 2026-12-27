@@ -18,7 +18,7 @@ export class LocallyValidatedInvoice {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

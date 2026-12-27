@@ -9,7 +9,7 @@ export class SigningKey {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static generate(): SigningKey;

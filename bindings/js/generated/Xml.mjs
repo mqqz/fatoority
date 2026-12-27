@@ -20,8 +20,7 @@ export class Xml {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("Xml is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("Xml has only static methods");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

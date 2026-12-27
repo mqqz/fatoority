@@ -20,8 +20,7 @@ export class Party {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("Party is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("Party has no public constructor; use InvoiceData.seller or InvoiceData.buyer");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

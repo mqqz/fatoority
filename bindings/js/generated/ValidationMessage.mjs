@@ -18,8 +18,7 @@ export class ValidationMessage {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("ValidationMessage is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("ValidationMessage has no public constructor; use ValidationResults.infoMessage, ValidationResults.warningMessage or ValidationResults.errorMessage");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

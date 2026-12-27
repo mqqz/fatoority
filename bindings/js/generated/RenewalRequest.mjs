@@ -24,8 +24,7 @@ export class RenewalRequest {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("RenewalRequest is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("RenewalRequest has no public constructor; use ZatcaClient.prepareRenewCsid");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

@@ -25,8 +25,7 @@ export class HttpResponse {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("HttpResponse is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("HttpResponse has no public constructor; use HttpResponse.received, HttpResponse.interrupted or HttpResponse.tooLarge");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

@@ -20,8 +20,7 @@ export class AllowanceCharge {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("AllowanceCharge is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("AllowanceCharge has no public constructor; use AllowanceCharge.create");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

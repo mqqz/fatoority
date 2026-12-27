@@ -23,8 +23,7 @@ export class ClearedInvoice {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("ClearedInvoice is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("ClearedInvoice has no public constructor; use ValidationResponse.matchClearedInvoice");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

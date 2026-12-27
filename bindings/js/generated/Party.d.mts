@@ -11,7 +11,7 @@ export class Party {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     identifiersLen(): number;

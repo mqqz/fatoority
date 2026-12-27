@@ -10,7 +10,7 @@ export class VatBreakdown {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     hasVatRate(): boolean;

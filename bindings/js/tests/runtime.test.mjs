@@ -31,6 +31,54 @@ test('artifact imports only supported host functions and generates real keys', (
   assert.equal(sdk.SigningKey.fromPem(key.toPem()).toPem(), key.toPem());
 });
 
+test('new fails on every class without a public constructor and names its factory', () => {
+  // The handwritten classes, and those of the root that replace a generated one.
+  const constructible = new Set([sdk.ZatcaClient, sdk.HttpResponse]);
+  // No method returns these: one only has static methods, the other is the `cause` of an error.
+  const messages = { Xml: /^Xml has only static methods$/, BindingError: /^BindingError has no public constructor$/ };
+  const isClass = (value) => typeof value === 'function' && /^class\b/.test(Function.prototype.toString.call(value));
+  const checked = new Set();
+  const logged = [];
+  const { error: consoleError } = console;
+  console.error = (...args) => logged.push(args);
+  try {
+    for (const module of [sdk, raw, generated]) {
+      for (const [name, value] of Object.entries(module)) {
+        if (!isClass(value) || constructible.has(value)
+          || value.prototype instanceof Error || typeof value.getAllEntries === 'function') continue;
+        checked.add(name);
+        for (const args of [[], ['<Invoice/>'], [Symbol('constructor'), 1, []]]) {
+          assert.throws(() => new value(...args), (error) => {
+            assert.equal(error.constructor, TypeError, name);
+            if (messages[name]) return messages[name].test(error.message);
+            const [, factories] = error.message.match(new RegExp(`^${name} has no public constructor; use (.+)$`)) ?? [];
+            assert.ok(factories, error.message);
+            for (const factory of factories.replace('a method that returns one, such as ', '').split(/, | or /)) {
+              const [owner, method] = factory.split('.');
+              // The native HttpResponse is replaced by a class with a constructor.
+              const target = owner === 'HttpResponse' ? generated[owner] : raw[owner];
+              assert.equal(typeof (target[method] ?? target.prototype[method]), 'function', `${name}: ${factory}`);
+            }
+            return true;
+          });
+        }
+        assert.throws(() => new (class extends value {})(), TypeError, name);
+      }
+    }
+  } finally {
+    console.error = consoleError;
+  }
+  assert.deepEqual(logged, []);
+  // Every generated class except the enums.
+  const opaque = Object.keys(generated).filter((name) => typeof generated[name]?.getAllEntries !== 'function'
+    && isClass(generated[name]));
+  assert.deepEqual([...checked].sort(), opaque.sort());
+  assert.throws(() => new sdk.SignedInvoice('<Invoice/>'), {
+    message: 'SignedInvoice has no public constructor; use SignedInvoice.fromXml or SignedInvoice.fromSubmissionJson',
+  });
+  assert.throws(() => new sdk.PendingInvoiceSignature(), /use FinalizedInvoice\.beginSigning$/);
+});
+
 test('optional strings preserve absent, empty and Arabic across repeated calls', () => {
   for (let i = 0; i < 100; i++) {
     for (const value of [null, '', 'شارع إضافي']) {

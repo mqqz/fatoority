@@ -19,8 +19,7 @@ export class ComplianceCsid {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("ComplianceCsid is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("ComplianceCsid has no public constructor; use ComplianceCsid.create or ComplianceCsid.decodeResponse");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

@@ -17,7 +17,7 @@ export class InvoiceData {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     issueTime(): string;

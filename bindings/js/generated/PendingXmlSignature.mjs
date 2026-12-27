@@ -20,8 +20,7 @@ export class PendingXmlSignature {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("PendingXmlSignature is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("PendingXmlSignature has no public constructor; use Xml.beginSigning");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

@@ -22,8 +22,7 @@ export class Certificate {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("Certificate is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("Certificate has no public constructor; use Certificate.fromPem, Certificate.fromDer or Certificate.fromBinarySecurityToken");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

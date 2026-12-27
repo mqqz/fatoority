@@ -20,8 +20,7 @@ export class ZatcaRuleSource {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("ZatcaRuleSource is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("ZatcaRuleSource has no public constructor; use ZatcaStageReport.provenance");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

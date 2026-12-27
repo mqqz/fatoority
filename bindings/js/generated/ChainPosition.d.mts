@@ -19,7 +19,7 @@ export class ChainPosition {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

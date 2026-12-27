@@ -17,7 +17,7 @@ export class ZatcaClient {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static new_(config: Config): ZatcaClient;

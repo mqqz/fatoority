@@ -8,7 +8,7 @@ export class InvoiceNote {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     languageId(): string | null;

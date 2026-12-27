@@ -26,8 +26,7 @@ export class ZatcaClient {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("ZatcaClient is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("ZatcaClient has no public constructor; use ZatcaClient.create");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

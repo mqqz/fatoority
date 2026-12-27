@@ -21,7 +21,8 @@ The shape matches the Kotlin and .NET facades:
 * a fallible ``x(): string`` getter with an ``xPresent(): boolean`` sibling
   (the FFI's ``x_present``/``x`` pair, see docs/development/diplomat.md) is
   one ``string | null`` property; patch.mjs removes ``xPresent``;
-* the Rust ``new`` constructor is ``create``; patch.mjs removes ``new_``;
+* the Rust ``new`` constructor is ``create``; patch.mjs removes ``new_``. JavaScript's own
+  ``new`` throws for every generated class (``constructor_errors``);
 * a method ``xAt(..., hostTime: string)``, static or not (an FFI ``x_at``
   taking the host's current time, which WASM cannot read itself), is
   ``x(...)``: patch.mjs passes ``new Date().toISOString()`` as the last argument;
@@ -142,6 +143,43 @@ def is_property(name, static, params, ret, enums):
             and name not in VERB_PREFIXES
             and not re.match(rf"(?:{'|'.join(VERB_PREFIXES)})[A-Z]", name)
             and ret.removesuffix(" | null") in SCALARS | enums)
+
+
+def constructor_errors(directory):
+    """Return what ``new`` says for each generated class, by its public factories.
+
+    ``scripts/generate_bindings.py`` writes them into the generated constructors.
+    """
+    classes = {path.name.removesuffix(".d.mts"): parsed[1]
+               for path in sorted(directory.glob("*.d.mts")) if (parsed := parse(path))}
+    factories = {name: ([], []) for name in classes}  # its own ones, those of other classes
+    for owner, members in classes.items():
+        for _, static, method, params, ret in members:
+            if owner in UNCHANGED or (owner, method) in DEPRECATED or (owner, method) in INTERNAL:
+                continue
+            if (owner, method) in REPLACED:
+                ret = (REPLACED[owner, method] or "").rpartition("): ")[2].removesuffix(";")
+            made = ret.removesuffix(" | null")
+            if made not in classes or made == owner and not static:
+                continue
+            public = "create" if method == "new_" else method
+            if params.endswith(HOST_TIME):
+                public = public.removesuffix("At")
+            factories[made][made != owner].append(f"{owner}.{public}")
+    errors = {}
+    for name, (own, others) in factories.items():
+        names = sorted(own, key=lambda method: not method.endswith(".create")) or others
+        if names and len(names) <= 4:
+            hint = "; use " + " or ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
+        elif names:
+            hint = f"; use a method that returns one, such as {names[0]}"
+        elif classes[name] and all(static for _, static, *_ in classes[name]):
+            errors[name] = f"{name} has only static methods"
+            continue
+        else:
+            hint = ""
+        errors[name] = f"{name} has no public constructor{hint}"
+    return errors
 
 
 def argument_check(param):

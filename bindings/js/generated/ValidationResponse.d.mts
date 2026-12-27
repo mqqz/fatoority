@@ -15,7 +15,7 @@ export class ValidationResponse {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

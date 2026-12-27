@@ -114,6 +114,19 @@ Config.new_(Environment.NonProduction);
 line.addAllowance(rebate);
 // @ts-expect-error generated constructors are not public
 new Config();
+// Every exported class that `new` accepts. All others say at run time which factory to use.
+type Constructible<Module> = {
+  [Name in keyof Module]: Module[Name] extends abstract new (...args: never) => unknown ? Name : never
+}[keyof Module];
+type Same<A, B> = [A, B] extends [B, A] ? true : false;
+type Enums = 'AdjustmentKind' | 'ClearanceStatus' | 'Environment' | 'InvoiceFlag' | 'InvoiceOperation' | 'InvoiceOutcome'
+  | 'InvoiceSubType' | 'InvoiceTypeKind' | 'MessageType' | 'ReportingStatus' | 'Severity' | 'ValidationLayer'
+  | 'ValidationLocationKind' | 'ValidationStatus' | 'VatCategory' | 'ZatcaStage' | 'ZatcaStageStatus';
+type Errors = 'ApiError' | 'ClearanceDisabledError' | 'ClearedInvoiceError' | 'CryptoError' | 'FatooraError' | 'InternalError'
+  | 'InvalidInputError' | 'IoError' | 'IssuanceValidationError' | 'NetworkError' | 'ParseError' | 'UnauthorizedError'
+  | 'ValidationError' | 'XmlError';
+const rootConstructors: Same<Constructible<typeof import('fatoority')>, Enums | Errors | 'HttpResponse' | 'ZatcaClient'> = true;
+const rawConstructors: Same<Constructible<typeof import('fatoority/raw')>, Enums | 'HttpResponse'> = true;
 const der: Uint8Array = SigningKey.generate().toDer().toUint8Array(); // binary data is a Uint8Array copy
 SigningKey.fromDer(der);
 SigningKey.fromDer([...der]);
