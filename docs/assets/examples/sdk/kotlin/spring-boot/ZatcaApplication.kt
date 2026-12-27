@@ -43,33 +43,33 @@ class InvoiceController(private val issuer: InvoiceIssuer) {
 
 @Service
 class InvoiceIssuer(private val signer: InvoiceSigner) {
-    // The counter and previous hash form a chain per device. Keep them in your
+    // The counter and hash of the last invoice of this device. Keep them in your
     // database and update them in the same transaction that stores the invoice.
-    private var counter = BigInteger.ZERO
-    private var previousHash =
-        "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ=="
+    private var last: Pair<BigInteger, String>? = null
 
     @Synchronized
-    fun issue(sale: Sale): IssuedInvoice = build(sale).use { invoice ->
+    fun issue(sale: Sale): IssuedInvoice {
+        val position = last?.let { (counter, hash) -> ChainPosition.after(counter, hash) } ?: ChainPosition.first()
+        return position.use { build(sale, position).use { invoice -> sign(invoice, position) } }
+    }
+
+    private fun sign(invoice: FinalizedInvoice, position: ChainPosition): IssuedInvoice {
         val payable = invoice.totals().use { it.payableAmount }
-        signer.sign(invoice).use { signed ->
-            Xml.validateZatca(signed.xml, """{"previous_invoice_hash":"$previousHash"}""").use { report ->
-                check(report.isValid) { "Local ZATCA validation failed: ${report.toJson()}" }
-            }
-            counter++
-            previousHash = signed.invoiceHash
+        return signer.sign(invoice).use { signed ->
+            // An invoice that fails here was not issued, so the next one can take its place.
+            signed.validateForIssuance(position).close()
+            last = position.invoiceCounter to signed.invoiceHash
             IssuedInvoice(signed.invoiceHash, signed.qrCode, payable, signed.xml)
         }
     }
 
-    private fun build(sale: Sale): FinalizedInvoice =
+    private fun build(sale: Sale, position: ChainPosition): FinalizedInvoice =
         InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
             builder.setId(sale.invoiceId)
             builder.setUuid(UUID.randomUUID().toString())
             builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
             builder.setCurrency("SAR")
-            builder.setInvoiceCounter(counter + BigInteger.ONE)
-            builder.setPreviousInvoiceHash(previousHash)
+            builder.setChainPosition(position)
             builder.setVatCategory(VatCategory.Standard)
             Address.create("SA", "Riyadh", "King Fahd Road", "1234", "12222",
                 additionalNumber = "5678", district = "Olaya").use { address ->

@@ -37,20 +37,19 @@ offline. To try it without onboarding, use the demonstration
 import { readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import {
-  Address, InvoiceBuilder, InvoiceSigner, InvoiceSubType, InvoiceTypeKind,
-  PaymentMeans, VatCategory, Xml,
+  Address, ChainPosition, InvoiceBuilder, InvoiceSigner, InvoiceSubType, InvoiceTypeKind,
+  PaymentMeans, VatCategory,
 } from 'fatoority';
 
-// Hash of the previous invoice; this is the fixed value for a device's first one.
-const previousHash = 'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==';
+// The device's first invoice. For the next one, use ChainPosition.after(counter, hash).
+const position = ChainPosition.first();
 
 const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
 builder.setId('INV-1001');
 builder.setUuid(randomUUID());
 builder.setIssueDatetime(new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
 builder.setCurrency('SAR');
-builder.setInvoiceCounter(1n);
-builder.setPreviousInvoiceHash(previousHash);
+builder.setChainPosition(position);
 builder.setVatCategory(VatCategory.Standard);
 builder.setSeller(
   'Example Store',
@@ -68,15 +67,12 @@ const signer = InvoiceSigner.fromPem(
   readFileSync('certificate.pem', 'utf8'), readFileSync('private-key.pem', 'utf8'),
 );
 const signed = signer.sign(invoice);
-writeFileSync('signed.xml', signed.xml);
-console.log(signed.invoiceHash, signed.qrCode);
 
-// Run ZATCA's XSD and business rules locally before submitting.
-const report = Xml.validateZatca(signed.xml, { previousInvoiceHash: previousHash });
-for (const stage of report.stages) {
-  for (const finding of stage.findings) console.log(finding.severity, finding.code, finding.message);
-}
-console.log('valid:', report.isValid);
+// Check ZATCA's rules, the chain and the certificate before you store and send it.
+const validated = signed.validateForIssuance(position); // throws IssuanceValidationError
+for (const warning of validated.warnings()) console.log(warning.code, warning.message);
+writeFileSync('signed.xml', validated.invoice().xml);
+console.log(signed.invoiceHash, signed.qrCode);
 ```
 
 ## Submit to ZATCA

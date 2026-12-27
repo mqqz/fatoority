@@ -1,6 +1,7 @@
 """``send``, ``HttpResponse`` and what the errors say about a request, in both clients."""
 import asyncio
 from datetime import timedelta
+from email.message import Message
 from pathlib import Path
 import re
 import socket
@@ -10,7 +11,7 @@ import httpx
 import pytest
 
 import fatoora
-from fatoora import (AsyncZatcaClient, ClearanceMode, Config, Environment, HttpResponse, InvoiceOperation,
+from fatoora import (AsyncZatcaClient, ClearanceMode, Config, Csr, Environment, HttpResponse, InvoiceOperation,
                      InvoiceOutcome, ProductionCsid, Renewed, SignedInvoice, ValidationResponse, ZatcaClient)
 from fatoora.errors import (ApiError, FatooraError, InvalidInputError, NetworkError, ParseError, UnauthorizedError)
 from test_api_responses import Gateway, raw_gateway
@@ -101,8 +102,51 @@ def test_a_prepared_request_shows_no_credentials():
         assert headers["Authorization"] not in repr(request) and "redacted" in repr(request)
         with pytest.raises(TypeError, match="prepare_"):
             client.send(object())
-    with pytest.raises(TypeError, match="ZatcaClient.send"):
-        HttpResponse(200, b"")
+
+
+@pytest.mark.parametrize("headers", [
+    {"Retry-After": "120"}, [("retry-after", "120")], httpx.Headers({"retry-after": "120"}), Message(),
+])
+def test_a_response_from_another_http_client_keeps_its_headers(headers):
+    if isinstance(headers, Message):  # As from ``http.client`` and ``urllib``.
+        headers["Retry-After"] = "120"
+    with ZatcaClient(Config(ENV)) as client:
+        request = client.prepare_request_production_csid(ccsid())
+    response = HttpResponse(429, headers, b"later")
+    assert (response.status, response.body, response.is_complete) == (429, b"later", True)
+    assert response.retry_after == timedelta(seconds=120)
+    with pytest.raises(ApiError) as caught:
+        request.decode_response(response)
+    assert caught.value.retry_after == timedelta(seconds=120)
+    # The status and body alone do not say how long to wait.
+    with pytest.raises(ApiError) as caught:
+        request.decode(429, b"later")
+    assert caught.value.retry_after is None
+
+
+@pytest.mark.parametrize("status, headers, body", [(-1, {}, b""), (70000, {}, b""), (200, {"a": 1}, b""), (200, {}, "text")])
+def test_a_response_needs_a_status_text_headers_and_bytes(status, headers, body):
+    with pytest.raises((TypeError, InvalidInputError)):
+        HttpResponse(status, headers, body)
+
+
+def test_a_language_is_understood_or_refused():
+    with ZatcaClient(Config(ENV)) as client, SignedInvoice.from_file(SIMPLIFIED) as invoice:
+        def prepare(language):
+            return client.prepare_report_simplified_invoice(
+                invoice, pcsid(), clearance=ClearanceMode.DISABLED, accept_language=language)
+        for language, sent in [(None, "en"), ("en-US", "en"), ("AR", "ar"), ("ar-SA", "ar")]:
+            assert dict(prepare(language).headers)["accept-language"] == sent
+        with pytest.raises(InvalidInputError) as caught:
+            prepare("fr")
+    assert caught.value.details["reason"] == "unsupported_language" and caught.value.is_unsent
+
+
+def test_a_saved_csr_is_read_again():
+    saved = csr().to_pem()
+    assert Csr.from_pem(saved).to_pem() == saved
+    with pytest.raises(FatooraError, match="certificate request"):
+        Csr.from_pem("no PEM")
 
 
 @both
@@ -304,5 +348,7 @@ def test_the_documented_example_stores_the_answer(monkeypatch, client):
         if client is Async:
             loop.run_until_complete(target.aclose())
         loop.close()
-    assert kept == [(InvoiceOperation.REPORTING, 200, body)]
-    assert ValidationResponse.decode_response(*kept[0]).outcome is InvoiceOutcome.ACCEPTED
+    [(operation, response)] = kept
+    assert (operation, response.status, response.body) == (InvoiceOperation.REPORTING, 200, body)
+    stored = ValidationResponse.decode_response(operation, response.status, response.body)
+    assert stored.outcome is InvoiceOutcome.ACCEPTED

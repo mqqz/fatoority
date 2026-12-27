@@ -40,15 +40,38 @@ void handleResponse(ValidationResponse response, String output) {
   print('Sandbox reporting accepted. Keep any warnings in response.json.');
 }
 
-FinalizedInvoice buildInvoice(Map<String, dynamic> data, String uuid) {
+/// The place after the last invoice of this device. [last] is null if there is none.
+ChainPosition positionAfter(Map<String, dynamic>? last) => last == null
+    ? ChainPosition.first()
+    : ChainPosition.after(
+        int.parse(last['counter'] as String),
+        last['hash'] as String,
+      );
+
+/// Checks the invoice strictly and keeps the report, or every finding if a check fails.
+void validate(SignedInvoice signed, ChainPosition position, String path) {
+  try {
+    final validated = signed.validateForIssuance(position);
+    saveJson(path, validated.report.toJson());
+    validated.dispose();
+  } on IssuanceValidationException catch (error) {
+    saveJson(path, error.details);
+    rethrow;
+  }
+}
+
+FinalizedInvoice buildInvoice(
+  Map<String, dynamic> data,
+  String uuid,
+  ChainPosition position,
+) {
   final seller = data['seller'] as Map<String, dynamic>;
   final builder = InvoiceBuilder(InvoiceTypeKind.tax, InvoiceSubType.simplified)
     ..setId(data['invoice_id'] as String)
     ..setUuid(uuid)
     ..setIssueDateTime(DateTime.now())
     ..setCurrency('SAR')
-    ..setInvoiceCounter(int.parse(data['invoice_counter'] as String))
-    ..setPreviousInvoiceHash(data['previous_invoice_hash'] as String)
+    ..setChainPosition(position)
     ..setVatCategory(VatCategory.standard)
     ..setSeller(
       name: seller['name'] as String,
@@ -102,25 +125,23 @@ Future<void> run(String inputPath, {required bool submit}) async {
   };
   saveJson('$output/state.json', state);
   try {
-    final invoice = buildInvoice(data, uuid);
+    if (!data.containsKey('last_invoice')) {
+      throw StateError('Missing input field: last_invoice');
+    }
+    final position = positionAfter(
+      data['last_invoice'] as Map<String, dynamic>?,
+    );
+    state['invoice_counter'] = '${position.invoiceCounter}';
+    final invoice = buildInvoice(data, uuid, position);
     File('$output/invoice.xml').writeAsStringSync(invoice.xml);
     print('Created: SAR 100 net + SAR 15 VAT = SAR 115 payable');
     state['stage'] = 'sign';
     final signer = InvoiceSigner.fromPem(certPem: certificate, keyPem: key);
     final signed = signer.sign(invoice);
     File('$output/signed.xml').writeAsStringSync(signed.xml);
-    state['invoice_hash'] = signed.hash;
+    state['invoice_hash'] = signed.invoiceHash;
     state['stage'] = 'validate';
-    final report = await Xml.validateZatcaAsync(
-      signed.xml,
-      previousInvoiceHash: data['previous_invoice_hash'] as String,
-    );
-    saveJson('$output/validation.json', report.toJson());
-    if (!report.isValid) {
-      throw StateError(
-        'Local validation failed; inspect validation.json. Nothing was submitted.',
-      );
-    }
+    validate(signed, position, '$output/validation.json');
     print('Local validation passed; inspect validation.json for warnings');
     if (credentials == null) {
       state['stage'] = 'local_only';

@@ -37,10 +37,22 @@ export class ZatcaClient {
 
     prepareRequestProductionCsid(credentials: ComplianceCsid): ProductionRequest;
 
+    /**
+     * Prepare the renewal of production credentials, to send it yourself.
+     *
+     * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+     * or without a region. Another value is an invalid input error.
+     */
     prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage: string | null): RenewalRequest;
 
     prepareCheckInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid): InvoiceRequest;
 
+    /**
+     * Prepare the report of a simplified invoice, to send it yourself.
+     *
+     * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+     * or without a region. Another value is an invalid input error.
+     */
     prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: string | null): InvoiceRequest;
 
     /**
@@ -55,6 +67,9 @@ export class ZatcaClient {
      * it yourself. Use it only after the clearance of this invoice failed with an error for
      * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
      * HTTP 409 is an error here, although the invoice may already be reported.
+     *
+     * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+     * or without a region. Another value is an invalid input error.
      */
     prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: string | null): InvoiceRequest;
 }

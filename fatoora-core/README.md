@@ -29,7 +29,7 @@ Also available as a [CLI](https://crates.io/crates/fatoora-cli) and for
 ## Installation
 
 ```sh
-cargo add fatoora-core
+cargo add fatoora-core chrono
 ```
 
 ## Quick start
@@ -40,15 +40,15 @@ offline. To try it without onboarding, use the demonstration
 
 ```rust
 use fatoora_core::invoice::sign::InvoiceSigner;
-use fatoora_core::invoice::validation::{Validator, ZatcaValidationOptions};
+use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{
-    Address, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, OtherId, Party,
-    PaymentMeans, SellerRole, VatCategory, VatId,
+    Address, ChainPosition, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem,
+    OtherId, Party, PaymentMeans, SellerRole, VatCategory, VatId,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Hash of the previous invoice; this is the fixed value for a device's first one.
-    let previous_hash = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==";
+    // The device's first invoice. For the next one, use ChainPosition::after(counter, hash).
+    let position = ChainPosition::first();
 
     let seller = Party::<SellerRole>::new(
         "Example Store",
@@ -63,8 +63,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .uuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d".parse()?)
         .issue_datetime("2026-10-26T09:00:00Z".parse()?)
         .currency("SAR".parse()?)
-        .previous_invoice_hash(previous_hash.parse()?)
-        .invoice_counter(1)
+        .chain_position(position.clone())
         .seller(seller)
         .payment_means(PaymentMeans::new("10"))
         .vat_category(VatCategory::Standard)
@@ -80,16 +79,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &std::fs::read_to_string("private-key.pem")?,
     )?;
     let signed = invoice.sign(&signer)?;
-    std::fs::write("signed.xml", signed.xml())?;
-    println!("{}", signed.qr_code());
 
-    // Run ZATCA's XSD and business rules locally before submitting.
-    let options = ZatcaValidationOptions {
-        previous_invoice_hash: Some(previous_hash.parse()?),
-        ..Default::default()
-    };
-    let report = Validator::new().validate_zatca(signed.xml(), &options)?;
-    println!("valid: {}", report.is_valid());
+    // Check ZATCA's rules, the chain and the certificate before you store and send it.
+    let now = chrono::Utc::now().into();
+    let validated = Validator::new().validate_for_issuance(&signed, &position, now)?;
+    std::fs::write("signed.xml", validated.invoice().xml())?;
+    println!("{}", signed.qr_code());
     Ok(())
 }
 ```

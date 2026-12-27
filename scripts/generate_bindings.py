@@ -69,6 +69,13 @@ def main():
                     fixed = content.replace(
                         "? std::optional<std::monostate>() :",
                         "? std::optional<std::monostate>(std::monostate()) :")
+                    if header.name == "diplomat_runtime.hpp":
+                        # Before C++20 an empty `{}` for bytes is this class, and had the length
+                        # of `dynamic_extent`: the largest one, which aborts the process.
+                        size = "size_t size = Extent)"
+                        if size not in content:
+                            raise SystemExit(f"{header.name}: unexpected span constructor")
+                        fixed = content.replace(size, "size_t size = Extent == dynamic_extent ? 0 : Extent)")
                     if fixed != content:
                         header.write_text(fixed)
             if backend == "nanobind":

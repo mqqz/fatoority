@@ -57,6 +57,58 @@ public partial class ZatcaHttpResponse: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ZatcaHttpResponse</c> allocated on Rust side.
+    /// </returns>
+    private static ZatcaHttpResponse CreateWithoutHeaders(ushort status, byte[] body)
+    {
+        unsafe
+        {
+            if (body == null) throw new ArgumentNullException(nameof(body));
+            fixed (byte* bodyPtr = body)
+            {
+                var result = Raw.ZatcaHttpResponse.New(status, new DiplomatSliceU8 { Ptr = bodyPtr, Len = (nuint)body.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ZatcaHttpResponse(result.Ok);
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    private void AddHeader(string name, string value)
+    {
+        unsafe
+        {
+            if (name == null) throw new ArgumentNullException(nameof(name));
+            if (value == null) throw new ArgumentNullException(nameof(value));
+            byte[] nameBytes = Diplomat.Utf8.Clone(name);
+            byte[] valueBytes = Diplomat.Utf8.Clone(value);
+            BorrowLease<Raw.ZatcaHttpResponse>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Exclusive);
+                fixed (byte* namePtr = nameBytes)
+                fixed (byte* valuePtr = valueBytes)
+                {
+                    var result = Raw.ZatcaHttpResponse.AddHeader(selfLease!.Ptr, new DiplomatSliceU8 { Ptr = namePtr, Len = (nuint)nameBytes.Length }, new DiplomatSliceU8 { Ptr = valuePtr, Len = (nuint)valueBytes.Length });
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return;
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
     public ushort Status
     {
         get

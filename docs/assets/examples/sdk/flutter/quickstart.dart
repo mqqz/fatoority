@@ -5,20 +5,18 @@ import 'dart:io';
 import 'package:fatoority/fatoority.dart';
 import 'package:uuid/uuid.dart';
 
-// Hash of the previous invoice from this device. A device's first invoice uses
-// this fixed value; afterwards, store each invoice hash and pass it to the next.
-const previousHash =
-    'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==';
-
-Future<void> main() async {
+void main() {
   try {
+    // The place of this invoice in the chain of the device. After the first one, store the
+    // counter and hash of each invoice, and use ChainPosition.after(counter, hash).
+    final position = ChainPosition.first();
+
     // 1. Build the invoice. Totals and VAT are calculated for you.
     final builder = InvoiceBuilder(InvoiceTypeKind.tax, InvoiceSubType.simplified)
       ..setId('INV-1001')
       ..setUuid(const Uuid().v4())
       ..setIssueDateTime(DateTime.now())
-      ..setInvoiceCounter(1)
-      ..setPreviousInvoiceHash(previousHash)
+      ..setChainPosition(position)
       ..setCurrency('SAR')
       ..setVatCategory(VatCategory.standard)
       ..setSeller(
@@ -57,22 +55,16 @@ Future<void> main() async {
     );
     final signed = signer.sign(invoice);
     try {
-      print('Invoice hash: ${signed.hash}');
+      print('Invoice hash: ${signed.invoiceHash}');
       print('QR payload: ${signed.qrCode.substring(0, 32)}...');
 
-      // 3. Validate locally: UBL schema, ZATCA business rules, signature, QR and hash chain.
-      final report = await Xml.validateZatcaAsync(
-        signed.xml,
-        previousInvoiceHash: previousHash,
-      );
-      for (final finding in report.stages.expand((stage) => stage.findings)) {
-        print('${finding.severity.name}: ${finding.code} ${finding.message}');
+      // 3. Validate locally: UBL schema, ZATCA business rules, signature, QR, hash chain and
+      // certificate. It throws if a check fails.
+      final validated = signed.validateForIssuance(position);
+      for (final warning in validated.warnings) {
+        print('Warning: ${warning.code} ${warning.message}');
       }
-      if (!report.isValid) {
-        stderr.writeln('Local ZATCA validation failed; nothing was saved');
-        exitCode = 1;
-        return;
-      }
+      validated.dispose();
       print('Local ZATCA validation: passed');
 
       File('signed.xml').writeAsStringSync(signed.xml);
@@ -82,6 +74,12 @@ Future<void> main() async {
       signer.dispose();
       invoice.dispose();
     }
+  } on IssuanceValidationException catch (error) {
+    for (final finding in error.findings) {
+      stderr.writeln('${finding.severity.name}: ${finding.code} ${finding.message}');
+    }
+    stderr.writeln('Local ZATCA validation failed; nothing was saved');
+    exitCode = 1;
   } on FatooraException catch (error) {
     stderr.writeln('${error.runtimeType} (code ${error.code}): ${error.message}');
     exitCode = 1;

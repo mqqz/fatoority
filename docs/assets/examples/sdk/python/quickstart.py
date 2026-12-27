@@ -3,15 +3,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from fatoora import (Address, FatooraError, InvoiceBuilder, InvoiceSigner, InvoiceSubType,
-                     InvoiceTypeKind, PaymentMeans, VatCategory, validate_zatca)
-
-# Hash of the previous invoice from this device. A device's first invoice uses
-# this fixed value; afterwards, store each invoice hash and pass it to the next.
-PREVIOUS_HASH = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ=="
+from fatoora import (Address, ChainPosition, FatooraError, InvoiceBuilder, InvoiceSigner, InvoiceSubType,
+                     InvoiceTypeKind, IssuanceValidationError, PaymentMeans, VatCategory)
 
 
 def main() -> None:
+    # The place of this invoice in the chain of the device. After the first one, store the
+    # counter and hash of each invoice, and use ChainPosition.after(counter, hash).
+    position = ChainPosition.first()
+
     # 1. Build the invoice. Totals and VAT are calculated for you.
     invoice = (
         InvoiceBuilder(
@@ -20,8 +20,7 @@ def main() -> None:
             uuid=uuid4(),
             issue_datetime=datetime.now(timezone.utc),
             currency="SAR",
-            previous_invoice_hash=PREVIOUS_HASH,
-            invoice_counter=1,
+            chain_position=position,
             vat_category=VatCategory.STANDARD,
         )
         .set_seller(
@@ -46,15 +45,19 @@ def main() -> None:
     print("Invoice hash:", signed.invoice_hash)
     print("QR payload:", signed.qr_code[:32] + "...")
 
-    # 3. Validate locally: UBL schema, ZATCA business rules, signature, QR and hash chain.
-    report = validate_zatca(signed.xml, previous_invoice_hash=PREVIOUS_HASH)
-    for finding in report.findings:
-        print(f"{finding.severity.value}: {finding.code} {finding.message}")
-    if not report.is_valid:
+    # 3. Validate locally: UBL schema, ZATCA business rules, signature, QR, hash chain and
+    # certificate.
+    try:
+        validated = signed.validate_for_issuance(position)
+    except IssuanceValidationError as error:
+        for finding in error.findings:
+            print(f"{finding.severity.value}: {finding.code} {finding.message}")
         raise SystemExit("Local ZATCA validation failed; nothing was saved")
+    for warning in validated.warnings:
+        print(f"Warning: {warning.code} {warning.message}")
     print("Local ZATCA validation: passed")
 
-    Path("signed.xml").write_text(signed.xml, encoding="utf-8")
+    Path("signed.xml").write_bytes(validated.invoice.xml.encode())
     print("Saved signed.xml")
 
 

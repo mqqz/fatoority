@@ -4,9 +4,11 @@ mod common;
 use base64ct::{Base64, Encoding};
 use fatoora_core::ErrorKind;
 use fatoora_core::api::{
-    ClearanceMode, Compliance, CsidCredentials, InvoiceOutcome, Production, ZatcaClient,
+    ClearanceMode, ClientStateProblem, Compliance, CsidCredentials, InvoiceOutcome, Production,
+    ZatcaClient, ZatcaError,
 };
 use fatoora_core::config::Environment;
+use fatoora_core::csr::{CsrProperties, SigningKey};
 use fatoora_core::invoice::xml::parse::{ParseError, parse_signed_invoice_xml};
 use fatoora_core::invoice::{SignedInvoice, SubmissionJsonProblem};
 use httpmock::{Method::POST, MockServer};
@@ -378,4 +380,82 @@ fn debug_output_leaves_the_invoice_out() {
         .unwrap();
     let rendered = format!("{request:?}");
     assert!(!rendered.contains("invoiceHash"), "{rendered}");
+}
+
+#[test]
+fn a_language_is_understood_or_refused() {
+    let client = local_client("http://127.0.0.1:9");
+    let credentials = credentials("secret");
+    let properties = include_str!("fixtures/csr-configs/csr-config-example-EN.properties");
+    let properties: CsrProperties = properties.parse().unwrap();
+    let csr = properties
+        .build(&SigningKey::generate(), Environment::NonProduction)
+        .unwrap();
+    let mode = ClearanceMode::Disabled;
+    let simplified = SignedInvoice::from_submission_json(FROM_0_8[0]).unwrap();
+    let standard = signed_invoices()
+        .find(|(_, invoice)| !invoice.data().invoice_type().is_simplified())
+        .unwrap()
+        .1;
+    let prepare = |language| {
+        [
+            client
+                .prepare_report_simplified_invoice(&simplified, &credentials, mode, language)
+                .map(|request| request.request().clone()),
+            client
+                .prepare_clear_standard_invoice(&standard, &credentials, mode, language)
+                .map(|request| request.request().clone()),
+            client
+                .prepare_report_standard_invoice(&standard, &credentials, language)
+                .map(|request| request.request().clone()),
+            client
+                .prepare_renew_csid(&credentials, &csr, "123456", language)
+                .map(|request| request.request().clone()),
+        ]
+    };
+    for (language, sent) in [
+        (None, "en"),
+        (Some("en"), "en"),
+        (Some("EN"), "en"),
+        (Some("en-US"), "en"),
+        (Some("ar"), "ar"),
+        (Some("AR"), "ar"),
+        (Some("Ar-SA"), "ar"),
+    ] {
+        for request in prepare(language) {
+            let request = request.unwrap();
+            let headers: Vec<_> = request
+                .headers()
+                .iter()
+                .filter(|(name, _)| name.eq_ignore_ascii_case("accept-language"))
+                .map(|(_, value)| value.as_str())
+                .collect();
+            assert_eq!(headers, [sent], "{language:?}");
+        }
+    }
+    // Another language, a list, and text that is no language at all.
+    for language in [
+        "fr",
+        "",
+        " ar",
+        "arabic",
+        "ara",
+        "ar_SA",
+        "ar-",
+        "ar,en",
+        "ar-SA,en;q=0.5",
+        "ar\r\n",
+    ] {
+        for request in prepare(Some(language)) {
+            let error = request.unwrap_err();
+            assert!(error.is_unsent(), "{language:?}");
+            assert!(
+                matches!(
+                    error,
+                    ZatcaError::ClientState(ClientStateProblem::UnsupportedLanguage)
+                ),
+                "{language:?}: {error}"
+            );
+        }
+    }
 }

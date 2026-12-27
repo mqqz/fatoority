@@ -29,7 +29,7 @@ Sending the wrong kind of invoice, or credentials from another
 | --- | --- |
 | Token and secret | From the credentials. Keep them out of your logs. |
 | Clearance mode | {% if slug == "dart" %}Set for you. {% endif %}Disabled when you report, enabled when you clear. It is only sent as a header: it does not choose the operation, or switch clearance on or off at ZATCA. |
-| Language | `ar` for Arabic messages. Anything else is English. Do not ask for Arabic when you clear: that [clearance is disabled](#clearance-disabled) is only recognised in English. |
+| Language | `en` for English messages, which is the default, or `ar` for Arabic ones. Capitals and a region make no difference, so `ar-SA` works too. Another language is an error before anything is sent. Do not ask for Arabic when you clear: that [clearance is disabled](#clearance-disabled) is only recognised in English. |
 
 ## The response { #interpret-an-invoice-response }
 
@@ -92,7 +92,7 @@ status, because nothing is sent. The outcome of the response is what counts, so 
 | You have | What happened | What to do |
 | --- | --- | --- |
 | An accepted or duplicate response | ZATCA has the invoice | Store the response, and the cleared XML if there is any. Do not send it again. The only exception is a [missing cleared invoice](#no-cleared-invoice). |
-| A rejected response, or HTTP 400 | ZATCA refused it | Correct it as a new invoice |
+| A rejected response, or HTTP 400 | ZATCA refused it | Correct it as [a new invoice](#corrections) |
 | HTTP 400 when you clear, and the message sends you to the other endpoint or says that the document has the wrong type | Nothing in the invoice is wrong | Do not correct or replace it. [Keep the answer](#send) and ask ZATCA. |
 | HTTP 400 when you [report a standard invoice](#clearance-disabled), and the message says that it is not a simplified document | Not reported. Clearance is probably on again. Developers report this answer, but ZATCA does not document it. | Ask for clearance with the same signed invoice. If an earlier report of it got no answer, ask ZATCA first. |
 | An unknown response | ZATCA answered, but not clearly | Send the same signed XML again, or look into it yourself |
@@ -116,12 +116,24 @@ because that client may have tried before.{% endif %}
 
 **Send the exact signed XML that you stored.** ZATCA knows an invoice by its UUID and its hash, so
 the same bytes give you a duplicate at worst, or HTTP 409 when you report a standard invoice. If you build it again, with a new UUID or time, it has a
-new hash and counts as a second invoice. Signing the same XML again
-[keeps the hash](xml-and-schemas.md#the-invoice-hash), but the signature can differ, and then you no
-longer have a copy of what ZATCA received.
+new hash and counts as a second invoice. If you only sign the same invoice again, it
+[keeps its hash](xml-and-schemas.md#the-invoice-hash), but the signature and the QR code are new. ZATCA may then
+have another document than the one in your records or in the buyer's hands, and the hash does not show it.
 
 **ZATCA only recognises a duplicate for 24 hours**, and says that it investigates repeated ones. If the
 first time was longer ago, ask ZATCA what happened to the invoice before you send it again.
+
+### A corrected invoice { #corrections }
+
+| When it fails | Was it issued? | What to do |
+| --- | --- | --- |
+| Before you store and send it, in the [strict check](invoice-validation.md#issuance) for example | No | Fix the data. The next invoice takes the same place in the chain. |
+| ZATCA refuses it | Yes | Keep it with ZATCA's answer. Make a new invoice with a new UUID and time, in the [next place in the chain](invoice-model.md#chain-position). |
+| ZATCA accepted it, and the sale changes later | Yes, and it stays valid | Issue a [credit or debit note](../guides/invoice-recipes.md#credit-note) that names it. |
+
+{{ "`ZatcaError::NotAccepted`" if slug == "rust" else "The error" }} from `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted") }}` also comes for an **unknown** response, which is no refusal.
+Look at the outcome before you make a new invoice. When the law asks for a note, and what else you owe after a refusal, is a question for
+ZATCA or your tax adviser.
 
 ## Storing an invoice until you send it { #store-and-send }
 
@@ -385,7 +397,8 @@ Run it a second time to see the outcome.
 
 `{{ {"python": "client.report_simplified_invoice", "rust": "client.report_simplified_invoice", "csharp": "client.ReportSimplifiedInvoice", "c": "fatoora_zatca_client_report_simplified_invoice"}.get(slug, "client.reportSimplifiedInvoice") }}`
 and the other calls only give you the decoded result. To get the answer itself, do the same in three steps:
-prepare the request, send it, and decode the response.
+prepare the request, send it, and decode the response. `{{ {"csharp": "Store"}.get(slug, "store") }}` is the function of the
+example above. It leaves out an answer that broke off.
 
 === "Rust"
 
@@ -394,9 +407,7 @@ prepare the request, send it, and decode the response.
         &invoice, &credentials, ClearanceMode::Disabled, None,
     )?;
     let response = client.send(&request).await?;
-    if response.is_complete() {
-        store(request.operation(), response.status(), response.body())?;
-    }
+    store(request.operation(), &response)?;
     let result = request.decode_response(&response)?;
     ```
 
@@ -405,8 +416,7 @@ prepare the request, send it, and decode the response.
     ```python
     request = client.prepare_report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
     response = client.send(request)
-    if response.is_complete:
-        store(request.operation, response.status, response.body)
+    store(request.operation, response)
     result = request.decode_response(response)
     ```
 
@@ -415,7 +425,7 @@ prepare the request, send it, and decode the response.
     ```js
     const request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
     const response = await client.send(request);
-    if (response.isComplete) store(request.operation, response.status, response.body);
+    store(request.operation, response);
     const result = request.decodeResponse(response);
     ```
 
@@ -424,11 +434,7 @@ prepare the request, send it, and decode the response.
     ```csharp
     using var request = client.PrepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, null);
     using var response = client.Send(request);
-    if (response.IsComplete)
-    {
-        using var body = response.Body();
-        Store(request.Operation, response.Status, body.ToArray());
-    }
+    Store(request.Operation, response);
     using var result = request.DecodeResponse(response);
     ```
 
@@ -437,9 +443,7 @@ prepare the request, send it, and decode the response.
     ```kotlin
     client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled).use { request ->
         client.send(request).use { response ->
-            if (response.isComplete) {
-                store(request.operation, response.status, response.body().use { it.toByteArray() })
-            }
+            store(request.operation, response)
             request.decodeResponse(response).use { result -> println(result.outcome) }
         }
     }
@@ -450,11 +454,7 @@ prepare the request, send it, and decode the response.
     ```java
     try (InvoiceRequest request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
          ZatcaHttpResponse response = client.send(request)) {
-        if (response.isComplete()) {
-            try (Bytes body = response.body()) {
-                store(request.getOperation(), response.getStatus(), body.toByteArray());
-            }
-        }
+        store(request.getOperation(), response);
         try (ValidationResponse result = request.decodeResponse(response)) {
             System.out.println(result.getOutcome());
         }
@@ -466,9 +466,7 @@ prepare the request, send it, and decode the response.
     ```dart
     final request = client.prepareReportSimplifiedInvoice(invoice, credentials);
     final response = await client.send(request);
-    if (response.isComplete) {
-      store(request.operation!, response.status, response.body);
-    }
+    store(request.operation!, response);
     final result = request.decodeResponse(response);
     request.dispose();
     ```
@@ -482,7 +480,7 @@ prepare the request, send it, and decode the response.
     if (fatoora_zatca_client_prepare_report_simplified_invoice(
             client, invoice, credentials, FATOORA_CLEARANCE_DISABLED, NULL, &request, &error) == FATOORA_OK &&
         fatoora_zatca_client_send_invoice_request(client, request, &response, &error) == FATOORA_OK) {
-        /* store the operation, status and body here, if the response is complete */
+        store(FATOORA_OPERATION_REPORTING, response);
         fatoora_invoice_request_decode_response(request, response, &result, &error);
     }
     fatoora_validation_response_free(result);
@@ -514,8 +512,7 @@ you decode it.
 A request only goes to the address it was prepared for. A client with another endpoint refuses it.
 
 {% if slug not in ("python", "dart") %}
-You can also [send the request with your own HTTP code](#http-failures-and-custom-transport). Then decode
-it with its status and body.
+You can also [send the request with your own HTTP code](#http-failures-and-custom-transport).
 {% endif %}
 
 You can store the answer to a request for credentials too, with the
@@ -849,10 +846,97 @@ To use your own HTTP client, pass one to the
 To send requests with your own HTTP code,
 {% endif %}
 prepare a request, send its method, address, headers
-and body unchanged, and decode the answer with its status and bytes. Decode failures too, do not
+and body unchanged, and decode the answer. Decode failures too, do not
 follow redirects, and do not log the headers: they contain your credentials. The endpoint is part of
 the address. The other [settings](#client-settings) do not apply: time limits, the size of the
 answer and repeated requests are up to your code.
+
+Give the library the headers of the answer too. Only they say how long to wait before you
+[send the invoice again](#resubmission):
+
+=== "Rust"
+
+    ```rust
+    let response = HttpResponse::new(status, headers, body); // headers: pairs of a name and a value
+    let result = request.decode_response(&response)?;
+    ```
+
+=== "Python"
+
+    ```python
+    # `answer` is a response of httpx.
+    response = HttpResponse(answer.status_code, answer.headers, answer.content)
+    result = request.decode_response(response)
+    ```
+
+=== "JavaScript"
+
+    ```js
+    // `answer` is a Response of `fetch`. With `node:https`, pass `answer.statusCode`, `answer.headers` and the body.
+    const response = new HttpResponse(answer.status, answer.headers, new Uint8Array(await answer.arrayBuffer()));
+    const result = request.decodeResponse(response);
+    ```
+
+=== "C#"
+
+    ```csharp
+    // `answer` is an HttpResponseMessage.
+    using var response = ZatcaHttpResponse.Create(
+        (ushort)answer.StatusCode, answer.Headers, await answer.Content.ReadAsByteArrayAsync());
+    using var result = request.DecodeResponse(response);
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    // `answer` is a Response of OkHttp.
+    ZatcaHttpResponse.create(answer.code, answer.headers.toMultimap(), answer.body!!.bytes()).use { response ->
+        request.decodeResponse(response).use { result -> println(result.outcome) }
+    }
+    ```
+
+=== "Java"
+
+    ```java
+    // `answer` is a java.net.http.HttpResponse<byte[]>.
+    try (ZatcaHttpResponse response = ZatcaHttpResponse.create(
+             answer.statusCode(), answer.headers().map(), answer.body());
+         ValidationResponse result = request.decodeResponse(response)) {
+        System.out.println(result.getOutcome());
+    }
+    ```
+
+=== "Dart"
+
+    ```dart
+    // `answer` is a Response of package:http.
+    final response = ZatcaHttpResponse(
+      status: answer.statusCode,
+      headers: answer.headers,
+      body: answer.bodyBytes,
+    );
+    final result = request.decodeResponse(response);
+    ```
+
+=== "C"
+
+    ```c
+    FatooraHttpResponse *response = NULL;
+    FatooraValidationResponse *result = NULL;
+    if (fatoora_http_response_new(http_status, body, body_len, &response, &error) == FATOORA_OK) {
+        if (retry_after) /* NULL if the answer does not have it, like most answers */
+            fatoora_http_response_add_header(response, "Retry-After", retry_after, NULL);
+        fatoora_invoice_request_decode_response(request, response, &result, &error);
+    }
+    fatoora_validation_response_free(result);
+    fatoora_http_response_free(response);
+    ```
+
+    Call `fatoora_http_response_add_header` once for each header that the answer has. `Retry-After` and `Date` are the
+    ones that matter here. Decode the answer even if a header cannot be added.
+
+Only do this with a whole answer. If it broke off, treat it like no answer.
+{% if slug == "c" %}`fatoora_invoice_request_decode`{% else %}`{{ name("decode") }}`{% endif %} is shorter and only takes the status and the body, so its error never says how long to wait.
 
 ## Calls
 
@@ -960,7 +1044,8 @@ answer and repeated requests are up to your code.
     `client.send(&prepared)` returns `Result<HttpResponse, ZatcaError>` after `.await`. It takes any
     `&impl AsRef<HttpRequest>`, so a prepared request or its `HttpRequest`.
     `prepared.decode_response(&response)` decodes [what it returns](#send).
-    `HttpResponse::new(status, headers, body)` makes one yourself, for a test. The request owns its data, so it can outlive the client, invoice and credentials.
+    `HttpResponse::new(status, headers, body)` makes one yourself, from
+    [your own HTTP client](#http-failures-and-custom-transport) or for a test. The request owns its data, so it can outlive the client, invoice and credentials.
 
 === "Python"
 
@@ -1045,7 +1130,8 @@ answer and repeated requests are up to your code.
     | --- | --- |
     | `client.send(request)` | `HttpResponse`: [the answer as it came](#send) |
     | `request.decode_response(response)` | What the HTTP method returns, from an `HttpResponse` |
-    | `request.decode(status: int, body: bytes)` | The same, from an answer to your own HTTP client |
+    | `HttpResponse(status: int, headers, body: bytes)` | An answer to [your own HTTP client](#http-failures-and-custom-transport). `headers` has `items()`, like those of most HTTP libraries, or is pairs of a name and a value. |
+    | `request.decode(status: int, body: bytes)` | What the HTTP method returns, without the headers |
     | `request.method` / `url` / `body` | `str` / `str` / `bytes` |
     | `request.headers` | `list[tuple[str, str]]`. They contain your credentials, so do not log them. |
     | `request.operation` | The `InvoiceOperation` of an `InvoiceRequest` |
@@ -1148,6 +1234,7 @@ answer and repeated requests are up to your code.
 
     `await client.send(request, options = {})` gives you [the answer as it came](#send), an `HttpResponse`.
     `request.decodeResponse(response)` returns what the method above returns.
+    `new HttpResponse(status, headers, body)` makes one from [your own HTTP code](#http-failures-and-custom-transport).
 
     `request.method`, `url`, and `headersJson` are strings; `body()` returns
     `Bytes`; `toUint8Array()` copies it. `request.operation` is the `InvoiceOperation` of an
@@ -1254,6 +1341,9 @@ answer and repeated requests are up to your code.
     `byte[]` response body, and returns what the HTTP counterpart returns.
     `client.Send(request)` returns a `ZatcaHttpResponse`, [the answer as it came](#send), and
     `request.DecodeResponse(response)` decodes it. Dispose both.
+    `ZatcaHttpResponse.Create(status, headers, body)` makes one from
+    [your own HTTP client](#http-failures-and-custom-transport), with
+    `IEnumerable<KeyValuePair<string, IEnumerable<string>>>` for the headers.
     A prepared request owns its data, so you can dispose the inputs first.
 
 === "Kotlin"
@@ -1352,6 +1442,8 @@ answer and repeated requests are up to your code.
     `ByteArray` response body, and returns what the HTTP counterpart returns.
     `client.send(request)`, or `client.sendAsync(request)` in a coroutine, returns a `ZatcaHttpResponse`,
     [the answer as it came](#send), and `request.decodeResponse(response)` decodes it. Close both.
+    `ZatcaHttpResponse.create(status, headers, body)` makes one from
+    [your own HTTP client](#http-failures-and-custom-transport), with a `Map<String, List<String>>` for the headers.
     A prepared request owns its data, so you can close the client and inputs first.
 
 === "Java"
@@ -1447,6 +1539,8 @@ answer and repeated requests are up to your code.
     `byte[]` response body, and returns what the HTTP counterpart returns.
     `client.send(request)` returns a `ZatcaHttpResponse`, [the answer as it came](#send), and
     `request.decodeResponse(response)` decodes it. Close both.
+    `ZatcaHttpResponse.create(status, headers, body)` makes one from
+    [your own HTTP client](#http-failures-and-custom-transport), with a `Map<String, List<String>>` for the headers.
     A prepared request owns its data, so you can close the client and inputs first.
 
 === "Dart"
@@ -1530,8 +1624,9 @@ answer and repeated requests are up to your code.
     `prepareReportSimplifiedInvoice`. It returns a `PreparedRequest<T>` without sending
     anything. `client.send(request)` gives you [the answer as it came](#send), a `ZatcaHttpResponse`, and
     `request.decodeResponse(response)` decodes it. To use your own HTTP code, send its `method`, `url` (`Uri`), `headers` (`Map<String, String>`) and `body`
-    (`Uint8List`) unchanged, then call `decode(status, body)`, which
-    returns what the HTTP method returns. `environment` is the environment of the request, and
+    (`Uint8List`) unchanged, then decode a
+    [`ZatcaHttpResponse` of your own](#http-failures-and-custom-transport), or call `decode(status, body)`.
+    Both return what the HTTP method returns. `environment` is the environment of the request, and
     `operation` the `InvoiceOperation`, or `null` for a request for credentials.
     Pass non-2xx responses through decoding too, and disable redirects. Do not log the
     headers: they contain credentials. Call `dispose()` afterwards.
@@ -1690,6 +1785,8 @@ answer and repeated requests are up to your code.
     `renewal`, take `self`, the request, `FatooraHttpResponse **out` and `error`. They give you
     [the answer as it came](#send). `decode_response` of the request takes `self`,
     `const FatooraHttpResponse *response`, the output pointer of the HTTP function, and `error`.
+    `fatoora_http_response_new` and `fatoora_http_response_add_header` make a response from
+    [your own HTTP code](#http-failures-and-custom-transport).
     `fatoora_http_response_retry_after_seconds` writes `uint32_t *out` and `bool *has_value`.
     The request owns its data, so you can free the client and inputs first.
 

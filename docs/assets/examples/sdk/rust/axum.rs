@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
 use chrono::Utc;
 use fatoora_core::invoice::sign::InvoiceSigner;
-use fatoora_core::invoice::validation::{Validator, ZatcaValidationOptions};
+use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{
     Address, ChainPosition, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem,
     OtherId, Party, PaymentMeans, SellerRole, VatCategory, VatId,
@@ -95,23 +95,19 @@ impl Issuer {
         let payable = invoice.totals().payable_amount().to_string();
         let signed = invoice.sign(&self.signer)?;
 
-        let options = ZatcaValidationOptions {
-            previous_invoice_hash: Some(position.previous_invoice_hash().clone()),
-            ..Default::default()
-        };
-        if !Validator::new().validate_zatca(signed.xml(), &options)?.is_valid() {
-            return Err("local ZATCA validation failed".into());
-        }
+        // An invoice that fails here was not issued, so the next one can take its place.
+        let now = Utc::now().into();
+        let issued = Validator::new().validate_for_issuance(&signed, &position, now)?.into_invoice();
         // From here on the invoice has its place, even if ZATCA rejects it later.
         *last = Some(LastInvoice {
             counter: position.invoice_counter(),
-            hash: signed.invoice_hash().to_string(),
+            hash: issued.invoice_hash().to_string(),
         });
         Ok(IssuedInvoice {
-            invoice_hash: signed.invoice_hash().to_string(),
-            qr_code: signed.qr_code().to_string(),
+            invoice_hash: issued.invoice_hash().to_string(),
+            qr_code: issued.qr_code().to_string(),
             payable,
-            xml: signed.xml().to_string(),
+            xml: issued.xml().to_string(),
         })
     }
 }

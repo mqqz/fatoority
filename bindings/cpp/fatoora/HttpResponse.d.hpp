@@ -16,6 +16,8 @@ namespace capi { struct BindingError; }
 class BindingError;
 namespace capi { struct Bytes; }
 class Bytes;
+namespace capi { struct HttpResponse; }
+class HttpResponse;
 } // namespace fatoora
 
 
@@ -37,6 +39,17 @@ namespace fatoora {
  */
 class HttpResponse {
 public:
+
+  /**
+   * A complete response that you received with your own HTTP client, for `decode_response`
+   * of the request. Then add its headers: they say how long to wait.
+   */
+  inline static diplomat::result<std::unique_ptr<fatoora::HttpResponse>, std::unique_ptr<fatoora::BindingError>> new_(uint16_t status, diplomat::span<const uint8_t> body);
+
+  /**
+   * Add a header to a response that you made yourself. Repeat it for each value.
+   */
+  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> add_header(std::string_view name, std::string_view value);
 
   /**
    * The HTTP status.

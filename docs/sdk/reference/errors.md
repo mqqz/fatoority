@@ -334,7 +334,7 @@ A missing or wrong invoice field looks like this:
 | `api_unauthorized` | `http_status`; `response`: timestamp, status, error, message |
 | `api_server` | `http_status`; `response`: category, code, message |
 | `api_renewal_response` | `http_status`; `reason`: `malformed_body`, `invalid_field` or `unexpected_disposition`; `field` or null. See [renewing credentials](api-client.md#renewal). |
-| `client_state` | `reason`: `environment_mismatch`, `endpoint_mismatch`, `missing_request_id`, `invoice_not_simplified` or `invoice_not_standard`; `diagnostics` with the message |
+| `client_state` | `reason`: `environment_mismatch`, `endpoint_mismatch`, `missing_request_id`, `invoice_not_simplified`, `invoice_not_standard` or `unsupported_language`; `diagnostics` with the message |
 | `client_config` | `reason`: `invalid_timeout`, `invalid_connect_timeout`, `invalid_max_response_bytes`, `invalid_endpoint`, `insecure_endpoint`, `invalid_proxy` or `endpoint_variable`. See [client settings](api-client.md#client-settings). |
 | `binary_security_token` | `reason`: `invalid_base64` for the token, or `invalid_nested_base64` for the text inside it. See [certificates from a token](invoice-signing.md#binary-security-token). |
 | `submission_json` | `reason`: `malformed`, `invalid_invoice_encoding`, `uuid_mismatch` or `invoice_hash_mismatch`. See [the JSON that ZATCA receives](xml.md#submission-json). |

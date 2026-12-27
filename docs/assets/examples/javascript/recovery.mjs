@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { InvoiceOperation, ValidationResponse } from 'fatoority';
+import { HttpResponse, InvoiceOperation, ValidationResponse } from 'fatoority';
 
 // --8<-- [start:store]
 /** Keep an answer. A database row with three columns works as well. */
-function store(operation, status, body) {
-  writeFileSync('response.body', body);
-  writeFileSync('response.txt', `${operation.value} ${status}`);
+function store(operation, response) {
+  if (!response.isComplete) return; // It broke off, so it proves nothing. Send the same signed XML again.
+  writeFileSync('response.body', response.body);
+  writeFileSync('response.txt', `${operation.value} ${response.status}`);
 }
 
 /** Read the answer again. This needs no client, invoice or credentials. */
@@ -22,9 +23,9 @@ if (existsSync('response.txt')) {
   const results = response.validationResults();
   for (let i = 0; i < results.warningLen; i++) console.log('Warning:', results.warningMessage(i).code);
 } else {
-  // This is where your HTTP client gets ZATCA's answer. We made this one up.
+  // `client.send(request)` gives you ZATCA's answer. We made this one up.
   const body = `{"validationResults": {"status": "WARNING", "warningMessages": [{"code": "BR-KSA-98"}]},
                 "reportingStatus": "REPORTED"}`;
-  store(InvoiceOperation.Reporting, 200, new TextEncoder().encode(body));
+  store(InvoiceOperation.Reporting, new HttpResponse(200, {}, new TextEncoder().encode(body)));
   console.log('Stored the answer. Run this again to read it.');
 }

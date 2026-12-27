@@ -7,6 +7,8 @@ import com.sun.jna.Structure
 
 internal interface ZatcaHttpResponseLib: Library {
     fun fatoora_HttpResponse_destroy(handle: Pointer)
+    fun fatoora_HttpResponse_new(status: FFIUint16, body: Slice): ResultPointerPointer
+    fun fatoora_HttpResponse_add_header(handle: Pointer, name: Slice, value: Slice): ResultUnitPointer
     fun fatoora_HttpResponse_status(handle: Pointer): FFIUint16
     fun fatoora_HttpResponse_headers_json(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_HttpResponse_header(handle: Pointer, name: Slice, write: Pointer): OptionUnit
@@ -49,6 +51,57 @@ class ZatcaHttpResponse internal constructor (
     companion object {
         internal val libClass: Class<ZatcaHttpResponseLib> = ZatcaHttpResponseLib::class.java
         internal val lib: ZatcaHttpResponseLib = Native.load("fatoora_ffi", libClass)
+        @JvmStatic
+
+        /**
+         * A complete response that you received with your own HTTP client, for `decode_response`
+         * of the request. Then add its headers: they say how long to wait.
+         */
+        fun new_(status: UShort, body: UByteArray): Result<ZatcaHttpResponse> {
+            val bodySliceMemory = PrimitiveArrayTools.borrow(body)
+
+            val returnVal = lib.fatoora_HttpResponse_new(FFIUint16(status), bodySliceMemory.slice);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = ZatcaHttpResponse(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                bodySliceMemory.close()
+            }
+        }
+    }
+
+    /**
+     * Add a header to a response that you made yourself. Repeat it for each value.
+     */
+    fun addHeader(name: String, value: String): Result<Unit> {
+        val nameSliceMemory = PrimitiveArrayTools.borrowUtf8(name)
+        val valueSliceMemory = PrimitiveArrayTools.borrowUtf8(value)
+
+        val returnVal = lib.fatoora_HttpResponse_add_header(handle, nameSliceMemory.slice, valueSliceMemory.slice);
+        try {
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                return Unit.ok()
+            } else {
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal.getNativeErr()!!
+                val returnOpaque = BindingError(handle, selfEdges, true)
+                return returnOpaque.err()
+            }
+        } finally {
+            nameSliceMemory.close()
+            valueSliceMemory.close()
+        }
     }
 
     /**

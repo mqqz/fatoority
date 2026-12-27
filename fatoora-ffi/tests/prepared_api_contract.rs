@@ -605,3 +605,61 @@ fn a_standard_invoice_is_reported_after_clearance_is_disabled() {
     let wrong = client.prepare_report_standard_invoice(&standard, &production, Some(b"\xff"));
     assert!(wrong.err().unwrap().is_unsent());
 }
+
+#[test]
+fn a_response_from_another_http_client_keeps_its_headers() {
+    let config = ok(Config::new(Environment::NonProduction));
+    let client = ok(ZatcaClient::new(&config));
+    let (env, token) = (Environment::NonProduction, &b"token"[..]);
+    let credentials = ok(ComplianceCsid::new(env, Some(b"1"), token, b"secret"));
+    let request = ok(client.prepare_request_production_csid(&credentials));
+
+    let mut response = ok(HttpResponse::new(429, b"later"));
+    assert_eq!(response.retry_after_seconds(), None);
+    ok(response.add_header(b"Retry-After", b"120"));
+    ok(response.add_header(b"X-Request-Id", b"abc-1"));
+    assert_eq!((response.status(), response.is_complete()), (429, true));
+    assert_eq!(response.retry_after_seconds(), Some(120));
+    assert_eq!(ok(response.body()).as_slice(), b"later");
+    assert_eq!(
+        headers(written(|out| ok(response.headers_json(out)))),
+        [
+            ("Retry-After".to_owned(), "120".to_owned()),
+            ("X-Request-Id".to_owned(), "abc-1".to_owned())
+        ]
+    );
+    let error = request.decode_response(&response).err().unwrap();
+    assert_eq!(error.retry_after_seconds(), Some(120));
+    // The status and body alone do not say how long to wait.
+    let error = request.decode(429, b"later").err().unwrap();
+    assert_eq!(error.retry_after_seconds(), None);
+
+    for (name, value) in [(&b"\xff"[..], &b"1"[..]), (b"Retry-After", b"\xff")] {
+        assert_eq!(response.add_header(name, value).err().unwrap().code(), 1);
+    }
+    assert_eq!(ok(HttpResponse::received(200, b"[]", b"{}")).status(), 200);
+}
+
+#[test]
+fn a_language_is_understood_or_refused() {
+    let config = ok(Config::new(Environment::NonProduction));
+    let client = ok(ZatcaClient::new(&config));
+    let credentials = ok(ProductionCsid::new(
+        Environment::NonProduction,
+        None,
+        b"token",
+        b"secret",
+    ));
+    let invoice = ok(SignedInvoice::from_xml(SIMPLE));
+    let mode = ClearanceMode::Disabled;
+    let prepare = |language: &'static [u8]| {
+        client.prepare_report_simplified_invoice(&invoice, &credentials, mode, Some(language))
+    };
+    let request = ok(prepare(b"AR"));
+    let values = headers(written(|out| ok(request.headers_json(out))));
+    header(&values, "Accept-Language", "ar");
+    let error = prepare(b"fr").err().unwrap();
+    assert!(error.code() == 1 && error.is_unsent());
+    let details: Value = serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+    assert_eq!(details["reason"], "unsupported_language");
+}

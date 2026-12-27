@@ -16,6 +16,36 @@ class ZatcaHttpResponse internal constructor(internal val raw: com.fatoora.raw.Z
         val handle = raw.handle
         attach { com.fatoora.raw.ZatcaHttpResponse.lib.fatoora_HttpResponse_destroy(handle) }
     }
+    companion object {
+        private fun createWithoutHeaders(status: Int, body: ByteArray): ZatcaHttpResponse = nativeCall(listOfNotNull()) {
+            ZatcaHttpResponse(unwrap(com.fatoora.raw.ZatcaHttpResponse.new_(checkedUnsigned(status.toLong(), 65535).toUShort(), body.asUByteArray())))
+        }
+
+        /**
+         * A complete response that you received with your own HTTP client, or for a test. Pass it
+         * to `decodeResponse` of the request. With its headers, an exception has
+         * [FatooraException.retryAfter], which `decode(status, body)` cannot know.
+         *
+         * @param headers The values of each header, such as `response.headers().map()` of the Java
+         *   HTTP client or `response.headers.toMultimap()` of OkHttp. The null key that
+         *   `HttpURLConnection` has for the status line is left out.
+         */
+        @JvmStatic
+        fun create(
+            status: Int, headers: Map<out String?, List<String>>, body: ByteArray,
+        ): ZatcaHttpResponse {
+            val response = createWithoutHeaders(status, body)
+            try {
+                for ((name, values) in headers) {
+                    if (name != null) values.forEach { response.addHeader(name, it) }
+                }
+                return response
+            } catch (error: Throwable) {
+                response.close()
+                throw error
+            }
+        }
+    }
 
     /**
      * The HTTP status.
@@ -51,6 +81,10 @@ class ZatcaHttpResponse internal constructor(internal val raw: com.fatoora.raw.Z
         get() = nativeCall(listOfNotNull(this)) {
             raw.retryAfterSeconds()?.let { java.time.Duration.ofSeconds(it.toLong()) }
         }
+
+    private fun addHeader(name: String, value: String): Unit = nativeCall(listOfNotNull(this)) {
+        unwrap(raw.addHeader(checkedText(name), checkedText(value)))
+    }
 
     /**
      * The first header with this name, in any case, or null when there is none.

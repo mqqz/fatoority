@@ -75,22 +75,20 @@ offline. To try it without onboarding, use the demonstration
 import com.fatoora.*
 import java.io.File
 import java.math.BigDecimal
-import java.math.BigInteger
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 fun main() {
-    // Hash of the previous invoice; this is the fixed value for a device's first one.
-    val previousHash = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ=="
+    // The device's first invoice. For the next one, use ChainPosition.after(counter, hash).
+    val position = ChainPosition.first()
 
     val invoice = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
         builder.setId("INV-1001")
         builder.setUuid(UUID.randomUUID().toString())
         builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
         builder.setCurrency("SAR")
-        builder.setInvoiceCounter(BigInteger.ONE)
-        builder.setPreviousInvoiceHash(previousHash)
+        builder.setChainPosition(position)
         builder.setVatCategory(VatCategory.Standard)
         Address.create("SA", "Riyadh", "King Fahd Road", "1234", "12222",
             additionalNumber = "5678", district = "Olaya").use { address ->
@@ -108,13 +106,11 @@ fun main() {
         // Sign with the certificate and key issued during onboarding.
         InvoiceSigner.fromPem(File("certificate.pem").readText(), File("private-key.pem").readText()).use { signer ->
             signer.sign(invoice).use { signed ->
+                // Check ZATCA's rules, the chain and the certificate before you store and send it.
+                // It throws an IssuanceValidationException if a check fails.
+                signed.validateForIssuance(position).close()
                 File("signed.xml").writeText(signed.xml)
                 println(signed.qrCode)
-
-                // Run ZATCA's XSD and business rules locally before submitting.
-                Xml.validateZatca(signed.xml, """{"previous_invoice_hash":"$previousHash"}""").use { report ->
-                    println("valid: ${report.isValid}")
-                }
             }
         }
     }

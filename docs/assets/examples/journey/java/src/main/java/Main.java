@@ -63,7 +63,26 @@ public class Main {
         System.out.println("Sandbox reporting accepted. Keep any warnings in response.json.");
     }
 
-    static FinalizedInvoice buildInvoice(JsonObject data, String uuid) {
+    /** The place after the last invoice of this device. The input has null if there is none. */
+    static ChainPosition positionAfter(JsonElement last) {
+        if (last == null) throw new IllegalStateException("Missing input field: last_invoice");
+        if (last.isJsonNull()) return ChainPosition.first();
+        JsonObject invoice = last.getAsJsonObject();
+        return ChainPosition.after(new BigInteger(text(invoice, "counter")), text(invoice, "hash"));
+    }
+
+    /** Check the invoice strictly and keep the report, or every finding if a check fails. */
+    static void validate(SignedInvoice signed, ChainPosition position, Path file) throws java.io.IOException {
+        try (LocallyValidatedInvoice validated = signed.validateForIssuance(position);
+             ZatcaValidationReport report = validated.report()) {
+            write(file, report.toJson());
+        } catch (IssuanceValidationException error) {
+            write(file, error.getDetailsJson());
+            throw error;
+        }
+    }
+
+    static FinalizedInvoice buildInvoice(JsonObject data, String uuid, ChainPosition position) {
         JsonObject seller = data.getAsJsonObject("seller");
         try (InvoiceBuilder builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
              Address address = Address.create("SA", text(seller, "city"), text(seller, "street"),
@@ -74,8 +93,7 @@ public class Main {
             builder.setUuid(uuid);
             builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
             builder.setCurrency("SAR");
-            builder.setInvoiceCounter(new BigInteger(text(data, "invoice_counter")));
-            builder.setPreviousInvoiceHash(text(data, "previous_invoice_hash"));
+            builder.setChainPosition(position);
             builder.setVatCategory(VatCategory.Standard);
             builder.setSeller(text(seller, "name"), address, text(seller, "vat_id"), text(seller, "crn"), "CRN");
             builder.addPaymentMeans(cash);
@@ -102,8 +120,10 @@ public class Main {
         state.addProperty("stage", "create");
         state.addProperty("submitted", false);
         write(output.resolve("state.json"), GSON.toJson(state) + "\n");
-        try (FinalizedInvoice invoice = buildInvoice(data, uuid);
+        try (ChainPosition position = positionAfter(data.get("last_invoice"));
+             FinalizedInvoice invoice = buildInvoice(data, uuid, position);
              InvoiceSigner signer = InvoiceSigner.fromPem(certificate, key)) {
+            state.addProperty("invoice_counter", position.getInvoiceCounter().toString());
             write(output.resolve("invoice.xml"), invoice.getXml());
             System.out.println("Created: SAR 100 net + SAR 15 VAT = SAR 115 payable");
             state.addProperty("stage", "sign");
@@ -111,15 +131,7 @@ public class Main {
                 write(output.resolve("signed.xml"), signed.getXml());
                 state.addProperty("invoice_hash", signed.getInvoiceHash());
                 state.addProperty("stage", "validate");
-                JsonObject options = new JsonObject();
-                options.add("previous_invoice_hash", data.get("previous_invoice_hash"));
-                try (ZatcaValidationReport report = Xml.validateZatca(signed.getXml(), options.toString())) {
-                    write(output.resolve("validation.json"), report.toJson());
-                    if (!report.isValid()) {
-                        throw new IllegalStateException(
-                            "Local validation failed; inspect validation.json. Nothing was submitted.");
-                    }
-                }
+                validate(signed, position, output.resolve("validation.json"));
                 System.out.println("Local validation passed; inspect validation.json for warnings");
                 if (!submit) {
                     state.addProperty("stage", "local_only");

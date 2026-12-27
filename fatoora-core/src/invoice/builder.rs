@@ -96,7 +96,7 @@ impl std::fmt::Debug for SignedInvoice {
 /// let invoice = builder.build(); // builder was moved into id()
 /// ```
 #[must_use = "builder methods return the updated builder"]
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct InvoiceBuilder {
     invoice_type: InvoiceType,
     id: Option<String>,
@@ -126,6 +126,15 @@ pub struct InvoiceBuilder {
     exemptions: Vec<(VatCategory, Decimal, super::TaxExemption)>,
     supplied_breakdowns: Vec<super::VatBreakdown>,
     party_identifiers: Vec<(bool, super::OtherId)>,
+}
+
+// Manual impl: the derived one would print the whole invoice into a log.
+impl std::fmt::Debug for InvoiceBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InvoiceBuilder")
+            .field("uuid", &self.uuid)
+            .finish_non_exhaustive()
+    }
 }
 
 impl InvoiceBuilder {

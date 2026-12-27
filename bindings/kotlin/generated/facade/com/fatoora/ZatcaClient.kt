@@ -79,6 +79,13 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
         ProductionCsid(unwrap(raw.requestProductionCsid(credentials.raw)))
     }
 
+    /**
+     * Renew production credentials with a new CSR and one-time password.
+     *
+     * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+     *   or without a region.
+     * @throws InvalidInputException if [acceptLanguage] is another language.
+     */
     @JvmOverloads
     fun renewCsid(credentials: ProductionCsid, csr: Csr, otp: String, acceptLanguage: String? = null): RenewalOutcome = nativeCall(listOfNotNull(this, credentials, csr)) {
         RenewalOutcome(unwrap(raw.renewCsid(credentials.raw, csr.raw, checkedText(otp), acceptLanguage?.let(::checkedText))))
@@ -88,6 +95,13 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
         ValidationResponse(unwrap(raw.checkInvoiceCompliance(invoice.raw, credentials.raw)))
     }
 
+    /**
+     * Report a simplified invoice.
+     *
+     * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+     *   or without a region.
+     * @throws InvalidInputException if [acceptLanguage] is another language.
+     */
     @JvmOverloads
     fun reportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String? = null): ValidationResponse = nativeCall(listOfNotNull(this, invoice, credentials)) {
         ValidationResponse(unwrap(raw.reportSimplifiedInvoice(invoice.raw, credentials.raw, com.fatoora.raw.ClearanceMode.valueOf(clearanceMode.name), acceptLanguage?.let(::checkedText))))
@@ -116,6 +130,10 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
      *
      * HTTP 409 is an [ApiException] here: ZATCA describes it as a duplicate only for simplified
      * invoices. The invoice may already be reported, so read the message.
+     *
+     * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+     *   or without a region.
+     * @throws InvalidInputException if [acceptLanguage] is another language.
      */
     @JvmOverloads
     fun reportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String? = null): ValidationResponse = nativeCall(listOfNotNull(this, invoice, credentials)) {
@@ -174,6 +192,13 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
         ProductionRequest(unwrap(raw.prepareRequestProductionCsid(credentials.raw)))
     }
 
+    /**
+     * Prepare [renewCsid] for [send] or your own HTTP code.
+     *
+     * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+     *   or without a region.
+     * @throws InvalidInputException if [acceptLanguage] is another language.
+     */
     @JvmOverloads
     fun prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: String, acceptLanguage: String? = null): RenewalRequest = nativeCall(listOfNotNull(this, credentials, csr)) {
         RenewalRequest(unwrap(raw.prepareRenewCsid(credentials.raw, csr.raw, checkedText(otp), acceptLanguage?.let(::checkedText))))
@@ -183,6 +208,13 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
         InvoiceRequest(unwrap(raw.prepareCheckInvoiceCompliance(invoice.raw, credentials.raw)))
     }
 
+    /**
+     * Prepare [reportSimplifiedInvoice] for [send] or your own HTTP code.
+     *
+     * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+     *   or without a region.
+     * @throws InvalidInputException if [acceptLanguage] is another language.
+     */
     @JvmOverloads
     fun prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String? = null): InvoiceRequest = nativeCall(listOfNotNull(this, invoice, credentials)) {
         InvoiceRequest(unwrap(raw.prepareReportSimplifiedInvoice(invoice.raw, credentials.raw, com.fatoora.raw.ClearanceMode.valueOf(clearanceMode.name), acceptLanguage?.let(::checkedText))))
@@ -200,6 +232,10 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
     /**
      * Prepare [reportStandardInvoice] for [send] or your own HTTP code. Use it only after the
      * clearance of this invoice threw a [ClearanceDisabledException].
+     *
+     * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+     *   or without a region.
+     * @throws InvalidInputException if [acceptLanguage] is another language.
      */
     @JvmOverloads
     fun prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String? = null): InvoiceRequest = nativeCall(listOfNotNull(this, invoice, credentials)) {

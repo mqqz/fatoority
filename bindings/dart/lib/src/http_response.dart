@@ -1,11 +1,29 @@
 part of 'facade.dart';
 
-/// An HTTP response as it arrived, from [ZatcaClient.send].
+/// An HTTP response before it is decoded: as it arrived from [ZatcaClient.send], or
+/// your own.
 ///
 /// Store its [status] and [body], with the operation or environment of the
 /// request, to decode it again later. The body can have an invoice, or the token
 /// and secret of new credentials, so protect it and keep it out of your logs.
 final class ZatcaHttpResponse {
+  /// A complete response that you received with your own HTTP code, or for a test.
+  ///
+  /// Pass it to [PreparedRequest.decodeResponse]. With its [headers], an exception
+  /// has [FatooraException.retryAfter], which [PreparedRequest.decode] cannot know.
+  factory ZatcaHttpResponse({
+    required int status,
+    required Map<String, String> headers,
+    required List<int> body,
+  }) => ZatcaHttpResponse._(
+    _unsigned(status, 0xFFFF, 'status'),
+    Map.unmodifiable({
+      for (final MapEntry(:key, :value) in headers.entries)
+        key.toLowerCase(): value,
+    }),
+    body is Uint8List ? body : Uint8List.fromList(_bytes(body)),
+  );
+
   ZatcaHttpResponse._(
     this.status,
     this.headers,

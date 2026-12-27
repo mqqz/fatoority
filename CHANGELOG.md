@@ -31,6 +31,9 @@ The old names still work and are deprecated.
 - `ZatcaClient::new` and `with_timeout` take `impl Into<Config>`, so an `Environment`
   works too. An argument whose type Rust has to infer, such as `Default::default()`,
   now needs its type.
+- `accept_language` takes `en` or `ar`, in any case and with or without a region, such as
+  `ar-SA`. Another value is `ClientStateProblem::UnsupportedLanguage`, before anything is
+  sent. Everything except a lowercase `ar` silently asked for English, also `AR`.
 - `ZatcaError::ClearedInvoice` has a `ClearedInvoiceProblem` in the field `problem`,
   instead of the text in `message`. The error also covers the new checks below. Its kind
   is always `Parse`.
@@ -124,6 +127,8 @@ The old names still work and are deprecated.
 - `ComplianceCsid::decode_response`, `ProductionCsid::decode_response` and
   `RenewalOutcome::decode_response` do the same for credentials. They take the
   environment, which the response does not contain.
+- `Csr::from_pem` reads the PEM text of `Csr::to_pem`, so that you can save a CSR and
+  use it later. There was only `from_der`.
 - `InvoiceRequest::operation`, and `env` on the prepared requests for credentials,
   return the value to store with the response.
 - `SignedInvoice::to_submission_json` writes the JSON that ZATCA receives for reporting,
@@ -168,7 +173,7 @@ The old names still work and are deprecated.
 
 - `Debug` of `ValidationResponse` and `HttpResponseError`, and `details_json()`, no longer
   have the cleared invoice, and `Debug` no longer has the body of an HTTP error.
-- The `Debug` output of `SignedInvoice`, `FinalizedInvoice`, `InvoiceData`,
+- The `Debug` output of `InvoiceBuilder`, `SignedInvoice`, `FinalizedInvoice`, `InvoiceData`,
   `PendingInvoiceSignature` and `PendingXmlSignature` only has the UUID and, once it is
   calculated, the invoice hash. It had the whole invoice. `PendingXmlSignature` only has
   the hash.
@@ -190,6 +195,8 @@ The old names still work and are deprecated.
   have an opaque `FatooraRenewalOutcome` with a getter for each kind of credentials.
 - A prepared renewal is a `RenewalRequest` instead of a `ProductionRequest`. In Dart
   it is a `PreparedRequest<RenewalOutcome>`.
+- The language for ZATCA's messages is `en` or `ar`, as in Rust. Another value is an
+  invalid-input error with the reason `unsupported_language`.
 - A renewal whose answer is not clear is a parse error of the type
   `api_renewal_response`, and credential errors never contain the token or secret.
 - A refused request for credentials, such as one with a wrong OTP, is an API error with
@@ -241,6 +248,10 @@ The old names still work and are deprecated.
 - Python has prepared requests: `prepare_report_simplified_invoice` and the others, on both
   clients. In JavaScript they are on the ordinary `ZatcaClient`, no longer only in
   `fatoority/raw`.
+- You can make an `HttpResponse` (`ZatcaHttpResponse` in C#, Kotlin, Java and Dart) from the status, headers and
+  body that your own HTTP client received, and pass it to `decode_response`. Then the error has `retry_after`,
+  which `decode(status, body)` cannot know. It also helps in tests.
+- `Csr` has `from_pem`, as in Rust and in each language's spelling.
 - Every error has the HTTP status, `is_transient`, `is_unsent` and `retry_after`, in each
   language's spelling. JavaScript and Dart cannot tell whether a failed request had a
   connection, so there `isUnsent` is false for it.
@@ -286,6 +297,7 @@ The old names still work and are deprecated.
 
 - The Dart documentation said that `SignedInvoice.fromXml` does not verify the
   signature. It does, like every other language.
+- C++17: an empty `{}` for bytes had the largest possible length, which aborted the program.
 - C#: a number that is not in the enum, such as `(ZatcaEnvironment)9`, throws an
   `ArgumentOutOfRangeException` in every method. It reached the native library, which
   treated it as another value, such as production.

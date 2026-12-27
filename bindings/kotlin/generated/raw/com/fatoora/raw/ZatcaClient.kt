@@ -138,6 +138,12 @@ class ZatcaClient internal constructor (
         }
     }
 
+    /**
+     * Renew production credentials with a new CSR and one-time password.
+     *
+     * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+     * or without a region. Another value is an invalid input error.
+     */
     fun renewCsid(credentials: ProductionCsid, csr: Csr, otp: String, acceptLanguage: String?): Result<RenewalOutcome> {
         val otpSliceMemory = PrimitiveArrayTools.borrowUtf8(otp)
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
@@ -179,6 +185,12 @@ class ZatcaClient internal constructor (
         }
     }
 
+    /**
+     * Report a simplified invoice.
+     *
+     * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+     * or without a region. Another value is an invalid input error.
+     */
     fun reportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String?): Result<ValidationResponse> {
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
@@ -238,6 +250,9 @@ class ZatcaClient internal constructor (
      * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
      * HTTP 409 is an error here: ZATCA describes it as a duplicate only for simplified
      * invoices. The invoice may already be reported, so read the message.
+     *
+     * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+     * or without a region. Another value is an invalid input error.
      */
     fun reportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String?): Result<ValidationResponse> {
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
@@ -384,6 +399,12 @@ class ZatcaClient internal constructor (
         }
     }
 
+    /**
+     * Prepare the renewal of production credentials, to send it yourself.
+     *
+     * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+     * or without a region. Another value is an invalid input error.
+     */
     fun prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: String, acceptLanguage: String?): Result<RenewalRequest> {
         val otpSliceMemory = PrimitiveArrayTools.borrowUtf8(otp)
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
@@ -425,6 +446,12 @@ class ZatcaClient internal constructor (
         }
     }
 
+    /**
+     * Prepare the report of a simplified invoice, to send it yourself.
+     *
+     * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+     * or without a region. Another value is an invalid input error.
+     */
     fun prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String?): Result<InvoiceRequest> {
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
@@ -479,6 +506,9 @@ class ZatcaClient internal constructor (
      * it yourself. Use it only after the clearance of this invoice failed with an error for
      * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
      * HTTP 409 is an error here, although the invoice may already be reported.
+     *
+     * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+     * or without a region. Another value is an invalid input error.
      */
     fun prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String?): Result<InvoiceRequest> {
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }

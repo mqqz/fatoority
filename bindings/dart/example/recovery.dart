@@ -9,9 +9,11 @@ final detailsFile = File('response.txt');
 
 // --8<-- [start:store]
 /// Keeps an answer. A database row with three columns works as well.
-void store(InvoiceOperation operation, int status, List<int> body) {
-  bodyFile.writeAsBytesSync(body);
-  detailsFile.writeAsStringSync('${operation.name} $status');
+void store(InvoiceOperation operation, ZatcaHttpResponse response) {
+  // An answer that broke off proves nothing. Send the same signed XML again.
+  if (!response.isComplete) return;
+  bodyFile.writeAsBytesSync(response.body);
+  detailsFile.writeAsStringSync('${operation.name} ${response.status}');
 }
 
 /// Reads the answer again. This needs no client, invoice or credentials.
@@ -33,7 +35,7 @@ void main() {
       print('Warning: ${message.code}');
     }
   } else {
-    // This is where your HTTP client gets ZATCA's answer. We made this one up.
+    // `client.send(request)` gives you ZATCA's answer. We made this one up.
     final body = jsonEncode({
       'validationResults': {
         'status': 'WARNING',
@@ -43,7 +45,10 @@ void main() {
       },
       'reportingStatus': 'REPORTED',
     });
-    store(InvoiceOperation.reporting, 200, utf8.encode(body));
+    store(
+      InvoiceOperation.reporting,
+      ZatcaHttpResponse(status: 200, headers: {}, body: utf8.encode(body)),
+    );
     print('Stored the answer. Run this again to read it.');
   }
 }

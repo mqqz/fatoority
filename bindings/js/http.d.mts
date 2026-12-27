@@ -1,7 +1,7 @@
 import type { ComplianceCsid, ProductionCsid } from './raw.mjs';
 
 /**
- * An HTTP response as it arrived, from `ZatcaClient.send`.
+ * An HTTP response before it is decoded: as it arrived from `ZatcaClient.send`, or your own.
  *
  * Store its `status` and `body`, with the operation or environment of the request, to
  * decode it again later. The body can have an invoice, or the token and secret of new
@@ -9,7 +9,16 @@ import type { ComplianceCsid, ProductionCsid } from './raw.mjs';
  */
 export declare class HttpResponse {
   #private;
-  private constructor();
+  /**
+   * A complete response that you received with your own HTTP client, or for a test. Pass it to
+   * `decodeResponse` of the request. With its headers, an error has
+   * `retryAfterMs`, which `decode(status, body)` cannot know. `headers` can be those of
+   * `fetch`, or `response.headers` of `node:http`, `node:https` and `node:http2`.
+   *
+   * Throws a `RangeError` if `status` is not a whole number from 0 to 65535. `decodeResponse`
+   * refuses a number that is no HTTP status.
+   */
+  constructor(status: number, headers: Headers | Iterable<readonly [string, string]> | Readonly<Record<string, string | readonly string[] | undefined>>, body: Uint8Array);
   /** The HTTP status. */
   get status(): number;
   /** Every response header. If the gateway sends a request ID, it is here: `headers.get(name)`, in any case. */

@@ -77,9 +77,9 @@ const request = client.prepareReportSimplifiedInvoice(invoice, credentials, Clea
 | `headersJson` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
 | `body()` | `Bytes`. Copy them with `toUint8Array()` before you `await` anything. |
 | `decode(status, bytes)` | The credentials or the response. It throws for a refused request. |
-| `decodeResponse(response)` | The same, for a response from `client.send(request)` |
+| `decodeResponse(response)` | The same, for a response from `client.send(request)`, or [your own](api-client.md#http-failures-and-custom-transport) with its headers |
 
-Pass every answer to `decode`, failures too, and do not follow redirects. Or let
+Pass every answer to one of them, failures too, and do not follow redirects. Or let
 `sendPrepared(request, { fetch, signal, timeoutMs, maxResponseBytes })` from `fatoority` do all of this.
 
 `Xml.validateZatca` from `fatoority/raw` does not read the clock, so there you have to set the

@@ -14,20 +14,23 @@ if (File.Exists("response.txt"))
 }
 else
 {
-    // This is where your HTTP client gets ZATCA's answer. We made this one up.
+    // `client.Send(request)` gives you ZATCA's answer. We made this one up.
     byte[] body = Encoding.UTF8.GetBytes(
         "{\"validationResults\": {\"status\": \"WARNING\", \"warningMessages\": [{\"code\": \"BR-KSA-98\"}]}, " +
         "\"reportingStatus\": \"REPORTED\"}");
-    Store(InvoiceOperation.Reporting, 200, body);
+    using var answer = ZatcaHttpResponse.Create(200, new Dictionary<string, IEnumerable<string>>(), body);
+    Store(InvoiceOperation.Reporting, answer);
     Console.WriteLine("Stored the answer. Run this again to read it.");
 }
 
 // --8<-- [start:store]
 // Keeps an answer. A database row with three columns works as well.
-static void Store(InvoiceOperation operation, ushort status, byte[] body)
+static void Store(InvoiceOperation operation, ZatcaHttpResponse response)
 {
-    File.WriteAllBytes("response.body", body);
-    File.WriteAllText("response.txt", $"{operation} {status}");
+    if (!response.IsComplete) return; // It broke off, so it proves nothing. Send the same signed XML again.
+    using var body = response.Body();
+    File.WriteAllBytes("response.body", body.ToArray());
+    File.WriteAllText("response.txt", $"{operation} {response.Status}");
 }
 
 // Reads the answer again. This needs no client, invoice or credentials.

@@ -113,14 +113,15 @@ To send a request with something else, use the method that starts with `prepare`
 final request = client.prepareReportSimplifiedInvoice(invoice, credentials);
 try {
   // `send` is your own function. It must not follow redirects.
-  final (status, body) = await send(request.method, request.url, request.headers, request.body);
-  request.decode(status, body).ensureAccepted();
+  final (status, headers, body) = await send(request.method, request.url, request.headers, request.body);
+  final response = ZatcaHttpResponse(status: status, headers: headers, body: body);
+  request.decodeResponse(response).ensureAccepted();
 } finally {
   request.dispose();
 }
 ```
 
-Pass every answer to `decode`, failures too. It returns what the normal method returns, or
+Pass every answer to `decodeResponse`, failures too. It returns what the normal method returns, or
 throws the same exception.
 
 ## Keep private keys safe

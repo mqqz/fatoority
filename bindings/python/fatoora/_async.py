@@ -142,7 +142,11 @@ class AsyncZatcaClient(_RequestPreparation):
     async def renew_csid(self, pcsid: ProductionCsid, csr: Csr, otp: str,
                          accept_language: Optional[str] = None) -> RenewalOutcome:
         """Renew production credentials with a new CSR and OTP. ZATCA normally returns
-        ``ComplianceRequired``: the new certificate must pass the compliance checks first."""
+        ``ComplianceRequired``: the new certificate must pass the compliance checks first.
+
+        ``accept_language`` is the language of ZATCA's messages: ``en``, the default, or ``ar``,
+        with or without a region. Another value raises ``InvalidInputError``.
+        """
         request = self.prepare_renew_csid(pcsid, csr, otp, accept_language)
         return request.decode_response(await self.send(request))
 
@@ -153,7 +157,11 @@ class AsyncZatcaClient(_RequestPreparation):
     async def report_simplified_invoice(self, invoice: SignedInvoice, pcsid: ProductionCsid, *,
                                         clearance: ClearanceMode,
                                         accept_language: Optional[str] = None) -> ValidationResponse:
-        """Report a simplified invoice. ``clearance`` sets the ``Clearance-Status`` header."""
+        """Report a simplified invoice. ``clearance`` sets the ``Clearance-Status`` header.
+
+        ``accept_language`` is the language of ZATCA's messages: ``en``, the default, or ``ar``,
+        with or without a region. Another value raises ``InvalidInputError``.
+        """
         request = self.prepare_report_simplified_invoice(
             invoice, pcsid, clearance=clearance, accept_language=accept_language)
         return request.decode_response(await self.send(request))
@@ -180,6 +188,9 @@ class AsyncZatcaClient(_RequestPreparation):
         pass the same signed invoice. HTTP 409 raises ``ApiError`` here: ZATCA describes it as a
         duplicate only for simplified invoices. The invoice may already be reported, so read
         the message.
+
+        ``accept_language`` is the language of ZATCA's messages: ``en``, the default, or ``ar``,
+        with or without a region. Another value raises ``InvalidInputError``.
         """
         request = self.prepare_report_standard_invoice(invoice, pcsid, accept_language=accept_language)
         return request.decode_response(await self.send(request))

@@ -12,6 +12,9 @@ internal partial struct Csr
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_from_der", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultCsrBindingError FromDer(DiplomatSliceU8 der);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_from_pem", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultCsrBindingError FromPem(DiplomatSliceU8 pem);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_to_der", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultBytesBindingError ToDer(Csr* handle);
 

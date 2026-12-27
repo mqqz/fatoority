@@ -317,11 +317,33 @@ pub mod ffi {
     ///
     /// The body can have an invoice, or the token and secret of new credentials, so protect
     /// it and keep it out of your logs.
-    #[diplomat::opaque]
+    #[diplomat::opaque_mut]
     #[diplomat::attr(dotnet, manually_disposable)]
     #[diplomat::attr(any(dotnet, kotlin), rename = "ZatcaHttpResponse")]
     pub struct HttpResponse(pub(crate) core_api::HttpResponse);
     impl HttpResponse {
+        /// A complete response that you received with your own HTTP client, for `decode_response`
+        /// of the request. Then add its headers: they say how long to wait.
+        #[diplomat::attr(any(nanobind, dart, js), disable)]
+        pub fn new(status: u16, body: &[u8]) -> Result<Box<HttpResponse>, Box<BindingError>> {
+            boundary(|| {
+                let response = core_api::HttpResponse::new(status, [], body);
+                Ok(Box::new(HttpResponse(response)))
+            })
+        }
+        /// Add a header to a response that you made yourself. Repeat it for each value.
+        #[diplomat::attr(any(nanobind, dart, js), disable)]
+        pub fn add_header(
+            &mut self,
+            name: &DiplomatStr,
+            value: &DiplomatStr,
+        ) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                let (name, value) = (text(name)?.to_owned(), text(value)?.to_owned());
+                self.0.add_header(name, value);
+                Ok(())
+            })
+        }
         // For the languages that send the requests themselves.
         #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
         pub fn received(
@@ -841,6 +863,10 @@ pub mod ffi {
                     .map(|value| Box::new(ProductionCsid(value)))
             })
         }
+        /// Renew production credentials with a new CSR and one-time password.
+        ///
+        /// `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+        /// or without a region. Another value is an invalid input error.
         #[cfg(not(target_arch = "wasm32"))]
         #[diplomat::attr(any(js, dart), disable)]
         pub fn renew_csid(
@@ -873,6 +899,10 @@ pub mod ffi {
                     .map(|value| Box::new(ValidationResponse(value)))
             })
         }
+        /// Report a simplified invoice.
+        ///
+        /// `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+        /// or without a region. Another value is an invalid input error.
         #[cfg(not(target_arch = "wasm32"))]
         #[diplomat::attr(any(js, dart), disable)]
         pub fn report_simplified_invoice(
@@ -925,6 +955,9 @@ pub mod ffi {
         /// which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
         /// HTTP 409 is an error here: ZATCA describes it as a duplicate only for simplified
         /// invoices. The invoice may already be reported, so read the message.
+        ///
+        /// `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+        /// or without a region. Another value is an invalid input error.
         #[cfg(not(target_arch = "wasm32"))]
         #[diplomat::attr(any(js, dart), disable)]
         pub fn report_standard_invoice(
@@ -1018,6 +1051,10 @@ pub mod ffi {
                     .map_err(core_error)
             })
         }
+        /// Prepare the renewal of production credentials, to send it yourself.
+        ///
+        /// `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+        /// or without a region. Another value is an invalid input error.
         pub fn prepare_renew_csid(
             &self,
             credentials: &ProductionCsid,
@@ -1050,6 +1087,10 @@ pub mod ffi {
                     .map_err(core_error)
             })
         }
+        /// Prepare the report of a simplified invoice, to send it yourself.
+        ///
+        /// `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+        /// or without a region. Another value is an invalid input error.
         pub fn prepare_report_simplified_invoice(
             &self,
             invoice: &SignedInvoice,
@@ -1097,6 +1138,9 @@ pub mod ffi {
         /// it yourself. Use it only after the clearance of this invoice failed with an error for
         /// which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
         /// HTTP 409 is an error here, although the invoice may already be reported.
+        ///
+        /// `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+        /// or without a region. Another value is an invalid input error.
         pub fn prepare_report_standard_invoice(
             &self,
             invoice: &SignedInvoice,

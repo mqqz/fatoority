@@ -14,6 +14,14 @@ class Csr internal constructor(internal val raw: com.fatoora.raw.Csr) : NativeRe
         fun fromDer(der: ByteArray): Csr = nativeCall(listOfNotNull()) {
             Csr(unwrap(com.fatoora.raw.Csr.fromDer(der.asUByteArray())))
         }
+
+        /**
+         * Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).
+         */
+        @JvmStatic
+        fun fromPem(pem: String): Csr = nativeCall(listOfNotNull()) {
+            Csr(unwrap(com.fatoora.raw.Csr.fromPem(checkedText(pem))))
+        }
     }
 
     val subjectString: String

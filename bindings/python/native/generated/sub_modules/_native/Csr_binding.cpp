@@ -14,6 +14,7 @@ void add_Csr_binding(nb::module_ mod) {
     opaque
         .def("extension_values_der", std::move(maybe_op_unwrap(&_native::Csr::extension_values_der)))
         .def_static("from_der", std::move(maybe_op_unwrap(&_native::Csr::from_der)), "der"_a)
+        .def_static("from_pem", std::move(maybe_op_unwrap(&_native::Csr::from_pem)), "pem"_a, "Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).")
         .def("subject_string", std::move(maybe_op_unwrap(&_native::Csr::subject_string)))
         .def("to_base64", std::move(maybe_op_unwrap(&_native::Csr::to_base64)))
         .def("to_der", std::move(maybe_op_unwrap(&_native::Csr::to_der)))

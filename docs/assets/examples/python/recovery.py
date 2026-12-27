@@ -1,15 +1,17 @@
 from pathlib import Path
 
-from fatoora import InvoiceOperation, ValidationResponse
+from fatoora import HttpResponse, InvoiceOperation, ValidationResponse
 
 BODY, DETAILS = Path("response.body"), Path("response.txt")
 
 
 # --8<-- [start:store]
-def store(operation: InvoiceOperation, status: int, body: bytes) -> None:
+def store(operation: InvoiceOperation, response: HttpResponse) -> None:
     """Keep an answer. A database row with three columns works as well."""
-    BODY.write_bytes(body)
-    DETAILS.write_text(f"{operation.name} {status}")
+    if not response.is_complete:
+        return  # It broke off, so it proves nothing. Send the same signed XML again.
+    BODY.write_bytes(response.body)
+    DETAILS.write_text(f"{operation.name} {response.status}")
 
 
 def load() -> ValidationResponse:
@@ -25,8 +27,8 @@ if DETAILS.exists():
     for message in response.validation_results.warning_messages:
         print("Warning:", message.code)
 else:
-    # This is where your HTTP client gets ZATCA's answer. We made this one up.
+    # ``client.send(request)`` gives you ZATCA's answer. We made this one up.
     body = b"""{"validationResults": {"status": "WARNING", "warningMessages": [{"code": "BR-KSA-98"}]},
                 "reportingStatus": "REPORTED"}"""
-    store(InvoiceOperation.REPORTING, 200, body)
+    store(InvoiceOperation.REPORTING, HttpResponse(200, {}, body))
     print("Stored the answer. Run this again to read it.")

@@ -67,14 +67,14 @@ offline:
 import 'package:fatoority/fatoority.dart';
 
 /// Returns the signed XML. [certPem] and [keyPem] come from onboarding;
-/// [previousHash] is the hash of the device's previous invoice.
-Future<String> issueInvoice(String certPem, String keyPem, String previousHash) async {
+/// [position] is `ChainPosition.first()` for the device's first invoice, and
+/// `ChainPosition.after(counter, hash)` for the next one.
+String issueInvoice(String certPem, String keyPem, ChainPosition position) {
   final builder = InvoiceBuilder(InvoiceTypeKind.tax, InvoiceSubType.simplified)
     ..setId('INV-1001')
     ..setUuid('8e6000cf-1a98-4174-b3e7-b5d5954bc10d')
     ..setIssueDateTime(DateTime.now())
-    ..setInvoiceCounter(1)
-    ..setPreviousInvoiceHash(previousHash)
+    ..setChainPosition(position)
     ..setCurrency('SAR')
     ..setVatCategory(VatCategory.standard)
     ..setSeller(
@@ -106,15 +106,9 @@ Future<String> issueInvoice(String certPem, String keyPem, String previousHash) 
   final signer = InvoiceSigner.fromPem(certPem: certPem, keyPem: keyPem);
   final signed = signer.sign(invoice);
   try {
-    // Run ZATCA's XSD and business rules locally before submitting.
-    final report = await Xml.validateZatcaAsync(
-      signed.xml,
-      previousInvoiceHash: previousHash,
-    );
-    for (final finding in report.stages.expand((stage) => stage.findings)) {
-      print('${finding.severity.name} ${finding.code}: ${finding.message}');
-    }
-    if (!report.isValid) throw StateError('The invoice breaks ZATCA rules');
+    // Check ZATCA's rules, the chain and the certificate before you store and send it.
+    // It throws an IssuanceValidationException if a check fails.
+    signed.validateForIssuance(position).dispose();
     print(signed.qrCode); // Base64 payload for the QR code on the receipt.
     return signed.xml;
   } finally {

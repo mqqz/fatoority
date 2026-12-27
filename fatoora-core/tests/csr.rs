@@ -1,6 +1,6 @@
 use base64ct::{Base64, Encoding};
 use fatoora_core::config::Environment;
-use fatoora_core::csr::{CsrError, CsrFields, CsrProperties, SigningKey};
+use fatoora_core::csr::{Csr, CsrError, CsrFields, CsrProperties, SigningKey};
 use std::path::Path;
 use std::str::FromStr;
 
@@ -420,5 +420,39 @@ fn properties_preserve_validation_failures_when_loaded_from_a_file() {
             details,
             serde_json::json!({"type":"csr_validation", "field":"invoice_type", "diagnostics":[{"message":"invoice_type must contain exactly four binary digits"}]})
         );
+    }
+}
+
+#[test]
+fn a_saved_csr_is_read_again() {
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&SigningKey::generate(), Environment::NonProduction)
+        .unwrap();
+    let pem = csr.to_pem().unwrap();
+    for text in [
+        pem.clone(),
+        pem.replace('\n', "\r\n"),
+        format!("\n  {pem}\n"),
+    ] {
+        let read = Csr::from_pem(&text).unwrap();
+        assert_eq!(read.to_der().unwrap(), csr.to_der().unwrap());
+        assert_eq!(read.to_pem_base64().unwrap(), csr.to_pem_base64().unwrap());
+    }
+
+    let key = SigningKey::generate().to_pem().unwrap();
+    let not_a_csr =
+        pem.lines().next().unwrap().to_owned() + "\nAQID\n" + pem.lines().last().unwrap() + "\n";
+    for (text, message) in [
+        (
+            key.as_str(),
+            "expected a CERTIFICATE REQUEST PEM block, got PRIVATE KEY",
+        ),
+        ("no PEM", "no CERTIFICATE REQUEST PEM block found"),
+        (&not_a_csr, "certificate request (DER)"),
+    ] {
+        let error = Csr::from_pem(text).unwrap_err();
+        assert!(error.to_string().contains(message), "{error}");
+        assert!(!error.to_string().contains(text), "{error}");
     }
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:isolate';
 
 import 'package:fatoority/fatoority.dart';
@@ -1136,6 +1137,149 @@ void main() {
     request.dispose();
     request.dispose();
     expect(() => request.decode(200, []), throwsStateError);
+  });
+
+  test('a response from another HTTP client keeps its headers', () {
+    final client = ZatcaClient(Environment.nonProduction);
+    addTearDown(client.dispose);
+    final request = client.prepareReportSimplifiedInvoice(
+      signedInvoice(),
+      credentials,
+    );
+    addTearDown(request.dispose);
+    final body = utf8.encode('later');
+    final response = ZatcaHttpResponse(
+      status: 429,
+      headers: {'Retry-After': '120'},
+      body: body,
+    );
+    expect(response.headers, {'retry-after': '120'});
+    expect((response.status, response.isComplete), (429, true));
+    expect(response.retryAfter, const Duration(seconds: 120));
+    expect(
+      () => request.decodeResponse(response),
+      throwsA(
+        isA<ApiException>().having(
+          (error) => error.retryAfter,
+          'retryAfter',
+          const Duration(seconds: 120),
+        ),
+      ),
+    );
+    // The status and body alone do not say how long to wait.
+    expect(
+      () => request.decode(429, body),
+      throwsA(
+        isA<ApiException>().having((e) => e.retryAfter, 'retryAfter', isNull),
+      ),
+    );
+    expect(
+      () => ZatcaHttpResponse(status: 70000, headers: {}, body: body),
+      throwsRangeError,
+    );
+    // Bytes from `dart:io` are often a plain list, as `decode` takes them.
+    final collected = ZatcaHttpResponse(
+      status: 200,
+      headers: {},
+      body: <int>[...body],
+    );
+    expect(collected.body, isA<Uint8List>());
+    expect(collected.body, body);
+    expect(
+      () => ZatcaHttpResponse(status: 200, headers: {}, body: [256]),
+      throwsArgumentError,
+    );
+  });
+
+  // Dart's own HTTP client sends here, and not the Rust client that
+  // interop/consumer tests.
+  test('a lost answer is resolved by sending the same document', () async {
+    var answers = 0;
+    respond = (response) async {
+      if (++answers == 1) {
+        // ZATCA keeps the invoice, but the answer is lost.
+        (await response.detachSocket(writeHeaders: false)).destroy();
+        return;
+      }
+      response.statusCode = 409;
+      response.write(
+        '{"validationResults":{"status":"PASS"},"reportingStatus":"NOT_REPORTED"}',
+      );
+      await response.close();
+    };
+    // Only text and bytes survive from one run of the program to the next.
+    final issued = SignedInvoice.fromXml(issuedXml);
+    issued.validateForIssuance(ChainPosition.first()).dispose();
+    final submission = issued.toSubmissionJson();
+    issued.dispose();
+    Future<(String, int, List<int>)> submit() => withClient((client) async {
+      final request = client.prepareReportSimplifiedInvoice(
+        SignedInvoice.fromSubmissionJson(submission),
+        credentials,
+      );
+      try {
+        final response = await client.send(request);
+        expect(response.isComplete, isTrue);
+        return (request.operation!.name, response.status, response.body);
+      } finally {
+        request.dispose();
+      }
+    });
+
+    await expectLater(
+      submit(),
+      throwsA(
+        isA<NetworkException>()
+            .having((error) => error.httpStatus, 'httpStatus', isNull)
+            .having((error) => error.isUnsent, 'isUnsent', isFalse)
+            .having((error) => error.isTransient, 'isTransient', isTrue),
+      ),
+    );
+    expect(received, hasLength(1)); // It was not sent again by itself.
+    final (operation, status, body) = await submit();
+    expect(
+      [for (final request in received) utf8.decode(request.body)],
+      [submission, submission],
+    );
+    final answer = ValidationResponse.decodeResponse(
+      InvoiceOperation.values.byName(operation),
+      status,
+      body,
+    );
+    expect(answer.outcome, InvoiceOutcome.duplicate);
+    expect(answer.httpStatus, 409);
+    answer.ensureAccepted();
+  });
+
+  test('a language is understood or refused', () {
+    final client = ZatcaClient(Environment.nonProduction);
+    addTearDown(client.dispose);
+    PreparedRequest<ValidationResponse> prepare(String? language) =>
+        client.prepareReportSimplifiedInvoice(
+          signedInvoice(),
+          credentials,
+          acceptLanguage: language,
+        );
+    for (final (language, sent) in [
+      (null, 'en'),
+      ('en-US', 'en'),
+      ('AR', 'ar'),
+      ('ar-SA', 'ar'),
+    ]) {
+      final request = prepare(language);
+      expect(request.headers['accept-language'], sent);
+      request.dispose();
+    }
+    expect(
+      () => prepare('fr'),
+      throwsA(
+        isA<InvalidInputException>().having(
+          (error) => error.details['reason'],
+          'reason',
+          'unsupported_language',
+        ),
+      ),
+    );
   });
 
   test('the isolate stays responsive while a request runs', () async {

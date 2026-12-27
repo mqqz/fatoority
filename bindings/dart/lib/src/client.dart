@@ -121,7 +121,7 @@ final class ZatcaClient {
   ///
   /// ZATCA normally returns a compliance CSID, which must pass the compliance
   /// checks first: see [RenewalOutcome]. Keep [credentials] until you have the
-  /// new production CSID.
+  /// new production CSID. See [reportSimplifiedInvoice] for [acceptLanguage].
   Future<RenewalOutcome> renewCsid(
     ProductionCsid credentials,
     Csr csr,
@@ -140,7 +140,8 @@ final class ZatcaClient {
   /// Reports a simplified invoice.
   ///
   /// [clearanceMode] is the `Clearance-Status` header, which rarely needs another
-  /// value. [acceptLanguage] is the language of ZATCA's messages, such as `ar`.
+  /// value. [acceptLanguage] is the language of ZATCA's messages: `en`, the default, or
+  /// `ar`, with or without a region. Another value throws an [InvalidInputException].
   Future<ValidationResponse> reportSimplifiedInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {
@@ -185,6 +186,8 @@ final class ZatcaClient {
   /// this invoice, and pass the same signed invoice. HTTP 409 is an [ApiException]
   /// here: ZATCA describes it as a duplicate only for simplified invoices. The invoice
   /// may already be reported, so read the message.
+  ///
+  /// See [reportSimplifiedInvoice] for [acceptLanguage].
   Future<ValidationResponse> reportStandardInvoice(
     SignedInvoice invoice,
     ProductionCsid credentials, {

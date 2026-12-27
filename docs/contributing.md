@@ -28,6 +28,7 @@ Ordinary builds and tests need neither Java, an installed ZATCA SDK, nor a syste
 | `fatoora-ffi/` | Shared bridge for language bindings |
 | `bindings/` | Language facades, packages and their tests |
 | `docs/` | Guides and reference pages |
+| `interop/` | Programs that use the crate from outside: an application with every workflow, and a PKCS#11 token |
 | `bench/` and `fuzz/` | Benchmark harnesses and fuzz targets |
 
 ## Make and check a change
@@ -48,6 +49,7 @@ The test command skips live ZATCA requests. Local HTTP tests still need loopback
 | --- | --- |
 | A binding or shared bridge | [Generation, language tests and installed packages](development/diplomat.md) |
 | Validation, signing or XML behavior | [Validation and SDK compatibility tests](development/business-rules.md) |
+| A public Rust API, or a Rust example in the guides | `cargo test --manifest-path interop/consumer/Cargo.toml`. It uses only the public API, runs the examples, and is not part of the workspace. |
 | Documentation | The documentation build below |
 | Performance-sensitive code | The relevant harness in [`bench/`](https://github.com/mqqz/fatoority/tree/main/bench) |
 

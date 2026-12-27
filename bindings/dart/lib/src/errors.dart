@@ -101,9 +101,10 @@ class FatooraException implements Exception {
   /// broken connection, a timeout, HTTP 429 or HTTP 5xx.
   ///
   /// It does not say what happened to this request. Unless [isUnsent] is true,
-  /// ZATCA may already have accepted the invoice. Resend the same signed XML,
-  /// never a newly signed copy: ZATCA recognizes the repeated hash and answers
-  /// with [InvoiceOutcome.duplicate].
+  /// ZATCA may already have accepted the invoice. Resend the same signed XML:
+  /// ZATCA recognizes the repeated hash and answers with
+  /// [InvoiceOutcome.duplicate]. A copy that you sign again has the same hash,
+  /// but it is not the document that ZATCA may have.
   bool get isTransient => details['transient'] == true;
 
   /// Whether the request certainly never left, because it could not be prepared.

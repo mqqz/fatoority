@@ -37,19 +37,17 @@ offline. To try it without onboarding, use the demonstration
 
 ```csharp
 using System.Globalization;
-using System.Text.Json;
 using Fatoora;
 
-// Hash of the previous invoice; this is the fixed value for a device's first one.
-const string previousHash = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==";
+// The device's first invoice. For the next one, use ChainPosition.After(counter, hash).
+using var position = ChainPosition.First();
 
 using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
 builder.SetId("INV-1001");
 builder.SetUuid(Guid.NewGuid().ToString());
 builder.SetIssueDatetime(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
 builder.SetCurrency("SAR");
-builder.SetInvoiceCounter(1);
-builder.SetPreviousInvoiceHash(previousHash);
+builder.SetChainPosition(position);
 builder.SetVatCategory(VatCategory.Standard);
 using var address = Address.Create("SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
 builder.SetSeller("Example Store", address, "399999999900003", "7003339333", "CRN");
@@ -63,14 +61,11 @@ using (var totals = invoice.Totals())
 // Sign with the certificate and key issued during onboarding.
 using var signer = InvoiceSigner.FromPem(File.ReadAllText("certificate.pem"), File.ReadAllText("private-key.pem"));
 using var signed = signer.Sign(invoice);
+
+// Check ZATCA's rules, the chain and the certificate before you store and send it.
+using var validated = signed.ValidateForIssuance(position); // throws IssuanceValidationException
 File.WriteAllText("signed.xml", signed.Xml);
 Console.WriteLine($"{signed.InvoiceHash} {signed.QrCode}");
-
-// Run ZATCA's XSD and business rules locally before submitting.
-using var report = Xml.ValidateZatca(signed.Xml,
-    JsonSerializer.Serialize(new { previous_invoice_hash = previousHash }));
-Console.WriteLine(report.ToJson());
-Console.WriteLine($"valid: {report.IsValid}");
 ```
 
 ## Submit to ZATCA

@@ -37,6 +37,11 @@ public:
 
   inline static diplomat::result<std::unique_ptr<fatoora::Csr>, std::unique_ptr<fatoora::BindingError>> from_der(diplomat::span<const uint8_t> der);
 
+  /**
+   * Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).
+   */
+  inline static diplomat::result<std::unique_ptr<fatoora::Csr>, std::unique_ptr<fatoora::BindingError>> from_pem(std::string_view pem);
+
   inline diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>> to_der() const;
 
   inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> to_pem() const;

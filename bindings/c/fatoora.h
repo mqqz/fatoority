@@ -155,6 +155,8 @@ bool fatoora_error_is_clearance_disabled(const FatooraError *error);
  * outputs are owned; NULL optional output means absence, not an empty string.
  * Byte views borrow their immutable owner. Free functions accept NULL.
  * build/sign/into_xml consume inner state; the outer handle still needs free.
+ * accept_language is the language of ZATCA's messages: "en", also for NULL, or "ar",
+ * with or without a region. Another value is FATOORA_INVALID_INPUT.
  * See https://docs.fatoority.com/c/reference/package/ for consumption and synchronization rules. */
 
 typedef struct Address FatooraAddress;
@@ -536,6 +538,9 @@ FatooraStatus fatoora_csr_from_der(const uint8_t *der,
     size_t der_len,
     FatooraCsr **out,
     FatooraError **error);
+FatooraStatus fatoora_csr_from_pem(const char *pem,
+    FatooraCsr **out,
+    FatooraError **error);
 FatooraStatus fatoora_csr_to_der(const FatooraCsr *self,
     FatooraBytes **out,
     FatooraError **error);
@@ -605,6 +610,15 @@ FatooraStatus fatoora_finalized_invoice_begin_signing(const FatooraFinalizedInvo
     FatooraPendingInvoiceSignature **out,
     FatooraError **error);
 void fatoora_finalized_invoice_free(FatooraFinalizedInvoice *self);
+FatooraStatus fatoora_http_response_new(uint16_t status,
+    const uint8_t *body,
+    size_t body_len,
+    FatooraHttpResponse **out,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_add_header(FatooraHttpResponse *self,
+    const char *name,
+    const char *value,
+    FatooraError **error);
 FatooraStatus fatoora_http_response_status(const FatooraHttpResponse *self,
     uint16_t *out,
     FatooraError **error);

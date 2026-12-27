@@ -8,6 +8,7 @@ import com.sun.jna.Structure
 internal interface CsrLib: Library {
     fun fatoora_Csr_destroy(handle: Pointer)
     fun fatoora_Csr_from_der(der: Slice): ResultPointerPointer
+    fun fatoora_Csr_from_pem(pem: Slice): ResultPointerPointer
     fun fatoora_Csr_to_der(handle: Pointer): ResultPointerPointer
     fun fatoora_Csr_to_pem(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_Csr_to_base64(handle: Pointer, write: Pointer): ResultUnitPointer
@@ -65,6 +66,32 @@ class Csr internal constructor (
                 }
             } finally {
                 derSliceMemory.close()
+            }
+        }
+        @JvmStatic
+
+        /**
+         * Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).
+         */
+        fun fromPem(pem: String): Result<Csr> {
+            val pemSliceMemory = PrimitiveArrayTools.borrowUtf8(pem)
+
+            val returnVal = lib.fatoora_Csr_from_pem(pemSliceMemory.slice);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = Csr(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                pemSliceMemory.close()
             }
         }
     }

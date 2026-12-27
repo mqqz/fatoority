@@ -6,15 +6,31 @@ import { HttpResponse as NativeResponse } from './generated/index.mjs';
 let construct;
 let decode;
 
-/** An HTTP response as it arrived, before it is decoded. */
+/** `Headers` also from an object of `node:http` or `node:http2`, which can have a list for a name. */
+function toHeaders(headers) {
+  if (typeof headers !== 'object' || headers === null || Symbol.iterator in headers) return new Headers(headers);
+  const result = new Headers();
+  for (const [name, value] of Object.entries(headers)) {
+    // HTTP/2 has `:status` among the headers, which `Headers` does not take.
+    if (value === undefined || name.startsWith(':')) continue;
+    for (const item of Array.isArray(value) ? value : [value]) result.append(name, item);
+  }
+  return result;
+}
+
+/** An HTTP response before it is decoded: from `ZatcaClient.send`, or your own. */
 export class HttpResponse {
   #status;
   #headers;
   #body;
-  #unread;
-  constructor(...args) {
-    if (args[0] !== construct) throw new TypeError('HttpResponse has no public constructor; use ZatcaClient.send');
-    [, this.#status, this.#headers, this.#body, this.#unread] = args;
+  #unread = null;
+  constructor(status, headers, body) {
+    // By tag: a `Uint8Array` of another realm is not an instance of this one's.
+    if (Object.prototype.toString.call(body) !== '[object Uint8Array]') throw new TypeError('body must be a Uint8Array');
+    this.#status = status;
+    this.#headers = toHeaders(headers);
+    this.#body = body;
+    this.#native([]); // Checks the status.
   }
   get status() { return this.#status; }
   get headers() { return this.#headers; }
@@ -36,7 +52,11 @@ export class HttpResponse {
   }
 
   static {
-    construct = (...args) => new HttpResponse(construct, ...args);
+    construct = (status, headers, body, unread) => {
+      const response = new HttpResponse(status, headers, body);
+      response.#unread = unread;
+      return response;
+    };
     decode = (response, read) => {
       if (!(response instanceof HttpResponse)) throw new TypeError('response must be an HttpResponse');
       try { return read(response.#native(response.#body)); }

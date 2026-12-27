@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "docs/assets/examples"
 VERSION = "0.8.0"
 # Examples that need a later release than VERSION are skipped until it catches up.
-SINCE = {"api.dart": "0.9.0", "onboarding": "0.9.0", "recovery": "0.9.0", "renewal": "0.9.0",
-         "rust framework": "0.9.0"}
+SINCE = {"api.dart": "0.9.0", "framework": "0.9.0", "journey": "0.9.0", "onboarding": "0.9.0",
+         "quickstart": "0.9.0", "recovery": "0.9.0", "renewal": "0.9.0"}
 # Examples without an entry point.
 FUNCTIONS_ONLY = ("onboarding", "renewal")
 SAVED = ("Saved signed.xml",)
@@ -344,7 +344,8 @@ def check_language(name, workdir):
         example(label, lambda: expect(label, language.run(folder, path, args, ok)))
 
     print(name, flush=True)
-    run("quickstart", EXAMPLES / language.quickstart)
+    if released("quickstart"):
+        run("quickstart", EXAMPLES / language.quickstart)
     for stem in ("creation", "recipes", "csr", "signing", "qr", "validation", *getattr(language, "extra", ())):
         run(stem, source / f"{stem}.{language.suffix}")
     if released("recovery"):
@@ -361,12 +362,13 @@ def check_language(name, workdir):
     shutil.copytree(EXAMPLES / "journey" / getattr(language, "project", name), project)
     shutil.copy(EXAMPLES / "journey/input.json", project)
     fixtures(project)
-    example("journey", lambda: expect("journey", language.journey(project)))
+    if released("journey"):
+        example("journey", lambda: expect("journey", language.journey(project)))
     if type(language).framework is not Python.framework:
         web = workdir / f"{name}-framework"
         shutil.rmtree(web, ignore_errors=True)
         web.mkdir()
-        if released(f"{name} framework"):
+        if released("framework"):
             example("framework", lambda: language.framework(web))
     return failures
 

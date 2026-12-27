@@ -108,6 +108,38 @@ TIME_DOCS = {
 }
 # KDoc that names the Kotlin exceptions, keyed by (class, raw method). It replaces the FFI's.
 METHOD_DOCS = {
+    ("ZatcaClient", "renewCsid"): """/**
+ * Renew production credentials with a new CSR and one-time password.
+ *
+ * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+ *   or without a region.
+ * @throws InvalidInputException if [acceptLanguage] is another language.
+ */
+""",
+    ("ZatcaClient", "prepareRenewCsid"): """/**
+ * Prepare [renewCsid] for [send] or your own HTTP code.
+ *
+ * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+ *   or without a region.
+ * @throws InvalidInputException if [acceptLanguage] is another language.
+ */
+""",
+    ("ZatcaClient", "reportSimplifiedInvoice"): """/**
+ * Report a simplified invoice.
+ *
+ * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+ *   or without a region.
+ * @throws InvalidInputException if [acceptLanguage] is another language.
+ */
+""",
+    ("ZatcaClient", "prepareReportSimplifiedInvoice"): """/**
+ * Prepare [reportSimplifiedInvoice] for [send] or your own HTTP code.
+ *
+ * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+ *   or without a region.
+ * @throws InvalidInputException if [acceptLanguage] is another language.
+ */
+""",
     ("ZatcaClient", "clearStandardInvoice"): """/**
  * Clear a standard invoice, credit note or debit note.
  *
@@ -127,6 +159,10 @@ METHOD_DOCS = {
  *
  * HTTP 409 is an [ApiException] here: ZATCA describes it as a duplicate only for simplified
  * invoices. The invoice may already be reported, so read the message.
+ *
+ * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+ *   or without a region.
+ * @throws InvalidInputException if [acceptLanguage] is another language.
  */
 """,
     ("ZatcaClient", "prepareClearStandardInvoice"): """/**
@@ -137,6 +173,10 @@ METHOD_DOCS = {
     ("ZatcaClient", "prepareReportStandardInvoice"): """/**
  * Prepare [reportStandardInvoice] for [send] or your own HTTP code. Use it only after the
  * clearance of this invoice threw a [ClearanceDisabledException].
+ *
+ * @param acceptLanguage The language of ZATCA's messages: `en`, also for null, or `ar`, with
+ *   or without a region.
+ * @throws InvalidInputException if [acceptLanguage] is another language.
  */
 """,
 }
@@ -156,12 +196,41 @@ RENAMED_METHODS = {
  *   ZATCA may have received the request.
  */
 """) for kind in ("Compliance", "Invoice", "Production", "Renewal")}
+# Raw methods behind a factory in FACTORIES, private under this name.
+PRIVATE_METHODS = {
+    ("ZatcaHttpResponse", "addHeader"): "addHeader",
+    ("ZatcaHttpResponse", "new_"): "createWithoutHeaders",
+}
 # Raw classes whose facade is written by hand in src/main/kotlin. `Name(raw)`
 # converts the ones that a raw method returns, as it does for the generated classes.
 HANDWRITTEN = {"RenewalOutcome", "ZatcaClientBuilder"}
-# Factories added to a companion object, for Kotlin only: Java would see a mangled
-# name because of kotlin.time.Duration, and has ZatcaClientBuilder instead.
-KOTLIN_FACTORIES = {
+# Factories added to a companion object. The one of ZatcaClient is for Kotlin only: Java would
+# see a mangled name because of kotlin.time.Duration, and has ZatcaClientBuilder instead.
+FACTORIES = {
+    "ZatcaHttpResponse": """/**
+ * A complete response that you received with your own HTTP client, or for a test. Pass it
+ * to `decodeResponse` of the request. With its headers, an exception has
+ * [FatooraException.retryAfter], which `decode(status, body)` cannot know.
+ *
+ * @param headers The values of each header, such as `response.headers().map()` of the Java
+ *   HTTP client or `response.headers.toMultimap()` of OkHttp. The null key that
+ *   `HttpURLConnection` has for the status line is left out.
+ */
+@JvmStatic
+fun create(
+    status: Int, headers: Map<out String?, List<String>>, body: ByteArray,
+): ZatcaHttpResponse {
+    val response = createWithoutHeaders(status, body)
+    try {
+        for ((name, values) in headers) {
+            if (name != null) values.forEach { response.addHeader(name, it) }
+        }
+        return response
+    } catch (error: Throwable) {
+        response.close()
+        throw error
+    }
+}""",
     "ZatcaClient": """/**
  * Create a client with your own settings. Name the ones you need; the others keep
  * their defaults.
@@ -247,7 +316,7 @@ def kdoc(content, position, indent):
 def facade(sources):
     owners = {p.stem for p in sources if "internal val handle: Pointer" in sources[p]}
     public = owners - {"BindingError"}
-    if missing := (HANDWRITTEN | set(KOTLIN_FACTORIES)) - public:
+    if missing := (HANDWRITTEN | set(FACTORIES)) - public:
         raise SystemExit(f"Unknown handwritten classes: {sorted(missing)}")
     # Raw enums are mirrored in com.fatoora by name, so facade signatures never
     # expose com.fatoora.raw types.
@@ -270,6 +339,7 @@ def facade(sources):
     seen_times = set()
     seen_docs = set()
     seen_renames = set()
+    seen_private = set()
     seen_deprecated = set()
 
     def managed(ty, decimal=False):
@@ -417,6 +487,11 @@ def facade(sources):
                 exposed, doc = RENAMED_METHODS[(name, method)]
                 seen_renames.add((name, method))
 
+            private = PRIVATE_METHODS.get((name, method))
+            if private:
+                exposed, doc = private, ""
+                seen_private.add((name, method))
+
             decl = ", ".join(
                 (
                     f"{durations[n]}: java.time.Duration" if n in durations
@@ -464,11 +539,11 @@ def facade(sources):
                 properties.append(doc + "\n".join(lines))
                 continue
             lines = []
-            if is_static:
+            if is_static and not private:
                 lines.append("@JvmStatic")
             if optional < len(pairs):
                 lines.append("@JvmOverloads")
-            lines.append(f"fun {exposed}({decl}): {returns} = {body}")
+            lines.append(f"{'private ' if private else ''}fun {exposed}({decl}): {returns} = {body}")
             (statics if is_static else methods).append(doc + "\n".join(lines))
             if durations:
                 # Kotlin-only overload: value-class parameters mangle the JVM name.
@@ -484,8 +559,8 @@ def facade(sources):
                     f"/** [{exposed}] taking a [kotlin.time.Duration]. */\n"
                     f"@JvmSynthetic\nfun {exposed}({kotlin_decl}): {returns} = {exposed}({forwarded})"
                 )
-        if name in KOTLIN_FACTORIES:
-            statics.append(KOTLIN_FACTORIES[name])
+        if name in FACTORIES:
+            statics.append(FACTORIES[name])
         # A class renamed for Kotlin keeps the native name of its functions.
         destroy = re.search(r"\bfatoora_\w+_destroy\b", content).group()
         text = f"""// Generated by scripts/generate_kotlin.py; do not edit.
@@ -520,6 +595,8 @@ package com.fatoora
     deprecations.require_all(seen_deprecated, DEPRECATED)
     if missing_renames:
         raise SystemExit(f"renamed raw methods not found: {sorted(missing_renames)}")
+    if missing_private := set(PRIVATE_METHODS) - seen_private:
+        raise SystemExit(f"Unknown private methods: {sorted(missing_private)}")
     if missing_docs := set(METHOD_DOCS) - seen_docs:
         raise SystemExit(f"Unknown documented methods: {sorted(missing_docs)}")
     if missing_times := set(TIME_INPUTS) - seen_times:

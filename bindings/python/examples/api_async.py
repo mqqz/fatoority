@@ -9,7 +9,7 @@ EXAMPLE_SECRET = "CkYsEXfV8c1gFHAtFWoZv73pGMvh/Qyo4LzKM2h/8Hg="
 import asyncio
 
 from fatoora import (AsyncZatcaClient, ClearanceMode, Config, Environment, ProductionCsid,
-                     ReportingStatus, SignedInvoice)
+                     SignedInvoice)
 
 
 async def main():
@@ -23,7 +23,7 @@ async def main():
             signed, pcsid, clearance=ClearanceMode.DISABLED, accept_language="en")
 
     response.ensure_accepted()
-    assert response.reporting_status is ReportingStatus.REPORTED
+    print("Outcome:", response.outcome.name)  # ACCEPTED or DUPLICATE
     return response
 
 

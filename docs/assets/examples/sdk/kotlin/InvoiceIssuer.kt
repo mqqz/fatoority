@@ -11,6 +11,7 @@ data class SaleLine(val description: String, val quantity: BigDecimal, val unitP
 /** Plain values, safe to keep after the native objects are closed. */
 data class IssuedInvoice(
     val uuid: String,
+    val counter: Long,
     val invoiceHash: String,
     val qrCode: String,          // Base64 text to render as the receipt's QR code.
     val payable: BigDecimal,
@@ -22,19 +23,24 @@ class InvoiceIssuer(certificatePem: String, privateKeyPem: String) : AutoCloseab
     private val signer = InvoiceSigner.fromPem(certificatePem, privateKeyPem)
 
     /**
-     * [counter] and [previousHash] form a chain per device: persist the returned
-     * invoiceHash and the counter (for example in Room) before the next sale.
+     * [last] is the device's last invoice, or null for its first one. Save the returned
+     * counter and invoiceHash (for example in Room) before the next sale.
      * Blocking; call it off the main thread.
      */
-    fun issue(invoiceId: String, lines: List<SaleLine>, counter: Long, previousHash: String): IssuedInvoice {
+    fun issue(invoiceId: String, lines: List<SaleLine>, last: IssuedInvoice?): IssuedInvoice {
+        val position = last?.let { ChainPosition.after(BigInteger.valueOf(it.counter), it.invoiceHash) }
+            ?: ChainPosition.first()
+        return position.use { issue(invoiceId, lines, position) }
+    }
+
+    private fun issue(invoiceId: String, lines: List<SaleLine>, position: ChainPosition): IssuedInvoice {
         val uuid = UUID.randomUUID().toString()
         val invoice = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
             builder.setId(invoiceId)
             builder.setUuid(uuid)
             builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
             builder.setCurrency("SAR")
-            builder.setInvoiceCounter(BigInteger.valueOf(counter))
-            builder.setPreviousInvoiceHash(previousHash)
+            builder.setChainPosition(position)
             builder.setVatCategory(VatCategory.Standard)
             Address.create("SA", "Riyadh", "King Fahd Road", "1234", "12222",
                 additionalNumber = "5678", district = "Olaya").use { address ->
@@ -49,12 +55,10 @@ class InvoiceIssuer(certificatePem: String, privateKeyPem: String) : AutoCloseab
         }
         return invoice.use {
             signer.sign(invoice).use { signed ->
-                val xml = signed.xml
-                Xml.validateZatca(xml, """{"previous_invoice_hash":"$previousHash"}""").use { report ->
-                    check(report.isValid) { "Local ZATCA validation failed: ${report.toJson()}" }
-                }
+                // An invoice that fails here was not issued, so the next one can take its place.
+                signed.validateForIssuance(position).close()
                 val payable = signed.totals().use { it.payableAmount }
-                IssuedInvoice(uuid, signed.invoiceHash, signed.qrCode, payable, xml)
+                IssuedInvoice(uuid, position.invoiceCounter.toLong(), signed.invoiceHash, signed.qrCode, payable, signed.xml)
             }
         }
     }

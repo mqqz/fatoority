@@ -18,7 +18,8 @@ with the certificate that belongs to your credentials.
 
 You do this once per device.
 
-1. [Create a CSR and private key](csr.md).
+1. [Create a CSR and private key](csr.md).{% if slug != "cli" %} To read the saved files again, use
+   `{{ {"c": "fatoora_csr_from_pem", "rust": "Csr::from_pem"}.get(slug, "Csr." ~ name("from_pem")) }}` and {{ api("SigningKey.from_pem", c="fatoora_signing_key_from_pem") }}.{% endif %}
 2. Get a one-time password (OTP) from the Fatoora portal. In the sandbox, use the
    one in the [developer portal](https://sandbox.zatca.gov.sa/IntegrationSandbox).
 3. Exchange both for temporary credentials. Sign your sample invoices with the
@@ -121,7 +122,8 @@ request to the sandbox.
       --json @request.json
     ```
 
-    The invoice is accepted when the answer has `"reportingStatus": "REPORTED"`.
+    The invoice is accepted when the answer has `"reportingStatus": "REPORTED"`. With HTTP 409, ZATCA already
+    has it, whatever the answer says. To see the status, add `-w '\n%{http_code}\n'`.
 
 === "Rust"
 
@@ -135,7 +137,7 @@ request to the sandbox.
 
 === "Python"
 
-    {{ example("api", output="Invoice reporting accepted: REPORTED") }}
+    {{ example("api", output="Invoice reporting accepted: ACCEPTED") }}
 
     In `asyncio` code, use `AsyncZatcaClient`; see
     [the asynchronous client](../reference/package.md#asynchronous-client).
@@ -184,6 +186,8 @@ request to the sandbox.
 A `200` status is not enough. ZATCA can answer `200` and still reject the invoice.
 {% if slug != "cli" %}
 The `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted") }}` call in the example checks this for you.
+It passes for an accepted invoice and for a duplicate, and promises nothing else: a duplicate can have any status, and
+an accepted one can come without the cleared invoice.
 {% endif %}
 
 | Result | What to do |
@@ -191,13 +195,19 @@ The `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted
 | Accepted | Store the answer with the invoice. Look at any warnings. |
 | Duplicate | ZATCA already has it. Treat it as sent. |
 | Rejected | Read the messages, fix the data, and issue a **new** invoice. |
-| No answer, a timeout or a server error | Send **the same signed XML** again later. |
+| Unknown: an answer without a status that you know | This is no rejection. Send **the same signed XML** again, or look into it. |
+| No answer, a timeout or a server error | ZATCA may have the invoice. Send **the same signed XML** again later. |
 
-!!! warning "Never build an invoice twice"
+{% if slug != "cli" %}
+[Sending an invoice again](../reference/api-client.md#resubmission) has the other cases.
+{% endif %}
+
+!!! warning "Never build or sign an invoice twice"
 
     ZATCA recognizes a repeat by its UUID and hash. An invoice that you build again, with a new
-    UUID or time, is a different invoice, so the sale could be reported twice. Store the
-    signed XML and send that.
+    UUID or time, is a different invoice, so the sale could be reported twice. If you only sign it
+    again, the hash stays the same, but the signature and the QR code change: your copy is then
+    not the document that ZATCA has. Store the signed XML and send that.
 
 ## Clear a standard invoice
 

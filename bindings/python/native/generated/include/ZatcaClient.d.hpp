@@ -72,10 +72,22 @@ public:
 
   inline _native::diplomat::result<std::unique_ptr<_native::ProductionCsid>, std::unique_ptr<_native::BindingError>> request_production_csid(const _native::ComplianceCsid& credentials) const;
 
+  /**
+   * Renew production credentials with a new CSR and one-time password.
+   *
+   * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+   * or without a region. Another value is an invalid input error.
+   */
   inline _native::diplomat::result<std::unique_ptr<_native::RenewalOutcome>, std::unique_ptr<_native::BindingError>> renew_csid(const _native::ProductionCsid& credentials, const _native::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> check_invoice_compliance(const _native::SignedInvoice& invoice, const _native::ComplianceCsid& credentials) const;
 
+  /**
+   * Report a simplified invoice.
+   *
+   * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+   * or without a region. Another value is an invalid input error.
+   */
   inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
 
   /**
@@ -95,6 +107,9 @@ public:
    * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
    * HTTP 409 is an error here: ZATCA describes it as a duplicate only for simplified
    * invoices. The invoice may already be reported, so read the message.
+   *
+   * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+   * or without a region. Another value is an invalid input error.
    */
   inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> report_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 
@@ -132,10 +147,22 @@ public:
 
   inline _native::diplomat::result<std::unique_ptr<_native::ProductionRequest>, std::unique_ptr<_native::BindingError>> prepare_request_production_csid(const _native::ComplianceCsid& credentials) const;
 
+  /**
+   * Prepare the renewal of production credentials, to send it yourself.
+   *
+   * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+   * or without a region. Another value is an invalid input error.
+   */
   inline _native::diplomat::result<std::unique_ptr<_native::RenewalRequest>, std::unique_ptr<_native::BindingError>> prepare_renew_csid(const _native::ProductionCsid& credentials, const _native::Csr& csr, std::string_view otp, std::optional<std::string_view> accept_language) const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> prepare_check_invoice_compliance(const _native::SignedInvoice& invoice, const _native::ComplianceCsid& credentials) const;
 
+  /**
+   * Prepare the report of a simplified invoice, to send it yourself.
+   *
+   * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+   * or without a region. Another value is an invalid input error.
+   */
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> prepare_report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
 
   /**
@@ -150,6 +177,9 @@ public:
    * it yourself. Use it only after the clearance of this invoice failed with an error for
    * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
    * HTTP 409 is an error here, although the invoice may already be reported.
+   *
+   * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+   * or without a region. Another value is an invalid input error.
    */
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> prepare_report_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 

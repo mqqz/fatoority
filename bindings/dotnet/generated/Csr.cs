@@ -80,6 +80,28 @@ public partial class Csr: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
+    /// A <c>Csr</c> allocated on Rust side.
+    /// </returns>
+    public static Csr FromPem(string pem)
+    {
+        unsafe
+        {
+            if (pem == null) throw new ArgumentNullException(nameof(pem));
+            byte[] pemBytes = Diplomat.Utf8.Clone(pem);
+            fixed (byte* pemPtr = pemBytes)
+            {
+                var result = Raw.Csr.FromPem(new DiplomatSliceU8 { Ptr = pemPtr, Len = (nuint)pemBytes.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new Csr(result.Ok);
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
     /// A <c>Bytes</c> allocated on Rust side.
     /// </returns>
     public Bytes ToDer()

@@ -145,6 +145,9 @@ pub enum ClientStateProblem {
     /// [`ZatcaClient::clear_standard_invoice`] and [`ZatcaClient::report_standard_invoice`]
     /// only take standard invoices.
     InvoiceNotStandard,
+    /// ZATCA's messages are in English (`en`) or Arabic (`ar`). The `accept_language` is
+    /// neither of them.
+    UnsupportedLanguage,
 }
 
 impl std::fmt::Display for ClientStateProblem {
@@ -159,6 +162,7 @@ impl std::fmt::Display for ClientStateProblem {
             Self::InvoiceNotStandard => {
                 "the invoice is a simplified invoice, but this request only takes standard ones"
             }
+            Self::UnsupportedLanguage => "the language of the messages must be `en` or `ar`",
         })
     }
 }
@@ -207,8 +211,9 @@ impl ZatcaError {
     /// It says nothing about what happened to this request. For an invoice submission,
     /// ZATCA may already have accepted the invoice, unless
     /// [`is_unsent`](Self::is_unsent) is `true`.
-    /// Resend the exact same signed XML, never a re-signed copy: ZATCA detects
-    /// the repeated invoice hash and answers with [`InvoiceOutcome::Duplicate`].
+    /// Resend the exact same signed XML: ZATCA detects the repeated invoice hash and answers
+    /// with [`InvoiceOutcome::Duplicate`]. A copy that you sign again keeps the hash, but it is
+    /// not the document that ZATCA may already have.
     /// The client never retries on its own.
     ///
     /// A renewal is different: the new credentials may be lost with the response.
@@ -822,8 +827,12 @@ impl ZatcaClient {
     ///
     /// Prepare an owned request without sending it; decode through the returned request.
     ///
+    /// `accept_language` is the language of ZATCA's messages: `en`, which is the default, or
+    /// `ar`. A region, such as `ar-SA`, makes no difference.
+    ///
     /// # Errors
-    /// Returns [`ZatcaError`] for invalid credentials, invoice scope, or request data.
+    /// Returns [`ZatcaError`] for invalid credentials, invoice scope, or request data. Another
+    /// language is [`ClientStateProblem::UnsupportedLanguage`].
     pub fn prepare_report_simplified_invoice(
         &self,
         invoice: &SignedInvoice,
@@ -898,9 +907,13 @@ impl ZatcaClient {
     ///
     /// Prepare an owned request without sending it; decode through the returned request.
     ///
+    /// `accept_language` is the language of ZATCA's messages: `en`, which is the default, or
+    /// `ar`. A region, such as `ar-SA`, makes no difference.
+    ///
     /// # Errors
     /// Returns [`ZatcaError`] for invalid credentials, invoice scope, or request data. A
-    /// simplified invoice is [`ClientStateProblem::InvoiceNotStandard`].
+    /// simplified invoice is [`ClientStateProblem::InvoiceNotStandard`], and another language
+    /// is [`ClientStateProblem::UnsupportedLanguage`].
     pub fn prepare_report_standard_invoice(
         &self,
         invoice: &SignedInvoice,
@@ -1013,8 +1026,12 @@ impl ZatcaClient {
     ///
     /// Prepare an owned request without sending it; decode through the returned request.
     ///
+    /// `accept_language` is the language of ZATCA's messages: `en`, which is the default, or
+    /// `ar`. A region, such as `ar-SA`, makes no difference.
+    ///
     /// # Errors
-    /// Returns [`ZatcaError`] if request data cannot be prepared.
+    /// Returns [`ZatcaError`] if request data cannot be prepared. Another language is
+    /// [`ClientStateProblem::UnsupportedLanguage`].
     pub fn prepare_renew_csid(
         &self,
         pcsid: &CsidCredentials<Production>,
@@ -1023,9 +1040,10 @@ impl ZatcaClient {
         accept_language: Option<&str>,
     ) -> Result<RenewalRequest, ZatcaError> {
         self.ensure_env(pcsid)?;
+        let language = message_language(accept_language)?;
         let encoded_csr = csr.to_pem_base64().map_err(not_built)?;
         let csr_payload = serde_json::json!({ "csr": encoded_csr });
-        let mut request = self
+        let request = self
             .new_request("PATCH", "production/csids")
             .header("Accept", "application/json")
             .header("OTP", otp)
@@ -1035,15 +1053,31 @@ impl ZatcaClient {
                 pcsid.binary_security_token().to_string(),
                 Some(pcsid.secret().to_string()),
             )
-            .json(&csr_payload);
+            .json(&csr_payload)
+            .header("accept-language", language)
+            .finish()?;
 
-        match accept_language {
-            Some("ar") => request = request.header("accept-language", "ar"),
-            _ => request = request.header("accept-language", "en"),
-        }
-
-        Ok(RenewalRequest::new(request.finish()?, self.config.env()))
+        Ok(RenewalRequest::new(request, self.config.env()))
     }
+}
+
+/// The `accept-language` header for the language that the caller asked for. ZATCA documents
+/// `en` and `ar`. A tag can have a region, such as `ar-SA`, which makes no difference here.
+fn message_language(requested: Option<&str>) -> Result<&'static str, ZatcaError> {
+    let Some(tag) = requested else {
+        return Ok("en");
+    };
+    let mut subtags = tag.split('-');
+    let language = subtags.next().unwrap_or_default();
+    let is_tag = subtags.all(|subtag| {
+        !subtag.is_empty() && subtag.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    });
+    ["en", "ar"]
+        .into_iter()
+        .find(|known| is_tag && language.eq_ignore_ascii_case(known))
+        .ok_or(ZatcaError::ClientState(
+            ClientStateProblem::UnsupportedLanguage,
+        ))
 }
 
 fn not_built(error: impl std::fmt::Display) -> ZatcaError {
@@ -1161,10 +1195,13 @@ impl ZatcaClient {
     /// invoice; check [`ValidationResponse::outcome`] or call
     /// [`ValidationResponse::ensure_accepted`].
     ///
+    /// `accept_language` is the language of ZATCA's messages: `en`, which is the default, or
+    /// `ar`. A region, such as `ar-SA`, makes no difference.
+    ///
     /// # Errors
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
-    ///   the client's, or (reporting/clearance only) the invoice type does not
-    ///   match the endpoint.
+    ///   the client's, the invoice type does not match the endpoint, or
+    ///   `accept_language` is neither `en` nor `ar`.
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.
@@ -1199,8 +1236,8 @@ impl ZatcaClient {
     ///
     /// # Errors
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
-    ///   the client's, or (reporting/clearance only) the invoice type does not
-    ///   match the endpoint.
+    ///   the client's, the invoice type does not match the endpoint, or
+    ///   `accept_language` is neither `en` nor `ar`.
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.
@@ -1240,9 +1277,13 @@ impl ZatcaClient {
     /// invoice; check [`ValidationResponse::outcome`] or call
     /// [`ValidationResponse::ensure_accepted`].
     ///
+    /// `accept_language` is the language of ZATCA's messages: `en`, which is the default, or
+    /// `ar`. A region, such as `ar-SA`, makes no difference.
+    ///
     /// # Errors
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
-    ///   the client's, or the invoice is not a standard one.
+    ///   the client's, the invoice is not a standard one, or `accept_language` is
+    ///   neither `en` nor `ar`.
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.
@@ -1374,9 +1415,12 @@ impl ZatcaClient {
     /// finished yet: see [`RenewalOutcome`]. Until 0.8 this returned them as
     /// production credentials.
     ///
+    /// `accept_language` is the language of ZATCA's messages: `en`, which is the default, or
+    /// `ar`. A region, such as `ar-SA`, makes no difference.
+    ///
     /// # Errors
     /// - [`ZatcaError::ClientState`] if the credentials' environment differs from
-    ///   the client's.
+    ///   the client's, or `accept_language` is neither `en` nor `ar`.
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
     /// - [`ZatcaError::NetworkError`] if no response arrives.
@@ -1417,10 +1461,7 @@ impl ZatcaClient {
         clearance_mode: ClearanceMode,
         accept_language: Option<&str>,
     ) -> Result<InvoiceRequest, ZatcaError> {
-        let language = match accept_language {
-            Some("ar") => "ar",
-            _ => "en",
-        };
+        let language = message_language(accept_language)?;
         let request = self
             .new_request("POST", operation.path())
             .header("Accept", "application/json")

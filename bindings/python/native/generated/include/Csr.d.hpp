@@ -35,6 +35,11 @@ public:
 
   inline static _native::diplomat::result<std::unique_ptr<_native::Csr>, std::unique_ptr<_native::BindingError>> from_der(_native::diplomat::span<const uint8_t> der);
 
+  /**
+   * Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).
+   */
+  inline static _native::diplomat::result<std::unique_ptr<_native::Csr>, std::unique_ptr<_native::BindingError>> from_pem(std::string_view pem);
+
   inline _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>> to_der() const;
 
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> to_pem() const;

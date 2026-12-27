@@ -174,6 +174,11 @@ static void crypto_contract() {
     parsed_key.reset();
     auto csr_der = csr->to_der().ok().value();
     auto parsed_csr = fatoora::Csr::from_der(csr_der->as_slice()).ok().value();
+    assert(fatoora::Csr::from_pem(parsed_csr->to_pem().ok().value()).is_ok());
+    assert(fatoora::Csr::from_pem("no PEM").is_err());
+    auto own = fatoora::HttpResponse::new_(429, {}).ok().value();
+    assert(own->add_header("Retry-After", "120").is_ok());
+    assert(own->retry_after_seconds() == 120u && own->is_complete());
     auto client_config = fatoora::Config::new_(fatoora::Environment::NonProduction).ok().value();
     auto offline = fatoora::ZatcaClient::new_(*client_config).ok().value();
     auto wrong_otp = offline->prepare_request_compliance_csid(*parsed_csr, std::string_view("12\0003", 4)).err().value();

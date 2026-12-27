@@ -154,7 +154,8 @@ To send a request with your own HTTP client, use the method that starts with `pr
     | `method`, `url` | `String` |
     | `headersJson` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
     | `body()` | `Bytes`. Copy them with `toByteArray()`. |
-    | `decode(status, body)` | The credentials or the response. It throws for a refused request. |
+    | `decodeResponse(response)` | The credentials or the response. It throws for a refused request. |
+    | `decode(status, body)` | The same, without the headers |
 
 === "Java"
 
@@ -163,9 +164,11 @@ To send a request with your own HTTP client, use the method that starts with `pr
     | `getMethod()`, `getUrl()` | `String` |
     | `getHeadersJson()` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
     | `body()` | `Bytes`. Copy them with `toByteArray()`. |
-    | `decode(status, body)` | The credentials or the response. It throws for a refused request. |
+    | `decodeResponse(response)` | The credentials or the response. It throws for a refused request. |
+    | `decode(status, body)` | The same, without the headers |
 
-Pass every answer to `decode`, failures too, and do not follow redirects. Close the request, its
+Make a `ZatcaHttpResponse` of the answer, [with its headers](api-client.md#http-failures-and-custom-transport). Pass
+every answer to `decodeResponse`, failures too, and do not follow redirects. Close the request, its
 body and the response.
 
 On Android, the normal calls trust the certificates that come with the library, not the ones a

@@ -21,6 +21,9 @@
 typedef struct fatoora_Csr_from_der_result {union {Csr* ok; BindingError* err;}; bool is_ok;} fatoora_Csr_from_der_result;
 fatoora_Csr_from_der_result fatoora_Csr_from_der(DiplomatU8View der);
 
+typedef struct fatoora_Csr_from_pem_result {union {Csr* ok; BindingError* err;}; bool is_ok;} fatoora_Csr_from_pem_result;
+fatoora_Csr_from_pem_result fatoora_Csr_from_pem(DiplomatStringView pem);
+
 typedef struct fatoora_Csr_to_der_result {union {Bytes* ok; BindingError* err;}; bool is_ok;} fatoora_Csr_to_der_result;
 fatoora_Csr_to_der_result fatoora_Csr_to_der(const Csr* self);
 

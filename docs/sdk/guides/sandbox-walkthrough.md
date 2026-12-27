@@ -157,6 +157,9 @@ Local run complete. No reporting request sent. Use --submit with sandbox credent
 
 The invoice is in `runs/<uuid>/signed.xml`.
 
+If a check fails, for example because the VAT number is not the one in the certificate, the program stops. The
+`findings` in `runs/<uuid>/validation.json` say what is wrong.
+
 ## 3. Get sandbox credentials
 
 Follow [get credentials](api.md#get-credentials) with the sandbox. You end up with:
@@ -213,17 +216,19 @@ see [what each result means](api.md#read-the-result) and
     Before the next run, change these at the top of `main.c`:
 
     - `INVOICE_ID`: a new number
-    - `INVOICE_COUNTER`: one higher
-    - `PREVIOUS_HASH`: the hash of the last invoice, from
-      `fatoora_signed_invoice_invoice_hash`
+    - `LAST_COUNTER`: the counter of the last invoice, `1` for the second run
+    - `LAST_HASH`: its hash, from `fatoora_signed_invoice_invoice_hash`
 
 === "Other languages"
 
     Before the next run, change `input.json`:
 
     - `invoice_id`: a new number
-    - `invoice_counter`: one higher
-    - `previous_invoice_hash`: `invoice_hash` from the last run's `state.json`
+    - `last_invoice`: the counter and hash of the last invoice, from `state.json` of the last run:
+
+        ```json
+        "last_invoice": { "counter": "1", "hash": "..." }
+        ```
 
 In a real application your database does this for you.
 

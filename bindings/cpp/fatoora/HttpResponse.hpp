@@ -20,6 +20,12 @@ namespace fatoora {
 namespace capi {
     extern "C" {
 
+    typedef struct fatoora_HttpResponse_new_result {union {fatoora::capi::HttpResponse* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_HttpResponse_new_result;
+    fatoora_HttpResponse_new_result fatoora_HttpResponse_new(uint16_t status, diplomat::capi::DiplomatU8View body);
+
+    typedef struct fatoora_HttpResponse_add_header_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_HttpResponse_add_header_result;
+    fatoora_HttpResponse_add_header_result fatoora_HttpResponse_add_header(fatoora::capi::HttpResponse* self, diplomat::capi::DiplomatStringView name, diplomat::capi::DiplomatStringView value);
+
     uint16_t fatoora_HttpResponse_status(const fatoora::capi::HttpResponse* self);
 
     typedef struct fatoora_HttpResponse_headers_json_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_HttpResponse_headers_json_result;
@@ -41,6 +47,19 @@ namespace capi {
     } // extern "C"
 } // namespace capi
 } // namespace
+
+inline diplomat::result<std::unique_ptr<fatoora::HttpResponse>, std::unique_ptr<fatoora::BindingError>> fatoora::HttpResponse::new_(uint16_t status, diplomat::span<const uint8_t> body) {
+    auto result = fatoora::capi::fatoora_HttpResponse_new(status,
+        {body.data(), body.size()});
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::HttpResponse>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::HttpResponse>>(std::unique_ptr<fatoora::HttpResponse>(fatoora::HttpResponse::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::HttpResponse>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::HttpResponse::add_header(std::string_view name, std::string_view value) {
+    auto result = fatoora::capi::fatoora_HttpResponse_add_header(this->AsFFI(),
+        {name.data(), name.size()},
+        {value.data(), value.size()});
+    return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
 
 inline uint16_t fatoora::HttpResponse::status() const {
     auto result = fatoora::capi::fatoora_HttpResponse_status(this->AsFFI());

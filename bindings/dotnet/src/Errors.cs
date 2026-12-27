@@ -67,8 +67,8 @@ public class FatooraException : Exception
     /// </summary>
     /// <remarks>
     /// It does not say what happened to this request. Unless <see cref="IsUnsent"/> is true,
-    /// ZATCA may already have accepted the invoice, so send the same signed XML again, never
-    /// a newly signed copy.
+    /// ZATCA may already have accepted the invoice, so send the same signed XML again. A copy
+    /// that you sign again has the same hash, but it is not the document that ZATCA may have.
     /// </remarks>
     public bool IsTransient => Detail("transient") is { ValueKind: JsonValueKind.True };
 
