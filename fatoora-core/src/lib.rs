@@ -13,6 +13,7 @@
 mod error;
 pub use error::{Diagnostic, DiagnosticSeverity, Error, ErrorKind};
 mod decimal;
+mod identifier;
 pub use decimal::{Decimal, DecimalError};
 pub mod api;
 pub mod certificate;

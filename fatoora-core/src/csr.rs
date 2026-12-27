@@ -600,8 +600,7 @@ fn check_invoice_type(field: &'static str, value: &str) -> Result<(), CsrError> 
 /// The VAT registration number: 15 digits that start and end with 3.
 fn check_vat_number(field: &'static str, value: &str) -> Result<(), CsrError> {
     check_text(field, value)?;
-    let digits = value.len() == 15 && value.bytes().all(|byte| byte.is_ascii_digit());
-    if !digits || !value.starts_with('3') || !value.ends_with('3') {
+    if !crate::identifier::is_vat_number(value) {
         return Err(invalid(
             field,
             format!(
@@ -640,8 +639,7 @@ fn check_serial_number(field: &'static str, value: &str) -> Result<(), CsrError>
 fn check_unit_name(field: &'static str, value: &str, vat_number: &str) -> Result<(), CsrError> {
     check_text(field, value)?;
     let in_group = vat_number.as_bytes()[10] == b'1';
-    let is_tin = value.len() == 10 && value.bytes().all(|byte| byte.is_ascii_digit());
-    if in_group && !is_tin {
+    if in_group && !crate::identifier::is_tin(value) {
         return Err(invalid(
             field,
             format!(
