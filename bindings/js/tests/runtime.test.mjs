@@ -82,6 +82,19 @@ test('new fails on every class without a public constructor and names its factor
   });
   assert.throws(() => new sdk.Csr(), /; use build\(\) on a CsrProperties, Csr\.fromDer or Csr\.fromPem$/);
   assert.throws(() => new sdk.FinalizedInvoice(), /; use build\(\) on an InvoiceBuilder or FinalizedInvoice\.fromXml$/);
+  // An item of a list names the list, not the deprecated method that takes an index.
+  assert.throws(() => new raw.ValidationMessage(), /; it is returned by ValidationResults\.infos\(\), ValidationResults\.warnings\(\) and ValidationResults\.errors\(\)$/);
+  const deprecated = [...readFileSync(new URL('../raw.d.mts', import.meta.url), 'utf8')
+    .matchAll(/^export (?:declare )?class (\w+)|@deprecated[^]*?\*\/\s*(?:static )?(?:get )?(\w+)/gm)];
+  let owner;
+  const names = new Set();
+  for (const [, type, method] of deprecated) type ? owner = type : names.add(`${owner}.${method}`);
+  assert.ok(names.has('ZatcaStageReport.finding') && names.has('BytesList.get'), [...names].join());
+  for (const name of checked) {
+    let message;
+    try { new (generated[name])(); } catch (error) { ({ message } = error); }
+    for (const [text] of message.matchAll(/\w+\.\w+/g)) assert.ok(!names.has(text), message);
+  }
   assert.throws(() => new sdk.Party('Acme'), /; it is returned by InvoiceData\.seller\(\) and InvoiceData\.buyer\(\)$/);
 });
 

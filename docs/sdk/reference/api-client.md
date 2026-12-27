@@ -96,7 +96,7 @@ let send_again = match &result {
 {% elif slug == "python" %}
 ```python
 try:
-    response = client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+    response = client.report_simplified_invoice(invoice, credentials)
     send_again = response.should_resend_to_confirm
 except FatooraError as error:
     send_again = error.should_resend_to_confirm or error.is_transient
@@ -105,7 +105,7 @@ except FatooraError as error:
 ```javascript
 let sendAgain;
 try {
-  const response = await client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+  const response = await client.reportSimplifiedInvoice(invoice, credentials);
   sendAgain = response.shouldResendToConfirm;
 } catch (error) {
   if (!(error instanceof FatooraError)) throw error;
@@ -117,7 +117,7 @@ try {
 bool sendAgain;
 try
 {
-    using var response = client.ReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, null);
+    using var response = client.ReportSimplifiedInvoice(invoice, credentials);
     sendAgain = response.ShouldResendToConfirm;
 }
 catch (FatooraException error)
@@ -128,7 +128,7 @@ catch (FatooraException error)
 {% elif slug == "kotlin" %}
 ```kotlin
 val sendAgain = try {
-    client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled).use { it.shouldResendToConfirm }
+    client.reportSimplifiedInvoice(invoice, credentials).use { it.shouldResendToConfirm }
 } catch (error: FatooraException) {
     error.shouldResendToConfirm || error.isTransient
 }
@@ -136,7 +136,7 @@ val sendAgain = try {
 {% elif slug == "java" %}
 ```java
 boolean sendAgain;
-try (ValidationResponse response = client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled)) {
+try (ValidationResponse response = client.reportSimplifiedInvoice(invoice, credentials)) {
     sendAgain = response.shouldResendToConfirm();
 } catch (FatooraException error) {
     sendAgain = error.shouldResendToConfirm() || error.isTransient();
@@ -156,7 +156,7 @@ try {
 ```c
 bool send_again = false;
 FatooraStatus status = fatoora_zatca_client_report_simplified_invoice(
-    client, invoice, credentials, FATOORA_CLEARANCE_DISABLED, NULL, &response, &error);
+    client, invoice, credentials, NULL, &response, &error);
 if (status == FATOORA_OK) {
     status = fatoora_validation_response_should_resend_to_confirm(response, &send_again, &error);
 } else {
@@ -255,7 +255,7 @@ send it. This needs credentials, but not the signing key, and ZATCA gets the exa
 
     ```csharp
     using var invoice = SignedInvoice.FromXml(storedXml);
-    using var response = client.ReportSimplifiedInvoice(invoice, credentials, null);
+    using var response = client.ReportSimplifiedInvoice(invoice, credentials);
     ```
 
 === "Kotlin"
@@ -521,7 +521,7 @@ example above. It leaves out an answer that broke off.
 === "C#"
 
     ```csharp
-    using var request = client.PrepareReportSimplifiedInvoice(invoice, credentials, null);
+    using var request = client.PrepareReportSimplifiedInvoice(invoice, credentials);
     using var response = client.Send(request);
     Store(request.Operation, response);
     using var result = request.DecodeResponse(response);

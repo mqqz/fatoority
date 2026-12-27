@@ -16,7 +16,7 @@ export class Bytes {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("Bytes has no public constructor; it is returned by several methods, such as BytesList.get()");
+            throw new TypeError("Bytes has no public constructor; it is returned by several methods, such as Certificate.toDer()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
