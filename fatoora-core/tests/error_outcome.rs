@@ -67,3 +67,21 @@ fn an_error_that_is_no_readable_answer_has_no_outcome() {
     assert_eq!(network.outcome(), None);
     assert!(details(network).get("outcome").is_none());
 }
+
+/// `ensure_accepted` makes no such error, but the variant is public.
+#[test]
+fn an_error_that_is_made_from_an_accepted_answer_says_so() {
+    let accepted = br#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#;
+    for (status, outcome, name) in [
+        (200, InvoiceOutcome::Accepted, "accepted"),
+        (409, InvoiceOutcome::Duplicate, "duplicate"),
+    ] {
+        let response =
+            ValidationResponse::decode_response(InvoiceOperation::Reporting, status, accepted)
+                .unwrap();
+        assert_eq!(response.outcome(), outcome);
+        let error = ZatcaError::NotAccepted(Box::new(response));
+        assert_eq!(error.outcome(), Some(outcome));
+        assert_eq!(details(error)["outcome"], name);
+    }
+}

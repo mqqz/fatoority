@@ -412,12 +412,7 @@ pub mod ffi {
         /// then.
         #[diplomat::attr(not(any(c, cpp)), disable)]
         pub fn outcome(&self) -> Option<InvoiceOutcome> {
-            Some(match self.0.request.outcome? {
-                fatoora_core::api::InvoiceOutcome::Accepted => InvoiceOutcome::Accepted,
-                fatoora_core::api::InvoiceOutcome::Rejected => InvoiceOutcome::Rejected,
-                fatoora_core::api::InvoiceOutcome::Duplicate => InvoiceOutcome::Duplicate,
-                _ => InvoiceOutcome::Unknown,
-            })
+            self.0.request.outcome.map(crate::api::outcome_to_ffi)
         }
     }
     /// ZATCA environment selecting the API base URL and certificate profile.
