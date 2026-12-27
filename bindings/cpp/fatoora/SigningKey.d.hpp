@@ -16,6 +16,8 @@ namespace capi { struct BindingError; }
 class BindingError;
 namespace capi { struct Bytes; }
 class Bytes;
+namespace capi { struct PublicKey; }
+class PublicKey;
 namespace capi { struct SigningKey; }
 class SigningKey;
 } // namespace fatoora
@@ -44,6 +46,13 @@ public:
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> to_pem_write(W& writeable_output) const;
 
   inline diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>> to_der() const;
+
+  /**
+   * The public key of this private key. It is not secret. Compare it with the public
+   * key of a certificate request or of a certificate to see that they belong to this
+   * key: two keys are the same when their DER bytes are.
+   */
+  inline diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>> public_key() const;
 
     inline const fatoora::capi::SigningKey* AsFFI() const;
     inline fatoora::capi::SigningKey* AsFFI();

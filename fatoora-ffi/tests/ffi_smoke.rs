@@ -134,6 +134,18 @@ fn csr_build_preserves_subject_key_and_owned_extensions() {
     let parsed = ok(Csr::from_pem(pem.as_bytes()));
     assert!(Csr::from_pem(b"\xff").is_err() && Csr::from_pem(b"no PEM").is_err());
     assert_eq!(ok(parsed.to_der()).as_slice(), der.as_slice());
+    // The saved request is signed, and asks for the public key of this signing key.
+    assert!(parsed.verify().is_ok());
+    let spki =
+        |key: Box<fatoora_ffi::crypto::ffi::PublicKey>| key.to_spki_der().as_slice().to_vec();
+    assert_eq!(spki(ok(parsed.public_key())), spki(ok(key.public_key())));
+    let other = ok(SigningKey::generate());
+    assert_ne!(spki(ok(parsed.public_key())), spki(ok(other.public_key())));
+    let mut changed = der.as_slice().to_vec();
+    let at = changed.windows(7).position(|w| w == b"Maximum").unwrap();
+    changed[at + 1] = b'i';
+    let changed = ok(Csr::from_der(&changed));
+    assert_eq!(changed.verify().err().map(|error| error.code()), Some(1));
     let subject = written(|out| ok(parsed.subject_string(out)));
     assert!(subject.contains("C=SA"));
     let extensions = ok(parsed.extension_values_der());

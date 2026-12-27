@@ -575,6 +575,11 @@ FatooraStatus fatoora_csr_subject_string(const FatooraCsr *self,
 FatooraStatus fatoora_csr_extension_values_der(const FatooraCsr *self,
     FatooraBytesList **out,
     FatooraError **error);
+FatooraStatus fatoora_csr_public_key(const FatooraCsr *self,
+    FatooraPublicKey **out,
+    FatooraError **error);
+FatooraStatus fatoora_csr_verify(const FatooraCsr *self,
+    FatooraError **error);
 void fatoora_csr_free(FatooraCsr *self);
 FatooraStatus fatoora_csr_properties_new(const FatooraCsrOptions *options,
     FatooraCsrProperties **out,
@@ -1528,6 +1533,9 @@ FatooraStatus fatoora_signing_key_to_pem(const FatooraSigningKey *self,
     FatooraError **error);
 FatooraStatus fatoora_signing_key_to_der(const FatooraSigningKey *self,
     FatooraBytes **out,
+    FatooraError **error);
+FatooraStatus fatoora_signing_key_public_key(const FatooraSigningKey *self,
+    FatooraPublicKey **out,
     FatooraError **error);
 void fatoora_signing_key_free(FatooraSigningKey *self);
 FatooraStatus fatoora_tax_exemption_new(const char *code,

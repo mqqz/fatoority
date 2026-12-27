@@ -33,4 +33,13 @@ class SigningKey internal constructor(internal val raw: com.fatoora.raw.SigningK
     fun toDer(): Bytes = nativeCall(listOfNotNull(this)) {
         Bytes(unwrap(raw.toDer()))
     }
+
+    /**
+     * The public key of this private key. It is not secret. Compare it with the public
+     * key of a certificate request or of a certificate to see that they belong to this
+     * key: two keys are the same when their DER bytes are.
+     */
+    fun publicKey(): PublicKey = nativeCall(listOfNotNull(this)) {
+        PublicKey(unwrap(raw.publicKey()))
+    }
 }

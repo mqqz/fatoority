@@ -1601,6 +1601,30 @@ FatooraStatus fatoora_csr_extension_values_der(const FatooraCsr *self, FatooraBy
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_csr_public_key(const FatooraCsr *self, FatooraPublicKey **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_Csr_public_key_result result = fatoora_Csr_public_key(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_csr_verify(const FatooraCsr *self, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_Csr_verify_result result = fatoora_Csr_verify(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
+}
+
 void fatoora_csr_free(FatooraCsr *self) {
     if (self) fatoora_Csr_destroy(self);
 }
@@ -5373,6 +5397,19 @@ FatooraStatus fatoora_signing_key_to_der(const FatooraSigningKey *self, FatooraB
     if (!self || !out)
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
     fatoora_SigningKey_to_der_result result = fatoora_SigningKey_to_der(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_signing_key_public_key(const FatooraSigningKey *self, FatooraPublicKey **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_SigningKey_public_key_result result = fatoora_SigningKey_public_key(self);
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }

@@ -15,6 +15,7 @@
 #include "BindingError.hpp"
 #include "Bytes.hpp"
 #include "BytesList.hpp"
+#include "PublicKey.hpp"
 
 
 namespace fatoora {
@@ -44,6 +45,12 @@ namespace capi {
 
     typedef struct fatoora_Csr_extension_values_der_result {union {fatoora::capi::BytesList* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Csr_extension_values_der_result;
     fatoora_Csr_extension_values_der_result fatoora_Csr_extension_values_der(const fatoora::capi::Csr* self);
+
+    typedef struct fatoora_Csr_public_key_result {union {fatoora::capi::PublicKey* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Csr_public_key_result;
+    fatoora_Csr_public_key_result fatoora_Csr_public_key(const fatoora::capi::Csr* self);
+
+    typedef struct fatoora_Csr_verify_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Csr_verify_result;
+    fatoora_Csr_verify_result fatoora_Csr_verify(const fatoora::capi::Csr* self);
 
     void fatoora_Csr_destroy(Csr* self);
 
@@ -129,6 +136,16 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
 inline diplomat::result<std::unique_ptr<fatoora::BytesList>, std::unique_ptr<fatoora::BindingError>> fatoora::Csr::extension_values_der() const {
     auto result = fatoora::capi::fatoora_Csr_extension_values_der(this->AsFFI());
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::BytesList>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::BytesList>>(std::unique_ptr<fatoora::BytesList>(fatoora::BytesList::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::BytesList>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>> fatoora::Csr::public_key() const {
+    auto result = fatoora::capi::fatoora_Csr_public_key(this->AsFFI());
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::PublicKey>>(std::unique_ptr<fatoora::PublicKey>(fatoora::PublicKey::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::Csr::verify() const {
+    auto result = fatoora::capi::fatoora_Csr_verify(this->AsFFI());
+    return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline const fatoora::capi::Csr* fatoora::Csr::AsFFI() const {

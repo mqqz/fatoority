@@ -15,6 +15,8 @@ namespace capi { struct BindingError; }
 class BindingError;
 namespace capi { struct Bytes; }
 class Bytes;
+namespace capi { struct PublicKey; }
+class PublicKey;
 namespace capi { struct SigningKey; }
 class SigningKey;
 } // namespace _native
@@ -42,6 +44,13 @@ public:
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> to_pem_write(W& writeable_output) const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>> to_der() const;
+
+  /**
+   * The public key of this private key. It is not secret. Compare it with the public
+   * key of a certificate request or of a certificate to see that they belong to this
+   * key: two keys are the same when their DER bytes are.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>> public_key() const;
 
     inline const _native::capi::SigningKey* AsFFI() const;
     inline _native::capi::SigningKey* AsFFI();

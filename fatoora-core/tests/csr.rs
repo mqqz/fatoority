@@ -555,3 +555,71 @@ fn a_saved_csr_is_read_again() {
     assert_eq!(details["type"], "csr_decode");
     assert!(details["diagnostics"][0]["message"].is_string());
 }
+
+/// Issue 176: a saved request and a saved key can be checked before the OTP is used.
+#[test]
+fn a_saved_csr_and_key_show_that_they_belong_together() {
+    let key = SigningKey::generate();
+    let other = SigningKey::generate();
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&key, Environment::NonProduction)
+        .unwrap();
+
+    let saved = Csr::from_pem(&csr.to_pem().unwrap()).unwrap();
+    let saved_key = SigningKey::from_pem(&key.to_pem().unwrap()).unwrap();
+    saved.verify().unwrap();
+    assert_eq!(saved.public_key().unwrap(), saved_key.public_key());
+    assert_ne!(saved.public_key().unwrap(), other.public_key());
+    // The key of the request is that of the certificate that ZATCA issues for it.
+    assert_eq!(key.public_key().to_sec1().len(), 65);
+}
+
+#[test]
+fn a_changed_csr_does_not_verify() {
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&SigningKey::generate(), Environment::NonProduction)
+        .unwrap();
+    let der = csr.to_der().unwrap();
+
+    // One changed byte of the subject. The request still parses.
+    let name = b"Company";
+    let at = der
+        .windows(name.len())
+        .position(|window| window == name)
+        .expect("the organization name of the fixture");
+    let mut changed = der.clone();
+    changed[at] = b'c';
+    let changed = Csr::from_der(&changed).unwrap();
+    let error = changed.verify().unwrap_err();
+    assert!(
+        matches!(error, CsrError::InvalidSignature { .. }),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "invalid CSR signature: the request is not signed by the key that it names"
+    );
+    assert_eq!(error.kind(), ErrorKind::InvalidInput);
+
+    // The public key of another request, with the signature of this one.
+    let other = CsrProperties::new(fields())
+        .unwrap()
+        .build(&SigningKey::generate(), Environment::NonProduction)
+        .unwrap();
+    let key = csr.public_key().unwrap().to_sec1();
+    let other_key = other.public_key().unwrap().to_sec1();
+    let at = der
+        .windows(key.len())
+        .position(|window| window == key)
+        .expect("the public key of the request");
+    let mut swapped = der.clone();
+    swapped[at..at + key.len()].copy_from_slice(&other_key);
+    let swapped = Csr::from_der(&swapped).unwrap();
+    assert_eq!(swapped.public_key().unwrap(), other.public_key().unwrap());
+    assert!(matches!(
+        swapped.verify(),
+        Err(CsrError::InvalidSignature { .. })
+    ));
+}

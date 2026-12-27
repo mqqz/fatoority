@@ -193,6 +193,11 @@ The old names still work and are deprecated.
 - `ZatcaError::code` gives a stable name for a client error, such as `api_response_too_large`
   or `network`, to store or to map to an error of your own. It is the `type` of
   `Error::details_json`, so the names are the same as in the bindings.
+- `SigningKey::public_key` and `Csr::public_key` give the public key of a private key and
+  of a certificate request, as the `PublicKey` that a certificate also gives. `Csr::verify`
+  checks that a request is signed by its own key, which `Csr::from_pem` and `from_der` do
+  not check. Together they show that a saved request and a saved key belong together,
+  before a one-time password is used.
 
 #### Deprecated
 
@@ -421,6 +426,11 @@ The old names still work and are deprecated.
   (`environment` in Dart).
 - `to_submission_json` and `from_submission_json` on `SignedInvoice`, as in Rust and in each
   language's spelling, with the error details type `submission_json`.
+- A signing key and a CSR give their public key (`public_key` in each language's
+  spelling), and a CSR can be verified (`verify`): it fails with an invalid-input error
+  of the type `csr_signature` if the request is not signed by its own key. Reading a CSR
+  does not check that. Use them to see that a saved request and a saved key belong
+  together, before a one-time password is used.
 
 #### Deprecated
 

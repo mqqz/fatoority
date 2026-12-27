@@ -12,6 +12,7 @@ internal interface SigningKeyLib: Library {
     fun fatoora_SigningKey_from_der(der: Slice): ResultPointerPointer
     fun fatoora_SigningKey_to_pem(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_SigningKey_to_der(handle: Pointer): ResultPointerPointer
+    fun fatoora_SigningKey_public_key(handle: Pointer): ResultPointerPointer
 }
 
 class SigningKey internal constructor (
@@ -133,6 +134,28 @@ class SigningKey internal constructor (
             val selfEdges: List<Any> = listOf()
             val handle = nativeOkVal
             val returnOpaque = Bytes(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * The public key of this private key. It is not secret. Compare it with the public
+     * key of a certificate request or of a certificate to see that they belong to this
+     * key: two keys are the same when their DER bytes are.
+     */
+    fun publicKey(): Result<PublicKey> {
+
+        val returnVal = lib.fatoora_SigningKey_public_key(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = PublicKey(handle, selfEdges, true)
             return returnOpaque.ok()
         } else {
             val selfEdges: List<Any> = listOf()

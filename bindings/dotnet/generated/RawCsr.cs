@@ -33,6 +33,12 @@ internal partial struct Csr
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_extension_values_der", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultBytesListBindingError ExtensionValuesDer(Csr* handle);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_public_key", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultPublicKeyBindingError PublicKey(Csr* handle);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_verify", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError Verify(Csr* handle);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(Csr* handle);
 }

@@ -654,6 +654,14 @@ class SigningKey(_Owned):
     def to_der(self) -> bytes:
         return self._invoke("to_der")
 
+    @property
+    def public_key(self) -> PublicKey:
+        """The public key of this private key. It is not secret.
+
+        Compare it with ``Csr.public_key`` or ``Certificate.public_key`` to see that a key
+        that you saved belongs to a request or to a certificate."""
+        return PublicKey._wrap(self._invoke("public_key"))
+
 class CsrProperties(_Owned):
     """The subject and extension fields of a ZATCA CSR (all keyword-only)."""
 
@@ -713,6 +721,23 @@ class Csr(_Owned):
     @property
     def extension_values_der(self) -> list[bytes]:
         return self._invoke("extension_values_der")
+
+    @property
+    def public_key(self) -> PublicKey:
+        """The public key that the request asks a certificate for.
+
+        Compare it with ``SigningKey.public_key`` before you send a request that you saved:
+        a one-time password is used up by the request. Raises ``InvalidInputError`` when it
+        is not a secp256k1 key."""
+        return PublicKey._wrap(self._invoke("public_key"))
+
+    def verify(self) -> None:
+        """Check that the request is signed by the private key of its public key.
+
+        ``from_pem`` and ``from_der`` do not check this. Raises ``InvalidInputError`` (the
+        details type ``csr_signature``) if the request was changed, cut or signed with
+        another key. It does not check the fields."""
+        self._invoke("verify")
 
 def _member(kind, value) -> int:
     """The number of a ``kind`` member. An ``IntEnum`` equals any other with the same number,

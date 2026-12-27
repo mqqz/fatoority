@@ -11,11 +11,13 @@ import httpx
 import pytest
 
 import fatoora
-from fatoora import (AsyncZatcaClient, Config, Csr, Environment, HttpResponse, InvoiceOperation,
-                     InvoiceOutcome, ProductionCsid, Renewed, SignedInvoice, ValidationResponse, ZatcaClient)
+from fatoora import (AsyncZatcaClient, Config, Csr, CsrProperties, Environment, HttpResponse, InvoiceOperation,
+                     InvoiceOutcome, ProductionCsid, Renewed, SignedInvoice, SigningKey, ValidationResponse,
+                     ZatcaClient)
 from fatoora.errors import (ApiError, FatooraError, InvalidInputError, NetworkError, ParseError, UnauthorizedError)
 from test_api_responses import Gateway, raw_gateway
-from test_async_client import CSID_BODY, ENV, INVOICE_BODY, OPERATIONS, SIMPLIFIED, ccsid, csr, pcsid, server
+from test_async_client import (CSID_BODY, CSR_CONFIG, ENV, INVOICE_BODY, OPERATIONS, SIMPLIFIED, ccsid, csr, pcsid,
+                               server)
 
 BY_NAME = {name: (arguments, options, body) for name, arguments, options, body in OPERATIONS}
 
@@ -168,6 +170,25 @@ def test_a_saved_csr_is_read_again():
     with pytest.raises(InvalidInputError, match="certificate request") as caught:
         Csr.from_pem("no PEM")
     assert caught.value.details["type"] == "csr_decode"
+
+
+def test_a_saved_csr_and_key_show_that_they_belong_together():
+    with SigningKey.generate() as key, SigningKey.generate() as other:
+        request = CsrProperties.from_file(CSR_CONFIG).build(key, ENV)
+        saved = Csr.from_pem(request.to_pem())
+        saved.verify()
+        with SigningKey.from_pem(key.to_pem()) as saved_key:
+            assert saved.public_key == saved_key.public_key
+        assert saved.public_key != other.public_key
+        assert key.public_key.to_sec1() == saved.public_key.to_sec1()
+
+        # One changed letter of the organization: the request is read, and does not verify.
+        der = request.to_der()
+        changed = Csr.from_der(der.replace(b"Maximum", b"Minimum", 1))
+        assert changed.public_key == key.public_key
+        with pytest.raises(InvalidInputError, match="not signed by the key") as caught:
+            changed.verify()
+        assert caught.value.details["type"] == "csr_signature"
 
 
 @both
