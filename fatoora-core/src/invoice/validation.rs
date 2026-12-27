@@ -78,6 +78,11 @@ impl XmlValidationError {
 /// affect the result. Construct one with [`Validator::new`] (or
 /// [`Validator::default`]) and reuse it freely; it is `Copy`.
 ///
+/// The first validation on a thread is much slower than the later ones, because each
+/// thread prepares the schemas for itself when it first needs them. To keep that away from
+/// the first real invoice, validate any small invoice on the thread beforehand. Doing so
+/// on one thread does not prepare the others.
+///
 /// | Method | Checks |
 /// | --- | --- |
 /// | [`validate_xml`](Self::validate_xml) | UBL XSD only, pass/fail |
