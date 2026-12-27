@@ -296,6 +296,10 @@ subclass of `ParseException` with a `{{ {"csharp": "Reason", "java": "getReason(
 
 The details always have a `type`. The types and fields below are stable. New ones can
 appear in any version, so ignore what you do not know.
+{% if slug == "rust" %}
+For an error of the API client, `ZatcaError::code()` gives the same `type` as a `&'static str`, without
+building the details and without consuming the error. Store it, or map it to an error of your own API.
+{% endif %}
 
 A missing or wrong invoice field looks like this:
 

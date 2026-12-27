@@ -180,6 +180,9 @@ The old names still work and are deprecated.
   The client and `fatoora invoice-request` use it too. `SignedInvoice::from_submission_json`
   reads it back, from version 0.5.0 or later, and fails with `ParseError::SubmissionJson` and a
   `SubmissionJsonProblem` unless the UUID and hash belong to the XML in it.
+- `ZatcaError::code` gives a stable name for a client error, such as `api_response_too_large`
+  or `network`, to store or to map to an error of your own. It is the `type` of
+  `Error::details_json`, so the names are the same as in the bindings.
 
 #### Deprecated
 

@@ -238,6 +238,9 @@ impl QrCodeError {
 impl ZatcaError {
     fn details(&self) -> Value {
         let mut details = self.base_details();
+        // One list of names, for Rust and for the bindings.
+        debug_assert_eq!(details["type"], self.code());
+        details["type"] = self.code().into();
         details["transient"] = Value::Bool(self.is_transient());
         details["unsent"] = Value::Bool(self.is_unsent());
         details["resend_to_confirm"] = Value::Bool(self.should_resend_to_confirm());
