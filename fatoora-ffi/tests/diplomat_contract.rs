@@ -1581,3 +1581,18 @@ fn invoice_flag_bits_match_core_flags_and_build_a_mask() {
     let data = ok(ok(b.build()).data());
     assert_eq!(data.flags(), 0b00101);
 }
+
+#[test]
+fn issue_time_without_a_zone_is_riyadh_time() {
+    let mut b = builder();
+    ok(b.add_line_item(b"Item", b"2", b"PCE", b"50", b"15", VatCategory::Standard));
+    ok(b.set_issue_datetime(b"2026-03-01T00:30:00"));
+    assert!(b.set_issue_datetime(b"2026-03-01T00:30:00+03:00").is_err());
+    let data = ok(ok(b.build()).data());
+    assert_eq!(written(|out| ok(data.issue_date(out))), "2026-03-01");
+    assert_eq!(written(|out| ok(data.issue_time(out))), "00:30:00");
+    assert_eq!(
+        written(|out| ok(data.issue_datetime(out))),
+        "2026-02-28T21:30:00Z"
+    );
+}

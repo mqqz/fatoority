@@ -111,7 +111,7 @@ INTEGERS = {
 FLAGS = {("InvoiceBuilder", "setFlags", "value"), ("InvoiceData", "flags")}
 DATE_TIMES = {
     ("Certificate", "notAfter"), ("Certificate", "notBefore"),
-    ("InvoiceBuilder", "setIssueDatetime", "value"), ("InvoiceData", "issueDatetime"),
+    ("InvoiceData", "issueDatetime"),
     ("SignedInvoice", "validateForIssuance", "evaluatedAt"),
     ("ZatcaValidationReport", "evaluatedAt"),
 }
@@ -219,7 +219,7 @@ Builds an invoice step by step.
 
 Setters return nothing; chain them with cascades (`..`). [build] consumes the
 builder, even when it fails. Any later call throws a [StateError].""",
-    ("InvoiceBuilder", "setIssueDateTime"): "Sets the issue time, stored in UTC without fractions of a second.",
+    ("InvoiceBuilder", "setIssueDateTime"): "Sets the issue time, written in Riyadh time without fractions of a second.",
     ("InvoiceBuilder", "setFlags"): "Sets the invoice flags, replacing any set earlier.",
     ("InvoiceBuilder", "setInvoiceCounter"): "Sets the invoice counter value (ICV).",
     ("InvoiceBuilder", "addAllowance"): "Adds a document-level allowance (discount).",
@@ -413,6 +413,8 @@ class Facade:
             return "Decimal", name, f"_decimalText({name})"
         if self.look(FLAGS, owner, method, raw_name):
             return "Set<InvoiceFlag>", name, f"_flagsToBits({name})"
+        if (owner, method) == ("InvoiceBuilder", "setIssueDatetime"):
+            return "DateTime", name, f"_riyadhTime({name})"
         if self.look(DATE_TIMES, owner, method, raw_name):
             return ("DateTime?", name, f"_optionalTimestamp({name})") if nullable else (
                 "DateTime", name, f"_timestamp({name})")

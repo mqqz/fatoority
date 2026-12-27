@@ -227,7 +227,7 @@ pub(super) fn validate(
     evaluated_at: DateTime<FixedOffset>,
 ) -> Result<LocallyValidatedInvoice, IssuanceValidationError> {
     let options = ZatcaValidationOptions {
-        evaluated_at: Some(evaluated_at),
+        evaluated_at: Some(super::zatca::riyadh_time(evaluated_at)),
         previous_invoice_hash: Some(position.previous_invoice_hash().clone()),
     };
     let report = validator.validate_zatca(invoice.xml(), &options)?;

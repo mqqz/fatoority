@@ -7,6 +7,10 @@ first, and the HTTP client has limits and settings. An error says whether the re
 can have reached ZATCA, and you can keep ZATCA's answer before it is decoded. Renewals,
 the test endpoint and the errors of requests for credentials are breaking changes. Before-and-after code for each language: [0.8 to 0.9](https://docs.fatoority.com/guides/migrate-0.9/).
 
+Invoices state their issue time in Riyadh time. In UTC, a sale between 00:00 and 03:00 in
+Riyadh has the date of the day before, which can put it into the wrong VAT period. The
+date, time and QR code of new invoices look different, but state the same moment.
+
 The methods that calculate the invoice hash have clearer names in every language.
 The old names still work and are deprecated.
 
@@ -41,6 +45,10 @@ The old names still work and are deprecated.
   instead of the text in `message`. The error also covers the new checks below. Its kind
   is always `Parse`.
 
+- `InvoiceBuilder::issue_datetime` takes the new `IssueTimestamp`: Riyadh time
+  (`2026-03-01T00:30:00`) or UTC (with `Z`). With the `chrono` feature, a `DateTime` in any
+  time zone is written in Riyadh time; it was written in UTC. Calls with `.parse()?` or
+  `.into()` compile as before, and an `InvoiceTimestamp` needs `.into()` and stays in UTC.
 - Requests for credentials report HTTP errors like requests for invoices. HTTP 401 is
   `ZatcaError::Unauthorized`, and 400, 403 and other refusals are `ZatcaError::Response`,
   with the kind `Api`. They were `InvalidResponse` with the kind `Parse`. A 2xx response
@@ -166,6 +174,13 @@ The old names still work and are deprecated.
 
 #### Fixed
 
+- `Validator::validate_zatca` uses the current time in Riyadh if you do not set
+  `evaluated_at`, and `validate_for_issuance` always reads dates in Riyadh time. With a UTC
+  clock, an invoice in Riyadh time was dated in the future (BR-KSA-04) between 00:00 and
+  03:00, and the 24 hours for simplified invoices (BR-KSA-98) ended three hours late.
+  `evaluated_at` in the report then has the offset `+03:00`. This applies to every binding
+  and the command line. A `Date` in JavaScript and a `DateTime` in Dart have no offset of their
+  own, so as `evaluatedAt` they get the one of Riyadh. Other values keep theirs.
 - `validate_zatca` and `validate_for_issuance` accept invoices with more than 315
   standard-rated lines. They stopped with `CapacityExceeded`. The rules for VAT categories
   (such as BR-KSA-84) now report a problem once, and not again for every standard-rated line,
@@ -218,6 +233,8 @@ The old names still work and are deprecated.
 
 #### Changed (breaking)
 
+- A `datetime` in Python and a `DateTime` in Dart are written on the invoice in Riyadh time
+  instead of UTC. Text with a `Z` stays in UTC.
 - Renewing returns a renewal outcome, with the same fix as Rust. It has the shape
   that fits each language: a sealed class in Kotlin and Dart, nested records in C#,
   dataclasses for `match` in Python, and a union on `kind` in JavaScript. C and C++
@@ -271,9 +288,11 @@ The old names still work and are deprecated.
   `IssuanceValidationException` are such copies too. In JavaScript each list is a method that returns an array. The
   adjustments of a line are two lists, `allowances` and `charges`, as in Dart.
 - The issue time takes a `DateTimeOffset` in C#, an `OffsetDateTime` in Kotlin and Java and a
-  `Date` in JavaScript. The time is converted to UTC, and a fraction of a second is dropped, as in Rust.
-  Text is still possible and must be UTC in whole seconds. A C# `DateTime` whose `Kind` is `Unspecified` is an
+  `Date` in JavaScript. The invoice states it in Riyadh time, and a fraction of a second is dropped, as in Rust.
+  Text is still possible, in whole seconds. A C# `DateTime` whose `Kind` is `Unspecified` is an
   `ArgumentException`.
+- The issue time takes text without a `Z`, such as `2026-03-01T00:30:00`, as Riyadh time, in
+  every language except Dart, which only takes a `DateTime`. It was an error.
 - C# and the TypeScript declarations have defaults for the optional arguments at the end, as Kotlin already had:
   `InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified)`.
 - C has `fatoora_xml_validate_zatca_with_previous_invoice_hash`, and C++

@@ -21,7 +21,7 @@ fn new_invoice(kind: InvoiceType) -> Result<InvoiceBuilder> {
     Ok(InvoiceBuilder::new(kind)
         .id("INV-1002")
         .uuid("0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11".parse()?)
-        .issue_datetime("2026-10-26T09:30:00Z".parse()?)
+        .issue_datetime("2026-10-26T12:30:00".parse()?)
         .currency("SAR".parse()?)
         .previous_invoice_hash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==".parse()?)
         .invoice_counter(2)

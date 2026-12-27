@@ -265,13 +265,21 @@ export class ZatcaClient {
   }
 }
 
+/**
+ * A Date has no time zone, and the rules read dates without one in the offset of the clock.
+ * On an invoice those are Riyadh time.
+ */
+function riyadhTime(date) {
+  return new Date(date.getTime() + 3 * 60 * 60 * 1000).toISOString().replace('Z', '+03:00');
+}
+
 function optionsJson(options) {
   if (options === null || options === undefined) return null;
   if (typeof options === 'string') return options;
   const { previousInvoiceHash = null, evaluatedAt = null } = checkedOptions(options, 'an object, a JSON string or null');
   return JSON.stringify({
     previous_invoice_hash: previousInvoiceHash,
-    evaluated_at: evaluatedAt instanceof Date ? evaluatedAt.toISOString() : evaluatedAt,
+    evaluated_at: evaluatedAt instanceof Date ? riyadhTime(evaluatedAt) : evaluatedAt,
   });
 }
 
@@ -279,13 +287,13 @@ function optionsJson(options) {
 function withClock(json) {
   // Let Rust produce its error for malformed, non-object or oversized input.
   // Check the original bytes before normalization so whitespace cannot evade the limit.
-  if (json === null) return JSON.stringify({ evaluated_at: new Date().toISOString() });
+  if (json === null) return JSON.stringify({ evaluated_at: riyadhTime(new Date()) });
   if (new TextEncoder().encode(json).length > 4096) return json;
   let options;
   try { options = JSON.parse(json); }
   catch { return json; }
   if (options === null || typeof options !== 'object' || Array.isArray(options)) return json;
-  options.evaluated_at ??= new Date().toISOString();
+  options.evaluated_at ??= riyadhTime(new Date());
   return JSON.stringify(options);
 }
 

@@ -20,9 +20,9 @@ VERSION = "0.8.0"
 # Examples that need a later release than VERSION are skipped until it catches up.
 SINCE = {"api": "0.9.0", "api_async": "0.9.0", "qr.rs": "0.9.0", "framework": "0.9.0", "journey": "0.9.0", "onboarding": "0.9.0",
          "quickstart": "0.9.0", "recovery": "0.9.0", "renewal": "0.9.0"}
-# These take the issue time or the validation options as types in these languages.
+# These take the issue time as a type or in Riyadh time, or the validation options as types, in these languages.
 SINCE |= {f"{stem}.{suffix}": "0.9.0" for stem, suffixes in (
-    ("creation", ("cs", "java", "kt", "mjs")), ("recipes", ("cs", "java", "kt", "mjs")), ("validation", ("cs", "java", "kt", "c")),
+    ("creation", ("c", "cs", "java", "kt", "mjs", "rs")), ("recipes", ("c", "cs", "java", "kt", "mjs", "py", "rs")), ("validation", ("cs", "java", "kt", "c")),
 ) for suffix in suffixes}
 # Examples without an entry point.
 FUNCTIONS_ONLY = ("onboarding", "renewal")

@@ -1,7 +1,7 @@
 //! Invoice builder and view types.
 use super::{
     Buyer, ChainPosition, CurrencyCode, InvoiceData, InvoiceError, InvoiceField, InvoiceFlags,
-    InvoiceHash, InvoiceNote, InvoiceTimestamp, InvoiceTotals, InvoiceType, InvoiceUuid, LineItem,
+    InvoiceHash, InvoiceNote, InvoiceTotals, InvoiceType, InvoiceUuid, IssueTimestamp, LineItem,
     QrCodeError, QrResult, Seller, ValidationError, ValidationIssue, ValidationKind, VatCategory,
 };
 use crate::Decimal;
@@ -101,7 +101,7 @@ pub struct InvoiceBuilder {
     invoice_type: InvoiceType,
     id: Option<String>,
     uuid: Option<InvoiceUuid>,
-    issue_datetime: Option<InvoiceTimestamp>,
+    issue_datetime: Option<IssueTimestamp>,
     currency: Option<CurrencyCode>,
     tax_currency: Option<super::CurrencyCode>,
     tax_currency_amount: Option<Decimal>,
@@ -360,12 +360,14 @@ impl InvoiceBuilder {
         self
     }
 
-    /// Set the issue timestamp; `cbc:IssueDate` and `cbc:IssueTime` are derived from it.
+    /// Set the issue time, in Riyadh time or UTC; `cbc:IssueDate` and `cbc:IssueTime` are
+    /// written as stated.
     ///
-    /// Parse a `YYYY-MM-DDTHH:MM:SSZ` string with [`InvoiceTimestamp::parse`]; with the
-    /// `chrono` feature a `chrono::DateTime<Utc>` converts via `From`. Replaces any
-    /// previously set value.
-    pub fn issue_datetime(mut self, issue_datetime: InvoiceTimestamp) -> Self {
+    /// Use Riyadh time: between 00:00 and 03:00 there, the UTC date is the day before, which
+    /// can be in another tax period. Parse a string with [`IssueTimestamp::parse`]; with the
+    /// `chrono` feature a `chrono::DateTime` in any time zone converts to Riyadh time via
+    /// `From`. Replaces any previously set value.
+    pub fn issue_datetime(mut self, issue_datetime: IssueTimestamp) -> Self {
         self.issue_datetime = Some(issue_datetime);
         self
     }
@@ -745,14 +747,16 @@ impl InvoiceBuilder {
                 self.buyer = Some(buyer.identifier(value));
             }
         }
+        let issue_datetime = self.issue_datetime.expect("validated issue datetime");
+        let (issue_date, issue_time) = issue_datetime.riyadh.unzip();
         let mut invoice = InvoiceData {
-            issue_date_override: None,
-            issue_time_override: None,
+            issue_date_override: issue_date,
+            issue_time_override: issue_time,
             document_tax_first: false,
             invoice_type: self.invoice_type,
             id: self.id.expect("validated id"),
             uuid: self.uuid.expect("validated uuid"),
-            issue_datetime: self.issue_datetime.expect("validated issue datetime"),
+            issue_datetime: issue_datetime.utc,
             currency: self.currency.expect("validated currency"),
             tax_currency: self.tax_currency,
             tax_currency_amount: self.tax_currency_amount,

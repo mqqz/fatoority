@@ -21,8 +21,8 @@ static FatooraStatus build_invoice(const FatooraChainPosition *position,
     FatooraPaymentMeans *cash = NULL;
     FatooraStatus status = FATOORA_OK;
     char now[32];
-    time_t seconds = time(NULL);
-    strftime(now, sizeof now, "%Y-%m-%dT%H:%M:%SZ", gmtime(&seconds));
+    time_t seconds = time(NULL) + 3 * 60 * 60; /* Riyadh is three hours ahead of UTC. */
+    strftime(now, sizeof now, "%Y-%m-%dT%H:%M:%S", gmtime(&seconds));
 
     FatooraInvoiceOptions options = {.kind = FATOORA_TAX, .subtype = FATOORA_SIMPLIFIED};
     TRY(fatoora_invoice_builder_new(&options, &builder, error));

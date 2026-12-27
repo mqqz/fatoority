@@ -131,8 +131,8 @@ csr_pem, key_pem = csr.to_pem(), key.to_pem()
 
 ## Good to know
 
-- **Types.** Timestamps accept a timezone-aware `datetime` or `YYYY-MM-DDTHH:MM:SSZ`
-  text; UUIDs accept `uuid.UUID` or text. Amounts are exact decimals, never floats.
+- **Types.** The issue time accepts a timezone-aware `datetime`, written in Riyadh time,
+  or text: `YYYY-MM-DDTHH:MM:SS` in Riyadh time, or with a final `Z` in UTC; UUIDs accept `uuid.UUID` or text. Amounts are exact decimals, never floats.
   Invoice data is read through properties (`invoice.seller.address.city`) and
   returned as frozen dataclasses that can be passed back to a builder.
 - **Errors.** Failures raise a `FatooraError` subclass per kind, such as

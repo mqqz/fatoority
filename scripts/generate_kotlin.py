@@ -95,8 +95,8 @@ TIME_INPUTS = {
 }
 TIME_DOCS = {
     ("InvoiceBuilder", "setIssueDatetimeRfc3339"): """/**
- * Set the time of issue. ZATCA's format is UTC in whole seconds: [value] is converted to
- * UTC, and a fraction of a second is dropped, not rounded.
+ * Set the time of issue. The invoice states [value] in Riyadh time and whole seconds,
+ * whatever its offset. A fraction of a second is dropped, not rounded.
  */
 """,
     ("SignedInvoice", "validateForIssuance"): """/**

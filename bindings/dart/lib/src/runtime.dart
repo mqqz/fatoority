@@ -166,10 +166,23 @@ int _unsigned(int value, int? max, String name) =>
     RangeError.checkValueInInterval(value, 0, max ?? 0x7FFFFFFFFFFFFFFF, name);
 
 /// `YYYY-MM-DDTHH:MM:SSZ`, dropping fractions of a second.
-String _timestamp(DateTime value) {
-  final utc = value.toUtc();
+String _timestamp(DateTime value) => '${_seconds(value.toUtc())}Z';
+
+/// Riyadh time as `YYYY-MM-DDTHH:MM:SS`, dropping fractions of a second.
+String _riyadhTime(DateTime value) =>
+    _seconds(value.toUtc().add(const Duration(hours: 3)));
+
+/// The same moment with the offset of Riyadh. The rules read dates without a
+/// zone in the offset of the clock, and a [DateTime] cannot have this one.
+String _riyadhInstant(DateTime value) => value
+    .toUtc()
+    .add(const Duration(hours: 3))
+    .toIso8601String()
+    .replaceFirst('Z', '+03:00');
+
+String _seconds(DateTime utc) {
   RangeError.checkValueInInterval(utc.year, 0, 9999, 'year');
-  return '${utc.toIso8601String().substring(0, 19)}Z';
+  return utc.toIso8601String().substring(0, 19);
 }
 
 String? _optionalTimestamp(DateTime? value) =>

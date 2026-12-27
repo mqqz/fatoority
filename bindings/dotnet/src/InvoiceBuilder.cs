@@ -8,16 +8,16 @@ public partial class InvoiceBuilder
 {
     /// <summary>Sets the time of issue.</summary>
     /// <remarks>
-    /// ZATCA's format is UTC in whole seconds. The time is converted to UTC, and a fraction of a
-    /// second is dropped, not rounded.
+    /// The invoice states the time in Riyadh time and whole seconds, whatever its offset. A
+    /// fraction of a second is dropped, not rounded.
     /// </remarks>
     /// <exception cref="FatooraException"></exception>
     public void SetIssueDatetime(DateTimeOffset value) => SetIssueDatetimeRfc3339(FatooraTime.Format(value));
 
     /// <summary>Sets the time of issue to a UTC or local time.</summary>
     /// <remarks>
-    /// As with a <see cref="DateTimeOffset"/>, the time is converted to UTC, and a fraction of a second
-    /// is dropped.
+    /// As with a <see cref="DateTimeOffset"/>, the invoice states the time in Riyadh time, and a
+    /// fraction of a second is dropped.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The <see cref="DateTime.Kind"/> is <see cref="DateTimeKind.Unspecified"/>, as it often is for a value

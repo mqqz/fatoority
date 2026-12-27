@@ -1282,15 +1282,18 @@ pub mod ffi {
                 self.update(|b| b.uuid(value))
             })
         }
+        /// Sets the issue time: `YYYY-MM-DDTHH:MM:SS` in Riyadh time, or with a final `Z` in
+        /// UTC. The invoice states the same clock. Between 00:00 and 03:00 in Riyadh, the UTC
+        /// date is the day before, which can be in another tax period.
         pub fn set_issue_datetime(&mut self, value: &DiplomatStr) -> Result<(), Box<BindingError>> {
             boundary(|| {
-                let value = inv_core::InvoiceTimestamp::parse(text(value)?).map_err(core_error)?;
+                let value = inv_core::IssueTimestamp::parse(text(value)?).map_err(core_error)?;
                 self.update(|b| b.issue_datetime(value))
             })
         }
         /// `set_issue_datetime` for a time type of the language, as RFC 3339 text with any
-        /// offset and fraction. ZATCA's format is UTC in whole seconds: the time is converted
-        /// to UTC, and a fraction of a second is dropped, not rounded.
+        /// offset and fraction. The invoice states it in Riyadh time and whole seconds: a
+        /// fraction of a second is dropped, not rounded.
         #[diplomat::attr(not(any(dotnet, kotlin, js)), disable)]
         pub fn set_issue_datetime_rfc3339(
             &mut self,
@@ -1298,8 +1301,13 @@ pub mod ffi {
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
                 let time = instant(value, "issue_datetime")?.to_utc();
-                // The year has four digits, and an offset can move the time out of them.
-                if !(0..=9999).contains(&chrono::Datelike::year(&time)) {
+                // The year has four digits, in UTC and in Riyadh, and an offset can move the
+                // time out of them.
+                let riyadh = time + chrono::Duration::hours(3);
+                if [time, riyadh]
+                    .iter()
+                    .any(|time| !(0..=9999).contains(&chrono::Datelike::year(time)))
+                {
                     return Err(core_error(inv_core::InvoiceError::InvalidTimestamp(
                         text(value)?.into(),
                     )));

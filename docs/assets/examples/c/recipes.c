@@ -129,7 +129,7 @@ static FatooraStatus set_header(FatooraInvoiceBuilder *builder, FatooraError **e
     };
     TRY(fatoora_invoice_builder_set_id(builder, "INV-1002", error));
     TRY(fatoora_invoice_builder_set_uuid(builder, "0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11", error));
-    TRY(fatoora_invoice_builder_set_issue_datetime(builder, "2026-10-26T09:30:00Z", error));
+    TRY(fatoora_invoice_builder_set_issue_datetime(builder, "2026-10-26T12:30:00", error));
     TRY(fatoora_invoice_builder_set_currency(builder, "SAR", error));
     TRY(fatoora_invoice_builder_set_invoice_counter(builder, 2, error));
     TRY(fatoora_invoice_builder_set_previous_invoice_hash(builder,
