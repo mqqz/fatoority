@@ -6,7 +6,7 @@
 //! ```
 use anyhow::{Context, Result, bail};
 use base64ct::{Base64, Encoding};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{ArgGroup, Parser, Subcommand, ValueEnum};
 use fatoora_core::{
     certificate::{Certificate, PublicKey},
     config::Environment,
@@ -17,7 +17,6 @@ use fatoora_core::{
             Severity, ValidationFinding, ValidationLocation, Validator, ZatcaStage,
             ZatcaStageStatus, ZatcaValidationOptions, ZatcaValidationReport,
         },
-        xml::parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml},
     },
 };
 use serde_json::json;
@@ -87,14 +86,26 @@ enum Commands {
         #[arg(long, value_enum, default_value_t = PrehashFormat::Base64, help = "Output encoding; raw writes the 32 bytes")]
         format: PrehashFormat,
     },
-    /// Show a certificate's subject, issuer, validity and ZATCA fields.
+    /// Show a certificate's subject, issuer, validity and ZATCA fields, or save it as PEM.
+    #[command(group(ArgGroup::new("source").required(true).args(["cert", "credentials"])))]
     CertInfo {
         #[arg(long, help = "Path to certificate")]
-        cert: String,
-        #[arg(long, value_enum, default_value_t = KeyFormat::Pem, help = "Certificate format")]
+        cert: Option<String>,
+        #[arg(
+            long,
+            help = "Path to ZATCA's JSON answer with credentials, to read the certificate from. The secret and the token are never printed"
+        )]
+        credentials: Option<String>,
+        #[arg(
+            long,
+            value_enum,
+            default_value_t = KeyFormat::Pem,
+            conflicts_with = "credentials",
+            help = "Certificate format"
+        )]
         cert_format: KeyFormat,
-        #[arg(long, value_enum, default_value_t = ValidationFormat::Text, help = "Output format")]
-        format: ValidationFormat,
+        #[arg(long, value_enum, default_value_t = CertificateOutput::Text, help = "Output format; pem writes the certificate itself")]
+        format: CertificateOutput,
     },
     /// Sign invoice XML with a certificate and key, or an external signature.
     Sign {
@@ -233,6 +244,13 @@ enum ValidationProfile {
 enum ValidationFormat {
     Text,
     Json,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum CertificateOutput {
+    Text,
+    Json,
+    Pem,
 }
 
 fn main() -> Result<ExitCode> {
@@ -411,10 +429,16 @@ fn main() -> Result<ExitCode> {
         }
         Commands::CertInfo {
             cert,
+            credentials,
             cert_format,
             format,
         } => {
-            let certificate = read_certificate(&cert, cert_format)?;
+            let certificate = if let Some(path) = credentials {
+                read_credentials_certificate(&path)?
+            } else {
+                // clap requires one of the two.
+                read_certificate(&cert.context("--cert is required")?, cert_format)?
+            };
             print_certificate(&certificate, format);
         }
         Commands::Validate {
@@ -438,7 +462,7 @@ fn main() -> Result<ExitCode> {
         } => {
             let xml = std::fs::read_to_string(&invoice)
                 .with_context(|| format!("failed to read invoice file {invoice}"))?;
-            let qr = match parse_signed_invoice_xml(&xml) {
+            let qr = match SignedInvoice::from_xml(&xml) {
                 Ok(signed) => {
                     if fail_on_signed {
                         bail!(
@@ -448,7 +472,7 @@ fn main() -> Result<ExitCode> {
                     generate_signed_invoice_qr(&signed)?
                 }
                 Err(signed_parse_error) => {
-                    let finalized = parse_finalized_invoice_xml(&xml).with_context(|| {
+                    let finalized = FinalizedInvoice::from_xml(&xml).with_context(|| {
                         format!(
                             "failed to parse invoice XML from {invoice}; signed parse error: {signed_parse_error}"
                         )
@@ -483,7 +507,7 @@ fn main() -> Result<ExitCode> {
         Commands::QrRead { invoice } => {
             let xml = std::fs::read_to_string(&invoice)
                 .with_context(|| format!("failed to read invoice file {invoice}"))?;
-            let signed = parse_signed_invoice_xml(&xml)
+            let signed = SignedInvoice::from_xml(&xml)
                 .with_context(|| format!("failed to parse signed invoice from {invoice}"))?;
             println!("{}", signed.qr_code());
         }
@@ -500,7 +524,7 @@ fn main() -> Result<ExitCode> {
         } => {
             let xml = std::fs::read_to_string(&invoice)
                 .with_context(|| format!("failed to read invoice file {invoice}"))?;
-            let signed = parse_signed_invoice_xml(&xml)
+            let signed = SignedInvoice::from_xml(&xml)
                 .with_context(|| format!("failed to parse signed invoice from {invoice}"))?;
             // The same JSON as the SDK sends, indented for reading.
             let payload: serde_json::Value = serde_json::from_str(&signed.to_submission_json())
@@ -555,6 +579,26 @@ fn read_certificate(path: &str, format: KeyFormat) -> Result<Certificate> {
     certificate.with_context(|| format!("failed to parse certificate {path}"))
 }
 
+/// The certificate in ZATCA's answer to a request for credentials, or to a renewal, which can
+/// have the fields in a `value` object.
+///
+/// The errors leave out the path too: someone may paste the credentials in its place.
+fn read_credentials_certificate(path: &str) -> Result<Certificate> {
+    const TOKEN: &str = "binarySecurityToken";
+    let json = std::fs::read_to_string(path).context("failed to read the --credentials file")?;
+    let answer: serde_json::Value =
+        serde_json::from_str(&json).context("the --credentials file is not valid JSON")?;
+    let token = answer
+        .get(TOKEN)
+        .or_else(|| answer.get("value")?.get(TOKEN))
+        .and_then(|token| token.as_str())
+        .context(
+            "the --credentials file has no `binarySecurityToken`; it must be ZATCA's answer to a request for credentials",
+        )?;
+    Certificate::from_binary_security_token(token)
+        .context("failed to read the certificate in the --credentials file")
+}
+
 fn read_public_key(path: &str, format: KeyFormat) -> Result<PublicKey> {
     let key = match format {
         KeyFormat::Pem => PublicKey::from_spki_pem(
@@ -579,11 +623,12 @@ fn write_or_print(path: Option<&str>, output: &str, what: &str) -> Result<()> {
     Ok(())
 }
 
-fn print_certificate(certificate: &Certificate, format: ValidationFormat) {
+fn print_certificate(certificate: &Certificate, format: CertificateOutput) {
     let standard = certificate.permits_standard_invoices();
     let simplified = certificate.permits_simplified_invoices();
     match format {
-        ValidationFormat::Json => println!(
+        CertificateOutput::Pem => print!("{}", certificate.to_pem()),
+        CertificateOutput::Json => println!(
             "{}",
             json!({
                 "subject": certificate.subject(),
@@ -597,7 +642,7 @@ fn print_certificate(certificate: &Certificate, format: ValidationFormat) {
                 "permits_simplified_invoices": simplified,
             })
         ),
-        ValidationFormat::Text => {
+        CertificateOutput::Text => {
             println!("Subject:       {}", certificate.subject());
             println!("Issuer:        {}", certificate.issuer());
             println!("Serial number: {}", certificate.serial_number());

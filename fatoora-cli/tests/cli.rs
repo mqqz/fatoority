@@ -1,6 +1,5 @@
 use base64ct::{Base64, Encoding};
 use fatoora_core::invoice::SignedInvoice;
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -273,7 +272,7 @@ fn qr_command_generates_payload_for_finalized_invoice() {
 
 #[test]
 fn qr_command_uses_payable_amount_for_signed_and_unsigned_invoices() {
-    use fatoora_core::invoice::{sign::InvoiceSigner, xml::parse::parse_finalized_invoice_xml};
+    use fatoora_core::invoice::{FinalizedInvoice, sign::InvoiceSigner};
     let root =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fatoora-core/tests/fixtures/sdk-parity");
     let signer = InvoiceSigner::from_der(
@@ -302,11 +301,11 @@ fn qr_command_uses_payable_amount_for_signed_and_unsigned_invoices() {
                 ">1000.00</cbc:PayableAmount>",
                 &format!(">{payable}</cbc:PayableAmount>"),
             );
-        let invoice = parse_finalized_invoice_xml(&input).unwrap();
+        let invoice = FinalizedInvoice::from_xml(&input).unwrap();
         let unsigned = invoice.to_xml().unwrap();
-        assert!(parse_signed_invoice_xml(&unsigned).is_err());
+        assert!(SignedInvoice::from_xml(&unsigned).is_err());
         let signed = invoice.sign(&signer).unwrap();
-        assert!(parse_signed_invoice_xml(signed.xml()).is_ok());
+        assert!(SignedInvoice::from_xml(signed.xml()).is_ok());
         for (xml, expected_tags) in [
             (unsigned.as_str(), 5),
             (
@@ -422,7 +421,7 @@ fn qr_command_fail_on_signed_does_not_block_finalized_invoice() {
 fn generate_hash_outputs_expected() {
     let fixture = signed_invoice_fixture();
     let xml = std::fs::read_to_string(&fixture).expect("read fixture");
-    let signed = parse_signed_invoice_xml(&xml).expect("parse signed invoice");
+    let signed = SignedInvoice::from_xml(&xml).expect("parse signed invoice");
     let expected = signed.compute_invoice_hash().expect("compute hash");
 
     let output = Command::new(cli_exe())
@@ -444,7 +443,7 @@ fn generate_hash_outputs_expected() {
 fn invoice_request_emits_json_payload() {
     let fixture = signed_invoice_fixture();
     let xml = std::fs::read_to_string(&fixture).expect("read xml");
-    let signed = parse_signed_invoice_xml(&xml).expect("parse signed invoice");
+    let signed = SignedInvoice::from_xml(&xml).expect("parse signed invoice");
 
     let output = Command::new(cli_exe())
         .args(["invoice-request", "--invoice"])
@@ -809,7 +808,7 @@ fn sign_pem_stdout_preserves_invoice_hash_and_rejects_mixed_formats() {
         String::from_utf8_lossy(&result.stderr)
     );
     let xml = String::from_utf8(result.stdout).unwrap();
-    let signed = parse_signed_invoice_xml(&xml).unwrap();
+    let signed = SignedInvoice::from_xml(&xml).unwrap();
     let expected: serde_json::Value = serde_json::from_slice(
         &std::fs::read(corpus.join("cases/simplified-invoice/expected.json")).unwrap(),
     )
@@ -884,7 +883,7 @@ fn file_output_errors_do_not_print_success_or_private_keys() {
 #[test]
 fn qr_field_limit_counts_utf8_bytes_and_keeps_the_boundary_value() {
     let original = std::fs::read_to_string(signed_invoice_fixture()).unwrap();
-    let seller = parse_signed_invoice_xml(&original)
+    let seller = SignedInvoice::from_xml(&original)
         .unwrap()
         .data()
         .seller()
@@ -1034,7 +1033,7 @@ fn csr_stdout_contains_only_the_request_when_the_key_has_a_file() {
 #[test]
 fn qr_rejects_aggregate_overflow_even_when_each_field_fits() {
     let original = std::fs::read_to_string(signed_invoice_fixture()).unwrap();
-    let parsed = parse_signed_invoice_xml(&original).unwrap();
+    let parsed = SignedInvoice::from_xml(&original).unwrap();
     let unsigned = strip_qr_reference(&original);
     let xml = unsigned
         .replace(parsed.data().seller().name(), &"A".repeat(255))
@@ -1120,8 +1119,7 @@ fn generate_hash_preserves_input_representation() {
     use fatoora_core::invoice::compute_invoice_hash;
     let unsigned = unique_temp_path("unsigned-hash-input");
     let source = std::fs::read_to_string(signed_invoice_fixture()).unwrap();
-    let finalized =
-        fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml(&source).unwrap();
+    let finalized = fatoora_core::invoice::FinalizedInvoice::from_xml(&source).unwrap();
     std::fs::write(&unsigned, finalized.to_xml().unwrap()).unwrap();
     for source in [signed_invoice_fixture(), unsigned.clone()] {
         let xml = std::fs::read_to_string(&source).unwrap();
@@ -1151,7 +1149,7 @@ fn generate_hash_preserves_input_representation() {
 #[test]
 fn qr_command_rejects_tampered_signed_xml_without_unsigned_fallback() {
     let xml = std::fs::read_to_string(signed_invoice_fixture()).unwrap();
-    let signed = parse_signed_invoice_xml(&xml).unwrap();
+    let signed = SignedInvoice::from_xml(&xml).unwrap();
     let mut raw = Base64::decode_vec(signed.qr_code()).unwrap();
     raw[2] ^= 1;
     let modified = xml.replace(signed.qr_code(), &Base64::encode_string(&raw));
@@ -1718,6 +1716,127 @@ fn cert_info_text_output_and_errors() {
     ]);
     assert!(!invalid.status.success());
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("failed to parse certificate"));
+}
+
+/// The public sample certificate of the ZATCA SDK, encoded like a `binarySecurityToken`.
+const TOKEN: &str = include_str!("../../fatoora-core/tests/fixtures/certs/zatca_cert_b64.txt");
+const SECRET: &str = "made-up-secret";
+
+fn cert_info(arguments: &[&str]) -> std::process::Output {
+    let mut all = vec!["cert-info".as_ref()];
+    all.extend(arguments.iter().map(std::ffi::OsStr::new));
+    run_cli(&all)
+}
+
+/// Neither stream has the secret or the token.
+fn assert_no_credentials(output: &std::process::Output) {
+    for stream in [&output.stdout, &output.stderr] {
+        let text = String::from_utf8_lossy(stream);
+        assert!(!text.contains(SECRET), "{text}");
+        assert!(!text.contains(&TOKEN.trim()[..40]), "{text}");
+    }
+}
+
+#[test]
+fn cert_info_reads_the_certificate_from_a_credentials_answer() {
+    use fatoora_core::certificate::Certificate;
+    let directory = unique_temp_path("cert-info-credentials");
+    std::fs::create_dir(&directory).unwrap();
+    let path = directory.join("credentials.json");
+    let file = path.to_str().unwrap();
+    let certificate = Certificate::from_binary_security_token(TOKEN.trim()).unwrap();
+    let fields = serde_json::json!({
+        "requestID": 1234567890123u64, "dispositionMessage": "ISSUED",
+        "binarySecurityToken": TOKEN.trim(), "secret": SECRET,
+    });
+    // A renewal can have the fields in `value`.
+    for answer in [fields.clone(), serde_json::json!({ "value": fields })] {
+        std::fs::write(&path, answer.to_string()).unwrap();
+        let pem = cert_info(&["--credentials", file, "--format", "pem"]);
+        assert!(pem.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&pem.stdout).replace("\r\n", "\n"),
+            certificate.to_pem()
+        );
+        assert_no_credentials(&pem);
+        for format in ["text", "json"] {
+            let info = cert_info(&["--credentials", file, "--format", format]);
+            assert!(info.status.success());
+            assert!(String::from_utf8_lossy(&info.stdout).contains("399999999900003"));
+            assert_no_credentials(&info);
+        }
+    }
+
+    // The saved certificate signs, and other certificates can be converted too.
+    let der = directory.join("certificate.der");
+    std::fs::write(&der, certificate.to_der()).unwrap();
+    let der = der.to_str().unwrap();
+    let pem = cert_info(&["--cert", der, "--cert-format", "der", "--format", "pem"]);
+    assert_eq!(
+        Certificate::from_pem(&String::from_utf8(pem.stdout).unwrap()).unwrap(),
+        certificate
+    );
+}
+
+#[test]
+fn cert_info_errors_never_repeat_the_credentials() {
+    let directory = unique_temp_path("cert-info-errors");
+    std::fs::create_dir(&directory).unwrap();
+    let path = directory.join("credentials.json");
+    let file = path.to_str().unwrap();
+    let token = TOKEN.trim();
+    let fail = |arguments: &[&str]| {
+        let output = cert_info(arguments);
+        assert!(!output.status.success(), "{arguments:?}");
+        assert!(output.stdout.is_empty());
+        assert_no_credentials(&output);
+        String::from_utf8(output.stderr).unwrap()
+    };
+    for (content, message) in [
+        (
+            format!(r#"{{"binarySecurityToken":"{token}","secret":"{SECRET}""#),
+            "is not valid JSON",
+        ),
+        (format!("{token}:{SECRET}"), "is not valid JSON"),
+        (
+            serde_json::json!({"secret": SECRET, "token": token}).to_string(),
+            "has no `binarySecurityToken`",
+        ),
+        (
+            serde_json::json!({"binarySecurityToken": [token], "secret": SECRET}).to_string(),
+            "has no `binarySecurityToken`",
+        ),
+        (
+            serde_json::json!([token, SECRET]).to_string(),
+            "has no `binarySecurityToken`",
+        ),
+        (
+            serde_json::json!({"binarySecurityToken": format!("{token}!"), "secret": SECRET})
+                .to_string(),
+            "the token is not Base64",
+        ),
+    ] {
+        std::fs::write(&path, content).unwrap();
+        let error = fail(&["--credentials", file, "--format", "pem"]);
+        assert!(error.contains(message), "{error}");
+    }
+    // The credentials themselves, in place of the file.
+    let pasted = serde_json::json!({"binarySecurityToken": token, "secret": SECRET}).to_string();
+    let error = fail(&["--credentials", &pasted]);
+    assert!(
+        error.contains("failed to read the --credentials file"),
+        "{error}"
+    );
+
+    let error = fail(&[]);
+    assert!(
+        error.contains("--cert") && error.contains("--credentials"),
+        "{error}"
+    );
+    let error = fail(&["--credentials", file, "--cert", file]);
+    assert!(error.contains("cannot be used with"), "{error}");
+    let error = fail(&["--credentials", file, "--cert-format", "der"]);
+    assert!(error.contains("cannot be used with"), "{error}");
 }
 
 #[test]
