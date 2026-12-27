@@ -214,6 +214,11 @@ impl Environment {
 }
 
 /// Wrapper for CSR signing keys.
+///
+/// The key in this value is erased from memory when the value is dropped. What
+/// [`to_der`](Self::to_der) and [`to_pem`](Self::to_pem) return is not: it is an ordinary
+/// `Vec<u8>` or `String` with the private key, and erasing it, for example with the
+/// `zeroize` crate, is up to you.
 #[derive(Debug, Clone)]
 pub struct SigningKey {
     inner: K256SigningKey,

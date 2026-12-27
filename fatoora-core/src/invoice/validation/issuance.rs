@@ -57,8 +57,9 @@ impl LocallyValidatedInvoice {
     /// The report of [`Validator::validate_zatca`], with the profile, the evaluation time and
     /// the coverage of each stage.
     ///
-    /// It is always valid, and does not cover the checks that this profile does not have; see
-    /// [`warnings`](Self::warnings).
+    /// It is always valid, and does not cover the checks that this profile does not have. Their
+    /// warnings, about the counter and the certificate, are only in
+    /// [`warnings`](Self::warnings): if you store the report as evidence, store those too.
     pub fn report(&self) -> &ZatcaValidationReport {
         &self.report
     }

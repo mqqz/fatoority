@@ -285,6 +285,12 @@ impl ZatcaError {
 
     /// How long the server asked to wait, for an HTTP error with a `Retry-After` header:
     /// see [`HttpResponse::retry_after`].
+    ///
+    /// Only [`Response`](Self::Response), [`ClearanceDisabled`](Self::ClearanceDisabled) and
+    /// [`ServerError`](Self::ServerError) keep the value. The other errors about a response,
+    /// such as [`ResponseRead`](Self::ResponseRead) and [`NotAccepted`](Self::NotAccepted),
+    /// give `None` even if the header was sent. [`HttpResponse::retry_after`] has it for
+    /// every response, so read it there if you send prepared requests.
     pub fn retry_after(&self) -> Option<std::time::Duration> {
         match self {
             Self::Response(response) | Self::ClearanceDisabled(response) => response.retry_after,
@@ -603,6 +609,10 @@ impl ServerErrorResponse {
 /// This is usually obtained after requesting a CSID from ZATCA.
 /// ie. through [request_production_csid][ZatcaClient::request_production_csid] or [request_compliance_csid][ZatcaClient::request_compliance_csid].
 /// But can also be constructed manually if you have the necessary values.
+///
+/// `Debug` hides the token and the secret. They are kept as ordinary `String`s and are
+/// **not erased from memory** when the credentials are dropped; sending a request also
+/// copies them into its headers.
 ///
 /// # Examples
 /// ```rust
