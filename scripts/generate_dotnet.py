@@ -340,6 +340,7 @@ def transform_class(name, text, inputs, outputs, enums, docs):
                 for (owner, method), names in bridge_lists.deprecated().items() if owner == name}
     if name == bridge_lists.BYTES_LIST[0]:
         replaced = {pascal(method): "ToList()" for method in bridge_lists.BYTES_LIST[1:]}
+    list_only = {pascal(method) for owner, method in bridge_lists.LIST_ONLY if owner == name}
     methods = {m["name"]: m["ret"] for m in map(SIGNATURE.match, lines) if m and not m["params"]}
     # `x_present`/`x` pairs: a fallible optional string the FFI cannot return as Option.
     optional_pairs = {m for m, ret in methods.items() if ret == "string" and methods.get(m + "Present") == "bool"}
@@ -405,7 +406,7 @@ def transform_class(name, text, inputs, outputs, enums, docs):
         visibility = "public"
         if key in PRIVATE_METHODS:
             exposed, visibility = PRIVATE_METHODS[key], "private"
-        if method in hidden:
+        if method in hidden or method in list_only:
             visibility = "private"
         if name in bridge_lists.DATA and method in JSON_METHODS:
             visibility = "internal"
@@ -430,7 +431,8 @@ def transform_class(name, text, inputs, outputs, enums, docs):
                 while result[start - 1].startswith("    ///"):
                     start -= 1
                 result[start:start] = lists[method]
-            result.append(f'    [Obsolete("Use {replacement}.")]')
+            if method not in list_only:
+                result.append(f'    [Obsolete("Use {replacement}.")]')
         if is_property:
             if method == name:
                 raise SystemExit(f"{name}.{method}: property would share its class name")

@@ -88,11 +88,7 @@ class ContractsTest {
                     }
                     assertTrue(validated.warnings.isNotEmpty() && validated.warnings.all { it.severity == Severity.Warning })
                     validated.report().use { report -> assertEquals(report.stages.flatMap { it.findings }, validated.warnings) }
-                    @Suppress("DEPRECATION") // The former members still work.
-                    run {
-                        validated.warning(java.math.BigInteger.ZERO).use { assertEquals(validated.warnings[0].code, it.code) }
-                        assertFailsWith<InvalidInputException> { validated.warning(validated.warningsLen) }
-                    }
+                    assertTrue(LocallyValidatedInvoice::class.java.methods.none { it.name == "warning" || it.name == "getWarningsLen" })
                 }
                 signed.validateForIssuance(first).use { now -> now.report().use { assertTrue(it.isValid) } }
             }

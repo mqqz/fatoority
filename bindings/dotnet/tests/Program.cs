@@ -147,11 +147,8 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
         Check(report.IsValid && DateTimeOffset.Parse(report.EvaluatedAt) == time, "Issuance report");
         Check(validated.Warnings.Count > 0 && validated.Warnings.All(w => w.Severity == Severity.Warning), "Issuance warnings");
         Check(validated.Warnings.SequenceEqual(report.Stages.SelectMany(stage => stage.Findings)), "Issuance warnings are those of the report");
-#pragma warning disable CS0618 // The former members still work.
-        using var warning = validated.Warning(0);
-        Check(warning.Code == validated.Warnings[0].Code, "Former issuance warning");
-        NativeError(() => validated.Warning(validated.WarningsLen), 1);
-#pragma warning restore CS0618
+        Check(!typeof(LocallyValidatedInvoice).GetMembers().Any(member => member.Name is "Warning" or "WarningsLen"),
+            "Issuance warnings are only a list");
     }
     using (var now = issued.ValidateForIssuance(first))
     using (var report = now.Report())

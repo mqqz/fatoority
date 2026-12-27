@@ -28,12 +28,6 @@ class LocallyValidatedInvoice internal constructor(internal val raw: com.fatoora
         }
     private var warningsCopy: List<ZatcaFindingData>? = null
 
-    @Deprecated("Use warnings")
-    val warningsLen: java.math.BigInteger
-        get() = nativeCall(listOfNotNull(this)) {
-            java.math.BigInteger(raw.warningsLen().toString())
-        }
-
     /**
      * The invoice that was checked, with exactly the same XML.
      */
@@ -47,13 +41,5 @@ class LocallyValidatedInvoice internal constructor(internal val raw: com.fatoora
      */
     fun report(): ZatcaValidationReport = nativeCall(listOfNotNull(this)) {
         ZatcaValidationReport(raw.report())
-    }
-
-    /**
-     * The warning at `index`: those of the report, then those about the certificate.
-     */
-    @Deprecated("Use warnings")
-    fun warning(index: java.math.BigInteger): ZatcaFinding = nativeCall(listOfNotNull(this)) {
-        ZatcaFinding(unwrap(raw.warning(checkedCounter(index))))
     }
 }
