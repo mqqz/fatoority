@@ -41,8 +41,9 @@ We ran the checks on it and they pass. It has a real company's data, so it is no
 | The sandbox returns the public sample certificate of the SDK, but its signature is not from that key. `verify_signature` therefore always fails there. | Sandbox captures |
 | The QR code has tags 1 to 8. Tag 7 is the new signature and tag 8 the key of the new certificate. | Sandbox capture, simulation example |
 | A UTC issue time (`12:30:00Z`) is Riyadh time without an offset in the QR code (`15:30:00`) | Sandbox capture, and [ZATCA staff](https://zatca1.discourse.group/t/reporting-simplified-invoices-using-zatca-sdk/1048) |
-| A 208 for a repeated invoice includes the cleared invoice, with ZATCA's signature and QR code | [ZATCA's announcement](https://zatca1.discourse.group/t/deployment-notification-duplication-check-response-codes-208-and-409/7954) |
-| ZATCA keeps the hash of an invoice for 24 hours to find duplicates. "Repeated instances of sending duplicate invoices will be flagged for investigation." | The same announcement |
+| A 208 or a 409 is the answer for an invoice that ZATCA accepted before: "if an invoice has previously been Accepted or Accepted with warnings". A 409 needs "no additional action", and a 208 comes "WITH a signed copy of the cleared invoice". This is why a duplicate counts as accepted. | [ZATCA's announcement of December 2024](https://zatca1.discourse.group/t/4611), by a staff account, before the change was released |
+| A 208 for a repeated invoice includes the cleared invoice, with ZATCA's signature and QR code | The same announcement, and [the announcement of August 2025](https://zatca1.discourse.group/t/deployment-notification-duplication-check-response-codes-208-and-409/7954) that it is in production |
+| ZATCA keeps the hash of an invoice for 24 hours to find duplicates. "Repeated instances of sending duplicate invoices will be flagged for investigation." | The announcement of August 2025. The one of December 2024 says that ZATCA watches how many 208 answers a taxpayer gets, and that a 208 does not replace storing the first answer. |
 
 The captures of 2026-12-26 are in `fatoora-core/tests/fixtures/clearance`, next to a synthetic answer
 that `verify_signature` accepts.
@@ -68,7 +69,10 @@ hash already proves the content, so the check of the QR code accepts them:
   developer community gave us no certificate or chain for the stamp on cleared invoices, so the SDK cannot
   say that a certificate is ZATCA's.
 - **Two signatures.** Matching accepts them. `verify_signature` says `UnsupportedSignature`.
-- **Sending an invoice again after 24 hours.** The announcement does not say what happens then.
-- **The body of a 208.** We rely on the announcement, and have no capture of our own.
+- **Sending an invoice again after 24 hours.** The announcements do not say what happens then.
+- **The body of a 208.** We rely on the announcements, and have no capture of our own.
+- **A 208 for an invoice that was rejected before.** For the 409, both announcements say that the invoice
+  was accepted the first time. For the 208, only the one of December 2024 says so: the one of August 2025
+  speaks of the same hash within 24 hours.
 - **How ZATCA writes a local issue time in the QR code.** The simulation example has the same time in
   both places. The SDK itself writes UTC times.

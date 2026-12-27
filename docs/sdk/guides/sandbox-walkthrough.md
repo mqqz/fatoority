@@ -232,6 +232,25 @@ see [what each result means](api.md#read-the-result) and
 
 In a real application your database does this for you.
 
+## What the sandbox cannot show { #sandbox-limits }
+
+The sandbox checks the form of your requests. It keeps no state about your devices or invoices, so
+some of your code never runs there. Test these parts in [simulation](go-live.md) before production.
+
+| | The sandbox | Expected in simulation and production | So you cannot test here |
+| --- | --- | --- | --- |
+| The same invoice twice | Accepts it again, as if it were new | Answer HTTP 208 for a clearance and HTTP 409 for a report of a simplified invoice, for 24 hours | What your code does with a [duplicate](../reference/api-client.md#resubmission), and sending an invoice again after a lost answer |
+| The cleared invoice | Has the public sample certificate, and a signature that is not from its key | Has ZATCA's signature | [Checking the signature](../reference/api-client.md#cleared-invoice) of a cleared invoice. It always fails here. Matching it with your invoice works. |
+| The production certificate | The same sample for everyone, whatever key your CSR has | A certificate for the key of your CSR | Signing with your own key and the certificate from your credentials |
+| A renewal | Returns the final credentials at once | Answers HTTP 428 with compliance credentials. You run the compliance checks and then ask for the final ones. | The [steps of a renewal](../reference/api-client.md#renewal) |
+| An old invoice | A simplified invoice with an issue time 30 hours ago got no warning | Warn with `BR-KSA-98` after 24 hours | That your invoices arrive in time |
+
+The first column is what we saw in sandbox calls with synthetic data in December 2026. ZATCA can change
+the sandbox, and does not document these points. The second column is from ZATCA's documents and
+announcements, not from calls of our own. The announcement about duplicates only names production. The pages on
+[cleared invoices](/development/cleared-invoice-evidence/), [renewals](/development/renewal-evidence/)
+and [credentials](/development/binary-security-token-evidence/) have the sources.
+
 ## Next
 
 - [Clear a standard (B2B) invoice](api.md#clear-a-standard-invoice)
