@@ -1,6 +1,6 @@
 import {
   Certificate, PublicKey, Xml as SigningXml, type PendingXmlSignature,
-  Address, Adjustment, ApiError, ClearanceDisabledError, ChainPosition, ClearanceMode, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
+  Address, Adjustment, ApiError, ClearanceDisabledError, ChainPosition, Config, Environment, FatooraError, InvalidInputError, InvoiceBuilder,
   InvoiceSubType, InvoiceTypeKind, IssuanceValidationError, LineItemBuilder, LocallyValidatedInvoice, VatCategory, CsrProperties, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
   ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared, InvoiceOperation, ValidationResponse, decodeRenewalResponse,
   HttpResponse, type Csr, type EnvironmentValue, type ProductionCsid, type RenewalOutcome, type SeverityValue, type SignedInvoice,
@@ -21,24 +21,19 @@ const response: Promise<ProductionCsid> = client.requestProductionCsid(credentia
 const prepared = RawClient.create(rawConfig).prepareRequestProductionCsid(credentials);
 const sent: Promise<ProductionCsid> = sendPrepared(prepared);
 declare const invoice: SignedInvoice, production: ProductionCsid;
-const reported: Promise<ValidationResponse> = client.reportSimplifiedInvoice(invoice, production, ClearanceMode.Disabled);
-const cleared: Promise<ValidationResponse> = client.clearStandardInvoice(invoice, production, ClearanceMode.Enabled);
+const reported: Promise<ValidationResponse> = client.reportSimplifiedInvoice(invoice, production);
+const cleared: Promise<ValidationResponse> = client.clearStandardInvoice(invoice, production);
 const reportedStandard: Promise<ValidationResponse> = client.reportStandardInvoice(invoice, production, 'ar');
-// @ts-expect-error clearance is disabled then, so there is no mode to choose
-client.reportStandardInvoice(invoice, production, ClearanceMode.Enabled);
 const disabledError: ApiError = new ClearanceDisabledError('disabled');
-// @ts-expect-error the Clearance-Status header takes a ClearanceMode, not a boolean
+// @ts-expect-error the call decides the Clearance-Status header
 client.clearStandardInvoice(invoice, production, true);
-// @ts-expect-error nor the variant name
-client.clearStandardInvoice(invoice, production, 'Enabled');
-// @ts-expect-error nor may it be omitted
-client.reportSimplifiedInvoice(invoice, production);
+const rehearsal = new ZatcaClient(config, { disableSandboxClearance: true });
 // @ts-expect-error compliance credentials cannot report invoices
-client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+client.reportSimplifiedInvoice(invoice, credentials);
 // @ts-expect-error nor can production credentials check compliance
 client.checkInvoiceCompliance(invoice, production);
 declare const renewalCsr: Csr;
-const evidence: HttpResponse = await client.send(client.prepareReportSimplifiedInvoice(invoice, production, ClearanceMode.Disabled));
+const evidence: HttpResponse = await client.send(client.prepareReportSimplifiedInvoice(invoice, production));
 const [kept, wait]: [Uint8Array, number | null] = [evidence.body, evidence.retryAfterMs];
 const decoded: ValidationResponse = client.prepareCheckInvoiceCompliance(invoice, credentials).decodeResponse(evidence);
 const decodedRenewal: RenewalOutcome = client.prepareRenewCsid(production, renewalCsr, '123456').decodeResponse(evidence);
@@ -60,8 +55,8 @@ client.prepareRequestProductionCsid(credentials).decodeResponse({status: 200, bo
 const renewal: RenewalOutcome = await client.renewCsid(production, renewalCsr, '123456');
 const sentRenewal: Promise<RenewalOutcome> = sendPrepared(RawClient.create(rawConfig).prepareRenewCsid(production, renewalCsr, '123456', null));
 // @ts-expect-error a renewal may still need compliance checks
-client.reportSimplifiedInvoice(invoice, renewal.credentials, ClearanceMode.Disabled);
-if (renewal.kind === 'Renewed') client.reportSimplifiedInvoice(invoice, renewal.credentials, ClearanceMode.Disabled);
+client.reportSimplifiedInvoice(invoice, renewal.credentials);
+if (renewal.kind === 'Renewed') client.reportSimplifiedInvoice(invoice, renewal.credentials);
 else client.checkInvoiceCompliance(invoice, renewal.credentials);
 const storedRenewal: RenewalOutcome = decodeRenewalResponse(Environment.Simulation, 200, new Uint8Array());
 const stored: ValidationResponse = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, new Uint8Array());
@@ -83,7 +78,7 @@ const nextCounter: bigint = position.invoiceCounter;
 builder.setChainPosition(ChainPosition.afterInvoice(invoice));
 invoice.ensureChainPosition(position);
 const validated: LocallyValidatedInvoice = invoice.validateForIssuance(position, { evaluatedAt: new Date() });
-client.reportSimplifiedInvoice(validated.invoice(), renewal.credentials as ProductionCsid, ClearanceMode.Disabled);
+client.reportSimplifiedInvoice(validated.invoice(), renewal.credentials as ProductionCsid);
 const validatedReport: ZatcaValidationReport = validated.report();
 const warningCodes: string[] = validated.warnings().map(warning => warning.code);
 try { invoice.validateForIssuance(position); } catch (error) {

@@ -1,6 +1,6 @@
 import './patch.mjs';
 import {
-  ClearanceMode, RenewalOutcome as NativeRenewalOutcome,
+  RenewalOutcome as NativeRenewalOutcome,
   ZatcaClientBuilder as NativeClientBuilder, Xml as NativeXml,
 } from './generated/index.mjs';
 import { NetworkError } from './errors.mjs';
@@ -13,7 +13,7 @@ import { httpResponse, renewalOutcome } from './http.mjs';
 // of `ZatcaClientBuilder`. tests/runtime.test.mjs checks this list stays complete.
 export {
   Address, Adjustment, AdjustmentKind, AllowanceCharge, BindingError, Bytes, BytesList,
-  Certificate, ChainPosition, ClearanceMode, ClearanceStatus, ClearedInvoice, ComplianceCsid, ComplianceRequest, Config, Csr, CsrProperties,
+  Certificate, ChainPosition, ClearanceStatus, ClearedInvoice, ComplianceCsid, ComplianceRequest, Config, Csr, CsrProperties,
   Environment, FinalizedInvoice, InvoiceBuilder, InvoiceData, InvoiceFlag, InvoiceLineItem,
   InvoiceNote, InvoiceOperation, InvoiceOutcome, InvoiceRequest, InvoiceSigner, InvoiceSubType, InvoiceTotals,
   InvoiceTypeKind, LineItemBuilder, LocallyValidatedInvoice, MessageType, OriginalInvoiceRef, OtherId, Party, PaymentMeans,
@@ -29,12 +29,6 @@ export {
   XmlError, CryptoError,
   IoError, NetworkError, UnauthorizedError, InternalError, ApiError,
 } from './errors.mjs';
-
-/** Require a ClearanceMode, as every other binding does; booleans and names are rejected. */
-function requireClearanceMode(value) {
-  if (value instanceof ClearanceMode) return value;
-  throw new TypeError('clearanceMode must be ClearanceMode.Enabled or ClearanceMode.Disabled');
-}
 
 // An explicit abort is the caller's decision; a timeout (`timeoutMs` or `AbortSignal.timeout`) is not.
 function transientFailure(signal) {
@@ -200,7 +194,7 @@ export function decodeRenewalResponse(environment, status, body) {
 export class ZatcaClient {
   #native;
   #fetch;
-  constructor(config, { fetch: fetchImpl = globalThis.fetch, endpoint, timeoutMs, maxResponseBytes } = {}) {
+  constructor(config, { fetch: fetchImpl = globalThis.fetch, endpoint, timeoutMs, maxResponseBytes, disableSandboxClearance = false } = {}) {
     const builder = NativeClientBuilder.create(config);
     if (endpoint !== undefined) {
       if (typeof endpoint !== 'string') throw new TypeError('endpoint must be a string');
@@ -208,6 +202,8 @@ export class ZatcaClient {
     }
     if (timeoutMs !== undefined) builder.setTimeout(requireTimeout(timeoutMs));
     if (maxResponseBytes !== undefined) builder.setMaxResponseBytes(requireLimit(maxResponseBytes));
+    if (typeof disableSandboxClearance !== 'boolean') throw new TypeError('disableSandboxClearance must be a boolean');
+    if (disableSandboxClearance) builder.disableSandboxClearance();
     this.#native = builder.build();
     this.#fetch = fetchImpl;
   }
@@ -223,11 +219,11 @@ export class ZatcaClient {
   async checkInvoiceCompliance(invoice, credentials, options = {}) {
     return this.#send(this.prepareCheckInvoiceCompliance(invoice, credentials), options);
   }
-  async reportSimplifiedInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {}) {
-    return this.#send(this.prepareReportSimplifiedInvoice(invoice, credentials, clearanceMode, acceptLanguage), options);
+  async reportSimplifiedInvoice(invoice, credentials, acceptLanguage = null, options = {}) {
+    return this.#send(this.prepareReportSimplifiedInvoice(invoice, credentials, acceptLanguage), options);
   }
-  async clearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {}) {
-    return this.#send(this.prepareClearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage), options);
+  async clearStandardInvoice(invoice, credentials, acceptLanguage = null, options = {}) {
+    return this.#send(this.prepareClearStandardInvoice(invoice, credentials, acceptLanguage), options);
   }
   async reportStandardInvoice(invoice, credentials, acceptLanguage = null, options = {}) {
     return this.#send(this.prepareReportStandardInvoice(invoice, credentials, acceptLanguage), options);
@@ -244,11 +240,11 @@ export class ZatcaClient {
   prepareCheckInvoiceCompliance(invoice, credentials) {
     return this.#native.prepareCheckInvoiceCompliance(invoice, credentials);
   }
-  prepareReportSimplifiedInvoice(invoice, credentials, clearanceMode, acceptLanguage = null) {
-    return this.#native.prepareReportSimplifiedInvoice(invoice, credentials, requireClearanceMode(clearanceMode), acceptLanguage);
+  prepareReportSimplifiedInvoice(invoice, credentials, acceptLanguage = null) {
+    return this.#native.prepareReportSimplifiedInvoice(invoice, credentials, acceptLanguage);
   }
-  prepareClearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage = null) {
-    return this.#native.prepareClearStandardInvoice(invoice, credentials, requireClearanceMode(clearanceMode), acceptLanguage);
+  prepareClearStandardInvoice(invoice, credentials, acceptLanguage = null) {
+    return this.#native.prepareClearStandardInvoice(invoice, credentials, acceptLanguage);
   }
   prepareReportStandardInvoice(invoice, credentials, acceptLanguage = null) {
     return this.#native.prepareReportStandardInvoice(invoice, credentials, acceptLanguage);

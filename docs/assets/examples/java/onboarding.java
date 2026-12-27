@@ -35,7 +35,7 @@ class Onboarding {
     // Any other problem throws.
     static String clear(ZatcaClient client, SignedInvoice invoice, ProductionCsid credentials) {
         try (ValidationResponse response =
-                 client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en")) {
+                 client.clearStandardInvoice(invoice, credentials, "en")) {
             response.ensureAccepted();
             if (response.getClearedInvoiceBase64() == null) return null;
             try (ClearedInvoice cleared = response.matchClearedInvoice(invoice)) {
@@ -50,7 +50,7 @@ class Onboarding {
     // Check the outcome of the response, and close it.
     static ValidationResponse clearOrReport(ZatcaClient client, SignedInvoice invoice, ProductionCsid credentials) {
         try {
-            return client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en");
+            return client.clearStandardInvoice(invoice, credentials, "en");
         } catch (ClearanceDisabledException error) {
             return client.reportStandardInvoice(invoice, credentials, "en");
         }

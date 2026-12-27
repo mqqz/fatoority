@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from fatoora import (AsyncZatcaClient, ChainPosition, ClearanceMode, Config, InvoiceOperation, InvoiceOutcome,
+from fatoora import (AsyncZatcaClient, ChainPosition, Config, InvoiceOperation, InvoiceOutcome,
                      NetworkError, SignedInvoice, ValidationResponse, ZatcaClient)
 from test_api_responses import Gateway
 from test_async_client import ENV, pcsid, server
@@ -33,7 +33,7 @@ def store(folder, request, response):
 def submit(folder):
     invoice = SignedInvoice.from_submission_json((folder / "submission.json").read_text(encoding="utf-8"))
     with ZatcaClient(Config(ENV), endpoint=Gateway.endpoint) as client:
-        request = client.prepare_report_simplified_invoice(invoice, pcsid(), clearance=ClearanceMode.DISABLED)
+        request = client.prepare_report_simplified_invoice(invoice, pcsid())
         store(folder, request, client.send(request))
 
 
@@ -41,7 +41,7 @@ def submit_async(folder):
     async def main():
         invoice = SignedInvoice.from_submission_json((folder / "submission.json").read_text(encoding="utf-8"))
         async with AsyncZatcaClient(Config(ENV), endpoint=Gateway.endpoint) as client:
-            request = client.prepare_report_simplified_invoice(invoice, pcsid(), clearance=ClearanceMode.DISABLED)
+            request = client.prepare_report_simplified_invoice(invoice, pcsid())
             store(folder, request, await client.send(request))
     asyncio.run(main())
 

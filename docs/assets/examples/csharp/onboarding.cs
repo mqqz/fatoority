@@ -35,7 +35,7 @@ static class Onboarding
     // Any other problem throws.
     static string? Clear(ZatcaClient client, SignedInvoice invoice, ProductionCsid credentials)
     {
-        using var response = client.ClearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en");
+        using var response = client.ClearStandardInvoice(invoice, credentials, "en");
         response.EnsureAccepted();
         if (response.ClearedInvoiceBase64 is null) return null;
         using var cleared = response.MatchClearedInvoice(invoice);
@@ -50,7 +50,7 @@ static class Onboarding
     {
         try
         {
-            return client.ClearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en");
+            return client.ClearStandardInvoice(invoice, credentials, "en");
         }
         catch (ClearanceDisabledException)
         {

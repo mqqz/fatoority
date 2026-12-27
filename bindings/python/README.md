@@ -87,7 +87,7 @@ Report a simplified invoice (or clear a standard one with
 
 ```python
 import os
-from fatoora import ClearanceMode, Config, Environment, ProductionCsid, SignedInvoice, ZatcaClient
+from fatoora import Config, Environment, ProductionCsid, SignedInvoice, ZatcaClient
 
 environment = Environment.NON_PRODUCTION  # or SIMULATION, PRODUCTION
 with Config(environment) as config, ZatcaClient(config) as client:
@@ -95,7 +95,7 @@ with Config(environment) as config, ZatcaClient(config) as client:
                         secret=os.environ["ZATCA_SECRET"]) as credentials:
         with SignedInvoice.from_file("signed.xml") as invoice:
             with client.report_simplified_invoice(
-                invoice, credentials, clearance=ClearanceMode.DISABLED, accept_language="en"
+                invoice, credentials, accept_language="en"
             ) as response:
                 response.ensure_accepted()
                 print(response.outcome.name)  # ACCEPTED or DUPLICATE

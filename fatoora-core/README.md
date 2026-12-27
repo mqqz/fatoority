@@ -96,7 +96,7 @@ Report a simplified invoice (or clear a standard one with
 async; this example runs on Tokio.
 
 ```rust
-use fatoora_core::api::{ClearanceMode, CsidCredentials, Production, ZatcaClient};
+use fatoora_core::api::{CsidCredentials, Production, ZatcaClient};
 use fatoora_core::config::{Config, Environment};
 use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
 
@@ -109,7 +109,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let invoice = parse_signed_invoice_xml(&std::fs::read_to_string("signed.xml")?)?;
     let response = client
-        .report_simplified_invoice(&invoice, &credentials, ClearanceMode::Disabled, Some("en"))
+        .report_simplified_invoice(&invoice, &credentials, Some("en"))
         .await?;
     response.ensure_accepted()?; // A successful HTTP status alone is not acceptance.
     Ok(())

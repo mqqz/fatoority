@@ -132,6 +132,30 @@ export class ZatcaClientBuilder {
     }
 
     /**
+     * Make the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+     * what your application does then. It changes nothing at ZATCA. For simulation and
+     * production it is an invalid setting.
+     */
+    disableSandboxClearance() {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_ZatcaClientBuilder_disable_sandbox_clearance(diplomatReceive.buffer, this.ffiValue);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+        }
+    }
+
+    /**
      * Create the client. Invalid settings are reported here. The builder can be
      * used again.
      */

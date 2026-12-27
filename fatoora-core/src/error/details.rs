@@ -345,6 +345,7 @@ impl ZatcaError {
                     ClientConfigProblem::InsecureEndpoint => "insecure_endpoint",
                     ClientConfigProblem::InvalidProxy => "invalid_proxy",
                     ClientConfigProblem::EndpointVariable => "endpoint_variable",
+                    ClientConfigProblem::SandboxOnly => "sandbox_only",
                 };
                 json!({"type": "client_config", "reason": reason})
             }

@@ -40,6 +40,13 @@ export class ZatcaClientBuilder {
     setEndpoint(url: string): void;
 
     /**
+     * Make the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+     * what your application does then. It changes nothing at ZATCA. For simulation and
+     * production it is an invalid setting.
+     */
+    disableSandboxClearance(): void;
+
+    /**
      * Create the client. Invalid settings are reported here. The builder can be
      * used again.
      */

@@ -3,8 +3,8 @@ use crate::onboarding::guide::{clear, clear_or_report};
 use crate::support::*;
 use base64ct::{Base64, Encoding};
 use fatoora_core::api::{
-    ClearanceMode, ClearanceStatus, ClearedInvoiceProblem, InvoiceOperation, InvoiceOutcome,
-    ReportingStatus, ValidationResponse, ZatcaError,
+    ClearanceStatus, ClearedInvoiceProblem, InvoiceOperation, InvoiceOutcome, ReportingStatus,
+    ValidationResponse, ZatcaError,
 };
 use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
@@ -54,9 +54,8 @@ async fn the_buyer_gets_the_invoice_that_came_back() -> Result<()> {
     assert_eq!(gateway.requests()[0].header("clearance-status"), Some("1"));
 
     // Warnings do not stop an invoice, and stay readable.
-    let mode = ClearanceMode::Enabled;
     let response = client
-        .clear_standard_invoice(&submitted, &device.credentials, mode, None)
+        .clear_standard_invoice(&submitted, &device.credentials, None)
         .await?;
     assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
     let warnings = response.validation_results().warning_messages();

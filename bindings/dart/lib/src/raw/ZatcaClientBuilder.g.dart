@@ -98,6 +98,18 @@ final class ZatcaClientBuilder implements ffi.Finalizable {
     }
   }
 
+  /// Make the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+  /// what your application does then. It changes nothing at ZATCA. For simulation and
+  /// production it is an invalid setting.
+  ///
+  /// Throws [BindingError] on failure.
+  void disableSandboxClearance() {
+    final result = _fatoora_ZatcaClientBuilder_disable_sandbox_clearance(_ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+  }
+
   /// Create the client. Invalid settings are reported here. The builder can be
   /// used again.
   ///
@@ -147,6 +159,12 @@ external _ResultVoidOpaque _fatoora_ZatcaClientBuilder_set_max_response_bytes(ff
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, _SliceUtf8)>(isLeaf: false, symbol: 'fatoora_ZatcaClientBuilder_set_endpoint')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_ZatcaClientBuilder_set_endpoint(ffi.Pointer<ffi.Opaque> self, _SliceUtf8 url);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ZatcaClientBuilder_disable_sandbox_clearance')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_ZatcaClientBuilder_disable_sandbox_clearance(ffi.Pointer<ffi.Opaque> self);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

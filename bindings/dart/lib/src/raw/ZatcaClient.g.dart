@@ -139,9 +139,9 @@ final class ZatcaClient implements ffi.Finalizable {
   /// or without a region. Another value is an invalid input error.
   ///
   /// Throws [BindingError] on failure.
-  InvoiceRequest prepareReportSimplifiedInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, [String? acceptLanguage]) {
+  InvoiceRequest prepareReportSimplifiedInvoice(SignedInvoice invoice, ProductionCsid credentials, [String? acceptLanguage]) {
     final temp = _FinalizedArena();
-    final result = _fatoora_ZatcaClient_prepare_report_simplified_invoice(_ffi, invoice._ffi, credentials._ffi, clearanceMode.index, acceptLanguage != null ? _ResultSliceUtf8Void.ok(acceptLanguage._utf8AllocIn(temp.arena)) : _ResultSliceUtf8Void.err());
+    final result = _fatoora_ZatcaClient_prepare_report_simplified_invoice(_ffi, invoice._ffi, credentials._ffi, acceptLanguage != null ? _ResultSliceUtf8Void.ok(acceptLanguage._utf8AllocIn(temp.arena)) : _ResultSliceUtf8Void.err());
     temp.release();
     if (!result.isOk) {
       throw BindingError._fromFfi(result.union.err, []);
@@ -154,9 +154,9 @@ final class ZatcaClient implements ffi.Finalizable {
   /// English.
   ///
   /// Throws [BindingError] on failure.
-  InvoiceRequest prepareClearStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, ClearanceMode clearanceMode, [String? acceptLanguage]) {
+  InvoiceRequest prepareClearStandardInvoice(SignedInvoice invoice, ProductionCsid credentials, [String? acceptLanguage]) {
     final temp = _FinalizedArena();
-    final result = _fatoora_ZatcaClient_prepare_clear_standard_invoice(_ffi, invoice._ffi, credentials._ffi, clearanceMode.index, acceptLanguage != null ? _ResultSliceUtf8Void.ok(acceptLanguage._utf8AllocIn(temp.arena)) : _ResultSliceUtf8Void.err());
+    final result = _fatoora_ZatcaClient_prepare_clear_standard_invoice(_ffi, invoice._ffi, credentials._ffi, acceptLanguage != null ? _ResultSliceUtf8Void.ok(acceptLanguage._utf8AllocIn(temp.arena)) : _ResultSliceUtf8Void.err());
     temp.release();
     if (!result.isOk) {
       throw BindingError._fromFfi(result.union.err, []);
@@ -247,15 +247,15 @@ external _ResultOpaqueOpaque _fatoora_ZatcaClient_prepare_check_invoice_complian
 
 // ignore: experimental_member_use
 @meta.RecordUse()
-@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, ffi.Int32, _ResultSliceUtf8Void)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_prepare_report_simplified_invoice')
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, _ResultSliceUtf8Void)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_prepare_report_simplified_invoice')
 // ignore: non_constant_identifier_names
-external _ResultOpaqueOpaque _fatoora_ZatcaClient_prepare_report_simplified_invoice(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> invoice, ffi.Pointer<ffi.Opaque> credentials, int clearanceMode, _ResultSliceUtf8Void acceptLanguage);
+external _ResultOpaqueOpaque _fatoora_ZatcaClient_prepare_report_simplified_invoice(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> invoice, ffi.Pointer<ffi.Opaque> credentials, _ResultSliceUtf8Void acceptLanguage);
 
 // ignore: experimental_member_use
 @meta.RecordUse()
-@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, ffi.Int32, _ResultSliceUtf8Void)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_prepare_clear_standard_invoice')
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, _ResultSliceUtf8Void)>(isLeaf: false, symbol: 'fatoora_ZatcaClient_prepare_clear_standard_invoice')
 // ignore: non_constant_identifier_names
-external _ResultOpaqueOpaque _fatoora_ZatcaClient_prepare_clear_standard_invoice(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> invoice, ffi.Pointer<ffi.Opaque> credentials, int clearanceMode, _ResultSliceUtf8Void acceptLanguage);
+external _ResultOpaqueOpaque _fatoora_ZatcaClient_prepare_clear_standard_invoice(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> invoice, ffi.Pointer<ffi.Opaque> credentials, _ResultSliceUtf8Void acceptLanguage);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

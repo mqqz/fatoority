@@ -30,6 +30,9 @@ pub enum ClientConfigProblem {
     /// replaced the endpoint. Pass the address to
     /// [`ZatcaClientBuilder::endpoint`], or unset the variable.
     EndpointVariable,
+    /// [`ZatcaClientBuilder::disable_sandbox_clearance`] was used for simulation or
+    /// production.
+    SandboxOnly,
 }
 
 impl std::fmt::Display for ClientConfigProblem {
@@ -48,6 +51,7 @@ impl std::fmt::Display for ClientConfigProblem {
             Self::EndpointVariable => {
                 "FATOORA_ZATCA_BASE_URL is set but no longer used: set the endpoint on the client, or unset the variable"
             }
+            Self::SandboxOnly => "clearance can only be disabled in the sandbox",
         })
     }
 }
@@ -70,6 +74,7 @@ enum ProxyChoice {
 /// | [`max_response_bytes`](Self::max_response_bytes) | 16 MiB |
 /// | [`endpoint`](Self::endpoint) | The address of the environment |
 /// | [`proxy`](Self::proxy) | The proxy of the system, for `https` endpoints |
+/// | [`disable_sandbox_clearance`](Self::disable_sandbox_clearance) | Clearance is enabled |
 ///
 /// The timeouts, the response limit and the proxy apply to the requests this
 /// client sends. If you send a [prepared request](super::HttpRequest) yourself,
@@ -98,6 +103,7 @@ pub struct ZatcaClientBuilder {
     max_response_bytes: usize,
     endpoint: Option<String>,
     proxy: ProxyChoice,
+    sandbox_clearance_disabled: bool,
 }
 
 // Manual impl: a proxy URL can contain a password.
@@ -117,6 +123,10 @@ impl std::fmt::Debug for ZatcaClientBuilder {
                     ProxyChoice::Url(_) => "custom",
                 },
             )
+            .field(
+                "sandbox_clearance_disabled",
+                &self.sandbox_clearance_disabled,
+            )
             .finish()
     }
 }
@@ -132,6 +142,7 @@ impl ZatcaClientBuilder {
             max_response_bytes: 16 * 1024 * 1024,
             endpoint: None,
             proxy: ProxyChoice::System,
+            sandbox_clearance_disabled: false,
         }
     }
 
@@ -190,6 +201,21 @@ impl ZatcaClientBuilder {
         self
     }
 
+    /// Makes the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+    /// what your application does then. [`clear_standard_invoice`] fails with
+    /// [`ZatcaError::ClearanceDisabled`], and [`report_standard_invoice`] works as always.
+    ///
+    /// Only for tests: [`build`](Self::build) refuses it for every environment except
+    /// [`Environment::NonProduction`]. It sends the clearance with the header
+    /// `Clearance-Status: 0` in place of `1` and changes nothing at ZATCA.
+    ///
+    /// [`clear_standard_invoice`]: ZatcaClient::clear_standard_invoice
+    /// [`report_standard_invoice`]: ZatcaClient::report_standard_invoice
+    pub fn disable_sandbox_clearance(mut self) -> Self {
+        self.sandbox_clearance_disabled = true;
+        self
+    }
+
     /// Creates the client.
     ///
     /// # Errors
@@ -222,6 +248,9 @@ impl ZatcaClientBuilder {
         {
             return Err(ZatcaError::ClientConfig(ClientConfigProblem::InvalidProxy));
         }
+        if self.sandbox_clearance_disabled && self.config.env() != Environment::NonProduction {
+            return Err(ZatcaError::ClientConfig(ClientConfigProblem::SandboxOnly));
+        }
         let base_url = match &self.endpoint {
             Some(url) => {
                 let proxied = matches!(self.proxy, ProxyChoice::Url(_));
@@ -247,6 +276,7 @@ impl ZatcaClientBuilder {
             timeout: self.timeout,
             connect_timeout: self.connect_timeout,
             max_response_bytes: self.max_response_bytes,
+            sandbox_clearance_disabled: self.sandbox_clearance_disabled,
         })
     }
 

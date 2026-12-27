@@ -20,7 +20,6 @@ part 'Bytes.g.dart';
 part 'BytesList.g.dart';
 part 'Certificate.g.dart';
 part 'ChainPosition.g.dart';
-part 'ClearanceMode.g.dart';
 part 'ClearanceStatus.g.dart';
 part 'ClearedInvoice.g.dart';
 part 'ComplianceCsid.g.dart';

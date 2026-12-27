@@ -2,8 +2,8 @@ mod common;
 
 use base64ct::{Base64, Encoding};
 use fatoora_core::api::{
-    ClearanceMode, ClearanceStatus, ClearedInvoiceProblem, CsidCredentials, InvoiceOutcome,
-    ProductionCsid, RenewalOutcome, ReportingStatus, ZatcaClient, ZatcaError,
+    ClearanceStatus, ClearedInvoiceProblem, CsidCredentials, InvoiceOutcome, ProductionCsid,
+    RenewalOutcome, ReportingStatus, ZatcaClient, ZatcaError,
 };
 use fatoora_core::certificate::Certificate;
 use fatoora_core::config::{Config, Environment};
@@ -184,12 +184,7 @@ async fn report_invoice_with_live_pcsid() {
         .expect("sign invoice with live csid");
 
     let reporting_response = client
-        .report_simplified_invoice(
-            &signed_invoice,
-            &pcsid_response,
-            ClearanceMode::Disabled,
-            None,
-        )
+        .report_simplified_invoice(&signed_invoice, &pcsid_response, None)
         .await
         .expect("report signed invoice");
     println!(
@@ -358,12 +353,7 @@ async fn clear_invoice_with_live_pcsid() {
 
     // Send the prepared request, to compare the raw answer with the recorded one.
     let prepared = client
-        .prepare_clear_standard_invoice(
-            &signed_invoice,
-            &pcsid_response,
-            ClearanceMode::Enabled,
-            None,
-        )
+        .prepare_clear_standard_invoice(&signed_invoice, &pcsid_response, None)
         .expect("prepare clearance");
     let request = prepared.request();
     let mut builder = reqwest::Client::new()
@@ -410,23 +400,22 @@ async fn clear_invoice_with_live_pcsid() {
     assert_eq!(fields(&recorded), fields(&body));
 }
 
-/// `Clearance-Status: 0` makes the sandbox answer as if ZATCA had disabled clearance.
+/// The sandbox answers `Clearance-Status: 0` as if ZATCA had disabled clearance.
 #[tokio::test]
 async fn report_invoice_while_clearance_is_disabled() {
     if should_skip_network_tests() {
         return;
     }
-    let (client, credentials, invoice) = sandbox_standard_invoice().await;
+    let (_, credentials, invoice) = sandbox_standard_invoice().await;
+    let client = ZatcaClient::builder(Environment::NonProduction)
+        .disable_sandbox_clearance()
+        .build()
+        .expect("client");
 
     let recorded = include_str!("fixtures/clearance/sandbox-303.json");
     for (language, header) in [(None, "en"), (Some("ar"), "ar")] {
         let request = client
-            .prepare_clear_standard_invoice(
-                &invoice,
-                &credentials,
-                ClearanceMode::Disabled,
-                language,
-            )
+            .prepare_clear_standard_invoice(&invoice, &credentials, language)
             .expect("prepare clearance");
         assert!(
             request

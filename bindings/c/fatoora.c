@@ -24,8 +24,6 @@
 
 #include "generated/ChainPosition.h"
 
-#include "generated/ClearanceMode.h"
-
 #include "generated/ClearanceStatus.h"
 
 #include "generated/ClearedInvoice.h"
@@ -6096,12 +6094,12 @@ FatooraStatus fatoora_zatca_client_check_invoice_compliance(const FatooraZatcaCl
     return FATOORA_OK;
 }
 
-FatooraStatus fatoora_zatca_client_report_simplified_invoice(const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice, const FatooraProductionCsid *credentials, FatooraClearanceMode clearance_mode, const char *accept_language, FatooraValidationResponse **out, FatooraError **error) {
+FatooraStatus fatoora_zatca_client_report_simplified_invoice(const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice, const FatooraProductionCsid *credentials, const char *accept_language, FatooraValidationResponse **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
-    if (!self || !invoice || !credentials || (clearance_mode != FATOORA_CLEARANCE_DISABLED && clearance_mode != FATOORA_CLEARANCE_ENABLED) || !out)
+    if (!self || !invoice || !credentials || !out)
         return fatoora_private_fail_unsent(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
-    fatoora_ZatcaClient_report_simplified_invoice_result result = fatoora_ZatcaClient_report_simplified_invoice(self, invoice, credentials, (ClearanceMode)clearance_mode, fatoora_private_optional(accept_language));
+    fatoora_ZatcaClient_report_simplified_invoice_result result = fatoora_ZatcaClient_report_simplified_invoice(self, invoice, credentials, fatoora_private_optional(accept_language));
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }
@@ -6109,12 +6107,12 @@ FatooraStatus fatoora_zatca_client_report_simplified_invoice(const FatooraZatcaC
     return FATOORA_OK;
 }
 
-FatooraStatus fatoora_zatca_client_clear_standard_invoice(const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice, const FatooraProductionCsid *credentials, FatooraClearanceMode clearance_mode, const char *accept_language, FatooraValidationResponse **out, FatooraError **error) {
+FatooraStatus fatoora_zatca_client_clear_standard_invoice(const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice, const FatooraProductionCsid *credentials, const char *accept_language, FatooraValidationResponse **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
-    if (!self || !invoice || !credentials || (clearance_mode != FATOORA_CLEARANCE_DISABLED && clearance_mode != FATOORA_CLEARANCE_ENABLED) || !out)
+    if (!self || !invoice || !credentials || !out)
         return fatoora_private_fail_unsent(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
-    fatoora_ZatcaClient_clear_standard_invoice_result result = fatoora_ZatcaClient_clear_standard_invoice(self, invoice, credentials, (ClearanceMode)clearance_mode, fatoora_private_optional(accept_language));
+    fatoora_ZatcaClient_clear_standard_invoice_result result = fatoora_ZatcaClient_clear_standard_invoice(self, invoice, credentials, fatoora_private_optional(accept_language));
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }
@@ -6239,12 +6237,12 @@ FatooraStatus fatoora_zatca_client_prepare_check_invoice_compliance(const Fatoor
     return FATOORA_OK;
 }
 
-FatooraStatus fatoora_zatca_client_prepare_report_simplified_invoice(const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice, const FatooraProductionCsid *credentials, FatooraClearanceMode clearance_mode, const char *accept_language, FatooraInvoiceRequest **out, FatooraError **error) {
+FatooraStatus fatoora_zatca_client_prepare_report_simplified_invoice(const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice, const FatooraProductionCsid *credentials, const char *accept_language, FatooraInvoiceRequest **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
-    if (!self || !invoice || !credentials || (clearance_mode != FATOORA_CLEARANCE_DISABLED && clearance_mode != FATOORA_CLEARANCE_ENABLED) || !out)
+    if (!self || !invoice || !credentials || !out)
         return fatoora_private_fail_unsent(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
-    fatoora_ZatcaClient_prepare_report_simplified_invoice_result result = fatoora_ZatcaClient_prepare_report_simplified_invoice(self, invoice, credentials, (ClearanceMode)clearance_mode, fatoora_private_optional(accept_language));
+    fatoora_ZatcaClient_prepare_report_simplified_invoice_result result = fatoora_ZatcaClient_prepare_report_simplified_invoice(self, invoice, credentials, fatoora_private_optional(accept_language));
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }
@@ -6252,12 +6250,12 @@ FatooraStatus fatoora_zatca_client_prepare_report_simplified_invoice(const Fatoo
     return FATOORA_OK;
 }
 
-FatooraStatus fatoora_zatca_client_prepare_clear_standard_invoice(const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice, const FatooraProductionCsid *credentials, FatooraClearanceMode clearance_mode, const char *accept_language, FatooraInvoiceRequest **out, FatooraError **error) {
+FatooraStatus fatoora_zatca_client_prepare_clear_standard_invoice(const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice, const FatooraProductionCsid *credentials, const char *accept_language, FatooraInvoiceRequest **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
-    if (!self || !invoice || !credentials || (clearance_mode != FATOORA_CLEARANCE_DISABLED && clearance_mode != FATOORA_CLEARANCE_ENABLED) || !out)
+    if (!self || !invoice || !credentials || !out)
         return fatoora_private_fail_unsent(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
-    fatoora_ZatcaClient_prepare_clear_standard_invoice_result result = fatoora_ZatcaClient_prepare_clear_standard_invoice(self, invoice, credentials, (ClearanceMode)clearance_mode, fatoora_private_optional(accept_language));
+    fatoora_ZatcaClient_prepare_clear_standard_invoice_result result = fatoora_ZatcaClient_prepare_clear_standard_invoice(self, invoice, credentials, fatoora_private_optional(accept_language));
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }
@@ -6352,6 +6350,17 @@ FatooraStatus fatoora_zatca_client_builder_disable_proxy(FatooraZatcaClientBuild
     if (!self)
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
     fatoora_ZatcaClientBuilder_disable_proxy_result result = fatoora_ZatcaClientBuilder_disable_proxy(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_zatca_client_builder_disable_sandbox_clearance(FatooraZatcaClientBuilder *self, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ZatcaClientBuilder_disable_sandbox_clearance_result result = fatoora_ZatcaClientBuilder_disable_sandbox_clearance(self);
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }

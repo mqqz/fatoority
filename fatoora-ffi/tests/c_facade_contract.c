@@ -243,10 +243,8 @@ static void statuses(const char *fixture) {
         == FATOORA_INVALID_INPUT && !unsent && fatoora_error_is_unsent(error));
     fatoora_error_free(error);
     error = NULL;
-    failure(fatoora_zatca_client_prepare_clear_standard_invoice(client, invoice, credentials,
-        (FatooraClearanceMode)7, NULL, &request, &error), &error);
     assert(fatoora_zatca_client_prepare_clear_standard_invoice(client, invoice, credentials,
-        FATOORA_CLEARANCE_ENABLED, NULL, &request, &error) == FATOORA_OK);
+        NULL, &request, &error) == FATOORA_OK);
     FatooraInvoiceOperation operation;
     assert(fatoora_invoice_request_operation(request, &operation, &error) == FATOORA_OK && operation == FATOORA_OPERATION_CLEARANCE);
     const char *body = "{\"validationResults\":{\"status\":\"PARTIAL\",\"errorMessages\":[{\"type\":\"ERROR\"}]},"
@@ -324,6 +322,13 @@ static void client_settings(void) {
     error = NULL;
     assert(fatoora_zatca_client_builder_set_endpoint(settings, "https://gateway.example/zatca", &error) == FATOORA_OK);
     assert(fatoora_zatca_client_builder_build(settings, &client, &error) == FATOORA_OK);
+    /* Only the sandbox can answer as if clearance were disabled. */
+    FatooraZatcaClient *refused = NULL;
+    assert(fatoora_zatca_client_builder_disable_sandbox_clearance(settings, &error) == FATOORA_OK);
+    assert(fatoora_zatca_client_builder_build(settings, &refused, &error) == FATOORA_INVALID_INPUT && !refused);
+    assert(strstr(fatoora_error_details_json(error), "\"sandbox_only\""));
+    fatoora_error_free(error);
+    error = NULL;
     fatoora_zatca_client_builder_free(settings);
     assert(fatoora_compliance_csid_new(FATOORA_PRODUCTION, "1", "token", "secret", &credentials, &error) == FATOORA_OK);
     assert(fatoora_zatca_client_prepare_request_production_csid(client, credentials, &request, &error) == FATOORA_OK);

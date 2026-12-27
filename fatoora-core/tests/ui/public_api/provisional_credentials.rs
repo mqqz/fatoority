@@ -6,7 +6,7 @@
 use fatoora_core::api::*;
 use fatoora_core::{csr::Csr, invoice::SignedInvoice};
 
-type Submit<C, R> = fn(&ZatcaClient, &SignedInvoice, &C, ClearanceMode, Option<&str>) -> R;
+type Submit<C, R> = fn(&ZatcaClient, &SignedInvoice, &C, Option<&str>) -> R;
 type Renew<C, R> = fn(&ZatcaClient, &C, &Csr, &str, Option<&str>) -> R;
 
 fn submits<C, R>(_: Submit<C, R>) -> fn(&C) {

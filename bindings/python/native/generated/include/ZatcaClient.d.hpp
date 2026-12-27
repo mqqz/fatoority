@@ -39,7 +39,6 @@ namespace capi { struct ValidationResponse; }
 class ValidationResponse;
 namespace capi { struct ZatcaClient; }
 class ZatcaClient;
-class ClearanceMode;
 } // namespace _native
 
 
@@ -88,7 +87,7 @@ public:
    * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
    * or without a region. Another value is an invalid input error.
    */
-  inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
+  inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 
   /**
    * Clear a standard invoice, credit note or debit note.
@@ -97,7 +96,7 @@ public:
    * true for the error. Then pass the same invoice to `report_standard_invoice`. Only the
    * English message is recognised, so leave `accept_language` unset, or `en`.
    */
-  inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> clear_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
+  inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> clear_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 
   /**
    * Report a standard invoice, credit note or debit note while ZATCA has disabled
@@ -163,14 +162,14 @@ public:
    * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
    * or without a region. Another value is an invalid input error.
    */
-  inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> prepare_report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
+  inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> prepare_report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 
   /**
    * Prepare the clearance of a standard invoice, to send it yourself. Leave
    * `accept_language` unset, or `en`: that clearance is disabled is only recognised in
    * English.
    */
-  inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> prepare_clear_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const;
+  inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> prepare_clear_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const;
 
   /**
    * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send

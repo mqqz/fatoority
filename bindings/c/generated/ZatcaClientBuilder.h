@@ -38,6 +38,9 @@ fatoora_ZatcaClientBuilder_set_proxy_result fatoora_ZatcaClientBuilder_set_proxy
 typedef struct fatoora_ZatcaClientBuilder_disable_proxy_result {union { BindingError* err;}; bool is_ok;} fatoora_ZatcaClientBuilder_disable_proxy_result;
 fatoora_ZatcaClientBuilder_disable_proxy_result fatoora_ZatcaClientBuilder_disable_proxy(ZatcaClientBuilder* self);
 
+typedef struct fatoora_ZatcaClientBuilder_disable_sandbox_clearance_result {union { BindingError* err;}; bool is_ok;} fatoora_ZatcaClientBuilder_disable_sandbox_clearance_result;
+fatoora_ZatcaClientBuilder_disable_sandbox_clearance_result fatoora_ZatcaClientBuilder_disable_sandbox_clearance(ZatcaClientBuilder* self);
+
 typedef struct fatoora_ZatcaClientBuilder_build_result {union {ZatcaClient* ok; BindingError* err;}; bool is_ok;} fatoora_ZatcaClientBuilder_build_result;
 fatoora_ZatcaClientBuilder_build_result fatoora_ZatcaClientBuilder_build(const ZatcaClientBuilder* self);
 

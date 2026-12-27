@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 from uuid import uuid4
 
-from fatoora import (Address, ChainPosition, ClearanceMode, Config, Environment, InvoiceBuilder,
+from fatoora import (Address, ChainPosition, Config, Environment, InvoiceBuilder,
                      InvoiceSigner, InvoiceSubType, InvoiceTypeKind, PaymentMeans, ProductionCsid,
                      VatCategory, ZatcaClient)
 from fatoora.errors import FatooraError, IssuanceValidationError
@@ -117,7 +117,7 @@ def run(input_path, submit):
                     save_json(output / "state.json", state)
                     with ProductionCsid(ENVIRONMENT, token=token, secret=secret) as credentials, \
                             Config(ENVIRONMENT) as config, ZatcaClient(config) as client:
-                        with client.report_simplified_invoice(signed, credentials, clearance=ClearanceMode.DISABLED, accept_language="en") as response:
+                        with client.report_simplified_invoice(signed, credentials, accept_language="en") as response:
                             handle_response(response, output)
                     state["stage"] = "accepted"
     except Exception as error:

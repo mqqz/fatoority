@@ -28,7 +28,6 @@ ENUM_PREFIXES = {
     "VatCategory": "FATOORA_VAT_",
     "InvoiceFlag": "FATOORA_FLAG_",
     "AdjustmentKind": "FATOORA_ADJUSTMENT_",
-    "ClearanceMode": "FATOORA_CLEARANCE_",
     "InvoiceOutcome": "FATOORA_OUTCOME_",
     "InvoiceOperation": "FATOORA_OPERATION_",
     "ReportingStatus": "FATOORA_REPORTING_STATUS_",

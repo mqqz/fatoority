@@ -396,6 +396,15 @@ using (var gateway = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loo
     {
         Check(error.DetailsJson.Contains("\"insecure_endpoint\""), "Insecure endpoint");
     }
+    try
+    {
+        ZatcaClient.Create(live, new ZatcaClientOptions { DisableSandboxClearance = true }).Dispose();
+        throw new Exception("Clearance was disabled outside the sandbox");
+    }
+    catch (InvalidInputException error)
+    {
+        Check(error.DetailsJson.Contains("\"sandbox_only\""), "Clearance outside the sandbox");
+    }
     ZatcaClient.Create(config, new ZatcaClientOptions()).Dispose();
     Throws<ArgumentNullException>(() => ZatcaClient.Create(null!, new ZatcaClientOptions()));
     Throws<ArgumentNullException>(() => ZatcaClient.Create(config, null!));
@@ -430,8 +439,8 @@ foreach (var kind in new[] { "simplified", "standard" })
     var inputTotal = XDocument.Parse(xml).Descendants().Single(e => e.Name.LocalName == "LegalMonetaryTotal").Elements().Single(e => e.Name.LocalName == "PayableAmount").Value;
     Check(totals.PayableAmount == decimal.Parse(inputTotal, System.Globalization.CultureInfo.InvariantCulture), "Invoice totals match XML");
     using var request = kind == "simplified"
-        ? client.PrepareReportSimplifiedInvoice(signed, credentials, ClearanceMode.Disabled, null)
-        : client.PrepareClearStandardInvoice(signed, credentials, ClearanceMode.Enabled, "ar");
+        ? client.PrepareReportSimplifiedInvoice(signed, credentials, null)
+        : client.PrepareClearStandardInvoice(signed, credentials, "ar");
     Check(request.Method == "POST", "Prepared method");
     Check(request.Operation == (kind == "simplified" ? InvoiceOperation.Reporting : InvoiceOperation.Clearance), "Prepared operation");
     using var headers = JsonDocument.Parse(request.HeadersJson);
@@ -556,8 +565,18 @@ compliance.Dispose(); client.Dispose();
     using var simplified = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(corpus, "cases/simplified-invoice/sdk-signed.xml")));
     var disabled = File.ReadAllBytes(Path.Combine(root, "fatoora-core/tests/fixtures/clearance/specification-303.json"));
     using var submitter = ZatcaClient.Create(config);
-    using var clearance = submitter.PrepareClearStandardInvoice(submitted, credentials, ClearanceMode.Enabled, null);
+    using var clearance = submitter.PrepareClearStandardInvoice(submitted, credentials, null);
     using var report = submitter.PrepareReportStandardInvoice(submitted, credentials, null);
+    using var simplifiedReport = submitter.PrepareReportSimplifiedInvoice(simplified, credentials, null);
+    using var rehearsal = ZatcaClient.Create(config, new ZatcaClientOptions { DisableSandboxClearance = true });
+    using var refused = rehearsal.PrepareClearStandardInvoice(submitted, credentials, null);
+    static string ClearanceStatusHeader(InvoiceRequest request)
+    {
+        using var headers = JsonDocument.Parse(request.HeadersJson);
+        return headers.RootElement.EnumerateArray().Single(h => h[0].GetString() == "Clearance-Status")[1].GetString()!;
+    }
+    Check(new[] { simplifiedReport, clearance, report, refused }.Select(ClearanceStatusHeader).SequenceEqual(new[] { "0", "1", "0", "0" }),
+          "Each call has its own Clearance-Status");
     Check(report.Operation == InvoiceOperation.StandardReporting, "Standard reporting operation");
     Check(report.Url.EndsWith("/invoices/reporting/single"), "Standard reporting address");
     Check(Copy(report.Body()).SequenceEqual(Copy(clearance.Body())), "Both requests have the same document");

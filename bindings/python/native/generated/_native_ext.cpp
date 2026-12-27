@@ -56,7 +56,6 @@ void add_ZatcaFinding_binding(nb::module_);
 void add_ZatcaRuleSource_binding(nb::module_);
 void add_ZatcaStageReport_binding(nb::module_);
 void add_ZatcaValidationReport_binding(nb::module_);
-void add_ClearanceMode_binding(nb::module_);
 void add_ClearanceStatus_binding(nb::module_);
 void add_InvoiceOperation_binding(nb::module_);
 void add_InvoiceOutcome_binding(nb::module_);
@@ -181,7 +180,6 @@ NB_MODULE(_native, mod)
     add_ZatcaRuleSource_binding(mod);
     add_ZatcaStageReport_binding(mod);
     add_ZatcaValidationReport_binding(mod);
-    add_ClearanceMode_binding(mod);
     add_ClearanceStatus_binding(mod);
     add_InvoiceOperation_binding(mod);
     add_InvoiceOutcome_binding(mod);
