@@ -246,12 +246,12 @@ pub mod ffi {
     pub struct OriginalInvoiceRef(pub(crate) inv_core::OriginalInvoiceRef);
     impl OriginalInvoiceRef {
         /// The exact value as JSON, for a binding that keeps no native object.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write_json(&self.0, out))
         }
         /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn from_json(json: &DiplomatStr) -> Result<Box<OriginalInvoiceRef>, Box<BindingError>> {
             boundary(|| Ok(Box::new(Self(read_json(json)?))))
         }
@@ -339,12 +339,12 @@ pub mod ffi {
     pub struct TaxExemption(pub(crate) inv_core::TaxExemption);
     impl TaxExemption {
         /// The exact value as JSON, for a binding that keeps no native object.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write_json(&self.0, out))
         }
         /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn from_json(json: &DiplomatStr) -> Result<Box<TaxExemption>, Box<BindingError>> {
             boundary(|| Ok(Box::new(Self(read_json(json)?))))
         }
@@ -375,12 +375,12 @@ pub mod ffi {
     pub struct AllowanceCharge(pub(crate) inv_core::AllowanceCharge);
     impl AllowanceCharge {
         /// The exact value as JSON, for a binding that keeps no native object.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write_json(&self.0, out))
         }
         /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn from_json(json: &DiplomatStr) -> Result<Box<AllowanceCharge>, Box<BindingError>> {
             boundary(|| Ok(Box::new(Self(read_json(json)?))))
         }
@@ -510,12 +510,12 @@ pub mod ffi {
     pub struct VatBreakdown(pub(crate) inv_core::VatBreakdown);
     impl VatBreakdown {
         /// The exact value as JSON, for a binding that keeps no native object.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write_json(&self.0, out))
         }
         /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn from_json(json: &DiplomatStr) -> Result<Box<VatBreakdown>, Box<BindingError>> {
             boundary(|| Ok(Box::new(Self(read_json(json)?))))
         }
@@ -571,12 +571,12 @@ pub mod ffi {
     pub struct Adjustment(pub(crate) inv_core::Adjustment);
     impl Adjustment {
         /// The exact value as JSON, for a binding that keeps no native object.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write_json(&self.0, out))
         }
         /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn from_json(json: &DiplomatStr) -> Result<Box<Adjustment>, Box<BindingError>> {
             boundary(|| Ok(Box::new(Self(read_json(json)?))))
         }
@@ -829,12 +829,12 @@ pub mod ffi {
     pub struct PaymentMeans(pub(crate) inv_core::PaymentMeans);
     impl PaymentMeans {
         /// The exact value as JSON, for a binding that keeps no native object.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write_json(&self.0, out))
         }
         /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn from_json(json: &DiplomatStr) -> Result<Box<PaymentMeans>, Box<BindingError>> {
             boundary(|| Ok(Box::new(Self(read_json(json)?))))
         }
@@ -1893,12 +1893,12 @@ pub mod ffi {
     pub struct InvoiceLineItem(pub(crate) inv_core::LineItem);
     impl InvoiceLineItem {
         /// The exact value as JSON, for a binding that keeps no native object.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write_json(&self.0, out))
         }
         /// Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
-        #[diplomat::attr(not(dart), disable)]
+        #[diplomat::attr(not(any(dart, dotnet, kotlin)), disable)]
         pub fn from_json(json: &DiplomatStr) -> Result<Box<InvoiceLineItem>, Box<BindingError>> {
             boundary(|| Ok(Box::new(Self(read_json(json)?))))
         }
@@ -2199,7 +2199,7 @@ pub mod ffi {
         /// stage that needs it reports `ContextRequired`, and the report is incomplete.
         /// `evaluated_at` is the RFC 3339 time for the time-dependent rules, now if absent.
         #[diplomat::attr(not(any(c, cpp, dotnet, kotlin)), disable)]
-        pub fn validate_zatca_with_options(
+        pub fn validate_zatca_with_previous_invoice_hash(
             xml: &DiplomatStr,
             previous_invoice_hash: Option<&DiplomatStr>,
             evaluated_at: Option<&DiplomatStr>,

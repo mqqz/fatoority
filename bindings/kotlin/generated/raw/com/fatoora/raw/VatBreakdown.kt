@@ -7,6 +7,8 @@ import com.sun.jna.Structure
 
 internal interface VatBreakdownLib: Library {
     fun fatoora_VatBreakdown_destroy(handle: Pointer)
+    fun fatoora_VatBreakdown_to_json(handle: Pointer, write: Pointer): ResultUnitPointer
+    fun fatoora_VatBreakdown_from_json(json: Slice): ResultPointerPointer
     fun fatoora_VatBreakdown_has_vat_rate(handle: Pointer): Byte
     fun fatoora_VatBreakdown_omit_vat_rate(handle: Pointer): ResultPointerPointer
     fun fatoora_VatBreakdown_new(category: Int, rate: Slice, taxableAmount: Slice, taxAmount: Slice, exemption: Pointer): ResultPointerPointer
@@ -47,6 +49,32 @@ class VatBreakdown internal constructor (
         internal val lib: VatBreakdownLib = Native.load("fatoora_ffi", libClass)
         @JvmStatic
 
+        /**
+         * Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
+         */
+        fun fromJson(json: String): Result<VatBreakdown> {
+            val jsonSliceMemory = PrimitiveArrayTools.borrowUtf8(json)
+
+            val returnVal = lib.fatoora_VatBreakdown_from_json(jsonSliceMemory.slice);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = VatBreakdown(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                jsonSliceMemory.close()
+            }
+        }
+        @JvmStatic
+
         fun new_(category: VatCategory, rate: String, taxableAmount: String, taxAmount: String, exemption: TaxExemption): Result<VatBreakdown> {
             val rateSliceMemory = PrimitiveArrayTools.borrowUtf8(rate)
             val taxableAmountSliceMemory = PrimitiveArrayTools.borrowUtf8(taxableAmount)
@@ -71,6 +99,26 @@ class VatBreakdown internal constructor (
                 taxableAmountSliceMemory.close()
                 taxAmountSliceMemory.close()
             }
+        }
+    }
+
+    /**
+     * The exact value as JSON, for a binding that keeps no native object.
+     */
+    fun toJson(): Result<String> {
+        val write = DW.lib.diplomat_buffer_write_create(0)
+        val returnVal = lib.fatoora_VatBreakdown_to_json(handle, write);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+
+            val returnString = DW.writeToString(write)
+            return returnString.ok()
+        } else {
+            DW.lib.diplomat_buffer_write_destroy(write)
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
         }
     }
 

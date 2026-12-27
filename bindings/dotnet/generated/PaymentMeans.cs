@@ -59,6 +59,59 @@ public partial class PaymentMeans: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    internal string ToJson()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.PaymentMeans>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    var result = Raw.PaymentMeans.ToJson(selfLease!.Ptr, &writeable);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>PaymentMeans</c> allocated on Rust side.
+    /// </returns>
+    internal static PaymentMeans FromJson(string json)
+    {
+        unsafe
+        {
+            if (json == null) throw new ArgumentNullException(nameof(json));
+            byte[] jsonBytes = Diplomat.Utf8.Clone(json);
+            fixed (byte* jsonPtr = jsonBytes)
+            {
+                var result = Raw.PaymentMeans.FromJson(new DiplomatSliceU8 { Ptr = jsonPtr, Len = (nuint)jsonBytes.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new PaymentMeans(result.Ok);
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>PaymentMeans</c> allocated on Rust side.
     /// </returns>

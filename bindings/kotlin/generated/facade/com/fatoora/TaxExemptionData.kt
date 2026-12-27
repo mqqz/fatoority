@@ -13,6 +13,10 @@ class TaxExemptionData internal constructor(native: TaxExemption) {
     /** The reason as text. */
     val reason: String? = native.reason
 
+    private val json: String = nativeCall(listOf(native)) { unwrap(native.raw.toJson()) }
+
+    internal fun toNative(): TaxExemption = nativeCall(emptyList()) { TaxExemption(unwrap(com.fatoora.raw.TaxExemption.fromJson(json))) }
+
     private val fields: List<Any?> get() = listOf(reasonCode, reason)
 
     override fun equals(other: Any?): Boolean = other is TaxExemptionData && fields == other.fields

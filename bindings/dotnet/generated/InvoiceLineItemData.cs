@@ -38,7 +38,12 @@ public sealed record InvoiceLineItemData
         Charges = native.Charges;
         DocumentReferences = native.DocumentReferences;
         TaxSubtotals = native.TaxSubtotals;
+        json = new ExactJson(native.ToJson());
     }
+
+    private readonly ExactJson json;
+
+    internal InvoiceLineItem ToNative() => InvoiceLineItem.FromJson(json.Text);
 
     /// <summary>
     /// The unit price before <see cref="ItemPriceDiscount"/>.

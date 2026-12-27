@@ -22,6 +22,10 @@ class AdjustmentData internal constructor(native: Adjustment) {
     /** The reason code, such as `95` for a discount. */
     val reasonCode: String? = native.reasonCode
 
+    private val json: String = nativeCall(listOf(native)) { unwrap(native.raw.toJson()) }
+
+    internal fun toNative(): Adjustment = nativeCall(emptyList()) { Adjustment(unwrap(com.fatoora.raw.Adjustment.fromJson(json))) }
+
     private val fields: List<Any?> get() = listOf(value, baseAmount, percentage, reason, reasonCode)
 
     override fun equals(other: Any?): Boolean = other is AdjustmentData && fields == other.fields

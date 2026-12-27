@@ -339,6 +339,18 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void javaAddsTheItemsOfAListToAnotherInvoice() throws Exception {
+        byte[] file = Files.readAllBytes(Paths.get(System.getProperty("fatoora.fixtures"), "cases/simplified-invoice/sdk-signed.xml"));
+        try (SignedInvoice invoice = SignedInvoice.fromXml(new String(file, StandardCharsets.UTF_8));
+             InvoiceData data = invoice.data();
+             InvoiceBuilder builder = InvoiceBuilder.create(InvoiceTypeKind.CreditNote, InvoiceSubType.Simplified, "INV-1")) {
+            assertFalse(data.getLineItems().isEmpty());
+            for (InvoiceLineItemData item : data.getLineItems()) builder.addItem(item);
+            for (PaymentMeansData means : data.getPaymentMeans()) builder.addPaymentMeans(means);
+            for (OriginalInvoiceRefData reference : data.getBillingReferences()) builder.addBillingReference(reference);
+        }
+    }
+
     @Test public void javaSeesAmountsAndPropertyGetters() {
         try (InvoiceLineItem item = InvoiceLineItem.create("Item", new BigDecimal("2"), "PCE",
                  new BigDecimal("10.50"), new BigDecimal("15"), VatCategory.Standard);

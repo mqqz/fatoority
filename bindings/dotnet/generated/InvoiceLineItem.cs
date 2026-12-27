@@ -58,6 +58,59 @@ public partial class InvoiceLineItem: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    internal string ToJson()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.InvoiceLineItem>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    var result = Raw.InvoiceLineItem.ToJson(selfLease!.Ptr, &writeable);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>InvoiceLineItem</c> allocated on Rust side.
+    /// </returns>
+    internal static InvoiceLineItem FromJson(string json)
+    {
+        unsafe
+        {
+            if (json == null) throw new ArgumentNullException(nameof(json));
+            byte[] jsonBytes = Diplomat.Utf8.Clone(json);
+            fixed (byte* jsonPtr = jsonBytes)
+            {
+                var result = Raw.InvoiceLineItem.FromJson(new DiplomatSliceU8 { Ptr = jsonPtr, Len = (nuint)jsonBytes.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new InvoiceLineItem(result.Ok);
+            }
+        }
+    }
+
     public decimal? ItemGrossPrice
     {
         get
@@ -406,6 +459,18 @@ public partial class InvoiceLineItem: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>WithDocumentReference</c>, for a copy of <see cref="OriginalInvoiceRef"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public InvoiceLineItem WithDocumentReference(OriginalInvoiceRefData reference)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        using var referenceObject = reference.ToNative();
+        return WithDocumentReference(referenceObject);
+    }
+
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>InvoiceLineItem</c> allocated on Rust side.
@@ -434,6 +499,18 @@ public partial class InvoiceLineItem: IDisposable
                 subtotalLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>WithTaxSubtotal</c>, for a copy of <see cref="VatBreakdown"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public InvoiceLineItem WithTaxSubtotal(VatBreakdownData subtotal)
+    {
+        ArgumentNullException.ThrowIfNull(subtotal);
+        using var subtotalObject = subtotal.ToNative();
+        return WithTaxSubtotal(subtotalObject);
     }
 
     private IReadOnlyList<OriginalInvoiceRefData>? _documentReferences;
@@ -632,6 +709,18 @@ public partial class InvoiceLineItem: IDisposable
                 exemptionLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>WithMetadata</c>, for a copy of <see cref="TaxExemption"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public InvoiceLineItem WithMetadata(string? id, TaxExemptionData exemption)
+    {
+        ArgumentNullException.ThrowIfNull(exemption);
+        using var exemptionObject = exemption.ToNative();
+        return WithMetadata(id, exemptionObject);
     }
 
     public string? Id

@@ -20,7 +20,12 @@ public sealed record VatBreakdownData
         TaxableAmount = native.TaxableAmount;
         TaxAmount = native.TaxAmount;
         Exemption = PlainData.Copy(native.Exemption(), item => new TaxExemptionData(item));
+        json = new ExactJson(native.ToJson());
     }
+
+    private readonly ExactJson json;
+
+    internal VatBreakdown ToNative() => VatBreakdown.FromJson(json.Text);
 
     /// <summary>
     /// Whether the XML states the VAT rate.

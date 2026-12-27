@@ -58,25 +58,25 @@ public partial class InvoiceTotals: IDisposable
         }
     }
 
-    private IReadOnlyList<VatBreakdownData>? _vatBreakdownList;
+    private IReadOnlyList<VatBreakdownData>? _vatBreakdowns;
 
     /// <summary>
     /// The VAT for each category and rate.
     /// </summary>
     /// <remarks>The items are copies: they stay valid after <see cref="Dispose"/>, and have nothing to dispose.</remarks>
     /// <exception cref="FatooraException"></exception>
-    public IReadOnlyList<VatBreakdownData> VatBreakdownList
+    public IReadOnlyList<VatBreakdownData> VatBreakdowns
     {
         get
         {
 #pragma warning disable CS0618 // The list replaces these members.
             var length = VatBreakdownLen; // Throws after Dispose, also when the copy exists.
-            return _vatBreakdownList ??= PlainData.List(length, VatBreakdown, item => new VatBreakdownData(item));
+            return _vatBreakdowns ??= PlainData.List(length, VatBreakdown, item => new VatBreakdownData(item));
 #pragma warning restore CS0618
         }
     }
 
-    [Obsolete("Use VatBreakdownList.")]
+    [Obsolete("Use VatBreakdowns.")]
     public nuint VatBreakdownLen
     {
         get
@@ -101,7 +101,7 @@ public partial class InvoiceTotals: IDisposable
     /// <returns>
     /// A <c>VatBreakdown</c> allocated on Rust side.
     /// </returns>
-    [Obsolete("Use VatBreakdownList.")]
+    [Obsolete("Use VatBreakdowns.")]
     public VatBreakdown VatBreakdown(nuint index)
     {
         unsafe

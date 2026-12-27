@@ -144,6 +144,18 @@ public partial class InvoiceBuilder: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>AddVatBreakdown</c>, for a copy of <see cref="VatBreakdown"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddVatBreakdown(VatBreakdownData value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        using var valueObject = value.ToNative();
+        AddVatBreakdown(valueObject);
+    }
+
     /// <exception cref="FatooraException"></exception>
     public void AddPaymentMeans(PaymentMeans value)
     {
@@ -169,6 +181,18 @@ public partial class InvoiceBuilder: IDisposable
                 valueLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>AddPaymentMeans</c>, for a copy of <see cref="PaymentMeans"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddPaymentMeans(PaymentMeansData value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        using var valueObject = value.ToNative();
+        AddPaymentMeans(valueObject);
     }
 
     /// <exception cref="FatooraException"></exception>
@@ -237,6 +261,20 @@ public partial class InvoiceBuilder: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>AddAllowance</c>, for copies of <see cref="Adjustment"/> and <see cref="TaxExemption"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddAllowance(AdjustmentData value, VatCategory category, decimal rate, TaxExemptionData exemption)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(exemption);
+        using var valueObject = value.ToNative();
+        using var exemptionObject = exemption.ToNative();
+        AddAllowance(valueObject, category, rate, exemptionObject);
+    }
+
     /// <exception cref="FatooraException"></exception>
     public void AddCharge(Adjustment value, VatCategory category, decimal rate, TaxExemption exemption)
     {
@@ -271,6 +309,20 @@ public partial class InvoiceBuilder: IDisposable
                 exemptionLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>AddCharge</c>, for copies of <see cref="Adjustment"/> and <see cref="TaxExemption"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddCharge(AdjustmentData value, VatCategory category, decimal rate, TaxExemptionData exemption)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(exemption);
+        using var valueObject = value.ToNative();
+        using var exemptionObject = exemption.ToNative();
+        AddCharge(valueObject, category, rate, exemptionObject);
     }
 
     /// <exception cref="FatooraException"></exception>
@@ -339,6 +391,18 @@ public partial class InvoiceBuilder: IDisposable
                 referenceLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>NewWithReference</c>, for a copy of <see cref="OriginalInvoiceRef"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public static InvoiceBuilder NewWithReference(InvoiceTypeKind kind, InvoiceSubType subtype, OriginalInvoiceRefData reference, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        using var referenceObject = reference.ToNative();
+        return NewWithReference(kind, subtype, referenceObject, reason);
     }
 
     /// <exception cref="FatooraException"></exception>
@@ -514,6 +578,18 @@ public partial class InvoiceBuilder: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>AddTaxExemption</c>, for a copy of <see cref="TaxExemption"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddTaxExemption(VatCategory category, decimal rate, TaxExemptionData exemption)
+    {
+        ArgumentNullException.ThrowIfNull(exemption);
+        using var exemptionObject = exemption.ToNative();
+        AddTaxExemption(category, rate, exemptionObject);
+    }
+
     /// <exception cref="FatooraException"></exception>
     public void AddAdjustment(AllowanceCharge adjustment)
     {
@@ -541,6 +617,18 @@ public partial class InvoiceBuilder: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>AddAdjustment</c>, for a copy of <see cref="AllowanceCharge"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddAdjustment(AllowanceChargeData adjustment)
+    {
+        ArgumentNullException.ThrowIfNull(adjustment);
+        using var adjustmentObject = adjustment.ToNative();
+        AddAdjustment(adjustmentObject);
+    }
+
     /// <exception cref="FatooraException"></exception>
     public void AddItem(InvoiceLineItem item)
     {
@@ -566,6 +654,18 @@ public partial class InvoiceBuilder: IDisposable
                 itemLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>AddItem</c>, for a copy of <see cref="InvoiceLineItem"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddItem(InvoiceLineItemData item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        using var itemObject = item.ToNative();
+        AddItem(itemObject);
     }
 
     /// <exception cref="FatooraException"></exception>
@@ -622,6 +722,18 @@ public partial class InvoiceBuilder: IDisposable
                 valueLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>AddBillingReference</c>, for a copy of <see cref="OriginalInvoiceRef"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddBillingReference(OriginalInvoiceRefData value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        using var valueObject = value.ToNative();
+        AddBillingReference(valueObject);
     }
 
     /// <exception cref="FatooraException"></exception>

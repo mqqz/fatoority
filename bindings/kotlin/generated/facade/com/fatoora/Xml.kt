@@ -18,8 +18,8 @@ class Xml internal constructor(internal val raw: com.fatoora.raw.Xml) : NativeRe
             PendingXmlSignature(unwrap(com.fatoora.raw.Xml.beginSigning(checkedText(xml), certificate.raw)))
         }
 
-        private fun validateZatcaWithOptions(xml: String, previousInvoiceHash: String? = null, evaluatedAt: String? = null): ZatcaValidationReport = nativeCall(listOfNotNull()) {
-            ZatcaValidationReport(unwrap(com.fatoora.raw.Xml.validateZatcaWithOptions(checkedText(xml), previousInvoiceHash?.let(::checkedText), evaluatedAt?.let(::checkedText))))
+        private fun validateZatcaWithPreviousInvoiceHash(xml: String, previousInvoiceHash: String? = null, evaluatedAt: String? = null): ZatcaValidationReport = nativeCall(listOfNotNull()) {
+            ZatcaValidationReport(unwrap(com.fatoora.raw.Xml.validateZatcaWithPreviousInvoiceHash(checkedText(xml), previousInvoiceHash?.let(::checkedText), evaluatedAt?.let(::checkedText))))
         }
 
         /**
@@ -56,6 +56,6 @@ class Xml internal constructor(internal val raw: com.fatoora.raw.Xml) : NativeRe
         @JvmStatic
         @JvmOverloads
         fun validateZatca(xml: String, options: ZatcaValidationOptions? = null): ZatcaValidationReport =
-            validateZatcaWithOptions(xml, options?.previousInvoiceHash, options?.evaluatedAt?.let(::timeText))
+            validateZatcaWithPreviousInvoiceHash(xml, options?.previousInvoiceHash, options?.evaluatedAt?.let(::timeText))
     }
 }

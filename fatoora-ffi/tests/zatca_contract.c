@@ -75,8 +75,8 @@ int main(int argc, char **argv) {
     hash.is_ok = true;
     hash.ok = view("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==");
     OptionStringView now = {0};
-    fatoora_Xml_validate_zatca_with_options_result with_options =
-        fatoora_Xml_validate_zatca_with_options(view(xml), hash, now);
+    fatoora_Xml_validate_zatca_with_previous_invoice_hash_result with_options =
+        fatoora_Xml_validate_zatca_with_previous_invoice_hash(view(xml), hash, now);
     assert(with_options.is_ok && fatoora_ZatcaValidationReport_is_complete(with_options.ok));
     fatoora_ZatcaValidationReport_destroy(with_options.ok);
     DiplomatWrite *missing = report(xml, NULL);

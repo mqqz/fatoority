@@ -210,12 +210,43 @@ class ContractsTest {
                     assertEquals(AdjustmentKind.Allowance, former.adjustmentKind(java.math.BigInteger.ZERO))
                 }
             }
+            val (references, payments) = data.billingReferences to data.paymentMeans
+            val (notes, adjustments) = data.notes to data.adjustments
             data.close()
             assertEquals(1, line.charges.size)
+            // The items of the lists go into another invoice, although the native objects are gone.
+            InvoiceBuilder.create(InvoiceTypeKind.CreditNote, InvoiceSubType.Simplified).use { copied ->
+                copied.setId("CN-1")
+                copied.setUuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d")
+                copied.setIssueDatetime("2025-12-31T22:30:59Z")
+                copied.setCurrency("SAR")
+                copied.setPreviousInvoiceHash("hash")
+                copied.setInvoiceCounter(java.math.BigInteger.ONE)
+                copied.setVatCategory(VatCategory.Standard)
+                Address.create("SA", "Riyadh", "Street", "1234", "12345").use {
+                    copied.setSeller("Seller", it, "301121971500003", "first", "CRN")
+                }
+                copied.addSellerIdentifier("second")
+                references.forEach(copied::addBillingReference)
+                payments.forEach(copied::addPaymentMeans)
+                notes.forEach { copied.addNote(it.languageId, it.text) }
+                adjustments.forEach(copied::addAdjustment)
+                copied.addItem(line)
+                copied.build().use { copy -> assertEquals(finalized.xml, copy.xml) }
+                assertFailsWith<FatooraException> { copied.addItem(line) } // Consumed by build.
+            }
+            InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use {
+                it.addAllowance(line.allowances[0], VatCategory.Standard, BigDecimal("15"), line.exemption)
+            }
             assertFailsWith<IllegalStateException> { data.lineItems }
         }
         InvoiceLineItem.create("Item", BigDecimal.ONE, "PCE", BigDecimal.TEN, BigDecimal("15"), VatCategory.Standard).use { simple ->
             assertTrue(simple.documentReferences.isEmpty() && simple.allowances.isEmpty())
+            OriginalInvoiceRef.create("PRE-1").use(simple::withDocumentReference).use { referring ->
+                simple.withDocumentReference(referring.documentReferences[0]).use {
+                    assertEquals(referring.documentReferences, it.documentReferences)
+                }
+            }
             OriginalInvoiceRef.create("PRE-1").use(simple::withDocumentReference).use { referring ->
                 assertEquals("PRE-1", referring.documentReferences.single().id)
             }

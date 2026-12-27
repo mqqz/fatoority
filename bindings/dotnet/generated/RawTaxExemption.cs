@@ -9,6 +9,12 @@ namespace Fatoora.Raw;
 internal partial struct TaxExemption
 {
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_TaxExemption_to_json", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError ToJson(TaxExemption* handle, DiplomatWrite* writeable);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_TaxExemption_from_json", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultTaxExemptionBindingError FromJson(DiplomatSliceU8 json);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_TaxExemption_new", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultTaxExemptionBindingError New(DiplomatOptionSliceU8 code, DiplomatOptionSliceU8 reason);
 

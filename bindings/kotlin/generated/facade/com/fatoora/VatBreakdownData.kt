@@ -26,6 +26,10 @@ class VatBreakdownData internal constructor(native: VatBreakdown) {
     /** Why VAT does not apply. Empty for a standard-rated amount. */
     val exemption: TaxExemptionData = native.exemption().use(::TaxExemptionData)
 
+    private val json: String = nativeCall(listOf(native)) { unwrap(native.raw.toJson()) }
+
+    internal fun toNative(): VatBreakdown = nativeCall(emptyList()) { VatBreakdown(unwrap(com.fatoora.raw.VatBreakdown.fromJson(json))) }
+
     private val fields: List<Any?> get() = listOf(hasVatRate, category, rate, taxableAmount, taxAmount, exemption)
 
     override fun equals(other: Any?): Boolean = other is VatBreakdownData && fields == other.fields

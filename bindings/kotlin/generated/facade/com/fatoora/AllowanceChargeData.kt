@@ -41,6 +41,10 @@ class AllowanceChargeData internal constructor(native: AllowanceCharge) {
     /** Why VAT does not apply. Empty for a standard-rated entry. */
     val exemption: TaxExemptionData = native.exemption().use(::TaxExemptionData)
 
+    private val json: String = nativeCall(listOf(native)) { unwrap(native.raw.toJson()) }
+
+    internal fun toNative(): AllowanceCharge = nativeCall(emptyList()) { AllowanceCharge(unwrap(com.fatoora.raw.AllowanceCharge.fromJson(json))) }
+
     private val fields: List<Any?> get() = listOf(hasVatRate, baseAmount, percentage, kind, amount, rate, category, taxCategoryCount, reason, reasonCode, exemption)
 
     override fun equals(other: Any?): Boolean = other is AllowanceChargeData && fields == other.fields

@@ -26,6 +26,10 @@ class PaymentMeansData internal constructor(native: PaymentMeans) {
     /** Notes, such as the reason for a credit note. */
     val instructionNotes: List<String> = native.instructionNotes
 
+    private val json: String = nativeCall(listOf(native)) { unwrap(native.raw.toJson()) }
+
+    internal fun toNative(): PaymentMeans = nativeCall(emptyList()) { PaymentMeans(unwrap(com.fatoora.raw.PaymentMeans.fromJson(json))) }
+
     private val fields: List<Any?> get() = listOf(code, instructionNote, hasAccount, accountIdentifier, paymentTerms, instructionNotes)
 
     override fun equals(other: Any?): Boolean = other is PaymentMeansData && fields == other.fields

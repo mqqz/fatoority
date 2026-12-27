@@ -902,13 +902,13 @@ static void issuance(const char *fixture) {
     bool valid = false;
     char *text = NULL;
     assert(fatoora_chain_position_previous_invoice_hash(first, &text, NULL) == FATOORA_OK);
-    assert(fatoora_xml_validate_zatca_with_options(xml, text, time, &report, NULL) == FATOORA_OK);
+    assert(fatoora_xml_validate_zatca_with_previous_invoice_hash(xml, text, time, &report, NULL) == FATOORA_OK);
     assert(fatoora_zatca_validation_report_is_valid(report, &valid, NULL) == FATOORA_OK && valid);
     fatoora_zatca_validation_report_free(report);
-    assert(fatoora_xml_validate_zatca_with_options(xml, NULL, NULL, &report, NULL) == FATOORA_OK);
+    assert(fatoora_xml_validate_zatca_with_previous_invoice_hash(xml, NULL, NULL, &report, NULL) == FATOORA_OK);
     assert(fatoora_zatca_validation_report_is_complete(report, &valid, NULL) == FATOORA_OK && !valid);
     fatoora_zatca_validation_report_free(report);
-    failure(fatoora_xml_validate_zatca_with_options(xml, text, "today", &report, &error), &error);
+    failure(fatoora_xml_validate_zatca_with_previous_invoice_hash(xml, text, "today", &report, &error), &error);
     fatoora_string_free(text);
     text = NULL;
     assert(fatoora_locally_validated_invoice_invoice(validated, &checked, NULL) == FATOORA_OK);

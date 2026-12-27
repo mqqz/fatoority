@@ -19,7 +19,12 @@ public sealed record OriginalInvoiceRefData
         Id = native.Id;
         Uuid = native.Uuid;
         IssueDate = native.IssueDate;
+        json = new ExactJson(native.ToJson());
     }
+
+    private readonly ExactJson json;
+
+    internal OriginalInvoiceRef ToNative() => OriginalInvoiceRef.FromJson(json.Text);
 
     /// <summary>
     /// The issue time of day.

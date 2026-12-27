@@ -25,7 +25,12 @@ public sealed record AllowanceChargeData
         Reason = native.Reason;
         ReasonCode = native.ReasonCode;
         Exemption = PlainData.Copy(native.Exemption(), item => new TaxExemptionData(item));
+        json = new ExactJson(native.ToJson());
     }
+
+    private readonly ExactJson json;
+
+    internal AllowanceCharge ToNative() => AllowanceCharge.FromJson(json.Text);
 
     /// <summary>
     /// Whether the XML states the VAT rate.

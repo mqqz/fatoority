@@ -56,7 +56,7 @@ public:
    * stage that needs it reports `ContextRequired`, and the report is incomplete.
    * `evaluated_at` is the RFC 3339 time for the time-dependent rules, now if absent.
    */
-  inline static diplomat::result<std::unique_ptr<fatoora::ZatcaValidationReport>, std::unique_ptr<fatoora::BindingError>> validate_zatca_with_options(std::string_view xml, std::optional<std::string_view> previous_invoice_hash, std::optional<std::string_view> evaluated_at);
+  inline static diplomat::result<std::unique_ptr<fatoora::ZatcaValidationReport>, std::unique_ptr<fatoora::BindingError>> validate_zatca_with_previous_invoice_hash(std::string_view xml, std::optional<std::string_view> previous_invoice_hash, std::optional<std::string_view> evaluated_at);
 
   /**
    * Check the XML against the UBL schema and business rules, mirroring core

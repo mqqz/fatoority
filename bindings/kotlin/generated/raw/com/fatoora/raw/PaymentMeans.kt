@@ -7,6 +7,8 @@ import com.sun.jna.Structure
 
 internal interface PaymentMeansLib: Library {
     fun fatoora_PaymentMeans_destroy(handle: Pointer)
+    fun fatoora_PaymentMeans_to_json(handle: Pointer, write: Pointer): ResultUnitPointer
+    fun fatoora_PaymentMeans_from_json(json: Slice): ResultPointerPointer
     fun fatoora_PaymentMeans_with_instruction_note(handle: Pointer, value: Slice): ResultPointerPointer
     fun fatoora_PaymentMeans_instruction_notes_len(handle: Pointer): FFISizet
     fun fatoora_PaymentMeans_instruction_note_at(handle: Pointer, index: FFISizet, write: Pointer): ResultUnitPointer
@@ -49,6 +51,32 @@ class PaymentMeans internal constructor (
         internal val lib: PaymentMeansLib = Native.load("fatoora_ffi", libClass)
         @JvmStatic
 
+        /**
+         * Restore a value from its own `to_json`. Not for other JSON: nothing is checked.
+         */
+        fun fromJson(json: String): Result<PaymentMeans> {
+            val jsonSliceMemory = PrimitiveArrayTools.borrowUtf8(json)
+
+            val returnVal = lib.fatoora_PaymentMeans_from_json(jsonSliceMemory.slice);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = PaymentMeans(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                jsonSliceMemory.close()
+            }
+        }
+        @JvmStatic
+
         fun new_(code: String, instruction: String?): Result<PaymentMeans> {
             val codeSliceMemory = PrimitiveArrayTools.borrowUtf8(code)
             val instructionSliceMemory = instruction?.let { PrimitiveArrayTools.borrowUtf8(it) }
@@ -71,6 +99,26 @@ class PaymentMeans internal constructor (
                 codeSliceMemory.close()
                 instructionSliceMemory?.close()
             }
+        }
+    }
+
+    /**
+     * The exact value as JSON, for a binding that keeps no native object.
+     */
+    fun toJson(): Result<String> {
+        val write = DW.lib.diplomat_buffer_write_create(0)
+        val returnVal = lib.fatoora_PaymentMeans_to_json(handle, write);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+
+            val returnString = DW.writeToString(write)
+            return returnString.ok()
+        } else {
+            DW.lib.diplomat_buffer_write_destroy(write)
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
         }
     }
 

@@ -22,6 +22,10 @@ class OriginalInvoiceRefData internal constructor(native: OriginalInvoiceRef) {
     /** The issue date, as `YYYY-MM-DD`. */
     val issueDate: String? = native.issueDate
 
+    private val json: String = nativeCall(listOf(native)) { unwrap(native.raw.toJson()) }
+
+    internal fun toNative(): OriginalInvoiceRef = nativeCall(emptyList()) { OriginalInvoiceRef(unwrap(com.fatoora.raw.OriginalInvoiceRef.fromJson(json))) }
+
     private val fields: List<Any?> get() = listOf(issueTime, documentTypeCode, id, uuid, issueDate)
 
     override fun equals(other: Any?): Boolean = other is OriginalInvoiceRefData && fields == other.fields

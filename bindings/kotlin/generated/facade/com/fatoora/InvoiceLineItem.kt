@@ -187,9 +187,17 @@ class InvoiceLineItem internal constructor(internal val raw: com.fatoora.raw.Inv
         InvoiceLineItem(unwrap(raw.withDocumentReference(reference.raw)))
     }
 
+    /** Like the other `withDocumentReference`, for a copy of [OriginalInvoiceRef], such as an item of a list. */
+    fun withDocumentReference(reference: OriginalInvoiceRefData): InvoiceLineItem =
+        reference.toNative().use { referenceObject -> withDocumentReference(referenceObject) }
+
     fun withTaxSubtotal(subtotal: VatBreakdown): InvoiceLineItem = nativeCall(listOfNotNull(this, subtotal)) {
         InvoiceLineItem(unwrap(raw.withTaxSubtotal(subtotal.raw)))
     }
+
+    /** Like the other `withTaxSubtotal`, for a copy of [VatBreakdown], such as an item of a list. */
+    fun withTaxSubtotal(subtotal: VatBreakdownData): InvoiceLineItem =
+        subtotal.toNative().use { subtotalObject -> withTaxSubtotal(subtotalObject) }
 
     @Deprecated("Use documentReferences")
     fun documentReference(index: java.math.BigInteger): OriginalInvoiceRef = nativeCall(listOfNotNull(this)) {
@@ -204,6 +212,10 @@ class InvoiceLineItem internal constructor(internal val raw: com.fatoora.raw.Inv
     fun withMetadata(id: String?, exemption: TaxExemption): InvoiceLineItem = nativeCall(listOfNotNull(this, exemption)) {
         InvoiceLineItem(unwrap(raw.withMetadata(id?.let(::checkedText), exemption.raw)))
     }
+
+    /** Like the other `withMetadata`, for a copy of [TaxExemption], such as an item of a list. */
+    fun withMetadata(id: String?, exemption: TaxExemptionData): InvoiceLineItem =
+        exemption.toNative().use { exemptionObject -> withMetadata(id, exemptionObject) }
 
     fun exemption(): TaxExemption = nativeCall(listOfNotNull(this)) {
         TaxExemption(unwrap(raw.exemption()))

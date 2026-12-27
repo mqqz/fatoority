@@ -9,6 +9,12 @@ namespace Fatoora.Raw;
 internal partial struct PaymentMeans
 {
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_PaymentMeans_to_json", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError ToJson(PaymentMeans* handle, DiplomatWrite* writeable);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_PaymentMeans_from_json", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultPaymentMeansBindingError FromJson(DiplomatSliceU8 json);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_PaymentMeans_with_instruction_note", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultPaymentMeansBindingError WithInstructionNote(PaymentMeans* handle, DiplomatSliceU8 value);
 

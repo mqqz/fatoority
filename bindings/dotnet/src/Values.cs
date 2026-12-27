@@ -59,6 +59,21 @@ internal static class PlainData
     }
 }
 
+/// <summary>
+/// The exact value of a plain copy, to make the native object again. It has no part in the equality of the
+/// copy, which compares what you can read: 15 and 15.00 are equal there, but not in this text.
+/// </summary>
+internal readonly struct ExactJson(string text) : IEquatable<ExactJson>
+{
+    internal string Text { get; } = text;
+
+    public bool Equals(ExactJson other) => true;
+
+    public override bool Equals(object? other) => other is ExactJson;
+
+    public override int GetHashCode() => 0;
+}
+
 /// <summary>A read-only list that is equal to another one with equal items, as the records in it are.</summary>
 internal sealed class PlainList<T>(IList<T> items) : ReadOnlyCollection<T>(items)
 {

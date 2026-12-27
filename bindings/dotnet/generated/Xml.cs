@@ -93,7 +93,7 @@ public partial class Xml: IDisposable
     /// <returns>
     /// A <c>ZatcaValidationReport</c> allocated on Rust side.
     /// </returns>
-    private static ZatcaValidationReport ValidateZatcaWithOptions(string xml, string? previousInvoiceHash, string? evaluatedAt)
+    private static ZatcaValidationReport ValidateZatcaWithPreviousInvoiceHash(string xml, string? previousInvoiceHash, string? evaluatedAt)
     {
         unsafe
         {
@@ -105,7 +105,7 @@ public partial class Xml: IDisposable
             fixed (byte* previousInvoiceHashPtr = previousInvoiceHashBytes)
             fixed (byte* evaluatedAtPtr = evaluatedAtBytes)
             {
-                var result = Raw.Xml.ValidateZatcaWithOptions(new DiplomatSliceU8 { Ptr = xmlPtr, Len = (nuint)xmlBytes.Length }, previousInvoiceHash == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = previousInvoiceHashPtr, Len = (nuint)previousInvoiceHashBytes!.Length }), evaluatedAt == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = evaluatedAtPtr, Len = (nuint)evaluatedAtBytes!.Length }));
+                var result = Raw.Xml.ValidateZatcaWithPreviousInvoiceHash(new DiplomatSliceU8 { Ptr = xmlPtr, Len = (nuint)xmlBytes.Length }, previousInvoiceHash == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = previousInvoiceHashPtr, Len = (nuint)previousInvoiceHashBytes!.Length }), evaluatedAt == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = evaluatedAtPtr, Len = (nuint)evaluatedAtBytes!.Length }));
                 if (!result.IsOk)
                 {
                     throw FatooraException.FromNative(new BindingError(result.Err));

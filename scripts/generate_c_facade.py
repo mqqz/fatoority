@@ -41,6 +41,13 @@ ENUM_PREFIXES = {
     "Severity": "FATOORA_SEVERITY_",
     "ValidationLocationKind": "FATOORA_LOCATION_",
 }
+# Comments above functions whose names and parameters do not say enough: {(class, method): text}.
+COMMENTS = {
+    ("Xml", "validate_zatca"): """Run the ZATCA check with its options as JSON text, such as from a file: an object with
+ * "previous_invoice_hash" and "evaluated_at", or NULL. The next function takes the two as arguments.""",
+    ("Xml", "validate_zatca_with_previous_invoice_hash"): """Run the ZATCA check. previous_invoice_hash is the hash of the invoice before this one:
+ * with NULL the report is incomplete. evaluated_at is the RFC 3339 time to check against: now, if NULL.""",
+}
 
 
 def snake(name):
@@ -303,6 +310,8 @@ bool fatoora_error_is_clearance_disabled(const FatooraError *error);
                     body.append("    return FATOORA_OK;")
             # Keep declarations readable without requiring a formatter.
             note = ""
+            if text := COMMENTS.get((owner, method)):
+                note = f"/* {text} */\n"
             if replacement := deprecations.DEPRECATED.get((owner, method)):
                 note = f"/* Deprecated: renamed to fatoora_{snake(owner)}_{replacement}. */\n"
             public.append(note + signature.replace(", ", ",\n    ") + ";")

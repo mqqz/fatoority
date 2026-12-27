@@ -82,6 +82,10 @@ class InvoiceLineItemData internal constructor(native: InvoiceLineItem) {
     /** VAT subtotals of the line, used for prepayments. */
     val taxSubtotals: List<VatBreakdownData> = native.taxSubtotals
 
+    private val json: String = nativeCall(listOf(native)) { unwrap(native.raw.toJson()) }
+
+    internal fun toNative(): InvoiceLineItem = nativeCall(emptyList()) { InvoiceLineItem(unwrap(com.fatoora.raw.InvoiceLineItem.fromJson(json))) }
+
     private val fields: List<Any?> get() = listOf(itemGrossPrice, itemPriceDiscount, itemPriceBaseQuantity, itemPriceBaseQuantityUnitCode, itemSellerIdentifier, itemBuyerIdentifier, itemStandardIdentifier, id, exemption, description, unitCode, quantity, unitPrice, totalAmount, vatRate, vatAmount, hasVatRate, hasTaxTotal, hasGrossAmount, vatCategory, allowances, charges, documentReferences, taxSubtotals)
 
     override fun equals(other: Any?): Boolean = other is InvoiceLineItemData && fields == other.fields

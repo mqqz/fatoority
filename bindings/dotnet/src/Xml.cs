@@ -26,6 +26,6 @@ public partial class Xml
     /// </remarks>
     /// <exception cref="FatooraException">Validation could not be completed.</exception>
     public static ZatcaValidationReport ValidateZatca(string xml, ZatcaValidationOptions? options = null) =>
-        ValidateZatcaWithOptions(
+        ValidateZatcaWithPreviousInvoiceHash(
             xml, options?.PreviousInvoiceHash, options?.EvaluatedAt is { } time ? FatooraTime.Format(time) : null);
 }

@@ -726,6 +726,7 @@ using (var anonymous = ComplianceCsid.Create(ZatcaEnvironment.Simulation, null, 
     using var seller = data.Seller();
     Check(data.IssueDatetime == "2025-12-31T22:30:59Z", "Issue time in UTC, without the fraction");
     var item = data.LineItems.Single();
+    var (references, payments, notes, adjustments) = (data.BillingReferences, data.PaymentMeansList, data.Notes, data.Adjustments);
     Check(item.Description == "case" && item.Quantity == 3m && item.TotalAmount == 275m, "Line item list");
     Check(item.Allowances.Single() is { Value: 30m, BaseAmount: 300m, Percentage: 10m, Reason: "rebate", ReasonCode: "95" }, "Line allowances");
     Check(item.Charges.Single() is { Value: 5m, BaseAmount: null }, "Line charges");
@@ -736,7 +737,7 @@ using (var anonymous = ComplianceCsid.Create(ZatcaEnvironment.Simulation, null, 
     Check(data.Notes.Select(n => (n.LanguageId, n.Text)).SequenceEqual(new[] { ((string?)"en", "Thank you"), ("ar", "شكرا") }), "Notes in order");
     Check(data.PaymentMeansList.Single().InstructionNotes.SequenceEqual(new[] { "return", "by cash", "second note" }), "Payment means and their notes");
     Check(seller.Identifiers.Select(i => i.Value).SequenceEqual(new[] { "first", "second" }), "Party identifiers");
-    Check(totals.VatBreakdownList.Single() is { Rate: 15m, TaxableAmount: 280m, TaxAmount: 42m }, "VAT breakdown");
+    Check(totals.VatBreakdowns.Single() is { Rate: 15m, TaxableAmount: 280m, TaxAmount: 42m }, "VAT breakdown");
     using (var again = finalized.Data())
         Check(again.LineItems.SequenceEqual(data.LineItems) && again.LineItems.Equals(data.LineItems)
             && again.LineItems[0].GetHashCode() == item.GetHashCode(), "Copies are equal by content");
@@ -744,6 +745,26 @@ using (var anonymous = ComplianceCsid.Create(ZatcaEnvironment.Simulation, null, 
     Throws<NotSupportedException>(() => ((System.Collections.Generic.IList<InvoiceLineItemData>)data.LineItems).Clear());
     data.Dispose();
     Check(item.Charges.Count == 1, "Copies outlive the invoice");
+    // The items of the lists go into another invoice, although the native objects are gone.
+    using var copied = InvoiceBuilder.Create(InvoiceTypeKind.CreditNote, InvoiceSubType.Simplified);
+    copied.SetId("CN-1");
+    copied.SetUuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d");
+    copied.SetIssueDatetime(new DateTime(2025, 12, 31, 22, 30, 59, 999, DateTimeKind.Utc));
+    copied.SetCurrency("SAR");
+    copied.SetPreviousInvoiceHash("hash");
+    copied.SetInvoiceCounter(1);
+    copied.SetVatCategory(VatCategory.Standard);
+    copied.SetSeller("Seller", riyadh, "301121971500003", "first", "CRN");
+    copied.AddSellerIdentifier("second");
+    foreach (var reference in references) copied.AddBillingReference(reference);
+    foreach (var paid in payments) copied.AddPaymentMeans(paid);
+    foreach (var text in notes) copied.AddNote(text.LanguageId, text.Text);
+    foreach (var adjustment in adjustments) copied.AddAdjustment(adjustment);
+    copied.AddItem(item);
+    using var rebuiltNote = copied.Build();
+    Check(rebuiltNote.Xml == finalized.Xml, "An invoice from copies has the same XML");
+    Throws<ArgumentNullException>(() => copied.AddItem((InvoiceLineItemData)null!));
+    Throws<FatooraException>(() => copied.AddItem(item)); // Consumed by Build.
     Throws<ObjectDisposedException>(() => _ = data.LineItems);
 
     using var simple = InvoiceLineItem.Create("Item", 1m, "PCE", 10m, 15m, VatCategory.Standard);
@@ -751,6 +772,20 @@ using (var anonymous = ComplianceCsid.Create(ZatcaEnvironment.Simulation, null, 
     using var referring = simple.WithDocumentReference(correctedInvoice);
     using var prepaid = referring.WithTaxSubtotal(subtotal);
     Check(prepaid.DocumentReferences.Single().Id == "INV-1" && prepaid.TaxSubtotals.Single().TaxAmount == 1.5m, "Prepayment lists of a line");
+    using var rebuiltReferring = simple.WithDocumentReference(prepaid.DocumentReferences[0]);
+    using var rebuilt = rebuiltReferring.WithTaxSubtotal(prepaid.TaxSubtotals[0]);
+    Check(rebuilt.DocumentReferences.SequenceEqual(prepaid.DocumentReferences) && rebuilt.TaxSubtotals.SequenceEqual(prepaid.TaxSubtotals),
+        "Copies go into another line");
+    using var charging = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
+    charging.AddAllowance(item.Allowances[0], VatCategory.Standard, 15m, item.Exemption);
+    charging.SetIssueDatetime(DateTime.Now);
+    // A time from a database often does not say its zone. Reading it as local time would move it silently.
+    Throws<ArgumentException>(() => charging.SetIssueDatetime(new DateTime(2026, 1, 1)));
+    // 15 and 15.00 are the same rate, so the copies are equal too.
+    using var trailingZeros = VatBreakdown.Create(VatCategory.Standard, 15.00m, 10.0m, 1.50m, none);
+    using var precise = simple.WithTaxSubtotal(trailingZeros);
+    Check(precise.TaxSubtotals[0] == prepaid.TaxSubtotals[0]
+        && precise.TaxSubtotals[0].GetHashCode() == prepaid.TaxSubtotals[0].GetHashCode(), "Equality ignores trailing zeros");
     Check(simple.DocumentReferences.Count == 0 && simple.Allowances.Count == 0, "Empty lists");
 }
 using (var report = Xml.ValidateZatca("<wrong/>", new ZatcaValidationOptions

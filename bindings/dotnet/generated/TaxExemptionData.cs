@@ -16,7 +16,12 @@ public sealed record TaxExemptionData
     {
         ReasonCode = native.ReasonCode;
         Reason = native.Reason;
+        json = new ExactJson(native.ToJson());
     }
+
+    private readonly ExactJson json;
+
+    internal TaxExemption ToNative() => TaxExemption.FromJson(json.Text);
 
     /// <summary>
     /// The reason code, such as <c>VATEX-SA-29</c>.

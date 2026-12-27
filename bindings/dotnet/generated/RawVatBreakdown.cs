@@ -9,6 +9,12 @@ namespace Fatoora.Raw;
 internal partial struct VatBreakdown
 {
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_VatBreakdown_to_json", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError ToJson(VatBreakdown* handle, DiplomatWrite* writeable);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_VatBreakdown_from_json", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVatBreakdownBindingError FromJson(DiplomatSliceU8 json);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_VatBreakdown_has_vat_rate", CallingConvention = CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.U1)]
     internal static unsafe extern bool HasVatRate(VatBreakdown* handle);

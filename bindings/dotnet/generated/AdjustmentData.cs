@@ -19,7 +19,12 @@ public sealed record AdjustmentData
         Percentage = native.Percentage;
         Reason = native.Reason;
         ReasonCode = native.ReasonCode;
+        json = new ExactJson(native.ToJson());
     }
+
+    private readonly ExactJson json;
+
+    internal Adjustment ToNative() => Adjustment.FromJson(json.Text);
 
     /// <summary>
     /// The adjustment amount, rounded to two decimals when it is a percentage.

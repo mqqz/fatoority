@@ -60,13 +60,18 @@ fn typed_options_give_the_same_report_as_json() {
         "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==";
     let time = "2026-09-23T12:00:00.5+03:00";
     let options = format!(r#"{{"previous_invoice_hash":"{hash}","evaluated_at":"{time}"}}"#);
-    let typed =
-        Xml::validate_zatca_with_options(&xml, Some(hash.as_bytes()), Some(time.as_bytes()));
+    let typed = Xml::validate_zatca_with_previous_invoice_hash(
+        &xml,
+        Some(hash.as_bytes()),
+        Some(time.as_bytes()),
+    );
     let typed = ok(typed);
     assert!(typed.is_valid());
     let from_json = ok(Xml::validate_zatca(&xml, Some(options.as_bytes())));
     assert_eq!(json(&typed), json(&from_json));
-    let without = ok(Xml::validate_zatca_with_options(&xml, None, None));
+    let without = ok(Xml::validate_zatca_with_previous_invoice_hash(
+        &xml, None, None,
+    ));
     assert!(!without.is_complete());
     for (hash, time, code) in [
         (Some(&b" "[..]), None, 2),
@@ -75,7 +80,7 @@ fn typed_options_give_the_same_report_as_json() {
         (None, Some(&b"2026-09-23T12:00:00"[..]), 1),
         (None, Some(b"\xff"), 1),
     ] {
-        let error = Xml::validate_zatca_with_options(&xml, hash, time);
+        let error = Xml::validate_zatca_with_previous_invoice_hash(&xml, hash, time);
         assert_eq!(error.err().unwrap().code(), code);
     }
 }

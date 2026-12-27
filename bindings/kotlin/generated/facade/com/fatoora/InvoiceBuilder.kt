@@ -18,6 +18,11 @@ class InvoiceBuilder internal constructor(internal val raw: com.fatoora.raw.Invo
             InvoiceBuilder(unwrap(com.fatoora.raw.InvoiceBuilder.newWithReference(com.fatoora.raw.InvoiceTypeKind.valueOf(kind.name), com.fatoora.raw.InvoiceSubType.valueOf(subtype.name), reference.raw, checkedText(reason))))
         }
 
+        /** Like the other `newWithReference`, for a copy of [OriginalInvoiceRef], such as an item of a list. */
+        @JvmStatic
+        fun newWithReference(kind: InvoiceTypeKind, subtype: InvoiceSubType, reference: OriginalInvoiceRefData, reason: String): InvoiceBuilder =
+            reference.toNative().use { referenceObject -> newWithReference(kind, subtype, referenceObject, reason) }
+
         @JvmStatic
         @JvmOverloads
         fun create(kind: InvoiceTypeKind, subtype: InvoiceSubType, originalId: String? = null, originalUuid: String? = null, originalDate: String? = null, reason: String? = null): InvoiceBuilder = nativeCall(listOfNotNull()) {
@@ -39,9 +44,17 @@ class InvoiceBuilder internal constructor(internal val raw: com.fatoora.raw.Invo
         unwrap(raw.addVatBreakdown(value.raw))
     }
 
+    /** Like the other `addVatBreakdown`, for a copy of [VatBreakdown], such as an item of a list. */
+    fun addVatBreakdown(value: VatBreakdownData): Unit =
+        value.toNative().use { valueObject -> addVatBreakdown(valueObject) }
+
     fun addPaymentMeans(value: PaymentMeans): Unit = nativeCall(listOfNotNull(this, value)) {
         unwrap(raw.addPaymentMeans(value.raw))
     }
+
+    /** Like the other `addPaymentMeans`, for a copy of [PaymentMeans], such as an item of a list. */
+    fun addPaymentMeans(value: PaymentMeansData): Unit =
+        value.toNative().use { valueObject -> addPaymentMeans(valueObject) }
 
     fun addNote(language: String?, value: String): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.addNote(language?.let(::checkedText), checkedText(value)))
@@ -54,12 +67,20 @@ class InvoiceBuilder internal constructor(internal val raw: com.fatoora.raw.Invo
         unwrap(raw.addAllowance(value.raw, com.fatoora.raw.VatCategory.valueOf(category.name), decimalText(rate), exemption.raw))
     }
 
+    /** Like the other `addAllowance`, for copies of [Adjustment] and [TaxExemption], such as an item of a list. */
+    fun addAllowance(value: AdjustmentData, category: VatCategory, rate: java.math.BigDecimal, exemption: TaxExemptionData): Unit =
+        value.toNative().use { valueObject -> exemption.toNative().use { exemptionObject -> addAllowance(valueObject, category, rate, exemptionObject) } }
+
     /**
      * Append a document-level charge, mirroring core `InvoiceBuilder::charge`.
      */
     fun addCharge(value: Adjustment, category: VatCategory, rate: java.math.BigDecimal, exemption: TaxExemption): Unit = nativeCall(listOfNotNull(this, value, exemption)) {
         unwrap(raw.addCharge(value.raw, com.fatoora.raw.VatCategory.valueOf(category.name), decimalText(rate), exemption.raw))
     }
+
+    /** Like the other `addCharge`, for copies of [Adjustment] and [TaxExemption], such as an item of a list. */
+    fun addCharge(value: AdjustmentData, category: VatCategory, rate: java.math.BigDecimal, exemption: TaxExemptionData): Unit =
+        value.toNative().use { valueObject -> exemption.toNative().use { exemptionObject -> addCharge(valueObject, category, rate, exemptionObject) } }
 
     @JvmOverloads
     fun setBuyerWithoutAddress(name: String, vatId: String? = null, otherId: String? = null, scheme: String? = null): Unit = nativeCall(listOfNotNull(this)) {
@@ -91,17 +112,33 @@ class InvoiceBuilder internal constructor(internal val raw: com.fatoora.raw.Invo
         unwrap(raw.addTaxExemption(com.fatoora.raw.VatCategory.valueOf(category.name), decimalText(rate), exemption.raw))
     }
 
+    /** Like the other `addTaxExemption`, for a copy of [TaxExemption], such as an item of a list. */
+    fun addTaxExemption(category: VatCategory, rate: java.math.BigDecimal, exemption: TaxExemptionData): Unit =
+        exemption.toNative().use { exemptionObject -> addTaxExemption(category, rate, exemptionObject) }
+
     fun addAdjustment(adjustment: AllowanceCharge): Unit = nativeCall(listOfNotNull(this, adjustment)) {
         unwrap(raw.addAdjustment(adjustment.raw))
     }
+
+    /** Like the other `addAdjustment`, for a copy of [AllowanceCharge], such as an item of a list. */
+    fun addAdjustment(adjustment: AllowanceChargeData): Unit =
+        adjustment.toNative().use { adjustmentObject -> addAdjustment(adjustmentObject) }
 
     fun addItem(item: InvoiceLineItem): Unit = nativeCall(listOfNotNull(this, item)) {
         unwrap(raw.addItem(item.raw))
     }
 
+    /** Like the other `addItem`, for a copy of [InvoiceLineItem], such as an item of a list. */
+    fun addItem(item: InvoiceLineItemData): Unit =
+        item.toNative().use { itemObject -> addItem(itemObject) }
+
     fun addBillingReference(value: OriginalInvoiceRef): Unit = nativeCall(listOfNotNull(this, value)) {
         unwrap(raw.addBillingReference(value.raw))
     }
+
+    /** Like the other `addBillingReference`, for a copy of [OriginalInvoiceRef], such as an item of a list. */
+    fun addBillingReference(value: OriginalInvoiceRefData): Unit =
+        value.toNative().use { valueObject -> addBillingReference(valueObject) }
 
     fun setPurchaseOrderId(value: String): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.setPurchaseOrderId(checkedText(value)))

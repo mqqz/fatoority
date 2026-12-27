@@ -8,7 +8,7 @@ import com.sun.jna.Structure
 internal interface XmlLib: Library {
     fun fatoora_Xml_destroy(handle: Pointer)
     fun fatoora_Xml_begin_signing(xml: Slice, certificate: Pointer): ResultPointerPointer
-    fun fatoora_Xml_validate_zatca_with_options(xml: Slice, previousInvoiceHash: OptionSlice, evaluatedAt: OptionSlice): ResultPointerPointer
+    fun fatoora_Xml_validate_zatca_with_previous_invoice_hash(xml: Slice, previousInvoiceHash: OptionSlice, evaluatedAt: OptionSlice): ResultPointerPointer
     fun fatoora_Xml_validate(xml: Slice): ResultBytePointer
     fun fatoora_Xml_compute_invoice_hash(xml: Slice, write: Pointer): ResultUnitPointer
     fun fatoora_Xml_hash(xml: Slice, write: Pointer): ResultUnitPointer
@@ -77,12 +77,12 @@ class Xml internal constructor (
          * stage that needs it reports `ContextRequired`, and the report is incomplete.
          * `evaluated_at` is the RFC 3339 time for the time-dependent rules, now if absent.
          */
-        fun validateZatcaWithOptions(xml: String, previousInvoiceHash: String?, evaluatedAt: String?): Result<ZatcaValidationReport> {
+        fun validateZatcaWithPreviousInvoiceHash(xml: String, previousInvoiceHash: String?, evaluatedAt: String?): Result<ZatcaValidationReport> {
             val xmlSliceMemory = PrimitiveArrayTools.borrowUtf8(xml)
             val previousInvoiceHashSliceMemory = previousInvoiceHash?.let { PrimitiveArrayTools.borrowUtf8(it) }
             val evaluatedAtSliceMemory = evaluatedAt?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
-            val returnVal = lib.fatoora_Xml_validate_zatca_with_options(xmlSliceMemory.slice, previousInvoiceHashSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none(), evaluatedAtSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
+            val returnVal = lib.fatoora_Xml_validate_zatca_with_previous_invoice_hash(xmlSliceMemory.slice, previousInvoiceHashSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none(), evaluatedAtSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
             try {
                 val nativeOkVal = returnVal.getNativeOk();
                 if (nativeOkVal != null) {

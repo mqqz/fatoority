@@ -20,7 +20,12 @@ public sealed record PaymentMeansData
         AccountIdentifier = native.AccountIdentifier;
         PaymentTerms = native.PaymentTerms;
         InstructionNotes = native.InstructionNotes;
+        json = new ExactJson(native.ToJson());
     }
+
+    private readonly ExactJson json;
+
+    internal PaymentMeans ToNative() => PaymentMeans.FromJson(json.Text);
 
     /// <summary>
     /// The UNTDID 4461 code, such as <c>10</c> for cash.
