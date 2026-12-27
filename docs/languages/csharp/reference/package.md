@@ -93,7 +93,7 @@ with the same arguments:
 | `Decode(status, body)` | The same, without the headers |
 
 ```csharp
-using var request = client.PrepareReportSimplifiedInvoice(invoice, credentials, null);
+using var request = client.PrepareReportSimplifiedInvoice(invoice, credentials);
 using var message = new HttpRequestMessage(new HttpMethod(request.Method), request.Url);
 using (var body = request.Body())
     message.Content = new ByteArrayContent(body.ToArray());
