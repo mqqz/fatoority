@@ -623,3 +623,16 @@ fn a_changed_csr_does_not_verify() {
         Err(CsrError::InvalidSignature { .. })
     ));
 }
+
+/// A request from ZATCA's SDK, whose signature has the high form of `s`, is valid too.
+#[test]
+fn a_request_of_another_signer_with_a_high_s_signature_verifies() {
+    let der = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/sdk-parity/cases/csr-en-group-production/sdk.csr.der"),
+    )
+    .unwrap();
+    let csr = Csr::from_der(&der).unwrap();
+    csr.verify().unwrap();
+    csr.public_key().unwrap();
+}

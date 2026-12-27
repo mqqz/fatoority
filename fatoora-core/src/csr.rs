@@ -471,8 +471,10 @@ impl Csr {
             .as_bytes()
             .and_then(|der| k256::ecdsa::Signature::from_der(der).ok())
             .ok_or_else(|| invalid("the signature of the request is malformed".to_owned()))?;
+        // Another signer, such as ZATCA's SDK, can write the high form of `s`, which is as
+        // valid in a request and which k256 only accepts in the low form.
         key.verifying_key()
-            .verify(&signed, &signature)
+            .verify(&signed, &signature.normalize_s())
             .map_err(|_| invalid("the request is not signed by the key that it names".to_owned()))
     }
 
