@@ -1280,6 +1280,10 @@ test('documented examples and signing work in the optimized artifact', async () 
     assert.equal(sdk.SignedInvoice.fromXml(fixed).signingTime, '2026-12-23T09:00:00');
     assert.equal(signer.signXmlAt(input, '2026-12-23T12:00:00+03:00'), fixed);
     assert.notEqual(signer.signXmlAt(input, new Date(at.getTime() + 1000)), fixed);
+    // A Date of another realm, such as an iframe, is no instance of this realm's Date.
+    const foreign = runInNewContext("new Date('2026-12-23T09:00:00Z')");
+    assert.equal(foreign instanceof Date, false);
+    assert.equal(signer.signXmlAt(input, foreign), fixed);
     const invoice = sdk.FinalizedInvoice.fromXml(input);
     const prehash = invoice.beginSigningAt(signer.certificate(), at).prehash();
     assert.deepEqual(invoice.beginSigningAt(signer.certificate(), at).prehash(), prehash);

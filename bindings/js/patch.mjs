@@ -165,9 +165,10 @@ for (const [className, value] of Object.entries(generated)) {
       [generatedName](...args) {
         if (args.length !== withTime.length) throw new TypeError(`${className}.${generatedName} takes ${withTime.length} arguments`);
         const time = args.pop();
-        if (time instanceof Date) {
-          if (Number.isNaN(time.getTime())) throw new TypeError('signingTime is an invalid Date');
-          return withTime.call(this, ...args, time.toISOString());
+        // By tag and with the intrinsic methods: a `Date` of another realm is one too.
+        if (isDate(time)) {
+          if (Number.isNaN(Date.prototype.getTime.call(time))) throw new TypeError('signingTime is an invalid Date');
+          return withTime.call(this, ...args, Date.prototype.toISOString.call(time));
         }
         if (typeof time !== 'string') throw new TypeError('signingTime must be a Date or an RFC 3339 string');
         return withTime.call(this, ...args, time);
