@@ -636,3 +636,30 @@ fn a_request_of_another_signer_with_a_high_s_signature_verifies() {
     csr.verify().unwrap();
     csr.public_key().unwrap();
 }
+
+/// The library only checks ECDSA with SHA-256, which is what ZATCA takes.
+#[test]
+fn a_request_with_another_signature_algorithm_does_not_verify() {
+    let key = SigningKey::generate();
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&key, Environment::NonProduction)
+        .unwrap();
+    let mut der = csr.to_der().unwrap();
+    // ecdsa-with-SHA256 (1.2.840.10045.4.3.2) becomes ecdsa-with-SHA384 (...4.3.3).
+    let sha256 = [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
+    let at = der
+        .windows(sha256.len())
+        .rposition(|window| window == sha256)
+        .unwrap();
+    der[at + sha256.len() - 1] = 0x03;
+    let changed = Csr::from_der(&der).unwrap();
+    let error = changed.verify().unwrap_err();
+    assert!(
+        matches!(error, CsrError::InvalidSignature { .. }),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("1.2.840.10045.4.3.3"), "{error}");
+    // The key is still the one that the request names.
+    assert_eq!(changed.public_key().unwrap(), key.public_key());
+}

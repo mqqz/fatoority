@@ -461,10 +461,8 @@ impl Csr {
                 self.inner.algorithm.oid
             )));
         }
-        let signed = self.inner.info.to_der().map_err(|e| CsrError::DerEncode {
-            context: "certificate request info",
-            source: crate::Diagnostic::new(e.to_string()),
-        })?;
+        let signed = self.inner.info.to_der();
+        let signed = signed.map_err(|error| invalid(error.to_string()))?;
         let signature = self
             .inner
             .signature
