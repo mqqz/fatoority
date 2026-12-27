@@ -849,6 +849,13 @@ class ContractsTest {
             }
         }
         assertFailsWith<ApiException> { ValidationResponse.decodeResponse(InvoiceOperation.Clearance, 409, ByteArray(0)) }
+        ZatcaHttpResponse.create(503, mapOf("Retry-After" to listOf("7")), ByteArray(0), isComplete = false).use { cut ->
+            val error = assertFailsWith<ApiException> { ValidationResponse.decodeResponse(InvoiceOperation.Reporting, cut) }
+            assertEquals(503 to java.time.Duration.ofSeconds(7), error.httpStatus to error.retryAfter)
+        }
+        ZatcaHttpResponse.create(208, emptyMap(), ByteArray(0), isComplete = false).use { cut ->
+            assertFailsWith<NetworkException> { ValidationResponse.decodeResponse(InvoiceOperation.Clearance, cut) }
+        }
         assertFailsWith<ParseException> { ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, ByteArray(0)) }
 
         fun answer(disposition: String) =

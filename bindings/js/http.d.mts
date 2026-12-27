@@ -10,15 +10,17 @@ import type { ComplianceCsid, ProductionCsid } from './raw.mjs';
 export declare class HttpResponse {
   #private;
   /**
-   * A complete response that you received with your own HTTP client, or for a test. Pass it to
-   * `decodeResponse` of the request. With its headers, an error has
+   * A response that you received with your own HTTP client or stored, or for a test. Pass it to
+   * `decodeResponse` of the request or `ValidationResponse.decodeHttpResponse`. Set `isComplete`
+   * to `false` if part of the body is missing, because the connection broke, for example. With its
+   * headers, an error has
    * `retryAfterMs`, which `decode(status, body)` cannot know. `headers` can be those of
    * `fetch`, or `response.headers` of `node:http`, `node:https` and `node:http2`.
    *
    * Throws a `RangeError` if `status` is not a whole number from 0 to 65535. `decodeResponse`
    * refuses a number that is no HTTP status.
    */
-  constructor(status: number, headers: Headers | Iterable<readonly [string, string]> | Readonly<Record<string, string | readonly string[] | undefined>>, body: Uint8Array);
+  constructor(status: number, headers: Headers | Iterable<readonly [string, string]> | Readonly<Record<string, string | readonly string[] | undefined>>, body: Uint8Array, options?: { readonly isComplete?: boolean });
   /** The HTTP status. */
   get status(): number;
   /** Every response header. If the gateway sends a request ID, it is here: `headers.get(name)`, in any case. */
@@ -27,8 +29,8 @@ export declare class HttpResponse {
   get body(): Uint8Array;
   /**
    * Whether the whole body was read. It is not if the connection broke, the request timed
-   * out or the body is larger than the limit. Do not store an incomplete response as
-   * ZATCA's answer.
+   * out or the body is larger than the limit. If you store an incomplete response, store
+   * this too.
    */
   get isComplete(): boolean;
   /**

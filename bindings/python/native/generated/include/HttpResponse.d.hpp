@@ -70,8 +70,8 @@ public:
 
   /**
    * Whether the whole body was read. It is not if the connection broke, the request
-   * timed out or the body is larger than the limit. Do not store an incomplete
-   * response as ZATCA's answer.
+   * timed out or the body is larger than the limit. If you store an incomplete response,
+   * store that it is incomplete too.
    */
   inline bool is_complete() const;
 

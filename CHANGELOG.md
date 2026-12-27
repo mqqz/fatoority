@@ -152,6 +152,11 @@ The old names still work and are deprecated.
   credentials. Store the three values, and a restarted program reads the same
   outcome or error again. `InvoiceRequest::decode` and the client use the same
   decoder.
+- `ValidationResponse::decode_http_response` decodes a stored `HttpResponse` with only the
+  operation, by the same rules as `InvoiceRequest::decode_response`. With the new public
+  `HttpResponse::interrupted` and `too_large` you say that part of the body is missing. Such a
+  response is never accepted and never a duplicate, which `ValidationResponse::decode_response`
+  could not know.
 - `ComplianceCsid::decode_response`, `ProductionCsid::decode_response` and
   `RenewalOutcome::decode_response` do the same for credentials. They take the
   environment, which the response does not contain.
@@ -299,6 +304,14 @@ The old names still work and are deprecated.
   `Date` in JavaScript. The invoice states it in Riyadh time, and a fraction of a second is dropped, as in Rust.
   Text is still possible, in whole seconds. A C# `DateTime` whose `Kind` is `Unspecified` is an
   `ArgumentException`.
+- A stored response whose body broke off can be decoded without its request, by the same rules.
+  Say that it is not complete when you make the response: `is_complete=False` in Python,
+  `{ isComplete: false }` in JavaScript, `isComplete` in C#, Kotlin, Java and Dart, and
+  `fatoora_http_response_mark_incomplete` in C. Then decode it with the operation:
+  `ValidationResponse.decode_http_response` in Python, JavaScript, Dart, C and C++, each in its
+  spelling, and `decodeResponse` with the response in C#, Kotlin and Java.
+- The storage example in the guides keeps an answer that broke off too, marked as not complete.
+  It threw such an answer away, although its status can help.
 - The issue time takes text without a `Z`, such as `2026-03-01T00:30:00`, as Riyadh time, in
   every language except Dart, which only takes a `DateTime`. It was an error.
 - C# and the TypeScript declarations have defaults for the optional arguments at the end, as Kotlin already had:

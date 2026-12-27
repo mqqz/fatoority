@@ -198,6 +198,16 @@ RENAMED_METHODS = {
  */
 """),
     ("InvoiceBuilder", "setIssueDatetimeRfc3339"): ("setIssueDatetime", TIME_DOCS["InvoiceBuilder", "setIssueDatetimeRfc3339"]),
+    ("ValidationResponse", "decodeHttpResponse"): ("decodeResponse", """/**
+ * Decode the response to [operation], also if its body is not complete, by the same rules as
+ * the prepared request. Use it for a stored response, with [ZatcaHttpResponse.create].
+ *
+ * An incomplete response is never accepted and never a duplicate.
+ *
+ * @throws NetworkException if the body matters and is not complete. For other statuses, such
+ *   as HTTP 503, the exception is that of the status.
+ */
+"""),
 } | {("ZatcaClient", f"send{kind}Request"): ("send", f"""/**
  * Send a prepared request once and return the response as it arrived, whatever its status
  * is. Store it, then pass it to [{kind}Request.decodeResponse].
@@ -210,6 +220,7 @@ RENAMED_METHODS = {
 PRIVATE_METHODS = {
     ("Xml", "validateZatcaWithPreviousInvoiceHash"): "validateZatcaWithPreviousInvoiceHash",
     ("ZatcaHttpResponse", "addHeader"): "addHeader",
+    ("ZatcaHttpResponse", "markIncomplete"): "markIncomplete",
     ("ZatcaHttpResponse", "new_"): "createWithoutHeaders",
 }
 # The exact value of an object as text, with which its plain copy becomes the object again.
@@ -231,23 +242,27 @@ FACTORIES = {
 fun validateZatca(xml: String, options: ZatcaValidationOptions? = null): ZatcaValidationReport =
     validateZatcaWithPreviousInvoiceHash(xml, options?.previousInvoiceHash, options?.evaluatedAt?.let(::timeText))""",
     "ZatcaHttpResponse": """/**
- * A complete response that you received with your own HTTP client, or for a test. Pass it
- * to `decodeResponse` of the request. With its headers, an exception has
- * [FatooraException.retryAfter], which `decode(status, body)` cannot know.
+ * A response that you received with your own HTTP client or stored, or for a test. Pass it
+ * to `decodeResponse` of the request or of [ValidationResponse]. With its headers, an
+ * exception has [FatooraException.retryAfter], which `decode(status, body)` cannot know.
  *
  * @param headers The values of each header, such as `response.headers().map()` of the Java
  *   HTTP client or `response.headers.toMultimap()` of OkHttp. The null key that
  *   `HttpURLConnection` has for the status line is left out.
+ * @param isComplete Set this to `false` if part of the body is missing, because the connection
+ *   broke, for example.
  */
 @JvmStatic
+@JvmOverloads
 fun create(
-    status: Int, headers: Map<out String?, List<String>>, body: ByteArray,
+    status: Int, headers: Map<out String?, List<String>>, body: ByteArray, isComplete: Boolean = true,
 ): ZatcaHttpResponse {
     val response = createWithoutHeaders(status, body)
     try {
         for ((name, values) in headers) {
             if (name != null) values.forEach { response.addHeader(name, it) }
         }
+        if (!isComplete) response.markIncomplete()
         return response
     } catch (error: Throwable) {
         response.close()

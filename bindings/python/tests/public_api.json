@@ -369,7 +369,9 @@
     "__init__": [
       "status",
       "headers",
-      "body"
+      "body",
+      "*",
+      "is_complete"
     ],
     "body": "property",
     "close": [],
@@ -1112,6 +1114,10 @@
     "cleared_invoice_base64": "property",
     "cleared_invoice_xml": "property",
     "close": [],
+    "decode_http_response": [
+      "operation",
+      "response"
+    ],
     "decode_response": [
       "operation",
       "status",

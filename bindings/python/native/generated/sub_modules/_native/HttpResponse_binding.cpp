@@ -16,7 +16,7 @@ void add_HttpResponse_binding(nb::module_ mod) {
         .def("header", &_native::HttpResponse::header, "name"_a, "The first header with this name, in any case, or null when there is none.")
         .def("headers_json", std::move(maybe_op_unwrap(&_native::HttpResponse::headers_json)), "Every header, as a JSON list of name and value pairs.")
         .def_static("interrupted", std::move(maybe_op_unwrap(&_native::HttpResponse::interrupted)), "status"_a, "headers_json"_a, "body"_a, "message"_a)
-        .def("is_complete", &_native::HttpResponse::is_complete, "Whether the whole body was read. It is not if the connection broke, the request\ntimed out or the body is larger than the limit. Do not store an incomplete\nresponse as ZATCA's answer.")
+        .def("is_complete", &_native::HttpResponse::is_complete, "Whether the whole body was read. It is not if the connection broke, the request\ntimed out or the body is larger than the limit. If you store an incomplete response,\nstore that it is incomplete too.")
         .def_static("received", std::move(maybe_op_unwrap(&_native::HttpResponse::received)), "status"_a, "headers_json"_a, "body"_a)
         .def("retry_after_seconds", &_native::HttpResponse::retry_after_seconds, "How many seconds the server asks you to wait, from the `Retry-After` header, or\nnull when it does not say.")
         .def("status", &_native::HttpResponse::status, "The HTTP status.")

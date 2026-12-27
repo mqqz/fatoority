@@ -1574,9 +1574,17 @@ export declare class ValidationResponse {
   /**
    * Decode the response to `operation` from its HTTP status and body, for example
    * one stored before a restart. The result is the same as from the client or the
-   * prepared request. A status or operation inside the body is ignored.
+   * prepared request. A status or operation inside the body is ignored. The body has to
+   * be complete.
    */
   static decodeResponse(operation: InvoiceOperation, status: number, body: Uint8Array | readonly number[]): ValidationResponse;
+  /**
+   * Decode the response to `operation`, also if its body is not complete, by the same
+   * rules as the prepared request. An incomplete response is never accepted and never
+   * a duplicate: it is a network error if the body matters, and otherwise the error of
+   * its status.
+   */
+  static decodeHttpResponse(operation: InvoiceOperation, response: HttpResponse): ValidationResponse;
   get httpStatus(): number | null;
   get outcome(): InvoiceOutcome;
   /**

@@ -109,6 +109,29 @@ public partial class ZatcaHttpResponse: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    private void MarkIncomplete()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.ZatcaHttpResponse>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Exclusive);
+                var result = Raw.ZatcaHttpResponse.MarkIncomplete(selfLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return;
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
     public ushort Status
     {
         get

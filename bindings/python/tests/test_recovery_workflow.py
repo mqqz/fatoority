@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from fatoora import (AsyncZatcaClient, ChainPosition, Config, InvoiceOperation, InvoiceOutcome,
+from fatoora import (AsyncZatcaClient, ChainPosition, Config, HttpResponse, InvoiceOperation, InvoiceOutcome,
                      NetworkError, SignedInvoice, ValidationResponse, ZatcaClient)
 from test_api_responses import Gateway
 from test_async_client import ENV, pcsid, server
@@ -25,9 +25,8 @@ def issue(folder):
 
 
 def store(folder, request, response):
-    if response.is_complete:
-        (folder / "answer.body").write_bytes(response.body)
-        (folder / "answer.json").write_text(json.dumps([request.operation.name, response.status]))
+    (folder / "answer.body").write_bytes(response.body)
+    (folder / "answer.json").write_text(json.dumps([request.operation.name, response.status, response.is_complete]))
 
 
 def submit(folder):
@@ -47,8 +46,9 @@ def submit_async(folder):
 
 
 def stored_answer(folder):
-    operation, status = json.loads((folder / "answer.json").read_text())
-    return ValidationResponse.decode_response(InvoiceOperation[operation], status, (folder / "answer.body").read_bytes())
+    operation, status, is_complete = json.loads((folder / "answer.json").read_text())
+    response = HttpResponse(status, {}, (folder / "answer.body").read_bytes(), is_complete=is_complete)
+    return ValidationResponse.decode_http_response(InvoiceOperation[operation], response)
 
 
 @pytest.mark.parametrize("submit", [submit, submit_async])
@@ -81,3 +81,25 @@ def test_a_lost_answer_is_resolved_by_sending_the_same_document(monkeypatch, tmp
     answer = stored_answer(tmp_path)
     assert (answer.outcome, answer.http_status) == (InvoiceOutcome.DUPLICATE, 409)
     answer.ensure_accepted()
+
+
+@pytest.mark.parametrize("submit", [submit, submit_async])
+def test_an_answer_that_broke_off_is_kept_but_is_no_outcome(monkeypatch, tmp_path, submit):
+    accepted = b'{"validationResults": {"status": "PASS"}, "reportingStatus": "REPORTED"}'
+
+    def handler(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(accepted) + 1))  # One byte never comes.
+        self.end_headers()
+        self.wfile.write(accepted)
+
+    issue(tmp_path)
+    with server(monkeypatch, handler):
+        submit(tmp_path)
+    assert json.loads((tmp_path / "answer.json").read_text()) == ["REPORTING", 200, False]
+    assert (tmp_path / "answer.body").read_bytes() == accepted
+    with pytest.raises(NetworkError) as caught:
+        stored_answer(tmp_path)
+    assert caught.value.http_status == 200 and caught.value.should_resend_to_confirm

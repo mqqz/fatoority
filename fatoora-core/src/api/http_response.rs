@@ -4,10 +4,11 @@ use std::time::Duration;
 
 /// An HTTP response as it arrived, from [`ZatcaClient::send`](super::ZatcaClient::send).
 ///
-/// Store the [status](Self::status) and [body](Self::body) before you decode them. With
-/// the operation of the request (or the environment, for credentials), they give the same
-/// result again later: see
-/// [`ValidationResponse::decode_response`](super::ValidationResponse::decode_response).
+/// Store the [status](Self::status), the [body](Self::body) and whether it is
+/// [complete](Self::is_complete) before you decode the response. With the operation of the
+/// request, they give the same result again later: see
+/// [`ValidationResponse::decode_http_response`](super::ValidationResponse::decode_http_response).
+/// For credentials, store the environment instead of the operation.
 ///
 /// The body of a response with credentials has the token and secret, and the body of a
 /// clearance has the invoice. `Debug` shows neither the body nor the headers.
@@ -15,16 +16,14 @@ use std::time::Duration;
 /// # Examples
 /// ```rust
 /// use fatoora_core::api::{InvoiceRequest, ValidationResponse, ZatcaClient, ZatcaError};
-/// # fn store(_: fatoora_core::api::InvoiceOperation, _: u16, _: &[u8]) {}
+/// # fn store(_: fatoora_core::api::InvoiceOperation, _: u16, _: &[u8], _: bool) {}
 ///
 /// async fn submit(
 ///     client: &ZatcaClient,
 ///     request: &InvoiceRequest, // from client.prepare_report_simplified_invoice(...)
 /// ) -> Result<ValidationResponse, ZatcaError> {
 ///     let response = client.send(request).await?;
-///     if response.is_complete() {
-///         store(request.operation(), response.status(), response.body());
-///     }
+///     store(request.operation(), response.status(), response.body(), response.is_complete());
 ///     request.decode_response(&response)
 /// }
 /// ```
@@ -55,10 +54,10 @@ impl std::fmt::Debug for HttpResponse {
 }
 
 impl HttpResponse {
-    /// A complete response that you received yourself, for example with your own HTTP
+    /// A response that you received yourself, for example with your own HTTP
     /// client or in a test. With its headers, an error has the time to
     /// [wait](Self::retry_after), which the shorter `decode(status, body)` of a request
-    /// cannot know.
+    /// cannot know. If part of the body is missing, add [`interrupted`](Self::interrupted).
     ///
     /// # Examples
     /// ```rust
@@ -89,15 +88,23 @@ impl HttpResponse {
         self.headers.push((name, value));
     }
 
-    /// For the bindings that send requests themselves: the body stopped early.
-    #[doc(hidden)]
+    /// The same response with a body that broke off, for example because the connection was
+    /// lost. It is not [complete](Self::is_complete) then.
+    ///
+    /// Use this for a response that you received or stored yourself, before you decode it with
+    /// [`ValidationResponse::decode_http_response`](super::ValidationResponse::decode_http_response)
+    /// or `decode_response` of the request. If the body matters, the result is
+    /// [`ZatcaError::ResponseRead`] with `message`, which says why the body is missing.
     pub fn interrupted(mut self, message: impl Into<String>) -> Self {
         self.unread = Some(Unread::Interrupted(message.into()));
         self
     }
 
-    /// For the bindings that send requests themselves: the body is larger than `limit`.
-    #[doc(hidden)]
+    /// The same response with a body that was not read to the end, because it has more than
+    /// `limit` bytes. It is not [complete](Self::is_complete) then.
+    ///
+    /// Like [`interrupted`](Self::interrupted), but the result is
+    /// [`ZatcaError::ResponseTooLarge`].
     pub fn too_large(mut self, limit: usize) -> Self {
         self.unread = Some(Unread::TooLarge(limit));
         self
@@ -132,7 +139,9 @@ impl HttpResponse {
     /// Whether the whole body was read. It is not if the connection broke, the request
     /// timed out or the body is larger than the limit of the client.
     ///
-    /// Do not store an incomplete response as ZATCA's answer.
+    /// If you store an incomplete response, store that it is incomplete too. It is not ZATCA's
+    /// whole answer: read it later with [`interrupted`](Self::interrupted) and
+    /// [`ValidationResponse::decode_http_response`](super::ValidationResponse::decode_http_response).
     pub fn is_complete(&self) -> bool {
         self.unread.is_none()
     }

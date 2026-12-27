@@ -1,6 +1,7 @@
 #include "diplomat_nanobind_common.hpp"
 
 
+#include "HttpResponse.hpp"
 #include "InvoiceOperation.hpp"
 #include "SignedInvoice.hpp"
 #include "ValidationResponse.hpp"
@@ -19,7 +20,8 @@ void add_ValidationResponse_binding(nb::module_ mod) {
         .def("cleared_invoice_base64", &_native::ValidationResponse::cleared_invoice_base64)
         .def("cleared_invoice_xml", std::move(maybe_op_unwrap(&_native::ValidationResponse::cleared_invoice_xml)), "The decoded cleared invoice, or null when the response has none.\nFails when the content is not base64-encoded UTF-8 text without NUL.")
         .def("cleared_invoice_xml_present", &_native::ValidationResponse::cleared_invoice_xml_present, "Whether the response carries a cleared invoice.")
-        .def_static("decode_response", std::move(maybe_op_unwrap(&_native::ValidationResponse::decode_response)), "operation"_a, "status"_a, "body"_a, "Decode the response to `operation` from its HTTP status and body, for example\none stored before a restart. The result is the same as from the client or the\nprepared request. A status or operation inside the body is ignored.")
+        .def_static("decode_http_response", std::move(maybe_op_unwrap(&_native::ValidationResponse::decode_http_response)), "operation"_a, "response"_a, "Decode the response to `operation`, also if its body is not complete, by the same\nrules as the prepared request. An incomplete response is never accepted and never\na duplicate: it is a network error if the body matters, and otherwise the error of\nits status.")
+        .def_static("decode_response", std::move(maybe_op_unwrap(&_native::ValidationResponse::decode_response)), "operation"_a, "status"_a, "body"_a, "Decode the response to `operation` from its HTTP status and body, for example\none stored before a restart. The result is the same as from the client or the\nprepared request. A status or operation inside the body is ignored. The body has to\nbe complete.")
         .def("ensure_accepted", std::move(maybe_op_unwrap(&_native::ValidationResponse::ensure_accepted)))
         .def("http_status", &_native::ValidationResponse::http_status)
         .def("match_cleared_invoice", std::move(maybe_op_unwrap(&_native::ValidationResponse::match_cleared_invoice)), "submitted"_a, "Get the cleared invoice, after checking that it is the submitted one.\n\nFails unless ZATCA accepted the clearance request and returned an invoice with the\nsame UUID and invoice hash, a new signature, and a QR code that belongs to both. A\nduplicate works too, if ZATCA returned the invoice again. If it did not, the cleared\ninvoice in Base64 is absent: check that first. An error of the details type\n`api_cleared_invoice` does not mean that ZATCA rejected the invoice.")

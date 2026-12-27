@@ -8,6 +8,7 @@ import com.sun.jna.Structure
 internal interface ValidationResponseLib: Library {
     fun fatoora_ValidationResponse_destroy(handle: Pointer)
     fun fatoora_ValidationResponse_decode_response(operation: Int, status: FFIUint16, body: Slice): ResultPointerPointer
+    fun fatoora_ValidationResponse_decode_http_response(operation: Int, response: Pointer): ResultPointerPointer
     fun fatoora_ValidationResponse_http_status(handle: Pointer): OptionFFIUint16
     fun fatoora_ValidationResponse_outcome(handle: Pointer): Int
     fun fatoora_ValidationResponse_should_resend_to_confirm(handle: Pointer): Byte
@@ -58,7 +59,8 @@ class ValidationResponse internal constructor (
         /**
          * Decode the response to `operation` from its HTTP status and body, for example
          * one stored before a restart. The result is the same as from the client or the
-         * prepared request. A status or operation inside the body is ignored.
+         * prepared request. A status or operation inside the body is ignored. The body has to
+         * be complete.
          */
         fun decodeResponse(operation: InvoiceOperation, status: UShort, body: UByteArray): Result<ValidationResponse> {
             val bodySliceMemory = PrimitiveArrayTools.borrow(body)
@@ -79,6 +81,30 @@ class ValidationResponse internal constructor (
                 }
             } finally {
                 bodySliceMemory.close()
+            }
+        }
+        @JvmStatic
+
+        /**
+         * Decode the response to `operation`, also if its body is not complete, by the same
+         * rules as the prepared request. An incomplete response is never accepted and never
+         * a duplicate: it is a network error if the body matters, and otherwise the error of
+         * its status.
+         */
+        fun decodeHttpResponse(operation: InvoiceOperation, response: ZatcaHttpResponse): Result<ValidationResponse> {
+
+            val returnVal = lib.fatoora_ValidationResponse_decode_http_response(operation.toNative(), response.handle);
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                val selfEdges: List<Any> = listOf()
+                val handle = nativeOkVal
+                val returnOpaque = ValidationResponse(handle, selfEdges, true)
+                return returnOpaque.ok()
+            } else {
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal.getNativeErr()!!
+                val returnOpaque = BindingError(handle, selfEdges, true)
+                return returnOpaque.err()
             }
         }
     }

@@ -254,7 +254,9 @@ impl ValidationResponse {
     ///
     /// To read a response later, for example after a restart, store the operation,
     /// the HTTP status and the exact body bytes. This then gives the same result as
-    /// the first time, without the client, the invoice or the credentials.
+    /// the first time, without the client, the invoice or the credentials. The body has to be
+    /// complete: for one that broke off, use
+    /// [`decode_http_response`](Self::decode_http_response).
     ///
     /// The native client and [`InvoiceRequest::decode`](super::InvoiceRequest::decode)
     /// use this too, so all three agree. Pass the status the server sent: a status
@@ -330,6 +332,52 @@ impl ValidationResponse {
             response: failed(None),
             message: json_problem(&error),
         })
+    }
+
+    /// Decodes the response to `operation`, also if its body is not
+    /// [complete](super::HttpResponse::is_complete).
+    ///
+    /// For a complete response this is [`decode_response`](Self::decode_response), and an
+    /// error also has the time to [wait](super::HttpResponse::retry_after) from the headers.
+    /// Use it for a stored response of which part of the body is missing: `decode_response`
+    /// would take those bytes for the whole answer.
+    ///
+    /// An error status is read from the status alone if the body is not complete, except
+    /// HTTP 400 and 409, and HTTP 303 for a clearance: their body says more, and the same
+    /// request gives it again. So an incomplete response is never a duplicate.
+    ///
+    /// # Errors
+    /// The same as [`decode_response`](Self::decode_response), and
+    /// [`ZatcaError::ResponseRead`] or [`ZatcaError::ResponseTooLarge`] if a body that matters
+    /// is not complete.
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::api::{HttpResponse, InvoiceOperation, ValidationResponse, ZatcaError};
+    ///
+    /// // Loaded from your database. The connection broke before the end of the body.
+    /// let (operation, status, body, is_complete) = (InvoiceOperation::Clearance, 208, "{", false);
+    ///
+    /// let mut response = HttpResponse::new(status, [], body);
+    /// if !is_complete {
+    ///     response = response.interrupted("the stored body is incomplete");
+    /// }
+    /// let error = ValidationResponse::decode_http_response(operation, &response).unwrap_err();
+    /// assert!(matches!(error, ZatcaError::ResponseRead { http_status: 208, .. }));
+    /// assert!(error.should_resend_to_confirm());
+    /// ```
+    pub fn decode_http_response(
+        operation: InvoiceOperation,
+        response: &super::HttpResponse,
+    ) -> Result<Self, ZatcaError> {
+        response.decode_with(
+            |status| match status {
+                400 | 409 => false,
+                303 => operation != InvoiceOperation::Clearance,
+                _ => !super::prepared::is_success(status),
+            },
+            |status, body| Self::decode_response(operation, status, body),
+        )
     }
 
     fn empty(status: u16, operation: InvoiceOperation) -> Self {

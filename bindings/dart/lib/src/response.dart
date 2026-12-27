@@ -35,7 +35,8 @@ final class ValidationResponse {
   /// example one stored before a restart.
   ///
   /// The result is the same as from the client or the prepared request. A status
-  /// or operation inside the body is ignored.
+  /// or operation inside the body is ignored. The body has to be complete: for one
+  /// that broke off, use [ValidationResponse.decodeHttpResponse].
   ///
   /// Throws the [FatooraException] that describes an unsuccessful response.
   factory ValidationResponse.decodeResponse(
@@ -51,6 +52,27 @@ final class ValidationResponse {
       ),
       operation,
       body,
+    ),
+  );
+
+  /// Decodes the [response] to [operation], also if its body is not complete, by
+  /// the same rules as [PreparedRequest.decodeResponse].
+  ///
+  /// An incomplete response is never accepted and never a duplicate.
+  ///
+  /// Throws a [NetworkException] if the body matters and is not complete. For other
+  /// statuses, such as HTTP 503, the exception is that of the status.
+  factory ValidationResponse.decodeHttpResponse(
+    InvoiceOperation operation,
+    ZatcaHttpResponse response,
+  ) => response._decode(
+    (native) => ValidationResponse._from(
+      raw.ValidationResponse.decodeHttpResponse(
+        raw.InvoiceOperation.values[operation.index],
+        native,
+      ),
+      operation,
+      response.body,
     ),
   );
 

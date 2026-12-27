@@ -1827,6 +1827,17 @@ FatooraStatus fatoora_http_response_add_header(FatooraHttpResponse *self, const 
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_http_response_mark_incomplete(FatooraHttpResponse *self, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_HttpResponse_mark_incomplete_result result = fatoora_HttpResponse_mark_incomplete(self);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_http_response_status(const FatooraHttpResponse *self, uint16_t *out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -5526,6 +5537,19 @@ FatooraStatus fatoora_validation_response_decode_response(FatooraInvoiceOperatio
     if ((operation != FATOORA_OPERATION_REPORTING && operation != FATOORA_OPERATION_CLEARANCE && operation != FATOORA_OPERATION_COMPLIANCE && operation != FATOORA_OPERATION_STANDARD_REPORTING) || ((!body && body_len) || body_len > PTRDIFF_MAX) || !out)
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
     fatoora_ValidationResponse_decode_response_result result = fatoora_ValidationResponse_decode_response((InvoiceOperation)operation, status, (DiplomatU8View){body ? body : (const uint8_t *)"", body_len});
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_validation_response_decode_http_response(FatooraInvoiceOperation operation, const FatooraHttpResponse *response, FatooraValidationResponse **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if ((operation != FATOORA_OPERATION_REPORTING && operation != FATOORA_OPERATION_CLEARANCE && operation != FATOORA_OPERATION_COMPLIANCE && operation != FATOORA_OPERATION_STANDARD_REPORTING) || !response || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_ValidationResponse_decode_http_response_result result = fatoora_ValidationResponse_decode_http_response((InvoiceOperation)operation, response);
     if (!result.is_ok) {
         return fatoora_private_error(result.err, error);
     }

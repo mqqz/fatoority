@@ -931,6 +931,27 @@ test('send keeps the response as it arrived, and the request decodes it', async 
   assert.equal(seen.length, 1);
 });
 
+test('a stored incomplete response is decoded without its request', () => {
+  const accepted = Buffer.from('{"validationResults":{"status":"PASS"},"clearanceStatus":"CLEARED"}');
+  const decode = (operation, ...parts) => sdk.ValidationResponse.decodeHttpResponse(operation, new sdk.HttpResponse(...parts));
+  const { Clearance, Reporting } = sdk.InvoiceOperation;
+  assert.equal(decode(Clearance, 200, {}, accepted).outcome, sdk.InvoiceOutcome.Accepted);
+  assert.equal(decode(Clearance, 208, {}, new Uint8Array(), { isComplete: true }).outcome, sdk.InvoiceOutcome.Duplicate);
+  // Not the whole answer, even if it looks like one.
+  for (const [status, body] of [[200, accepted], [208, new Uint8Array()], [208, accepted]]) {
+    assert.equal(new sdk.HttpResponse(status, {}, body, { isComplete: false }).isComplete, false);
+    assert.throws(() => decode(Clearance, status, {}, body, { isComplete: false }), (e) => e instanceof sdk.NetworkError
+      && /the body is incomplete/.test(e.message) && e.httpStatus === status && e.shouldResendToConfirm);
+  }
+  // This status says enough, and the headers say how long to wait.
+  assert.throws(() => decode(Reporting, 503, { 'Retry-After': '7' }, Buffer.from('{'), { isComplete: false }),
+    (e) => e instanceof sdk.ApiError && e.httpStatus === 503 && e.retryAfterMs === 7000);
+  for (const isComplete of [0, 1, null, 'false']) {
+    assert.throws(() => new sdk.HttpResponse(200, {}, accepted, { isComplete }), /^TypeError: isComplete must be a boolean/);
+  }
+  assert.throws(() => sdk.ValidationResponse.decodeHttpResponse(Clearance, { status: 200, body: accepted }), TypeError);
+});
+
 test('a response from another HTTP client keeps its headers', () => {
   const client = new sdk.ZatcaClient(config);
   const request = client.prepareRequestProductionCsid(ccsid());

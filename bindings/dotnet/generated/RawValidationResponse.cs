@@ -12,6 +12,9 @@ internal partial struct ValidationResponse
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_decode_response", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultValidationResponseBindingError DecodeResponse(InvoiceOperation operation, ushort status, DiplomatSliceU8 body);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_decode_http_response", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultValidationResponseBindingError DecodeHttpResponse(InvoiceOperation operation, ZatcaHttpResponse* response);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_http_status", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatOptionUShort HttpStatus(ValidationResponse* handle);
 

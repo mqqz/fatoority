@@ -311,8 +311,10 @@ pub mod ffi {
     #[diplomat::attr(any(dotnet, kotlin), rename = "ZatcaHttpResponse")]
     pub struct HttpResponse(pub(crate) core_api::HttpResponse);
     impl HttpResponse {
-        /// A complete response that you received with your own HTTP client, for `decode_response`
-        /// of the request. Then add its headers: they say how long to wait.
+        /// A response that you received with your own HTTP client or stored, for
+        /// `decode_response` of the request or `ValidationResponse::decode_http_response`. Then
+        /// add its headers: they say how long to wait. If part of the body is missing, call
+        /// `mark_incomplete`.
         #[diplomat::attr(any(nanobind, dart, js), disable)]
         pub fn new(status: u16, body: &[u8]) -> Result<Box<HttpResponse>, Box<BindingError>> {
             boundary(|| {
@@ -330,6 +332,15 @@ pub mod ffi {
             boundary(|| {
                 let (name, value) = (text(name)?.to_owned(), text(value)?.to_owned());
                 self.0.add_header(name, value);
+                Ok(())
+            })
+        }
+        /// Say that part of the body is missing in a response that you made yourself, because
+        /// the connection broke, for example. It is then never decoded as ZATCA's whole answer.
+        #[diplomat::attr(any(nanobind, dart, js), disable)]
+        pub fn mark_incomplete(&mut self) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                self.0 = self.0.clone().interrupted("the body is incomplete");
                 Ok(())
             })
         }
@@ -384,8 +395,8 @@ pub mod ffi {
             boundary(|| Ok(Box::new(Bytes(self.0.body().to_vec()))))
         }
         /// Whether the whole body was read. It is not if the connection broke, the request
-        /// timed out or the body is larger than the limit. Do not store an incomplete
-        /// response as ZATCA's answer.
+        /// timed out or the body is larger than the limit. If you store an incomplete response,
+        /// store that it is incomplete too.
         pub fn is_complete(&self) -> bool {
             self.0.is_complete()
         }
@@ -1176,7 +1187,8 @@ pub mod ffi {
     impl ValidationResponse {
         /// Decode the response to `operation` from its HTTP status and body, for example
         /// one stored before a restart. The result is the same as from the client or the
-        /// prepared request. A status or operation inside the body is ignored.
+        /// prepared request. A status or operation inside the body is ignored. The body has to
+        /// be complete.
         pub fn decode_response(
             operation: InvoiceOperation,
             status: u16,
@@ -1184,6 +1196,20 @@ pub mod ffi {
         ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
             boundary(|| {
                 core_api::ValidationResponse::decode_response(operation.into(), status, body)
+                    .map(|v| Box::new(ValidationResponse(v)))
+                    .map_err(core_error)
+            })
+        }
+        /// Decode the response to `operation`, also if its body is not complete, by the same
+        /// rules as the prepared request. An incomplete response is never accepted and never
+        /// a duplicate: it is a network error if the body matters, and otherwise the error of
+        /// its status.
+        pub fn decode_http_response(
+            operation: InvoiceOperation,
+            response: &HttpResponse,
+        ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
+            boundary(|| {
+                core_api::ValidationResponse::decode_http_response(operation.into(), &response.0)
                     .map(|v| Box::new(ValidationResponse(v)))
                     .map_err(core_error)
             })

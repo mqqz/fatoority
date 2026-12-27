@@ -8,20 +8,25 @@ public class Main {
     static final Path BODY = Paths.get("response.body"), DETAILS = Paths.get("response.txt");
 
     // --8<-- [start:store]
-    /** Keeps an answer. A database row with three columns works as well. */
+    /** Keeps an answer, also one that broke off. A database row with four columns works as well. */
     static void store(InvoiceOperation operation, ZatcaHttpResponse response) throws IOException {
-        if (!response.isComplete()) return; // It broke off, so it proves nothing. Send the same signed XML again.
         try (Bytes body = response.body()) {
             Files.write(BODY, body.toByteArray());
         }
-        Files.write(DETAILS, (operation + " " + response.getStatus()).getBytes(StandardCharsets.UTF_8));
+        String details = operation + " " + response.getStatus() + " " + response.isComplete();
+        Files.write(DETAILS, details.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** Reads the answer again. This needs no client, invoice or credentials. */
+    /**
+     * Reads the answer again. This needs no client, invoice or credentials. An answer that broke
+     * off throws an exception, and never gives the outcome of the part that arrived.
+     */
     static ValidationResponse load() throws IOException {
         String[] details = new String(Files.readAllBytes(DETAILS), StandardCharsets.UTF_8).split(" ");
-        return ValidationResponse.decodeResponse(
-            InvoiceOperation.valueOf(details[0]), Integer.parseInt(details[1]), Files.readAllBytes(BODY));
+        try (ZatcaHttpResponse response = ZatcaHttpResponse.create(
+                 Integer.parseInt(details[1]), Collections.emptyMap(), Files.readAllBytes(BODY), Boolean.parseBoolean(details[2]))) {
+            return ValidationResponse.decodeResponse(InvoiceOperation.valueOf(details[0]), response);
+        }
     }
     // --8<-- [end:store]
 

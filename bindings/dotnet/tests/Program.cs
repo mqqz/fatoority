@@ -680,6 +680,24 @@ compliance.Dispose(); client.Dispose();
         Throws<ArgumentNullException>(() => ZatcaHttpResponse.Create(200, message.Headers, null!));
         NativeError(() => ZatcaHttpResponse.Create(200, new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IEnumerable<string>> { ["a\0"] = new[] { "1" } }, answered), 1);
     }
+    // A stored answer whose body broke off, decoded without its request.
+    byte[] acceptedBody = System.Text.Encoding.UTF8.GetBytes("""{"validationResults":{"status":"PASS"},"clearanceStatus":"CLEARED"}""");
+    using (var whole = ZatcaHttpResponse.Create(200, [], acceptedBody))
+    using (var accepted = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, whole))
+        Check(accepted.Outcome == InvoiceOutcome.Accepted, "A complete stored response");
+    foreach (var (status, part) in new[] { ((ushort)200, acceptedBody), ((ushort)208, Array.Empty<byte>()), ((ushort)208, acceptedBody) })
+    {
+        using var cut = ZatcaHttpResponse.Create(status, [], part, isComplete: false);
+        Check(!cut.IsComplete && Copy(cut.Body()).SequenceEqual(part), "An incomplete response");
+        try { ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, cut).Dispose(); throw new Exception("Expected an error"); }
+        catch (NetworkException error) { Check(error.HttpStatus == status && error.ShouldResendToConfirm, "Not the whole answer"); }
+    }
+    using (var unavailable = ZatcaHttpResponse.Create(
+        503, new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IEnumerable<string>> { ["Retry-After"] = ["7"] }, [], isComplete: false))
+    {
+        try { ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, unavailable).Dispose(); throw new Exception("Expected an error"); }
+        catch (ApiException error) { Check(error.HttpStatus == 503 && error.RetryAfter == TimeSpan.FromSeconds(7), "The status says enough"); }
+    }
     using (var savedCsr = Csr.FromPem(otpCsr.ToPem()))
         Check(savedCsr.ToPem() == otpCsr.ToPem(), "Saved CSR");
     using (var extensions = otpCsr.ExtensionValuesDer())

@@ -12,7 +12,7 @@ import math
 import os
 import re
 from threading import RLock
-from typing import Any, Literal, Optional, Protocol, Union
+from typing import Any, Callable, Literal, Optional, Protocol, Union
 import uuid as _uuid
 import warnings
 
@@ -919,9 +919,26 @@ class ValidationResponse(_Owned):
         example one stored before a restart.
 
         The result is the same as from the client. A status or operation inside the
-        body is ignored.
+        body is ignored. The body has to be complete: for one that broke off, use
+        ``decode_http_response``.
         """
         return cls._wrap(_call(_native.ValidationResponse.decode_response, _member(InvoiceOperation, operation), status, body))
+
+    @classmethod
+    def decode_http_response(cls, operation: InvoiceOperation, response: "HttpResponse") -> "ValidationResponse":
+        """Decode the response to ``operation``, also if its body is not complete, by the
+        same rules as the prepared request::
+
+            response = HttpResponse(status, {}, body, is_complete=is_complete)
+            result = ValidationResponse.decode_http_response(operation, response)
+
+        An incomplete response is never accepted and never a duplicate. Raises
+        ``NetworkError`` if the body matters and is not complete. For other statuses, such as
+        HTTP 503, the error is that of the status.
+        """
+        operation = _member(InvoiceOperation, operation)
+        return cls._wrap(response._decode_with(
+            lambda: _call(_native.ValidationResponse.decode_http_response, operation, response)))
 
     @property
     def http_status(self) -> Optional[int]:
@@ -1004,16 +1021,35 @@ class HttpResponse(_Owned):
     # The error for a body that broke off, from a client that sends through httpx.
     _failure: Optional[FatooraError] = None
 
-    def __init__(self, status: int, headers: Union[_HasItems, Iterable[tuple[str, str]]], body: bytes):
-        """A complete response that you received with your own HTTP client, or for a test.
+    def __init__(self, status: int, headers: Union[_HasItems, Iterable[tuple[str, str]]], body: bytes,
+                 *, is_complete: bool = True):
+        """A response that you received with your own HTTP client or stored, or for a test.
 
-        Pass it to ``decode_response`` of the request. With its headers, an error has
+        Pass it to ``decode_response`` of the request, or to
+        ``ValidationResponse.decode_http_response``. With its headers, an error has
         ``retry_after``, which ``decode(status, body)`` cannot know. ``headers`` has ``items()``,
         like the ``headers`` of most HTTP libraries, or is pairs of a name and a value.
+
+        Pass ``is_complete=False`` if part of the body is missing, because the connection
+        broke, for example.
         """
         pairs = headers.items() if hasattr(headers, "items") else headers
         encoded = json.dumps([[name, value] for name, value in pairs])
-        self._attach(_call(_native.HttpResponse.received, status, encoded, body))
+        if is_complete:
+            self._attach(_call(_native.HttpResponse.received, status, encoded, body))
+        else:
+            self._attach(_call(_native.HttpResponse.interrupted, status, encoded, body, "the body is incomplete"))
+
+    def _decode_with(self, decode: Callable[[], Any]) -> Any:
+        try:
+            return decode()
+        except NetworkError as error:
+            # The library's own error does not know what broke the connection. But only the
+            # library knows what the status says about the invoice.
+            if self._failure is not None:
+                self._failure.details["resend_to_confirm"] = error.should_resend_to_confirm
+                raise self._failure from self._failure.__cause__
+            raise
 
     @property
     def status(self) -> int:
@@ -1039,7 +1075,7 @@ class HttpResponse(_Owned):
         """Whether the whole body was read.
 
         It is not if the connection broke, the request timed out or the body is larger than
-        the limit. Do not store an incomplete response as ZATCA's answer.
+        the limit. If you store an incomplete response, store this too.
         """
         return self._invoke("is_complete")
 
@@ -1080,15 +1116,7 @@ class _PreparedRequest(_Owned):
         return self._result(self._invoke("decode", status, body))
 
     def _decode_response(self, response: HttpResponse):
-        try:
-            return self._result(self._invoke("decode_response", response))
-        except NetworkError as error:
-            # The library's own error does not know what broke the connection. But only the
-            # library knows what the status says about the invoice.
-            if response._failure is not None:
-                response._failure.details["resend_to_confirm"] = error.should_resend_to_confirm
-                raise response._failure from response._failure.__cause__
-            raise
+        return self._result(response._decode_with(lambda: self._invoke("decode_response", response)))
 
 
 class _CredentialRequest(_PreparedRequest):

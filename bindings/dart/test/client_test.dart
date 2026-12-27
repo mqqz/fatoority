@@ -1201,6 +1201,71 @@ void main() {
     expect(() => request.decode(200, []), throwsStateError);
   });
 
+  test('a stored incomplete response is decoded without its request', () {
+    final accepted = utf8.encode(
+      '{"validationResults":{"status":"PASS"},"clearanceStatus":"CLEARED"}',
+    );
+    ValidationResponse decode(
+      InvoiceOperation operation,
+      int status,
+      List<int> body, {
+      Map<String, String> headers = const {},
+      bool isComplete = true,
+    }) => ValidationResponse.decodeHttpResponse(
+      operation,
+      ZatcaHttpResponse(
+        status: status,
+        headers: headers,
+        body: body,
+        isComplete: isComplete,
+      ),
+    );
+    expect(
+      decode(InvoiceOperation.clearance, 200, accepted).outcome,
+      InvoiceOutcome.accepted,
+    );
+    expect(
+      decode(InvoiceOperation.clearance, 208, []).outcome,
+      InvoiceOutcome.duplicate,
+    );
+    // Not the whole answer, even if it looks like one.
+    for (final (status, body) in [
+      (200, accepted),
+      (208, <int>[]),
+      (208, accepted),
+    ]) {
+      expect(
+        () =>
+            decode(InvoiceOperation.clearance, status, body, isComplete: false),
+        throwsA(
+          isA<NetworkException>()
+              .having((e) => e.httpStatus, 'httpStatus', status)
+              .having((e) => e.message, 'message', contains('incomplete'))
+              .having((e) => e.shouldResendToConfirm, 'resend', isTrue),
+        ),
+      );
+    }
+    // This status says enough, and the headers say how long to wait.
+    expect(
+      () => decode(
+        InvoiceOperation.reporting,
+        503,
+        utf8.encode('{'),
+        headers: {'Retry-After': '7'},
+        isComplete: false,
+      ),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.httpStatus, 'httpStatus', 503)
+            .having(
+              (e) => e.retryAfter,
+              'retryAfter',
+              const Duration(seconds: 7),
+            ),
+      ),
+    );
+  });
+
   test('a response from another HTTP client keeps its headers', () {
     final client = ZatcaClient(Environment.nonProduction);
     addTearDown(client.dispose);

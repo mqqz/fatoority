@@ -67,7 +67,9 @@ PRIVATE_METHODS = {
     ("SignedInvoice", "ValidateForIssuance"): "ValidateForIssuanceAt",
     ("Xml", "ValidateZatcaWithPreviousInvoiceHash"): "ValidateZatcaWithPreviousInvoiceHash",
     ("ZatcaClient", "WithTimeout"): "WithTimeoutMilliseconds",
+    ("ValidationResponse", "DecodeHttpResponse"): "DecodeHttpResponse",
     ("ZatcaHttpResponse", "AddHeader"): "AddHeader",
+    ("ZatcaHttpResponse", "MarkIncomplete"): "MarkIncomplete",
     ("ZatcaHttpResponse", "New"): "CreateWithoutHeaders",
     ("ZatcaHttpResponse", "RetryAfterSeconds"): "RetryAfterSeconds",
 } | {("ZatcaClient", f"Send{kind}Request"): f"Send{kind}Request"

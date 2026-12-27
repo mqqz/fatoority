@@ -16,6 +16,8 @@ namespace capi { struct BindingError; }
 class BindingError;
 namespace capi { struct ClearedInvoice; }
 class ClearedInvoice;
+namespace capi { struct HttpResponse; }
+class HttpResponse;
 namespace capi { struct SignedInvoice; }
 class SignedInvoice;
 namespace capi { struct ValidationResponse; }
@@ -44,9 +46,18 @@ public:
   /**
    * Decode the response to `operation` from its HTTP status and body, for example
    * one stored before a restart. The result is the same as from the client or the
-   * prepared request. A status or operation inside the body is ignored.
+   * prepared request. A status or operation inside the body is ignored. The body has to
+   * be complete.
    */
   inline static diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> decode_response(fatoora::InvoiceOperation operation, uint16_t status, diplomat::span<const uint8_t> body);
+
+  /**
+   * Decode the response to `operation`, also if its body is not complete, by the same
+   * rules as the prepared request. An incomplete response is never accepted and never
+   * a duplicate: it is a network error if the body matters, and otherwise the error of
+   * its status.
+   */
+  inline static diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> decode_http_response(fatoora::InvoiceOperation operation, const fatoora::HttpResponse& response);
 
   inline std::optional<uint16_t> http_status() const;
 

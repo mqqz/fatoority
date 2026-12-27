@@ -15,6 +15,9 @@ internal partial struct ZatcaHttpResponse
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_HttpResponse_add_header", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError AddHeader(ZatcaHttpResponse* handle, DiplomatSliceU8 name, DiplomatSliceU8 value);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_HttpResponse_mark_incomplete", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError MarkIncomplete(ZatcaHttpResponse* handle);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_HttpResponse_status", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern ushort Status(ZatcaHttpResponse* handle);
 

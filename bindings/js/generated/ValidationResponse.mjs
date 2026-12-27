@@ -2,6 +2,7 @@
 import { BindingError } from "./BindingError.mjs"
 import { ClearanceStatus } from "./ClearanceStatus.mjs"
 import { ClearedInvoice } from "./ClearedInvoice.mjs"
+import { HttpResponse } from "./HttpResponse.mjs"
 import { InvoiceOperation } from "./InvoiceOperation.mjs"
 import { InvoiceOutcome } from "./InvoiceOutcome.mjs"
 import { ReportingStatus } from "./ReportingStatus.mjs"
@@ -24,7 +25,7 @@ export class ValidationResponse {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("ValidationResponse has no public constructor; use ValidationResponse.decodeResponse");
+            throw new TypeError("ValidationResponse has no public constructor; use ValidationResponse.decodeResponse or ValidationResponse.decodeHttpResponse");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
@@ -45,7 +46,8 @@ export class ValidationResponse {
     /**
      * Decode the response to `operation` from its HTTP status and body, for example
      * one stored before a restart. The result is the same as from the client or the
-     * prepared request. A status or operation inside the body is ignored.
+     * prepared request. A status or operation inside the body is ignored. The body has to
+     * be complete.
      */
     static decodeResponse(operation, status, body) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
@@ -68,6 +70,32 @@ export class ValidationResponse {
             diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
             functionCleanupArena.free();
 
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * Decode the response to `operation`, also if its body is not complete, by the same
+     * rules as the prepared request. An incomplete response is never accepted and never
+     * a duplicate: it is a network error if the body matters, and otherwise the error of
+     * its status.
+     */
+    static decodeHttpResponse(operation, response) {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_ValidationResponse_decode_http_response(diplomatReceive.buffer, new InvoiceOperation(operation).ffiValue, response instanceof HttpResponse ? response.ffiValue : diplomatRuntime.typeError('response', 'HttpResponse'));
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new ValidationResponse(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
             diplomatReceive.free();
         }
     }

@@ -961,6 +961,21 @@ static void own_response(void) {
     /* An empty body needs no pointer. */
     assert(fatoora_http_response_new(503, NULL, 0, &response, &error) == FATOORA_OK);
     fatoora_http_response_free(response);
+    /* A stored duplicate, and then the same without its whole body. */
+    FatooraValidationResponse *validation = NULL;
+    response = NULL;
+    assert(fatoora_http_response_new(208, NULL, 0, &response, &error) == FATOORA_OK);
+    assert(fatoora_validation_response_decode_http_response(FATOORA_OPERATION_CLEARANCE, response, &validation, &error) == FATOORA_OK);
+    fatoora_validation_response_free(validation);
+    validation = NULL;
+    assert(fatoora_http_response_mark_incomplete(response, &error) == FATOORA_OK);
+    bool complete = true;
+    assert(fatoora_http_response_is_complete(response, &complete, &error) == FATOORA_OK && !complete);
+    assert(fatoora_validation_response_decode_http_response(FATOORA_OPERATION_CLEARANCE, response, &validation, &error) == FATOORA_NETWORK && !validation);
+    assert(fatoora_error_http_status(error) == 208 && fatoora_error_should_resend_to_confirm(error));
+    fatoora_error_free(error);
+    error = NULL;
+    fatoora_http_response_free(response);
     fatoora_production_request_free(request);
     fatoora_compliance_csid_free(credentials);
     fatoora_zatca_client_free(client);

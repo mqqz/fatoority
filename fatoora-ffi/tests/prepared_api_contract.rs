@@ -608,6 +608,21 @@ fn a_response_from_another_http_client_keeps_its_headers() {
 }
 
 #[test]
+fn a_stored_incomplete_response_is_decoded_without_its_request() {
+    let decode = ValidationResponse::decode_http_response;
+    let mut response = ok(HttpResponse::new(208, b""));
+    let whole = ok(decode(InvoiceOperation::Clearance, &response));
+    assert!(matches!(whole.outcome(), InvoiceOutcome::Duplicate));
+    ok(response.mark_incomplete());
+    assert!(!response.is_complete());
+    let error = decode(InvoiceOperation::Clearance, &response)
+        .err()
+        .unwrap();
+    assert_eq!((error.code(), error.http_status()), (7, Some(208)));
+    assert!(error.should_resend_to_confirm());
+}
+
+#[test]
 fn a_language_is_understood_or_refused() {
     let config = ok(Config::new(Environment::NonProduction));
     let client = ok(ZatcaClient::new(&config));

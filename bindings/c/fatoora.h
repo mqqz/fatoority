@@ -627,6 +627,8 @@ FatooraStatus fatoora_http_response_add_header(FatooraHttpResponse *self,
     const char *name,
     const char *value,
     FatooraError **error);
+FatooraStatus fatoora_http_response_mark_incomplete(FatooraHttpResponse *self,
+    FatooraError **error);
 FatooraStatus fatoora_http_response_status(const FatooraHttpResponse *self,
     uint16_t *out,
     FatooraError **error);
@@ -1559,6 +1561,10 @@ FatooraStatus fatoora_validation_response_decode_response(FatooraInvoiceOperatio
     uint16_t status,
     const uint8_t *body,
     size_t body_len,
+    FatooraValidationResponse **out,
+    FatooraError **error);
+FatooraStatus fatoora_validation_response_decode_http_response(FatooraInvoiceOperation operation,
+    const FatooraHttpResponse *response,
     FatooraValidationResponse **out,
     FatooraError **error);
 FatooraStatus fatoora_validation_response_http_status(const FatooraValidationResponse *self,

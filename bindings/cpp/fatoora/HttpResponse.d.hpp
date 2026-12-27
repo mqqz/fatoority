@@ -41,8 +41,10 @@ class HttpResponse {
 public:
 
   /**
-   * A complete response that you received with your own HTTP client, for `decode_response`
-   * of the request. Then add its headers: they say how long to wait.
+   * A response that you received with your own HTTP client or stored, for
+   * `decode_response` of the request or `ValidationResponse::decode_http_response`. Then
+   * add its headers: they say how long to wait. If part of the body is missing, call
+   * `mark_incomplete`.
    */
   inline static diplomat::result<std::unique_ptr<fatoora::HttpResponse>, std::unique_ptr<fatoora::BindingError>> new_(uint16_t status, diplomat::span<const uint8_t> body);
 
@@ -50,6 +52,12 @@ public:
    * Add a header to a response that you made yourself. Repeat it for each value.
    */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> add_header(std::string_view name, std::string_view value);
+
+  /**
+   * Say that part of the body is missing in a response that you made yourself, because
+   * the connection broke, for example. It is then never decoded as ZATCA's whole answer.
+   */
+  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> mark_incomplete();
 
   /**
    * The HTTP status.
@@ -77,8 +85,8 @@ public:
 
   /**
    * Whether the whole body was read. It is not if the connection broke, the request
-   * timed out or the body is larger than the limit. Do not store an incomplete
-   * response as ZATCA's answer.
+   * timed out or the body is larger than the limit. If you store an incomplete response,
+   * store that it is incomplete too.
    */
   inline bool is_complete() const;
 
