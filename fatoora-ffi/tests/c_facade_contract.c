@@ -567,6 +567,23 @@ static void cleared_invoice(const char *fixture) {
     assert(fatoora_cleared_invoice_qr_code(cleared, &xml, &error) == FATOORA_OK && *xml);
     fatoora_string_free(xml);
     assert(fatoora_cleared_invoice_verify_signature(cleared, &error) == FATOORA_OK);
+    {
+        /* The certificate next to the new signature, and the bytes of its key. */
+        FatooraCertificate *stamp_signer = NULL;
+        FatooraBytes *stamp_key = NULL;
+        FatooraPublicKey *no_key = NULL;
+        FatooraBytesView key_view = {0};
+        assert(fatoora_cleared_invoice_signer_certificate(cleared, &stamp_signer, &error) == FATOORA_OK);
+        assert(fatoora_certificate_public_key_spki_der(stamp_signer, &stamp_key, &error) == FATOORA_OK);
+        assert(fatoora_bytes_as_slice(stamp_key, &key_view, &error) == FATOORA_OK);
+        assert(key_view.len > 0 && key_view.data[0] == 0x30);
+        /* A P-256 key, like that of the simulation, is no key to sign with. */
+        assert(fatoora_certificate_public_key(stamp_signer, &no_key, &error) != FATOORA_OK);
+        fatoora_error_free(error);
+        error = NULL;
+        fatoora_bytes_free(stamp_key);
+        fatoora_certificate_free(stamp_signer);
+    }
     fatoora_cleared_invoice_free(cleared);
     cleared = NULL;
 

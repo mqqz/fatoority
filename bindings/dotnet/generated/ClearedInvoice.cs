@@ -216,6 +216,32 @@ public partial class ClearedInvoice: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>Certificate</c> allocated on Rust side.
+    /// </returns>
+    public Certificate SignerCertificate()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.ClearedInvoice>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ClearedInvoice.SignerCertificate(selfLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new Certificate(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
     private void Cleanup()
     {
         unsafe

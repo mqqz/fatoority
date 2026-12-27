@@ -60,6 +60,8 @@ namespace capi {
 
     bool fatoora_Certificate_permits_simplified_invoices(const _native::capi::Certificate* self);
 
+    _native::capi::Bytes* fatoora_Certificate_public_key_spki_der(const _native::capi::Certificate* self);
+
     typedef struct fatoora_Certificate_public_key_result {union {_native::capi::PublicKey* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_Certificate_public_key_result;
     fatoora_Certificate_public_key_result fatoora_Certificate_public_key(const _native::capi::Certificate* self);
 
@@ -217,6 +219,11 @@ inline bool _native::Certificate::permits_standard_invoices() const {
 inline bool _native::Certificate::permits_simplified_invoices() const {
     auto result = _native::capi::fatoora_Certificate_permits_simplified_invoices(this->AsFFI());
     return result;
+}
+
+inline std::unique_ptr<_native::Bytes> _native::Certificate::public_key_spki_der() const {
+    auto result = _native::capi::fatoora_Certificate_public_key_spki_der(this->AsFFI());
+    return std::unique_ptr<_native::Bytes>(_native::Bytes::FromFFI(result));
 }
 
 inline _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>> _native::Certificate::public_key() const {

@@ -70,6 +70,13 @@ export class Certificate {
     permitsSimplifiedInvoices(): boolean;
 
     /**
+     * The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two
+     * certificates have the same key when these bytes are the same. `public_key` only
+     * reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+     */
+    publicKeySpkiDer(): Bytes;
+
+    /**
      * The public key. An error if it is not a secp256k1 key.
      */
     publicKey(): PublicKey;

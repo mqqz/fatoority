@@ -414,6 +414,12 @@ pub mod ffi {
         pub fn permits_simplified_invoices(&self) -> bool {
             self.0.permits_simplified_invoices()
         }
+        /// The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two
+        /// certificates have the same key when these bytes are the same. `public_key` only
+        /// reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+        pub fn public_key_spki_der(&self) -> Box<Bytes> {
+            Box::new(Bytes(self.0.public_key_spki_der()))
+        }
         /// The public key. An error if it is not a secp256k1 key.
         pub fn public_key(&self) -> Result<Box<PublicKey>, Box<BindingError>> {
             boundary(|| {

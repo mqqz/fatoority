@@ -739,6 +739,23 @@ class ContractsTest {
                 }
             }
         cleared(208, synthetic) { it.verifySignature() }
+        cleared(208, synthetic) { stamped ->
+            stamped.signerCertificate().use { signer ->
+                val der = signer.toDer().use { it.toByteArray() }
+                assertTrue(stamped.xml.contains(java.util.Base64.getEncoder().encodeToString(der)))
+                val key = signer.publicKeySpkiDer().use { it.toByteArray() }
+                assertEquals(0x30, key[0].toInt())
+                // A P-256 key, like that of the simulation: bytes to compare, but no key to sign with.
+                assertFailsWith<FatooraException> { signer.publicKey() }
+            }
+        }
+        cleared(202, File(root, "sandbox-202.json").readBytes()) { stamped ->
+            stamped.signerCertificate().use { signer ->
+                val key = signer.publicKeySpkiDer().use { it.toByteArray() }
+                val same = signer.publicKey().use { publicKey -> publicKey.toSpkiDer().use { it.toByteArray() } }
+                assertContentEquals(same, key)
+            }
+        }
         cleared(202, File(root, "sandbox-202.json").readBytes()) {
             val error = assertFailsWith<ClearedInvoiceException> { it.verifySignature() }
             assertEquals(listOf("invalid_signature", null, null), listOf(error.reason, error.field, error.httpStatus))

@@ -76,10 +76,45 @@ impl ClearedInvoice {
     ///   cannot check this kind of signature, for example when there are two. That says
     ///   nothing about the signature.
     pub fn verify_signature(&self) -> Result<(), ZatcaError> {
-        cleared::verify_signature(&self.xml).map_err(|problem| ZatcaError::ClearedInvoice {
-            http_status: None,
-            problem,
-        })
+        cleared::verify_signature(&self.xml).map_err(not_from_a_request)
+    }
+
+    /// The certificate that is next to the new signature in the XML, to record who signed or
+    /// to notice that the key changed.
+    ///
+    /// It is read and not checked: call [`verify_signature`](Self::verify_signature) to know
+    /// that the signature was made with its key. Neither says that the certificate is
+    /// ZATCA's. ZATCA publishes no certificate for its stamp, so the SDK cannot check that,
+    /// and comparing it with the one of earlier cleared invoices is the only check there is.
+    /// Compare [`Certificate::public_key_spki_der`](crate::certificate::Certificate::public_key_spki_der):
+    /// the simulation signs with a P-256 key, for which
+    /// [`public_key`](crate::certificate::Certificate::public_key) is an error. In the
+    /// developer sandbox it is the public sample certificate, which did not sign.
+    ///
+    /// ```
+    /// # fn run(cleared: &fatoora_core::api::ClearedInvoice, known_key: &[u8]) -> Result<(), fatoora_core::api::ZatcaError> {
+    /// cleared.verify_signature()?;
+    /// let certificate = cleared.signer_certificate()?;
+    /// if certificate.public_key_spki_der() != known_key {
+    ///     // A new key: look at certificate.subject(), issuer() and not_after().
+    /// }
+    /// # Ok(()) }
+    /// ```
+    ///
+    /// # Errors
+    /// [`ZatcaError::ClearedInvoice`] with
+    /// [`UnsupportedSignature`](ClearedInvoiceProblem::UnsupportedSignature) if the XML does
+    /// not have exactly one certificate that can be read.
+    pub fn signer_certificate(&self) -> Result<crate::certificate::Certificate, ZatcaError> {
+        cleared::signer_certificate(&self.xml).map_err(not_from_a_request)
+    }
+}
+
+/// A problem that reading the stored invoice found: nothing was sent, so it has no status.
+fn not_from_a_request(problem: ClearedInvoiceProblem) -> ZatcaError {
+    ZatcaError::ClearedInvoice {
+        http_status: None,
+        problem,
     }
 }
 

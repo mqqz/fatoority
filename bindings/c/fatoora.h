@@ -454,6 +454,9 @@ FatooraStatus fatoora_certificate_permits_standard_invoices(const FatooraCertifi
 FatooraStatus fatoora_certificate_permits_simplified_invoices(const FatooraCertificate *self,
     bool *out,
     FatooraError **error);
+FatooraStatus fatoora_certificate_public_key_spki_der(const FatooraCertificate *self,
+    FatooraBytes **out,
+    FatooraError **error);
 FatooraStatus fatoora_certificate_public_key(const FatooraCertificate *self,
     FatooraPublicKey **out,
     FatooraError **error);
@@ -487,6 +490,9 @@ FatooraStatus fatoora_cleared_invoice_qr_code(const FatooraClearedInvoice *self,
     char **out,
     FatooraError **error);
 FatooraStatus fatoora_cleared_invoice_verify_signature(const FatooraClearedInvoice *self,
+    FatooraError **error);
+FatooraStatus fatoora_cleared_invoice_signer_certificate(const FatooraClearedInvoice *self,
+    FatooraCertificate **out,
     FatooraError **error);
 void fatoora_cleared_invoice_free(FatooraClearedInvoice *self);
 FatooraStatus fatoora_compliance_csid_new(FatooraEnvironment environment,

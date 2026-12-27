@@ -279,6 +279,22 @@ impl Certificate {
             .map_err(spki_error)
     }
 
+    /// The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two certificates
+    /// have the same key when these bytes are the same.
+    ///
+    /// [`public_key`](Self::public_key) only reads a secp256k1 key, the kind that ZATCA
+    /// issues to taxpayers. The certificate on a
+    /// [cleared invoice](crate::api::ClearedInvoice::signer_certificate) can have another
+    /// kind, such as P-256.
+    #[allow(clippy::missing_panics_doc)] // The key was decoded from DER with the certificate.
+    pub fn public_key_spki_der(&self) -> Vec<u8> {
+        self.inner
+            .tbs_certificate()
+            .subject_public_key_info()
+            .to_der()
+            .expect("a decoded key has an encoding")
+    }
+
     pub(crate) fn inner(&self) -> &x509_cert::Certificate {
         &self.inner
     }

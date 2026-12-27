@@ -8,6 +8,7 @@
 #include "diplomat_runtime.h"
 
 #include "BindingError.d.h"
+#include "Certificate.d.h"
 
 #include "ClearedInvoice.d.h"
 
@@ -30,6 +31,9 @@ fatoora_ClearedInvoice_qr_code_result fatoora_ClearedInvoice_qr_code(const Clear
 
 typedef struct fatoora_ClearedInvoice_verify_signature_result {union { BindingError* err;}; bool is_ok;} fatoora_ClearedInvoice_verify_signature_result;
 fatoora_ClearedInvoice_verify_signature_result fatoora_ClearedInvoice_verify_signature(const ClearedInvoice* self);
+
+typedef struct fatoora_ClearedInvoice_signer_certificate_result {union {Certificate* ok; BindingError* err;}; bool is_ok;} fatoora_ClearedInvoice_signer_certificate_result;
+fatoora_ClearedInvoice_signer_certificate_result fatoora_ClearedInvoice_signer_certificate(const ClearedInvoice* self);
 
 void fatoora_ClearedInvoice_destroy(ClearedInvoice* self);
 

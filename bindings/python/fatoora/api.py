@@ -507,6 +507,15 @@ class Certificate(_Owned):
         """The public key. Raises ``InvalidInputError`` when it is not a secp256k1 key."""
         return PublicKey._wrap(self._invoke("public_key"))
 
+    @property
+    def public_key_spki_der(self) -> bytes:
+        """The DER ``SubjectPublicKeyInfo`` of the key, whatever kind of key it is.
+
+        Two certificates have the same key when these bytes are equal. ``public_key`` only
+        reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+        """
+        return self._invoke("public_key_spki_der")
+
 
 class PublicKey(_Owned):
     """A secp256k1 public key, from a certificate or for building a CSR for a key held in
@@ -932,6 +941,19 @@ class ClearedInvoice(_Owned):
         sandbox, whose sample certificate does not belong to the signature.
         """
         self._invoke("verify_signature")
+
+    @property
+    def signer_certificate(self) -> "Certificate":
+        """The certificate that is next to the new signature in the XML, to record who signed
+        or to notice that the key changed.
+
+        It is read and not checked: ``verify_signature`` says whether its key made the
+        signature, and nothing says that it is ZATCA's. Compare ``public_key_spki_der`` of
+        the certificates: the simulation signs with a P-256 key, for which ``public_key``
+        raises. Raises ``ClearedInvoiceError`` (``unsupported_signature``) if the XML does
+        not have exactly one certificate that can be read.
+        """
+        return Certificate._wrap(self._invoke("signer_certificate"))
 
 
 class ValidationResponse(_Owned):

@@ -24,6 +24,9 @@ internal partial struct ClearedInvoice
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ClearedInvoice_verify_signature", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError VerifySignature(ClearedInvoice* handle);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ClearedInvoice_signer_certificate", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultCertificateBindingError SignerCertificate(ClearedInvoice* handle);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ClearedInvoice_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(ClearedInvoice* handle);
 }

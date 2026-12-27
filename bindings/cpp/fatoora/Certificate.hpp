@@ -60,6 +60,8 @@ namespace capi {
 
     bool fatoora_Certificate_permits_simplified_invoices(const fatoora::capi::Certificate* self);
 
+    fatoora::capi::Bytes* fatoora_Certificate_public_key_spki_der(const fatoora::capi::Certificate* self);
+
     typedef struct fatoora_Certificate_public_key_result {union {fatoora::capi::PublicKey* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_Certificate_public_key_result;
     fatoora_Certificate_public_key_result fatoora_Certificate_public_key(const fatoora::capi::Certificate* self);
 
@@ -217,6 +219,11 @@ inline bool fatoora::Certificate::permits_standard_invoices() const {
 inline bool fatoora::Certificate::permits_simplified_invoices() const {
     auto result = fatoora::capi::fatoora_Certificate_permits_simplified_invoices(this->AsFFI());
     return result;
+}
+
+inline std::unique_ptr<fatoora::Bytes> fatoora::Certificate::public_key_spki_der() const {
+    auto result = fatoora::capi::fatoora_Certificate_public_key_spki_der(this->AsFFI());
+    return std::unique_ptr<fatoora::Bytes>(fatoora::Bytes::FromFFI(result));
 }
 
 inline diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>> fatoora::Certificate::public_key() const {

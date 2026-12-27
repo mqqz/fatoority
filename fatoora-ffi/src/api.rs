@@ -1192,6 +1192,18 @@ pub mod ffi {
         pub fn verify_signature(&self) -> Result<(), Box<BindingError>> {
             boundary(|| self.0.verify_signature().map_err(core_error))
         }
+        /// The certificate that is next to the new signature in the XML, to record who signed
+        /// or to notice that the key changed. It is read and not checked: `verify_signature`
+        /// says whether its key made the signature, and nothing says that it is ZATCA's.
+        /// Compare `public_key_spki_der` of the certificates: the simulation signs with a
+        /// P-256 key, for which `public_key` is an error. An error if the XML does not have
+        /// exactly one certificate that can be read.
+        pub fn signer_certificate(&self) -> Result<Box<Certificate>, Box<BindingError>> {
+            boundary(|| {
+                let certificate = self.0.signer_certificate().map_err(core_error)?;
+                Ok(Box::new(Certificate(certificate)))
+            })
+        }
     }
     impl ValidationResponse {
         /// Decode the response to `operation` from its HTTP status and body, for example

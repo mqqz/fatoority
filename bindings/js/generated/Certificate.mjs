@@ -350,6 +350,24 @@ export class Certificate {
     }
 
     /**
+     * The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two
+     * certificates have the same key when these bytes are the same. `public_key` only
+     * reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+     */
+    publicKeySpkiDer() {
+
+        const result = wasm.fatoora_Certificate_public_key_spki_der(this.ffiValue);
+
+        try {
+            return new Bytes(diplomatRuntime.internalConstructor, result, []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+        }
+    }
+
+    /**
      * The public key. An error if it is not a secp256k1 key.
      */
     publicKey() {
