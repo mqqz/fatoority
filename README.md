@@ -41,6 +41,13 @@ With bindings and support for many programming languages:
 
 - 🔌 Also, a Command Line Interface (CLI) Tool  <a href="https://crates.io/crates/fatoora-cli"><img src="https://img.shields.io/crates/v/fatoora-cli?logo=rust&label=fatoora-cli" alt="fatoora-cli Crates.io Version"/></a>
 
+## 🏆 Why use fatoority for ZATCA e-invoicing?
+
+- 🚀 **Fast, and light enough for serverless.** Over 200× faster validation than ZATCA's .NET SDK, with a quicker cold start (50 ms vs. 250 ms to sign an invoice) and a smaller footprint (16 MB vs. 105 MB). [See the ZATCA SDK benchmarks](https://docs.fatoority.com/benchmarks/).
+- 📦 **Everything in one package.** Create, sign and validate invoices inside your app, without calling ZATCA's SDK or adding a separate Java runtime. Only the requests to ZATCA use the network.
+- 📱 **Runs where your app runs.** Add Saudi e-invoicing to a server, a browser (through WebAssembly), a Flutter app or a native Android app. They all share one Rust core, so an invoice comes out the same everywhere.
+- 🧪 **Tested hard.** Over 1,000 tests cover 98% of the Rust code. We fuzz the XML, QR and signing inputs, run property tests on the calculations, and [check our results against ZATCA's own SDK](https://docs.fatoority.com/development/sdk-parity/).
+
 > **Disclaimer**:
 > `fatoority` is not affiliated, associated, authorized, endorsed by, or in any way officially connected with ZATCA (Zakat, Tax and Customs Authority), or any of its subsidiaries or its affiliates.
 > The official ZATCA website can be found at https://zatca.gov.sa.
@@ -68,24 +75,18 @@ For local XML output, start with [invoice creation](https://docs.fatoority.com/g
 | 📩 [CSR Generation](https://docs.fatoority.com/guides/csr/) | Generate signing keys and certificate requests for device onboarding. |
 | 📨 [API Requests](https://docs.fatoority.com/guides/api/) | Obtain and renew credentials, check compliance, report simplified invoices, and request standard-invoice clearance. |
 
-Local invoice processing needs no official SDK installation or network access.
-The Rust core has no Java dependency.
-Use the JavaScript WebAssembly package in Node.js or a browser, the Dart package in
-Flutter apps for mobile and desktop, and the Kotlin/Java artifact in native Android apps. API calls require network access; prepared
-requests let you use your own HTTP transport.
+## 🧰 Free ZATCA tools
 
-🚀 The recorded .NET benchmarks measured hashing at 9.1–14.4×, signing at 10.6–15.0×,
-and validation at over 200× the speed of the official .NET SDK on the tested
-fixtures. Against the official Java SDK, the recorded Java benchmarks measured
-hashing at 2.0–2.6×, signing at 3.3–4.3×, and validation at 75–85×. The
-separate CLI hashing benchmark measured about 187×, including
-process startup. See [benchmarks](https://docs.fatoority.com/benchmarks/) for
-hardware, versions, timings, and reproduction instructions.
+Try fatoority in your browser before you install anything. Nothing you paste is uploaded.
 
-⚙️ The test suite includes property tests, fuzzing, and recorded comparisons with
-the official SDK. See [SDK compatibility](https://docs.fatoority.com/development/sdk-parity/)
-for the tested scope. Local validation does not establish certificate issuer
-trust or ZATCA gateway acceptance.
+- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): check an invoice against the UBL schema and all 257 business rules
+- [ZATCA QR code decoder](https://fatoority.com/tools/qr-decoder/): read the seller, VAT number and totals in a QR code
+- [Invoice hash calculator](https://fatoority.com/tools/invoice-hash/): compute the hash and compare it with the one in the XML
+- [Sample invoice generator](https://fatoority.com/tools/sample-invoice/): get a valid invoice XML to test with
+- [Invoice XML viewer](https://fatoority.com/tools/xml-visualiser/): see the XML as a readable invoice
+- [CSR decoder](https://fatoority.com/tools/csr-decoder/) and [CSID certificate inspector](https://fatoority.com/tools/certificate-inspector/): see what a CSR or certificate contains
+
+Got an error from ZATCA? Look it up in [ZATCA errors explained](https://fatoority.com/errors/).
 
 ## 📥 Installation
 <details>
@@ -441,11 +442,6 @@ For discounts, mixed VAT, credit notes, and prepayments, see the
 ## 🤝 Contributing
 
 Contributions are always welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
-
-## 🪧 Roadmap
-- Increase test coverage to 100% (Inshallah)
-- Expand bindings to other languages (subject to demand)
-- PDF invoice generation
 
 ## Author 🤓
 
