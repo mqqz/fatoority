@@ -72,13 +72,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok(validated) => validated,
         Err(error) => {
             for finding in error.findings() {
-                eprintln!("{} {}", finding.finding.code, finding.finding.message);
+                eprintln!("{} {}", finding.code(), finding.message());
             }
             return Err("Local ZATCA validation failed; nothing was saved".into());
         }
     };
     for warning in validated.warnings() {
-        println!("Warning: {} {}", warning.finding.code, warning.finding.message);
+        println!("Warning: {} {}", warning.code(), warning.message());
     }
     println!("Local ZATCA validation: passed");
 

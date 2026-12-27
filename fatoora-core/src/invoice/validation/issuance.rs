@@ -74,7 +74,11 @@ impl LocallyValidatedInvoice {
 }
 
 /// Why a signed invoice did not pass [`Validator::validate_for_issuance`].
-#[derive(Debug, thiserror::Error)]
+///
+/// `Debug` lists the code, severity and location of each finding. It leaves out their
+/// messages, which can quote the invoice, and the coverage of the report: read those from
+/// [`findings`](Self::findings) and [`report`](Self::report).
+#[derive(thiserror::Error)]
 #[non_exhaustive]
 pub enum IssuanceValidationError {
     /// The checks ran and at least one of them found an error.
@@ -90,6 +94,58 @@ pub enum IssuanceValidationError {
     /// Validation stopped before every stage was complete, so nothing is established.
     #[error("{0}")]
     Execution(#[from] ZatcaValidationError),
+}
+
+// Manual impl: the report lists more than a hundred assertions, and `?` in `main` prints this.
+impl std::fmt::Debug for IssuanceValidationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut output = match self {
+            Self::Invalid { .. } => f.debug_struct("Invalid"),
+            Self::Execution(error) => {
+                let mut output = f.debug_struct("Execution");
+                output
+                    .field("kind", &error.kind)
+                    .field("stage", &error.stage);
+                output
+            }
+        };
+        let findings: Vec<_> = self.findings().map(Brief).collect();
+        output.field("findings", &findings).finish_non_exhaustive()
+    }
+}
+
+/// A finding without its message.
+struct Brief<'a>(&'a ZatcaFinding);
+
+impl std::fmt::Debug for Brief<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let severity = match self.0.severity() {
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+        };
+        write!(f, "{} ({severity})", self.0.code())?;
+        match self.0.location() {
+            None => Ok(()),
+            Some(ValidationLocation::Field(name)) => write!(f, " at {name}"),
+            Some(ValidationLocation::XPath(path)) => {
+                // `/*[local-name()='Invoice' and namespace-uri()='urn:...'][1]` as `/Invoice[1]`.
+                f.write_str(" at ")?;
+                let mut steps = path.split("/*[local-name()='");
+                f.write_str(steps.next().unwrap_or_default())?;
+                for step in steps {
+                    match step.split_once("' and ").zip(step.split_once("'][")) {
+                        Some(((name, _), (_, index))) => write!(f, "/{name}[{index}")?,
+                        None => write!(f, "/{step}")?,
+                    }
+                }
+                Ok(())
+            }
+            Some(ValidationLocation::Xml { line, column }) => {
+                write!(f, " at line {line}")?;
+                column.map_or(Ok(()), |column| write!(f, ", column {column}"))
+            }
+        }
+    }
 }
 
 impl IssuanceValidationError {
@@ -135,14 +191,14 @@ fn all_findings<'a>(
 }
 
 fn is_error(finding: &&ZatcaFinding) -> bool {
-    finding.finding.severity == Severity::Error
+    finding.severity() == Severity::Error
 }
 
 fn summary(report: &ZatcaValidationReport, additional: &[ZatcaFinding]) -> String {
     let mut codes: Vec<&str> = Vec::new();
     for finding in all_findings(report, additional).filter(is_error) {
-        if !codes.contains(&finding.finding.code.as_str()) {
-            codes.push(&finding.finding.code);
+        if !codes.contains(&finding.code()) {
+            codes.push(finding.code());
         }
     }
     if codes.is_empty() {

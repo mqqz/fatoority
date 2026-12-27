@@ -456,7 +456,7 @@ fn oversized_qr_timestamp_is_rejected_without_truncation() {
 
 #[test]
 fn generated_qr_uses_payable_for_rounding_and_prepayments() {
-    use crate::invoice::{sign::InvoiceSigner, xml::parse::parse_finalized_invoice_xml};
+    use crate::invoice::{FinalizedInvoice, sign::InvoiceSigner};
     let root = fixtures().join("sdk-parity");
     let signer = InvoiceSigner::from_der(
         &fs::read(root.join("credentials/certificate.der")).unwrap(),
@@ -484,7 +484,7 @@ fn generated_qr_uses_payable_for_rounding_and_prepayments() {
                 ">1000.00</cbc:PayableAmount>",
                 &format!(">{payable}</cbc:PayableAmount>"),
             );
-        let invoice = parse_finalized_invoice_xml(&input).unwrap();
+        let invoice = FinalizedInvoice::from_xml(&input).unwrap();
         let typed = invoice.sign(&signer).unwrap();
         let accessor_tags =
             independent::tlv(&Base64::decode_vec(typed.qr_code()).unwrap()).unwrap();

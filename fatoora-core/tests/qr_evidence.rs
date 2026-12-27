@@ -52,8 +52,7 @@ fn generated_fields_match_recorded_sdk_and_explicit_currency_policy() {
         );
         let xml = signer.sign_xml(&input).unwrap();
         if !name.starts_with("decimal-") {
-            let imported =
-                fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(&xml).unwrap();
+            let imported = fatoora_core::invoice::SignedInvoice::from_xml(&xml).unwrap();
             assert_eq!(imported.xml(), xml);
             assert_eq!(imported.qr_code(), independent::text(&independent::document(&xml).unwrap(), "//cac:AdditionalDocumentReference[cbc:ID='QR']/cac:Attachment/cbc:EmbeddedDocumentBinaryObject").unwrap());
         }

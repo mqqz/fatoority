@@ -1,6 +1,6 @@
 use fatoora_core::api::{ClearanceMode, CsidCredentials, Production, ZatcaClient};
 use fatoora_core::config::{Config, Environment};
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+use fatoora_core::invoice::SignedInvoice;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -10,7 +10,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = ZatcaClient::new(Config::new(environment))?;
     let credentials = CsidCredentials::<Production>::new(environment, None, token, secret);
     let xml = std::fs::read_to_string("signed.xml")?;
-    let invoice = parse_signed_invoice_xml(&xml)?;
+    let invoice = SignedInvoice::from_xml(&xml)?;
     let response = client.report_simplified_invoice(&invoice, &credentials, ClearanceMode::Disabled, Some("en")).await?;
     response.ensure_accepted()?;
     println!("Invoice reporting accepted");

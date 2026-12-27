@@ -3,12 +3,9 @@ mod common;
 
 use base64ct::{Base64, Encoding};
 use fatoora_core::invoice::validation::{ValidationLayer, Validator, XmlValidationError};
-use fatoora_core::invoice::xml::{
-    InvoiceXmlError, XmlFormat,
-    parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml},
-};
+use fatoora_core::invoice::xml::{InvoiceXmlError, XmlFormat};
 use fatoora_core::invoice::{
-    FinalizedInvoice, InvoiceBuilder, InvoiceError, InvoiceSubType, InvoiceType,
+    FinalizedInvoice, InvoiceBuilder, InvoiceError, InvoiceSubType, InvoiceType, SignedInvoice,
 };
 use fatoora_core::invoice::{compute_invoice_hash, sign::InvoiceSigner};
 use fatoora_core::{Decimal, ErrorKind};
@@ -26,8 +23,8 @@ fn construction_import_signing_and_validation_use_direct_methods() {
     );
     let xml = serialize(&invoice).unwrap();
     let compact = invoice.to_xml_with_format(XmlFormat::Compact).unwrap();
-    let imported = parse_finalized_invoice_xml(&xml).unwrap();
-    assert_eq!(parse_finalized_invoice_xml(&compact).unwrap(), imported);
+    let imported = FinalizedInvoice::from_xml(&xml).unwrap();
+    assert_eq!(FinalizedInvoice::from_xml(&compact).unwrap(), imported);
     assert_eq!(imported.data().id(), invoice.data().id());
     assert_eq!(imported.data().line_items(), invoice.data().line_items());
     assert_eq!(imported.totals(), invoice.totals());
@@ -50,11 +47,11 @@ fn construction_import_signing_and_validation_use_direct_methods() {
         signed.invoice_hash(),
         &compute_invoice_hash(signed.xml()).unwrap()
     );
-    let imported = parse_signed_invoice_xml(signed.xml()).unwrap();
+    let imported = SignedInvoice::from_xml(signed.xml()).unwrap();
     assert_eq!(imported.into_xml(), signed.xml());
     let raw_signed = signer.sign_xml(&xml).unwrap();
     assert_eq!(
-        parse_signed_invoice_xml(&raw_signed).unwrap().into_xml(),
+        SignedInvoice::from_xml(&raw_signed).unwrap().into_xml(),
         raw_signed
     );
 }

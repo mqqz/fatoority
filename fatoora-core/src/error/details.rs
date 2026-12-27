@@ -198,6 +198,9 @@ impl CsrError {
             Self::DerEncode { context, source } => {
                 json!({"type": "der_encode", "context": context, "diagnostics": [diagnostic_json(source)]})
             }
+            Self::Decode(source) => {
+                json!({"type": "csr_decode", "diagnostics": [diagnostic_json(source)]})
+            }
             Self::AddExtension { which, message } => {
                 json!({"type": "csr_extension", "extension": which, "diagnostics": [{"message": message}]})
             }

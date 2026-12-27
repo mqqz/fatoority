@@ -843,7 +843,7 @@ impl TryFrom<&str> for InvoiceHash {
 /// whitespace between elements changes.
 ///
 /// This function does not check the signature or compare the result with the hash inside
-/// the invoice. [`xml::parse::parse_signed_invoice_xml`] does both.
+/// the invoice. [`SignedInvoice::from_xml`] does both.
 ///
 /// # Examples
 /// ```rust
@@ -1418,7 +1418,7 @@ impl OriginalInvoiceRef {
 /// let invoice_type = InvoiceType::Prepayment(InvoiceSubType::Standard);
 /// assert!(!invoice_type.is_simplified());
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum InvoiceType {
     /// Tax invoice (UNTDID 1001 code `388`).
     Tax(InvoiceSubType),

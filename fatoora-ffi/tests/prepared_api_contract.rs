@@ -131,10 +131,9 @@ fn prepared_invoices_own_wire_data_and_decode_operation_specific_outcomes() {
         }
         let owned_body = ok(request.body());
         let body: Value = serde_json::from_slice(owned_body.as_slice()).unwrap();
-        let source = fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(
-            std::str::from_utf8(xml).unwrap(),
-        )
-        .unwrap();
+        let source =
+            fatoora_core::invoice::SignedInvoice::from_xml(std::str::from_utf8(xml).unwrap())
+                .unwrap();
         assert_eq!(
             body,
             json!({"uuid":source.uuid(), "invoiceHash":source.invoice_hash(), "invoice":Base64::encode_string(xml)})

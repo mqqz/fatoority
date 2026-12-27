@@ -80,73 +80,123 @@ impl ParseError {
     }
 }
 
-/// Parse supported invoice fields and check the modeled supplied amounts.
-///
-/// Runs wrapper constructors and builder field checks. It does not validate the
-/// XSD, run full business rules, or verify signatures.
-///
-/// # Examples
-/// ```rust,no_run
-/// use fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml;
-///
-/// let xml = std::fs::read_to_string("invoice.xml")?;
-/// let invoice = parse_finalized_invoice_xml(&xml)?;
-/// # let _ = invoice;
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// ```
-///
-/// # Errors
-/// Returns [`ParseError`] if the XML is invalid or required fields are missing.
-pub fn parse_finalized_invoice_xml(xml: &str) -> Result<FinalizedInvoice, ParseError> {
-    let doc = lexical::document(xml).map_err(|e| ParseError::XmlParse(format!("{e:?}")))?;
-    parse_finalized_invoice_doc(&doc)
+impl FinalizedInvoice {
+    /// Read an invoice from its XML, and check the fields and amounts that this crate models.
+    ///
+    /// Runs wrapper constructors and builder field checks. It does not validate the
+    /// XSD, run full business rules, or verify signatures. For an invoice that is signed, use
+    /// [`SignedInvoice::from_xml`].
+    ///
+    /// # Examples
+    /// ```rust,no_run
+    /// use fatoora_core::invoice::FinalizedInvoice;
+    ///
+    /// let xml = std::fs::read_to_string("invoice.xml")?;
+    /// let invoice = FinalizedInvoice::from_xml(&xml)?;
+    /// # let _ = invoice;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`ParseError`] if the XML is invalid or required fields are missing.
+    pub fn from_xml(xml: &str) -> Result<Self, ParseError> {
+        let doc = lexical::document(xml).map_err(|e| ParseError::XmlParse(format!("{e:?}")))?;
+        parse_finalized_invoice_doc(&doc)
+    }
+
+    /// Read a file and pass it to [`from_xml`](Self::from_xml).
+    ///
+    /// # Errors
+    /// Returns [`ParseError::Io`] if the file cannot be read, and the errors of
+    /// [`from_xml`](Self::from_xml).
+    pub fn from_file(path: impl AsRef<Path>) -> Result<Self, ParseError> {
+        Self::from_xml(&read_file(path.as_ref())?)
+    }
 }
 
-/// File variant of [`parse_finalized_invoice_xml`], with the same guarantees.
+impl SignedInvoice {
+    /// Read a signed invoice from its XML, and keep that exact text.
+    ///
+    /// Applies the same field and amount checks as [`FinalizedInvoice::from_xml`].
+    /// Verifies local signature, digest and QR consistency using the embedded certificate.
+    /// Does not establish certificate trust, clearance, XSD, or full business-rule compliance.
+    /// Success must not be treated as proof of issuer trust or ZATCA acceptance.
+    ///
+    /// # Examples
+    /// ```rust,no_run
+    /// use fatoora_core::invoice::SignedInvoice;
+    ///
+    /// let invoice = SignedInvoice::from_xml(&std::fs::read_to_string("signed.xml")?)?;
+    /// println!("{}", invoice.invoice_hash());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`ParseError`] if the XML is invalid, required fields are missing, or the
+    /// signature, the digest or the QR code does not belong to the invoice.
+    pub fn from_xml(xml: &str) -> Result<Self, ParseError> {
+        let doc = lexical::document(xml).map_err(|e| ParseError::XmlParse(format!("{e:?}")))?;
+        let finalized = parse_finalized_invoice_doc(&doc)?;
+        let signing = parse_signed_properties(&doc)?;
+        let signed = finalized
+            .sign_with_bundle(signing, xml.to_string())
+            .map_err(ParseError::from)?;
+        Ok(signed)
+    }
+
+    /// Read a file and pass it to [`from_xml`](Self::from_xml).
+    ///
+    /// # Errors
+    /// Returns [`ParseError::Io`] if the file cannot be read, and the errors of
+    /// [`from_xml`](Self::from_xml).
+    pub fn from_file(path: impl AsRef<Path>) -> Result<Self, ParseError> {
+        Self::from_xml(&read_file(path.as_ref())?)
+    }
+}
+
+/// The former name of [`FinalizedInvoice::from_xml`].
 ///
 /// # Errors
-/// Returns [`ParseError`] if the file cannot be read or the XML is invalid.
+/// The same as [`FinalizedInvoice::from_xml`].
+#[deprecated(since = "0.9.0", note = "use `FinalizedInvoice::from_xml`")]
+pub fn parse_finalized_invoice_xml(xml: &str) -> Result<FinalizedInvoice, ParseError> {
+    FinalizedInvoice::from_xml(xml)
+}
+
+/// The former name of [`FinalizedInvoice::from_file`].
+///
+/// # Errors
+/// The same as [`FinalizedInvoice::from_file`].
+#[deprecated(since = "0.9.0", note = "use `FinalizedInvoice::from_file`")]
 pub fn parse_finalized_invoice_xml_file(
     path: impl AsRef<Path>,
 ) -> Result<FinalizedInvoice, ParseError> {
-    let path = path.as_ref();
-    let xml = std::fs::read_to_string(path).map_err(|e| ParseError::Io {
-        path: path.to_path_buf(),
-        source: e,
-    })?;
-    parse_finalized_invoice_xml(&xml)
+    FinalizedInvoice::from_file(path)
 }
 
-/// Parse supported invoice fields and extract signature material.
-///
-/// Applies the same field and amount checks as [`parse_finalized_invoice_xml`].
-/// Verifies local signature, digest and QR consistency using the embedded certificate.
-/// Does not establish certificate trust, clearance, XSD, or full business-rule compliance.
-/// A successful parse must not be treated as proof of issuer trust or ZATCA acceptance.
+/// The former name of [`SignedInvoice::from_xml`].
 ///
 /// # Errors
-/// Returns [`ParseError`] if the XML is invalid or required fields are missing.
+/// The same as [`SignedInvoice::from_xml`].
+#[deprecated(since = "0.9.0", note = "use `SignedInvoice::from_xml`")]
 pub fn parse_signed_invoice_xml(xml: &str) -> Result<SignedInvoice, ParseError> {
-    let doc = lexical::document(xml).map_err(|e| ParseError::XmlParse(format!("{e:?}")))?;
-    let finalized = parse_finalized_invoice_doc(&doc)?;
-    let signing = parse_signed_properties(&doc)?;
-    let signed = finalized
-        .sign_with_bundle(signing, xml.to_string())
-        .map_err(ParseError::from)?;
-    Ok(signed)
+    SignedInvoice::from_xml(xml)
 }
 
-/// File variant of [`parse_signed_invoice_xml`], with the same local integrity checks.
+/// The former name of [`SignedInvoice::from_file`].
 ///
 /// # Errors
-/// Returns [`ParseError`] if the file cannot be read or the XML is invalid.
+/// The same as [`SignedInvoice::from_file`].
+#[deprecated(since = "0.9.0", note = "use `SignedInvoice::from_file`")]
 pub fn parse_signed_invoice_xml_file(path: impl AsRef<Path>) -> Result<SignedInvoice, ParseError> {
-    let path = path.as_ref();
-    let xml = std::fs::read_to_string(path).map_err(|e| ParseError::Io {
+    SignedInvoice::from_file(path)
+}
+
+fn read_file(path: &Path) -> Result<String, ParseError> {
+    std::fs::read_to_string(path).map_err(|source| ParseError::Io {
         path: path.to_path_buf(),
-        source: e,
-    })?;
-    parse_signed_invoice_xml(&xml)
+        source,
+    })
 }
 
 fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, ParseError> {

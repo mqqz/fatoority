@@ -1,7 +1,6 @@
 //! Generated financial cases use integer cents as the independent oracle.
 mod common;
 use fatoora_core::Decimal;
-use fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml;
 use fatoora_core::invoice::{
     Adjustment, DocumentAdjustment, FinalizedInvoice, InvoiceBuilder, InvoiceFlags, InvoiceNote,
     InvoiceSubType, InvoiceType, LineItem, OriginalInvoiceRef, VatCategory,
@@ -220,7 +219,7 @@ proptest! {
         let (discount, charge) = adjustments(&lines, percent, charge);
         let invoice = build(&lines, discount, charge, lines[0].group, kind(code, standard), &text, flags);
         let xml = invoice.to_xml().unwrap();
-        let parsed = parse_finalized_invoice_xml(&xml).unwrap();
+        let parsed = FinalizedInvoice::from_xml(&xml).unwrap();
         let (a, b) = (invoice.data(), parsed.data());
         // Supported model projection. Signed XML byte identity has a separate contract.
         prop_assert_eq!(a.id(), b.id());
@@ -283,24 +282,21 @@ proptest! {
         for (field, cents) in [("PrepaidAmount", prepaid), ("PayableRoundingAmount", rounding), ("PayableAmount", payable)] {
             set_amount(&mut xml, field, cents);
         }
-        let parsed = parse_finalized_invoice_xml(&xml).unwrap();
+        let parsed = FinalizedInvoice::from_xml(&xml).unwrap();
         prop_assert_eq!(parsed.totals().prepaid_amount(), decimal(prepaid, 2));
         prop_assert_eq!(parsed.totals().payable_rounding_amount(), decimal(rounding, 2));
         prop_assert_eq!(parsed.totals().payable_amount(), decimal(payable, 2));
-        let reparsed = parse_finalized_invoice_xml(&parsed.to_xml().unwrap()).unwrap();
+        let reparsed = FinalizedInvoice::from_xml(&parsed.to_xml().unwrap()).unwrap();
         prop_assert_eq!(parsed.totals(), reparsed.totals());
         set_amount(&mut xml, "PayableAmount", payable + 1);
-        let error = parse_finalized_invoice_xml(&xml).unwrap_err();
+        let error = FinalizedInvoice::from_xml(&xml).unwrap_err();
         prop_assert!(matches!(error, fatoora_core::invoice::xml::parse::ParseError::InvalidValue { field: "PayableAmount", .. }), "unexpected error: {error}");
     }
 }
 
 #[test]
 fn free_text_survives_xml_serialization_and_signing() {
-    use fatoora_core::invoice::{
-        sign::InvoiceSigner,
-        xml::{XmlFormat, parse::parse_signed_invoice_xml},
-    };
+    use fatoora_core::invoice::{SignedInvoice, sign::InvoiceSigner, xml::XmlFormat};
     let signer = InvoiceSigner::from_der(
         include_bytes!("fixtures/sdk-parity/credentials/certificate.der"),
         include_bytes!("fixtures/sdk-parity/credentials/private-key.der"),
@@ -335,12 +331,12 @@ fn free_text_survives_xml_serialization_and_signing() {
             },
         ] {
             let xml = invoice.to_xml_with_format(format).unwrap();
-            let parsed = parse_finalized_invoice_xml(&xml).unwrap();
+            let parsed = FinalizedInvoice::from_xml(&xml).unwrap();
             assert_eq!(parsed.data().notes().first().unwrap().text(), text);
             assert_eq!(parsed.data().line_items()[0].description(), text);
         }
         let signed = invoice.sign(&signer).unwrap();
-        let parsed = parse_signed_invoice_xml(signed.xml()).unwrap();
+        let parsed = SignedInvoice::from_xml(signed.xml()).unwrap();
         assert_eq!(parsed.data().notes().first().unwrap().text(), text);
         assert_eq!(parsed.data().line_items()[0].description(), text);
         assert_eq!(

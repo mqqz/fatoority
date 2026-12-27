@@ -1,7 +1,7 @@
 #![no_main]
 
 use base64ct::{Base64, Encoding};
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+use fatoora_core::invoice::SignedInvoice;
 use libfuzzer_sys::fuzz_target;
 
 const INVOICE: &str = include_str!("../seeds/xml_parse/signed.xml");
@@ -40,7 +40,7 @@ fuzz_target!(|data: &[u8]| {
             .find("</cbc:EmbeddedDocumentBinaryObject>")
             .unwrap();
     let xml = format!("{}{}{}", &INVOICE[..start], encoded, &INVOICE[end..]);
-    if let Ok(invoice) = parse_signed_invoice_xml(&xml) {
+    if let Ok(invoice) = SignedInvoice::from_xml(&xml) {
         assert_eq!(invoice.xml(), xml);
         // A valid stream followed by one tag byte is a truncated header.
         // The decoder must reject it rather than silently accept a prefix.
@@ -56,6 +56,6 @@ fuzz_target!(|data: &[u8]| {
             Base64::encode_string(&truncated),
             &INVOICE[end..]
         );
-        assert!(parse_signed_invoice_xml(&malformed).is_err());
+        assert!(SignedInvoice::from_xml(&malformed).is_err());
     }
 });

@@ -70,6 +70,39 @@ pub struct ZatcaFinding {
     pub finding: ValidationFinding,
 }
 
+impl ZatcaFinding {
+    /// Library-owned rule identifier, such as `BR-KSA-08`, independent of the wording of the
+    /// message.
+    pub fn code(&self) -> &str {
+        &self.finding.code
+    }
+
+    /// Human-readable text; wording is not a stable API. It can quote values of the invoice.
+    pub fn message(&self) -> &str {
+        &self.finding.message
+    }
+
+    /// Whether the finding is a warning or an error.
+    pub fn severity(&self) -> Severity {
+        self.finding.severity
+    }
+
+    /// Layer that produced the finding.
+    pub fn layer(&self) -> ValidationLayer {
+        self.finding.layer
+    }
+
+    /// Where the finding applies, or `None` when the source cannot say it reliably.
+    pub fn location(&self) -> Option<&ValidationLocation> {
+        self.finding.location.as_ref()
+    }
+
+    /// Identifier of the rule assertion that produced the finding, for business-rule findings.
+    pub fn assertion_site(&self) -> Option<&str> {
+        self.assertion_site.as_deref()
+    }
+}
+
 /// Coverage and findings from one stage, including partial execution results.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ZatcaStageReport {
@@ -143,7 +176,7 @@ impl ZatcaValidationReport {
             stage
                 .findings
                 .iter()
-                .any(|finding| finding.finding.severity == Severity::Error)
+                .any(|finding| finding.severity() == Severity::Error)
         })
     }
 

@@ -131,14 +131,14 @@ fn d(s: &str) -> fatoora_core::Decimal {
 }
 #[test]
 fn xml_preserves_price_precision_and_finalized_totals() {
-    use fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml;
+    use fatoora_core::invoice::FinalizedInvoice;
     let inv = invoice(vec![line(d("0.3333333"), d("3"), d("15"))], d("0"), d("0"));
     let xml = inv.to_xml().unwrap();
     assert!(xml.contains(">0.3333333</cbc:PriceAmount>"));
     assert!(xml.contains(">1.00</cbc:LineExtensionAmount>"));
     assert!(xml.contains(">0.15</cbc:TaxAmount>"));
     assert!(xml.contains(">1.15</cbc:TaxInclusiveAmount>"));
-    let parsed = parse_finalized_invoice_xml(&xml).unwrap();
+    let parsed = FinalizedInvoice::from_xml(&xml).unwrap();
     assert_eq!(parsed.totals(), inv.totals());
     assert_eq!(parsed.data().line_items()[0].unit_price(), d("0.3333333"));
 }
@@ -191,13 +191,13 @@ fn arithmetic_overflow_is_an_error() {
 }
 #[test]
 fn parse_rejects_document_total_mismatch() {
-    use fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml;
+    use fatoora_core::invoice::FinalizedInvoice;
     let inv = invoice(vec![line(d("1"), d("1"), d("15"))], d("0"), d("0"));
     let xml = inv.to_xml().unwrap().replace(
         ">1.15</cbc:TaxInclusiveAmount>",
         ">1.16</cbc:TaxInclusiveAmount>",
     );
-    assert!(parse_finalized_invoice_xml(&xml).is_err());
+    assert!(FinalizedInvoice::from_xml(&xml).is_err());
 }
 #[test]
 fn computed_line_vat_uses_the_serialized_net_amount() {
@@ -207,11 +207,11 @@ fn computed_line_vat_uses_the_serialized_net_amount() {
 }
 #[test]
 fn official_payable_rounding_sample_preserves_supplied_line_vat() {
-    use fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml;
+    use fatoora_core::invoice::FinalizedInvoice;
     let xml = include_str!(
         "fixtures/invoices/Standard/Invoice/Standard Invoice with Payable Rounding Adjustment.xml"
     );
-    let inv = parse_finalized_invoice_xml(xml).unwrap();
+    let inv = FinalizedInvoice::from_xml(xml).unwrap();
     assert_eq!(inv.data().line_items()[0].vat_amount(), d("130.43"));
     assert_eq!(inv.totals().tax_amount(), d("130.44"));
     assert_eq!(inv.totals().payable_rounding_amount(), d("-0.01"));
@@ -326,7 +326,7 @@ fn official_sdk_numeric_rules() {
 }
 #[test]
 fn imported_category_tax_mismatch_is_rejected() {
-    use fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml;
+    use fatoora_core::invoice::FinalizedInvoice;
     let inv = invoice(vec![line(d("1"), d("1"), d("15"))], d("0"), d("0"));
     let xml = inv.to_xml().unwrap();
     let start = xml.find("<cac:TaxSubtotal>").unwrap();
@@ -335,7 +335,7 @@ fn imported_category_tax_mismatch_is_rejected() {
         &xml[..start],
         xml[start..].replacen(">0.15</cbc:TaxAmount>", ">0.16</cbc:TaxAmount>", 1)
     );
-    assert!(parse_finalized_invoice_xml(&changed).is_err());
+    assert!(FinalizedInvoice::from_xml(&changed).is_err());
 }
 
 fn invoice_builder_for_adjustments() -> fatoora_core::invoice::InvoiceBuilder {
@@ -414,7 +414,7 @@ fn supplied_line_total_is_checked_before_accepting_computed_vat() {
 
 #[test]
 fn nonstandard_vat_adjustments_preserve_category_and_amounts_on_import() {
-    use fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml;
+    use fatoora_core::invoice::FinalizedInvoice;
     for category in [
         VatCategory::Zero,
         VatCategory::Exempt,
@@ -433,7 +433,7 @@ fn nonstandard_vat_adjustments_preserve_category_and_amounts_on_import() {
             )
             .build()
             .unwrap();
-        let imported = parse_finalized_invoice_xml(&invoice.to_xml().unwrap()).unwrap();
+        let imported = FinalizedInvoice::from_xml(&invoice.to_xml().unwrap()).unwrap();
         assert_eq!(imported.data().vat_category(), category);
         assert_eq!(
             imported.data().allowance_reason(),

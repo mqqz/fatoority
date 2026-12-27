@@ -1110,10 +1110,9 @@ impl SignedInvoice {
     /// does not change the hash.
     ///
     /// It always equals [`compute_invoice_hash`](Self::compute_invoice_hash): signing and
-    /// [`parse_signed_invoice_xml`](super::xml::parse::parse_signed_invoice_xml) fail
-    /// unless the stored hash, the signature and the QR code match the XML, and a
-    /// `SignedInvoice` cannot be changed afterwards. It does not prove that the signing
-    /// certificate is trusted or that ZATCA accepted the invoice.
+    /// [`from_xml`](Self::from_xml) fail unless the stored hash, the signature and the QR code
+    /// match the XML, and a `SignedInvoice` cannot be changed afterwards. It does not prove
+    /// that the signing certificate is trusted or that ZATCA accepted the invoice.
     pub fn invoice_hash(&self) -> &InvoiceHash {
         self.signed_properties.invoice_hash()
     }

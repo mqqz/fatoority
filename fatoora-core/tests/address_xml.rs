@@ -1,12 +1,12 @@
 mod common;
 
 use fatoora_core::invoice::validation::Validator;
-use fatoora_core::invoice::xml::parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml};
+use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice};
 
 #[test]
 fn imports_optional_seller_address_fields_from_xml() {
     let original = include_str!("fixtures/invoices/sample-simplified-invoice.xml");
-    let absent = parse_finalized_invoice_xml(original).unwrap();
+    let absent = FinalizedInvoice::from_xml(original).unwrap();
     assert_eq!(
         absent
             .data()
@@ -37,14 +37,14 @@ fn imports_optional_seller_address_fields_from_xml() {
             "</cbc:BuildingNumber><cbc:PlotIdentification>0123</cbc:PlotIdentification>",
             1,
         );
-    let invoice = parse_finalized_invoice_xml(&xml).unwrap();
+    let invoice = FinalizedInvoice::from_xml(&xml).unwrap();
     let address = invoice.data().seller().address().unwrap();
     assert_eq!(address.additional_street(), Some("Second street"));
     assert_eq!(address.additional_number(), Some("0123"));
     assert_eq!(address.district(), Some("المربع | Al-Murabba"));
-    assert!(parse_signed_invoice_xml(&xml).is_err());
+    assert!(SignedInvoice::from_xml(&xml).is_err());
     let xml = common::fixture_signer().sign_xml(&xml).unwrap();
-    let signed = parse_signed_invoice_xml(&xml).unwrap();
+    let signed = SignedInvoice::from_xml(&xml).unwrap();
     assert_eq!(signed.data().seller().address().unwrap(), address);
     assert_eq!(signed.xml(), xml);
 }
@@ -56,7 +56,7 @@ fn serializes_and_imports_additional_number() {
     assert!(xml.contains("<cbc:PlotIdentification>5678</cbc:PlotIdentification>"));
     assert!(xml.contains("<cbc:CitySubdivisionName>Olaya</cbc:CitySubdivisionName>"));
     Validator::new().validate_xml(&xml).unwrap();
-    let imported = parse_finalized_invoice_xml(&xml).unwrap();
+    let imported = FinalizedInvoice::from_xml(&xml).unwrap();
     assert_eq!(
         imported
             .data()

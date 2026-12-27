@@ -98,7 +98,7 @@ async; this example runs on Tokio.
 ```rust
 use fatoora_core::api::{ClearanceMode, CsidCredentials, Production, ZatcaClient};
 use fatoora_core::config::{Config, Environment};
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+use fatoora_core::invoice::SignedInvoice;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -107,7 +107,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let credentials = CsidCredentials::<Production>::new(
         environment, None, std::env::var("ZATCA_TOKEN")?, std::env::var("ZATCA_SECRET")?,
     );
-    let invoice = parse_signed_invoice_xml(&std::fs::read_to_string("signed.xml")?)?;
+    let invoice = SignedInvoice::from_xml(&std::fs::read_to_string("signed.xml")?)?;
     let response = client
         .report_simplified_invoice(&invoice, &credentials, ClearanceMode::Disabled, Some("en"))
         .await?;
