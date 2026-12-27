@@ -279,6 +279,55 @@ public partial class Csr: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>PublicKey</c> allocated on Rust side.
+    /// </returns>
+    public PublicKey PublicKey()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.Csr>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.Csr.PublicKey(selfLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new PublicKey(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    public void Verify()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.Csr>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.Csr.Verify(selfLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return;
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
     private void Cleanup()
     {
         unsafe

@@ -24,6 +24,9 @@ internal partial struct SigningKey
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SigningKey_to_der", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultBytesBindingError ToDer(SigningKey* handle);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SigningKey_public_key", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultPublicKeyBindingError PublicKey(SigningKey* handle);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SigningKey_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(SigningKey* handle);
 }

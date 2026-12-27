@@ -403,6 +403,16 @@ final class Csr {
 
   /// The DER value of each attribute in the request.
   late final List<Uint8List> extensionValuesDer = _native(() => _takeBytesList(_raw.extensionValuesDer()));
+
+  /// The public key that the request asks a certificate for. Compare it with the public
+  /// key of your signing key before you send a request that you saved: a one-time
+  /// password is used up by the request. An error if it is not a secp256k1 key.
+  PublicKey publicKey() => _native(() => PublicKey._(_raw.publicKey()));
+
+  /// Checks that the request is signed by the private key of its public key. Reading a
+  /// request from DER or PEM does not check this. An error if the request was changed,
+  /// cut or signed with another key. It does not check the fields.
+  void verify() => _native(() => _raw.verify());
 }
 
 /// The device and organization details for a [Csr].
@@ -1624,6 +1634,11 @@ final class SigningKey {
 
   /// The private key as DER PKCS#8. Store it securely.
   Uint8List toDer() => _native(() => _takeBytes(_raw.toDer()));
+
+  /// The public key of this private key. It is not secret. Compare it with the public
+  /// key of a certificate request or of a certificate to see that they belong to this
+  /// key: two keys are the same when their DER bytes are.
+  PublicKey publicKey() => _native(() => PublicKey._(_raw.publicKey()));
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].

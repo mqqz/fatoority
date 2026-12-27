@@ -555,3 +555,151 @@ fn a_saved_csr_is_read_again() {
     assert_eq!(details["type"], "csr_decode");
     assert!(details["diagnostics"][0]["message"].is_string());
 }
+
+/// Issue 176: a saved request and a saved key can be checked before the OTP is used.
+#[test]
+fn a_saved_csr_and_key_show_that_they_belong_together() {
+    let key = SigningKey::generate();
+    let other = SigningKey::generate();
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&key, Environment::NonProduction)
+        .unwrap();
+
+    let saved = Csr::from_pem(&csr.to_pem().unwrap()).unwrap();
+    let saved_key = SigningKey::from_pem(&key.to_pem().unwrap()).unwrap();
+    saved.verify().unwrap();
+    assert_eq!(saved.public_key().unwrap(), saved_key.public_key());
+    assert_ne!(saved.public_key().unwrap(), other.public_key());
+    // The key of the request is that of the certificate that ZATCA issues for it.
+    assert_eq!(key.public_key().to_sec1().len(), 65);
+}
+
+#[test]
+fn a_changed_csr_does_not_verify() {
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&SigningKey::generate(), Environment::NonProduction)
+        .unwrap();
+    let der = csr.to_der().unwrap();
+
+    // One changed byte of the subject. The request still parses.
+    let name = b"Company";
+    let at = der
+        .windows(name.len())
+        .position(|window| window == name)
+        .expect("the organization name of the fixture");
+    let mut changed = der.clone();
+    changed[at] = b'c';
+    let changed = Csr::from_der(&changed).unwrap();
+    let error = changed.verify().unwrap_err();
+    assert!(
+        matches!(error, CsrError::InvalidSignature { .. }),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "invalid CSR signature: the request is not signed by the key that it names"
+    );
+    assert_eq!(error.kind(), ErrorKind::InvalidInput);
+
+    // The public key of another request, with the signature of this one.
+    let other = CsrProperties::new(fields())
+        .unwrap()
+        .build(&SigningKey::generate(), Environment::NonProduction)
+        .unwrap();
+    let key = csr.public_key().unwrap().to_sec1();
+    let other_key = other.public_key().unwrap().to_sec1();
+    let at = der
+        .windows(key.len())
+        .position(|window| window == key)
+        .expect("the public key of the request");
+    let mut swapped = der.clone();
+    swapped[at..at + key.len()].copy_from_slice(&other_key);
+    let swapped = Csr::from_der(&swapped).unwrap();
+    assert_eq!(swapped.public_key().unwrap(), other.public_key().unwrap());
+    assert!(matches!(
+        swapped.verify(),
+        Err(CsrError::InvalidSignature { .. })
+    ));
+}
+
+/// A request from ZATCA's SDK, whose signature has the high form of `s`, is valid too.
+#[test]
+fn a_request_of_another_signer_with_a_high_s_signature_verifies() {
+    let der = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/sdk-parity/cases/csr-en-group-production/sdk.csr.der"),
+    )
+    .unwrap();
+    let csr = Csr::from_der(&der).unwrap();
+    csr.verify().unwrap();
+    csr.public_key().unwrap();
+}
+
+/// The library only checks ECDSA with SHA-256, which is what ZATCA takes.
+#[test]
+fn a_request_with_another_signature_algorithm_does_not_verify() {
+    let key = SigningKey::generate();
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&key, Environment::NonProduction)
+        .unwrap();
+    let mut der = csr.to_der().unwrap();
+    // ecdsa-with-SHA256 (1.2.840.10045.4.3.2) becomes ecdsa-with-SHA384 (...4.3.3).
+    let sha256 = [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
+    let at = der
+        .windows(sha256.len())
+        .rposition(|window| window == sha256)
+        .unwrap();
+    der[at + sha256.len() - 1] = 0x03;
+    let changed = Csr::from_der(&der).unwrap();
+    let error = changed.verify().unwrap_err();
+    assert!(
+        matches!(error, CsrError::InvalidSignature { .. }),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("1.2.840.10045.4.3.3"), "{error}");
+    // The key is still the one that the request names.
+    assert_eq!(changed.public_key().unwrap(), key.public_key());
+}
+
+/// A request that can be read, but whose key or signature the library cannot use.
+#[test]
+fn a_request_with_another_curve_or_a_broken_signature_does_not_verify() {
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&SigningKey::generate(), Environment::NonProduction)
+        .unwrap();
+    let der = csr.to_der().unwrap();
+
+    // secp256k1 (1.3.132.0.10) becomes secp224r1 (1.3.132.0.33) in the public key.
+    let curve = [0x06, 0x05, 0x2b, 0x81, 0x04, 0x00, 0x0a];
+    let at = der
+        .windows(curve.len())
+        .position(|window| window == curve)
+        .unwrap();
+    let mut other_curve = der.clone();
+    other_curve[at + curve.len() - 1] = 0x21;
+    let changed = Csr::from_der(&other_curve).unwrap();
+    assert!(changed.public_key().is_err());
+    let error = changed.verify().unwrap_err();
+    assert!(error.to_string().contains("public key"), "{error}");
+
+    // The signature is the last bit string: its content is no longer a DER sequence.
+    let start = (0..der.len() - 3)
+        .rev()
+        .find(|&i| {
+            der[i] == 0x03 && usize::from(der[i + 1]) == der.len() - i - 2 && der[i + 2] == 0
+        })
+        .unwrap();
+    let mut broken = der.clone();
+    assert_eq!(broken[start + 3], 0x30);
+    broken[start + 3] = 0x31;
+    let error = Csr::from_der(&broken).unwrap().verify().unwrap_err();
+    assert!(
+        matches!(error, CsrError::InvalidSignature { .. }),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("malformed"), "{error}");
+}

@@ -33,6 +33,10 @@ use x509_cert::{
     spki::{AlgorithmIdentifier, SignatureAlgorithmIdentifier},
 };
 
+/// ecdsa-with-SHA256, the signature algorithm of a request.
+const ECDSA_WITH_SHA256: x509_cert::der::asn1::ObjectIdentifier =
+    x509_cert::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2");
+
 /// Errors that can occur while generating or validating CSRs.
 #[derive(Debug, Error)]
 #[non_exhaustive]
@@ -284,6 +288,25 @@ impl SigningKey {
         Ok(pem.to_string())
     }
 
+    /// The public key of this private key. It is not secret.
+    ///
+    /// Compare it with [`Csr::public_key`] or with
+    /// [`Certificate::public_key`](crate::certificate::Certificate::public_key) to see that a
+    /// key that you saved belongs to a request or to a certificate.
+    ///
+    /// ```
+    /// use fatoora_core::csr::SigningKey;
+    ///
+    /// let key = SigningKey::generate();
+    /// let saved = SigningKey::from_pem(&key.to_pem()?)?;
+    /// assert_eq!(saved.public_key(), key.public_key());
+    /// assert_ne!(SigningKey::generate().public_key(), key.public_key());
+    /// # Ok::<(), fatoora_core::csr::CsrError>(())
+    /// ```
+    pub fn public_key(&self) -> PublicKey {
+        PublicKey::from_verifying_key(*self.inner.verifying_key())
+    }
+
     pub(crate) fn inner(&self) -> &K256SigningKey {
         &self.inner
     }
@@ -384,6 +407,73 @@ impl Csr {
             .flat_map(|attr| attr.values.iter())
             .filter_map(|value| value.to_der().ok())
             .collect()
+    }
+
+    /// The public key that the request asks a certificate for.
+    ///
+    /// Compare it with [`SigningKey::public_key`] before you send a request that you saved:
+    /// ZATCA issues the certificate for this key, and a one-time password is used up by the
+    /// request. [`from_der`](Self::from_der) and [`from_pem`](Self::from_pem) do not check
+    /// the key or the signature; see [`verify`](Self::verify).
+    ///
+    /// # Errors
+    /// Returns [`CertificateError::UnsupportedKey`](crate::certificate::CertificateError::UnsupportedKey)
+    /// if the key is not secp256k1, and
+    /// [`CertificateError::Invalid`](crate::certificate::CertificateError::Invalid) if it is
+    /// malformed.
+    pub fn public_key(&self) -> Result<PublicKey, crate::certificate::CertificateError> {
+        use x509_cert::der::referenced::OwnedToRef;
+        VerifyingKey::try_from(self.inner.info.public_key.owned_to_ref())
+            .map(PublicKey::from_verifying_key)
+            .map_err(crate::certificate::spki_error)
+    }
+
+    /// Checks that the request is signed by the private key of its
+    /// [public key](Self::public_key), with ECDSA and SHA-256.
+    ///
+    /// A request that this library made always passes. A request that you read with
+    /// [`from_der`](Self::from_der) or [`from_pem`](Self::from_pem) is not checked there, and
+    /// fails here if it was changed, cut or signed with another key. It does not say that the
+    /// fields are those that ZATCA wants.
+    ///
+    /// ```
+    /// use fatoora_core::csr::{Csr, SigningKey};
+    /// # fn check(saved_request: &str, saved_key: &str) -> Result<bool, fatoora_core::Error> {
+    /// let request = Csr::from_pem(saved_request)?;
+    /// let key = SigningKey::from_pem(saved_key)?;
+    /// request.verify()?;
+    /// let belong_together = request.public_key()? == key.public_key();
+    /// # Ok(belong_together) }
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`CsrError::InvalidSignature`] if the signature does not verify, has another
+    /// algorithm, or the public key cannot be used.
+    pub fn verify(&self) -> Result<(), CsrError> {
+        use k256::ecdsa::signature::Verifier;
+        let invalid = |message: String| CsrError::InvalidSignature { message };
+        let key = self
+            .public_key()
+            .map_err(|error| invalid(format!("the public key of the request: {error}")))?;
+        if self.inner.algorithm.oid != ECDSA_WITH_SHA256 {
+            return Err(invalid(format!(
+                "the request is signed with the algorithm {}, not with ECDSA and SHA-256",
+                self.inner.algorithm.oid
+            )));
+        }
+        let signed = self.inner.info.to_der();
+        let signed = signed.map_err(|error| invalid(error.to_string()))?;
+        let signature = self
+            .inner
+            .signature
+            .as_bytes()
+            .and_then(|der| k256::ecdsa::Signature::from_der(der).ok())
+            .ok_or_else(|| invalid("the signature of the request is malformed".to_owned()))?;
+        // Another signer, such as ZATCA's SDK, can write the high form of `s`, which is as
+        // valid in a request and which k256 only accepts in the low form.
+        key.verifying_key()
+            .verify(&signed, &signature.normalize_s())
+            .map_err(|_| invalid("the request is not signed by the key that it names".to_owned()))
     }
 
     #[allow(dead_code)]

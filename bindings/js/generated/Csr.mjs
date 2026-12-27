@@ -2,6 +2,7 @@
 import { BindingError } from "./BindingError.mjs"
 import { Bytes } from "./Bytes.mjs"
 import { BytesList } from "./BytesList.mjs"
+import { PublicKey } from "./PublicKey.mjs"
 import wasm from "./diplomat-wasm.mjs";
 import * as diplomatRuntime from "./diplomat-runtime.mjs";
 
@@ -214,6 +215,55 @@ export class Csr {
                 throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
             }
             return new BytesList(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * The public key that the request asks a certificate for. Compare it with the public
+     * key of your signing key before you send a request that you saved: a one-time
+     * password is used up by the request. An error if it is not a secp256k1 key.
+     */
+    publicKey() {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_Csr_public_key(diplomatReceive.buffer, this.ffiValue);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new PublicKey(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * Checks that the request is signed by the private key of its public key. Reading a
+     * request from DER or PEM does not check this. An error if the request was changed,
+     * cut or signed with another key. It does not check the fields.
+     */
+    verify() {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_Csr_verify(diplomatReceive.buffer, this.ffiValue);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
         }
 
         finally {

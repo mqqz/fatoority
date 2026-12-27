@@ -699,7 +699,26 @@ compliance.Dispose(); client.Dispose();
         catch (ApiException error) { Check(error.HttpStatus == 503 && error.RetryAfter == TimeSpan.FromSeconds(7), "The status says enough"); }
     }
     using (var savedCsr = Csr.FromPem(otpCsr.ToPem()))
+    {
         Check(savedCsr.ToPem() == otpCsr.ToPem(), "Saved CSR");
+        // A saved request and a saved key show that they belong together.
+        savedCsr.Verify();
+        using var savedKey = SigningKey.FromPem(otpKey.ToPem());
+        using var otherKey = SigningKey.Generate();
+        using var requested = savedCsr.PublicKey();
+        using var own = savedKey.PublicKey();
+        using var foreign = otherKey.PublicKey();
+        var requestedBytes = Copy(requested.ToSpkiDer());
+        Check(requestedBytes.SequenceEqual(Copy(own.ToSpkiDer())), "The key of the request is the saved key");
+        Check(!requestedBytes.SequenceEqual(Copy(foreign.ToSpkiDer())), "Another key is another key");
+        // One changed letter of the organization: the request is read, and does not verify.
+        var changedDer = Copy(otpCsr.ToDer());
+        var at = Encoding.ASCII.GetString(changedDer).IndexOf("Maximum", StringComparison.Ordinal);
+        Check(at > 0, "The organization of the fixture");
+        changedDer[at + 1] = (byte)'i';
+        using var changedCsr = Csr.FromDer(changedDer);
+        NativeError(() => changedCsr.Verify(), 1, "not signed by the key");
+    }
     using (var extensions = otpCsr.ExtensionValuesDer())
     {
         var values = extensions.ToList();

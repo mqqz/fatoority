@@ -19,6 +19,8 @@ namespace capi { struct BytesList; }
 class BytesList;
 namespace capi { struct Csr; }
 class Csr;
+namespace capi { struct PublicKey; }
+class PublicKey;
 } // namespace _native
 
 
@@ -59,6 +61,20 @@ public:
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> subject_string_write(W& writeable_output) const;
 
   inline _native::diplomat::result<std::unique_ptr<_native::BytesList>, std::unique_ptr<_native::BindingError>> extension_values_der() const;
+
+  /**
+   * The public key that the request asks a certificate for. Compare it with the public
+   * key of your signing key before you send a request that you saved: a one-time
+   * password is used up by the request. An error if it is not a secp256k1 key.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>> public_key() const;
+
+  /**
+   * Checks that the request is signed by the private key of its public key. Reading a
+   * request from DER or PEM does not check this. An error if the request was changed,
+   * cut or signed with another key. It does not check the fields.
+   */
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> verify() const;
 
     inline const _native::capi::Csr* AsFFI() const;
     inline _native::capi::Csr* AsFFI();

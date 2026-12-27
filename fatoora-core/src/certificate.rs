@@ -451,7 +451,7 @@ impl PublicKey {
     }
 }
 
-fn spki_error(error: k256::pkcs8::spki::Error) -> CertificateError {
+pub(crate) fn spki_error(error: k256::pkcs8::spki::Error) -> CertificateError {
     use k256::pkcs8::spki::Error;
     match error {
         Error::OidUnknown { .. } | Error::KeyMalformed => CertificateError::UnsupportedKey(

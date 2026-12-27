@@ -1066,6 +1066,27 @@ test('a saved CSR is read again', () => {
   assert.throws(() => sdk.Csr.fromPem('no PEM'), (e) => e instanceof sdk.InvalidInputError && e.details.type === 'csr_decode');
 });
 
+test('a saved CSR and key show that they belong together', () => {
+  const key = sdk.SigningKey.generate();
+  const request = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'))
+    .build(key, sdk.Environment.NonProduction);
+  const saved = sdk.Csr.fromPem(request.toPem());
+  saved.verify();
+  const bytes = (publicKey) => Buffer.from(publicKey.toSpkiDer().toUint8Array());
+  const savedKey = sdk.SigningKey.fromPem(key.toPem());
+  assert.deepEqual(bytes(saved.publicKey()), bytes(savedKey.publicKey()));
+  assert.notDeepEqual(bytes(saved.publicKey()), bytes(sdk.SigningKey.generate().publicKey()));
+
+  // One changed letter of the organization: the request is read, and does not verify.
+  const der = Buffer.from(request.toDer().toUint8Array());
+  const at = der.indexOf('Maximum');
+  assert.ok(at > 0);
+  der.write('Minimum', at);
+  const changed = sdk.Csr.fromDer(der);
+  assert.deepEqual(bytes(changed.publicKey()), bytes(key.publicKey()));
+  assert.throws(() => changed.verify(), (e) => e instanceof sdk.InvalidInputError && e.details.type === 'csr_signature');
+});
+
 test('an incomplete body is a response, and only its status can still be decoded', async () => {
   const cause = new Error('reset');
   const partial = new TextEncoder().encode('{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}');

@@ -77,6 +77,9 @@ equal keys counts.
     | `csr.to_base64()` / `csr.to_pem_base64()` | `Result<String, CsrError>` |
     | `csr.subject_string()` | `String` |
     | `csr.extension_values_der()` | `Vec<Vec<u8>>` |
+    | `key.public_key()` | `PublicKey` |
+    | `csr.public_key()` | `Result<PublicKey, CertificateError>` |
+    | `csr.verify()` | `Result<(), CsrError>`; `InvalidSignature` if the request is not signed by its key |
 
 === "Python"
 
@@ -106,6 +109,8 @@ equal keys counts.
     | `csr.to_base64()` / `csr.to_pem_base64()` | `str` |
     | `csr.subject_string` | `str` (property) |
     | `csr.extension_values_der` | `list[bytes]` (property) |
+    | `key.public_key` / `csr.public_key` | `PublicKey` (property). Two of them are equal when the keys are. |
+    | `csr.verify()` | `None`; raises `InvalidInputError` if the request is not signed by its key |
 
 === "JavaScript"
 
@@ -134,6 +139,8 @@ equal keys counts.
     | `csr.toBase64()` / `csr.toPemBase64()` | String |
     | `csr.subjectString` | String (property) |
     | `csr.extensionValuesDer()` | `BytesList` |
+    | `key.publicKey()` / `csr.publicKey()` | `PublicKey`. Compare the bytes of `toSpkiDer()`. |
+    | `csr.verify()` | Nothing; throws `InvalidInputError` if the request is not signed by its key |
 
     There is no function for files: read the file yourself and pass its text.
     `bytes.toUint8Array()` copies the bytes, and `list.toArray()` all the values of a `BytesList`.
@@ -162,6 +169,8 @@ equal keys counts.
     | `csr.ToBase64()` / `csr.ToPemBase64()` | None | `string` |
     | `csr.SubjectString` | Property | `string` |
     | `csr.ExtensionValuesDer()` | None | `BytesList` |
+    | `key.PublicKey()` / `csr.PublicKey()` | None | `PublicKey`. Compare the bytes of `ToSpkiDer()`. |
+    | `csr.Verify()` | None | Nothing; throws `InvalidInputException` if the request is not signed by its key |
 
     `bytes.ToArray()` copies the bytes into a `byte[]`, and `list.ToList()` a `BytesList` into an
     `IReadOnlyList<byte[]>`.
@@ -190,6 +199,8 @@ equal keys counts.
     | `csr.toBase64()` / `csr.toPemBase64()` | None | `String` |
     | `csr.subjectString` | None | `String` |
     | `csr.extensionValuesDer()` | None | `BytesList` |
+    | `key.publicKey()` / `csr.publicKey()` | None | `PublicKey`. Compare the bytes of `toSpkiDer()`. |
+    | `csr.verify()` | None | Nothing; throws `InvalidInputException` if the request is not signed by its key |
 
     `bytes.toByteArray()` copies the bytes into a `ByteArray`, and `list.toList()` a `BytesList` into a
     `List<ByteArray>`.
@@ -218,6 +229,8 @@ equal keys counts.
     | `csr.toBase64()` / `csr.toPemBase64()` | None | `String` |
     | `csr.getSubjectString()` | None | `String` |
     | `csr.extensionValuesDer()` | None | `BytesList` |
+    | `key.publicKey()` / `csr.publicKey()` | None | `PublicKey`. Compare the bytes of `toSpkiDer()`. |
+    | `csr.verify()` | None | Nothing; throws `InvalidInputException` if the request is not signed by its key |
 
     `bytes.toByteArray()` copies the bytes into a `byte[]`, and `list.toList()` a `BytesList` into a
     `List<byte[]>`.
@@ -244,6 +257,8 @@ equal keys counts.
     | `csr.toBase64()` / `csr.toPemBase64()` | None | `String` |
     | `csr.subject` | None | `String` |
     | `csr.extensionValuesDer` | None | `List<Uint8List>` |
+    | `key.publicKey()` / `csr.publicKey()` | None | `PublicKey`. Compare the bytes of `toSpkiDer()`. |
+    | `csr.verify()` | None | Nothing; throws `InvalidInputException` if the request is not signed by its key |
 
     Only `SigningKey` and `PendingCsrSignature` need `dispose()`.
 
@@ -305,6 +320,12 @@ equal keys counts.
         const FatooraCsr *self, char **out, FatooraError **error);
     FatooraStatus fatoora_csr_extension_values_der(
         const FatooraCsr *self, FatooraBytesList **out, FatooraError **error);
+    FatooraStatus fatoora_signing_key_public_key(
+        const FatooraSigningKey *self, FatooraPublicKey **out, FatooraError **error);
+    FatooraStatus fatoora_csr_public_key(
+        const FatooraCsr *self, FatooraPublicKey **out, FatooraError **error);
+    FatooraStatus fatoora_csr_verify( /* FATOORA_INVALID_INPUT if it is not signed by its key */
+        const FatooraCsr *self, FatooraError **error);
     ```
 
     Every option is required. Public keys can also come from `fatoora_public_key_from_spki_pem` and
@@ -323,6 +344,19 @@ equal keys counts.
 | CSR as PEM in Base64 | What ZATCA expects. The [API client](api-client.md) sends this for you. |
 
 Nothing is written to disk. Save the key and the CSR yourself.
+
+## A saved CSR and key { #saved-csr }
+
+Before you send a CSR that you saved, check that it still belongs to the key that you saved with it.
+ZATCA issues the certificate for the public key in the request, and the request uses up a one-time
+password. With another key, you only notice when the certificate arrives and does not fit.
+
+| Check | How |
+| --- | --- |
+| The request and the key belong together | The public key of the request equals the public key of the signing key{% if slug != "python" and slug != "rust" %}: compare their DER bytes{% endif %} |
+| The request is whole | Verify it. Reading a request from PEM or DER does not check its signature, so a request that was cut or changed is read without an error. |
+
+Verifying does not check the fields. ZATCA does that when you send the request.
 
 ## Keys outside your program
 

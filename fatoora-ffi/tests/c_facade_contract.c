@@ -427,6 +427,23 @@ static void renewal(void) {
     csr = NULL;
     assert(fatoora_csr_from_pem(pem, &csr, &error) == FATOORA_OK);
     fatoora_string_free(pem);
+    /* The saved request is signed, and asks for the public key of this signing key. */
+    assert(fatoora_csr_verify(csr, &error) == FATOORA_OK);
+    FatooraPublicKey *requested = NULL, *own = NULL;
+    FatooraBytes *requested_der = NULL, *own_der = NULL;
+    FatooraBytesView requested_view = {0}, own_view = {0};
+    assert(fatoora_csr_public_key(csr, &requested, &error) == FATOORA_OK);
+    assert(fatoora_signing_key_public_key(key, &own, &error) == FATOORA_OK);
+    assert(fatoora_public_key_to_spki_der(requested, &requested_der, &error) == FATOORA_OK);
+    assert(fatoora_public_key_to_spki_der(own, &own_der, &error) == FATOORA_OK);
+    assert(fatoora_bytes_as_slice(requested_der, &requested_view, &error) == FATOORA_OK);
+    assert(fatoora_bytes_as_slice(own_der, &own_view, &error) == FATOORA_OK);
+    assert(requested_view.len > 0 && requested_view.len == own_view.len
+        && !memcmp(requested_view.data, own_view.data, own_view.len));
+    fatoora_bytes_free(requested_der);
+    fatoora_bytes_free(own_der);
+    fatoora_public_key_free(requested);
+    fatoora_public_key_free(own);
     assert(fatoora_zatca_client_prepare_renew_csid(client, current, csr, "123456", "fr", &request, &error) == FATOORA_INVALID_INPUT);
     assert(strstr(fatoora_error_details_json(error), "unsupported_language") && fatoora_error_is_unsent(error));
     fatoora_error_free(error);

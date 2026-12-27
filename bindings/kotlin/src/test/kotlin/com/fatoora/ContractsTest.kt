@@ -885,6 +885,32 @@ class ContractsTest {
         assertFailsWith<ApiException> { ProductionCsid.decodeResponse(environment, 428, answer("NOT_COMPLIANT")) }
     }
 
+    @Test fun aSavedCsrAndKeyShowThatTheyBelongTogether() {
+        val properties = File(System.getProperty("fatoora.fixtures")).resolve("../csr-configs/csr-config-example-EN.properties").readText()
+        fun bytes(key: PublicKey) = key.use { it.toSpkiDer().use { der -> der.toByteArray() } }
+        SigningKey.generate().use { key ->
+            val request = CsrProperties.fromStr(properties).use { it.build(key, Environment.NonProduction) }
+            val savedKey = SigningKey.fromPem(key.toPem())
+            Csr.fromPem(request.toPem()).use { saved ->
+                saved.verify()
+                assertContentEquals(bytes(savedKey.publicKey()), bytes(saved.publicKey()))
+                assertFalse(bytes(SigningKey.generate().publicKey()).contentEquals(bytes(saved.publicKey())))
+            }
+            // One changed letter of the organization: the request is read, and does not verify.
+            val der = request.toDer().use { it.toByteArray() }
+            val at = String(der, Charsets.ISO_8859_1).indexOf("Maximum")
+            assertTrue(at > 0)
+            der[at + 1] = 'i'.code.toByte()
+            Csr.fromDer(der).use { changed ->
+                assertContentEquals(bytes(key.publicKey()), bytes(changed.publicKey()))
+                val error = assertFailsWith<InvalidInputException> { changed.verify() }
+                assertTrue(error.detailsJson.contains("csr_signature"), error.detailsJson)
+            }
+            savedKey.close()
+            request.close()
+        }
+    }
+
     @Test fun aLanguageIsUnderstoodOrRefused() {
         val properties = File(System.getProperty("fatoora.fixtures")).resolve("../csr-configs/csr-config-example-EN.properties").readText()
         val environment = Environment.NonProduction

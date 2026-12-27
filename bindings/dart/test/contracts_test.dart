@@ -716,6 +716,27 @@ void main() {
         throwsNative<InvalidInputException>(),
       );
       expect(csr.toPem(), contains('CERTIFICATE REQUEST'));
+      // A saved request and a saved key show that they belong together.
+      final key = SigningKey.generate();
+      final request = properties.build(key, Environment.nonProduction);
+      final saved = Csr.fromPem(request.toPem());
+      saved.verify();
+      expect(
+        saved.publicKey().toSpkiDer(),
+        SigningKey.fromPem(key.toPem()).publicKey().toSpkiDer(),
+      );
+      expect(
+        saved.publicKey().toSpkiDer(),
+        isNot(SigningKey.generate().publicKey().toSpkiDer()),
+      );
+      // One changed letter of the organization: it is read, and does not verify.
+      final der = request.toDer();
+      final at = latin1.decode(der).indexOf('Maximum');
+      expect(at, greaterThan(0));
+      der[at + 1] = 'i'.codeUnitAt(0);
+      final changed = Csr.fromDer(der);
+      expect(changed.publicKey().toSpkiDer(), key.publicKey().toSpkiDer());
+      expect(changed.verify, throwsNative<InvalidInputException>());
       expect(csr.extensionValuesDer, isNotEmpty);
       final pending = properties.beginSigning(
         PublicKey.fromSec1(uncompressedPublicKey()),

@@ -105,6 +105,12 @@ pub mod ffi {
         pub fn to_der(&self) -> Result<Box<Bytes>, Box<BindingError>> {
             boundary(|| Ok(Box::new(Bytes(self.0.to_der().map_err(core_error)?))))
         }
+        /// The public key of this private key. It is not secret. Compare it with the public
+        /// key of a certificate request or of a certificate to see that they belong to this
+        /// key: two keys are the same when their DER bytes are.
+        pub fn public_key(&self) -> Result<Box<PublicKey>, Box<BindingError>> {
+            boundary(|| Ok(Box::new(PublicKey(self.0.public_key()))))
+        }
     }
 
     #[diplomat::opaque]
@@ -225,6 +231,21 @@ pub mod ffi {
         }
         pub fn extension_values_der(&self) -> Result<Box<BytesList>, Box<BindingError>> {
             boundary(|| Ok(Box::new(BytesList(self.0.extension_values_der()))))
+        }
+        /// The public key that the request asks a certificate for. Compare it with the public
+        /// key of your signing key before you send a request that you saved: a one-time
+        /// password is used up by the request. An error if it is not a secp256k1 key.
+        pub fn public_key(&self) -> Result<Box<PublicKey>, Box<BindingError>> {
+            boundary(|| {
+                let key = self.0.public_key().map_err(core_error)?;
+                Ok(Box::new(PublicKey(key)))
+            })
+        }
+        /// Checks that the request is signed by the private key of its public key. Reading a
+        /// request from DER or PEM does not check this. An error if the request was changed,
+        /// cut or signed with another key. It does not check the fields.
+        pub fn verify(&self) -> Result<(), Box<BindingError>> {
+            boundary(|| self.0.verify().map_err(core_error))
         }
     }
 

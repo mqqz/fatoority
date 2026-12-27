@@ -173,6 +173,14 @@ static void crypto_contract() {
         "Riyadh Branch", "Maximum Speed Tech Supply LTD", "SA", "1100", "RRRD2929",
         "Supply activities").ok().value();
     auto csr = props->build(*parsed_key, fatoora::Environment::NonProduction).ok().value();
+    // The request is signed, and asks for the public key of this signing key.
+    assert(csr->verify().is_ok());
+    {
+        auto requested = csr->public_key().ok().value()->to_spki_der();
+        auto own = parsed_key->public_key().ok().value()->to_spki_der();
+        auto a = requested->as_slice(), b = own->as_slice();
+        assert(a.size() > 0 && a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin()));
+    }
     props.reset();
     parsed_key.reset();
     auto csr_der = csr->to_der().ok().value();

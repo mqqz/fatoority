@@ -256,11 +256,13 @@
     "from_pem": [
       "pem"
     ],
+    "public_key": "property",
     "subject_string": "property",
     "to_base64": [],
     "to_der": [],
     "to_pem": [],
-    "to_pem_base64": []
+    "to_pem_base64": [],
+    "verify": []
   },
   "CsrProperties": {
     "__init__": [
@@ -1059,6 +1061,7 @@
       "pem"
     ],
     "generate": [],
+    "public_key": "property",
     "to_der": [],
     "to_pem": []
   },
