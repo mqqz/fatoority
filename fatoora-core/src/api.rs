@@ -372,6 +372,61 @@ impl ZatcaError {
         self
     }
 
+    /// A stable name for what went wrong, to store or to map to an error of your own API.
+    ///
+    /// It does not depend on the message, which can change in any release, and is finer than
+    /// [`kind`](Self::kind). It is the `type` in [`Error::details_json`](crate::Error::details_json),
+    /// so the bindings have the same names. A name is not changed or reused. New errors get new
+    /// names, so treat a name that you do not know like any other error.
+    ///
+    /// | Code | Variant |
+    /// | --- | --- |
+    /// | `api_response` | [`Response`](Self::Response) |
+    /// | `api_clearance_disabled` | [`ClearanceDisabled`](Self::ClearanceDisabled) |
+    /// | `api_response_decode` | [`ResponseDecode`](Self::ResponseDecode) |
+    /// | `api_response_encoding` | [`ResponseEncoding`](Self::ResponseEncoding) |
+    /// | `api_response_read` | [`ResponseRead`](Self::ResponseRead) |
+    /// | `api_response_too_large` | [`ResponseTooLarge`](Self::ResponseTooLarge) |
+    /// | `api_credentials_response_lost` | [`CredentialsResponseLost`](Self::CredentialsResponseLost) |
+    /// | `api_not_accepted` | [`NotAccepted`](Self::NotAccepted) |
+    /// | `api_cleared_invoice` | [`ClearedInvoice`](Self::ClearedInvoice) |
+    /// | `api_renewal_response` | [`RenewalResponse`](Self::RenewalResponse) |
+    /// | `api_unauthorized` | [`Unauthorized`](Self::Unauthorized) |
+    /// | `api_server` | [`ServerError`](Self::ServerError) |
+    /// | `network` | [`ConnectFailed`](Self::ConnectFailed), [`NetworkError`](Self::NetworkError); [`is_unsent`](Self::is_unsent) tells them apart |
+    /// | `invalid_response` | [`InvalidResponse`](Self::InvalidResponse) |
+    /// | `http` | [`Http`](Self::Http) |
+    /// | `client_state` | [`ClientState`](Self::ClientState) |
+    /// | `client_config` | [`ClientConfig`](Self::ClientConfig) |
+    ///
+    /// ```rust
+    /// use fatoora_core::api::ZatcaError;
+    ///
+    /// let error = ZatcaError::NetworkError("timed out".into());
+    /// assert_eq!(error.code(), "network");
+    /// ```
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Response(_) => "api_response",
+            Self::ClearanceDisabled(_) => "api_clearance_disabled",
+            Self::ResponseDecode { .. } => "api_response_decode",
+            Self::ResponseEncoding(_) => "api_response_encoding",
+            Self::ResponseRead { .. } => "api_response_read",
+            Self::ResponseTooLarge { .. } => "api_response_too_large",
+            Self::CredentialsResponseLost { .. } => "api_credentials_response_lost",
+            Self::NotAccepted(_) => "api_not_accepted",
+            Self::ClearedInvoice { .. } => "api_cleared_invoice",
+            Self::RenewalResponse { .. } => "api_renewal_response",
+            Self::Unauthorized(_) => "api_unauthorized",
+            Self::ServerError(_) => "api_server",
+            Self::ConnectFailed(_) | Self::NetworkError(_) => "network",
+            Self::InvalidResponse(_) => "invalid_response",
+            Self::Http(_) => "http",
+            Self::ClientState(_) => "client_state",
+            Self::ClientConfig(_) => "client_config",
+        }
+    }
+
     /// Shared classification used by bindings.
     pub fn kind(&self) -> crate::ErrorKind {
         match self {
