@@ -165,6 +165,15 @@ if (status == FATOORA_OK) {
 ```
 {% endif %}
 
+This is the answer for one attempt, not a retry policy. A queue also needs:
+
+- **A limit** on the attempts for one invoice. After that, a person looks at it.
+- **A pause** between them: `{{ asks[3] }}` if ZATCA gave one, and otherwise one that grows.
+- **The time of the first attempt.** ZATCA only recognises a duplicate [for 24 hours](#send-the-same-xml), and says that it
+  investigates repeated ones.
+- **The earlier attempts without an answer.** One of them may have reached ZATCA, whatever a later attempt says. A refusal
+  or [a disabled clearance](#clearance-disabled) after such an attempt does not settle what happened to the invoice.
+
 If it is false, the outcome can still be open. The table has the cases, such as HTTP 409 for a standard invoice.
 
 Only ask about errors of a request. Loading an invoice, a certificate or credentials gives errors that
@@ -200,6 +209,7 @@ of a redirect such as HTTP 303. There you get a network error without a status t
 it again, so `shouldResendToConfirm` is false too.{% endif %}{% elif slug == "python" %} `AsyncZatcaClient` with your own `http_client` counts a failed connection as "not known",
 because that client may have tried before.{% endif %}
 
+<a id="send-the-same-xml"></a>
 **Send the exact signed XML that you stored.** ZATCA knows an invoice by its UUID and its hash, so
 the same bytes give you a duplicate at worst. What a standard invoice gets that you
 [report](#clearance-disabled) again is not confirmed. HTTP 409 can mean that it was already reported. If you build it again, with a new UUID or time, it has a
@@ -421,6 +431,9 @@ pass **the same signed invoice** to `{{ "fatoora_zatca_client_" if slug == "c" }
   document, with the same UUID, counter and hashes, so do not build or sign the invoice again.
 - **Report only after this error.** If the clearance ended with a timeout, a server error or a broken answer, ask for
   clearance again. For another redirect, [ask ZATCA](#resubmission).
+- **Every clearance of this invoice counts, not only the last.** The example is for an invoice that was not sent before.
+  If an earlier clearance of it got no answer, ZATCA may have cleared it then, and a report would make it cleared and
+  reported. Ask ZATCA what happened to it before you report.
 - **If the report itself gets no answer**, ZATCA may have the invoice. Report the same signed invoice again, and do
   not go back to clearance.
 - **If the report is refused with HTTP 400 because the invoice is not a simplified document**, clearance is probably on
