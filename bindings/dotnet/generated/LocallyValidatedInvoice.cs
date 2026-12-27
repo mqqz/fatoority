@@ -118,8 +118,7 @@ public partial class LocallyValidatedInvoice: IDisposable
         }
     }
 
-    [Obsolete("Use Warnings.")]
-    public nuint WarningsLen
+    private nuint WarningsLen
     {
         get
         {
@@ -143,8 +142,7 @@ public partial class LocallyValidatedInvoice: IDisposable
     /// <returns>
     /// A <c>ZatcaFinding</c> allocated on Rust side.
     /// </returns>
-    [Obsolete("Use Warnings.")]
-    public ZatcaFinding Warning(nuint index)
+    private ZatcaFinding Warning(nuint index)
     {
         unsafe
         {

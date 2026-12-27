@@ -452,6 +452,7 @@ def facade(sources):
     docs = bridge_lists.documentation()
     replaced_by_list = {(owner, camel(method)): " or ".join(map(camel, names))
                         for (owner, method), names in bridge_lists.deprecated().items()}
+    list_only = {(owner, camel(method)) for owner, method in bridge_lists.LIST_ONLY}
     owner, *old = bridge_lists.BYTES_LIST
     replaced_by_list |= {(owner, method): "toList()" for method in old}
     owners = {p.stem for p in sources if "internal val handle: Pointer" in sources[p]}
@@ -670,6 +671,8 @@ def facade(sources):
                        f'@Deprecated("Renamed to {replacement}", ReplaceWith("{target}"))\n')
             if replacement := replaced_by_list.get((name, method)):
                 properties.extend(lists.pop(method, []))
+                if (name, method) in list_only:
+                    continue
                 doc += f'@Deprecated("Use {replacement}")\n'
             if not is_static and not pairs:
                 plain_members[method] = (returns, is_property(method, pairs, ty, is_static))

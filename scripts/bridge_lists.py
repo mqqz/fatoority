@@ -50,6 +50,9 @@ LISTS = (
 # The one class that is itself a list. Each generator writes its conversion, which copies
 # all the binary values, by hand. Values: (length, item).
 BYTES_LIST = ("BytesList", "len", "get")
+# Lists that were there from the first release of their class. C# and Kotlin do not show their
+# length and item, which nobody can have used. JavaScript never had them.
+LIST_ONLY = {("LocallyValidatedInvoice", "warnings_len"), ("LocallyValidatedInvoice", "warning")}
 # Lengths that only the error conversion of each binding reads.
 INTERNAL = {("BindingError", "issuance_findings_len")}
 
@@ -131,5 +134,5 @@ def check():
     listed = {(entry.owner, entry.length) for entry in LISTS} | {BYTES_LIST[:2]} | INTERNAL
     if lengths != listed:
         raise SystemExit(f"scripts/bridge_lists.py: update LISTS for {sorted(lengths ^ listed)}")
-    if missing := set(deprecated()) - methods:
+    if missing := (set(deprecated()) | LIST_ONLY) - methods:
         raise SystemExit(f"scripts/bridge_lists.py: not in the bridge: {sorted(missing)}")
