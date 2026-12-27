@@ -43,9 +43,9 @@ With bindings and support for many programming languages:
 
 ## 🏆 Why use fatoority for ZATCA e-invoicing?
 
-- 🚀 **Fast, and light enough for serverless.** With fatoority, a .NET app starts and signs its first invoice in about 50 ms. With ZATCA's SDK, the same takes 250 ms. fatoority adds 16 MB to that app, and ZATCA's SDK adds 105 MB. Validation is over 200× faster than ZATCA's .NET SDK and about 75× faster than its Java SDK. [See the ZATCA SDK benchmarks](https://docs.fatoority.com/benchmarks/).
+- 🚀 **Fast, and light enough for serverless.** Over 200× faster validation than ZATCA's .NET SDK, with a quicker cold start (50 ms vs. 250 ms to sign an invoice) and a smaller footprint (16 MB vs. 105 MB). [See the ZATCA SDK benchmarks](https://docs.fatoority.com/benchmarks/).
 - 📦 **Everything in one package.** Create, sign and validate invoices inside your app, without calling ZATCA's SDK or adding a separate Java runtime. Only the requests to ZATCA use the network.
-- 📱 **Runs where your app runs.** Add Saudi e-invoicing to a server, a browser, a Flutter app or a native Android app. They all share one Rust core, so an invoice comes out the same everywhere.
+- 📱 **Runs where your app runs.** Add Saudi e-invoicing to a server, a browser (through WebAssembly), a Flutter app or a native Android app. They all share one Rust core, so an invoice comes out the same everywhere.
 - 🧪 **Tested hard.** Over 1,000 tests cover 98% of the Rust code. We fuzz the XML, QR and signing inputs, run property tests on the calculations, and [check our results against ZATCA's own SDK](https://docs.fatoority.com/development/sdk-parity/).
 
 > **Disclaimer**:
