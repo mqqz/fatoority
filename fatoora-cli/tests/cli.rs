@@ -1316,6 +1316,13 @@ fn two_phase_invoice_signing_matches_key_signing() {
         "der".as_ref(),
     ]);
     assert!(software.status.success());
+    // Each run states its own signing time, so two signings of one invoice differ in it.
+    // The QR code has everything else: the invoice hash, the signature, the public key and
+    // the stamp of the certificate.
+    let qr_code = |output: &std::process::Output| {
+        let xml = String::from_utf8(output.stdout.clone()).unwrap();
+        SignedInvoice::from_xml(&xml).unwrap().qr_code().to_owned()
+    };
 
     for (format, is_raw) in [("der", false), ("raw", true)] {
         let signature = directory.join(format!("signature.{format}"));
@@ -1338,7 +1345,7 @@ fn two_phase_invoice_signing_matches_key_signing() {
             "{}",
             String::from_utf8_lossy(&external.stderr)
         );
-        assert_eq!(external.stdout, software.stdout, "{format}");
+        assert_eq!(qr_code(&external), qr_code(&software), "{format}");
     }
 
     // Encoding is explicit; a DER signature declared raw is rejected.
