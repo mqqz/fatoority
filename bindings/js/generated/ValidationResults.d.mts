@@ -10,7 +10,7 @@ export class ValidationResults {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

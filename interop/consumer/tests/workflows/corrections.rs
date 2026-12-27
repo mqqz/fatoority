@@ -1,6 +1,6 @@
 //! Workflow 5: what to do when something goes wrong depends on what went wrong.
 use crate::support::*;
-use fatoora_core::api::{ClearanceMode, InvoiceOutcome, ValidationResponse, ZatcaError};
+use fatoora_core::api::{InvoiceOutcome, ValidationResponse, ZatcaError};
 use fatoora_core::invoice::validation::{IssuanceValidationError, Validator};
 use fatoora_core::invoice::{ChainPosition, InvoiceSubType, InvoiceType, SignedInvoice};
 use serde_json::json;
@@ -40,10 +40,9 @@ fn next_step(result: std::result::Result<ValidationResponse, ZatcaError>) -> Nex
 
 async fn report(gateway: &Gateway, device: &Device, invoice: &SignedInvoice) -> NextStep {
     let client = gateway.client();
-    let mode = ClearanceMode::Disabled;
     next_step(
         client
-            .report_simplified_invoice(invoice, &device.credentials, mode, None)
+            .report_simplified_invoice(invoice, &device.credentials, None)
             .await,
     )
 }
@@ -151,10 +150,9 @@ async fn an_unsent_request_is_not_an_uncertain_one() -> Result<()> {
     let invoice = sale(SIMPLIFIED, ChainPosition::first())?
         .build()?
         .sign(&device.signer)?;
-    let mode = ClearanceMode::Disabled;
     let client = offline_client();
     let error = client
-        .report_simplified_invoice(&invoice, &device.credentials, mode, None)
+        .report_simplified_invoice(&invoice, &device.credentials, None)
         .await
         .unwrap_err();
     assert!(matches!(error, ZatcaError::ConnectFailed(_)), "{error}");
@@ -165,7 +163,7 @@ async fn an_unsent_request_is_not_an_uncertain_one() -> Result<()> {
         .build()?
         .sign(&device.signer)?;
     let error = client
-        .report_simplified_invoice(&standard, &device.credentials, mode, None)
+        .report_simplified_invoice(&standard, &device.credentials, None)
         .await
         .unwrap_err();
     assert!(error.is_unsent() && !error.is_transient());

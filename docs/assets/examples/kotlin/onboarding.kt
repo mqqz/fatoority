@@ -31,7 +31,7 @@ fun createSigner(credentials: ProductionCsid, key: SigningKey): InvoiceSigner =
  * Any other problem throws.
  */
 fun clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCsid): String? =
-    client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en").use { response ->
+    client.clearStandardInvoice(invoice, credentials, "en").use { response ->
         response.ensureAccepted()
         if (response.clearedInvoiceBase64 == null) null
         else response.matchClearedInvoice(invoice).use { it.xml }
@@ -45,7 +45,7 @@ fun clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCs
  */
 fun clearOrReport(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCsid): ValidationResponse =
     try {
-        client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, "en")
+        client.clearStandardInvoice(invoice, credentials, "en")
     } catch (_: ClearanceDisabledException) {
         client.reportStandardInvoice(invoice, credentials, "en")
     }

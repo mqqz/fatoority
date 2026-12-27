@@ -51,6 +51,8 @@ until it is out.
 | Some examples expected `REPORTED` after `ensure_accepted`, but a duplicate passes too, with any status | They print the outcome |
 | The guides told you to correct the invoice after every error from `ensure_accepted`, also for an unknown answer | They tell the two apart, and say when a correction, the next place in the chain or a credit note is right |
 | "Never sign it again" came without the reason | The hash stays the same, so it does not show that your copy is no longer the document that ZATCA has |
+| In JavaScript, `new` on a class with a factory gave an empty object that still worked: the hash of an empty `SignedInvoice` was `""` | It throws a `TypeError` that names the factory, or the method that returns such an object |
+| Every call to report or clear needed a `ClearanceMode`, although our examples always used the same value for the same call. The other one made the sandbox refuse a clearance. | The call decides. `disable_sandbox_clearance` on the client shows what the sandbox answers while clearance is disabled. |
 
 ## What an application still has to do itself
 
@@ -68,38 +70,9 @@ until it is out.
 
 ## Recommendations
 
-The maintainer approved all of them for 0.9.0 on 27 December 2026. They follow in separate changes, so the code under "Now" is
-how it is until then. The first three change or remove something, and so does the last row of 6. The others only add.
-
-### 1. Make `new` fail in JavaScript
-
-42 classes have a static `create` or another factory. With `new` they write to the console and give an empty object that still works: the hash of an empty
-`SignedInvoice` is `""`, and its JSON for ZATCA has three empty fields. Only TypeScript notices. This can put wrong data into a
-database, and the change is small: `LocallyValidatedInvoice` already throws, and the generator can do the same for the others.
-
-```javascript
-const invoice = new SignedInvoice(xml);
-// Now: a line in the console, and invoice.invoiceHash is ''
-// Proposed: TypeError: SignedInvoice has no public constructor; use SignedInvoice.fromXml
-```
-
-### 2. Take the clearance mode out of the calls
-
-Every call to report or clear needs a `ClearanceMode`, and only one value is right for each of them. The wrong one compiles
-and is sent. Dart already chooses it for you, and `report_standard_invoice` does not have it.
-
-```rust
-// Now
-client.report_simplified_invoice(&invoice, &credentials, ClearanceMode::Disabled, None).await?;
-client.clear_standard_invoice(&invoice, &credentials, ClearanceMode::Enabled, None).await?;
-// Proposed
-client.report_simplified_invoice(&invoice, &credentials, None).await?;
-client.clear_standard_invoice(&invoice, &credentials, None).await?;
-```
-
-One use remains: a clearance with the mode *disabled* is the only known way to see in the sandbox what ZATCA answers while clearance
-is disabled. A setting of the client would be enough for that. This breaks every call in every language, but the compiler finds
-them all, except in Python and JavaScript.
+The maintainer approved all of them for 0.9.0 on 27 December 2026. Recommendations 1 and 2 are done and listed
+[above](#changed-because-of-this-audit). The others follow in separate changes, so the code under "Now" is
+how it is until then. Recommendation 3 changes or removes something, and so does the last row of 6. The others only add.
 
 ### 3. Give lists to C#, Kotlin and Java
 

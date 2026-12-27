@@ -68,7 +68,7 @@ A prepared request lets you [keep ZATCA's answer as it came](api-client.md#send)
 with your own HTTP code:
 
 ```js
-const request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+const request = client.prepareReportSimplifiedInvoice(invoice, credentials);
 ```
 
 | Member | Value |

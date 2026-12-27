@@ -30,6 +30,9 @@ internal partial struct ZatcaClientBuilder
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClientBuilder_disable_proxy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError DisableProxy(ZatcaClientBuilder* handle);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClientBuilder_disable_sandbox_clearance", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError DisableSandboxClearance(ZatcaClientBuilder* handle);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ZatcaClientBuilder_build", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultZatcaClientBindingError Build(ZatcaClientBuilder* handle);
 

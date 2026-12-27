@@ -17,8 +17,7 @@ export class TaxExemption {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("TaxExemption is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("TaxExemption has no public constructor; use TaxExemption.create");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

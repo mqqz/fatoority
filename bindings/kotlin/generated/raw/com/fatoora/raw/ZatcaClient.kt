@@ -13,8 +13,8 @@ internal interface ZatcaClientLib: Library {
     fun fatoora_ZatcaClient_request_production_csid(handle: Pointer, credentials: Pointer): ResultPointerPointer
     fun fatoora_ZatcaClient_renew_csid(handle: Pointer, credentials: Pointer, csr: Pointer, otp: Slice, acceptLanguage: OptionSlice): ResultPointerPointer
     fun fatoora_ZatcaClient_check_invoice_compliance(handle: Pointer, invoice: Pointer, credentials: Pointer): ResultPointerPointer
-    fun fatoora_ZatcaClient_report_simplified_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, clearanceMode: Int, acceptLanguage: OptionSlice): ResultPointerPointer
-    fun fatoora_ZatcaClient_clear_standard_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, clearanceMode: Int, acceptLanguage: OptionSlice): ResultPointerPointer
+    fun fatoora_ZatcaClient_report_simplified_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, acceptLanguage: OptionSlice): ResultPointerPointer
+    fun fatoora_ZatcaClient_clear_standard_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, acceptLanguage: OptionSlice): ResultPointerPointer
     fun fatoora_ZatcaClient_report_standard_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, acceptLanguage: OptionSlice): ResultPointerPointer
     fun fatoora_ZatcaClient_send_invoice_request(handle: Pointer, request: Pointer): ResultPointerPointer
     fun fatoora_ZatcaClient_send_compliance_request(handle: Pointer, request: Pointer): ResultPointerPointer
@@ -24,8 +24,8 @@ internal interface ZatcaClientLib: Library {
     fun fatoora_ZatcaClient_prepare_request_production_csid(handle: Pointer, credentials: Pointer): ResultPointerPointer
     fun fatoora_ZatcaClient_prepare_renew_csid(handle: Pointer, credentials: Pointer, csr: Pointer, otp: Slice, acceptLanguage: OptionSlice): ResultPointerPointer
     fun fatoora_ZatcaClient_prepare_check_invoice_compliance(handle: Pointer, invoice: Pointer, credentials: Pointer): ResultPointerPointer
-    fun fatoora_ZatcaClient_prepare_report_simplified_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, clearanceMode: Int, acceptLanguage: OptionSlice): ResultPointerPointer
-    fun fatoora_ZatcaClient_prepare_clear_standard_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, clearanceMode: Int, acceptLanguage: OptionSlice): ResultPointerPointer
+    fun fatoora_ZatcaClient_prepare_report_simplified_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, acceptLanguage: OptionSlice): ResultPointerPointer
+    fun fatoora_ZatcaClient_prepare_clear_standard_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, acceptLanguage: OptionSlice): ResultPointerPointer
     fun fatoora_ZatcaClient_prepare_report_standard_invoice(handle: Pointer, invoice: Pointer, credentials: Pointer, acceptLanguage: OptionSlice): ResultPointerPointer
 }
 
@@ -191,10 +191,10 @@ class ZatcaClient internal constructor (
      * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
      * or without a region. Another value is an invalid input error.
      */
-    fun reportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String?): Result<ValidationResponse> {
+    fun reportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String?): Result<ValidationResponse> {
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
-        val returnVal = lib.fatoora_ZatcaClient_report_simplified_invoice(handle, invoice.handle, credentials.handle, clearanceMode.toNative(), acceptLanguageSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
+        val returnVal = lib.fatoora_ZatcaClient_report_simplified_invoice(handle, invoice.handle, credentials.handle, acceptLanguageSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
         try {
             val nativeOkVal = returnVal.getNativeOk();
             if (nativeOkVal != null) {
@@ -220,10 +220,10 @@ class ZatcaClient internal constructor (
      * true for the error. Then pass the same invoice to `report_standard_invoice`. Only the
      * English message is recognised, so leave `accept_language` unset, or `en`.
      */
-    fun clearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String?): Result<ValidationResponse> {
+    fun clearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String?): Result<ValidationResponse> {
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
-        val returnVal = lib.fatoora_ZatcaClient_clear_standard_invoice(handle, invoice.handle, credentials.handle, clearanceMode.toNative(), acceptLanguageSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
+        val returnVal = lib.fatoora_ZatcaClient_clear_standard_invoice(handle, invoice.handle, credentials.handle, acceptLanguageSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
         try {
             val nativeOkVal = returnVal.getNativeOk();
             if (nativeOkVal != null) {
@@ -452,10 +452,10 @@ class ZatcaClient internal constructor (
      * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
      * or without a region. Another value is an invalid input error.
      */
-    fun prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String?): Result<InvoiceRequest> {
+    fun prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String?): Result<InvoiceRequest> {
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
-        val returnVal = lib.fatoora_ZatcaClient_prepare_report_simplified_invoice(handle, invoice.handle, credentials.handle, clearanceMode.toNative(), acceptLanguageSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
+        val returnVal = lib.fatoora_ZatcaClient_prepare_report_simplified_invoice(handle, invoice.handle, credentials.handle, acceptLanguageSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
         try {
             val nativeOkVal = returnVal.getNativeOk();
             if (nativeOkVal != null) {
@@ -479,10 +479,10 @@ class ZatcaClient internal constructor (
      * `accept_language` unset, or `en`: that clearance is disabled is only recognised in
      * English.
      */
-    fun prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String?): Result<InvoiceRequest> {
+    fun prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String?): Result<InvoiceRequest> {
         val acceptLanguageSliceMemory = acceptLanguage?.let { PrimitiveArrayTools.borrowUtf8(it) }
 
-        val returnVal = lib.fatoora_ZatcaClient_prepare_clear_standard_invoice(handle, invoice.handle, credentials.handle, clearanceMode.toNative(), acceptLanguageSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
+        val returnVal = lib.fatoora_ZatcaClient_prepare_clear_standard_invoice(handle, invoice.handle, credentials.handle, acceptLanguageSliceMemory?.let { OptionSlice.some(it.slice) } ?: OptionSlice.none());
         try {
             val nativeOkVal = returnVal.getNativeOk();
             if (nativeOkVal != null) {

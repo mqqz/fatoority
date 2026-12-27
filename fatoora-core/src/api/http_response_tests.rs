@@ -25,7 +25,7 @@ fn answering(response: impl Into<Vec<u8>>) -> Server {
 
 fn prepared(client: &ZatcaClient) -> crate::api::InvoiceRequest {
     client
-        .prepare_clear_standard_invoice(&invoice(), &production(), ClearanceMode::Enabled, None)
+        .prepare_clear_standard_invoice(&invoice(), &production(), None)
         .unwrap()
 }
 

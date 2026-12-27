@@ -21,8 +21,7 @@ export class PublicKey {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("PublicKey is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("PublicKey has no public constructor; use PublicKey.fromSpkiDer, PublicKey.fromSpkiPem or PublicKey.fromSec1");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

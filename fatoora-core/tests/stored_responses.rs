@@ -12,8 +12,8 @@ mod recovery {
 
 use fatoora_core::ErrorKind;
 use fatoora_core::api::{
-    ClearanceMode, CsidCredentials, InvoiceOperation, InvoiceOutcome, ProductionCsid,
-    RenewalOutcome, ReportingStatus, ValidationResponse, ZatcaClient, ZatcaError,
+    CsidCredentials, InvoiceOperation, InvoiceOutcome, ProductionCsid, RenewalOutcome,
+    ReportingStatus, ValidationResponse, ZatcaClient, ZatcaError,
 };
 use fatoora_core::config::{Config, Environment};
 use serde::{Deserialize, Serialize};
@@ -34,7 +34,7 @@ fn before_the_restart(status: u16, body: &[u8]) -> (Vec<u8>, String) {
         .unwrap();
     let credentials = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
     let request = client
-        .prepare_report_simplified_invoice(&invoice, &credentials, ClearanceMode::Disabled, None)
+        .prepare_report_simplified_invoice(&invoice, &credentials, None)
         .unwrap();
     // The application sent `request.request()` itself and got this response.
     let row = StoredResponse {

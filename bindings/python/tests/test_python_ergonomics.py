@@ -8,7 +8,7 @@ import warnings
 
 import pytest
 
-from fatoora import (Address, ClearanceMode, Config, ComplianceCsid, ProductionCsid, CsrProperties, Environment,
+from fatoora import (Address, Config, ComplianceCsid, ProductionCsid, CsrProperties, Environment,
                      InvoiceBuilder, InvoiceFlag, SigningKey, InvoiceSubType, InvoiceTypeKind, VatCategory,
                      ZatcaClient, FinalizedInvoice, SignedInvoice)
 from test_numeric_contract import builder
@@ -142,14 +142,11 @@ def test_builder_keyword_only_arguments_are_enforced(call):
 def test_client_flags_are_keyword_only(monkeypatch, method):
     client = _fake_client(monkeypatch)
     with pytest.raises(TypeError, match="positional argument"):
-        getattr(client, method)(None, None, ClearanceMode.DISABLED)
-    with pytest.raises(TypeError, match="'clearance'"):
-        getattr(client, method)(None, None)
-    for value in (False, "1"):
-        with pytest.raises(TypeError, match="ClearanceMode"):
-            getattr(client, method)(None, None, clearance=value)
-    with pytest.raises(TypeError, match="clearance_status"):
-        getattr(client, method)(None, None, clearance_status=True)
+        getattr(client, method)(None, None, "en")
+    # The call decides the Clearance-Status header; old code must not pass without a word.
+    for removed in ("clearance", "clearance_status"):
+        with pytest.raises(TypeError, match=f"'{removed}'"):
+            getattr(client, method)(None, None, **{removed: 1})
 
 
 def test_csr_properties_is_keyword_only():
@@ -192,9 +189,9 @@ def test_keyword_calls_succeed_without_warnings(monkeypatch):
         ComplianceCsid(Environment.SIMULATION, token=TOKEN, secret=SECRET)
         client = _fake_client(monkeypatch)
         for method in ("report_simplified_invoice", "clear_standard_invoice"):
-            getattr(client, method)(None, None, clearance=ClearanceMode.DISABLED)
-            getattr(client, method)(None, None, clearance=ClearanceMode.ENABLED, accept_language="en")
-            getattr(client, method)(invoice=None, pcsid=None, clearance=ClearanceMode.DISABLED)
+            getattr(client, method)(None, None)
+            getattr(client, method)(None, None, accept_language="en")
+            getattr(client, method)(invoice=None, pcsid=None)
 
 
 def test_keyword_only_signatures():
@@ -205,7 +202,7 @@ def test_keyword_only_signatures():
     assert list(params) == list(CSR_FIELDS)
     assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in params.values())
     params = inspect.signature(ZatcaClient.report_simplified_invoice).parameters
-    assert [p.kind for p in params.values()][-2:] == [inspect.Parameter.KEYWORD_ONLY] * 2
+    assert params["accept_language"].kind is inspect.Parameter.KEYWORD_ONLY
     params = inspect.signature(ProductionCsid).parameters
     assert [(name, p.kind is inspect.Parameter.KEYWORD_ONLY) for name, p in params.items()] == [
         ("env", False), ("token", True), ("secret", True), ("request_id", True)]

@@ -11,7 +11,7 @@ export class AllowanceCharge {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     hasVatRate(): boolean;

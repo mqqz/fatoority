@@ -250,6 +250,7 @@ def test_client_defaults():
     ("max_response_bytes", 0, ValueError), ("max_response_bytes", 2**32, ValueError),
     ("max_response_bytes", 1.5, TypeError), ("max_response_bytes", True, TypeError),
     ("endpoint", 1, TypeError), ("proxy", True, TypeError),
+    ("disable_sandbox_clearance", 1, TypeError),
 ])
 def test_client_options_reject_invalid_values(option, value, error):
     with pytest.raises(error, match=option):
@@ -260,6 +261,8 @@ def test_client_options_reject_invalid_values(option, value, error):
     (Environment.PRODUCTION, {"endpoint": "http://gateway.example"}, "insecure_endpoint"),
     (Environment.SIMULATION, {"endpoint": "gateway.example"}, "invalid_endpoint"),
     (Environment.SIMULATION, {"proxy": "gateway.example:8080"}, "invalid_proxy"),
+    (Environment.SIMULATION, {"disable_sandbox_clearance": True}, "sandbox_only"),
+    (Environment.PRODUCTION, {"disable_sandbox_clearance": True}, "sandbox_only"),
 ])
 def test_client_config_errors(environment, options, reason):
     from fatoora.errors import InvalidInputError

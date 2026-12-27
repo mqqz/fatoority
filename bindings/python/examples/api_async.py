@@ -8,7 +8,7 @@ EXAMPLE_SECRET = "CkYsEXfV8c1gFHAtFWoZv73pGMvh/Qyo4LzKM2h/8Hg="
 # --8<-- [start:example]
 import asyncio
 
-from fatoora import (AsyncZatcaClient, ClearanceMode, Config, Environment, ProductionCsid,
+from fatoora import (AsyncZatcaClient, Config, Environment, ProductionCsid,
                      SignedInvoice)
 
 
@@ -20,7 +20,7 @@ async def main():
     # Requires httpx: pip install "fatoority[async]"
     async with AsyncZatcaClient(Config(Environment.NON_PRODUCTION), timeout=30) as client:
         response = await client.report_simplified_invoice(
-            signed, pcsid, clearance=ClearanceMode.DISABLED, accept_language="en")
+            signed, pcsid, accept_language="en")
 
     response.ensure_accepted()
     print("Outcome:", response.outcome.name)  # ACCEPTED or DUPLICATE

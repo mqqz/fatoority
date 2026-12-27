@@ -12,7 +12,7 @@ export class PublicKey {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

@@ -30,8 +30,7 @@ export class InvoiceBuilder {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("InvoiceBuilder is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("InvoiceBuilder has no public constructor; use InvoiceBuilder.create or InvoiceBuilder.newWithReference");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

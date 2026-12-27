@@ -17,7 +17,7 @@ public class Main {
              ZatcaClient client = ZatcaClient.create(config);
              ProductionCsid credentials = ProductionCsid.create(environment, null, token, secret);
              SignedInvoice invoice = SignedInvoice.fromXml(read("signed.xml"));
-             ValidationResponse response = client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, "en")) {
+             ValidationResponse response = client.reportSimplifiedInvoice(invoice, credentials, "en")) {
             response.ensureAccepted();
             System.out.println("Invoice reporting accepted");
         }

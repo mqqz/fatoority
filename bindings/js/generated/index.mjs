@@ -104,8 +104,6 @@ export { ZatcaStageReport } from "./ZatcaStageReport.mjs"
 
 export { ZatcaValidationReport } from "./ZatcaValidationReport.mjs"
 
-export { ClearanceMode } from "./ClearanceMode.mjs"
-
 export { ClearanceStatus } from "./ClearanceStatus.mjs"
 
 export { InvoiceOperation } from "./InvoiceOperation.mjs"

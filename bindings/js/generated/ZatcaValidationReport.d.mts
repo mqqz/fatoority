@@ -15,7 +15,7 @@ export class ZatcaValidationReport {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

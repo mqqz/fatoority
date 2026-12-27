@@ -18,8 +18,7 @@ export class InvoiceTotals {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("InvoiceTotals is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("InvoiceTotals has no public constructor; it is returned by FinalizedInvoice.totals() and SignedInvoice.totals()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

@@ -657,12 +657,7 @@ mod tests {
         let credentials =
             CsidCredentials::<Production>::new(Environment::NonProduction, None, "token", "secret");
         let prepared = client
-            .prepare_report_simplified_invoice(
-                &invoice,
-                &credentials,
-                ClearanceMode::Enabled,
-                Some("ar"),
-            )
+            .prepare_report_simplified_invoice(&invoice, &credentials, Some("ar"))
             .unwrap();
         let expected = serde_json::json!({"invoiceHash": invoice.invoice_hash(), "uuid": invoice.uuid(), "invoice": invoice.to_xml_base64()});
         drop(invoice);
@@ -678,7 +673,7 @@ mod tests {
         let headers = prepared.request().headers();
         for (name, value) in [
             ("Accept-Version", "V2"),
-            ("Clearance-Status", "1"),
+            ("Clearance-Status", "0"),
             ("accept-language", "ar"),
             ("Authorization", "Basic dG9rZW46c2VjcmV0"),
         ] {
@@ -718,12 +713,7 @@ mod tests {
         let credentials =
             CsidCredentials::<Production>::new(Environment::NonProduction, None, TOKEN, SECRET);
         let invoice_request = client
-            .prepare_report_simplified_invoice(
-                &invoice,
-                &credentials,
-                ClearanceMode::Disabled,
-                None,
-            )
+            .prepare_report_simplified_invoice(&invoice, &credentials, None)
             .unwrap();
         let (_, authorization) = invoice_request
             .request()
@@ -769,24 +759,14 @@ mod tests {
             CsidCredentials::<Production>::new(Environment::NonProduction, None, "token", "secret");
         assert!(
             client
-                .prepare_report_simplified_invoice(
-                    &invoice,
-                    &credentials,
-                    ClearanceMode::Disabled,
-                    None
-                )
+                .prepare_report_simplified_invoice(&invoice, &credentials, None)
                 .is_err()
         );
         let credentials =
             CsidCredentials::<Production>::new(Environment::Production, None, "token", "secret");
         assert!(
             client
-                .prepare_clear_standard_invoice(
-                    &invoice,
-                    &credentials,
-                    ClearanceMode::Enabled,
-                    None
-                )
+                .prepare_clear_standard_invoice(&invoice, &credentials, None)
                 .is_err()
         );
         assert!(
@@ -797,41 +777,64 @@ mod tests {
         );
     }
 
+    /// The headers of each call, as the clients before 0.9 sent them with the right mode.
     #[test]
-    fn clearance_mode_sets_clearance_status_header() {
-        let client = ZatcaClient::new(Config::default()).unwrap();
+    fn each_call_sends_its_own_clearance_status() {
+        let client = ZatcaClient::builder(Environment::NonProduction);
+        let sandbox = client.clone().disable_sandbox_clearance().build().unwrap();
+        let client = client.build().unwrap();
         let simplified =
             super::super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
         let standard =
             super::super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
         let credentials =
             CsidCredentials::<Production>::new(Environment::NonProduction, None, "token", "secret");
-        for (mode, expected) in [
-            (ClearanceMode::Enabled, "1"),
-            (ClearanceMode::Disabled, "0"),
-        ] {
-            assert_eq!(mode.header_value(), expected);
-            let requests = [
-                client
-                    .prepare_report_simplified_invoice(&simplified, &credentials, mode, None)
-                    .unwrap(),
-                client
-                    .prepare_clear_standard_invoice(&standard, &credentials, mode, None)
-                    .unwrap(),
-            ];
-            for prepared in requests {
-                let values: Vec<_> = prepared
-                    .request()
+        const REPORTING: &str = "invoices/reporting/single";
+        for (client, cleared) in [(&client, "1"), (&sandbox, "0")] {
+            for (prepared, invoice, path, status) in [
+                (
+                    client.prepare_report_simplified_invoice(&simplified, &credentials, None),
+                    &simplified,
+                    REPORTING,
+                    "0",
+                ),
+                (
+                    client.prepare_clear_standard_invoice(&standard, &credentials, None),
+                    &standard,
+                    "invoices/clearance/single",
+                    cleared,
+                ),
+                (
+                    client.prepare_report_standard_invoice(&standard, &credentials, None),
+                    &standard,
+                    REPORTING,
+                    "0",
+                ),
+            ] {
+                let prepared = prepared.unwrap();
+                let request = prepared.request();
+                assert_eq!(request.method(), "POST");
+                assert_eq!(request.url(), format!("{}{path}", client.endpoint()));
+                let headers: Vec<_> = request
                     .headers()
                     .iter()
-                    .filter(|(name, _)| name == "Clearance-Status")
-                    .map(|(_, value)| value.as_str())
+                    .map(|(name, value)| (name.as_str(), value.as_str()))
                     .collect();
-                assert_eq!(values, [expected], "{mode:?}");
+                assert_eq!(
+                    headers,
+                    [
+                        ("Accept", "application/json"),
+                        ("Accept-Version", "V2"),
+                        ("Content-Type", "application/json"),
+                        ("Clearance-Status", status),
+                        ("Authorization", "Basic dG9rZW46c2VjcmV0"),
+                        ("accept-language", "en"),
+                    ],
+                    "{path}"
+                );
+                assert_eq!(request.body(), invoice.to_submission_json().as_bytes());
             }
         }
-        assert_eq!(ClearanceMode::from(true), ClearanceMode::Enabled);
-        assert_eq!(ClearanceMode::from(false), ClearanceMode::Disabled);
     }
 
     #[test]

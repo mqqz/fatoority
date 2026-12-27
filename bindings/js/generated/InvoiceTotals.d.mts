@@ -9,7 +9,7 @@ export class InvoiceTotals {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     vatBreakdownLen(): number;

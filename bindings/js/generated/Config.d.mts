@@ -9,7 +9,7 @@ export class Config {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static new_(env: Environment): Config;

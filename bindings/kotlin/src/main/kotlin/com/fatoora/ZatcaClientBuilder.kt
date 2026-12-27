@@ -16,6 +16,7 @@ class ZatcaClientBuilder private constructor(private val config: Config) {
     private var endpoint: String? = null
     private var proxy: String? = null
     private var useProxy = true
+    private var disableSandboxClearance = false
 
     companion object {
         // Kotlin has named arguments for this, so its compiler does not offer the function.
@@ -75,12 +76,21 @@ class ZatcaClientBuilder private constructor(private val config: Config) {
     fun disableProxy(): ZatcaClientBuilder = apply { useProxy = false }
 
     /**
+     * Make the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+     * what your application does then. It changes nothing at ZATCA, and [build] refuses it
+     * for simulation and production.
+     */
+    fun disableSandboxClearance(): ZatcaClientBuilder = apply { disableSandboxClearance = true }
+
+    /**
      * Create the client. The builder can be used again.
      *
-     * @throws InvalidInputException if the endpoint or the proxy cannot be used.
+     * @throws InvalidInputException if the endpoint or the proxy cannot be used, or after
+     *   [disableSandboxClearance] for simulation or production.
      */
     fun build(): ZatcaClient =
-        createClient(config, timeoutMs, connectTimeoutMs, maxResponseBytes, endpoint, proxy, useProxy)
+        createClient(config, timeoutMs, connectTimeoutMs, maxResponseBytes, endpoint, proxy, useProxy,
+            disableSandboxClearance)
 }
 
 /** Creates a client through the native builder. Null keeps a default. */
@@ -92,6 +102,7 @@ internal fun createClient(
     endpoint: String?,
     proxy: String?,
     useProxy: Boolean,
+    disableSandboxClearance: Boolean,
 ): ZatcaClient = nativeCall(listOf(config)) {
     val builder = com.fatoora.raw.ZatcaClientBuilder.new_(config.raw)
     builder.owned = false
@@ -102,6 +113,7 @@ internal fun createClient(
         endpoint?.let { unwrap(builder.setEndpoint(checkedText(it))) }
         if (!useProxy) unwrap(builder.disableProxy())
         else proxy?.let { unwrap(builder.setProxy(checkedText(it))) }
+        if (disableSandboxClearance) unwrap(builder.disableSandboxClearance())
         ZatcaClient(unwrap(builder.build()))
     } finally {
         com.fatoora.raw.ZatcaClientBuilder.lib.fatoora_ZatcaClientBuilder_destroy(builder.handle)

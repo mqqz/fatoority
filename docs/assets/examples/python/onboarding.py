@@ -1,4 +1,4 @@
-from fatoora import (ClearanceDisabledError, ClearanceMode, Csr, FinalizedInvoice, InvoiceSigner, ProductionCsid,
+from fatoora import (ClearanceDisabledError, Csr, FinalizedInvoice, InvoiceSigner, ProductionCsid,
                      SignedInvoice, SigningKey, ValidationResponse, ZatcaClient)
 
 
@@ -30,7 +30,7 @@ def clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCs
     cleared invoice in an earlier response. Do not give the buyer the XML you sent.
     Any other problem raises an error.
     """
-    response = client.clear_standard_invoice(invoice, credentials, clearance=ClearanceMode.ENABLED)
+    response = client.clear_standard_invoice(invoice, credentials)
     response.ensure_accepted()
     if response.cleared_invoice_base64 is None:
         return None
@@ -42,7 +42,7 @@ def clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCs
 def clear_or_report(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCsid) -> ValidationResponse:
     """Clear a standard invoice, or report the same one if ZATCA says that clearance is disabled."""
     try:
-        response = client.clear_standard_invoice(invoice, credentials, clearance=ClearanceMode.ENABLED)
+        response = client.clear_standard_invoice(invoice, credentials)
     except ClearanceDisabledError:
         response = client.report_standard_invoice(invoice, credentials)
     response.ensure_accepted()

@@ -18,8 +18,7 @@ export class SigningKey {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("SigningKey is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("SigningKey has no public constructor; use SigningKey.generate, SigningKey.fromPem or SigningKey.fromDer");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

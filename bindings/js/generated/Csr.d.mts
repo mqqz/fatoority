@@ -10,7 +10,7 @@ export class Csr {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static fromDer(der: Array<number>): Csr;

@@ -54,7 +54,7 @@ FatooraStatus clear_invoice(const FatooraZatcaClient *client, const FatooraSigne
                             const FatooraProductionCsid *credentials, char **xml, FatooraError **error) {
     FatooraValidationResponse *response = NULL;
     FatooraStatus status = fatoora_zatca_client_clear_standard_invoice(
-        client, invoice, credentials, FATOORA_CLEARANCE_ENABLED, "en", &response, error);
+        client, invoice, credentials, "en", &response, error);
     char *encoded = NULL;
     FatooraClearedInvoice *cleared = NULL;
     *xml = NULL;
@@ -79,7 +79,7 @@ FatooraStatus clear_or_report(const FatooraZatcaClient *client, const FatooraSig
                               FatooraError **error) {
     FatooraError *refused = NULL;
     FatooraStatus status = fatoora_zatca_client_clear_standard_invoice(
-        client, invoice, credentials, FATOORA_CLEARANCE_ENABLED, "en", out, &refused);
+        client, invoice, credentials, "en", out, &refused);
     if (fatoora_error_is_clearance_disabled(refused)) {
         fatoora_error_free(refused);
         return fatoora_zatca_client_report_standard_invoice(client, invoice, credentials, "en", out, error);

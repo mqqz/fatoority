@@ -26,8 +26,7 @@ export class RenewalOutcome {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("RenewalOutcome is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("RenewalOutcome has no public constructor; use RenewalOutcome.decodeResponse");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

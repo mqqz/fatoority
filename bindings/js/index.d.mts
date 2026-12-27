@@ -6,7 +6,7 @@
 // these lists stay complete.
 export {
   Address, Adjustment, AdjustmentKind, AllowanceCharge, BindingError, Bytes, BytesList,
-  Certificate, ChainPosition, ClearanceMode, ClearanceStatus, ClearedInvoice, ComplianceCsid, ComplianceRequest, Config, Csr,
+  Certificate, ChainPosition, ClearanceStatus, ClearedInvoice, ComplianceCsid, ComplianceRequest, Config, Csr,
   CsrProperties, Environment, FinalizedInvoice, InvoiceBuilder, InvoiceData, InvoiceFlag,
   InvoiceLineItem, InvoiceNote, InvoiceOperation, InvoiceOutcome, InvoiceRequest, InvoiceSigner,
   InvoiceSubType, InvoiceTotals, InvoiceTypeKind, LineItemBuilder, LocallyValidatedInvoice, MessageType, OriginalInvoiceRef, OtherId,
@@ -17,7 +17,7 @@ export {
   VatCategory, VatId, ZatcaStage, ZatcaStageStatus,
 } from './raw.mjs';
 export type {
-  codepoint, AdjustmentKindValue, ClearanceModeValue, ClearanceStatusValue, EnvironmentValue,
+  codepoint, AdjustmentKindValue, ClearanceStatusValue, EnvironmentValue,
   InvoiceFlagValue, InvoiceOperationValue, InvoiceOutcomeValue, InvoiceSubTypeValue, InvoiceTypeKindValue,
   MessageTypeValue, ReportingStatusValue, SeverityValue, ValidationLayerValue,
   ValidationLocationKindValue, ValidationStatusValue, VatCategoryValue, ZatcaStageStatusValue,
@@ -27,7 +27,7 @@ export * from './errors.mjs';
 export { HttpResponse, type RenewalOutcome } from './http.mjs';
 import type { HttpResponse, RenewalOutcome } from './http.mjs';
 import type {
-  Certificate, ClearanceMode, ComplianceCsid, ComplianceRequest, Config, Csr, Environment, InvoiceRequest,
+  Certificate, ComplianceCsid, ComplianceRequest, Config, Csr, Environment, InvoiceRequest,
   PendingXmlSignature, ProductionCsid, ProductionRequest, RenewalRequest, SeverityValue, SignedInvoice,
   ValidationLayerValue, ValidationResponse, ZatcaStageStatusValue, ZatcaStageValue,
 } from './raw.mjs';
@@ -165,6 +165,12 @@ export interface ClientOptions extends Pick<TransportOptions, 'fetch' | 'timeout
    * production client only takes an `https` address, or `http` to this machine.
    */
   endpoint?: string;
+  /**
+   * Make the sandbox answer every clearance as if ZATCA had disabled clearance, to try what
+   * your application does then. It changes nothing at ZATCA. For simulation and production
+   * the constructor throws an `InvalidInputError`.
+   */
+  disableSandboxClearance?: boolean;
 }
 /**
  * Send a prepared request with your own `fetch` and decode the answer. To keep the answer as it
@@ -204,7 +210,7 @@ export class ZatcaClient {
    * `acceptLanguage` is the language of ZATCA's messages: `en`, the default, or `ar`, with or
    * without a region. Another value is an `InvalidInputError`.
    */
-  reportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
+  reportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
   /**
    * Clear a standard invoice, credit note or debit note.
    *
@@ -212,7 +218,7 @@ export class ZatcaClient {
    * same invoice to `reportStandardInvoice`. Only the English message is recognised, so leave
    * `acceptLanguage` out, or `en`.
    */
-  clearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
+  clearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null, options?: RequestOptions): Promise<ValidationResponse>;
   /**
    * Report a standard invoice, credit note or debit note while ZATCA has disabled clearance.
    * The response has no cleared invoice.
@@ -234,12 +240,12 @@ export class ZatcaClient {
   /** Prepare `checkInvoiceCompliance` for `send` or your own HTTP code. */
   prepareCheckInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid): InvoiceRequest;
   /** Prepare `reportSimplifiedInvoice` for `send` or your own HTTP code. */
-  prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null): InvoiceRequest;
+  prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null): InvoiceRequest;
   /**
    * Prepare `clearStandardInvoice` for `send` or your own HTTP code. Leave `acceptLanguage` out,
    * or `en`: a `ClearanceDisabledError` is only recognised in English.
    */
-  prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null): InvoiceRequest;
+  prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null): InvoiceRequest;
   /**
    * Prepare `reportStandardInvoice` for `send` or your own HTTP code. Use it only after the
    * clearance of this invoice threw a `ClearanceDisabledError`.

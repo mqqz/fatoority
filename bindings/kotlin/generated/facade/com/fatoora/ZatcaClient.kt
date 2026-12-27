@@ -50,10 +50,13 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
          *   does not take a proxy together with an `http` endpoint.
          * @param useProxy Set this to `false` to always connect directly: neither [proxy] nor
          *   the proxy of the system is used.
+         * @param disableSandboxClearance Makes the sandbox answer every clearance as if ZATCA had
+         *   disabled clearance, to try what your application does then. It changes nothing at ZATCA.
          * @throws IllegalArgumentException if a timeout is zero, negative, or longer than
          *   4294967.295 seconds, or [maxResponseBytes] is not from 1 to 4294967295. Timeouts are
          *   rounded up to whole milliseconds.
-         * @throws InvalidInputException if the endpoint or the proxy cannot be used.
+         * @throws InvalidInputException if the endpoint or the proxy cannot be used, or
+         *   [disableSandboxClearance] is set for simulation or production.
          */
         @JvmSynthetic
         fun create(
@@ -64,10 +67,12 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
             endpoint: String? = null,
             proxy: String? = null,
             useProxy: Boolean = true,
+            disableSandboxClearance: Boolean = false,
         ): ZatcaClient = createClient(
             config, timeout?.let { timeoutMillis(javaDuration(it)) },
             connectTimeout?.let { timeoutMillis(javaDuration(it), "connectTimeout") },
             maxResponseBytes?.let { responseLimit(it) }, endpoint, proxy, useProxy,
+            disableSandboxClearance,
         )
     }
 
@@ -103,8 +108,8 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
      * @throws InvalidInputException if [acceptLanguage] is another language.
      */
     @JvmOverloads
-    fun reportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String? = null): ValidationResponse = nativeCall(listOfNotNull(this, invoice, credentials)) {
-        ValidationResponse(unwrap(raw.reportSimplifiedInvoice(invoice.raw, credentials.raw, com.fatoora.raw.ClearanceMode.valueOf(clearanceMode.name), acceptLanguage?.let(::checkedText))))
+    fun reportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String? = null): ValidationResponse = nativeCall(listOfNotNull(this, invoice, credentials)) {
+        ValidationResponse(unwrap(raw.reportSimplifiedInvoice(invoice.raw, credentials.raw, acceptLanguage?.let(::checkedText))))
     }
 
     /**
@@ -117,8 +122,8 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
      *   same invoice to [reportStandardInvoice].
      */
     @JvmOverloads
-    fun clearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String? = null): ValidationResponse = nativeCall(listOfNotNull(this, invoice, credentials)) {
-        ValidationResponse(unwrap(raw.clearStandardInvoice(invoice.raw, credentials.raw, com.fatoora.raw.ClearanceMode.valueOf(clearanceMode.name), acceptLanguage?.let(::checkedText))))
+    fun clearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String? = null): ValidationResponse = nativeCall(listOfNotNull(this, invoice, credentials)) {
+        ValidationResponse(unwrap(raw.clearStandardInvoice(invoice.raw, credentials.raw, acceptLanguage?.let(::checkedText))))
     }
 
     /**
@@ -216,8 +221,8 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
      * @throws InvalidInputException if [acceptLanguage] is another language.
      */
     @JvmOverloads
-    fun prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String? = null): InvoiceRequest = nativeCall(listOfNotNull(this, invoice, credentials)) {
-        InvoiceRequest(unwrap(raw.prepareReportSimplifiedInvoice(invoice.raw, credentials.raw, com.fatoora.raw.ClearanceMode.valueOf(clearanceMode.name), acceptLanguage?.let(::checkedText))))
+    fun prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String? = null): InvoiceRequest = nativeCall(listOfNotNull(this, invoice, credentials)) {
+        InvoiceRequest(unwrap(raw.prepareReportSimplifiedInvoice(invoice.raw, credentials.raw, acceptLanguage?.let(::checkedText))))
     }
 
     /**
@@ -225,8 +230,8 @@ class ZatcaClient internal constructor(internal val raw: com.fatoora.raw.ZatcaCl
      * null, or `en`: a [ClearanceDisabledException] is only recognised in English.
      */
     @JvmOverloads
-    fun prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: String? = null): InvoiceRequest = nativeCall(listOfNotNull(this, invoice, credentials)) {
-        InvoiceRequest(unwrap(raw.prepareClearStandardInvoice(invoice.raw, credentials.raw, com.fatoora.raw.ClearanceMode.valueOf(clearanceMode.name), acceptLanguage?.let(::checkedText))))
+    fun prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage: String? = null): InvoiceRequest = nativeCall(listOfNotNull(this, invoice, credentials)) {
+        InvoiceRequest(unwrap(raw.prepareClearStandardInvoice(invoice.raw, credentials.raw, acceptLanguage?.let(::checkedText))))
     }
 
     /**

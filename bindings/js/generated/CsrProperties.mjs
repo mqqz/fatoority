@@ -22,8 +22,7 @@ export class CsrProperties {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("CsrProperties is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("CsrProperties has no public constructor; use CsrProperties.create or CsrProperties.fromStr");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

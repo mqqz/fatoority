@@ -1,4 +1,4 @@
-import { ClearanceDisabledError, ClearanceMode, InvoiceSigner } from 'fatoority';
+import { ClearanceDisabledError, InvoiceSigner } from 'fatoority';
 
 // --8<-- [start:onboard]
 export async function onboard(client, csr, key, otp, samples) {
@@ -27,7 +27,7 @@ export function createSigner(credentials, key) {
 // invoice in an earlier response. Do not give the buyer the XML you sent.
 // Any other problem throws.
 export async function clear(client, invoice, credentials) {
-  const response = await client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled, 'en');
+  const response = await client.clearStandardInvoice(invoice, credentials, 'en');
   response.ensureAccepted();
   if (response.clearedInvoiceBase64 === null) return null;
   return response.matchClearedInvoice(invoice).xml;
@@ -39,7 +39,7 @@ export async function clear(client, invoice, credentials) {
 export async function clearOrReport(client, invoice, credentials) {
   let response;
   try {
-    response = await client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled);
+    response = await client.clearStandardInvoice(invoice, credentials);
   } catch (error) {
     if (!(error instanceof ClearanceDisabledError)) throw error;
     response = await client.reportStandardInvoice(invoice, credentials);

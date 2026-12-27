@@ -14,6 +14,7 @@ internal interface ZatcaClientBuilderLib: Library {
     fun fatoora_ZatcaClientBuilder_set_endpoint(handle: Pointer, url: Slice): ResultUnitPointer
     fun fatoora_ZatcaClientBuilder_set_proxy(handle: Pointer, url: Slice): ResultUnitPointer
     fun fatoora_ZatcaClientBuilder_disable_proxy(handle: Pointer): ResultUnitPointer
+    fun fatoora_ZatcaClientBuilder_disable_sandbox_clearance(handle: Pointer): ResultUnitPointer
     fun fatoora_ZatcaClientBuilder_build(handle: Pointer): ResultPointerPointer
 }
 /**
@@ -169,6 +170,25 @@ class ZatcaClientBuilder internal constructor (
     fun disableProxy(): Result<Unit> {
 
         val returnVal = lib.fatoora_ZatcaClientBuilder_disable_proxy(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            return Unit.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Make the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+     * what your application does then. It changes nothing at ZATCA. For simulation and
+     * production it is an invalid setting.
+     */
+    fun disableSandboxClearance(): Result<Unit> {
+
+        val returnVal = lib.fatoora_ZatcaClientBuilder_disable_sandbox_clearance(handle);
         val nativeOkVal = returnVal.getNativeOk();
         if (nativeOkVal != null) {
             return Unit.ok()

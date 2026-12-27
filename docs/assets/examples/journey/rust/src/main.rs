@@ -1,8 +1,7 @@
 //! One simplified invoice: create, sign, validate, report, inspect the result.
 use chrono::Utc;
 use fatoora_core::api::{
-    ClearanceMode, CsidCredentials, MessageList, Production, ValidationMessage, ValidationResponse,
-    ZatcaClient,
+    CsidCredentials, MessageList, Production, ValidationMessage, ValidationResponse, ZatcaClient,
 };
 use fatoora_core::config::{Config, Environment};
 use fatoora_core::invoice::sign::InvoiceSigner;
@@ -165,7 +164,7 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
     save_json(output.join("state.json"), state)?;
     let client = ZatcaClient::new(Config::new(ENVIRONMENT))?;
     let response = client
-        .report_simplified_invoice(&signed, &credentials, ClearanceMode::Disabled, Some("en"))
+        .report_simplified_invoice(&signed, &credentials, Some("en"))
         .await?;
     handle_response(&response, output)?;
     state["stage"] = "accepted".into();

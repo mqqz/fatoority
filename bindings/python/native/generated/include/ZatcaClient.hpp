@@ -12,7 +12,6 @@
 #include <optional>
 #include <cstdlib>
 #include "BindingError.hpp"
-#include "ClearanceMode.hpp"
 #include "ComplianceCsid.hpp"
 #include "ComplianceRequest.hpp"
 #include "Config.hpp"
@@ -57,10 +56,10 @@ namespace capi {
     fatoora_ZatcaClient_check_invoice_compliance_result fatoora_ZatcaClient_check_invoice_compliance(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ComplianceCsid* credentials);
 
     typedef struct fatoora_ZatcaClient_report_simplified_invoice_result {union {_native::capi::ValidationResponse* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_report_simplified_invoice_result;
-    fatoora_ZatcaClient_report_simplified_invoice_result fatoora_ZatcaClient_report_simplified_invoice(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ProductionCsid* credentials, _native::capi::ClearanceMode clearance_mode, _native::diplomat::capi::OptionStringView accept_language);
+    fatoora_ZatcaClient_report_simplified_invoice_result fatoora_ZatcaClient_report_simplified_invoice(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ProductionCsid* credentials, _native::diplomat::capi::OptionStringView accept_language);
 
     typedef struct fatoora_ZatcaClient_clear_standard_invoice_result {union {_native::capi::ValidationResponse* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_clear_standard_invoice_result;
-    fatoora_ZatcaClient_clear_standard_invoice_result fatoora_ZatcaClient_clear_standard_invoice(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ProductionCsid* credentials, _native::capi::ClearanceMode clearance_mode, _native::diplomat::capi::OptionStringView accept_language);
+    fatoora_ZatcaClient_clear_standard_invoice_result fatoora_ZatcaClient_clear_standard_invoice(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ProductionCsid* credentials, _native::diplomat::capi::OptionStringView accept_language);
 
     typedef struct fatoora_ZatcaClient_report_standard_invoice_result {union {_native::capi::ValidationResponse* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_report_standard_invoice_result;
     fatoora_ZatcaClient_report_standard_invoice_result fatoora_ZatcaClient_report_standard_invoice(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ProductionCsid* credentials, _native::diplomat::capi::OptionStringView accept_language);
@@ -93,10 +92,10 @@ namespace capi {
     fatoora_ZatcaClient_prepare_check_invoice_compliance_result fatoora_ZatcaClient_prepare_check_invoice_compliance(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ComplianceCsid* credentials);
 
     typedef struct fatoora_ZatcaClient_prepare_report_simplified_invoice_result {union {_native::capi::InvoiceRequest* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_report_simplified_invoice_result;
-    fatoora_ZatcaClient_prepare_report_simplified_invoice_result fatoora_ZatcaClient_prepare_report_simplified_invoice(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ProductionCsid* credentials, _native::capi::ClearanceMode clearance_mode, _native::diplomat::capi::OptionStringView accept_language);
+    fatoora_ZatcaClient_prepare_report_simplified_invoice_result fatoora_ZatcaClient_prepare_report_simplified_invoice(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ProductionCsid* credentials, _native::diplomat::capi::OptionStringView accept_language);
 
     typedef struct fatoora_ZatcaClient_prepare_clear_standard_invoice_result {union {_native::capi::InvoiceRequest* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_clear_standard_invoice_result;
-    fatoora_ZatcaClient_prepare_clear_standard_invoice_result fatoora_ZatcaClient_prepare_clear_standard_invoice(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ProductionCsid* credentials, _native::capi::ClearanceMode clearance_mode, _native::diplomat::capi::OptionStringView accept_language);
+    fatoora_ZatcaClient_prepare_clear_standard_invoice_result fatoora_ZatcaClient_prepare_clear_standard_invoice(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ProductionCsid* credentials, _native::diplomat::capi::OptionStringView accept_language);
 
     typedef struct fatoora_ZatcaClient_prepare_report_standard_invoice_result {union {_native::capi::InvoiceRequest* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ZatcaClient_prepare_report_standard_invoice_result;
     fatoora_ZatcaClient_prepare_report_standard_invoice_result fatoora_ZatcaClient_prepare_report_standard_invoice(const _native::capi::ZatcaClient* self, const _native::capi::SignedInvoice* invoice, const _native::capi::ProductionCsid* credentials, _native::diplomat::capi::OptionStringView accept_language);
@@ -162,20 +161,18 @@ inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, s
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ValidationResponse>>(std::unique_ptr<_native::ValidationResponse>(_native::ValidationResponse::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
-inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const {
+inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const {
     auto result = _native::capi::fatoora_ZatcaClient_report_simplified_invoice(this->AsFFI(),
         invoice.AsFFI(),
         credentials.AsFFI(),
-        clearance_mode.AsFFI(),
         accept_language.has_value() ? (_native::diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (_native::diplomat::capi::OptionStringView{ {}, false }));
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ValidationResponse>>(std::unique_ptr<_native::ValidationResponse>(_native::ValidationResponse::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
-inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::clear_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const {
+inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::clear_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const {
     auto result = _native::capi::fatoora_ZatcaClient_clear_standard_invoice(this->AsFFI(),
         invoice.AsFFI(),
         credentials.AsFFI(),
-        clearance_mode.AsFFI(),
         accept_language.has_value() ? (_native::diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (_native::diplomat::capi::OptionStringView{ {}, false }));
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ValidationResponse>>(std::unique_ptr<_native::ValidationResponse>(_native::ValidationResponse::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
@@ -247,20 +244,18 @@ inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::InvoiceRequest>>(std::unique_ptr<_native::InvoiceRequest>(_native::InvoiceRequest::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
-inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::prepare_report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const {
+inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::prepare_report_simplified_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const {
     auto result = _native::capi::fatoora_ZatcaClient_prepare_report_simplified_invoice(this->AsFFI(),
         invoice.AsFFI(),
         credentials.AsFFI(),
-        clearance_mode.AsFFI(),
         accept_language.has_value() ? (_native::diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (_native::diplomat::capi::OptionStringView{ {}, false }));
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::InvoiceRequest>>(std::unique_ptr<_native::InvoiceRequest>(_native::InvoiceRequest::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
-inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::prepare_clear_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, _native::ClearanceMode clearance_mode, std::optional<std::string_view> accept_language) const {
+inline _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>> _native::ZatcaClient::prepare_clear_standard_invoice(const _native::SignedInvoice& invoice, const _native::ProductionCsid& credentials, std::optional<std::string_view> accept_language) const {
     auto result = _native::capi::fatoora_ZatcaClient_prepare_clear_standard_invoice(this->AsFFI(),
         invoice.AsFFI(),
         credentials.AsFFI(),
-        clearance_mode.AsFFI(),
         accept_language.has_value() ? (_native::diplomat::capi::OptionStringView{ { {accept_language.value().data(), accept_language.value().size()} }, true }) : (_native::diplomat::capi::OptionStringView{ {}, false }));
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::InvoiceRequest>>(std::unique_ptr<_native::InvoiceRequest>(_native::InvoiceRequest::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::InvoiceRequest>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }

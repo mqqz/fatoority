@@ -18,7 +18,8 @@ public partial class ZatcaClient
     /// A timeout or the response limit is zero, negative or too large.
     /// </exception>
     /// <exception cref="InvalidInputException">
-    /// The endpoint or the proxy cannot be used.
+    /// The endpoint or the proxy cannot be used, or
+    /// <see cref="ZatcaClientOptions.DisableSandboxClearance"/> is set for simulation or production.
     /// </exception>
     public static ZatcaClient Create(Config config, ZatcaClientOptions options)
     {
@@ -54,6 +55,10 @@ public partial class ZatcaClient
         else if (options.Proxy is { } proxy)
         {
             builder.SetProxy(Text(proxy));
+        }
+        if (options.DisableSandboxClearance)
+        {
+            builder.DisableSandboxClearance();
         }
         return builder.Build();
     }

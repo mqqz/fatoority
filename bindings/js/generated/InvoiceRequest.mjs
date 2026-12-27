@@ -24,8 +24,7 @@ export class InvoiceRequest {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("InvoiceRequest is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("InvoiceRequest has no public constructor; it is returned by ZatcaClient.prepareCheckInvoiceCompliance(), ZatcaClient.prepareReportSimplifiedInvoice(), ZatcaClient.prepareClearStandardInvoice() and ZatcaClient.prepareReportStandardInvoice()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

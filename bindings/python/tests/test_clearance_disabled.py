@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
-from fatoora import (AsyncZatcaClient, ClearanceMode, Config, InvoiceOperation, InvoiceOutcome, ReportingStatus,
+from fatoora import (AsyncZatcaClient, Config, InvoiceOperation, InvoiceOutcome, ReportingStatus,
                      SignedInvoice, ValidationResponse, ZatcaClient)
 from fatoora.errors import ApiError, ClearanceDisabledError, ClearedInvoiceError, ErrorKind, InvalidInputError
 from test_api_responses import Gateway
@@ -31,7 +31,7 @@ def gateway(monkeypatch, seen, clearance=(303, DISABLED), reporting=(200, REPORT
 def submit_blocking(invoice, credentials):
     with ZatcaClient(Config(ENV), endpoint=Gateway.endpoint) as client:
         try:
-            return client.clear_standard_invoice(invoice, credentials, clearance=ClearanceMode.ENABLED)
+            return client.clear_standard_invoice(invoice, credentials)
         except ClearanceDisabledError:
             return client.report_standard_invoice(invoice, credentials)
 
@@ -40,7 +40,7 @@ def submit_async(invoice, credentials):
     async def main():
         async with AsyncZatcaClient(Config(ENV), endpoint=Gateway.endpoint) as client:
             try:
-                return await client.clear_standard_invoice(invoice, credentials, clearance=ClearanceMode.ENABLED)
+                return await client.clear_standard_invoice(invoice, credentials)
             except ClearanceDisabledError:
                 return await client.report_standard_invoice(invoice, credentials)
     return asyncio.run(main())
@@ -85,6 +85,33 @@ def test_a_report_never_leads_to_another_request(monkeypatch, submit):
         submit(SignedInvoice.from_file(STANDARD), pcsid())
     assert type(caught.value) is ApiError and caught.value.http_status == 303
     assert len(seen) == 2
+
+
+@pytest.mark.parametrize("options, clearance", [({}, "1"), ({"disable_sandbox_clearance": True}, "0")])
+def test_each_call_sends_its_own_clearance_status(monkeypatch, options, clearance):
+    invoices = SignedInvoice.from_file(SIMPLIFIED), SignedInvoice.from_file(STANDARD)
+    expected = [("/invoices/reporting/single", "0"), ("/invoices/clearance/single", clearance),
+                ("/invoices/reporting/single", "0")]
+
+    def blocking():
+        with ZatcaClient(Config(ENV), endpoint=Gateway.endpoint, **options) as client:
+            client.report_simplified_invoice(invoices[0], pcsid())
+            with pytest.raises(ClearanceDisabledError):
+                client.clear_standard_invoice(invoices[1], pcsid())
+            client.report_standard_invoice(invoices[1], pcsid())
+
+    async def asynchronous():
+        async with AsyncZatcaClient(Config(ENV), endpoint=Gateway.endpoint, **options) as client:
+            await client.report_simplified_invoice(invoices[0], pcsid())
+            with pytest.raises(ClearanceDisabledError):
+                await client.clear_standard_invoice(invoices[1], pcsid())
+            await client.report_standard_invoice(invoices[1], pcsid())
+
+    for submit in (blocking, lambda: asyncio.run(asynchronous())):
+        seen = []
+        with gateway(monkeypatch, seen):
+            submit()
+        assert [(path, status) for path, status, _ in seen] == expected
 
 
 def test_the_error_and_the_stored_response():

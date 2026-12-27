@@ -17,8 +17,7 @@ export class Address {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("Address is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("Address has no public constructor; use Address.create");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

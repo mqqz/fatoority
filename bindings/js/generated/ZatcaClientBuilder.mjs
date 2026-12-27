@@ -24,8 +24,7 @@ export class ZatcaClientBuilder {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("ZatcaClientBuilder is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("ZatcaClientBuilder has no public constructor; use ZatcaClientBuilder.create");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
@@ -127,6 +126,30 @@ export class ZatcaClientBuilder {
             diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
             functionCleanupArena.free();
 
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * Make the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+     * what your application does then. It changes nothing at ZATCA. For simulation and
+     * production it is an invalid setting.
+     */
+    disableSandboxClearance() {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_ZatcaClientBuilder_disable_sandbox_clearance(diplomatReceive.buffer, this.ffiValue);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
             diplomatReceive.free();
         }
     }

@@ -228,6 +228,29 @@ internal partial class ZatcaClientBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public void DisableSandboxClearance()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.ZatcaClientBuilder>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Exclusive);
+                var result = Raw.ZatcaClientBuilder.DisableSandboxClearance(selfLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return;
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ZatcaClient</c> allocated on Rust side.
     /// </returns>

@@ -14,7 +14,7 @@ export class ClearedInvoice {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

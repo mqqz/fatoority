@@ -9,7 +9,7 @@ fun main(args: Array<String>) {
         ZatcaClient.create(config).use { client ->
             ProductionCsid.create(environment, null, token, secret).use { credentials ->
                 SignedInvoice.fromXml(File("signed.xml").readText()).use { invoice ->
-                    client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, "en").use { response ->
+                    client.reportSimplifiedInvoice(invoice, credentials, "en").use { response ->
                         response.ensureAccepted()
                         println("Invoice reporting accepted")
                     }

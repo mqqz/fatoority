@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 import fatoora
-from fatoora import (AsyncZatcaClient, ClearanceMode, Config, Csr, Environment, HttpResponse, InvoiceOperation,
+from fatoora import (AsyncZatcaClient, Config, Csr, Environment, HttpResponse, InvoiceOperation,
                      InvoiceOutcome, ProductionCsid, Renewed, SignedInvoice, ValidationResponse, ZatcaClient)
 from fatoora.errors import (ApiError, FatooraError, InvalidInputError, NetworkError, ParseError, UnauthorizedError)
 from test_api_responses import Gateway, raw_gateway
@@ -93,7 +93,7 @@ def test_send_and_decode_is_the_same_as_the_call(monkeypatch, client, name):
 
 def test_a_prepared_request_shows_no_credentials():
     with ZatcaClient(Config(ENV)) as client, SignedInvoice.from_file(SIMPLIFIED) as invoice:
-        request = client.prepare_report_simplified_invoice(invoice, pcsid(), clearance=ClearanceMode.DISABLED)
+        request = client.prepare_report_simplified_invoice(invoice, pcsid())
         assert request.method == "POST" and request.url.endswith("/invoices/reporting/single")
         assert request.operation is InvoiceOperation.REPORTING
         headers = dict(request.headers)
@@ -134,7 +134,7 @@ def test_a_language_is_understood_or_refused():
     with ZatcaClient(Config(ENV)) as client, SignedInvoice.from_file(SIMPLIFIED) as invoice:
         def prepare(language):
             return client.prepare_report_simplified_invoice(
-                invoice, pcsid(), clearance=ClearanceMode.DISABLED, accept_language=language)
+                invoice, pcsid(), accept_language=language)
         for language, sent in [(None, "en"), ("en-US", "en"), ("AR", "ar"), ("ar-SA", "ar")]:
             assert dict(prepare(language).headers)["accept-language"] == sent
         with pytest.raises(InvalidInputError) as caught:
@@ -258,8 +258,7 @@ def test_an_endpoint_below_another_is_not_the_same(client, below):
 def test_wrong_environment_and_encoding_are_told_apart():
     with ZatcaClient(Config(ENV)) as client, SignedInvoice.from_file(SIMPLIFIED) as invoice:
         with pytest.raises(InvalidInputError) as caught:
-            client.report_simplified_invoice(invoice, ProductionCsid(Environment.SIMULATION, token="t", secret="s"),
-                                             clearance=ClearanceMode.DISABLED)
+            client.report_simplified_invoice(invoice, ProductionCsid(Environment.SIMULATION, token="t", secret="s"))
     assert caught.value.details["reason"] == "environment_mismatch" and caught.value.is_unsent
     broken = CSID_BODY.encode().replace(b"issued-secret", b"issued-\xff-secret")
     with pytest.raises(ParseError) as caught:
@@ -293,7 +292,7 @@ def test_a_wrong_input_of_a_request_is_unsent(client):
         lambda c, request, invoice: closed(lambda: c.send(request), c),
         lambda c, request, invoice: closed(lambda: c.send(request), request),
         lambda c, request, invoice: closed(lambda: c.report_simplified_invoice(
-            invoice, pcsid(), clearance=ClearanceMode.DISABLED), invoice),
+            invoice, pcsid()), invoice),
     ):
         error = attempt(use)
         assert (error.http_status, error.is_unsent, error.is_transient) == (None, True, False), error
