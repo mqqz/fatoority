@@ -43,13 +43,13 @@ With bindings and support for many programming languages:
 
 ## 🏆 Why use fatoority for ZATCA e-invoicing?
 
-- 🚀 **Faster than the official ZATCA SDK.** In our benchmarks, signing an e-invoice is over 10× faster than ZATCA's .NET SDK and over 3× faster than its Java SDK. Validation takes under 2 ms, which is more than 200× faster than the .NET SDK and about 75× to 85× faster than the Java one. [See the ZATCA SDK benchmarks](https://docs.fatoority.com/benchmarks/) and run them yourself.
-- 📴 **Works offline.** Create UBL XML invoices, sign them, validate them and generate ZATCA QR codes on your own machine. You only need a connection to talk to ZATCA, and you never have to install the official SDK.
-- ✅ **Finds invoice errors before you submit.** All 257 business rules from ZATCA's SDK run locally, along with the UBL schemas. Each problem comes with its rule code, so you know [what to fix](https://docs.fatoority.com/guides/validation/). ZATCA still has the final say when you send the invoice.
-- 📱 **Runs where your app runs.** Add Saudi e-invoicing to a server, a browser app through WebAssembly, a Flutter app for mobile or desktop, or a native Android app. Every language uses the same Rust core, so you get the same totals and hashes everywhere.
-- 📨 **Connects to the Fatoora platform for you.** Onboard a device and get its CSID, renew it, then report simplified invoices and clear standard ones with the built-in [ZATCA API client](https://docs.fatoority.com/guides/api/). If you already have an HTTP client you like, use that instead.
-- 🔐 **Lets you keep the private key in your HSM.** [Sign ZATCA invoices with an HSM or cloud KMS](https://docs.fatoority.com/guides/external-signing/), and the key never leaves it.
-- 🧪 **Tested against the official SDK.** We compare hashes, signatures, QR codes and validation results with recorded output from ZATCA's SDK, and fuzz the code on top of that. Here's [what our ZATCA SDK compatibility tests cover](https://docs.fatoority.com/development/sdk-parity/) and where we differ.
+- 🚀 **Fast, and light enough for serverless.** Signs invoices over 10× faster than ZATCA's .NET SDK and validates them over 200× faster (over 3× and about 75× for Java). A new .NET process starts and signs an invoice in about 50 ms, and the library adds 16 MB to your app instead of 105 MB. [See the ZATCA SDK benchmarks](https://docs.fatoority.com/benchmarks/).
+- 📴 **Works offline.** Create UBL XML invoices, sign them, validate them and generate ZATCA QR codes without a connection or the official SDK.
+- ✅ **Finds invoice errors before you submit.** Runs all 257 business rules from ZATCA's SDK locally and gives you the code of each rule that fails, so you know [what to fix](https://docs.fatoority.com/guides/validation/).
+- 📱 **Runs where your app runs.** Add Saudi e-invoicing to a server, a browser, a Flutter app or a native Android app. They all share one Rust core.
+- 📨 **Connects to the Fatoora platform.** Get and renew your CSID, report simplified invoices and clear standard ones with the built-in [ZATCA API client](https://docs.fatoority.com/guides/api/), or bring your own HTTP client.
+- 🔐 **Keeps your private key safe.** [Sign ZATCA invoices with an HSM or cloud KMS](https://docs.fatoority.com/guides/external-signing/), and the key never leaves it.
+- 🧪 **Tested hard.** Over 1,000 tests cover 98% of the Rust code. We fuzz the XML, QR and signing inputs, run property tests on the calculations, and [check our results against ZATCA's own SDK](https://docs.fatoority.com/development/sdk-parity/).
 
 > **Disclaimer**:
 > `fatoority` is not affiliated, associated, authorized, endorsed by, or in any way officially connected with ZATCA (Zakat, Tax and Customs Authority), or any of its subsidiaries or its affiliates.
@@ -432,11 +432,6 @@ For discounts, mixed VAT, credit notes, and prepayments, see the
 ## 🤝 Contributing
 
 Contributions are always welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
-
-## 🪧 Roadmap
-- Increase test coverage to 100% (Inshallah)
-- Expand bindings to other languages (subject to demand)
-- PDF invoice generation
 
 ## Author 🤓
 

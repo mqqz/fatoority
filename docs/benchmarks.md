@@ -62,6 +62,15 @@ Fresh-process medians, including startup and one simplified-invoice operation:
 | Sign | 251 ms | 53 ms |
 | Validate | 1,298 ms | 185 ms |
 
+What each library adds to a .NET 8 app that is published for Linux x64, without compression:
+
+| | Official .NET SDK 238-R3.4.8 | Fatoority 0.8.0 |
+| --- | ---: | ---: |
+| Size | 105 MB | 16 MB |
+| Files | 90 | 2 |
+
+The official SDK brings a Java runtime for .NET (IKVM). Its files for other platforms are not counted.
+
 See the [C# benchmark harness](https://github.com/mqqz/fatoority/tree/main/bench/dotnet)
 for reproduction commands and the
 [recorded results](https://github.com/mqqz/fatoority/blob/main/bench/dotnet/results/2026-12-25/report.md)
