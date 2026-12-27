@@ -57,6 +57,11 @@ The old names still work and are deprecated.
 - If the body of an error response breaks off, the error of an invoice request comes from
   the status, as for credentials: HTTP 401 stays `Response` and is not transient. Only a
   2xx, 400 or 409 response, or a 303 for a clearance, is `ResponseRead`.
+- A request with an OTP, for first credentials or a renewal, that gets no complete answer is the
+  new `ZatcaError::CredentialsResponseLost` instead of `NetworkError`, `ResponseRead` or
+  `ResponseTooLarge`. `is_transient()` and `should_resend_to_confirm()` are `false` for it,
+  because ZATCA takes an OTP once: get a new one. The kind is still `Network`. The exchange for
+  production credentials has no OTP and is unchanged.
 - A failed connection is the new `ZatcaError::ConnectFailed` instead of `NetworkError`.
   Nothing was sent then. `is_transient()` and the kind are the same as before.
 - `ZatcaError::ClientState` has a `ClientStateProblem`, such as `EnvironmentMismatch`,
@@ -264,6 +269,12 @@ The old names still work and are deprecated.
   invalid-input error with the reason `unsupported_language`.
 - A renewal whose answer is not clear is a parse error of the type
   `api_renewal_response`, and credential errors never contain the token or secret.
+- A request with an OTP, for first credentials or a renewal, that gets no complete answer is a
+  network error of the type `api_credentials_response_lost`. It was `network`,
+  `api_response_read` or `api_response_too_large`, and said that the same request can be sent
+  again. It is not transient and does not ask to send again, because ZATCA takes an OTP once.
+  The clients of JavaScript and Dart cannot tell a failed connection from a lost answer, and
+  give this error for both.
 - A refused request for credentials, such as one with a wrong OTP, is an API error with
   the HTTP status, and HTTP 401 an unauthorized error. Both were parse errors. A successful
   response that is not UTF-8 is a parse error of the type `api_response_encoding`.

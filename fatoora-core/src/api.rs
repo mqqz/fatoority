@@ -241,9 +241,11 @@ impl ZatcaError {
     /// again keeps the hash, but it is not the document that ZATCA may already have.
     /// The client never retries on its own.
     ///
-    /// A request for credentials is different, and `true` does not mean that the same
-    /// request can work later. ZATCA takes an OTP once, also for a request that failed, so
-    /// get a new OTP before you ask again.
+    /// A request with an OTP is different, for first credentials or for a renewal. ZATCA
+    /// takes an OTP once, also for a request that failed, so the same request cannot work
+    /// later. Without a complete answer it is
+    /// [`CredentialsResponseLost`](Self::CredentialsResponseLost), and this is `false`: get a
+    /// new OTP before you ask again.
     ///
     /// After a renewal without a complete answer, the new credentials are lost with it, and
     /// the current ones may be gone too. They are expected to keep working if the lost answer
@@ -1423,12 +1425,11 @@ impl ZatcaClient {
     /// # Errors
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
-    /// - [`ZatcaError::NetworkError`] if no response arrives.
+    /// - [`ZatcaError::CredentialsResponseLost`] if no response arrives, or the body of a 2xx
+    ///   response is lost or larger than the limit. The OTP cannot be used again.
     /// - [`ZatcaError::Unauthorized`] for HTTP 401 and [`ZatcaError::ServerError`]
     ///   for HTTP 5xx.
     /// - [`ZatcaError::Response`] for any other status that is not 2xx.
-    /// - [`ZatcaError::ResponseRead`] if the body of a 2xx response is lost.
-    /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
     /// - [`ZatcaError::ResponseEncoding`] or [`ZatcaError::ResponseDecode`] if it has no
     ///   usable credentials.
     pub async fn request_compliance_csid(
@@ -1481,13 +1482,13 @@ impl ZatcaClient {
     ///   the client's, or `accept_language` is neither `en` nor `ar`.
     /// - [`ZatcaError::Http`] if the request cannot be built.
     /// - [`ZatcaError::ConnectFailed`] if no connection is made.
-    /// - [`ZatcaError::NetworkError`] if no response arrives.
+    /// - [`ZatcaError::CredentialsResponseLost`] if no response arrives, or the body of a 2xx
+    ///   or 428 response is lost or larger than the limit. The OTP cannot be used again, and
+    ///   the old credentials may be revoked.
     /// - [`ZatcaError::Unauthorized`] for HTTP 401 and [`ZatcaError::ServerError`]
     ///   for HTTP 5xx.
     /// - [`ZatcaError::RenewalResponse`] if a 2xx or 428 response does not
     ///   establish which credentials it has.
-    /// - [`ZatcaError::ResponseRead`] if the response body is lost.
-    /// - [`ZatcaError::ResponseTooLarge`] if it is larger than the limit.
     /// - [`ZatcaError::ResponseEncoding`] if it is not text.
     /// - [`ZatcaError::Response`] for any other status.
     pub async fn renew_csid(

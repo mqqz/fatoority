@@ -57,6 +57,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `ConnectFailed` | No connection, so nothing was sent |
     | `NetworkError` | No answer. ZATCA may have the request. |
     | `ResponseRead`, `ResponseTooLarge` | The answer broke off, or is over the limit |
+    | `CredentialsResponseLost` | No complete answer to a request with an OTP. [Get a new OTP](api-client.md#renewal): the same request cannot be sent again. |
     | `ResponseEncoding` | A successful answer that is not UTF-8 text |
     | `ResponseDecode`, `RenewalResponse` | A successful answer without a usable result |
     | `Response`, `Unauthorized`, `ServerError` | An HTTP error. Look at `http_status()`: 401 and 403 for credentials, 429 for too many requests, 5xx for the server. |
@@ -329,6 +330,7 @@ A missing or wrong invoice field looks like this:
 | `api_response_encoding` | `http_status` for a 2xx response that is not UTF-8 text. An HTTP 208 for a clearance is a duplicate instead, whatever its body is. |
 | `api_response_read` | `http_status`, `message` for a failed response-body read |
 | `api_response_too_large` | `http_status`; `limit` in bytes. See [client settings](api-client.md#client-settings). |
+| `api_credentials_response_lost` | `http_status` or null; `message`. A request with an OTP, for first credentials or a renewal, got no complete answer. `transient` and `resend_to_confirm` are false: [get a new OTP](api-client.md#renewal). |
 | `api_not_accepted` | `http_status` or null, `outcome`: rejected or unknown, `response`: typed validation body |
 | `api_cleared_invoice` | `http_status` or null; `reason`: `not_clearance`, `missing`, `invalid_base64`, `invalid_text`, `invalid_xml`, `field_mismatch`, `invoice_hash_mismatch`, `missing_signature`, `invalid_signature`, `unsupported_signature`, `missing_qr_code` or `invalid_qr_code`; `field`: `uuid`, `id`, `issue_date_time`, `invoice_counter`, `seller` or `buyer` for `field_mismatch`, otherwise null; `message`. See [the cleared invoice](api-client.md#cleared-invoice). |
 | `api_unauthorized` | `http_status`; `response`: timestamp, status, error, message |
