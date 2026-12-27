@@ -29,6 +29,14 @@ pub(crate) enum XmlError {
     Limit(&'static str),
 }
 
+pub(crate) const LIMIT_BYTES: &str = "XML input bytes";
+pub(crate) const LIMIT_ELEMENTS: &str = "XML nodes";
+pub(crate) const LIMIT_NODES: &str = "XML DOM nodes";
+pub(crate) const LIMIT_DEPTH: &str = "XML depth";
+
+pub(crate) const MAX_ELEMENTS: usize = 100_000;
+pub(crate) const MAX_DEPTH: usize = 128;
+
 pub(crate) struct XmlLimits {
     pub xml_bytes: usize,
     pub elements: usize,
@@ -39,9 +47,9 @@ impl Default for XmlLimits {
     fn default() -> Self {
         Self {
             xml_bytes: super::constants::MAX_XML_DOCUMENT_BYTES,
-            elements: 100_000,
+            elements: MAX_ELEMENTS,
             dom_nodes: 400_000,
-            depth: 128,
+            depth: MAX_DEPTH,
         }
     }
 }
@@ -63,14 +71,14 @@ pub(crate) fn document_with_limits<'a>(
         },
     )
     .map_err(|e| match e {
-        roxmltree::Error::NodesLimitReached => XmlError::Limit("XML DOM nodes"),
+        roxmltree::Error::NodesLimitReached => XmlError::Limit(LIMIT_NODES),
         _ => XmlError::InvalidXml(e.to_string()),
     })
 }
 
 pub(crate) fn preflight(input: &str, limits: &XmlLimits) -> Result<(), XmlError> {
     if input.len() > limits.xml_bytes {
-        return Err(XmlError::Limit("XML input bytes"));
+        return Err(XmlError::Limit(LIMIT_BYTES));
     }
     let mut reader = NsReader::from_str(input);
     reader.config_mut().check_comments = true;
@@ -91,10 +99,10 @@ pub(crate) fn preflight(input: &str, limits: &XmlLimits) -> Result<(), XmlError>
             Event::Start(element) | Event::Empty(element) => {
                 nodes += 1;
                 if nodes > limits.elements {
-                    return Err(XmlError::Limit("XML nodes"));
+                    return Err(XmlError::Limit(LIMIT_ELEMENTS));
                 }
                 if depth + 1 > limits.depth.min(128) {
-                    return Err(XmlError::Limit("XML depth"));
+                    return Err(XmlError::Limit(LIMIT_DEPTH));
                 }
                 let mut names = HashSet::new();
                 for attr in element.attributes() {
@@ -231,7 +239,7 @@ mod tests {
         input.insert_str(3, "<a/>");
         assert!(matches!(
             document(&input),
-            Err(XmlError::Limit("XML nodes"))
+            Err(XmlError::Limit(LIMIT_ELEMENTS))
         ));
     }
 
@@ -244,7 +252,7 @@ mod tests {
         input.insert(3, 'x');
         assert!(matches!(
             document(&input),
-            Err(XmlError::Limit("XML input bytes"))
+            Err(XmlError::Limit(LIMIT_BYTES))
         ));
     }
 
@@ -266,7 +274,7 @@ mod tests {
         limits.dom_nodes = 5;
         assert!(matches!(
             document_with_limits(input, &limits),
-            Err(XmlError::Limit("XML DOM nodes"))
+            Err(XmlError::Limit(LIMIT_NODES))
         ));
     }
 
@@ -285,7 +293,7 @@ mod tests {
                     dom_nodes: 40,
                     depth: 2,
                 },
-                "XML input bytes",
+                LIMIT_BYTES,
             ),
             (
                 "<r><a/></r>",
@@ -295,7 +303,7 @@ mod tests {
                     dom_nodes: 40,
                     depth: 2,
                 },
-                "XML nodes",
+                LIMIT_ELEMENTS,
             ),
             (
                 "<r><a/></r>",
@@ -305,7 +313,7 @@ mod tests {
                     dom_nodes: 40,
                     depth: 1,
                 },
-                "XML depth",
+                LIMIT_DEPTH,
             ),
         ] {
             assert!(

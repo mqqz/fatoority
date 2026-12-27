@@ -203,6 +203,11 @@ The old names still work and are deprecated.
 
 #### Fixed
 
+- An invoice that is too large to sign fails with the new `SigningError::TooLarge`, which
+  names the limit as an `XmlLimit`, and has the kind `InvalidInput`. Above about 2,000 lines
+  it was `SigningError::Xml` with "nodes limit reached" and the kind `Xml`. An invoice of
+  more than 8 MiB fails with the new `InvoiceXmlError::TooLarge` when it is written. The new
+  `invoice::xml::XmlLimit` gives each limit with `max()`. The limits themselves are the same.
 - `Validator::validate_zatca` uses the current time in Riyadh if you do not set
   `evaluated_at`, and `validate_for_issuance` always reads dates in Riyadh time. With a UTC
   clock, an invoice in Riyadh time was dated in the future (BR-KSA-04) between 00:00 and
@@ -434,6 +439,10 @@ The old names still work and are deprecated.
 
 #### Fixed
 
+- An invoice that is too large to sign or to write as XML gives an invalid-input error of the
+  new details type `invoice_too_large`, with the `limit` that it is above and its `max`.
+  Above about 2,000 lines it was an XML error that said "nodes limit reached". The limits
+  themselves are the same.
 - The Dart documentation said that `SignedInvoice.fromXml` does not verify the
   signature. It does, like every other language.
 - C++17: an empty `{}` for bytes had the largest possible length, which aborted the program.

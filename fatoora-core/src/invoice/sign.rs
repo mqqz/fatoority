@@ -25,9 +25,16 @@ pub enum SigningError {
     /// a key that does not match the certificate, or an inconsistent existing signature).
     #[error("invalid signing input: {0}")]
     InvalidInput(#[source] crate::Diagnostic),
+    /// The invoice is above a limit of the library and cannot be signed. An invoice of about
+    /// 2,000 lines reaches [`XmlLimit::Nodes`](super::xml::XmlLimit::Nodes).
+    #[error("the invoice is too large to sign: {limit}")]
+    TooLarge {
+        /// The limit that the invoice is above; [`max`](super::xml::XmlLimit::max) gives its value.
+        limit: super::xml::XmlLimit,
+    },
     /// Serializing the invoice to XML failed.
     #[error("{0}")]
-    Serialize(#[from] super::xml::InvoiceXmlError),
+    Serialize(#[source] super::xml::InvoiceXmlError),
     /// The invoice data is invalid.
     #[error("{0}")]
     Invoice(#[from] super::InvoiceError),
@@ -36,13 +43,22 @@ pub enum SigningError {
     Qr(#[from] super::QrCodeError),
 }
 
+impl From<super::xml::InvoiceXmlError> for SigningError {
+    fn from(error: super::xml::InvoiceXmlError) -> Self {
+        match error {
+            super::xml::InvoiceXmlError::TooLarge { limit } => Self::TooLarge { limit },
+            error => Self::Serialize(error),
+        }
+    }
+}
+
 impl SigningError {
     /// Shared classification used by bindings.
     pub fn kind(&self) -> crate::ErrorKind {
         match self {
             Self::SigningError(_) => crate::ErrorKind::Crypto,
             Self::Xml(_) => crate::ErrorKind::Xml,
-            Self::InvalidInput(_) => crate::ErrorKind::InvalidInput,
+            Self::InvalidInput(_) | Self::TooLarge { .. } => crate::ErrorKind::InvalidInput,
             Self::Serialize(err) => err.kind(),
             Self::Invoice(err) => err.kind(),
             Self::Qr(err) => err.kind(),
@@ -440,9 +456,11 @@ struct Prepared {
 
 impl Prepared {
     fn new(xml: String, certificate: &Certificate) -> Result<Self, SigningError> {
-        use super::xml::{fragments, lexical};
-        lexical::document(&xml)
-            .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e.to_string())))?;
+        use super::xml::{XmlLimit, fragments, lexical};
+        lexical::document(&xml).map_err(|error| match XmlLimit::of(&error) {
+            Some(limit) => SigningError::TooLarge { limit },
+            None => SigningError::Xml(crate::Diagnostic::new(error.to_string())),
+        })?;
         let public_key = *certificate
             .public_key()
             .map_err(certificate_input)?
@@ -522,8 +540,16 @@ impl Prepared {
             &qr,
         )
         .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e)))?;
-        let output =
-            fragments::apply_signature_fragments(&xml, &fragments).map_err(invalid_input)?;
+        let output = fragments::apply_signature_fragments(&xml, &fragments).map_err(|message| {
+            // The signature made the XML longer than a document may be.
+            if message == super::xml::edit::OUTPUT_TOO_LARGE {
+                SigningError::TooLarge {
+                    limit: super::xml::XmlLimit::Bytes,
+                }
+            } else {
+                invalid_input(message)
+            }
+        })?;
         super::validation::integrity::signing_postcondition(&output, &signing, certificate, &qr)
             .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e)))?;
         Ok((signing, output))
@@ -537,8 +563,14 @@ pub(crate) fn invoice_hash_base64_from_xml(xml: &str) -> Result<String, SigningE
 }
 
 fn invoice_digest(xml: &str) -> Result<[u8; 32], SigningError> {
-    let canonical = super::xml::canonicalize::prepare_invoice_digest_input(xml)
-        .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e)))?;
+    let canonical = super::xml::canonicalize::prepare_invoice_digest_input(xml).map_err(
+        |error| match error {
+            super::xml::canonicalize::DigestInputError::TooLarge(limit) => {
+                SigningError::TooLarge { limit }
+            }
+            error => SigningError::Xml(crate::Diagnostic::new(error.to_string())),
+        },
+    )?;
     Ok(Sha256::digest(canonical).into())
 }
 

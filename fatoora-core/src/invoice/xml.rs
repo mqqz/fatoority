@@ -17,6 +17,75 @@ use thiserror::Error;
 #[derive(Debug, Clone, Copy)]
 struct InvoiceXml<'a, T: InvoiceView + ?Sized>(&'a T);
 
+/// A limit on the size of the XML of one invoice.
+///
+/// The library writes, signs and validates no invoice above these limits. They are limits of
+/// the library, not of ZATCA. An invoice of about 2,000 lines reaches [`Nodes`](Self::Nodes)
+/// first; the other limits lie far above it for an invoice that the library builds.
+///
+/// ```
+/// use fatoora_core::invoice::xml::XmlLimit;
+///
+/// assert_eq!(XmlLimit::Nodes.max(), 100_000);
+/// assert_eq!(XmlLimit::Bytes.max(), 8 * 1024 * 1024);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum XmlLimit {
+    /// The length of the XML in bytes.
+    Bytes,
+    /// The number of elements.
+    Elements,
+    /// The number of nodes: the elements, the texts (also white space between elements) and
+    /// the comments of the invoice, without its signature and QR code.
+    Nodes,
+    /// How deep the elements are nested.
+    Depth,
+}
+
+impl XmlLimit {
+    /// The largest value that the library takes.
+    pub const fn max(self) -> usize {
+        match self {
+            Self::Bytes => constants::MAX_XML_DOCUMENT_BYTES,
+            Self::Elements => lexical::MAX_ELEMENTS,
+            Self::Nodes => canonicalize::MAX_NODES,
+            Self::Depth => lexical::MAX_DEPTH,
+        }
+    }
+
+    /// The name of the limit in the error details of the bindings.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Bytes => "bytes",
+            Self::Elements => "elements",
+            Self::Nodes => "nodes",
+            Self::Depth => "depth",
+        }
+    }
+
+    pub(crate) fn of(error: &lexical::XmlError) -> Option<Self> {
+        match error {
+            lexical::XmlError::Limit(lexical::LIMIT_BYTES) => Some(Self::Bytes),
+            lexical::XmlError::Limit(lexical::LIMIT_ELEMENTS) => Some(Self::Elements),
+            lexical::XmlError::Limit(lexical::LIMIT_DEPTH) => Some(Self::Depth),
+            lexical::XmlError::Limit(_) => Some(Self::Nodes),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for XmlLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Bytes => write!(f, "its XML is longer than {} bytes", self.max()),
+            Self::Elements => write!(f, "its XML has more than {} elements", self.max()),
+            Self::Nodes => write!(f, "its XML has more than {} nodes", self.max()),
+            Self::Depth => write!(f, "its XML is nested deeper than {} elements", self.max()),
+        }
+    }
+}
+
 /// XML serialization error.
 #[derive(Debug, Error)]
 #[non_exhaustive]
@@ -28,12 +97,21 @@ pub enum InvoiceXmlError {
         #[source]
         source: crate::Diagnostic,
     },
+    /// The XML of the invoice would be above a limit of the library.
+    #[error("the invoice is too large: {limit}")]
+    TooLarge {
+        /// The limit that the invoice is above.
+        limit: XmlLimit,
+    },
 }
 
 impl InvoiceXmlError {
     /// Shared classification used by bindings.
     pub fn kind(&self) -> crate::ErrorKind {
-        crate::ErrorKind::Xml
+        match self {
+            Self::Serialize { .. } => crate::ErrorKind::Xml,
+            Self::TooLarge { .. } => crate::ErrorKind::InvalidInput,
+        }
     }
 }
 
@@ -1276,8 +1354,8 @@ fn to_xml_with_format<T: InvoiceView + ?Sized>(
         buffer = buffer.replace('\r', "&#13;");
     }
     if buffer.len() > constants::MAX_XML_DOCUMENT_BYTES {
-        return Err(InvoiceXmlError::Serialize {
-            source: crate::Diagnostic::new("XML output exceeds document byte limit"),
+        return Err(InvoiceXmlError::TooLarge {
+            limit: XmlLimit::Bytes,
         });
     }
     Ok(buffer)

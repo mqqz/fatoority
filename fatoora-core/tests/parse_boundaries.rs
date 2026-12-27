@@ -363,16 +363,20 @@ fn complete_document_limit_is_shared_by_import_hashing_and_validation() {
     input.insert_str(input.find("</Invoice>").unwrap(), &comment);
     assert_eq!(input.len(), limit + 1);
     let imported = FinalizedInvoice::from_xml(&input).unwrap_err().to_string();
-    let hashed = fatoora_core::invoice::compute_invoice_hash(&input)
-        .unwrap_err()
-        .to_string();
     let validated = fatoora_core::invoice::validation::Validator::new()
         .validate_xml(&input)
         .unwrap_err()
         .to_string();
-    for error in [imported, hashed, validated] {
+    for error in [imported, validated] {
         assert!(error.contains("XML input bytes"), "{error}");
     }
+    // Hashing names the limit in its type.
+    assert!(matches!(
+        fatoora_core::invoice::compute_invoice_hash(&input),
+        Err(fatoora_core::invoice::sign::SigningError::TooLarge {
+            limit: fatoora_core::invoice::xml::XmlLimit::Bytes
+        })
+    ));
 }
 
 #[test]

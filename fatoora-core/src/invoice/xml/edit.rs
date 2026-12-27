@@ -6,6 +6,9 @@ pub(crate) struct Edit {
     pub replacement: String,
 }
 
+/// The error of [`apply`] for a result above the byte limit of a document.
+pub(crate) const OUTPUT_TOO_LARGE: &str = "XML edit output exceeds document byte limit";
+
 pub(crate) fn apply(source: &str, mut edits: Vec<Edit>) -> Result<String, String> {
     edits.sort_by_key(|edit| (edit.range.start, edit.range.end));
     let mut end = 0;
@@ -31,7 +34,7 @@ pub(crate) fn apply(source: &str, mut edits: Vec<Edit>) -> Result<String, String
             .ok_or("XML edit output exceeds byte limit")?;
     }
     if output_bytes > super::constants::MAX_XML_DOCUMENT_BYTES {
-        return Err("XML edit output exceeds document byte limit".into());
+        return Err(OUTPUT_TOO_LARGE.into());
     }
     let mut output = source.to_owned();
     for edit in edits.into_iter().rev() {

@@ -118,6 +118,7 @@ impl InvoiceXmlError {
             Self::Serialize { source } => {
                 diagnostics("xml_serialize", std::slice::from_ref(source))
             }
+            Self::TooLarge { limit } => too_large(*limit, &self.to_string()),
         }
     }
 }
@@ -148,11 +149,21 @@ impl SigningError {
             Self::InvalidInput(source) => {
                 diagnostics("signing_input", std::slice::from_ref(source))
             }
+            Self::TooLarge { limit } => too_large(*limit, &self.to_string()),
             Self::Serialize(error) => error.details(),
             Self::Invoice(error) => error.details(),
             Self::Qr(error) => error.details(),
         }
     }
+}
+
+fn too_large(limit: crate::invoice::xml::XmlLimit, message: &str) -> Value {
+    json!({
+        "type": "invoice_too_large",
+        "limit": limit.as_str(),
+        "max": limit.max(),
+        "diagnostics": [{"message": message}],
+    })
 }
 
 impl ParseError {
