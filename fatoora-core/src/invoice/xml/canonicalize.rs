@@ -444,13 +444,10 @@ mod tests {
         for children in (largest - 2)..=(largest + 2) {
             let outcome = prepare_invoice_digest_input(&with_children(children));
             if children > largest {
-                assert!(
-                    matches!(outcome, Err(DigestInputError::TooLarge(XmlLimit::Nodes))),
-                    "{children}: {:?}",
-                    outcome.map(|bytes| bytes.len())
-                );
+                let too_large = matches!(outcome, Err(DigestInputError::TooLarge(XmlLimit::Nodes)));
+                assert!(too_large, "{children}");
             } else {
-                assert!(outcome.is_ok(), "{children}: {:?}", outcome.err());
+                assert!(outcome.is_ok(), "{children}");
             }
         }
     }

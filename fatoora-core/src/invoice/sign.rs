@@ -43,6 +43,46 @@ pub enum SigningError {
     Qr(#[from] super::QrCodeError),
 }
 
+/// The error for a signature that could not be put into the XML.
+fn fragments_error(message: String) -> SigningError {
+    // The signature made the XML longer than a document may be.
+    if message == super::xml::edit::OUTPUT_TOO_LARGE {
+        SigningError::TooLarge {
+            limit: super::xml::XmlLimit::Bytes,
+        }
+    } else {
+        invalid_input(message)
+    }
+}
+
+#[cfg(test)]
+mod size_error_tests {
+    use super::{SigningError, fragments_error};
+    use crate::invoice::xml::{InvoiceXmlError, XmlLimit, edit, lexical};
+
+    #[test]
+    fn only_the_size_of_the_output_is_too_large() {
+        let error = fragments_error(edit::OUTPUT_TOO_LARGE.to_owned());
+        let limit = XmlLimit::Bytes;
+        assert!(matches!(error, SigningError::TooLarge { limit: found } if found == limit));
+        let error = fragments_error("the signature has no place".to_owned());
+        assert!(matches!(error, SigningError::InvalidInput(_)), "{error:?}");
+    }
+
+    #[test]
+    fn an_invoice_that_cannot_be_written_is_not_too_large() {
+        let source = crate::Diagnostic::new("no XML");
+        let error = SigningError::from(InvoiceXmlError::Serialize { source });
+        assert!(matches!(error, SigningError::Serialize(_)), "{error:?}");
+    }
+
+    #[test]
+    fn the_node_limit_of_the_parser_has_a_name() {
+        let limit = XmlLimit::of(&lexical::XmlError::Limit(lexical::LIMIT_NODES));
+        assert!(matches!(limit, Some(XmlLimit::Nodes)), "{limit:?}");
+    }
+}
+
 impl From<super::xml::InvoiceXmlError> for SigningError {
     fn from(error: super::xml::InvoiceXmlError) -> Self {
         match error {
@@ -540,16 +580,8 @@ impl Prepared {
             &qr,
         )
         .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e)))?;
-        let output = fragments::apply_signature_fragments(&xml, &fragments).map_err(|message| {
-            // The signature made the XML longer than a document may be.
-            if message == super::xml::edit::OUTPUT_TOO_LARGE {
-                SigningError::TooLarge {
-                    limit: super::xml::XmlLimit::Bytes,
-                }
-            } else {
-                invalid_input(message)
-            }
-        })?;
+        let output =
+            fragments::apply_signature_fragments(&xml, &fragments).map_err(fragments_error)?;
         super::validation::integrity::signing_postcondition(&output, &signing, certificate, &qr)
             .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e)))?;
         Ok((signing, output))
