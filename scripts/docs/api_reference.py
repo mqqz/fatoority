@@ -510,6 +510,9 @@ def java_api():
             if getattr(member, "overloads", False) and " = " in match[2]:
                 forms.insert(0, f"{prefix}{returns} {match[1]}({_java_parameters(match[2], skip_defaults=True)})")
             java.members.append(Member(match[1], member.kind, "\n".join(forms), member.doc))
+        for member in java.members:  # The new lists are properties in Kotlin.
+            if member.doc.startswith("Deprecated: use"):
+                member.doc = re.sub(r"`(\w)(\w*)`", lambda m: f"`get{m[1].upper()}{m[2]}()`", member.doc)
         result.append(java)
     return result
 
