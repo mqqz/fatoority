@@ -174,7 +174,7 @@ Give both checks the whole XML, exactly as you will send it. They work offline.
 
     ```c
     FatooraStatus fatoora_xml_validate(const char *xml, bool *out, FatooraError **error);
-    FatooraStatus fatoora_xml_validate_zatca_with_options(const char *xml,
+    FatooraStatus fatoora_xml_validate_zatca_with_previous_invoice_hash(const char *xml,
         const char *previous_invoice_hash, const char *evaluated_at,
         FatooraZatcaValidationReport **out, FatooraError **error);
     FatooraStatus fatoora_xml_validate_zatca(const char *xml, const char *options_json,
@@ -184,7 +184,7 @@ Give both checks the whole XML, exactly as you will send it. They work offline.
     `fatoora_xml_validate` returns `FATOORA_OK` when the XML follows the schema and an error status
     when it does not. It never writes `false`.
 
-    `fatoora_xml_validate_zatca_with_options` returns `FATOORA_OK` for a rejected invoice too, so read
+    `fatoora_xml_validate_zatca_with_previous_invoice_hash` returns `FATOORA_OK` for a rejected invoice too, so read
     `fatoora_zatca_validation_report_is_valid`. Pass `NULL` for an option that you do not have.
     `fatoora_xml_validate_zatca` does the same with options that you keep as JSON, such as in a file: an object
     of at most 4096 bytes with the two names below, or `NULL`.

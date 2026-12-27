@@ -387,10 +387,17 @@ def kotlin_api():
                     current.members.append(Member("close", "method", "fun close()", "Release the native object. Safe to call twice."))
                 constructor = re.search(r"constructor\(", line)
                 if constructor and not re.search(r"(internal|private) constructor", line):
-                    parameters = _balanced([line[constructor.end():] if ") :" in line else line[constructor.end():] + " " + lines[index + 1]], 0, ")")
+                    if line.endswith("("):  # One property a line, each with its own comment: they are read below.
+                        code = [text for text in lines[index + 1:lines.index(")", index)]
+                                if not text.strip().startswith(("/**", "*"))]
+                        parameters = " ".join(text.strip() for text in code).rstrip(",")
+                    else:
+                        parameters = _balanced([line[constructor.end():] if ") :" in line else line[constructor.end():] + " " + lines[index + 1]], 0, ")")
                     clean = re.sub(r"\b(override )?val ", "", parameters)
-                    current.members.append(Member(name, "constructor", f"{name}({clean})".replace("java.time.", "")))
-                    for item in re.findall(r"(?:override )?val (\w+: [\w.]+\??)", parameters):
+                    entry = Member(name, "constructor", f"{name}({clean})".replace("java.time.", ""))
+                    entry.overloads = "@JvmOverloads" in line
+                    current.members.append(entry)
+                    for item in re.findall(r"(?:override )?val (\w+: [\w.]+\??)", "" if line.endswith("(") else parameters):
                         current.members.append(Member(item.split(":")[0], "property", "val " + item.replace("java.time.", "")))
                 inline = re.search(r"\{ ([^}]+) \}$", line) if current.kind == "enum" else None
                 for value in inline[1].split(", ") if inline else ():
@@ -420,7 +427,7 @@ def kotlin_api():
             if not member or (member[1] == "        ") != companion:
                 continue
             text = _balanced(lines, index, "={" if member[2] == "val" else "{") if "(" not in line else _kotlin_function(lines, index)
-            text = re.sub(r" get\(\).*", "", text)
+            text = re.sub(r" get\(\).*", "", text).removesuffix(",")
             kind = "static" if companion else "property" if member[2] == "val" else "method"
             text = text.replace("java.math.", "").replace("java.time.", "")
             synthetic = any("@JvmSynthetic" in lines[i] for i in range(max(0, index - 2), index))
@@ -501,7 +508,11 @@ def java_api():
                 continue
             if member.kind == "constructor":
                 inner = member.signature[len(kotlin.name) + 1:-1]
-                java.members.append(Member(kotlin.name, "constructor", f"new {kotlin.name}({_java_parameters(inner)})", member.doc))
+                parameters = inner.split(", ")
+                required = sum(" = " not in part for part in parameters)
+                counts = range(required if member.overloads else len(parameters), len(parameters) + 1)
+                forms = [f"new {kotlin.name}({_java_parameters(', '.join(parameters[:count]))})" for count in counts]
+                java.members.append(Member(kotlin.name, "constructor", "\n".join(forms), member.doc))
                 continue
             match = re.match(r"fun (\w+)\((.*)\)(?:: ([\w.<>?]+))?$", member.signature)
             prefix = "static " if member.kind == "static" else ""

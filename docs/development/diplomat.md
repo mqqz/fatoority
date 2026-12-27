@@ -33,6 +33,9 @@ In C# and Kotlin the items are plain copies, so nobody has to release them. A ne
 one, also goes into `DATA`, which generates its `<Class>Data`. Its members get their documentation from the bridge or
 from `scripts/dart_docs.py`.
 
+A method that takes one of these objects gets an overload for the copy, so an item can go into another invoice. For
+this the copy keeps the exact value, from `to_json` in the bridge. Such a class needs `to_json` and `from_json` there.
+
 ### Take a time
 
 A time argument is RFC 3339 text in the bridge. C#, Kotlin and JavaScript convert their own time type to it and leave

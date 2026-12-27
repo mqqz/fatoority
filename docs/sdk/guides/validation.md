@@ -13,10 +13,6 @@ Find mistakes before ZATCA does. There are two checks, and both work offline:
 You need [{{ "the command line installed" if slug == "cli" else "a project with the package installed" }}](../index.md#set-up-a-project) and
 a sample invoice:
 
-=== "C"
-
-    {{ files("signed.xml", "invoice.xml", "validation-options.json") }}
-
 === "Other languages"
 
     {{ files("signed.xml", "invoice.xml", "previous-hash.txt") }}
@@ -70,7 +66,7 @@ a sample invoice:
 === "C"
 
     ```sh
-    ./validation invoice.xml validation-options.json
+    ./validation invoice.xml previous-hash.txt
     ```
 
 === "Other languages"

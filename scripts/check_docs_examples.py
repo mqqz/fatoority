@@ -47,7 +47,7 @@ EXPECTED = {
 }
 # C examples take their files as arguments and write documents to standard output.
 C_ARGS = {"signing": "invoice.xml certificate.pem private-key.pem", "qr": "signed.xml", "csr": "csr.properties",
-          "validation": "invoice.xml", "validation --zatca": "invoice.xml validation-options.json"}
+          "validation": "invoice.xml", "validation --zatca": "invoice.xml previous-hash.txt"}
 
 
 def tool(name, default):

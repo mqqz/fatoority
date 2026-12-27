@@ -229,16 +229,18 @@ The old names still work and are deprecated.
 
 - Lists in C#, Kotlin, Java and JavaScript, such as `results.Warnings`, `data.lineItems` or
   `report.stages`, for everything that was read with a length and an index. In C#, Kotlin and Java the items
-  are read-only copies, such as `InvoiceLineItemData`, that nobody has to dispose or close. The `Findings` of an
+  are read-only copies, such as `InvoiceLineItemData`, that nobody has to dispose or close. Every method that takes the
+  object also takes its copy, so `builder.AddItem(item)` puts an item of one invoice into another. The `Findings` of an
   `IssuanceValidationException` are such copies too. In JavaScript each list is a method that returns an array. The
   adjustments of a line are two lists, `allowances` and `charges`, as in Dart.
 - The issue time takes a `DateTimeOffset` in C#, an `OffsetDateTime` in Kotlin and Java and a
   `Date` in JavaScript. The time is converted to UTC, and a fraction of a second is dropped, as in Rust.
-  Text is still possible and must be UTC in whole seconds.
+  Text is still possible and must be UTC in whole seconds. A C# `DateTime` whose `Kind` is `Unspecified` is an
+  `ArgumentException`.
 - C# and the TypeScript declarations have defaults for the optional arguments at the end, as Kotlin already had:
   `InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified)`.
-- C has `fatoora_xml_validate_zatca_with_options`, and C++ `Xml::validate_zatca_with_options`, with the
-  previous invoice hash and the time as arguments instead of JSON.
+- C has `fatoora_xml_validate_zatca_with_previous_invoice_hash`, and C++
+  `Xml::validate_zatca_with_previous_invoice_hash`, with the hash and the time as arguments instead of JSON.
 - `match_cleared_invoice` on a response and the class `ClearedInvoice`, as in Rust and in
   each language's spelling. Every problem with a cleared invoice is a `ClearedInvoiceError`
   (`ClearedInvoiceException` in C#, Kotlin, Java and Dart) with a `reason`, and a `field` if

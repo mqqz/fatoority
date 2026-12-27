@@ -50,8 +50,8 @@ is dropped, not rounded.{% if slug != "dart" %} Text is never converted: an offs
 {% endif %}
 {% if slug == "csharp" %}
 
-A `DateTime` works too, because .NET converts it to a `DateTimeOffset`. .NET reads a `DateTime` that does not
-say its `Kind` as the local time of the machine, so prefer `DateTimeOffset`.
+A `DateTime` works too if its `Kind` is `Utc` or `Local`. With `Unspecified`, as many values from a database have, it is
+an `ArgumentException`: nobody can tell which time it is. Use `DateTime.SpecifyKind` or a `DateTimeOffset` then.
 {% endif %}
 
 ## Chain position
@@ -851,12 +851,46 @@ class they are copied from and `Data`, such as `InvoiceLineItemData`. The invoic
 | Line item | {{ n("allowances") }}, {{ n("charges") }}, {{ n("documentReferences") }}, {{ n("taxSubtotals") }} |
 | Payment means | {{ n("instructionNotes") }} |
 | Seller or buyer | {{ n("identifiers") }} |
-| Totals | {{ n("vatBreakdownList") if slug == "csharp" else n("vatBreakdown") }} |
+| Totals | {{ n("vatBreakdowns") if slug == "csharp" else n("vatBreakdown") }} |
 
 {% if slug == "csharp" %}
-Two lists end in `List`, `PaymentMeansList` and `VatBreakdownList`, because the deprecated methods still have the
-shorter names.
+`PaymentMeansList` ends in `List` because the deprecated method still has the name `PaymentMeans`.
 {% endif %}
+{% if slug == "javascript" %}
+They are methods, so write the parentheses: `results.errors().length`. Without them, `results.errors.length` is the number of
+parameters of the method, and no error tells you.
+
+{% endif %}
+The items can go into another invoice, for example when you credit all of this one:
+
+=== "JavaScript"
+
+    ```javascript
+    for (const item of invoice.data().lineItems()) creditNote.addItem(item);
+    ```
+
+=== "C#"
+
+    ```csharp
+    foreach (var item in data.LineItems) creditNote.AddItem(item);
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    data.lineItems.forEach(creditNote::addItem)
+    ```
+
+=== "Java"
+
+    ```java
+    for (InvoiceLineItemData item : data.getLineItems()) creditNote.addItem(item);
+    ```
+
+=== "Other languages"
+
+    Not in this language.
+
 The members that end in {{ "`Len`" if slug != "java" else "`Len()`" }}, and those that take an index, are deprecated.
 
 {% endif %}
