@@ -4,12 +4,12 @@ mod common;
 use base64ct::{Base64, Encoding};
 use fatoora_core::ErrorKind;
 use fatoora_core::api::{
-    ClearanceMode, ClientStateProblem, Compliance, CsidCredentials, InvoiceOutcome, Production,
-    ZatcaClient, ZatcaError,
+    ClientStateProblem, Compliance, CsidCredentials, InvoiceOutcome, Production, ZatcaClient,
+    ZatcaError,
 };
 use fatoora_core::config::Environment;
 use fatoora_core::csr::{CsrProperties, SigningKey};
-use fatoora_core::invoice::xml::parse::{ParseError, parse_signed_invoice_xml};
+use fatoora_core::invoice::xml::parse::ParseError;
 use fatoora_core::invoice::{SignedInvoice, SubmissionJsonProblem};
 use httpmock::{Method::POST, MockServer};
 use serde_json::{Value, json};
@@ -68,7 +68,7 @@ fn every_invoice_type_has_its_own_identifiers_and_exact_xml_in_the_json() {
         assert_eq!(restored.invoice_hash(), signed.invoice_hash(), "{kind}");
         assert_eq!(restored.to_submission_json(), json, "{kind}");
 
-        let imported = parse_signed_invoice_xml(signed.xml()).unwrap();
+        let imported = SignedInvoice::from_xml(signed.xml()).unwrap();
         assert_eq!(imported.to_submission_json(), json, "{kind}");
     }
 }
@@ -80,19 +80,9 @@ fn every_request_sends_the_submission_json() {
     let compliance = credentials::<Compliance>("secret");
     for (kind, signed) in signed_invoices() {
         let request = if signed.data().invoice_type().is_simplified() {
-            client.prepare_report_simplified_invoice(
-                &signed,
-                &production,
-                ClearanceMode::Disabled,
-                None,
-            )
+            client.prepare_report_simplified_invoice(&signed, &production, None)
         } else {
-            client.prepare_clear_standard_invoice(
-                &signed,
-                &production,
-                ClearanceMode::Enabled,
-                None,
-            )
+            client.prepare_clear_standard_invoice(&signed, &production, None)
         };
         let check = client.prepare_check_invoice_compliance(&signed, &compliance);
         for request in [request.unwrap(), check.unwrap()] {
@@ -112,12 +102,7 @@ fn new_credentials_need_no_new_invoice() {
     let restored = SignedInvoice::from_submission_json(&stored).unwrap();
     let [old, new] = ["old-secret", "new-secret"].map(|secret| {
         let request = client
-            .prepare_report_simplified_invoice(
-                &restored,
-                &credentials(secret),
-                ClearanceMode::Disabled,
-                None,
-            )
+            .prepare_report_simplified_invoice(&restored, &credentials(secret), None)
             .unwrap();
         request.request().clone()
     });
@@ -175,7 +160,7 @@ fn submission_worker() {
     let stored = std::fs::read_to_string(&file).unwrap();
     // No signing key here: only the stored document and the credentials of today.
     let invoice = if file.ends_with(".xml") {
-        parse_signed_invoice_xml(&stored)
+        SignedInvoice::from_xml(&stored)
     } else {
         SignedInvoice::from_submission_json(&stored)
     }
@@ -185,7 +170,6 @@ fn submission_worker() {
         .block_on(local_client(&endpoint).report_simplified_invoice(
             &invoice,
             &credentials("secret"),
-            ClearanceMode::Disabled,
             None,
         ))
         .unwrap();
@@ -348,7 +332,7 @@ fn changes_that_the_hash_leaves_out_are_read_and_kept() {
         });
         for invoice in [
             SignedInvoice::from_submission_json(&json.to_string()).unwrap(),
-            parse_signed_invoice_xml(&changed).unwrap(),
+            SignedInvoice::from_xml(&changed).unwrap(),
         ] {
             assert_eq!(invoice.xml(), changed, "{change}");
             assert_eq!(value(&invoice.to_submission_json()), json, "{change}");
@@ -371,12 +355,7 @@ fn debug_output_leaves_the_invoice_out() {
         assert!(!rendered.contains(private), "{private}: {rendered}");
     }
     let request = local_client("http://127.0.0.1:9")
-        .prepare_report_simplified_invoice(
-            &signed,
-            &credentials("secret"),
-            ClearanceMode::Disabled,
-            None,
-        )
+        .prepare_report_simplified_invoice(&signed, &credentials("secret"), None)
         .unwrap();
     let rendered = format!("{request:?}");
     assert!(!rendered.contains("invoiceHash"), "{rendered}");
@@ -391,7 +370,6 @@ fn a_language_is_understood_or_refused() {
     let csr = properties
         .build(&SigningKey::generate(), Environment::NonProduction)
         .unwrap();
-    let mode = ClearanceMode::Disabled;
     let simplified = SignedInvoice::from_submission_json(FROM_0_8[0]).unwrap();
     let standard = signed_invoices()
         .find(|(_, invoice)| !invoice.data().invoice_type().is_simplified())
@@ -400,10 +378,10 @@ fn a_language_is_understood_or_refused() {
     let prepare = |language| {
         [
             client
-                .prepare_report_simplified_invoice(&simplified, &credentials, mode, language)
+                .prepare_report_simplified_invoice(&simplified, &credentials, language)
                 .map(|request| request.request().clone()),
             client
-                .prepare_clear_standard_invoice(&standard, &credentials, mode, language)
+                .prepare_clear_standard_invoice(&standard, &credentials, language)
                 .map(|request| request.request().clone()),
             client
                 .prepare_report_standard_invoice(&standard, &credentials, language)

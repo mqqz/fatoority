@@ -12,7 +12,7 @@ export class PendingInvoiceSignature {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

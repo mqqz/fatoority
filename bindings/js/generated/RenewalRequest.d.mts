@@ -15,7 +15,7 @@ export class RenewalRequest {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     method(): string;

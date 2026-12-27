@@ -3,11 +3,10 @@ use crate::onboarding::guide::{clear, clear_or_report};
 use crate::support::*;
 use base64ct::{Base64, Encoding};
 use fatoora_core::api::{
-    ClearanceMode, ClearanceStatus, ClearedInvoiceProblem, InvoiceOperation, InvoiceOutcome,
-    ReportingStatus, ValidationResponse, ZatcaError,
+    ClearanceStatus, ClearedInvoiceProblem, InvoiceOperation, InvoiceOutcome, ReportingStatus,
+    ValidationResponse, ZatcaError,
 };
 use fatoora_core::invoice::validation::Validator;
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
 use fatoora_core::invoice::{ChainPosition, SignedInvoice};
 use serde_json::{Value, json};
 
@@ -54,9 +53,8 @@ async fn the_buyer_gets_the_invoice_that_came_back() -> Result<()> {
     assert_eq!(gateway.requests()[0].header("clearance-status"), Some("1"));
 
     // Warnings do not stop an invoice, and stay readable.
-    let mode = ClearanceMode::Enabled;
     let response = client
-        .clear_standard_invoice(&submitted, &device.credentials, mode, None)
+        .clear_standard_invoice(&submitted, &device.credentials, None)
         .await?;
     assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
     let warnings = response.validation_results().warning_messages();
@@ -183,7 +181,7 @@ fn recorded_answers_match_the_submitted_invoice() -> Result<()> {
         "/../../fatoora-core/tests/fixtures/clearance"
     );
     let read = |name: &str| std::fs::read_to_string(format!("{folder}/{name}"));
-    let submitted = parse_signed_invoice_xml(&read("submitted.xml")?)?;
+    let submitted = SignedInvoice::from_xml(&read("submitted.xml")?)?;
     for (name, status, verifies) in [
         ("sandbox-202.json", 202, false),
         ("synthetic-200.json", 200, true),

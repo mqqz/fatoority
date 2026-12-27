@@ -23,8 +23,7 @@ export class LineItemBuilder {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("LineItemBuilder is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("LineItemBuilder has no public constructor; use LineItemBuilder.create");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

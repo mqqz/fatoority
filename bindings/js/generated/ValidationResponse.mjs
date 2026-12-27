@@ -24,8 +24,7 @@ export class ValidationResponse {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("ValidationResponse is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("ValidationResponse has no public constructor; use ValidationResponse.decodeResponse");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
@@ -98,6 +97,26 @@ export class ValidationResponse {
 
         try {
             return new InvoiceOutcome(diplomatRuntime.internalConstructor, result);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+        }
+    }
+
+    /**
+     * Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+     * XML again is the way to find out: the outcome is unknown. If the second answer is the
+     * same, look into it yourself. ZATCA only recognises a duplicate for 24 hours. False
+     * for a compliance check, which neither reports nor clears the invoice. The library
+     * never sends anything again on its own.
+     */
+    shouldResendToConfirm() {
+
+        const result = wasm.fatoora_ValidationResponse_should_resend_to_confirm(this.ffiValue);
+
+        try {
+            return result;
         }
 
         finally {

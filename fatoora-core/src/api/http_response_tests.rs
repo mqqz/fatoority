@@ -25,7 +25,7 @@ fn answering(response: impl Into<Vec<u8>>) -> Server {
 
 fn prepared(client: &ZatcaClient) -> crate::api::InvoiceRequest {
     client
-        .prepare_clear_standard_invoice(&invoice(), &production(), ClearanceMode::Enabled, None)
+        .prepare_clear_standard_invoice(&invoice(), &production(), None)
         .unwrap()
 }
 
@@ -310,7 +310,7 @@ fn text_that_is_not_utf8_is_never_repaired() {
             details(error),
             serde_json::json!({
                 "type": "api_response_encoding", "http_status": 200,
-                "transient": false, "unsent": false,
+                "transient": false, "unsent": false, "resend_to_confirm": true,
             })
         );
     }
@@ -602,7 +602,7 @@ fn a_request_that_does_not_fit_says_why() {
             serde_json::json!({
                 "type": "client_state", "reason": reason,
                 "diagnostics": [{"message": problem.to_string()}],
-                "transient": false, "unsent": true,
+                "transient": false, "unsent": true, "resend_to_confirm": false,
             })
         );
     }

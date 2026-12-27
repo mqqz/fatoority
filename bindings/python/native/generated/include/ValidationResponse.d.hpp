@@ -50,6 +50,15 @@ public:
 
   inline _native::InvoiceOutcome outcome() const;
 
+  /**
+   * Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+   * XML again is the way to find out: the outcome is unknown. If the second answer is the
+   * same, look into it yourself. ZATCA only recognises a duplicate for 24 hours. False
+   * for a compliance check, which neither reports nor clears the invoice. The library
+   * never sends anything again on its own.
+   */
+  inline bool should_resend_to_confirm() const;
+
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> ensure_accepted() const;
 
   /**

@@ -11,7 +11,7 @@ export class PendingXmlSignature {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

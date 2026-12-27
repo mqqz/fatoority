@@ -32,7 +32,7 @@ impl ClearedInvoice {
     /// The exact XML that ZATCA returned.
     ///
     /// Store it without changes. To read the invoice data, use
-    /// [`parse_finalized_invoice_xml`](crate::invoice::xml::parse::parse_finalized_invoice_xml):
+    /// [`FinalizedInvoice::from_xml`](crate::invoice::FinalizedInvoice::from_xml):
     /// a [`SignedInvoice`] is one that was signed with a taxpayer's certificate.
     pub fn xml(&self) -> &str {
         &self.xml

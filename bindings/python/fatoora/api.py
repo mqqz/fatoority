@@ -44,15 +44,6 @@ class InvoiceOperation(IntEnum):
     #: Reporting of a standard invoice while ZATCA has disabled clearance. HTTP 409 is an error.
     STANDARD_REPORTING = 3
 
-class ClearanceMode(IntEnum):
-    """The ``Clearance-Status`` request header sent when reporting or clearing an invoice.
-
-    ``DISABLED`` sends ``0`` and ``ENABLED`` sends ``1``. It configures the
-    request; it does not describe the result.
-    """
-    DISABLED = 0
-    ENABLED = 1
-
 
 class _WireStatus(str, Enum):
     """A ZATCA response status; the value is the text ZATCA sent.
@@ -937,6 +928,18 @@ class ValidationResponse(_Owned):
     def outcome(self) -> InvoiceOutcome:
         return self._invoke("outcome")
 
+    @property
+    def should_resend_to_confirm(self) -> bool:
+        """Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+        XML again is the way to find out: the ``outcome`` is unknown.
+
+        If the second answer is the same, look into it yourself. ZATCA only recognises a
+        duplicate for 24 hours. It is ``False`` for a compliance check, which neither reports nor
+        clears the invoice. The library never sends anything again on its own. For a request
+        without a response, see ``FatooraError.should_resend_to_confirm``.
+        """
+        return self._invoke("should_resend_to_confirm")
+
     def ensure_accepted(self) -> None:
         return self._invoke("ensure_accepted")
 
@@ -1076,9 +1079,11 @@ class _PreparedRequest(_Owned):
     def _decode_response(self, response: HttpResponse):
         try:
             return self._result(self._invoke("decode_response", response))
-        except NetworkError:
-            # The library's own error does not know what broke the connection.
+        except NetworkError as error:
+            # The library's own error does not know what broke the connection. But only the
+            # library knows what the status says about the invoice.
             if response._failure is not None:
+                response._failure.details["resend_to_confirm"] = error.should_resend_to_confirm
                 raise response._failure from response._failure.__cause__
             raise
 
@@ -1597,14 +1602,12 @@ class _RequestPreparation:
         return InvoiceRequest._wrap(self._prepare("prepare_check_invoice_compliance", invoice, ccsid))
 
     def prepare_report_simplified_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
-                                          clearance: ClearanceMode,
                                           accept_language: Optional[str] = None) -> InvoiceRequest:
         """Prepare ``report_simplified_invoice`` for ``send`` or your own HTTP client."""
         return InvoiceRequest._wrap(self._prepare(
-            "prepare_report_simplified_invoice", invoice, pcsid, _clearance_mode(clearance), accept_language))
+            "prepare_report_simplified_invoice", invoice, pcsid, accept_language))
 
     def prepare_clear_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
-                                       clearance: ClearanceMode,
                                        accept_language: Optional[str] = None) -> InvoiceRequest:
         """Prepare ``clear_standard_invoice`` for ``send`` or your own HTTP client.
 
@@ -1612,7 +1615,7 @@ class _RequestPreparation:
         recognised in English.
         """
         return InvoiceRequest._wrap(self._prepare(
-            "prepare_clear_standard_invoice", invoice, pcsid, _clearance_mode(clearance), accept_language))
+            "prepare_clear_standard_invoice", invoice, pcsid, accept_language))
 
     def prepare_report_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
                                         accept_language: Optional[str] = None) -> InvoiceRequest:
@@ -1647,12 +1650,17 @@ class ZatcaClient(_RequestPreparation, _Owned):
     ``proxy`` is the URL of an HTTP proxy for every request, or ``False`` to
     connect directly. By default, ``https`` requests use the proxy of the system. A
     production client does not take a proxy together with an ``http`` endpoint.
+
+    ``disable_sandbox_clearance=True`` makes the sandbox answer every clearance as if ZATCA
+    had disabled clearance, to try what your application does then. It changes nothing at
+    ZATCA. For simulation and production it raises ``InvalidInputError``.
     """
 
     def __init__(self, config: Config, *, timeout: Optional[Union[float, timedelta]] = None,
                  connect_timeout: Optional[Union[float, timedelta]] = None,
                  max_response_bytes: Optional[int] = None, endpoint: Optional[str] = None,
-                 proxy: Union[str, Literal[False], None] = None):
+                 proxy: Union[str, Literal[False], None] = None,
+                 disable_sandbox_clearance: bool = False):
         builder = _call(_native.ZatcaClientBuilder.new, config)
         if timeout is not None:
             _call(builder.set_timeout, _timeout_ms(timeout))
@@ -1668,6 +1676,8 @@ class ZatcaClient(_RequestPreparation, _Owned):
         elif proxy is not None:
             _check_text(proxy, "proxy")
             _call(builder.set_proxy, proxy)
+        if _flag(disable_sandbox_clearance, "disable_sandbox_clearance"):
+            _call(builder.disable_sandbox_clearance)
         self._attach(_call(builder.build))
 
     def _prepare(self, method: str, *args):
@@ -1707,25 +1717,23 @@ class ZatcaClient(_RequestPreparation, _Owned):
         return ValidationResponse._wrap(self._invoke("_blocking_check_invoice_compliance", invoice, ccsid))
 
     def report_simplified_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
-                                  clearance: ClearanceMode, accept_language: Optional[str] = None) -> 'ValidationResponse':
-        """Report a simplified invoice. ``clearance`` sets the ``Clearance-Status`` header.
+                                  accept_language: Optional[str] = None) -> 'ValidationResponse':
+        """Report a simplified invoice.
 
         ``accept_language`` is the language of ZATCA's messages: ``en``, the default, or ``ar``,
         with or without a region. Another value raises ``InvalidInputError``.
         """
-        mode = _clearance_mode(clearance)
-        return ValidationResponse._wrap(self._invoke("_blocking_report_simplified_invoice", invoice, pcsid, mode, accept_language))
+        return ValidationResponse._wrap(self._invoke("_blocking_report_simplified_invoice", invoice, pcsid, accept_language))
 
     def clear_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
-                               clearance: ClearanceMode, accept_language: Optional[str] = None) -> 'ValidationResponse':
-        """Clear a standard invoice. ``clearance`` sets the ``Clearance-Status`` header.
+                               accept_language: Optional[str] = None) -> 'ValidationResponse':
+        """Clear a standard invoice.
 
         Raises ``ClearanceDisabledError`` if ZATCA says that clearance is disabled. Then pass
         the same invoice to ``report_standard_invoice``. Only the English message is
         recognised, so leave ``accept_language`` unset, or ``en``.
         """
-        mode = _clearance_mode(clearance)
-        return ValidationResponse._wrap(self._invoke("_blocking_clear_standard_invoice", invoice, pcsid, mode, accept_language))
+        return ValidationResponse._wrap(self._invoke("_blocking_clear_standard_invoice", invoice, pcsid, accept_language))
 
     def report_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
                                 accept_language: Optional[str] = None) -> 'ValidationResponse':
@@ -1742,12 +1750,6 @@ class ZatcaClient(_RequestPreparation, _Owned):
         """
         return ValidationResponse._wrap(self._invoke("_blocking_report_standard_invoice", invoice, pcsid, accept_language))
 
-
-def _clearance_mode(clearance: ClearanceMode) -> int:
-    """The native ``ClearanceMode`` discriminant for ``clearance=``."""
-    if isinstance(clearance, bool) or not isinstance(clearance, int):
-        raise TypeError("clearance must be a ClearanceMode")
-    return int(ClearanceMode(clearance))
 
 class _Invoice(_Owned):
     _repr_fields = ('id', 'uuid')

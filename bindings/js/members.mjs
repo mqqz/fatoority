@@ -31,7 +31,7 @@ export const properties = {
   SignedInvoice: ['hash', 'xml', 'qrCode', 'signature', 'publicKey', 'invoiceHash', 'issuer', 'serial', 'certHash', 'signedPropsHash', 'signingTime', 'zatcaKeySignature'],
   TaxExemption: ['reasonCode', 'reason'],
   ValidationMessage: ['messageType', 'messageTypeRaw', 'code', 'category', 'message', 'status', 'statusRaw'],
-  ValidationResponse: ['httpStatus', 'outcome', 'clearedInvoiceXml', 'clearedInvoiceBase64', 'reportingStatus', 'reportingStatusRaw', 'clearanceStatus', 'clearanceStatusRaw', 'qrSellerStatus', 'qrBuyerStatus'],
+  ValidationResponse: ['httpStatus', 'outcome', 'shouldResendToConfirm', 'clearedInvoiceXml', 'clearedInvoiceBase64', 'reportingStatus', 'reportingStatusRaw', 'clearanceStatus', 'clearanceStatusRaw', 'qrSellerStatus', 'qrBuyerStatus'],
   ValidationResults: ['status', 'statusRaw', 'infoLen', 'warningLen', 'errorLen'],
   VatBreakdown: ['hasVatRate', 'category', 'rate', 'taxableAmount', 'taxAmount'],
   VatId: ['value'],

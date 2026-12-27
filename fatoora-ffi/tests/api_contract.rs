@@ -2,7 +2,6 @@
 //! only in a child process, avoiding process-global environment races in tests.
 mod support;
 use base64ct::{Base64, Encoding};
-use fatoora_ffi::api::ffi::ClearanceMode;
 use fatoora_ffi::common::ffi::Environment;
 use fatoora_ffi::{
     api::ffi::*, common::ffi::BindingError, crypto::ffi::Config, invoice::ffi::SignedInvoice,
@@ -47,10 +46,9 @@ fn blocking_http_contract() {
     ] {
         // Parse only to obtain fixture identity. The encoded document is checked
         // against the original bytes, independently of binding serialization.
-        let invoice = fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(
-            std::str::from_utf8(source).unwrap(),
-        )
-        .unwrap();
+        let invoice =
+            fatoora_core::invoice::SignedInvoice::from_xml(std::str::from_utf8(source).unwrap())
+                .unwrap();
         for (token, status, value) in [
             ("accepted", 202, "accepted"),
             ("rejected", 200, "rejected"),
@@ -129,13 +127,8 @@ fn exercise_client() {
                 b"secret",
             ));
             for result in [
-                client.report_simplified_invoice(
-                    &simple,
-                    &production,
-                    ClearanceMode::Disabled,
-                    Some(b"ar"),
-                ),
-                client.clear_standard_invoice(&standard, &production, ClearanceMode::Enabled, None),
+                client.report_simplified_invoice(&simple, &production, Some(b"ar")),
+                client.clear_standard_invoice(&standard, &production, None),
                 client.check_invoice_compliance(&simple, &compliance),
             ] {
                 if token == "http-error" {
@@ -188,12 +181,12 @@ fn exercise_client() {
     // Rejected calls must not make additional requests or consume the invoice.
     assert!(
         client
-            .clear_standard_invoice(&simple, &production, ClearanceMode::Disabled, None)
+            .clear_standard_invoice(&simple, &production, None)
             .is_err()
     );
     assert!(
         client
-            .report_simplified_invoice(&standard, &production, ClearanceMode::Disabled, None)
+            .report_simplified_invoice(&standard, &production, None)
             .is_err()
     );
     assert!(
@@ -209,12 +202,12 @@ fn exercise_client() {
     ));
     assert!(
         client
-            .report_simplified_invoice(&simple, &wrong_env, ClearanceMode::Disabled, None)
+            .report_simplified_invoice(&simple, &wrong_env, None)
             .is_err()
     );
     assert_eq!(
         client
-            .report_simplified_invoice(&simple, &production, ClearanceMode::Disabled, Some(b"ar\0"))
+            .report_simplified_invoice(&simple, &production, Some(b"ar\0"))
             .err()
             .unwrap()
             .code(),
@@ -224,7 +217,7 @@ fn exercise_client() {
     written(|out| ok(simple.into_xml(out)));
     assert_eq!(
         client
-            .report_simplified_invoice(&simple, &production, ClearanceMode::Disabled, None)
+            .report_simplified_invoice(&simple, &production, None)
             .err()
             .unwrap()
             .code(),
@@ -232,7 +225,7 @@ fn exercise_client() {
     );
     assert_eq!(
         client
-            .clear_standard_invoice(&simple, &production, ClearanceMode::Disabled, None)
+            .clear_standard_invoice(&simple, &production, None)
             .err()
             .unwrap()
             .code(),
@@ -303,7 +296,7 @@ fn builder_settings_reach_the_client() {
     assert_eq!(error.code(), fatoora_core::ErrorKind::Network as i32);
     assert_eq!(
         details(&error),
-        json!({"type":"api_response_too_large","http_status":200,"limit":10,"transient":false,"unsent":false})
+        json!({"type":"api_response_too_large","http_status":200,"limit":10,"transient":false,"unsent":false,"resend_to_confirm":true})
     );
 
     // The mock server is the proxy here: the host itself does not exist.
@@ -317,7 +310,7 @@ fn builder_settings_reach_the_client() {
 #[test]
 fn builder_rejects_unusable_settings() {
     type Setting = fn(&mut ZatcaClientBuilder) -> Result<(), Box<BindingError>>;
-    let settings: [(Setting, serde_json::Value); 6] = [
+    let settings: [(Setting, serde_json::Value); 7] = [
         (
             |b| b.set_timeout(0),
             json!({"type":"client_config","reason":"invalid_timeout"}),
@@ -342,6 +335,10 @@ fn builder_rejects_unusable_settings() {
             |b| b.set_proxy(b"gateway.example"),
             json!({"type":"client_config","reason":"invalid_proxy"}),
         ),
+        (
+            |b| b.disable_sandbox_clearance(),
+            json!({"type":"client_config","reason":"sandbox_only"}),
+        ),
     ];
     let config = ok(Config::new(Environment::Production));
     for (set, mut expected) in settings {
@@ -351,6 +348,7 @@ fn builder_rejects_unusable_settings() {
         assert_eq!(error.code(), fatoora_core::ErrorKind::InvalidInput as i32);
         expected["transient"] = false.into();
         expected["unsent"] = true.into();
+        expected["resend_to_confirm"] = false.into();
         assert_eq!(details(&error), expected);
     }
     let mut builder = ZatcaClientBuilder::new(&config);
@@ -396,6 +394,7 @@ fn a_sent_response_is_kept_and_decoded() {
     assert_eq!(error.http_status(), Some(429));
     assert_eq!(error.retry_after_seconds(), Some(30));
     assert!(error.is_transient() && !error.is_unsent());
+    assert!(error.should_resend_to_confirm());
 
     // The languages with their own HTTP client build the same response.
     let rebuilt = ok(HttpResponse::received(429, headers.as_bytes(), body));
@@ -419,6 +418,7 @@ fn a_sent_response_is_kept_and_decoded() {
     let error = other.send_production_request(&request).err().unwrap();
     assert_eq!(details(&error)["reason"], "endpoint_mismatch");
     assert!(error.is_unsent() && error.http_status().is_none());
+    assert!(!error.should_resend_to_confirm());
     assert!(other.ensure_endpoint(server.base_url().as_bytes()).is_err());
     // The endpoint has to be the same. An address below it is not enough.
     ok(client.ensure_endpoint(written(|out| ok(request.endpoint(out))).as_bytes()));
@@ -439,14 +439,13 @@ fn a_wrong_input_of_a_request_is_unsent() {
     let compliance = ok(ComplianceCsid::new(env, Some(b"1"), b"token", b"secret"));
     let production = ok(ProductionCsid::new(env, None, b"token", b"secret"));
     let invoice = ok(SignedInvoice::from_xml(SIMPLE));
-    let mode = ClearanceMode::Disabled;
     let request = ok(client.prepare_request_production_csid(&compliance));
     for error in [
         client
-            .report_simplified_invoice(&invoice, &production, mode, Some(b"ar\0"))
+            .report_simplified_invoice(&invoice, &production, Some(b"ar\0"))
             .err(),
         client
-            .prepare_report_simplified_invoice(&invoice, &production, mode, Some(b"\xff"))
+            .prepare_report_simplified_invoice(&invoice, &production, Some(b"\xff"))
             .err(),
     ] {
         let error = error.unwrap();
@@ -512,12 +511,7 @@ fn every_kind_of_request_is_sent_and_decoded() {
     assert!(ok(outcome.production_csid()).is_some());
 
     let invoice = ok(SignedInvoice::from_xml(SIMPLE));
-    let request = ok(client.prepare_report_simplified_invoice(
-        &invoice,
-        &production,
-        ClearanceMode::Disabled,
-        None,
-    ));
+    let request = ok(client.prepare_report_simplified_invoice(&invoice, &production, None));
     let response = ok(client.send_invoice_request(&request));
     let decoded = ok(request.decode_response(&response));
     assert!(matches!(decoded.outcome(), InvoiceOutcome::Accepted));
@@ -529,8 +523,10 @@ fn the_native_client_reports_a_standard_invoice_when_asked() {
     let server = MockServer::start();
     let disabled =
         include_str!("../../fatoora-core/tests/fixtures/clearance/specification-303.json");
+    // Like the sandbox: this header decides the answer.
     let clearance = server.mock(|when, then| {
-        when.path("/invoices/clearance/single");
+        when.path("/invoices/clearance/single")
+            .header("Clearance-Status", "0");
         then.status(303).body(disabled);
     });
     let reporting = server.mock(|when, then| {
@@ -542,12 +538,12 @@ fn the_native_client_reports_a_standard_invoice_when_asked() {
     let config = ok(Config::new(Environment::NonProduction));
     let mut builder = ZatcaClientBuilder::new(&config);
     ok(builder.set_endpoint(server.base_url().as_bytes()));
+    ok(builder.disable_sandbox_clearance());
     let client = ok(builder.build());
     let env = Environment::NonProduction;
     let production = ok(ProductionCsid::new(env, None, b"token", b"secret"));
     let standard = ok(SignedInvoice::from_xml(STANDARD));
-    let cleared =
-        client.clear_standard_invoice(&standard, &production, ClearanceMode::Enabled, None);
+    let cleared = client.clear_standard_invoice(&standard, &production, None);
     assert!(cleared.err().unwrap().is_clearance_disabled());
     reporting.assert_hits(0);
     let response = ok(client.report_standard_invoice(&standard, &production, None));
@@ -555,4 +551,31 @@ fn the_native_client_reports_a_standard_invoice_when_asked() {
     assert!(!response.cleared_invoice_xml_present());
     clearance.assert_hits(1);
     reporting.assert_hits(1);
+}
+
+#[test]
+fn a_response_and_its_error_agree_on_sending_the_invoice_again() {
+    let unclear = br#"{"validationResults":{}}"#;
+    for (operation, status, expected) in [
+        (InvoiceOperation::Reporting, 200, true),
+        (InvoiceOperation::StandardReporting, 200, true),
+        (InvoiceOperation::Clearance, 200, true),
+        (InvoiceOperation::Compliance, 200, false),
+        (InvoiceOperation::Reporting, 409, false),
+    ] {
+        let response = ok(ValidationResponse::decode_response(
+            operation, status, unclear,
+        ));
+        assert_eq!(response.should_resend_to_confirm(), expected);
+        let error = response.ensure_accepted().err();
+        assert_eq!(
+            error.is_some_and(|error| error.should_resend_to_confirm()),
+            expected
+        );
+    }
+    // Uncertain, but sending it again does not settle that.
+    let conflict =
+        ValidationResponse::decode_response(InvoiceOperation::StandardReporting, 409, unclear);
+    let conflict = conflict.err().unwrap();
+    assert!(!conflict.should_resend_to_confirm() && !conflict.is_transient());
 }

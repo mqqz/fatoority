@@ -589,7 +589,7 @@ GROUPS = {
     "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml",
     "XML and validation": "Xml fatoora_xml validate_xml validate_zatca LocallyValidatedInvoice IssuanceValidationOptions compute_invoice_hash hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
                           "ZatcaFinding ZatcaRuleSource ZatcaFindingLocation ValidationLocation ZatcaStage ZatcaStageStatus Severity ValidationLayer ValidationLocationKind",
-    "ZATCA API": "ZatcaClient ZatcaClientBuilder ZatcaClientOptions AsyncZatcaClient Config Environment ZatcaEnvironment ClearanceMode ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed decode_renewal_response decodeRenewalResponse ValidationResponse ClearedInvoice "
+    "ZATCA API": "ZatcaClient ZatcaClientBuilder ZatcaClientOptions AsyncZatcaClient Config Environment ZatcaEnvironment ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed decode_renewal_response decodeRenewalResponse ValidationResponse ClearedInvoice "
                  "ValidationResults ValidationMessage InvoiceOperation InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "
                  "ProductionRequest RenewalRequest InvoiceRequest PreparedRequest HttpResponse ZatcaHttpResponse RequestOptions ClientOptions TransportOptions sendPrepared",
     "Errors": "",
@@ -651,7 +651,6 @@ SUMMARIES = {
     "Config": "Selects the ZATCA environment.",
     "Environment": "ZATCA environment: sandbox, simulation or production.",
     "ZatcaEnvironment": "ZATCA environment: sandbox, simulation or production.",
-    "ClearanceMode": "Value of the `Clearance-Status` request header.",
     "ComplianceCsid": "Compliance credentials, used only for ZATCA's onboarding checks.",
     "ProductionCsid": "Production-type credentials, used for reporting and clearance.",
     "RenewalOutcome": "What ZATCA returned for a renewal: compliance credentials to check first, or new production credentials.",

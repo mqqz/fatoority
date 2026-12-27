@@ -4,8 +4,8 @@ mod common;
 
 use fatoora_core::ErrorKind;
 use fatoora_core::api::{
-    ClearanceMode, ClearedInvoiceProblem, ClientStateProblem, CsidCredentials, InvoiceOperation,
-    InvoiceOutcome, ProductionCsid, ReportingStatus, ValidationResponse, ZatcaClient, ZatcaError,
+    ClearedInvoiceProblem, ClientStateProblem, CsidCredentials, InvoiceOperation, InvoiceOutcome,
+    ProductionCsid, ReportingStatus, ValidationResponse, ZatcaClient, ZatcaError,
 };
 use fatoora_core::config::Environment;
 use fatoora_core::invoice::SignedInvoice;
@@ -63,7 +63,7 @@ const REPORTING: &str = "/invoices/reporting/single";
 
 async fn clear(client: &ZatcaClient, invoice: &SignedInvoice) -> ZatcaError {
     client
-        .clear_standard_invoice(invoice, &credentials(), ClearanceMode::Enabled, None)
+        .clear_standard_invoice(invoice, &credentials(), None)
         .await
         .unwrap_err()
 }
@@ -128,7 +128,7 @@ fn both_requests_have_the_same_document() {
     let client = client(&server);
     for (kind, invoice) in invoices(false) {
         let clearance = client
-            .prepare_clear_standard_invoice(&invoice, &credentials(), ClearanceMode::Enabled, None)
+            .prepare_clear_standard_invoice(&invoice, &credentials(), None)
             .unwrap();
         let reporting = client
             .prepare_report_standard_invoice(&invoice, &credentials(), None)
@@ -175,7 +175,7 @@ fn the_error_says_what_happened() {
         json!({
             "type": "api_clearance_disabled", "http_status": 303, "body": CLEARANCE_DISABLED,
             "response": serde_json::from_str::<Value>(CLEARANCE_DISABLED).unwrap(),
-            "transient": false, "unsent": false,
+            "transient": false, "unsent": false, "resend_to_confirm": false,
         })
     );
     // Code that handles every refusal finds the same details as for any other one.
@@ -365,19 +365,16 @@ fn each_request_only_takes_its_own_kind_of_invoice() {
         assert!(error.is_unsent());
     }
     for (kind, standard) in invoices(false) {
-        // The mode does not open the way for simplified invoices to standard ones.
-        for mode in [ClearanceMode::Disabled, ClearanceMode::Enabled] {
-            let error = client
-                .prepare_report_simplified_invoice(&standard, &credentials(), mode, None)
-                .unwrap_err();
-            assert!(
-                matches!(
-                    error,
-                    ZatcaError::ClientState(ClientStateProblem::InvoiceNotSimplified)
-                ),
-                "{kind}"
-            );
-        }
+        let error = client
+            .prepare_report_simplified_invoice(&standard, &credentials(), None)
+            .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                ZatcaError::ClientState(ClientStateProblem::InvoiceNotSimplified)
+            ),
+            "{kind}"
+        );
     }
     let elsewhere = CsidCredentials::new(Environment::Production, None, "token", "secret");
     let error = client

@@ -250,6 +250,7 @@ def test_client_defaults():
     ("max_response_bytes", 0, ValueError), ("max_response_bytes", 2**32, ValueError),
     ("max_response_bytes", 1.5, TypeError), ("max_response_bytes", True, TypeError),
     ("endpoint", 1, TypeError), ("proxy", True, TypeError),
+    ("disable_sandbox_clearance", 1, TypeError),
 ])
 def test_client_options_reject_invalid_values(option, value, error):
     with pytest.raises(error, match=option):
@@ -260,12 +261,15 @@ def test_client_options_reject_invalid_values(option, value, error):
     (Environment.PRODUCTION, {"endpoint": "http://gateway.example"}, "insecure_endpoint"),
     (Environment.SIMULATION, {"endpoint": "gateway.example"}, "invalid_endpoint"),
     (Environment.SIMULATION, {"proxy": "gateway.example:8080"}, "invalid_proxy"),
+    (Environment.SIMULATION, {"disable_sandbox_clearance": True}, "sandbox_only"),
+    (Environment.PRODUCTION, {"disable_sandbox_clearance": True}, "sandbox_only"),
 ])
 def test_client_config_errors(environment, options, reason):
     from fatoora.errors import InvalidInputError
     with pytest.raises(InvalidInputError) as caught:
         ZatcaClient(Config(environment), **options)
-    assert caught.value.details == {"type": "client_config", "reason": reason, "transient": False, "unsent": True}
+    assert caught.value.details == {"type": "client_config", "reason": reason, "transient": False, "unsent": True,
+                                    "resend_to_confirm": False}
 
 
 @pytest.mark.parametrize("timeout,error", [
@@ -285,7 +289,8 @@ def test_native_zero_timeout_is_invalid_input():
 
     with pytest.raises(InvalidInputError, match="timeout must be greater than zero") as caught:
         api._call(_native.ZatcaClient.with_timeout, Config(Environment.NON_PRODUCTION), 0)
-    assert caught.value.details == {"type": "client_config", "reason": "invalid_timeout", "transient": False, "unsent": True}
+    assert caught.value.details == {"type": "client_config", "reason": "invalid_timeout", "transient": False, "unsent": True,
+                                    "resend_to_confirm": False}
 
 
 def test_client_timeout_is_keyword_only():

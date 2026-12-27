@@ -31,6 +31,60 @@ test('artifact imports only supported host functions and generates real keys', (
   assert.equal(sdk.SigningKey.fromPem(key.toPem()).toPem(), key.toPem());
 });
 
+test('new fails on every class without a public constructor and names its factory', () => {
+  // The handwritten classes, and those of the root that replace a generated one.
+  const constructible = new Set([sdk.ZatcaClient, sdk.HttpResponse]);
+  // No method returns these: one only has static methods, the other is the `cause` of an error.
+  const messages = { Xml: /^Xml has only static methods$/, BindingError: /^BindingError has no public constructor$/ };
+  const isClass = (value) => typeof value === 'function' && /^class\b/.test(Function.prototype.toString.call(value));
+  const checked = new Set();
+  const logged = [];
+  const { error: consoleError } = console;
+  console.error = (...args) => logged.push(args);
+  try {
+    for (const module of [sdk, raw, generated]) {
+      for (const [name, value] of Object.entries(module)) {
+        if (!isClass(value) || constructible.has(value)
+          || value.prototype instanceof Error || typeof value.getAllEntries === 'function') continue;
+        checked.add(name);
+        for (const args of [[], ['<Invoice/>'], [Symbol('constructor'), 1, []]]) {
+          assert.throws(() => new value(...args), (error) => {
+            assert.equal(error.constructor, TypeError, name);
+            if (messages[name]) return messages[name].test(error.message);
+            const [, kind, methods] = error.message.match(
+              new RegExp(`^${name} has no public constructor; (use|it is returned by) (.+)$`)) ?? [];
+            assert.ok(methods, error.message);
+            for (const text of methods.replace('several methods, such as ', '').split(/, or |, | or | and /)) {
+              const instance = text.match(/^(\w+)\(\) on an? (\w+)$/);
+              const [owner, method] = instance ? [instance[2], instance[1]] : text.replace(/\(\)$/, '').split('.');
+              // The native HttpResponse is replaced by a class with a constructor.
+              const target = owner === 'HttpResponse' ? generated[owner] : raw[owner];
+              // Only a static method is written so that it can be called like that.
+              const callable = kind === 'use' && !instance ? target : target.prototype;
+              assert.equal(typeof callable[method], 'function', `${name}: ${text}`);
+            }
+            return true;
+          });
+        }
+        assert.throws(() => new (class extends value {})(), TypeError, name);
+      }
+    }
+  } finally {
+    console.error = consoleError;
+  }
+  assert.deepEqual(logged, []);
+  // Every generated class except the enums.
+  const opaque = Object.keys(generated).filter((name) => typeof generated[name]?.getAllEntries !== 'function'
+    && isClass(generated[name]));
+  assert.deepEqual([...checked].sort(), opaque.sort());
+  assert.throws(() => new sdk.SignedInvoice('<Invoice/>'), {
+    message: 'SignedInvoice has no public constructor; use sign() on an InvoiceSigner, SignedInvoice.fromXml or SignedInvoice.fromSubmissionJson',
+  });
+  assert.throws(() => new sdk.Csr(), /; use build\(\) on a CsrProperties, Csr\.fromDer or Csr\.fromPem$/);
+  assert.throws(() => new sdk.FinalizedInvoice(), /; use build\(\) on an InvoiceBuilder or FinalizedInvoice\.fromXml$/);
+  assert.throws(() => new sdk.Party('Acme'), /; it is returned by InvoiceData\.seller\(\) and InvoiceData\.buyer\(\)$/);
+});
+
 test('optional strings preserve absent, empty and Arabic across repeated calls', () => {
   for (let i = 0; i < 100; i++) {
     for (const value of [null, '', 'شارع إضافي']) {
@@ -220,7 +274,7 @@ test('an argument of the wrong class throws a TypeError', () => {
 
 test('prepared request retains context after invoice consumption and WASM memory growth', () => {
   const inv = invoice();
-  const request = raw.ZatcaClient.create(config).prepareReportSimplifiedInvoice(inv, pcsid(), sdk.ClearanceMode.Disabled, 'ar');
+  const request = raw.ZatcaClient.create(config).prepareReportSimplifiedInvoice(inv, pcsid(), 'ar');
   const bytes = request.body().toUint8Array();
   const original = JSON.parse(Buffer.from(bytes).toString());
   assert.match(inv.zatcaKeySignature, /^[A-Za-z0-9+/]+=*$/);
@@ -250,7 +304,7 @@ test('prepared request retains context after invoice consumption and WASM memory
 test('fetch sees Rust headers and body; concurrent requests decode independently', async () => {
   const pending = [];
   const client = new sdk.ZatcaClient(config, { fetch: (url, init) => new Promise(resolve => pending.push({url, init, resolve})) });
-  const a = client.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled, 'ar');
+  const a = client.reportSimplifiedInvoice(invoice(), pcsid(), 'ar');
   const b = client.requestProductionCsid(ccsid());
   assert.equal(pending.length, 2);
   const headers = new Headers(pending[0].init.headers);
@@ -284,7 +338,7 @@ test('all credential operations share Rust decoding; a renewal says what comes n
   // Code written for 0.8 fails instead of storing `undefined`, and the outcome is not lost.
   assert.deepEqual(Object.keys(required), ['kind', 'credentials']);
   assert.throws(() => required.secret, e => e instanceof TypeError && e.outcome === required && !e.message.includes('new-secret'));
-  await assert.rejects(client.reportSimplifiedInvoice(invoice(), required, sdk.ClearanceMode.Disabled));
+  await assert.rejects(client.reportSimplifiedInvoice(invoice(), required));
   renewalStatus = 200;
   // The status and the disposition must agree.
   await assert.rejects(client.renewCsid(pcsid(), csr, '123456'), e => e instanceof sdk.ParseError
@@ -340,7 +394,7 @@ test('stored responses decode without the client, the invoice or the credentials
   // The status and the operation come from the caller, whatever the body says.
   const forged = bytes({ ...validationBody, http_status: 409, operation: 'Clearance' });
   const sent = new sdk.ZatcaClient(config, { fetch: async () => new Response(forged) });
-  const live = await sent.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled);
+  const live = await sent.reportSimplifiedInvoice(invoice(), pcsid());
   const stored = sdk.ValidationResponse.decodeResponse(Reporting, 200, forged);
   assert.equal(stored.httpStatus, 200);
   assert.equal(stored.outcome, live.outcome);
@@ -371,7 +425,7 @@ test('an impossible status and other byte containers are errors, not other value
   const body = new TextEncoder().encode(JSON.stringify(validationBody));
   const { Reporting } = sdk.InvoiceOperation;
   const env = sdk.Environment.Simulation;
-  const request = raw.ZatcaClient.create(config).prepareReportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled, null);
+  const request = raw.ZatcaClient.create(config).prepareReportSimplifiedInvoice(invoice(), pcsid(), null);
   const decoders = [
     (status, bytes) => sdk.ValidationResponse.decodeResponse(Reporting, status, bytes),
     (status, bytes) => sdk.ComplianceCsid.decodeResponse(env, status, bytes),
@@ -395,8 +449,8 @@ test('prepared requests name what to store with their response', () => {
   const client = raw.ZatcaClient.create(config);
   const standard = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml'));
   const { Reporting, Clearance, Compliance } = sdk.InvoiceOperation;
-  assert.equal(client.prepareReportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled, null).operation, Reporting);
-  assert.equal(client.prepareClearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled, null).operation, Clearance);
+  assert.equal(client.prepareReportSimplifiedInvoice(invoice(), pcsid(), null).operation, Reporting);
+  assert.equal(client.prepareClearStandardInvoice(standard, pcsid(), null).operation, Clearance);
   assert.equal(client.prepareCheckInvoiceCompliance(invoice(), ccsid()).operation, Compliance);
   assert.equal(client.prepareRequestProductionCsid(ccsid()).env, sdk.Environment.NonProduction);
 });
@@ -404,7 +458,7 @@ test('prepared requests name what to store with their response', () => {
 test('HTTP failures decode in Rust; network, body-read and cancellation failures stay transport errors', async () => {
   for (const status of [400, 401, 429, 500]) {
     const client = new sdk.ZatcaClient(config, { fetch: async () => json(validationBody, status) });
-    await assert.rejects(client.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled), (e) => {
+    await assert.rejects(client.reportSimplifiedInvoice(invoice(), pcsid()), (e) => {
       assert.ok(e instanceof sdk.FatooraError);
       assert.equal(e.details.http_status, status);
       assert.equal(e.details.transient, status >= 429);
@@ -414,15 +468,15 @@ test('HTTP failures decode in Rust; network, body-read and cancellation failures
   // A repeated invoice hash is a duplicate acceptance, not an error, even with an empty body.
   for (const body of ['', JSON.stringify({ reportingStatus: 'NOT_REPORTED' })]) {
     const duplicate = new sdk.ZatcaClient(config, { fetch: async () => new Response(body, { status: 409 }) });
-    const response = await duplicate.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled);
+    const response = await duplicate.reportSimplifiedInvoice(invoice(), pcsid());
     assert.equal(response.httpStatus, 409);
     assert.equal(response.outcome, sdk.InvoiceOutcome.Duplicate);
     response.ensureAccepted();
   }
   const offline = new sdk.ZatcaClient(config, { fetch: async () => { throw new TypeError('fetch failed'); } });
-  await assert.rejects(offline.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled), e => e instanceof sdk.NetworkError && e.details.transient === true);
+  await assert.rejects(offline.reportSimplifiedInvoice(invoice(), pcsid()), e => e instanceof sdk.NetworkError && e.details.transient === true);
   const malformed = new sdk.ZatcaClient(config, { fetch: async () => new Response('bad') });
-  await assert.rejects(malformed.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled), code(3));
+  await assert.rejects(malformed.reportSimplifiedInvoice(invoice(), pcsid()), code(3));
   const broken = new sdk.ZatcaClient(config, { fetch: async () => ({ status: 200, arrayBuffer: async () => { throw new Error('read'); } }) });
   await assert.rejects(broken.requestProductionCsid(ccsid()), e => e instanceof sdk.NetworkError && e.code === 7 && e.kind === sdk.ErrorKind.Network
     && e.details.type === 'api_response_read' && e.details.http_status === 200 && e.details.transient === true && e.cause.message === 'read');
@@ -470,7 +524,7 @@ test('the timeout includes the body and closes it', async () => {
     await assert.rejects(new sdk.ZatcaClient(config, { fetch, timeoutMs: 5 }).requestProductionCsid(ccsid()), (e) => {
       assert.ok(e instanceof sdk.NetworkError);
       assert.equal(e.cause.name, 'TimeoutError');
-      assert.deepEqual(e.details, { type: 'api_response_read', http_status: 200, transient: true, unsent: false, message: e.cause.message });
+      assert.deepEqual(e.details, { type: 'api_response_read', http_status: 200, transient: true, unsent: false, resend_to_confirm: true, message: e.cause.message });
       return true;
     });
   }
@@ -531,7 +585,7 @@ test('the endpoint replaces the address of the environment', async () => {
   ]) {
     assert.throws(() => new sdk.ZatcaClient(chosen, { endpoint }), (e) => {
       assert.ok(e instanceof sdk.InvalidInputError);
-      assert.deepEqual(e.details, { type: 'client_config', reason, transient: false, unsent: true });
+      assert.deepEqual(e.details, { type: 'client_config', reason, transient: false, unsent: true, resend_to_confirm: false });
       return !e.message.includes('hidden');
     });
   }
@@ -561,7 +615,7 @@ test('responses are read up to the limit', async () => {
   ]) {
     await assert.rejects(send(response, limit), (e) => {
       assert.ok(e instanceof sdk.NetworkError);
-      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit, transient: false, unsent: false });
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit, transient: false, unsent: false, resend_to_confirm: true });
       return true;
     });
   }
@@ -576,7 +630,7 @@ test('responses are read up to the limit', async () => {
 test('a custom fetch without web streams has the same limit', async () => {
   const send = (response) => new sdk.ZatcaClient(config, { fetch: async () => response, maxResponseBytes: 1000 }).requestProductionCsid(ccsid());
   const tooLarge = (e) => {
-    assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: 200, limit: 1000, transient: false, unsent: false });
+    assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: 200, limit: 1000, transient: false, unsent: false, resend_to_confirm: true });
     return true;
   };
   let produced = 0;
@@ -628,15 +682,25 @@ test('an oversized credential error is decoded from its status', async () => {
   for (const [status, send] of [
     [200, (c) => c.requestProductionCsid(ccsid())],
     [428, (c) => c.renewCsid(pcsid(), csr, '123345')],
-    [400, (c) => c.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled)],
+    [400, (c) => c.reportSimplifiedInvoice(invoice(), pcsid())],
   ]) {
     await assert.rejects(send(client(status)), (e) => {
-      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: false, unsent: false });
+      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: false, unsent: false, resend_to_confirm: status === 200 });
+      return true;
+    });
+  }
+  // The body breaks off: a refusal stays one.
+  for (const [status, resend] of [[200, true], [400, false]]) {
+    const body = () => new ReadableStream({ start(c) { c.error(new Error('broken')); } });
+    const broken = new sdk.ZatcaClient(config, { fetch: async () => new Response(body(), { status }) });
+    await assert.rejects(broken.reportSimplifiedInvoice(invoice(), pcsid()), (e) => {
+      assert.deepEqual([e.details.type, e.httpStatus, e.cause.message], ['api_response_read', status, 'broken']);
+      assert.deepEqual([e.shouldResendToConfirm, e.isTransient], [resend, true]);
       return true;
     });
   }
   for (const [status, expected] of [[401, sdk.UnauthorizedError], [503, sdk.ApiError]]) {
-    await assert.rejects(client(status).reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled),
+    await assert.rejects(client(status).reportSimplifiedInvoice(invoice(), pcsid()),
       (e) => e instanceof expected && e.httpStatus === status && e.isTransient === (status === 503));
   }
 });
@@ -654,7 +718,7 @@ test('a standard invoice is reported only after ZATCA says that clearance is dis
   const submit = async () => {
     sent = [];
     try {
-      return await client.clearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled);
+      return await client.clearStandardInvoice(standard, pcsid());
     } catch (error) {
       if (!(error instanceof sdk.ClearanceDisabledError)) throw error;
       assert.ok(error instanceof sdk.ApiError);
@@ -695,6 +759,28 @@ test('a standard invoice is reported only after ZATCA says that clearance is dis
   assert.equal(new sdk.ClearanceDisabledError('disabled').code, 10);
 });
 
+test('each call sends its own Clearance-Status', async () => {
+  const standard = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml'));
+  for (const [options, cleared] of [[{}, '1'], [{ disableSandboxClearance: false }, '1'], [{ disableSandboxClearance: true }, '0']]) {
+    const sent = [];
+    const client = new sdk.ZatcaClient(config, { ...options, fetch: async (_, init) => {
+      sent.push(new Headers(init.headers).get('clearance-status'));
+      return json(validationBody);
+    }});
+    await client.reportSimplifiedInvoice(invoice(), pcsid());
+    await client.clearStandardInvoice(standard, pcsid());
+    await client.reportStandardInvoice(standard, pcsid());
+    assert.deepEqual(sent, ['0', cleared, '0']);
+  }
+  for (const environment of [sdk.Environment.Simulation, sdk.Environment.Production]) {
+    assert.throws(() => new sdk.ZatcaClient(sdk.Config.create(environment), { disableSandboxClearance: true }),
+      e => e instanceof sdk.InvalidInputError && e.details.reason === 'sandbox_only');
+  }
+  assert.throws(() => new sdk.ZatcaClient(config, { disableSandboxClearance: true, endpoint: 'https://gw-fatoora.zatca.gov.sa/e-invoicing/core' }),
+    e => e instanceof sdk.InvalidInputError && e.details.reason === 'sandbox_only');
+  assert.throws(() => new sdk.ZatcaClient(config, { disableSandboxClearance: 1 }), TypeError);
+});
+
 test('a redirect is a response and is not followed', async () => {
   let requests = 0;
   const server = createServer((_, response) => {
@@ -705,9 +791,9 @@ test('a redirect is a response and is not followed', async () => {
   try {
     const client = new sdk.ZatcaClient(config, { endpoint: `http://127.0.0.1:${server.address().port}` });
     const standard = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml'));
-    const response = await client.send(client.prepareClearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled));
+    const response = await client.send(client.prepareClearStandardInvoice(standard, pcsid()));
     assert.deepEqual([response.status, response.headers.get('x-request-id'), response.isComplete], [303, 'abc-1', true]);
-    await assert.rejects(client.clearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled),
+    await assert.rejects(client.clearStandardInvoice(standard, pcsid()),
       (e) => e instanceof sdk.ApiError && e.httpStatus === 303 && !e.isTransient && !e.isUnsent);
     assert.equal(requests, 2);
   } finally {
@@ -719,7 +805,8 @@ test('a redirect is a response and is not followed', async () => {
   await assert.rejects(hidden.requestProductionCsid(ccsid()), (e) => {
     assert.match(e.message, /redirect/);
     assert.ok(e instanceof sdk.NetworkError);
-    assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent], [null, false, false]);
+    // The same request gives the same answer.
+    assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent, e.shouldResendToConfirm], [null, false, false, false]);
     return true;
   });
 });
@@ -748,7 +835,7 @@ test('send keeps the response as it arrived, and the request decodes it', async 
   const seen = [];
   const fetch = async (url) => { seen.push(url); return new Response(body, { status: 429, headers }); };
   const client = new sdk.ZatcaClient(config, { fetch });
-  const request = client.prepareReportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled);
+  const request = client.prepareReportSimplifiedInvoice(invoice(), pcsid());
   const response = await client.send(request);
   assert.ok(response instanceof sdk.HttpResponse && response instanceof raw.HttpResponse);
   assert.equal(response.status, 429);
@@ -786,8 +873,15 @@ test('send keeps the response as it arrived, and the request decodes it', async 
   assert.equal((await decode(issuing.prepareRequestProductionCsid(ccsid()))).secret, 'new-secret');
   assert.equal((await decode(issuing.prepareRenewCsid(pcsid(), csr, '123456'))).kind, 'Renewed');
   assert.equal((await decode(issuing.prepareCheckInvoiceCompliance(invoice(), ccsid()))).outcome, sdk.InvoiceOutcome.Accepted);
-  assert.equal((await decode(issuing.prepareClearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled))).httpStatus, 200);
-  assert.throws(() => issuing.prepareClearStandardInvoice(standard, pcsid(), true), TypeError);
+  assert.equal((await decode(issuing.prepareClearStandardInvoice(standard, pcsid()))).httpStatus, 200);
+  const language = { name: 'TypeError', message: "acceptLanguage must be 'en', 'ar' or null; the options come after it" };
+  for (const wrong of [true, {}, { signal: new AbortController().signal }]) {
+    assert.throws(() => issuing.prepareRenewCsid(pcsid(), csr, '123456', wrong), language);
+    for (const [method, document] of [['ClearStandardInvoice', standard], ['ReportStandardInvoice', standard], ['ReportSimplifiedInvoice', invoice()]]) {
+      assert.throws(() => issuing[`prepare${method}`](document, pcsid(), wrong), language);
+      await assert.rejects(issuing[method[0].toLowerCase() + method.slice(1)](document, pcsid(), wrong), language);
+    }
+  }
 
   // A request for another address is not sent.
   const other = new sdk.ZatcaClient(config, { fetch, endpoint: 'http://mock:8080' });
@@ -843,7 +937,7 @@ test('a lost answer is resolved by sending the same document after a restart', a
   const submission = issued.toSubmissionJson();
   const submit = async () => {
     const client = new sdk.ZatcaClient(config, { endpoint });
-    const request = client.prepareReportSimplifiedInvoice(sdk.SignedInvoice.fromSubmissionJson(submission), pcsid(), sdk.ClearanceMode.Disabled);
+    const request = client.prepareReportSimplifiedInvoice(sdk.SignedInvoice.fromSubmissionJson(submission), pcsid());
     const response = await client.send(request);
     assert.equal(response.isComplete, true);
     return { operation: request.operation.value, status: response.status, body: Buffer.from(response.body) };
@@ -851,7 +945,7 @@ test('a lost answer is resolved by sending the same document after a restart', a
   try {
     await assert.rejects(submit(), (e) => {
       assert.ok(e instanceof sdk.NetworkError);
-      assert.deepEqual([e.httpStatus, e.isUnsent, e.isTransient], [null, false, true]);
+      assert.deepEqual([e.httpStatus, e.isUnsent, e.isTransient, e.shouldResendToConfirm], [null, false, true, true]);
       return true;
     });
     assert.equal(received.length, 1); // It was not sent again by itself.
@@ -867,7 +961,7 @@ test('a lost answer is resolved by sending the same document after a restart', a
 
 test('a language is understood or refused', () => {
   const client = new sdk.ZatcaClient(config);
-  const prepare = (language) => client.prepareReportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled, language);
+  const prepare = (language) => client.prepareReportSimplifiedInvoice(invoice(), pcsid(), language);
   for (const [language, sent] of [[undefined, 'en'], [null, 'en'], ['en-US', 'en'], ['AR', 'ar'], ['ar-SA', 'ar']]) {
     const headers = new Headers(JSON.parse(prepare(language).headersJson));
     assert.equal(headers.get('accept-language'), sent);
@@ -879,7 +973,7 @@ test('a saved CSR is read again', () => {
   const pem = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'))
     .build(sdk.SigningKey.generate(), sdk.Environment.NonProduction).toPem();
   assert.equal(sdk.Csr.fromPem(pem).toPem(), pem);
-  assert.throws(() => sdk.Csr.fromPem('no PEM'), sdk.FatooraError);
+  assert.throws(() => sdk.Csr.fromPem('no PEM'), (e) => e instanceof sdk.InvalidInputError && e.details.type === 'csr_decode');
 });
 
 test('an incomplete body is a response, and only its status can still be decoded', async () => {
@@ -891,14 +985,14 @@ test('an incomplete body is a response, and only its status can still be decoded
   const csr = sdk.CsrProperties.fromStr(loadFixture('csr-configs/csr-config-example-EN.properties'))
     .build(sdk.SigningKey.generate(), sdk.Environment.NonProduction);
   const client = (status) => new sdk.ZatcaClient(config, { fetch: broken(status) });
-  const request = client(200).prepareReportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled);
+  const request = client(200).prepareReportSimplifiedInvoice(invoice(), pcsid());
   const response = await client(200).send(request);
   assert.equal(response.isComplete, false);
   assert.deepEqual(response.body, partial);
   assert.throws(() => request.decodeResponse(response), (e) => {
     assert.ok(e instanceof sdk.NetworkError);
     assert.equal(e.cause, cause);
-    assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent], [200, true, false]);
+    assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent, e.shouldResendToConfirm], [200, true, false, true]);
     return true;
   });
   for (const [status, expected] of [[400, sdk.ApiError], [401, sdk.UnauthorizedError], [428, sdk.ApiError], [503, sdk.ApiError]]) {
@@ -913,18 +1007,51 @@ test('an incomplete body is a response, and only its status can still be decoded
   await assert.rejects(client(503).renewCsid(pcsid(), csr, '123456'), (e) => e instanceof sdk.ApiError && e.retryAfterMs === 5_000);
 });
 
+test('a response and its error agree on sending the same invoice again', () => {
+  const { Reporting, StandardReporting, Clearance, Compliance } = sdk.InvoiceOperation;
+  const unclear = '{"validationResults":{}}';
+  for (const [operation, status, body, expected] of [
+    [Reporting, 200, '{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}', false],
+    [Reporting, 409, '', false],
+    [Reporting, 200, unclear, true],
+    [StandardReporting, 200, unclear, true],
+    [Clearance, 200, unclear, true],
+    [Compliance, 200, unclear, false],
+    [Reporting, 200, '<html>', true],
+    [Reporting, 503, '', true],
+    [Reporting, 400, '', false],
+    [StandardReporting, 409, '', false],
+  ]) {
+    const context = `${operation.value} ${status} ${body}`;
+    try {
+      const response = sdk.ValidationResponse.decodeResponse(operation, status, new TextEncoder().encode(body));
+      assert.equal(response.shouldResendToConfirm, expected, context);
+      response.ensureAccepted();
+      assert.equal(expected, false, context);
+    } catch (error) {
+      if (!(error instanceof sdk.FatooraError)) throw error;
+      assert.equal(error.shouldResendToConfirm, expected, context);
+    }
+  }
+});
+
 test('only a request that fetch never saw is unsent', async () => {
   let calls = 0;
   const fetch = async () => { calls += 1; throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }); };
   const client = new sdk.ZatcaClient(config, { fetch });
   await assert.rejects(client.requestProductionCsid(ccsid()), (e) => e.isTransient && !e.isUnsent && e.httpStatus === null && e.retryAfterMs === null);
-  await assert.rejects(client.requestProductionCsid(ccsid(), { signal: AbortSignal.abort() }), (e) => !e.isTransient && e.isUnsent);
+  await assert.rejects(client.requestProductionCsid(ccsid(), { signal: AbortSignal.abort() }), (e) => !e.isTransient && e.isUnsent && !e.shouldResendToConfirm);
+  // Cancelled after it left: the caller did not want to wait, but ZATCA may have the invoice.
+  const abort = new AbortController();
+  const waiting = new sdk.ZatcaClient(config, { fetch: () => new Promise(() => { abort.abort(); }) });
+  await assert.rejects(waiting.reportSimplifiedInvoice(invoice(), pcsid(), undefined, { signal: abort.signal }),
+    (e) => !e.isTransient && !e.isUnsent && e.shouldResendToConfirm);
   assert.equal(calls, 1);
   const wrong = sdk.ProductionCsid.create(sdk.Environment.Simulation, null, 'token', 'secret');
-  await assert.rejects(client.reportSimplifiedInvoice(invoice(), wrong, sdk.ClearanceMode.Disabled),
+  await assert.rejects(client.reportSimplifiedInvoice(invoice(), wrong),
     (e) => e.details.reason === 'environment_mismatch' && e.isUnsent);
   // So is a mistake in the input, but not an error that no request is part of.
-  await assert.rejects(client.reportSimplifiedInvoice(invoice(), pcsid(), sdk.ClearanceMode.Disabled, 'ar\0'),
+  await assert.rejects(client.reportSimplifiedInvoice(invoice(), pcsid(), 'ar\0'),
     (e) => e instanceof sdk.InvalidInputError && e.isUnsent && !e.isTransient && e.httpStatus === null);
   assert.throws(() => sdk.SignedInvoice.fromXml('<nope/>'), (e) => e instanceof sdk.FatooraError && !e.isUnsent);
   assert.equal(calls, 1);
@@ -989,13 +1116,15 @@ test('clearance and compliance use their own acceptance fields', async () => {
     ? json({validationResults: {status: 'PASS'}, clearanceStatus: 'CLEARED', reportingStatus: 'NOT_REPORTED'})
     : json({validationResults: {status: 'WARNING'}, reportingStatus: 'NOT_REPORTED'})});
   const standard = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/standard-invoice/sdk-signed.xml'));
-  assert.equal((await client.clearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled)).outcome.value, 'Accepted');
+  assert.equal((await client.clearStandardInvoice(standard, pcsid())).outcome.value, 'Accepted');
   assert.equal((await client.checkInvoiceCompliance(invoice(), ccsid())).outcome.value, 'Accepted');
-  await assert.rejects(client.clearStandardInvoice(invoice(), pcsid(), sdk.ClearanceMode.Enabled), code(1));
-  assert.equal((await client.clearStandardInvoice(standard, pcsid(), sdk.ClearanceMode.Enabled)).clearanceStatus, sdk.ClearanceStatus.Cleared);
-  for (const mode of [true, false, 'Enabled', 'Disabled', 1, undefined]) {
-    await assert.rejects(client.clearStandardInvoice(standard, pcsid(), mode), TypeError);
-    await assert.rejects(client.reportSimplifiedInvoice(invoice(), pcsid(), mode), TypeError);
+  await assert.rejects(client.clearStandardInvoice(invoice(), pcsid()), code(1));
+  assert.equal((await client.clearStandardInvoice(standard, pcsid())).clearanceStatus, sdk.ClearanceStatus.Cleared);
+  const language = { name: 'TypeError', message: /^acceptLanguage must be/ };
+  // Code from 0.8 that still passes a clearance mode fails, before anything is sent.
+  for (const [mode, expected] of [[true, language], [false, language], ['Enabled', sdk.InvalidInputError], ['Disabled', sdk.InvalidInputError]]) {
+    await assert.rejects(client.clearStandardInvoice(standard, pcsid(), mode), expected);
+    await assert.rejects(client.reportSimplifiedInvoice(invoice(), pcsid(), mode), expected);
   }
 });
 
@@ -1077,8 +1206,8 @@ test('the submission JSON restores the exact invoice and is the body of every re
     const client = raw.ZatcaClient.create(config);
     const requests = [
       kind.startsWith('simplified')
-        ? client.prepareReportSimplifiedInvoice(signed, pcsid(), sdk.ClearanceMode.Disabled, null)
-        : client.prepareClearStandardInvoice(signed, pcsid(), sdk.ClearanceMode.Enabled, null),
+        ? client.prepareReportSimplifiedInvoice(signed, pcsid(), null)
+        : client.prepareClearStandardInvoice(signed, pcsid(), null),
       client.prepareCheckInvoiceCompliance(signed, ccsid()),
     ];
     for (const request of requests) assert.equal(Buffer.from(request.body().toUint8Array()).toString(), json);

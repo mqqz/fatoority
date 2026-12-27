@@ -198,6 +198,9 @@ impl CsrError {
             Self::DerEncode { context, source } => {
                 json!({"type": "der_encode", "context": context, "diagnostics": [diagnostic_json(source)]})
             }
+            Self::Decode(source) => {
+                json!({"type": "csr_decode", "diagnostics": [diagnostic_json(source)]})
+            }
             Self::AddExtension { which, message } => {
                 json!({"type": "csr_extension", "extension": which, "diagnostics": [{"message": message}]})
             }
@@ -237,6 +240,7 @@ impl ZatcaError {
         let mut details = self.base_details();
         details["transient"] = Value::Bool(self.is_transient());
         details["unsent"] = Value::Bool(self.is_unsent());
+        details["resend_to_confirm"] = Value::Bool(self.should_resend_to_confirm());
         if let Some(wait) = self.retry_after() {
             details["retry_after_seconds"] = wait.as_secs().into();
         }
@@ -345,6 +349,7 @@ impl ZatcaError {
                     ClientConfigProblem::InsecureEndpoint => "insecure_endpoint",
                     ClientConfigProblem::InvalidProxy => "invalid_proxy",
                     ClientConfigProblem::EndpointVariable => "endpoint_variable",
+                    ClientConfigProblem::SandboxOnly => "sandbox_only",
                 };
                 json!({"type": "client_config", "reason": reason})
             }

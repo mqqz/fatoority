@@ -1,6 +1,6 @@
 //! The JSON that ZATCA's reporting, clearance and compliance endpoints take.
 use super::SignedInvoice;
-use super::xml::parse::{ParseError, parse_signed_invoice_xml};
+use super::xml::parse::ParseError;
 use base64ct::{Base64, Encoding};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -57,11 +57,10 @@ impl SignedInvoice {
     ///
     /// # Examples
     /// ```rust
-    /// # use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
     /// use fatoora_core::invoice::SignedInvoice;
     ///
     /// # let xml = include_str!("../../tests/fixtures/invoices/sample-simplified-invoice.xml");
-    /// # let signed = parse_signed_invoice_xml(xml)?;
+    /// # let signed = SignedInvoice::from_xml(xml)?;
     /// let json = signed.to_submission_json();
     /// // Later, perhaps in another process:
     /// let restored = SignedInvoice::from_submission_json(&json)?;
@@ -82,7 +81,7 @@ impl SignedInvoice {
     /// command wrote, in version 0.5.0 or later.
     ///
     /// The invoice keeps the exact XML in the JSON. It passes the same checks as in
-    /// [`parse_signed_invoice_xml`], and the UUID and the hash in the JSON must be those
+    /// [`SignedInvoice::from_xml`], and the UUID and the hash in the JSON must be those
     /// of the XML. Changes that the invoice hash leaves out, such as other line endings or
     /// comments, are not noticed and are kept. It does not prove that the signing
     /// certificate is trusted or that ZATCA accepted the invoice.
@@ -90,7 +89,7 @@ impl SignedInvoice {
     /// # Errors
     /// - [`ParseError::SubmissionJson`] if the JSON is malformed or does not match its
     ///   invoice.
-    /// - The errors of [`parse_signed_invoice_xml`] for the invoice itself.
+    /// - The errors of [`SignedInvoice::from_xml`] for the invoice itself.
     pub fn from_submission_json(json: &str) -> Result<Self, ParseError> {
         use SubmissionJsonProblem::{
             InvalidInvoiceEncoding, InvoiceHashMismatch, Malformed, UuidMismatch,
@@ -105,7 +104,7 @@ impl SignedInvoice {
             .ok()
             .and_then(|bytes| String::from_utf8(bytes).ok())
             .ok_or(ParseError::SubmissionJson(InvalidInvoiceEncoding))?;
-        let signed = parse_signed_invoice_xml(&xml)?;
+        let signed = SignedInvoice::from_xml(&xml)?;
         if fields.uuid != signed.uuid().as_str() {
             return Err(ParseError::SubmissionJson(UuidMismatch));
         }

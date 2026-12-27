@@ -23,11 +23,11 @@ implementation.
 | `InvoiceBuilder::previous_invoice_hash` | Writes | Any text that is not blank |
 | `ChainPosition::after`, `after_invoice` | Parses, reads | Refuse a hash that is not the Base64 of 32 bytes. See [chain evidence](chain-evidence.md). |
 | `InvoiceHash::parse`, `FromStr`, `TryFrom`, deserialization | Parses | Any text that is not blank |
-| `parse_signed_invoice_xml` | Compares | Fails unless the signature, the stored hash and the QR code match the content |
+| `SignedInvoice::from_xml` | Compares | Fails unless the signature, the stored hash and the QR code match the content |
 | `Validator::validate_zatca` | Compares | Reports the same mismatches, and compares the previous hash with the one supplied |
 | `fatoora generate-hash` | Computes | `compute_invoice_hash` of a file |
 | `SignedInvoice::to_submission_json` | Reads | Writes the stored hash as `invoiceHash`, next to the exact stored XML. `fatoora invoice-request` and `ZatcaClient` use it. |
-| `SignedInvoice::from_submission_json` | Compares | Fails unless `invoiceHash` is the hash of the XML in the JSON, after the checks of `parse_signed_invoice_xml` |
+| `SignedInvoice::from_submission_json` | Compares | Fails unless `invoiceHash` is the hash of the XML in the JSON, after the checks of `SignedInvoice::from_xml` |
 
 The bindings have the same names in their own spelling, with these differences:
 
@@ -38,7 +38,7 @@ The bindings have the same names in their own spelling, with these differences:
 
 ### Why there is no `verify_invoice_hash`
 
-A `SignedInvoice` only comes from signing or from `parse_signed_invoice_xml`. Both compare the
+A `SignedInvoice` only comes from signing or from `SignedInvoice::from_xml`. Both compare the
 stored hash with a new calculation, and the XML cannot change afterwards. A check on that type could
 never fail. To check text from elsewhere, read it as a signed invoice.
 

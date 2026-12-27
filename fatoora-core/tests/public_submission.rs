@@ -1,11 +1,11 @@
 //! Submission through the public client against a local HTTP server.
 //! A child process isolates the base-URL environment variable from other tests.
 use fatoora_core::api::{
-    ClearanceMode, Compliance, CsidCredentials, InvoiceOutcome, Production, ZatcaClient, ZatcaError,
+    Compliance, CsidCredentials, InvoiceOutcome, Production, ZatcaClient, ZatcaError,
 };
 use fatoora_core::config::Environment;
 use fatoora_core::invoice::ChainPosition;
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+use fatoora_core::invoice::SignedInvoice;
 use httpmock::{Method::POST, MockServer};
 use serde_json::json;
 
@@ -53,7 +53,7 @@ fn public_submission_contract() {
             json!({"validationResults": {"status": "PASS"}}),
         ),
     ] {
-        let invoice = parse_signed_invoice_xml(if case == "clearance" {
+        let invoice = SignedInvoice::from_xml(if case == "clearance" {
             STANDARD
         } else {
             SIMPLIFIED
@@ -98,7 +98,7 @@ fn submission_worker() {
         .build()
         .unwrap();
     let credentials = CsidCredentials::<Production>::new(env, None, "token", "secret");
-    let invoice = parse_signed_invoice_xml(if case == "clearance" {
+    let invoice = SignedInvoice::from_xml(if case == "clearance" {
         STANDARD
     } else {
         SIMPLIFIED
@@ -109,12 +109,7 @@ fn submission_worker() {
         let result = match case.as_str() {
             "clearance" => {
                 client
-                    .clear_standard_invoice(
-                        &invoice,
-                        &credentials,
-                        ClearanceMode::Enabled,
-                        Some("en"),
-                    )
+                    .clear_standard_invoice(&invoice, &credentials, Some("en"))
                     .await
             }
             "compliance" => {
@@ -127,12 +122,7 @@ fn submission_worker() {
             }
             _ => {
                 client
-                    .report_simplified_invoice(
-                        &invoice,
-                        &credentials,
-                        ClearanceMode::Disabled,
-                        Some("en"),
-                    )
+                    .report_simplified_invoice(&invoice, &credentials, Some("en"))
                     .await
             }
         };

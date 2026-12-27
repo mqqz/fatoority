@@ -16,8 +16,7 @@ export class Bytes {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("Bytes is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("Bytes has no public constructor; it is returned by several methods, such as BytesList.get()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

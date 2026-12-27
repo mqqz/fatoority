@@ -10,6 +10,7 @@ internal interface ValidationResponseLib: Library {
     fun fatoora_ValidationResponse_decode_response(operation: Int, status: FFIUint16, body: Slice): ResultPointerPointer
     fun fatoora_ValidationResponse_http_status(handle: Pointer): OptionFFIUint16
     fun fatoora_ValidationResponse_outcome(handle: Pointer): Int
+    fun fatoora_ValidationResponse_should_resend_to_confirm(handle: Pointer): Byte
     fun fatoora_ValidationResponse_ensure_accepted(handle: Pointer): ResultUnitPointer
     fun fatoora_ValidationResponse_match_cleared_invoice(handle: Pointer, submitted: Pointer): ResultPointerPointer
     fun fatoora_ValidationResponse_cleared_invoice_xml_present(handle: Pointer): Byte
@@ -92,6 +93,19 @@ class ValidationResponse internal constructor (
 
         val returnVal = lib.fatoora_ValidationResponse_outcome(handle);
         return (InvoiceOutcome.fromNative(returnVal))
+    }
+
+    /**
+     * Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+     * XML again is the way to find out: the outcome is unknown. If the second answer is the
+     * same, look into it yourself. ZATCA only recognises a duplicate for 24 hours. False
+     * for a compliance check, which neither reports nor clears the invoice. The library
+     * never sends anything again on its own.
+     */
+    fun shouldResendToConfirm(): Boolean {
+
+        val returnVal = lib.fatoora_ValidationResponse_should_resend_to_confirm(handle);
+        return (returnVal > 0)
     }
 
     fun ensureAccepted(): Result<Unit> {

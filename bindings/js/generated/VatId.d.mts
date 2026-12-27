@@ -8,7 +8,7 @@ export class VatId {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     value(): string;

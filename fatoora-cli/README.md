@@ -60,7 +60,7 @@ fatoora generate-hash --invoice signed.xml
 | `fatoora sign` | Sign invoice XML with a certificate and key, or with an external `--signature` |
 | `fatoora prehash` | Print the 32 bytes an HSM or KMS must sign, for an invoice or a CSR |
 | `fatoora csr` | Generate a CSR and private key from `csr.properties` |
-| `fatoora cert-info` | Show a certificate's subject, issuer, validity and ZATCA fields |
+| `fatoora cert-info` | Show a certificate's subject, issuer, validity and ZATCA fields, or save the certificate in ZATCA's credentials answer |
 | `fatoora qr` / `qr-read` | Generate a QR payload, or read it from signed XML |
 | `fatoora generate-hash` | Compute the invoice hash |
 | `fatoora invoice-request` | Write the JSON payload for a reporting or clearance request |
@@ -75,6 +75,12 @@ fatoora csr --csr-config csr.properties --generated-csr csr.pem --private-key ke
 
 The template defaults to the non-production sandbox; pass `--env simulation` or
 `--env production` for the others.
+
+`sign` needs the certificate in ZATCA's answer to your request for credentials:
+
+```sh
+fatoora cert-info --credentials credentials.json --format pem > certificate.pem
+```
 
 ### Signing with an HSM or KMS
 

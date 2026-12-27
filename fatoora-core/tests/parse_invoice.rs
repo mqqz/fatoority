@@ -1,10 +1,8 @@
-use fatoora_core::invoice::xml::parse::{
-    ParseError, parse_finalized_invoice_xml, parse_finalized_invoice_xml_file,
-    parse_signed_invoice_xml, parse_signed_invoice_xml_file,
-};
+use fatoora_core::invoice::xml::parse::ParseError;
 use fatoora_core::invoice::{
-    Address, Adjustment, CountryCode, DocumentAdjustment, InvoiceBuilder, InvoiceSubType,
-    InvoiceType, LineItem, OriginalInvoiceRef, Party, SellerRole, VatCategory,
+    Address, Adjustment, CountryCode, DocumentAdjustment, FinalizedInvoice, InvoiceBuilder,
+    InvoiceSubType, InvoiceType, LineItem, OriginalInvoiceRef, Party, SellerRole, SignedInvoice,
+    VatCategory,
 };
 use std::path::Path;
 
@@ -13,7 +11,7 @@ fn parse_sample_simplified_invoice() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/invoices/sample-simplified-invoice.xml");
     let xml = std::fs::read_to_string(&path).expect("read xml");
-    let invoice = parse_finalized_invoice_xml(&xml).expect("parse invoice");
+    let invoice = FinalizedInvoice::from_xml(&xml).expect("parse invoice");
     let data = invoice.data();
 
     assert_eq!(data.id(), "SME00010");
@@ -114,7 +112,7 @@ fn parse_sample_simplified_invoice() {
 fn parse_sample_simplified_invoice_from_file() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/invoices/sample-simplified-invoice.xml");
-    let invoice = parse_finalized_invoice_xml_file(&path).expect("parse invoice");
+    let invoice = FinalizedInvoice::from_file(&path).expect("parse invoice");
     assert_eq!(invoice.data().id(), "SME00010");
 }
 
@@ -123,7 +121,7 @@ fn parse_signed_invoice_from_fixture() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/invoices/sample-simplified-invoice.xml");
     let xml = std::fs::read_to_string(&path).expect("read xml");
-    let signed = parse_signed_invoice_xml(&xml).expect("parse signed invoice");
+    let signed = SignedInvoice::from_xml(&xml).expect("parse signed invoice");
     let data = signed.data();
 
     assert_eq!(data.id(), "SME00010");
@@ -161,7 +159,7 @@ fn parse_signed_invoice_from_fixture() {
 #[test]
 fn parsing_rejects_modified_signature_material() {
     let xml = include_str!("fixtures/invoices/sample-simplified-invoice.xml");
-    let original = parse_signed_invoice_xml(xml).unwrap();
+    let original = SignedInvoice::from_xml(xml).unwrap();
     let signature = original.signature();
     assert!(!signature.is_empty());
     // Keep the encoding and length, but change the cryptographic signature.
@@ -169,14 +167,14 @@ fn parsing_rejects_modified_signature_material() {
     let changed_signature = format!("{first}{}", &signature[1..]);
     let changed_xml = xml.replacen(signature, &changed_signature, 1);
     assert_ne!(changed_xml, xml);
-    assert!(parse_signed_invoice_xml(&changed_xml).is_err());
+    assert!(SignedInvoice::from_xml(&changed_xml).is_err());
 }
 
 #[test]
 fn parse_signed_invoice_from_file() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/invoices/sample-simplified-invoice.xml");
-    let signed = parse_signed_invoice_xml_file(&path).expect("parse signed invoice");
+    let signed = SignedInvoice::from_file(&path).expect("parse signed invoice");
     assert_eq!(signed.data().id(), "SME00010");
 }
 
@@ -184,7 +182,7 @@ fn parse_signed_invoice_from_file() {
 fn parse_rejects_missing_invoice_id() {
     let xml = load_sample_xml();
     let xml = xml.replace("<cbc:ID>SME00010</cbc:ID>", "");
-    let err = parse_finalized_invoice_xml(&xml).expect_err("missing ID");
+    let err = FinalizedInvoice::from_xml(&xml).expect_err("missing ID");
     assert!(matches!(err, ParseError::MissingField("ID")));
 }
 
@@ -195,7 +193,7 @@ fn parse_rejects_invalid_currency_code() {
         "<cbc:DocumentCurrencyCode>SAR</cbc:DocumentCurrencyCode>",
         "<cbc:DocumentCurrencyCode>ZZZ</cbc:DocumentCurrencyCode>",
     );
-    let err = parse_finalized_invoice_xml(&xml).expect_err("invalid currency");
+    let err = FinalizedInvoice::from_xml(&xml).expect_err("invalid currency");
     assert!(matches!(
         err,
         ParseError::InvalidValue {
@@ -212,7 +210,7 @@ fn parse_rejects_unknown_invoice_type_code() {
         "<cbc:InvoiceTypeCode name=\"0200000\">388</cbc:InvoiceTypeCode>",
         "<cbc:InvoiceTypeCode name=\"0200000\">999</cbc:InvoiceTypeCode>",
     );
-    let err = parse_finalized_invoice_xml(&xml).expect_err("invalid invoice type");
+    let err = FinalizedInvoice::from_xml(&xml).expect_err("invalid invoice type");
     assert!(matches!(
         err,
         ParseError::InvalidValue {
@@ -226,7 +224,7 @@ fn parse_rejects_unknown_invoice_type_code() {
 fn parse_signed_rejects_missing_qr() {
     let xml = load_sample_xml();
     let xml = xml.replace("<cbc:ID>QR</cbc:ID>", "<cbc:ID>NOT_QR</cbc:ID>");
-    let err = parse_signed_invoice_xml(&xml).expect_err("missing QR");
+    let err = SignedInvoice::from_xml(&xml).expect_err("missing QR");
     assert!(matches!(err, ParseError::MissingField("QR")));
 }
 
@@ -237,7 +235,7 @@ fn parse_signed_rejects_invalid_signing_time() {
         "<xades:SigningTime>2025-07-22T15:51:28</xades:SigningTime>",
         "<xades:SigningTime>bad-time</xades:SigningTime>",
     );
-    let err = parse_signed_invoice_xml(&xml).expect_err("invalid signing time");
+    let err = SignedInvoice::from_xml(&xml).expect_err("invalid signing time");
     assert!(matches!(
         err,
         ParseError::InvalidValue {
@@ -335,7 +333,7 @@ fn debit_note_serializes_billing_reference_and_reason() {
 fn parse_credit_note_requires_billing_reference_id() {
     let xml = load_credit_note_xml();
     let xml = xml.replace("<cbc:ID>SME00002</cbc:ID>", "");
-    let err = parse_finalized_invoice_xml(&xml).expect_err("missing billing ref id");
+    let err = FinalizedInvoice::from_xml(&xml).expect_err("missing billing ref id");
     assert!(matches!(
         err,
         ParseError::MissingField("BillingReferenceID")
@@ -347,7 +345,7 @@ fn parse_credit_note_missing_billing_reference_element() {
     let xml = load_credit_note_xml();
     let xml = remove_billing_reference(&xml);
     let invoice =
-        parse_finalized_invoice_xml(&xml).expect("conditional reference checks are separate");
+        FinalizedInvoice::from_xml(&xml).expect("conditional reference checks are separate");
     assert!(invoice.data().billing_references().is_empty());
 }
 
@@ -358,7 +356,7 @@ fn parse_credit_note_rejects_invalid_original_issue_date() {
         "<cbc:ID>SME00002</cbc:ID>",
         "<cbc:ID>SME00002</cbc:ID><cbc:IssueDate>bad-date</cbc:IssueDate>",
     );
-    let err = parse_finalized_invoice_xml(&xml).expect_err("invalid issue date");
+    let err = FinalizedInvoice::from_xml(&xml).expect_err("invalid issue date");
     assert!(matches!(
         err,
         ParseError::InvalidValue {
@@ -375,7 +373,7 @@ fn parse_credit_note_does_not_invent_reason_when_missing() {
         "<cbc:InstructionNote>In case of goods or services refund | عند ترجيع السلع أو الخدمات</cbc:InstructionNote>",
         "",
     );
-    let invoice = parse_finalized_invoice_xml(&xml).expect("parse credit note");
+    let invoice = FinalizedInvoice::from_xml(&xml).expect("parse credit note");
     match invoice.data().invoice_type() {
         InvoiceType::CreditNote(_) => {
             let original = &invoice.data().billing_references()[0];
@@ -402,7 +400,7 @@ fn parse_credit_note_does_not_use_general_note_as_instruction() {
             "<cbc:TaxCurrencyCode>SAR</cbc:TaxCurrencyCode>",
             "<cbc:TaxCurrencyCode>SAR</cbc:TaxCurrencyCode><cbc:Note>fallback note</cbc:Note>",
         );
-        let invoice = parse_finalized_invoice_xml(&xml).expect("parse credit note");
+        let invoice = FinalizedInvoice::from_xml(&xml).expect("parse credit note");
         match invoice.data().invoice_type() {
             InvoiceType::CreditNote(_) => {
                 let reason = invoice.data().payment_instruction().unwrap_or("");
@@ -420,7 +418,7 @@ fn parse_credit_note_prefers_instruction_note_over_note() {
         "<cbc:TaxCurrencyCode>SAR</cbc:TaxCurrencyCode>",
         "<cbc:TaxCurrencyCode>SAR</cbc:TaxCurrencyCode><cbc:Note>fallback note</cbc:Note>",
     );
-    let invoice = parse_finalized_invoice_xml(&xml).expect("parse credit note");
+    let invoice = FinalizedInvoice::from_xml(&xml).expect("parse credit note");
     match invoice.data().invoice_type() {
         InvoiceType::CreditNote(_) => {
             let reason = invoice.data().payment_instruction().unwrap_or("");
@@ -433,7 +431,7 @@ fn parse_credit_note_prefers_instruction_note_over_note() {
 #[test]
 fn parse_debit_note_type_and_reason() {
     let xml = load_debit_note_xml();
-    let invoice = parse_finalized_invoice_xml(&xml).expect("parse debit note");
+    let invoice = FinalizedInvoice::from_xml(&xml).expect("parse debit note");
     match invoice.data().invoice_type() {
         InvoiceType::DebitNote(subtype) => {
             let original = &invoice.data().billing_references()[0];
@@ -540,7 +538,7 @@ fn credit_note_allowance_discount_round_trip() {
     assert!(xml.contains("<cbc:AllowanceChargeReason>Discount</cbc:AllowanceChargeReason>"));
     assert!(xml.contains("<cbc:Amount currencyID=\"SAR\">10.00</cbc:Amount>"));
 
-    let parsed = parse_finalized_invoice_xml(&xml).expect("parse credit note");
+    let parsed = FinalizedInvoice::from_xml(&xml).expect("parse credit note");
     assert_eq!(parsed.data().allowance_reason(), Some("Discount"));
     assert_eq!(
         parsed.totals().allowance_total(),
@@ -658,7 +656,7 @@ fn debit_note_allowance_round_trip() {
     assert!(xml.contains("<cbc:AllowanceChargeReason>Adjustment</cbc:AllowanceChargeReason>"));
     assert!(xml.contains("<cbc:Amount currencyID=\"SAR\">8.00</cbc:Amount>"));
 
-    let parsed = parse_finalized_invoice_xml(&xml).expect("parse debit note");
+    let parsed = FinalizedInvoice::from_xml(&xml).expect("parse debit note");
     assert_eq!(parsed.data().allowance_reason(), Some("Adjustment"));
     assert_eq!(
         parsed.totals().allowance_total(),
@@ -700,7 +698,7 @@ fn credit_note_round_trip_preserves_original_ref_and_reason() {
     let invoice = builder.build().expect("build credit note");
 
     let xml = invoice.to_xml().expect("serialize credit note");
-    let parsed = parse_finalized_invoice_xml(&xml).expect("parse credit note");
+    let parsed = FinalizedInvoice::from_xml(&xml).expect("parse credit note");
     match parsed.data().invoice_type() {
         InvoiceType::CreditNote(subtype) => {
             let original = &parsed.data().billing_references()[0];
@@ -771,7 +769,7 @@ fn signed_certificate_accepts_only_xml_whitespace_without_changing_xml() {
             "tests/fixtures/sdk-parity/cases/{kind}-invoice/sdk-signed.xml"
         ));
         let xml = std::fs::read_to_string(path).unwrap();
-        let original = parse_signed_invoice_xml(&xml).unwrap();
+        let original = SignedInvoice::from_xml(&xml).unwrap();
         let doc = roxmltree::Document::parse(&xml).unwrap();
         let certificate = doc
             .descendants()
@@ -788,7 +786,7 @@ fn signed_certificate_accepts_only_xml_whitespace_without_changing_xml() {
             .collect::<Vec<_>>()
             .join(" \t\r\n");
         let changed = xml.replacen(certificate, &wrapped, 1);
-        let parsed = parse_signed_invoice_xml(&changed).unwrap();
+        let parsed = SignedInvoice::from_xml(&changed).unwrap();
         assert_eq!(parsed.xml(), changed);
         assert_eq!(parsed.qr_code(), original.qr_code());
         assert_eq!(parsed.zatca_key_signature(), original.zatca_key_signature());
@@ -796,7 +794,7 @@ fn signed_certificate_accepts_only_xml_whitespace_without_changing_xml() {
             format!("{}!", certificate),
             format!("{}\u{a0}", certificate),
         ] {
-            assert!(parse_signed_invoice_xml(&xml.replacen(certificate, &invalid, 1)).is_err());
+            assert!(SignedInvoice::from_xml(&xml.replacen(certificate, &invalid, 1)).is_err());
         }
     }
 }
@@ -826,7 +824,7 @@ fn signed_import_rejects_malformed_certificate_encodings() {
         Base64::encode_string(&vec![0; 16 * 1024 + 1]),
         "A".repeat(32 * 1024 + 1),
     ] {
-        let err = parse_signed_invoice_xml(&xml.replacen(certificate, &invalid, 1)).unwrap_err();
+        let err = SignedInvoice::from_xml(&xml.replacen(certificate, &invalid, 1)).unwrap_err();
         assert!(
             matches!(
                 err,

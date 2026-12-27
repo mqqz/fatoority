@@ -9,7 +9,7 @@ export class BindingError {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     code(): number;

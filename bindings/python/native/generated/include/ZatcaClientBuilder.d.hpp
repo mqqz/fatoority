@@ -78,6 +78,13 @@ public:
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> disable_proxy();
 
   /**
+   * Make the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+   * what your application does then. It changes nothing at ZATCA. For simulation and
+   * production it is an invalid setting.
+   */
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> disable_sandbox_clearance();
+
+  /**
    * Create the client. Invalid settings are reported here. The builder can be
    * used again.
    */

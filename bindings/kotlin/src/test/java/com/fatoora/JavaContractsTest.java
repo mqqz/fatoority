@@ -35,7 +35,7 @@ public class JavaContractsTest {
              Config config = Config.create(Environment.NonProduction);
              ZatcaClient client = ZatcaClient.create(config);
              ProductionCsid credentials = ProductionCsid.create(Environment.NonProduction, null, "token", "secret");
-             InvoiceRequest request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+             InvoiceRequest request = client.prepareReportSimplifiedInvoice(invoice, credentials);
              ValidationResponse response = request.decode(200,
                  "{\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}".getBytes(StandardCharsets.UTF_8))) {
             Integer status = response.getHttpStatus();
@@ -286,6 +286,17 @@ public class JavaContractsTest {
         }
     }
 
+    @Test public void anUnclearAnswerSaysToSendTheInvoiceAgain() {
+        byte[] unclear = "{\"validationResults\":{}}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, unclear)) {
+            assertTrue(response.shouldResendToConfirm());
+            response.ensureAccepted();
+            fail("Expected ApiException");
+        } catch (ApiException e) {
+            assertTrue(e.shouldResendToConfirm() && !e.isTransient());
+        }
+    }
+
     @Test public void theBuilderRejectsUnusableSettings() {
         Config config = Config.create(Environment.Production);
         ZatcaClientBuilder builder = ZatcaClientBuilder.create(config);
@@ -302,6 +313,8 @@ public class JavaContractsTest {
         builder.setEndpoint("http://gateway.example");
         try { builder.build(); fail("Expected InvalidInputException"); }
         catch (InvalidInputException e) { assertTrue(e.getDetailsJson().contains("insecure_endpoint")); }
+        try { ZatcaClientBuilder.create(config).disableSandboxClearance().build(); fail("Expected InvalidInputException"); }
+        catch (InvalidInputException e) { assertTrue(e.getDetailsJson().contains("sandbox_only")); }
         config.close();
         try { builder.build(); fail("Expected IllegalStateException"); }
         catch (IllegalStateException expected) { }

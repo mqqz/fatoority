@@ -124,7 +124,7 @@ The calls block the thread. A request can take 60 seconds. To change that, or se
     Every call has a `suspend` version that ends in `Async`. It runs on `Dispatchers.IO`:
 
     ```kotlin
-    client.reportSimplifiedInvoiceAsync(invoice, credentials, ClearanceMode.Disabled).use { response ->
+    client.reportSimplifiedInvoiceAsync(invoice, credentials).use { response ->
         response.ensureAccepted()
     }
     ```

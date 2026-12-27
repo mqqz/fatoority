@@ -148,13 +148,13 @@ strict check instead:
     match Validator::new().validate_for_issuance(&signed, &position, now) {
         Ok(validated) => {
             for warning in validated.warnings() {
-                println!("{}: {}", warning.finding.code, warning.finding.message);
+                println!("{}: {}", warning.code(), warning.message());
             }
             let invoice = validated.invoice(); // store its xml(), then send it
         }
         Err(error) => {
             for finding in error.findings() {
-                eprintln!("{}: {}", finding.finding.code, finding.finding.message);
+                eprintln!("{}: {}", finding.code(), finding.message());
             }
         }
     }

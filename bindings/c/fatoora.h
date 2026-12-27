@@ -21,10 +21,6 @@ typedef enum FatooraAdjustmentKind {
     FATOORA_ADJUSTMENT_ALLOWANCE = 0,
     FATOORA_ADJUSTMENT_CHARGE = 1
 } FatooraAdjustmentKind;
-typedef enum FatooraClearanceMode {
-    FATOORA_CLEARANCE_DISABLED = 0,
-    FATOORA_CLEARANCE_ENABLED = 1
-} FatooraClearanceMode;
 typedef enum FatooraClearanceStatus {
     FATOORA_CLEARANCE_STATUS_UNKNOWN = 0,
     FATOORA_CLEARANCE_STATUS_CLEARED = 1,
@@ -141,6 +137,18 @@ uint16_t fatoora_error_http_status(const FatooraError *error);
 bool fatoora_error_is_transient(const FatooraError *error);
 bool fatoora_error_is_unsent(const FatooraError *error);
 bool fatoora_error_retry_after_seconds(const FatooraError *error, uint32_t *out);
+/* Whether ZATCA may have the reported or cleared invoice, and sending the same signed XML
+ * again is the way to find out: no answer, HTTP 429 or 5xx, a successful answer that broke
+ * off, is too large or cannot be read, or an unknown outcome. If it is too large, raise
+ * the limit with fatoora_zatca_client_builder_set_max_response_bytes first. False does not
+ * mean that the outcome is known, or that there is nothing to send: an unsent request has
+ * nothing to confirm, but send it later if it is transient. A standard invoice that was
+ * reported with HTTP 409 may be reported already, but sending it again does not settle
+ * that. ZATCA only recognises a duplicate for 24 hours. Only ask about the error of a
+ * report or a clearance. Nothing is sent again for you.
+ * fatoora_validation_response_should_resend_to_confirm asks the same of a response: true
+ * if its outcome is unknown, and always false for a compliance check. */
+bool fatoora_error_should_resend_to_confirm(const FatooraError *error);
 /* Whether ZATCA answered a clearance with its message that clearance is disabled. The
  * invoice is neither cleared nor reported: pass the same signed invoice to
  * fatoora_zatca_client_report_standard_invoice. False for any other HTTP 303, and for a
@@ -1560,6 +1568,9 @@ FatooraStatus fatoora_validation_response_http_status(const FatooraValidationRes
 FatooraStatus fatoora_validation_response_outcome(const FatooraValidationResponse *self,
     FatooraInvoiceOutcome *out,
     FatooraError **error);
+FatooraStatus fatoora_validation_response_should_resend_to_confirm(const FatooraValidationResponse *self,
+    bool *out,
+    FatooraError **error);
 FatooraStatus fatoora_validation_response_ensure_accepted(const FatooraValidationResponse *self,
     FatooraError **error);
 FatooraStatus fatoora_validation_response_match_cleared_invoice(const FatooraValidationResponse *self,
@@ -1716,14 +1727,12 @@ FatooraStatus fatoora_zatca_client_check_invoice_compliance(const FatooraZatcaCl
 FatooraStatus fatoora_zatca_client_report_simplified_invoice(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
-    FatooraClearanceMode clearance_mode,
     const char *accept_language,
     FatooraValidationResponse **out,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_clear_standard_invoice(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
-    FatooraClearanceMode clearance_mode,
     const char *accept_language,
     FatooraValidationResponse **out,
     FatooraError **error);
@@ -1773,14 +1782,12 @@ FatooraStatus fatoora_zatca_client_prepare_check_invoice_compliance(const Fatoor
 FatooraStatus fatoora_zatca_client_prepare_report_simplified_invoice(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
-    FatooraClearanceMode clearance_mode,
     const char *accept_language,
     FatooraInvoiceRequest **out,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_prepare_clear_standard_invoice(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
-    FatooraClearanceMode clearance_mode,
     const char *accept_language,
     FatooraInvoiceRequest **out,
     FatooraError **error);
@@ -1810,6 +1817,8 @@ FatooraStatus fatoora_zatca_client_builder_set_proxy(FatooraZatcaClientBuilder *
     const char *url,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_builder_disable_proxy(FatooraZatcaClientBuilder *self,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_disable_sandbox_clearance(FatooraZatcaClientBuilder *self,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_builder_build(const FatooraZatcaClientBuilder *self,
     FatooraZatcaClient **out,

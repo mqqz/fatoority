@@ -13,7 +13,7 @@ export class FinalizedInvoice {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static fromXml(value: string): FinalizedInvoice;

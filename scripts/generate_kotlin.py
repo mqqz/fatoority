@@ -272,10 +272,13 @@ fun create(
  *   does not take a proxy together with an `http` endpoint.
  * @param useProxy Set this to `false` to always connect directly: neither [proxy] nor
  *   the proxy of the system is used.
+ * @param disableSandboxClearance Makes the sandbox answer every clearance as if ZATCA had
+ *   disabled clearance, to try what your application does then. It changes nothing at ZATCA.
  * @throws IllegalArgumentException if a timeout is zero, negative, or longer than
  *   4294967.295 seconds, or [maxResponseBytes] is not from 1 to 4294967295. Timeouts are
  *   rounded up to whole milliseconds.
- * @throws InvalidInputException if the endpoint or the proxy cannot be used.
+ * @throws InvalidInputException if the endpoint or the proxy cannot be used, or
+ *   [disableSandboxClearance] is set for simulation or production.
  */
 @JvmSynthetic
 fun create(
@@ -286,10 +289,12 @@ fun create(
     endpoint: String? = null,
     proxy: String? = null,
     useProxy: Boolean = true,
+    disableSandboxClearance: Boolean = false,
 ): ZatcaClient = createClient(
     config, timeout?.let { timeoutMillis(javaDuration(it)) },
     connectTimeout?.let { timeoutMillis(javaDuration(it), "connectTimeout") },
     maxResponseBytes?.let { responseLimit(it) }, endpoint, proxy, useProxy,
+    disableSandboxClearance,
 )""",
 }
 BYTES_TO_LIST = """/** Copy all the values. The arrays stay valid after [close]. */
@@ -546,8 +551,8 @@ def facade(sources):
         )
 
     def getter_annotations(method):
-        # Kotlin already maps isX to a Java isX() getter; keep hasX() natural too.
-        if re.match(r"has[A-Z]", method):
+        # Kotlin already maps isX to a Java isX() getter; keep hasX() and shouldX() natural too.
+        if re.match(r"(?:has|should)[A-Z]", method):
             return [f'@get:JvmName("{method}")']
         return []
 

@@ -86,7 +86,7 @@ compare the keys.
 {% set recomputed = "fatoora_signed_invoice_compute_invoice_hash" if slug == "c" else "signed." ~ name("compute_invoice_hash") ~ "()" %}
 {% set unsigned = "fatoora_finalized_invoice_compute_invoice_hash" if slug == "c" else "invoice." ~ name("compute_invoice_hash") ~ "()" %}
 {% set from_text = {"python": "compute_invoice_hash(xml)", "rust": "compute_invoice_hash(xml)", "c": "fatoora_xml_compute_invoice_hash"}.get(slug, "Xml." ~ name("compute_invoice_hash") ~ "(xml)") %}
-{% set read_signed = {"python": "SignedInvoice.from_xml(xml)", "csharp": "SignedInvoice.FromXml(xml)", "rust": "parse_signed_invoice_xml(xml)", "c": "fatoora_signed_invoice_from_xml"}.get(slug, "SignedInvoice.fromXml(xml)") %}
+{% set read_signed = {"python": "SignedInvoice.from_xml(xml)", "csharp": "SignedInvoice.FromXml(xml)", "rust": "SignedInvoice::from_xml(xml)", "c": "fatoora_signed_invoice_from_xml"}.get(slug, "SignedInvoice.fromXml(xml)") %}
 ## The invoice hash { #invoice-hash }
 
 ZATCA identifies an invoice by its UUID and a hash of its content, and the next invoice of the device

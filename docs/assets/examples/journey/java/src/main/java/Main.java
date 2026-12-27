@@ -143,7 +143,7 @@ public class Main {
                      ZatcaClient client = ZatcaClient.create(config);
                      ProductionCsid credentials = ProductionCsid.create(ENVIRONMENT, null, token, secret);
                      ValidationResponse response = client.reportSimplifiedInvoice(
-                         signed, credentials, ClearanceMode.Disabled, "en")) {
+                         signed, credentials, "en")) {
                     handleResponse(response, output);
                 }
                 state.addProperty("stage", "accepted");

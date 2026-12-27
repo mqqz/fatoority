@@ -492,6 +492,7 @@ class ContractsTest {
                             val error = assertFailsWith<NetworkException> { request.decodeResponse(response) }
                             assertEquals(200, error.httpStatus)
                             assertFalse(error.isTransient || error.isUnsent)
+                            assertTrue(error.shouldResendToConfirm)
                         }
                     }
                 }
@@ -499,6 +500,7 @@ class ContractsTest {
                 ZatcaClient.create(config, endpoint = address).use { client ->
                     val error = assertFailsWith<NetworkException> { client.requestProductionCsid(compliance) }
                     assertTrue(error.isUnsent && error.isTransient)
+                    assertFalse(error.shouldResendToConfirm)
                 }
                 compliance.close()
             }
@@ -517,7 +519,32 @@ class ContractsTest {
         for (details in listOf("{}", "", "not json", """{"http_status":null}""", """{"http_status":"5""", """{"http_status":""", """["http_status",1]""")) {
             val other = FatooraException.fromCode(10, "message", details)
             assertNull(other.httpStatus, details)
-            assertFalse(other.isTransient || other.isUnsent, details)
+            assertFalse(other.isTransient || other.isUnsent || other.shouldResendToConfirm, details)
+        }
+    }
+
+    @Test fun aResponseAndItsErrorAgreeOnSendingTheSameInvoiceAgain() {
+        val unclear = """{"validationResults":{}}"""
+        for ((operation, answer, expected) in listOf(
+            Triple(InvoiceOperation.Reporting, 200 to """{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}""", false),
+            Triple(InvoiceOperation.Reporting, 200 to unclear, true),
+            Triple(InvoiceOperation.Clearance, 200 to unclear, true),
+            Triple(InvoiceOperation.Compliance, 200 to unclear, false),
+            Triple(InvoiceOperation.Reporting, 200 to "<html>", true),
+            Triple(InvoiceOperation.Reporting, 503 to "", true),
+            Triple(InvoiceOperation.Reporting, 400 to "", false),
+            Triple(InvoiceOperation.StandardReporting, 409 to "", false),
+        )) {
+            val (status, body) = answer
+            try {
+                ValidationResponse.decodeResponse(operation, status, body.toByteArray()).use {
+                    assertEquals(expected, it.shouldResendToConfirm, "$operation $answer")
+                    it.ensureAccepted()
+                    assertFalse(expected, "$operation $answer")
+                }
+            } catch (error: FatooraException) {
+                assertEquals(expected, error.shouldResendToConfirm, "$operation $answer")
+            }
         }
     }
 
@@ -530,6 +557,7 @@ class ContractsTest {
             rejected("invalid_endpoint") { ZatcaClient.create(config, endpoint = "gateway.example") }
             rejected("insecure_endpoint") { ZatcaClient.create(config, endpoint = "http://gateway.example") }
             rejected("invalid_proxy") { ZatcaClient.create(config, proxy = "gateway.example:8080") }
+            rejected("sandbox_only") { ZatcaClient.create(config, disableSandboxClearance = true) }
             fun named(setting: String, create: () -> ZatcaClient) {
                 val message = assertFailsWith<IllegalArgumentException> { create() }.message!!
                 assertTrue(message.startsWith("$setting must be "), message)
@@ -738,7 +766,7 @@ class ContractsTest {
             fun submit(): ValidationResponse {
                 sent.clear()
                 return try {
-                    client.clearStandardInvoice(invoice, credentials, ClearanceMode.Enabled)
+                    client.clearStandardInvoice(invoice, credentials)
                 } catch (error: ClearanceDisabledException) {
                     assertEquals(listOf(303, false, false), listOf(error.httpStatus, error.isTransient, error.isUnsent))
                     client.reportStandardInvoice(invoice, credentials)
@@ -754,6 +782,16 @@ class ContractsTest {
             assertEquals(invoice.toSubmissionJson(), sent[0].third)
             assertEquals(sent[0].third, sent[1].third)
             runBlocking { client.reportStandardInvoiceAsync(invoice, credentials, "ar").use { assertEquals(200, it.httpStatus) } }
+
+            // Each call has its own header. The setting for the sandbox only changes the clearance.
+            sent.clear()
+            ZatcaClient.create(config, endpoint = "http://127.0.0.1:${server.address.port}", disableSandboxClearance = true).use {
+                it.reportSimplifiedInvoice(simplified, credentials).close()
+                assertFailsWith<ClearanceDisabledException> { it.clearStandardInvoice(invoice, credentials) }
+                it.reportStandardInvoice(invoice, credentials).close()
+            }
+            runBlocking { client.reportSimplifiedInvoiceAsync(simplified, credentials).close() }
+            assertEquals(listOf("0", "0", "0", "0"), sent.map { it.second })
 
             // Reporting never leads to a third request.
             reporting = 303 to disabled
@@ -789,7 +827,7 @@ class ContractsTest {
             assertTrue(invoice.toXmlBase64() in stored && invoice.invoiceHash in stored)
             Config.create(Environment.NonProduction).use { config -> ZatcaClient.create(config).use { client ->
                 ProductionCsid.create(Environment.NonProduction, null, "token", "secret").use { credentials ->
-                    client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled).use { request ->
+                    client.prepareReportSimplifiedInvoice(invoice, credentials).use { request ->
                         request.body().use { assertEquals(json, String(it.toByteArray())) }
                     }
                 }
@@ -831,7 +869,7 @@ class ContractsTest {
         val properties = File(System.getProperty("fatoora.fixtures")).resolve("../csr-configs/csr-config-example-EN.properties").readText()
         val environment = Environment.NonProduction
         val saved = CsrProperties.fromStr(properties).use { it.build(SigningKey.generate(), environment) }.use { it.toPem() }
-        assertFailsWith<FatooraException> { Csr.fromPem("no PEM") }
+        assertFailsWith<InvalidInputException> { Csr.fromPem("no PEM") }
         Csr.fromPem(saved).use { csr ->
             assertEquals(saved, csr.toPem())
             ZatcaClient.create(Config.create(environment)).use { client ->
@@ -857,7 +895,7 @@ class ContractsTest {
                 val invoice = SignedInvoice.fromXml(signed)
                 assertEquals(Xml.computeInvoiceHash(signed), invoice.computeInvoiceHash())
                 assertTrue(invoice.zatcaKeySignature!!.isNotEmpty())
-                val request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled)
+                val request = client.prepareReportSimplifiedInvoice(invoice, credentials)
                 credentials.close(); invoice.close()
                 request.use {
                     assertEquals("POST", it.method)

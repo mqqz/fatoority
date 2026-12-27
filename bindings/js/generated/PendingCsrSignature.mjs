@@ -21,8 +21,7 @@ export class PendingCsrSignature {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("PendingCsrSignature is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("PendingCsrSignature has no public constructor; it is returned by CsrProperties.beginSigning()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

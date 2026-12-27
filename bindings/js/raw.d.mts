@@ -32,35 +32,6 @@ export declare class AdjustmentKind {
   constructor(value: AdjustmentKind | string );
 }
 
-/** Variant names of `ClearanceMode`, as returned by its `value`. */
-export type ClearanceModeValue = 'Disabled' | 'Enabled';
-
-/**
- * Value of the `Clearance-Status` header sent with reporting and clearance requests. It
- * does not switch clearance on or off: only ZATCA does that.
- */
-export declare class ClearanceMode {
-  #private;
-  /** @internal */
-  static fromValue(value: ClearanceMode | string): ClearanceMode;
-
-  get value(): ClearanceModeValue;
-
-  /** @internal */
-  get ffiValue(): number;
-
-  /**
-   * Header value `0` (clearance is disabled).
-   */
-  static Disabled : ClearanceMode;
-  /**
-   * Header value `1` (clearance is enabled).
-   */
-  static Enabled : ClearanceMode;
-
-  constructor(value: ClearanceMode | string );
-}
-
 /** Variant names of `ClearanceStatus`, as returned by its `value`. */
 export type ClearanceStatusValue = 'Unknown' | 'Cleared' | 'NotCleared';
 
@@ -1608,6 +1579,14 @@ export declare class ValidationResponse {
   static decodeResponse(operation: InvoiceOperation, status: number, body: Uint8Array | readonly number[]): ValidationResponse;
   get httpStatus(): number | null;
   get outcome(): InvoiceOutcome;
+  /**
+   * Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+   * XML again is the way to find out: the outcome is unknown. If the second answer is the
+   * same, look into it yourself. ZATCA only recognises a duplicate for 24 hours. False
+   * for a compliance check, which neither reports nor clears the invoice. The library
+   * never sends anything again on its own.
+   */
+  get shouldResendToConfirm(): boolean;
   ensureAccepted(): void;
   /**
    * Get the cleared invoice, after checking that it is the submitted one.
@@ -1746,13 +1725,13 @@ export declare class ZatcaClient {
    * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
    * or without a region. Another value is an invalid input error.
    */
-  prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null): InvoiceRequest;
+  prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null): InvoiceRequest;
   /**
    * Prepare the clearance of a standard invoice, to send it yourself. Leave
    * `accept_language` unset, or `en`: that clearance is disabled is only recognised in
    * English.
    */
-  prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage?: string | null): InvoiceRequest;
+  prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null): InvoiceRequest;
   /**
    * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
    * it yourself. Use it only after the clearance of this invoice failed with an error for
@@ -1790,6 +1769,12 @@ export declare class ZatcaClientBuilder {
    * production client only takes an https address, or http to this machine.
    */
   setEndpoint(url: string): void;
+  /**
+   * Make the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+   * what your application does then. It changes nothing at ZATCA. For simulation and
+   * production it is an invalid setting.
+   */
+  disableSandboxClearance(): void;
   /**
    * Create the client. Invalid settings are reported here. The builder can be
    * used again.

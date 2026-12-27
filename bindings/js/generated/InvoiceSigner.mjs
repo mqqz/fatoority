@@ -21,8 +21,7 @@ export class InvoiceSigner {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("InvoiceSigner is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("InvoiceSigner has no public constructor; use InvoiceSigner.create, InvoiceSigner.fromPem or InvoiceSigner.fromDer");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

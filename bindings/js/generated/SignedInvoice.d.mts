@@ -12,7 +12,7 @@ export class SignedInvoice {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static fromXml(value: string): SignedInvoice;

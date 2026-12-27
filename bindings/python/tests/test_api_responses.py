@@ -11,7 +11,7 @@ import time
 
 import fatoora
 import pytest
-from fatoora import (ClearanceMode, ClearanceStatus, InvoiceOutcome, MessageType, ProductionCsid,
+from fatoora import (ClearanceStatus, InvoiceOutcome, MessageType, ProductionCsid,
                      ReportingStatus, SignedInvoice, ValidationStatus, ZatcaClient)
 from fatoora.config import Config, Environment
 from fatoora.errors import ApiError, NetworkError, ParseError, UnauthorizedError
@@ -50,14 +50,12 @@ def gateway(monkeypatch, status, body, delay=0.0, headers=None):
         thread.join()
 
 
-def report(clearance_options=None, **client_options):
+def report(**client_options):
     fixture = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures/invoices/sample-simplified-invoice.xml"
-    if clearance_options is None:
-        clearance_options = {"clearance": ClearanceMode.DISABLED}
     with SignedInvoice.from_xml(fixture.read_text()) as invoice, \
          ProductionCsid(Environment.NON_PRODUCTION, token="test-token", secret="test-secret") as credentials, \
          ZatcaClient(Config(Environment.NON_PRODUCTION), endpoint=Gateway.endpoint, **client_options) as client:
-        return client.report_simplified_invoice(invoice, credentials, accept_language="en", **clearance_options)
+        return client.report_simplified_invoice(invoice, credentials, accept_language="en")
 
 
 @pytest.mark.parametrize("status", [400, 401, 429, 503])
@@ -128,15 +126,6 @@ def test_response_statuses_are_string_enums(monkeypatch):
     with gateway(monkeypatch, 200, body), report() as response:
         assert response.reporting_status is None and response.clearance_status is None
         assert response.validation_results.status is None
-
-
-@pytest.mark.parametrize("mode,header", [(ClearanceMode.DISABLED, "0"), (ClearanceMode.ENABLED, "1")])
-def test_clearance_mode_sets_the_header(monkeypatch, mode, header):
-    seen = {}
-    body = '{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}'
-    with gateway(monkeypatch, 200, body, headers=seen), report(clearance_options={"clearance": mode}):
-        pass
-    assert seen["clearance-status"] == header
 
 
 @pytest.mark.parametrize("value", [None, "", "%%%", "/w==", "AA=="])
@@ -212,7 +201,7 @@ def test_http_releases_gil_and_retains_locked_arguments():
         import sys
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from threading import Event, Thread
-        from fatoora import ClearanceMode, ProductionCsid, ZatcaClient, SignedInvoice
+        from fatoora import ProductionCsid, ZatcaClient, SignedInvoice
         from fatoora.config import Config, Environment
         from fatoora.errors import InvalidInputError
 
@@ -243,7 +232,7 @@ def test_http_releases_gil_and_retains_locked_arguments():
         client = ZatcaClient(Config(Environment.NON_PRODUCTION), endpoint=f"http://127.0.0.1:{server.server_port}")
         def request():
             try:
-                responses.append(client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED, accept_language="en"))
+                responses.append(client.report_simplified_invoice(invoice, credentials, accept_language="en"))
             except BaseException as exc:
                 failures.append(repr(exc))
         request_thread = Thread(target=request, daemon=True)
@@ -357,7 +346,7 @@ def test_oversized_response_is_a_network_error(monkeypatch, kind):
     with raw_gateway(monkeypatch, *OVERSIZED[kind]), pytest.raises(NetworkError) as caught:
         report(max_response_bytes=2000)
     assert caught.value.details == {"type": "api_response_too_large", "http_status": 200, "limit": 2000,
-                                    "transient": False, "unsent": False}
+                                    "transient": False, "unsent": False, "resend_to_confirm": True}
 
 
 def test_retired_endpoint_variable_is_an_error(monkeypatch):
@@ -370,7 +359,8 @@ def test_retired_endpoint_variable_is_an_error(monkeypatch):
         try:
             ZatcaClient(config)
         except InvalidInputError as error:
-            assert error.details == {"type": "client_config", "reason": "endpoint_variable", "transient": False, "unsent": True}
+            assert error.details == {"type": "client_config", "reason": "endpoint_variable", "transient": False, "unsent": True,
+                                     "resend_to_confirm": False}
         else:
             raise AssertionError("the variable was ignored or followed")
         ZatcaClient(config, endpoint="https://gateway.example").close()

@@ -8,7 +8,7 @@ export class Adjustment {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static amount(value: string): Adjustment;

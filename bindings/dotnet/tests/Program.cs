@@ -399,6 +399,15 @@ using (var gateway = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loo
     {
         Check(error.DetailsJson.Contains("\"insecure_endpoint\""), "Insecure endpoint");
     }
+    try
+    {
+        ZatcaClient.Create(live, new ZatcaClientOptions { DisableSandboxClearance = true }).Dispose();
+        throw new Exception("Clearance was disabled outside the sandbox");
+    }
+    catch (InvalidInputException error)
+    {
+        Check(error.DetailsJson.Contains("\"sandbox_only\""), "Clearance outside the sandbox");
+    }
     ZatcaClient.Create(config, new ZatcaClientOptions()).Dispose();
     Throws<ArgumentNullException>(() => ZatcaClient.Create(null!, new ZatcaClientOptions()));
     Throws<ArgumentNullException>(() => ZatcaClient.Create(config, null!));
@@ -433,8 +442,8 @@ foreach (var kind in new[] { "simplified", "standard" })
     var inputTotal = XDocument.Parse(xml).Descendants().Single(e => e.Name.LocalName == "LegalMonetaryTotal").Elements().Single(e => e.Name.LocalName == "PayableAmount").Value;
     Check(totals.PayableAmount == decimal.Parse(inputTotal, System.Globalization.CultureInfo.InvariantCulture), "Invoice totals match XML");
     using var request = kind == "simplified"
-        ? client.PrepareReportSimplifiedInvoice(signed, credentials, ClearanceMode.Disabled, null)
-        : client.PrepareClearStandardInvoice(signed, credentials, ClearanceMode.Enabled, "ar");
+        ? client.PrepareReportSimplifiedInvoice(signed, credentials, null)
+        : client.PrepareClearStandardInvoice(signed, credentials, "ar");
     Check(request.Method == "POST", "Prepared method");
     Check(request.Operation == (kind == "simplified" ? InvoiceOperation.Reporting : InvoiceOperation.Clearance), "Prepared operation");
     using var headers = JsonDocument.Parse(request.HeadersJson);
@@ -565,8 +574,18 @@ compliance.Dispose(); client.Dispose();
     using var simplified = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(corpus, "cases/simplified-invoice/sdk-signed.xml")));
     var disabled = File.ReadAllBytes(Path.Combine(root, "fatoora-core/tests/fixtures/clearance/specification-303.json"));
     using var submitter = ZatcaClient.Create(config);
-    using var clearance = submitter.PrepareClearStandardInvoice(submitted, credentials, ClearanceMode.Enabled, null);
+    using var clearance = submitter.PrepareClearStandardInvoice(submitted, credentials, null);
     using var report = submitter.PrepareReportStandardInvoice(submitted, credentials, null);
+    using var simplifiedReport = submitter.PrepareReportSimplifiedInvoice(simplified, credentials, null);
+    using var rehearsal = ZatcaClient.Create(config, new ZatcaClientOptions { DisableSandboxClearance = true });
+    using var refused = rehearsal.PrepareClearStandardInvoice(submitted, credentials, null);
+    static string ClearanceStatusHeader(InvoiceRequest request)
+    {
+        using var headers = JsonDocument.Parse(request.HeadersJson);
+        return headers.RootElement.EnumerateArray().Single(h => h[0].GetString() == "Clearance-Status")[1].GetString()!;
+    }
+    Check(new[] { simplifiedReport, clearance, report, refused }.Select(ClearanceStatusHeader).SequenceEqual(new[] { "0", "1", "0", "0" }),
+          "Each call has its own Clearance-Status");
     Check(report.Operation == InvoiceOperation.StandardReporting, "Standard reporting operation");
     Check(report.Url.EndsWith("/invoices/reporting/single"), "Standard reporting address");
     Check(Copy(report.Body()).SequenceEqual(Copy(clearance.Body())), "Both requests have the same document");
@@ -625,12 +644,13 @@ compliance.Dispose(); client.Dispose();
         catch (ApiException error)
         {
             Check(error.HttpStatus == 429 && error.IsTransient && !error.IsUnsent && error.RetryAfter == TimeSpan.FromSeconds(30), "Error evidence");
+            Check(error.ShouldResendToConfirm, "Too many requests is not known");
         }
     }
     serving.Wait();
     listener.Stop();
     try { sender.RequestProductionCsid(exchanged).Dispose(); throw new Exception("Expected an error"); }
-    catch (NetworkException error) { Check(error.IsUnsent && error.IsTransient && error.HttpStatus == null && error.RetryAfter == null, "Refused connection"); }
+    catch (NetworkException error) { Check(error.IsUnsent && error.IsTransient && error.HttpStatus == null && error.RetryAfter == null && !error.ShouldResendToConfirm, "Refused connection"); }
     using var otpProperties = CsrProperties.FromStr(File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/csr-configs/csr-config-example-EN.properties")));
     using var otpKey = SigningKey.Generate();
     using var otpCsr = otpProperties.Build(otpKey, ZatcaEnvironment.NonProduction);
@@ -665,7 +685,7 @@ compliance.Dispose(); client.Dispose();
         Check(values.Count > 0 && values.All(value => value.Length > 0), "CSR extension values");
         Throws<ObjectDisposedException>(() => extensions.ToList());
     }
-    NativeError(() => Csr.FromPem("no PEM"), 5);
+    NativeError(() => Csr.FromPem("no PEM"), 1);
     using (var renewing = ProductionCsid.Create(ZatcaEnvironment.NonProduction, null, "token", "secret"))
     {
         using (var arabic = sender.PrepareRenewCsid(renewing, otpCsr, "123456", "AR"))
@@ -673,10 +693,31 @@ compliance.Dispose(); client.Dispose();
         try { sender.PrepareRenewCsid(renewing, otpCsr, "123456", "fr").Dispose(); throw new Exception("Expected an error"); }
         catch (InvalidInputException error) { Check(error.IsUnsent && error.DetailsJson.Contains("unsupported_language"), "Unknown language"); }
     }
+    foreach (var (operation, status, body, expected) in new[]
+    {
+        (InvoiceOperation.Reporting, 200, "{\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}", false),
+        (InvoiceOperation.Reporting, 200, "{\"validationResults\":{}}", true),
+        (InvoiceOperation.Clearance, 200, "{\"validationResults\":{}}", true),
+        (InvoiceOperation.Compliance, 200, "{\"validationResults\":{}}", false),
+        (InvoiceOperation.Reporting, 200, "<html>", true),
+        (InvoiceOperation.Reporting, 503, "", true),
+        (InvoiceOperation.Reporting, 400, "", false),
+        (InvoiceOperation.StandardReporting, 409, "", false),
+    })
+    {
+        try
+        {
+            using var decoded = ValidationResponse.DecodeResponse(operation, (ushort)status, Encoding.UTF8.GetBytes(body));
+            Check(decoded.ShouldResendToConfirm == expected, $"Resend after {operation} {status} {body}");
+            decoded.EnsureAccepted();
+            Check(!expected, "An unknown response is not accepted");
+        }
+        catch (FatooraException error) { Check(error.ShouldResendToConfirm == expected, $"Resend after the error of {operation} {status} {body}"); }
+    }
     using var elsewhere = ZatcaClient.Create(local);
     NativeError(() => elsewhere.Send(prepared), 1, "another endpoint");
     var manual = FatooraException.FromCode(10, "m", "not json");
-    Check(manual.HttpStatus == null && !manual.IsTransient && !manual.IsUnsent && manual.RetryAfter == null, "Details that are not JSON");
+    Check(manual.HttpStatus == null && !manual.IsTransient && !manual.IsUnsent && !manual.ShouldResendToConfirm && manual.RetryAfter == null, "Details that are not JSON");
 }
 Check(productionRequest.Method == "POST", "Request owns dependencies");
 Check(productionRequest.Env == ZatcaEnvironment.NonProduction, "Prepared environment");

@@ -3,7 +3,7 @@ mod common;
 
 use base64ct::{Base64, Encoding};
 use fatoora_core::invoice::compute_invoice_hash;
-use fatoora_core::invoice::xml::parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml};
+use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice};
 use sha2::{Digest, Sha256};
 
 const FIRST: &str =
@@ -29,7 +29,7 @@ fn replace_once(xml: &str, from: &str, to: &str) -> String {
 #[test]
 fn stored_and_computed_hashes_of_an_imported_invoice_match_the_sdk() {
     for (xml, expected) in SDK_SIGNED {
-        let signed = parse_signed_invoice_xml(xml).unwrap();
+        let signed = SignedInvoice::from_xml(xml).unwrap();
         assert_eq!(signed.xml(), xml);
         assert_eq!(signed.invoice_hash().as_str(), expected);
         assert_eq!(signed.compute_invoice_hash().unwrap().as_str(), expected);
@@ -54,7 +54,7 @@ fn signing_and_adding_a_qr_code_keep_the_hash() {
         assert_eq!(signed.compute_invoice_hash().unwrap(), hash, "{kind}");
         assert_eq!(compute_invoice_hash(signed.xml()).unwrap(), hash, "{kind}");
 
-        let again = parse_signed_invoice_xml(signed.xml()).unwrap();
+        let again = SignedInvoice::from_xml(signed.xml()).unwrap();
         assert_eq!(again.xml(), signed.xml(), "{kind}");
         assert_eq!(again.invoice_hash(), &hash, "{kind}");
     }
@@ -91,7 +91,7 @@ fn replacing_the_signature_and_qr_code_keeps_the_hash() {
     assert_ne!(replaced, xml);
     assert_eq!(compute_invoice_hash(&replaced).unwrap().as_str(), hash);
     // The hash alone is no evidence of a valid signature.
-    assert!(parse_signed_invoice_xml(&replaced).is_err());
+    assert!(SignedInvoice::from_xml(&replaced).is_err());
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn changing_hashed_content_changes_the_computed_hash_and_fails_the_import() {
     ] {
         assert_ne!(changed, xml);
         assert_ne!(compute_invoice_hash(&changed).unwrap().as_str(), hash);
-        assert!(parse_signed_invoice_xml(&changed).is_err());
+        assert!(SignedInvoice::from_xml(&changed).is_err());
     }
 }
 
@@ -115,7 +115,7 @@ fn import_rejects_a_stored_hash_that_does_not_match_the_content() {
     let changed = replace_once(xml, hash, &other);
     // Computing ignores the stored value; importing compares the two.
     assert_eq!(compute_invoice_hash(&changed).unwrap().as_str(), hash);
-    let error = parse_signed_invoice_xml(&changed).unwrap_err();
+    let error = SignedInvoice::from_xml(&changed).unwrap_err();
     assert!(error.to_string().contains("SIGNATURE_DIGEST"), "{error}");
 }
 
@@ -123,7 +123,7 @@ fn import_rejects_a_stored_hash_that_does_not_match_the_content() {
 fn an_unsigned_import_hashes_the_regenerated_xml() {
     let [(source, hash), _] = SDK_SIGNED;
     let reformatted = replace_once(source, "<cbc:ID>INV-STD-1001", " <cbc:ID>INV-STD-1001");
-    let invoice = parse_finalized_invoice_xml(&reformatted).unwrap();
+    let invoice = FinalizedInvoice::from_xml(&reformatted).unwrap();
     let computed = invoice.compute_invoice_hash().unwrap();
     assert_eq!(
         computed,
@@ -148,7 +148,7 @@ fn the_first_previous_hash_and_a_computed_hash_have_different_forms() {
     assert_eq!(FIRST.len(), 88);
 
     for (xml, _) in SDK_SIGNED {
-        let signed = parse_signed_invoice_xml(xml).unwrap();
+        let signed = SignedInvoice::from_xml(xml).unwrap();
         let hash = signed.invoice_hash();
         assert_eq!(hash.as_str().len(), 44);
         assert_eq!(Base64::decode_vec(hash.as_str()).unwrap().len(), 32);
@@ -162,7 +162,7 @@ fn an_ordinary_previous_hash_is_carried_unchanged() {
         .unwrap();
     let template = common::dummy_finalized_invoice().to_xml().unwrap();
     let next = replace_once(&template, FIRST, previous.as_str());
-    let next = parse_finalized_invoice_xml(&next).unwrap();
+    let next = FinalizedInvoice::from_xml(&next).unwrap();
     assert_eq!(next.data().previous_invoice_hash(), &previous);
     // The previous hash is part of the hashed content, which is what links the invoices.
     assert_ne!(next.compute_invoice_hash().unwrap(), previous);

@@ -1432,8 +1432,7 @@ pub mod ffi {
         pub fn from_xml(value: &DiplomatStr) -> Result<Box<FinalizedInvoice>, Box<BindingError>> {
             boundary(|| {
                 Ok(Box::new(FinalizedInvoice(Some(
-                    inv_core::xml::parse::parse_finalized_invoice_xml(text(value)?)
-                        .map_err(core_error)?,
+                    inv_core::FinalizedInvoice::from_xml(text(value)?).map_err(core_error)?,
                 ))))
             })
         }
@@ -1441,8 +1440,7 @@ pub mod ffi {
         pub fn from_file(value: &DiplomatStr) -> Result<Box<FinalizedInvoice>, Box<BindingError>> {
             boundary(|| {
                 Ok(Box::new(FinalizedInvoice(Some(
-                    inv_core::xml::parse::parse_finalized_invoice_xml_file(text(value)?)
-                        .map_err(core_error)?,
+                    inv_core::FinalizedInvoice::from_file(text(value)?).map_err(core_error)?,
                 ))))
             })
         }
@@ -1512,8 +1510,7 @@ pub mod ffi {
         pub fn from_xml(value: &DiplomatStr) -> Result<Box<SignedInvoice>, Box<BindingError>> {
             boundary(|| {
                 Ok(Box::new(SignedInvoice(Some(
-                    inv_core::xml::parse::parse_signed_invoice_xml(text(value)?)
-                        .map_err(core_error)?,
+                    inv_core::SignedInvoice::from_xml(text(value)?).map_err(core_error)?,
                 ))))
             })
         }
@@ -1521,8 +1518,7 @@ pub mod ffi {
         pub fn from_file(value: &DiplomatStr) -> Result<Box<SignedInvoice>, Box<BindingError>> {
             boundary(|| {
                 Ok(Box::new(SignedInvoice(Some(
-                    inv_core::xml::parse::parse_signed_invoice_xml_file(text(value)?)
-                        .map_err(core_error)?,
+                    inv_core::SignedInvoice::from_file(text(value)?).map_err(core_error)?,
                 ))))
             })
         }

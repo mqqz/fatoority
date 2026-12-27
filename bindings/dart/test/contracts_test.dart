@@ -82,6 +82,39 @@ void main() {
     });
   });
 
+  test('a response and its exception agree on sending the invoice again', () {
+    const unclear = '{"validationResults":{}}';
+    for (final (operation, status, body, expected) in [
+      (
+        InvoiceOperation.reporting,
+        200,
+        '{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}',
+        false,
+      ),
+      (InvoiceOperation.reporting, 200, unclear, true),
+      (InvoiceOperation.clearance, 200, unclear, true),
+      (InvoiceOperation.compliance, 200, unclear, false),
+      (InvoiceOperation.reporting, 200, '<html>', true),
+      (InvoiceOperation.reporting, 503, '', true),
+      (InvoiceOperation.reporting, 400, '', false),
+      (InvoiceOperation.standardReporting, 409, '', false),
+    ]) {
+      final reason = '$operation $status $body';
+      try {
+        final response = ValidationResponse.decodeResponse(
+          operation,
+          status,
+          utf8.encode(body),
+        );
+        expect(response.shouldResendToConfirm, expected, reason: reason);
+        response.ensureAccepted();
+        expect(expected, isFalse, reason: reason);
+      } on FatooraException catch (error) {
+        expect(error.shouldResendToConfirm, expected, reason: reason);
+      }
+    }
+  });
+
   group('errors', () {
     test('carry a code, kind and details', () {
       final error = throwsA(
@@ -655,7 +688,10 @@ void main() {
       );
       expect(Csr.fromDer(csr.toDer()).subject, csr.subject);
       expect(Csr.fromPem(csr.toPem()).toDer(), csr.toDer());
-      expect(() => Csr.fromPem('no PEM'), throwsNative<CryptoException>());
+      expect(
+        () => Csr.fromPem('no PEM'),
+        throwsNative<InvalidInputException>(),
+      );
       expect(csr.toPem(), contains('CERTIFICATE REQUEST'));
       expect(csr.extensionValuesDer, isNotEmpty);
       final pending = properties.beginSigning(

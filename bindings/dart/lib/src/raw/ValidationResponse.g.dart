@@ -71,6 +71,16 @@ final class ValidationResponse implements ffi.Finalizable {
     return InvoiceOutcome.values[result];
   }
 
+  /// Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+  /// XML again is the way to find out: the outcome is unknown. If the second answer is the
+  /// same, look into it yourself. ZATCA only recognises a duplicate for 24 hours. False
+  /// for a compliance check, which neither reports nor clears the invoice. The library
+  /// never sends anything again on its own.
+  bool shouldResendToConfirm() {
+    final result = _fatoora_ValidationResponse_should_resend_to_confirm(_ffi);
+    return result;
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -224,6 +234,12 @@ external _ResultUint16Void _fatoora_ValidationResponse_http_status(ffi.Pointer<f
 @ffi.Native<ffi.Int32 Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ValidationResponse_outcome')
 // ignore: non_constant_identifier_names
 external int _fatoora_ValidationResponse_outcome(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<ffi.Bool Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ValidationResponse_should_resend_to_confirm')
+// ignore: non_constant_identifier_names
+external bool _fatoora_ValidationResponse_should_resend_to_confirm(ffi.Pointer<ffi.Opaque> self);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

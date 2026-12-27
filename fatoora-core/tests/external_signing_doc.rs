@@ -29,7 +29,7 @@ fn external_signing_guide_example_runs() {
     let csr = std::fs::read_to_string(directory.join("csr.pem")).unwrap();
     assert!(csr.starts_with("-----BEGIN CERTIFICATE REQUEST-----"));
     let signed = std::fs::read_to_string(directory.join("signed.xml")).unwrap();
-    let parsed = fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(&signed).unwrap();
+    let parsed = fatoora_core::invoice::SignedInvoice::from_xml(&signed).unwrap();
     assert!(!parsed.signature().is_empty());
     std::fs::remove_dir_all(directory).unwrap();
 }

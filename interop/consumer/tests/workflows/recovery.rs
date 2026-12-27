@@ -4,8 +4,7 @@
 //! gateway and, only where it sends, the credentials. Nothing else survives.
 use crate::support::*;
 use fatoora_core::api::{
-    ClearanceMode, HttpResponse, InvoiceOperation, InvoiceOutcome, ProductionCsid,
-    ValidationResponse, ZatcaError,
+    HttpResponse, InvoiceOperation, InvoiceOutcome, ProductionCsid, ValidationResponse, ZatcaError,
 };
 use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{ChainPosition, SignedInvoice};
@@ -42,8 +41,7 @@ async fn submit(
 ) -> Result<std::result::Result<InvoiceOutcome, ZatcaError>> {
     let client = gateway.client();
     let invoice = stored_invoice(folder)?;
-    let mode = ClearanceMode::Disabled;
-    let request = client.prepare_report_simplified_invoice(&invoice, credentials, mode, None)?;
+    let request = client.prepare_report_simplified_invoice(&invoice, credentials, None)?;
     let response = match client.send(&request).await {
         Ok(response) => response,
         Err(error) => return Ok(Err(error)),
@@ -90,7 +88,7 @@ async fn a_lost_answer_is_resolved_by_sending_the_same_document() -> Result<()> 
     assert!(matches!(error, ZatcaError::NetworkError(_)), "{error}");
     assert_eq!(error.http_status(), None);
     assert!(!error.is_unsent());
-    assert!(error.is_transient());
+    assert!(error.should_resend_to_confirm());
     assert!(!folder.join("answer.json").exists());
     // The SDK did not try again by itself.
     assert_eq!(gateway.requests().len(), 1);
@@ -134,7 +132,7 @@ async fn an_answer_that_breaks_off_is_not_evidence() -> Result<()> {
 
     let error = submit(folder, &gateway, &credentials).await?.unwrap_err();
     assert_eq!(error.http_status(), Some(200));
-    assert!(error.is_transient());
+    assert!(error.should_resend_to_confirm());
     assert!(!folder.join("answer.json").exists());
 
     let outcome = submit(folder, &gateway, &credentials).await?.unwrap();
@@ -150,8 +148,7 @@ fn an_answer_from_another_http_client_keeps_the_time_to_wait() -> Result<()> {
     let credentials = issue(folder.path())?;
     let invoice = stored_invoice(folder.path())?;
     let client = offline_client();
-    let mode = ClearanceMode::Disabled;
-    let request = client.prepare_report_simplified_invoice(&invoice, &credentials, mode, None)?;
+    let request = client.prepare_report_simplified_invoice(&invoice, &credentials, None)?;
 
     let headers = [("Retry-After".to_owned(), "120".to_owned())];
     let response = HttpResponse::new(429, headers, "");

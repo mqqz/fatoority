@@ -2,7 +2,6 @@
 use crate::support::*;
 use fatoora_core::Decimal;
 use fatoora_core::invoice::validation::Validator;
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
 use fatoora_core::invoice::{ChainPosition, SignedInvoice, compute_invoice_hash};
 use serde_json::Value;
 
@@ -78,8 +77,8 @@ fn signing_again_keeps_the_hash_but_not_the_document() -> Result<()> {
 
     // Both copies are good, so nothing but your own copy tells what ZATCA received.
     let copies: [SignedInvoice; 2] = [
-        parse_signed_invoice_xml(first.xml())?,
-        parse_signed_invoice_xml(second.xml())?,
+        SignedInvoice::from_xml(first.xml())?,
+        SignedInvoice::from_xml(second.xml())?,
     ];
     assert_eq!(copies[0].invoice_hash(), copies[1].invoice_hash());
     Ok(())

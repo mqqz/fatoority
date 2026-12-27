@@ -245,17 +245,6 @@ pub mod ffi {
         StandardReporting = 3,
     }
 
-    /// Value of the `Clearance-Status` header sent with reporting and clearance requests. It
-    /// does not switch clearance on or off: only ZATCA does that.
-    #[diplomat::enum_convert(fatoora_core::api::ClearanceMode)]
-    #[derive(Debug, PartialEq, Eq)]
-    pub enum ClearanceMode {
-        /// Header value `0` (clearance is disabled).
-        Disabled = 0,
-        /// Header value `1` (clearance is enabled).
-        Enabled = 1,
-    }
-
     /// `reportingStatus` of a reporting response.
     ///
     /// `Unknown` marks a value this binding version does not recognize; read the
@@ -790,6 +779,12 @@ pub mod ffi {
         pub fn disable_proxy(&mut self) -> Result<(), Box<BindingError>> {
             boundary(|| self.update(|b| b.no_proxy()))
         }
+        /// Make the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+        /// what your application does then. It changes nothing at ZATCA. For simulation and
+        /// production it is an invalid setting.
+        pub fn disable_sandbox_clearance(&mut self) -> Result<(), Box<BindingError>> {
+            boundary(|| self.update(|b| b.disable_sandbox_clearance()))
+        }
         /// Create the client. Invalid settings are reported here. The builder can be
         /// used again.
         pub fn build(&self) -> Result<Box<ZatcaClient>, Box<BindingError>> {
@@ -909,7 +904,6 @@ pub mod ffi {
             &self,
             invoice: &SignedInvoice,
             credentials: &ProductionCsid,
-            clearance_mode: ClearanceMode,
             accept_language: Option<&DiplomatStr>,
         ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
             boundary(|| {
@@ -917,7 +911,6 @@ pub mod ffi {
                 run(self.0.report_simplified_invoice(
                     invoice,
                     &credentials.0,
-                    clearance_mode.into(),
                     optional_request_text(accept_language)?,
                 ))
                 .map(|value| Box::new(ValidationResponse(value)))
@@ -934,7 +927,6 @@ pub mod ffi {
             &self,
             invoice: &SignedInvoice,
             credentials: &ProductionCsid,
-            clearance_mode: ClearanceMode,
             accept_language: Option<&DiplomatStr>,
         ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
             boundary(|| {
@@ -942,7 +934,6 @@ pub mod ffi {
                 run(self.0.clear_standard_invoice(
                     invoice,
                     &credentials.0,
-                    clearance_mode.into(),
                     optional_request_text(accept_language)?,
                 ))
                 .map(|value| Box::new(ValidationResponse(value)))
@@ -1095,7 +1086,6 @@ pub mod ffi {
             &self,
             invoice: &SignedInvoice,
             credentials: &ProductionCsid,
-            clearance_mode: ClearanceMode,
             accept_language: Option<&DiplomatStr>,
         ) -> Result<Box<InvoiceRequest>, Box<BindingError>> {
             boundary(|| {
@@ -1104,7 +1094,6 @@ pub mod ffi {
                     .prepare_report_simplified_invoice(
                         invoice,
                         &credentials.0,
-                        clearance_mode.into(),
                         optional_request_text(accept_language)?,
                     )
                     .map(|value| Box::new(InvoiceRequest(value)))
@@ -1118,7 +1107,6 @@ pub mod ffi {
             &self,
             invoice: &SignedInvoice,
             credentials: &ProductionCsid,
-            clearance_mode: ClearanceMode,
             accept_language: Option<&DiplomatStr>,
         ) -> Result<Box<InvoiceRequest>, Box<BindingError>> {
             boundary(|| {
@@ -1127,7 +1115,6 @@ pub mod ffi {
                     .prepare_clear_standard_invoice(
                         invoice,
                         &credentials.0,
-                        clearance_mode.into(),
                         optional_request_text(accept_language)?,
                     )
                     .map(|value| Box::new(InvoiceRequest(value)))
@@ -1211,6 +1198,14 @@ pub mod ffi {
                 fatoora_core::api::InvoiceOutcome::Duplicate => InvoiceOutcome::Duplicate,
                 _ => InvoiceOutcome::Unknown,
             }
+        }
+        /// Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+        /// XML again is the way to find out: the outcome is unknown. If the second answer is the
+        /// same, look into it yourself. ZATCA only recognises a duplicate for 24 hours. False
+        /// for a compliance check, which neither reports nor clears the invoice. The library
+        /// never sends anything again on its own.
+        pub fn should_resend_to_confirm(&self) -> bool {
+            self.0.should_resend_to_confirm()
         }
         pub fn ensure_accepted(&self) -> Result<(), Box<BindingError>> {
             boundary(|| self.0.ensure_accepted().map_err(core_error))
@@ -1663,13 +1658,5 @@ mod tests {
         assert!(empty.message_type().is_none());
         assert!(empty.status().is_none());
         assert!(optional_written(|o| empty.message_type_raw(o)).is_none());
-    }
-
-    #[test]
-    fn clearance_mode_maps_to_core() {
-        use fatoora_core::api::ClearanceMode as Core;
-        assert_eq!(Core::from(ClearanceMode::Enabled), Core::Enabled);
-        assert_eq!(Core::from(ClearanceMode::Disabled), Core::Disabled);
-        assert_eq!(ClearanceMode::from(Core::Enabled), ClearanceMode::Enabled);
     }
 }

@@ -80,7 +80,7 @@ using var config = Config.Create(environment);
 using var client = ZatcaClient.Create(config);
 using var credentials = ProductionCsid.Create(environment, null, token, secret);
 using var invoice = SignedInvoice.FromXml(File.ReadAllText("signed.xml"));
-using var response = client.ReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, "en");
+using var response = client.ReportSimplifiedInvoice(invoice, credentials, "en");
 response.EnsureAccepted(); // A successful HTTP status alone is not acceptance.
 ```
 

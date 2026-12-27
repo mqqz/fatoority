@@ -21,7 +21,7 @@ export class InvoiceBuilder {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     addSellerIdentifier(value: string, scheme: string | null): void;

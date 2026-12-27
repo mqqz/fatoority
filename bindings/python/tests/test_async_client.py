@@ -18,7 +18,7 @@ import httpx
 import pytest
 
 import fatoora
-from fatoora import (AsyncZatcaClient, ClearanceMode, ComplianceCsid, ComplianceRequired, Config, CsrProperties, Environment,
+from fatoora import (AsyncZatcaClient, ComplianceCsid, ComplianceRequired, Config, CsrProperties, Environment,
                      InvoiceOutcome, ProductionCsid, Renewed, ReportingStatus, SignedInvoice, SigningKey,
                      ZatcaClient)
 from fatoora.errors import ApiError, InvalidInputError, NetworkError, ParseError, UnauthorizedError
@@ -61,9 +61,9 @@ OPERATIONS = [
     ("renew_csid", lambda: (pcsid(), csr(), "123345", "ar"), {}, CSID_BODY),
     ("check_invoice_compliance", lambda: (SignedInvoice.from_file(SIMPLIFIED), ccsid()), {}, INVOICE_BODY),
     ("report_simplified_invoice", lambda: (SignedInvoice.from_file(SIMPLIFIED), pcsid()),
-     {"clearance": ClearanceMode.DISABLED, "accept_language": "en"}, INVOICE_BODY),
+     {"accept_language": "en"}, INVOICE_BODY),
     ("clear_standard_invoice", lambda: (SignedInvoice.from_file(STANDARD), pcsid()),
-     {"clearance": ClearanceMode.ENABLED, "accept_language": "ar"}, INVOICE_BODY),
+     {"accept_language": "ar"}, INVOICE_BODY),
     ("report_standard_invoice", lambda: (SignedInvoice.from_file(STANDARD), pcsid()),
      {"accept_language": "ar"}, INVOICE_BODY),
 ]
@@ -73,7 +73,7 @@ def report(**client_options):
     async def main():
         with SignedInvoice.from_file(SIMPLIFIED) as invoice, pcsid() as credentials:
             async with AsyncZatcaClient(Config(ENV), endpoint=Gateway.endpoint, **client_options) as client:
-                return await client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+                return await client.report_simplified_invoice(invoice, credentials)
     return run(main())
 
 
@@ -255,7 +255,7 @@ def test_injected_client_redirect_setting_is_overridden(monkeypatch):
 async def report_with(http, **options):
     with SignedInvoice.from_file(SIMPLIFIED) as invoice, pcsid() as credentials:
         client = AsyncZatcaClient(Config(ENV), endpoint=Gateway.endpoint, http_client=http, **options)
-        return await client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+        return await client.report_simplified_invoice(invoice, credentials)
 
 
 def test_timeout_raises_network_error(monkeypatch):
@@ -305,7 +305,7 @@ def test_stalled_invoice_body_is_a_response_read_error(monkeypatch):
 
     with server(monkeypatch, handler), pytest.raises(NetworkError) as caught:
         report(timeout=0.2)
-    assert caught.value.details == {"type": "api_response_read", "http_status": 200, "transient": True, "unsent": False,
+    assert caught.value.details == {"type": "api_response_read", "http_status": 200, "transient": True, "unsent": False, "resend_to_confirm": True,
                                     "message": caught.value.details["message"]}
 
 
@@ -376,7 +376,8 @@ def test_unusable_endpoint_is_rejected_like_the_blocking_client(endpoint):
     for client in (AsyncZatcaClient, ZatcaClient):
         with pytest.raises(InvalidInputError) as caught:
             client(Config(ENV), endpoint=endpoint)
-        assert caught.value.details == {"type": "client_config", "reason": "invalid_endpoint", "transient": False, "unsent": True}
+        assert caught.value.details == {"type": "client_config", "reason": "invalid_endpoint", "transient": False, "unsent": True,
+                                        "resend_to_confirm": False}
         assert "hidden" not in str(caught.value)
 
 
@@ -385,24 +386,12 @@ def test_preparation_errors_are_raised_before_sending(monkeypatch):
         async with AsyncZatcaClient(Config(ENV), endpoint=Gateway.endpoint) as client:
             with SignedInvoice.from_file(SIMPLIFIED) as invoice:
                 await client.report_simplified_invoice(
-                    invoice, ProductionCsid(Environment.SIMULATION, token="t", secret="s"),
-                    clearance=ClearanceMode.DISABLED)
+                    invoice, ProductionCsid(Environment.SIMULATION, token="t", secret="s"))
 
     monkeypatch.setattr(Gateway, "endpoint", "http://127.0.0.1:9")
     with pytest.raises(fatoora.InvalidInputError) as caught:
         run(main())
     assert caught.value.details["type"] == "client_state"
-
-
-def test_clearance_is_a_required_clearance_mode():
-    async def main(**options):
-        async with AsyncZatcaClient(Config(ENV), endpoint=Gateway.endpoint) as client:
-            await client.report_simplified_invoice(None, None, **options)
-
-    with pytest.raises(TypeError, match="'clearance'"):
-        run(main())
-    with pytest.raises(TypeError, match="ClearanceMode"):
-        run(main(clearance=True))
 
 
 def test_owned_http_client_is_closed():
@@ -431,7 +420,7 @@ def test_injected_http_client_is_reused_and_left_open(monkeypatch):
                 with SignedInvoice.from_file(SIMPLIFIED) as invoice, pcsid() as credentials:
                     for _ in range(2):
                         response = await client.report_simplified_invoice(
-                            invoice, credentials, clearance=ClearanceMode.DISABLED)
+                            invoice, credentials)
                         response.ensure_accepted()
             assert not http.is_closed
         assert http.is_closed
@@ -451,7 +440,7 @@ def test_concurrent_requests(monkeypatch):
         async with AsyncZatcaClient(Config(ENV), endpoint=Gateway.endpoint) as client:
             with SignedInvoice.from_file(SIMPLIFIED) as invoice, pcsid() as credentials:
                 return await asyncio.gather(*(
-                    client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+                    client.report_simplified_invoice(invoice, credentials)
                     for _ in range(5)))
 
     started = time.monotonic()
@@ -482,7 +471,7 @@ def test_oversized_response_is_a_network_error(monkeypatch, kind):
     with raw_gateway(monkeypatch, *OVERSIZED[kind]), pytest.raises(NetworkError) as caught:
         report(max_response_bytes=2000)
     assert caught.value.details == {"type": "api_response_too_large", "http_status": 200, "limit": 2000,
-                                    "transient": False, "unsent": False}
+                                    "transient": False, "unsent": False, "resend_to_confirm": True}
 
 
 @pytest.mark.parametrize("injected", [False, True])
@@ -504,7 +493,7 @@ def test_compressed_responses_are_not_expanded(monkeypatch, injected):
                 return await report_with(http, max_response_bytes=1_000_000)
         with SignedInvoice.from_file(SIMPLIFIED) as invoice, pcsid() as credentials:
             async with AsyncZatcaClient(Config(ENV), endpoint=Gateway.endpoint, max_response_bytes=1_000_000) as client:
-                return await client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+                return await client.report_simplified_invoice(invoice, credentials)
 
     with server(monkeypatch, answer):
         tracemalloc.start()
@@ -629,10 +618,8 @@ def test_async_api_example_against_local_gateway(monkeypatch):
 
 
 @pytest.mark.parametrize("operation,name,arguments,options", [
-    (fatoora.InvoiceOperation.REPORTING, "report_simplified_invoice", lambda: (SignedInvoice.from_file(SIMPLIFIED), pcsid()),
-     {"clearance": ClearanceMode.DISABLED}),
-    (fatoora.InvoiceOperation.CLEARANCE, "clear_standard_invoice", lambda: (SignedInvoice.from_file(STANDARD), pcsid()),
-     {"clearance": ClearanceMode.ENABLED}),
+    (fatoora.InvoiceOperation.REPORTING, "report_simplified_invoice", lambda: (SignedInvoice.from_file(SIMPLIFIED), pcsid()), {}),
+    (fatoora.InvoiceOperation.CLEARANCE, "clear_standard_invoice", lambda: (SignedInvoice.from_file(STANDARD), pcsid()), {}),
     (fatoora.InvoiceOperation.STANDARD_REPORTING, "report_standard_invoice", lambda: (SignedInvoice.from_file(STANDARD), pcsid()), {}),
     (fatoora.InvoiceOperation.COMPLIANCE, "check_invoice_compliance", lambda: (SignedInvoice.from_file(SIMPLIFIED), ccsid()), {}),
 ])

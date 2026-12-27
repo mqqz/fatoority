@@ -111,7 +111,7 @@ public static class Program
             using var credentials = ProductionCsid.Create(Sandbox, null, token, secret);
             using var config = Config.Create(Sandbox);
             using var client = ZatcaClient.Create(config);
-            using var response = client.ReportSimplifiedInvoice(signed, credentials, ClearanceMode.Disabled, "en");
+            using var response = client.ReportSimplifiedInvoice(signed, credentials, "en");
             HandleResponse(response, output);
             state["stage"] = "accepted";
         }

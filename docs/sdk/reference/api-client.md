@@ -28,7 +28,6 @@ Sending the wrong kind of invoice, or credentials from another
 | Input | Value |
 | --- | --- |
 | Token and secret | From the credentials. Keep them out of your logs. |
-| Clearance mode | {% if slug == "dart" %}Set for you. {% endif %}Disabled when you report, enabled when you clear. It is only sent as a header: it does not choose the operation, or switch clearance on or off at ZATCA. |
 | Language | `en` for English messages, which is the default, or `ar` for Arabic ones. Capitals and a region make no difference, so `ar-SA` works too. Another language is an error before anything is sent. Do not ask for Arabic when you clear: that [clearance is disabled](#clearance-disabled) is only recognised in English. |
 
 ## The response { #interpret-an-invoice-response }
@@ -61,26 +60,112 @@ Every field of a message (type, code, category, text and status) can be missing.
 ## Sending an invoice again { #resubmission }
 
 The client never tries again by itself, because only you can decide that. When a request fails, ZATCA may
-still have received the invoice. A program that sends invoices from a queue needs to know three things:
+still have received the invoice. A program that sends invoices from a queue needs to know four things:
 
 {% set asks = {
-  "rust": ["error.http_status()", "error.is_unsent()", "error.is_transient()", "error.retry_after()", "None"],
-  "python": ["error.http_status", "error.is_unsent", "error.is_transient", "error.retry_after", "None"],
-  "javascript": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfterMs", "null"],
-  "csharp": ["error.HttpStatus", "error.IsUnsent", "error.IsTransient", "error.RetryAfter", "null"],
-  "kotlin": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfter", "null"],
-  "java": ["error.getHttpStatus()", "error.isUnsent()", "error.isTransient()", "error.getRetryAfter()", "null"],
-  "dart": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfter", "null"],
-  "c": ["fatoora_error_http_status(error)", "fatoora_error_is_unsent(error)", "fatoora_error_is_transient(error)", "fatoora_error_retry_after_seconds(error, &seconds)", "0"],
+  "rust": ["error.http_status()", "error.is_unsent()", "error.is_transient()", "error.retry_after()", "None", "error.should_resend_to_confirm()"],
+  "python": ["error.http_status", "error.is_unsent", "error.is_transient", "error.retry_after", "None", "error.should_resend_to_confirm"],
+  "javascript": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfterMs", "null", "error.shouldResendToConfirm"],
+  "csharp": ["error.HttpStatus", "error.IsUnsent", "error.IsTransient", "error.RetryAfter", "null", "error.ShouldResendToConfirm"],
+  "kotlin": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfter", "null", "error.shouldResendToConfirm"],
+  "java": ["error.getHttpStatus()", "error.isUnsent()", "error.isTransient()", "error.getRetryAfter()", "null", "error.shouldResendToConfirm()"],
+  "dart": ["error.httpStatus", "error.isUnsent", "error.isTransient", "error.retryAfter", "null", "error.shouldResendToConfirm"],
+  "c": ["fatoora_error_http_status(error)", "fatoora_error_is_unsent(error)", "fatoora_error_is_transient(error)", "fatoora_error_retry_after_seconds(error, &seconds)", "0", "fatoora_error_should_resend_to_confirm(error)"],
 }[slug] %}
 | Question | Ask | |
 | --- | --- | --- |
 | Did ZATCA answer? | `{{ asks[0] }}` | The HTTP status, or `{{ asks[4] }}` if no answer came |
 | Did the request leave at all? | `{{ asks[1] }}` | True only if it certainly did not |
 | Can the same request work later? | `{{ asks[2] }}` | True if the connection failed or broke, or for a timeout, HTTP 429 and HTTP 5xx |
+| Can ZATCA have the invoice, and does sending it again tell me? | `{{ asks[5] }}` | True for the rows with **yes** in the table below |
 
 **None of them says "ZATCA has the invoice".** Only the outcome of a response does. If a request has no
 answer and is not unsent, nobody knows.
+
+**Put the same signed XML back into the queue if one of the last two is true.** A response has the
+last one too: `{{ "fatoora_validation_response_should_resend_to_confirm" if slug == "c" else "response." ~ asks[5].split(".")[1] }}`. It is true if the outcome is unknown, except
+for a compliance check, which neither reports nor clears anything:
+
+{% if slug == "rust" %}
+```rust
+let send_again = match &result {
+    Ok(response) => response.should_resend_to_confirm(),
+    Err(error) => error.should_resend_to_confirm() || error.is_transient(),
+};
+```
+{% elif slug == "python" %}
+```python
+try:
+    response = client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+    send_again = response.should_resend_to_confirm
+except FatooraError as error:
+    send_again = error.should_resend_to_confirm or error.is_transient
+```
+{% elif slug == "javascript" %}
+```javascript
+let sendAgain;
+try {
+  const response = await client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+  sendAgain = response.shouldResendToConfirm;
+} catch (error) {
+  if (!(error instanceof FatooraError)) throw error;
+  sendAgain = error.shouldResendToConfirm || error.isTransient;
+}
+```
+{% elif slug == "csharp" %}
+```csharp
+bool sendAgain;
+try
+{
+    using var response = client.ReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, null);
+    sendAgain = response.ShouldResendToConfirm;
+}
+catch (FatooraException error)
+{
+    sendAgain = error.ShouldResendToConfirm || error.IsTransient;
+}
+```
+{% elif slug == "kotlin" %}
+```kotlin
+val sendAgain = try {
+    client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled).use { it.shouldResendToConfirm }
+} catch (error: FatooraException) {
+    error.shouldResendToConfirm || error.isTransient
+}
+```
+{% elif slug == "java" %}
+```java
+boolean sendAgain;
+try (ValidationResponse response = client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled)) {
+    sendAgain = response.shouldResendToConfirm();
+} catch (FatooraException error) {
+    sendAgain = error.shouldResendToConfirm() || error.isTransient();
+}
+```
+{% elif slug == "dart" %}
+```dart
+bool sendAgain;
+try {
+  final response = await client.reportSimplifiedInvoice(invoice, credentials);
+  sendAgain = response.shouldResendToConfirm;
+} on FatooraException catch (error) {
+  sendAgain = error.shouldResendToConfirm || error.isTransient;
+}
+```
+{% elif slug == "c" %}
+```c
+bool send_again = false;
+FatooraStatus status = fatoora_zatca_client_report_simplified_invoice(
+    client, invoice, credentials, FATOORA_CLEARANCE_DISABLED, NULL, &response, &error);
+if (status == FATOORA_OK) {
+    status = fatoora_validation_response_should_resend_to_confirm(response, &send_again, &error);
+} else {
+    send_again = fatoora_error_should_resend_to_confirm(error) || fatoora_error_is_transient(error);
+}
+```
+{% endif %}
+
+If it is false, the outcome can still be open. The table has the cases, such as HTTP 409 for a standard invoice.
 
 Only ask about errors of a request. Loading an invoice, a certificate or credentials gives errors that
 {% if slug == "rust" %}are not a `ZatcaError`{% else %}say nothing about a request: they have no status and are not unsent{% endif %}. Keep that code out of the part that handles a failed request.
@@ -89,38 +174,41 @@ Working with the [cleared invoice](#cleared-invoice) can fail after ZATCA accept
 either. If you read or match it, the error has the HTTP status of the answer. If you check its signature, there is no
 status, because nothing is sent. The outcome of the response is what counts, so store the response first.
 
-| You have | What happened | What to do |
-| --- | --- | --- |
-| An accepted or duplicate response | ZATCA has the invoice | Store the response, and the cleared XML if there is any. Do not send it again. The only exception is a [missing cleared invoice](#no-cleared-invoice). |
-| A rejected response, or HTTP 400 | ZATCA refused it | Correct it as [a new invoice](#corrections) |
-| HTTP 400 when you clear, and the message sends you to the other endpoint or says that the document has the wrong type | Nothing in the invoice is wrong | Do not correct or replace it. [Keep the answer](#send) and ask ZATCA. |
-| HTTP 400 when you [report a standard invoice](#clearance-disabled), and the message says that it is not a simplified document | Not reported. Clearance is probably on again. Developers report this answer, but ZATCA does not document it. | Ask for clearance with the same signed invoice. If an earlier report of it got no answer, ask ZATCA first. |
-| An unknown response | ZATCA answered, but not clearly | Send the same signed XML again, or look into it yourself |
-| An unsent request | Nothing reached ZATCA | If it is transient, send it later. If not, fix the cause: the settings, the credentials, the input or the kind of invoice. |
-| A network error without an HTTP status | **Not known**: ZATCA may have it | Wait, then send the same signed XML again |
-| A network error with an HTTP status | **Not known**: an answer came, but broke off or was too large | The same. If it was too large, raise the [limit](#client-settings). |
-| HTTP 401 or 403 | The credentials were refused | Fix them, then send the same signed XML |
-| HTTP 429 or 5xx | ZATCA or its gateway has a problem now. Treat it as **not known**. | Wait for `{{ asks[3] }}` if it is there, then send the same signed XML again |
-| A successful status that cannot be read | **Not known** | [Keep the answer](#send) and send the same signed XML again |
-| HTTP 303 when you clear, and the error says that clearance is disabled | ZATCA neither cleared nor reported it | [Report the same signed invoice](#clearance-disabled) |
-| Any other HTTP 303 when you clear | Not cleared, and the status does not say why. Another server on the way can redirect too. | [Keep the answer](#send) and ask ZATCA. Do not report the invoice only because of this status, and do not make a new one. |
-| HTTP 409 when you [report a standard invoice](#clearance-disabled) | **Not known**: it may already be reported | Keep the answer and read its message. Do not make a new invoice. If the message does not say that the invoice was reported, ask ZATCA. |
-| HTTP 413 | The invoice is too large, and ZATCA did not receive it | Make it smaller, as a new invoice |
-| Any other HTTP status | ZATCA or its gateway refused the request | Fix the cause first. [Troubleshooting](../guides/troubleshooting.md#send-to-zatca) has the common ones. |
+| You have | What happened | Does sending it again tell you? | What to do |
+| --- | --- | --- | --- |
+| An accepted or duplicate response | ZATCA has the invoice | No | Store the response, and the cleared XML if there is any. Do not send it again. The only exception is a [missing cleared invoice](#no-cleared-invoice). |
+| A rejected response, or HTTP 400 | ZATCA refused it | No | Correct it as [a new invoice](#corrections) |
+| HTTP 400 when you clear, and the message sends you to the other endpoint or says that the document has the wrong type | Nothing in the invoice is wrong | No | Do not correct or replace it. [Keep the answer](#send) and ask ZATCA. |
+| HTTP 400 when you [report a standard invoice](#clearance-disabled), and the message says that it is not a simplified document | Not reported. Clearance is probably on again. Developers report this answer, but ZATCA does not document it. | No | Ask for clearance with the same signed invoice. If an earlier report of it got no answer, ask ZATCA first. |
+| An unknown response | ZATCA answered, but not clearly | **Yes** | Send the same signed XML again. If the answer is the same, look into it yourself. |
+| An unsent request | Nothing reached ZATCA | No | If it is transient, send it later. If not, fix the cause: the settings, the credentials, the input or the kind of invoice. |
+| A network error without an HTTP status | **Not known**: ZATCA may have it | **Yes** | Wait, then send the same signed XML again |
+| A network error with an HTTP status of 2xx | **Not known**: an answer came, but broke off or was too large | **Yes** | The same. If it was too large, raise the [limit](#client-settings) first. |
+| A network error with HTTP 303, 400 or 409 | What the row of that status says, but its message is lost | No | Send the same signed XML once more to get the message. If the answer was too large, raise the [limit](#client-settings) first. |
+| HTTP 401 or 403 | The credentials were refused | No | Fix them, then send the same signed XML |
+| HTTP 429 or 5xx | ZATCA or its gateway has a problem now. Treat it as **not known**. | **Yes** | Wait for `{{ asks[3] }}` if it is there, then send the same signed XML again |
+| A successful status that cannot be read | **Not known** | **Yes** | [Keep the answer](#send) and send the same signed XML again |
+| HTTP 303 when you clear, and the error says that clearance is disabled | ZATCA neither cleared nor reported it | No | [Report the same signed invoice](#clearance-disabled) |
+| Any other HTTP 303 when you clear | Not cleared, and the status does not say why. Another server on the way can redirect too. | No | [Keep the answer](#send) and ask ZATCA. Do not report the invoice only because of this status, and do not make a new one. |
+| HTTP 409 when you [report a standard invoice](#clearance-disabled) | **Not known**: it may already be reported. Sending it again does not settle that. | No | Keep the answer and read its message. Do not make a new invoice. If the message does not say that the invoice was reported, ask ZATCA. |
+| HTTP 413 | The invoice is too large, and ZATCA did not receive it | No | Make it smaller, as a new invoice |
+| Any other HTTP status | ZATCA or its gateway refused the request | No | Fix the cause first. [Troubleshooting](../guides/troubleshooting.md#send-to-zatca) has the common ones. |
 
 Limit how often you try.{% if slug in ("javascript", "dart") %} In {{ language }}, a failed connection counts as "not known", because the HTTP client does not
 say whether it was connected. That is the safe side: the next step is the same.{% if slug == "javascript" %} A browser hides the status
 of a redirect such as HTTP 303. There you get a network error without a status that is not transient, and the same request gives
-it again.{% endif %}{% elif slug == "python" %} `AsyncZatcaClient` with your own `http_client` counts a failed connection as "not known",
+it again, so `shouldResendToConfirm` is false too.{% endif %}{% elif slug == "python" %} `AsyncZatcaClient` with your own `http_client` counts a failed connection as "not known",
 because that client may have tried before.{% endif %}
 
 **Send the exact signed XML that you stored.** ZATCA knows an invoice by its UUID and its hash, so
-the same bytes give you a duplicate at worst, or HTTP 409 when you report a standard invoice. If you build it again, with a new UUID or time, it has a
+the same bytes give you a duplicate at worst. What a standard invoice gets that you
+[report](#clearance-disabled) again is not confirmed. HTTP 409 can mean that it was already reported. If you build it again, with a new UUID or time, it has a
 new hash and counts as a second invoice. If you only sign the same invoice again, it
 [keeps its hash](xml-and-schemas.md#the-invoice-hash), but the signature and the QR code are new. ZATCA may then
 have another document than the one in your records or in the buyer's hands, and the hash does not show it.
 
-**ZATCA only recognises a duplicate for 24 hours**, and says that it investigates repeated ones. If the
+**ZATCA only recognises a duplicate for 24 hours**, and says that it investigates repeated ones. The library does not
+know when you sent the invoice first. If the
 first time was longer ago, ask ZATCA what happened to the invoice before you send it again.
 
 ### A corrected invoice { #corrections }
@@ -143,9 +231,9 @@ send it. This needs credentials, but not the signing key, and ZATCA gets the exa
 === "Rust"
 
     ```rust
-    let invoice = parse_signed_invoice_xml(&stored_xml)?;
+    let invoice = SignedInvoice::from_xml(&stored_xml)?;
     let response = client
-        .report_simplified_invoice(&invoice, &credentials, ClearanceMode::Disabled, None)
+        .report_simplified_invoice(&invoice, &credentials, None)
         .await?;
     ```
 
@@ -153,35 +241,35 @@ send it. This needs credentials, but not the signing key, and ZATCA gets the exa
 
     ```python
     invoice = SignedInvoice.from_xml(stored_xml)
-    response = client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+    response = client.report_simplified_invoice(invoice, credentials)
     ```
 
 === "JavaScript"
 
     ```javascript
     const invoice = SignedInvoice.fromXml(storedXml);
-    const response = await client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+    const response = await client.reportSimplifiedInvoice(invoice, credentials);
     ```
 
 === "C#"
 
     ```csharp
     using var invoice = SignedInvoice.FromXml(storedXml);
-    using var response = client.ReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, null);
+    using var response = client.ReportSimplifiedInvoice(invoice, credentials, null);
     ```
 
 === "Kotlin"
 
     ```kotlin
     val invoice = SignedInvoice.fromXml(storedXml)
-    val response = client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled)
+    val response = client.reportSimplifiedInvoice(invoice, credentials)
     ```
 
 === "Java"
 
     ```java
     SignedInvoice invoice = SignedInvoice.fromXml(storedXml);
-    ValidationResponse response = client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+    ValidationResponse response = client.reportSimplifiedInvoice(invoice, credentials);
     ```
 
 === "Dart"
@@ -198,7 +286,7 @@ send it. This needs credentials, but not the signing key, and ZATCA gets the exa
     FatooraValidationResponse *response = NULL;
     if (fatoora_signed_invoice_from_xml(stored_xml, &invoice, &error) == FATOORA_OK) {
         fatoora_zatca_client_report_simplified_invoice(client, invoice, credentials,
-            FATOORA_CLEARANCE_DISABLED, NULL, &response, &error);
+            NULL, &response, &error);
     }
     ```
 
@@ -305,14 +393,14 @@ Matching only checks that the new signature is not made with your key. To check 
 ## Standard invoices while clearance is disabled { #clearance-disabled }
 
 {% set told = {
-  "rust": ["`response.reporting_status()` is `Some(&ReportingStatus::Reported)`", "`response.clearance_status()` is `Some(&ClearanceStatus::Cleared)`", "`ClearanceMode::Enabled`", "`ClearanceMode::Disabled`"],
-  "python": ["`response.reporting_status` is `ReportingStatus.REPORTED`", "`response.clearance_status` is `ClearanceStatus.CLEARED`", "`ClearanceMode.ENABLED`", "`ClearanceMode.DISABLED`"],
-  "javascript": ["`response.reportingStatus` is `ReportingStatus.Reported`", "`response.clearanceStatus` is `ClearanceStatus.Cleared`", "`ClearanceMode.Enabled`", "`ClearanceMode.Disabled`"],
-  "csharp": ["`response.ReportingStatus` is `ReportingStatus.Reported`", "`response.ClearanceStatus` is `ClearanceStatus.Cleared`", "`ClearanceMode.Enabled`", "`ClearanceMode.Disabled`"],
-  "kotlin": ["`response.reportingStatus` is `ReportingStatus.Reported`", "`response.clearanceStatus` is `ClearanceStatus.Cleared`", "`ClearanceMode.Enabled`", "`ClearanceMode.Disabled`"],
-  "java": ["`response.getReportingStatus()` is `ReportingStatus.Reported`", "`response.getClearanceStatus()` is `ClearanceStatus.Cleared`", "`ClearanceMode.Enabled`", "`ClearanceMode.Disabled`"],
-  "dart": ["`response.reportingStatus` is `ReportingStatus.reported`", "`response.clearanceStatus` is `ClearanceStatus.cleared`", "`ClearanceMode.enabled`", "`ClearanceMode.disabled`"],
-  "c": ["`fatoora_validation_response_reporting_status` gives `FATOORA_REPORTING_STATUS_REPORTED`", "`fatoora_validation_response_clearance_status` gives `FATOORA_CLEARANCE_STATUS_CLEARED`", "`FATOORA_CLEARANCE_ENABLED`", "`FATOORA_CLEARANCE_DISABLED`"],
+  "rust": ["`response.reporting_status()` is `Some(&ReportingStatus::Reported)`", "`response.clearance_status()` is `Some(&ClearanceStatus::Cleared)`"],
+  "python": ["`response.reporting_status` is `ReportingStatus.REPORTED`", "`response.clearance_status` is `ClearanceStatus.CLEARED`"],
+  "javascript": ["`response.reportingStatus` is `ReportingStatus.Reported`", "`response.clearanceStatus` is `ClearanceStatus.Cleared`"],
+  "csharp": ["`response.ReportingStatus` is `ReportingStatus.Reported`", "`response.ClearanceStatus` is `ClearanceStatus.Cleared`"],
+  "kotlin": ["`response.reportingStatus` is `ReportingStatus.Reported`", "`response.clearanceStatus` is `ClearanceStatus.Cleared`"],
+  "java": ["`response.getReportingStatus()` is `ReportingStatus.Reported`", "`response.getClearanceStatus()` is `ClearanceStatus.Cleared`"],
+  "dart": ["`response.reportingStatus` is `ReportingStatus.reported`", "`response.clearanceStatus` is `ClearanceStatus.cleared`"],
+  "c": ["`fatoora_validation_response_reporting_status` gives `FATOORA_REPORTING_STATUS_REPORTED`", "`fatoora_validation_response_clearance_status` gives `FATOORA_CLEARANCE_STATUS_CLEARED`"],
 }[slug] %}
 ZATCA can disable clearance for a time, for example in an emergency. A standard invoice, credit note or
 debit note is then reported instead of cleared. Always ask for clearance first. If ZATCA says that
@@ -345,9 +433,10 @@ pass **the same signed invoice** to `{{ "fatoora_zatca_client_" if slug == "c" }
 - **HTTP 409 is an error here**, not a duplicate, because ZATCA describes it only for simplified invoices. The invoice
   may still be reported already, for example if you did not get the first answer. Read the message, and do not make a new invoice.
 
-The error only means something if you asked for clearance with the mode {{ told[2] }}{% if slug == "dart" %}, which is the default{% endif %}.
-The sandbox answers in the same way if you send {{ told[3] }}, although clearance works there. That is
-the only way we know to try this. The sandbox then accepts the report of the same signed invoice. Do not use that mode for real invoices.
+**You can try this in the sandbox**, although clearance works there. Create the client with the
+[setting](#client-settings) `{{ {"rust": "ZatcaClientBuilder::disable_sandbox_clearance", "python": "disable_sandbox_clearance=True", "csharp": "DisableSandboxClearance = true", "java": "disableSandboxClearance()", "kotlin": "disableSandboxClearance = true", "c": "fatoora_zatca_client_builder_disable_sandbox_clearance"}.get(slug, "disableSandboxClearance: true") }}`. Every clearance then gets this error, and the
+sandbox accepts the report of the same signed invoice. You cannot create such a client for simulation or
+production, nor with their address as its endpoint.
 
 An HTTP 303 alone does not prove that clearance is disabled, because a proxy can redirect too. The library also looks for
 the English message of ZATCA's API documentation. Any other 303 is an ordinary {% if slug == "rust" %}`ZatcaError::Response`{% elif slug == "c" %}`FATOORA_API` error{% elif slug in ("python", "javascript") %}`ApiError`{% else %}`ApiException`{% endif %}. So do not
@@ -404,7 +493,7 @@ example above. It leaves out an answer that broke off.
 
     ```rust
     let request = client.prepare_report_simplified_invoice(
-        &invoice, &credentials, ClearanceMode::Disabled, None,
+        &invoice, &credentials, None,
     )?;
     let response = client.send(&request).await?;
     store(request.operation(), &response)?;
@@ -414,7 +503,7 @@ example above. It leaves out an answer that broke off.
 === "Python"
 
     ```python
-    request = client.prepare_report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED)
+    request = client.prepare_report_simplified_invoice(invoice, credentials)
     response = client.send(request)
     store(request.operation, response)
     result = request.decode_response(response)
@@ -423,7 +512,7 @@ example above. It leaves out an answer that broke off.
 === "JavaScript"
 
     ```js
-    const request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+    const request = client.prepareReportSimplifiedInvoice(invoice, credentials);
     const response = await client.send(request);
     store(request.operation, response);
     const result = request.decodeResponse(response);
@@ -432,7 +521,7 @@ example above. It leaves out an answer that broke off.
 === "C#"
 
     ```csharp
-    using var request = client.PrepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, null);
+    using var request = client.PrepareReportSimplifiedInvoice(invoice, credentials, null);
     using var response = client.Send(request);
     Store(request.Operation, response);
     using var result = request.DecodeResponse(response);
@@ -441,7 +530,7 @@ example above. It leaves out an answer that broke off.
 === "Kotlin"
 
     ```kotlin
-    client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled).use { request ->
+    client.prepareReportSimplifiedInvoice(invoice, credentials).use { request ->
         client.send(request).use { response ->
             store(request.operation, response)
             request.decodeResponse(response).use { result -> println(result.outcome) }
@@ -452,7 +541,7 @@ example above. It leaves out an answer that broke off.
 === "Java"
 
     ```java
-    try (InvoiceRequest request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled);
+    try (InvoiceRequest request = client.prepareReportSimplifiedInvoice(invoice, credentials);
          ZatcaHttpResponse response = client.send(request)) {
         store(request.getOperation(), response);
         try (ValidationResponse result = request.decodeResponse(response)) {
@@ -478,7 +567,7 @@ example above. It leaves out an answer that broke off.
     FatooraHttpResponse *response = NULL;
     FatooraValidationResponse *result = NULL;
     if (fatoora_zatca_client_prepare_report_simplified_invoice(
-            client, invoice, credentials, FATOORA_CLEARANCE_DISABLED, NULL, &request, &error) == FATOORA_OK &&
+            client, invoice, credentials, NULL, &request, &error) == FATOORA_OK &&
         fatoora_zatca_client_send_invoice_request(client, request, &response, &error) == FATOORA_OK) {
         store(FATOORA_OPERATION_REPORTING, response);
         fatoora_invoice_request_decode_response(request, response, &result, &error);
@@ -586,6 +675,7 @@ The defaults are made for real use, so set only what you need:
 {% else %}
 | Proxy | The one of the system | Sends the requests through a proxy, or never through one |
 {% endif %}
+| Disabled clearance | Off | Only for the sandbox: it answers as if [ZATCA had disabled clearance](#clearance-disabled) |
 
 === "Rust"
 
@@ -603,7 +693,7 @@ The defaults are made for real use, so set only what you need:
     | `timeout` / `connect_timeout` | `Duration` |
     | `max_response_bytes` | `usize` |
     | `endpoint` / `proxy` | `impl Into<String>` |
-    | `no_proxy` | Nothing |
+    | `no_proxy` / `disable_sandbox_clearance` | Nothing |
 
     `ZatcaClient::builder` takes an `Environment` or a `Config`. `build()` returns
     `Result<ZatcaClient, ZatcaError>`. A setting that cannot be used, such as
@@ -623,6 +713,7 @@ The defaults are made for real use, so set only what you need:
     | `max_response_bytes` | `int` |
     | `endpoint` | `str` |
     | `proxy` | A URL as `str`, or `False` for no proxy |
+    | `disable_sandbox_clearance` | `bool` |
 
     `AsyncZatcaClient` takes the same arguments. If you pass it your own `http_client`, set the connect
     timeout and the proxy there: setting them in both places raises `ValueError`.
@@ -638,6 +729,7 @@ The defaults are made for real use, so set only what you need:
     | `timeoutMs` | Milliseconds, at most 2147483647 (about 24 days) |
     | `maxResponseBytes` | Number |
     | `endpoint` | String |
+    | `disableSandboxClearance` | Boolean |
     | `fetch` | Your own `fetch` function |
 
     An `AbortSignal` that you pass with a call can end it sooner, but not extend it. There is no connect
@@ -660,6 +752,7 @@ The defaults are made for real use, so set only what you need:
     | `MaxResponseBytes` | `long` |
     | `Endpoint` / `Proxy` | `Uri` |
     | `UseProxy` | `false` for no proxy, not even the one in `Proxy` |
+    | `DisableSandboxClearance` | `bool` |
 
 === "Kotlin"
 
@@ -675,6 +768,7 @@ The defaults are made for real use, so set only what you need:
     | `maxResponseBytes` | `Long` |
     | `endpoint` / `proxy` | `String` |
     | `useProxy` | `false` for no proxy, not even the one in `proxy` |
+    | `disableSandboxClearance` | `Boolean` |
 
     A time or a size that is out of range throws an `IllegalArgumentException` that names the setting.
     `ZatcaClientBuilder` is for Java, which has no named arguments.
@@ -693,7 +787,7 @@ The defaults are made for real use, so set only what you need:
     | `setTimeout` / `setConnectTimeout` | `java.time.Duration` |
     | `setMaxResponseBytes` | `long` |
     | `setEndpoint` / `setProxy` | `String` |
-    | `disableProxy` | Nothing |
+    | `disableProxy` / `disableSandboxClearance` | Nothing |
 
     A time or a size that is out of range throws an `IllegalArgumentException` that names the setting.
     Close the `Config` after `build()`, not before. The builder needs no closing.
@@ -713,6 +807,7 @@ The defaults are made for real use, so set only what you need:
     | `timeout` / `connectTimeout` | `Duration` |
     | `maxResponseBytes` | `int` |
     | `endpoint` | `Uri` |
+    | `disableSandboxClearance` | `bool` |
     | `httpClient` | Your own `http.Client`, for example with a proxy. Set the connect timeout there. |
 
     The client can open a compressed response: the limit counts the bytes after that.
@@ -738,7 +833,7 @@ The defaults are made for real use, so set only what you need:
     | `set_timeout` / `set_connect_timeout` | `uint32_t` |
     | `set_max_response_bytes` | `uint32_t` |
     | `set_endpoint` / `set_proxy` | `const char *` |
-    | `disable_proxy` | Nothing |
+    | `disable_proxy` / `disable_sandbox_clearance` | Nothing |
 
 {% if slug == "rust" %}
 A setting that cannot be used
@@ -959,12 +1054,9 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | `request_production_csid(ccsid: &ComplianceCsid)` | `Result<ProductionCsid, ZatcaError>` |
     | `renew_csid(pcsid: &CsidCredentials<Production>, csr: &Csr, otp: &str, accept_language: Option<&str>)` | `Result<RenewalOutcome, ZatcaError>` |
     | `check_invoice_compliance(invoice: &SignedInvoice, credentials: &CsidCredentials<Compliance>)` | `Result<ValidationResponse, ZatcaError>` |
-    | `report_simplified_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, clearance_mode: ClearanceMode, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
-    | `clear_standard_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, clearance_mode: ClearanceMode, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
+    | `report_simplified_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
+    | `clear_standard_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
     | `report_standard_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, accept_language: Option<&str>)`: only [while clearance is disabled](#clearance-disabled) | `Result<ValidationResponse, ZatcaError>` |
-
-    `ClearanceMode::Enabled` / `ClearanceMode::Disabled` send the `Clearance-Status`
-    header as `1` / `0`. `ClearanceMode::from(flag)` converts a `bool`.
 
     ### Credentials
 
@@ -989,6 +1081,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `response.http_status()` | `Option<u16>` |
     | `response.outcome()` | `InvoiceOutcome::{Accepted, Rejected, Unknown, Duplicate}` |
+    | `response.should_resend_to_confirm()` | `bool`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `response.ensure_accepted()` | `Result<(), ZatcaError>` |
     | `response.validation_results()` | `&ValidationResults` |
     | `response.reporting_status()` | `Option<&ReportingStatus>`: `Reported`, `NotReported`, `Other(String)` |
@@ -1049,7 +1142,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
 
 === "Python"
 
-    Import `ZatcaClient`, `ComplianceCsid`, `ProductionCsid`, `ClearanceMode`, and
+    Import `ZatcaClient`, `ComplianceCsid`, `ProductionCsid`, and
     `InvoiceOutcome` from `fatoora`. Construct `ZatcaClient(config: Config)`, with
     [settings](#client-settings) as keyword arguments. Calls block until they finish.
 
@@ -1061,13 +1154,11 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | `request_production_csid(ccsid: ComplianceCsid)` | `ProductionCsid` |
     | `renew_csid(pcsid: ProductionCsid, csr: Csr, otp: str, accept_language: Optional[str] = None)` | `RenewalOutcome` |
     | `check_invoice_compliance(invoice: SignedInvoice, ccsid: ComplianceCsid)` | `ValidationResponse` |
-    | `report_simplified_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, clearance: ClearanceMode, accept_language: Optional[str] = None)` | `ValidationResponse` |
-    | `clear_standard_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, clearance: ClearanceMode, accept_language: Optional[str] = None)` | `ValidationResponse` |
+    | `report_simplified_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, accept_language: Optional[str] = None)` | `ValidationResponse` |
+    | `clear_standard_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, accept_language: Optional[str] = None)` | `ValidationResponse` |
     | `report_standard_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, accept_language: Optional[str] = None)`: only [while clearance is disabled](#clearance-disabled) | `ValidationResponse` |
 
-    `clearance` (required) and `accept_language` are keyword-only.
-    `ClearanceMode.DISABLED` sends `Clearance-Status: 0` and `ClearanceMode.ENABLED`
-    sends `1`.
+    `accept_language` is keyword-only.
 
     ### Credentials
 
@@ -1087,6 +1178,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `response.http_status` | `Optional[int]` |
     | `response.outcome` | `InvoiceOutcome.ACCEPTED`, `.REJECTED`, `.UNKNOWN`, or `.DUPLICATE` |
+    | `response.should_resend_to_confirm` | `bool`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `response.ensure_accepted()` | `None`; raises `ApiError` if not accepted. |
     | `response.validation_results` | `ValidationResults` |
     | `response.reporting_status` | `Optional[ReportingStatus]`: `REPORTED`, `NOT_REPORTED` |
@@ -1157,12 +1249,11 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | `requestProductionCsid(credentials, options = {})` | `ProductionCsid` |
     | `renewCsid(credentials, csr, otp, acceptLanguage = null, options = {})` | `RenewalOutcome` |
     | `checkInvoiceCompliance(invoice, credentials, options = {})` | `ValidationResponse` |
-    | `reportSimplifiedInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {})` | `ValidationResponse` |
-    | `clearStandardInvoice(invoice, credentials, clearanceMode, acceptLanguage = null, options = {})` | `ValidationResponse` |
+    | `reportSimplifiedInvoice(invoice, credentials, acceptLanguage = null, options = {})` | `ValidationResponse` |
+    | `clearStandardInvoice(invoice, credentials, acceptLanguage = null, options = {})` | `ValidationResponse` |
     | `reportStandardInvoice(invoice, credentials, acceptLanguage = null, options = {})`: only [while clearance is disabled](#clearance-disabled) | `ValidationResponse` |
 
-    `clearanceMode` is `ClearanceMode.Disabled` or `ClearanceMode.Enabled`. Anything else, including
-    a boolean, is a `TypeError`. Every `options` takes `{ signal: AbortSignal }`, which you can use to
+    Every `options` takes `{ signal: AbortSignal }`, which you can use to
     cancel a call or limit its time. For browsers, CORS and your own `fetch`, see
     [API requests](package.md#api-requests).
 
@@ -1185,6 +1276,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `response.httpStatus` | Number or `null` |
     | `response.outcome` | `InvoiceOutcome.Accepted`, `.Rejected`, `.Unknown`, or `.Duplicate` |
+    | `response.shouldResendToConfirm` | `boolean`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `response.ensureAccepted()` | `undefined`; throws unless accepted. |
     | `response.validationResults()` | `ValidationResults` |
     | `response.reportingStatus` | `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) or `null` |
@@ -1258,8 +1350,8 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | `RequestProductionCsid` | `ComplianceCsid credentials` | `ProductionCsid` |
     | `RenewCsid` | `ProductionCsid credentials`, `Csr csr`, `string otp`, `string? acceptLanguage` | `RenewalOutcome` |
     | `CheckInvoiceCompliance` | `SignedInvoice invoice`, `ComplianceCsid credentials` | `ValidationResponse` |
-    | `ReportSimplifiedInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `string? acceptLanguage` | `ValidationResponse` |
-    | `ClearStandardInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `string? acceptLanguage` | `ValidationResponse` |
+    | `ReportSimplifiedInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `string? acceptLanguage` | `ValidationResponse` |
+    | `ClearStandardInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `string? acceptLanguage` | `ValidationResponse` |
     | `ReportStandardInvoice`, only [while clearance is disabled](#clearance-disabled) | `SignedInvoice invoice`, `ProductionCsid credentials`, `string? acceptLanguage` | `ValidationResponse` |
 
     Pass `null` for the default language.
@@ -1285,6 +1377,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `response.HttpStatus` | `ushort?` |
     | `response.Outcome` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`, `Duplicate`) |
+    | `response.ShouldResendToConfirm` | `bool`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `response.EnsureAccepted()` | No value; throws unless accepted. |
     | `response.ValidationResults()` | `ValidationResults` |
     | `response.ReportingStatus` | `ReportingStatus?` (`Reported`, `NotReported`, `Unknown`) |
@@ -1356,8 +1449,8 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | `requestProductionCsid` | `credentials: ComplianceCsid` | `ProductionCsid` |
     | `renewCsid` | `credentials: ProductionCsid`, `csr: Csr`, `otp: String`, `acceptLanguage: String?` | `RenewalOutcome` |
     | `checkInvoiceCompliance` | `invoice: SignedInvoice`, `credentials: ComplianceCsid` | `ValidationResponse` |
-    | `reportSimplifiedInvoice` | `invoice: SignedInvoice`, `credentials: ProductionCsid`, `clearanceMode: ClearanceMode`, `acceptLanguage: String?` | `ValidationResponse` |
-    | `clearStandardInvoice` | `invoice: SignedInvoice`, `credentials: ProductionCsid`, `clearanceMode: ClearanceMode`, `acceptLanguage: String?` | `ValidationResponse` |
+    | `reportSimplifiedInvoice` | `invoice: SignedInvoice`, `credentials: ProductionCsid`, `acceptLanguage: String?` | `ValidationResponse` |
+    | `clearStandardInvoice` | `invoice: SignedInvoice`, `credentials: ProductionCsid`, `acceptLanguage: String?` | `ValidationResponse` |
     | `reportStandardInvoice`, only [while clearance is disabled](#clearance-disabled) | `invoice: SignedInvoice`, `credentials: ProductionCsid`, `acceptLanguage: String?` | `ValidationResponse` |
 
     You can leave out the language.
@@ -1383,6 +1476,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `response.httpStatus` | `Int?` |
     | `response.outcome` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`, `Duplicate`) |
+    | `response.shouldResendToConfirm` | `Boolean`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `response.ensureAccepted()` | No value; throws unless accepted. |
     | `response.validationResults()` | `ValidationResults` |
     | `response.reportingStatus` | Nullable `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) |
@@ -1454,8 +1548,8 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | `requestProductionCsid` | `ComplianceCsid credentials` | `ProductionCsid` |
     | `renewCsid` | `ProductionCsid credentials`, `Csr csr`, `String otp`, `String acceptLanguage` | `RenewalOutcome` |
     | `checkInvoiceCompliance` | `SignedInvoice invoice`, `ComplianceCsid credentials` | `ValidationResponse` |
-    | `reportSimplifiedInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `String acceptLanguage` | `ValidationResponse` |
-    | `clearStandardInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `ClearanceMode clearanceMode`, `String acceptLanguage` | `ValidationResponse` |
+    | `reportSimplifiedInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `String acceptLanguage` | `ValidationResponse` |
+    | `clearStandardInvoice` | `SignedInvoice invoice`, `ProductionCsid credentials`, `String acceptLanguage` | `ValidationResponse` |
     | `reportStandardInvoice`, only [while clearance is disabled](#clearance-disabled) | `SignedInvoice invoice`, `ProductionCsid credentials`, `String acceptLanguage` | `ValidationResponse` |
 
     You can leave out the language.
@@ -1477,6 +1571,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `response.getHttpStatus()` | `Integer`, or `null` |
     | `response.getOutcome()` | `InvoiceOutcome` (`Accepted`, `Rejected`, `Unknown`, `Duplicate`) |
+    | `response.shouldResendToConfirm()` | `boolean`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `response.ensureAccepted()` | No value; throws unless accepted. |
     | `response.validationResults()` | `ValidationResults` |
     | `response.getReportingStatus()` | Nullable `ReportingStatus` (`Reported`, `NotReported`, `Unknown`) |
@@ -1550,13 +1645,11 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | `requestProductionCsid` | `ComplianceCsid` | `ProductionCsid` |
     | `renewCsid` | `ProductionCsid`, `Csr`, `String` OTP, `acceptLanguage:` | `RenewalOutcome` |
     | `checkInvoiceCompliance` | `SignedInvoice`, `ComplianceCsid` | `ValidationResponse` |
-    | `reportSimplifiedInvoice` | `SignedInvoice`, `ProductionCsid`, `clearanceMode:`, `acceptLanguage:` | `ValidationResponse` |
-    | `clearStandardInvoice` | `SignedInvoice`, `ProductionCsid`, `clearanceMode:`, `acceptLanguage:` | `ValidationResponse` |
+    | `reportSimplifiedInvoice` | `SignedInvoice`, `ProductionCsid`, `acceptLanguage:` | `ValidationResponse` |
+    | `clearStandardInvoice` | `SignedInvoice`, `ProductionCsid`, `acceptLanguage:` | `ValidationResponse` |
     | `reportStandardInvoice`, only [while clearance is disabled](#clearance-disabled) | `SignedInvoice`, `ProductionCsid`, `acceptLanguage:` | `ValidationResponse` |
 
-    Arguments with a colon are optional and named. `clearanceMode` is
-    `ClearanceMode.disabled` for reporting and `ClearanceMode.enabled` for clearance
-    unless you set it. `acceptLanguage` is a `String`.
+    Arguments with a colon are optional and named. `acceptLanguage` is a `String`.
 
     ### Credentials
 
@@ -1578,6 +1671,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `httpStatus` | `int?` |
     | `outcome` | `InvoiceOutcome` (`accepted`, `rejected`, `unknown`, `duplicate`) |
+    | `shouldResendToConfirm` | `bool`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `ensureAccepted()` | No value; throws `ApiException` unless accepted |
     | `reportingStatus` / `clearanceStatus` | `ReportingStatus?` / `ClearanceStatus?` |
     | `reportingStatusRaw` / `clearanceStatusRaw` / `qrSellerStatus` / `qrBuyerStatus` | `String?` |
@@ -1649,12 +1743,12 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
         FatooraError **error);
     FatooraStatus fatoora_zatca_client_report_simplified_invoice(
         const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice,
-        const FatooraProductionCsid *credentials, FatooraClearanceMode clearance_mode,
-        const char *accept_language, FatooraValidationResponse **out, FatooraError **error);
+        const FatooraProductionCsid *credentials, const char *accept_language,
+        FatooraValidationResponse **out, FatooraError **error);
     FatooraStatus fatoora_zatca_client_clear_standard_invoice(
         const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice,
-        const FatooraProductionCsid *credentials, FatooraClearanceMode clearance_mode,
-        const char *accept_language, FatooraValidationResponse **out, FatooraError **error);
+        const FatooraProductionCsid *credentials, const char *accept_language,
+        FatooraValidationResponse **out, FatooraError **error);
     FatooraStatus fatoora_zatca_client_report_standard_invoice(
         const FatooraZatcaClient *self, const FatooraSignedInvoice *invoice,
         const FatooraProductionCsid *credentials, const char *accept_language,
@@ -1675,9 +1769,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     kind writes `NULL` and returns `FATOORA_OK`.
 
     Environment values are `FATOORA_NON_PRODUCTION`, `FATOORA_SIMULATION`, and
-    `FATOORA_PRODUCTION`. `clearance_mode` is `FATOORA_CLEARANCE_DISABLED` or
-    `FATOORA_CLEARANCE_ENABLED` (the Clearance-Status header). Any other enum value
-    returns `FATOORA_INVALID_INPUT`.
+    `FATOORA_PRODUCTION`. Any other enum value returns `FATOORA_INVALID_INPUT`.
     Use `NULL` for absent request ID or language.
     Credential getters start with `fatoora_compliance_csid_` or
     `fatoora_production_csid_`, take `const` credential pointer, output pointer, and
@@ -1696,6 +1788,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | --- | --- |
     | `fatoora_validation_response_http_status` | `uint16_t *out`, `bool *has_value` |
     | `fatoora_validation_response_outcome` | `FatooraInvoiceOutcome *out` |
+    | `fatoora_validation_response_should_resend_to_confirm` | `bool *out`. Whether [sending the invoice again](#resubmission) tells you what happened |
     | `fatoora_validation_response_ensure_accepted` | No output; `FATOORA_OK` only if accepted. |
     | `fatoora_validation_response_validation_results` | `FatooraValidationResults **out` |
     | `fatoora_validation_response_reporting_status` | `FatooraReportingStatus *out`, `bool *has_value` |

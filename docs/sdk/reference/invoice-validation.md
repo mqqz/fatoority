@@ -287,7 +287,7 @@ A stage, status or layer that this version does not know is {{ v("unknown", "ZAT
 ### Findings { #findings }
 
 {% if slug == "rust" %}
-A `ZatcaFinding` has an `assertion_site` and a `finding`, which holds the other fields.
+A `ZatcaFinding` has a method for each, such as `finding.code()` and `finding.message()`.
 {% endif %}
 
 | {{ "Function" if slug == "c" else "Field" if slug == "cli" else "Member" }} | Meaning |
@@ -340,6 +340,9 @@ invoice must have, from your own records.
 
     `evaluated_at` is the moment to check against, with its time zone. Pass `chrono::Utc::now().into()`
     for now. The other languages use it if you leave the time out.
+
+    `Debug` of the error lists the code, severity and location of each finding, without the messages, because a
+    message can quote your invoice. That is also what `?` in `main` prints. Read the messages from `error.findings()`.
 
 === "Python"
 

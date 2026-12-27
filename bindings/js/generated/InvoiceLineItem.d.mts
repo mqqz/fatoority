@@ -15,7 +15,7 @@ export class InvoiceLineItem {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     itemGrossPrice(): string | null;

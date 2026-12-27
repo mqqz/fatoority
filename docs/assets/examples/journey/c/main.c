@@ -217,7 +217,7 @@ static FatooraStatus report_invoice(const FatooraSignedInvoice *invoice, const c
     TRY(fatoora_zatca_client_new(config, &client, error));
     TRY(fatoora_production_csid_new(SANDBOX, NULL, token, secret, &credentials, error));
     TRY(fatoora_zatca_client_report_simplified_invoice(client, invoice, credentials,
-        FATOORA_CLEARANCE_DISABLED, "en", &response, error));
+        "en", &response, error));
     TRY(handle_response(response, error));
 cleanup:
     fatoora_validation_response_free(response);

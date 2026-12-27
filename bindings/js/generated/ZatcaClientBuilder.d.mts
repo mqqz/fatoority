@@ -15,7 +15,7 @@ export class ZatcaClientBuilder {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static new_(config: Config): ZatcaClientBuilder;
@@ -38,6 +38,13 @@ export class ZatcaClientBuilder {
      * production client only takes an https address, or http to this machine.
      */
     setEndpoint(url: string): void;
+
+    /**
+     * Make the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+     * what your application does then. It changes nothing at ZATCA. For simulation and
+     * production it is an invalid setting.
+     */
+    disableSandboxClearance(): void;
 
     /**
      * Create the client. Invalid settings are reported here. The builder can be

@@ -17,7 +17,7 @@ export class RenewalOutcome {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

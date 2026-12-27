@@ -81,7 +81,7 @@ Report a simplified invoice (or clear a standard one with `clearStandardInvoice`
 using the credentials from onboarding:
 
 ```js
-import { ClearanceMode, Config, Environment, ProductionCsid, SignedInvoice, ZatcaClient } from 'fatoority';
+import { Config, Environment, ProductionCsid, SignedInvoice, ZatcaClient } from 'fatoority';
 
 const environment = Environment.NonProduction; // or Simulation, Production
 const client = new ZatcaClient(Config.create(environment));
@@ -90,7 +90,7 @@ const credentials = ProductionCsid.create(
 );
 const invoice = SignedInvoice.fromXml(signedXml);
 const response = await client.reportSimplifiedInvoice(
-  invoice, credentials, ClearanceMode.Disabled, 'en',
+  invoice, credentials, 'en',
 );
 response.ensureAccepted(); // A successful HTTP status alone is not acceptance.
 ```

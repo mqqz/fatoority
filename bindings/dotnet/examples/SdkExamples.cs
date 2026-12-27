@@ -57,7 +57,7 @@ public static class SdkExamples
         using var credentials = ProductionCsid.Create(ZatcaEnvironment.Production, null, token, secret);
         using var invoice = SignedInvoice.FromXml(signedXml);
         using var response = client.ReportSimplifiedInvoice(
-            invoice, credentials, ClearanceMode.Disabled, "en");
+            invoice, credentials, "en");
         response.EnsureAccepted(); // HTTP success alone does not mean acceptance.
         Console.WriteLine(response.Outcome);
     }

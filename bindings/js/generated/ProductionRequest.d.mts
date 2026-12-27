@@ -15,7 +15,7 @@ export class ProductionRequest {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     method(): string;

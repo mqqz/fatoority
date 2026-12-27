@@ -64,7 +64,7 @@ object SdkExamples {
             ZatcaClient.create(config).use { client ->
                 ProductionCsid.create(Environment.Production, null, token, secret).use { credentials ->
                     SignedInvoice.fromXml(signedXml).use { invoice ->
-                        client.reportSimplifiedInvoiceAsync(invoice, credentials, ClearanceMode.Disabled, "en").use { response ->
+                        client.reportSimplifiedInvoiceAsync(invoice, credentials, "en").use { response ->
                             response.ensureAccepted()
                         }
                     }

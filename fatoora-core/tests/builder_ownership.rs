@@ -69,7 +69,7 @@ fn conditional_configuration_and_repeated_lines_keep_order() {
 fn debug_output_leaves_the_invoice_out() {
     let source = common::complex_standard_invoice();
     let data = source.data();
-    let builder = InvoiceBuilder::new(data.invoice_type().clone());
+    let builder = InvoiceBuilder::new(*data.invoice_type());
     assert!(format!("{builder:?}").contains("uuid: None"));
 
     let builder = builder

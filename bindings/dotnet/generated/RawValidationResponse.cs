@@ -18,6 +18,10 @@ internal partial struct ValidationResponse
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_outcome", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern InvoiceOutcome Outcome(ValidationResponse* handle);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_should_resend_to_confirm", CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    internal static unsafe extern bool ShouldResendToConfirm(ValidationResponse* handle);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_ensure_accepted", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError EnsureAccepted(ValidationResponse* handle);
 

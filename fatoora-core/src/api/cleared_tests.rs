@@ -2,7 +2,7 @@ use super::*;
 use crate::ErrorKind;
 use crate::api::InvoiceOutcome;
 use crate::invoice::validation::integrity::cleared::qr_code;
-use crate::invoice::xml::{canonicalize::properties_preimage, parse::parse_signed_invoice_xml};
+use crate::invoice::xml::canonicalize::properties_preimage;
 use ClearedInvoiceProblem as Problem;
 use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 use serde_json::{Value, json};
@@ -15,7 +15,7 @@ const SYNTHETIC: &str = include_str!("../../tests/fixtures/clearance/synthetic-2
 const CERTIFICATE: &str = include_str!("../../tests/fixtures/clearance/synthetic-certificate.txt");
 
 fn submitted() -> SignedInvoice {
-    parse_signed_invoice_xml(SUBMITTED).unwrap()
+    SignedInvoice::from_xml(SUBMITTED).unwrap()
 }
 
 fn decode(status: u16, body: &Value) -> ValidationResponse {
@@ -539,7 +539,7 @@ fn errors_name_the_problem_and_never_show_the_invoice() {
     ] {
         assert_eq!(
             details(problem),
-            json!({"type": "api_cleared_invoice", "transient": false, "unsent": false, "http_status": 200, "reason": reason,
+            json!({"type": "api_cleared_invoice", "transient": false, "unsent": false, "resend_to_confirm": false, "http_status": 200, "reason": reason,
                 "field": null, "message": problem.to_string()})
         );
     }

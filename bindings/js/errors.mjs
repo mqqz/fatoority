@@ -43,6 +43,8 @@ export class FatooraError extends Error {
   get isTransient() { return this.details.transient === true; }
   /** Whether the request certainly never left. */
   get isUnsent() { return this.details.unsent === true; }
+  /** Whether ZATCA may have the invoice, and sending the same signed XML again is the way to find out. */
+  get shouldResendToConfirm() { return this.details.resend_to_confirm === true; }
   /** How long the server asked to wait, in milliseconds, or `null`. */
   get retryAfterMs() {
     const seconds = this.details.retry_after_seconds ?? null;
