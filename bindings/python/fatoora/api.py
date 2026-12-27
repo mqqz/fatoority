@@ -1047,7 +1047,11 @@ class HttpResponse(_Owned):
             # The library's own error does not know what broke the connection. But only the
             # library knows what the status says about the invoice.
             if self._failure is not None:
-                self._failure.details["resend_to_confirm"] = error.should_resend_to_confirm
+                if error.details.get("type") == "api_credentials_response_lost":
+                    # Nor that the request had an OTP, which cannot be sent again.
+                    self._failure.details = {**error.details, "message": self._failure.details["message"]}
+                else:
+                    self._failure.details["resend_to_confirm"] = error.should_resend_to_confirm
                 raise self._failure from self._failure.__cause__
             raise
 

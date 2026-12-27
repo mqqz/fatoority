@@ -41,6 +41,15 @@ def _network_error(message: str, cause: BaseException, *, transient: bool = True
                                  "diagnostics": [{"message": str(cause) or message}]})
 
 
+def _lost_credentials(message: str, cause: BaseException) -> NetworkError:
+    # The core's ``ZatcaError::CredentialsResponseLost``: ZATCA takes an OTP once, so a request
+    # that has one cannot be sent again.
+    return NetworkError(f"{message}: {cause}" if str(cause) else message,
+                        details={"type": "api_credentials_response_lost", "http_status": None,
+                                 "message": str(cause) or message, "transient": False, "unsent": False,
+                                 "resend_to_confirm": False})
+
+
 def _read_error(status: int, cause: BaseException) -> NetworkError:
     # The core's ``ZatcaError::ResponseRead``: headers arrived, the body did not. Decoding the
     # response adds ``resend_to_confirm``, which depends on the status.
@@ -263,6 +272,8 @@ class AsyncZatcaClient(_RequestPreparation):
             # Another client can have tried before, so only this one's says that nothing was sent.
             unsent = self._owns_http and isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
             timed_out = isinstance(exc, (httpx.TimeoutException, asyncio.TimeoutError))
-            raise _network_error("ZATCA request timed out" if timed_out else "ZATCA request failed",
-                                 exc, unsent=unsent) from exc
+            message = "ZATCA request timed out" if timed_out else "ZATCA request failed"
+            if not unsent and any(name.lower() == "otp" for name, _ in request.headers):
+                raise _lost_credentials(message, exc) from exc
+            raise _network_error(message, exc, unsent=unsent) from exc
         return received()

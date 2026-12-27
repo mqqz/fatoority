@@ -713,8 +713,21 @@ void main() {
       await expectLater(limited(1000), tooLarge(1000, status: 400));
       answer(200, 'x' * 5000);
       await expectLater(limitedTo(1000, exchange), tooLarge(1000));
+      // A renewal has an OTP, which ZATCA takes once: it cannot be sent again.
       answer(428, 'x' * 5000);
-      await expectLater(limitedTo(1000, renew), tooLarge(1000, status: 428));
+      await expectLater(
+        limitedTo(1000, renew),
+        throwsA(
+          isA<NetworkException>().having((e) => e.details, 'details', {
+            'type': 'api_credentials_response_lost',
+            'http_status': 428,
+            'message': 'the response is larger than 1000 bytes',
+            'transient': false,
+            'unsent': false,
+            'resend_to_confirm': false,
+          }),
+        ),
+      );
     });
   });
 
@@ -962,6 +975,64 @@ void main() {
           ),
         );
       }
+    });
+
+    test('a request with an OTP cannot be sent again', () async {
+      Csr csr() => CsrProperties.parse(
+        csrProperties,
+      ).build(SigningKey.generate(), Environment.nonProduction);
+      final withOtp = <Future<Object> Function(ZatcaClient)>[
+        (client) => client.requestComplianceCsid(csr(), '123345'),
+        (client) => client.renewCsid(credentials, csr(), '123345'),
+      ];
+      Future<Object> exchange(ZatcaClient client) =>
+          client.requestProductionCsid(compliance);
+      Matcher lost(int? status, String message) => throwsA(
+        isA<NetworkException>()
+            .having(
+              (e) => e.details['type'],
+              'type',
+              'api_credentials_response_lost',
+            )
+            .having((e) => e.httpStatus, 'httpStatus', status)
+            .having((e) => e.details['message'], 'message', contains(message))
+            .having((e) => e.isTransient, 'isTransient', isFalse)
+            .having((e) => e.isUnsent, 'isUnsent', isFalse)
+            .having((e) => e.shouldResendToConfirm, 'resend', isFalse)
+            .having(
+              (e) => '$e ${e.details}',
+              'secrets',
+              isNot(contains('SECRET')),
+            ),
+      );
+      ZatcaClient failing() => ZatcaClient(
+        Environment.nonProduction,
+        httpClient: TrackingClient(
+          (_) async => throw http.ClientException('no answer'),
+        ),
+      );
+      ZatcaClient cut() => ZatcaClient(
+        Environment.nonProduction,
+        httpClient: TrackingClient(
+          (_) async => http.StreamedResponse(
+            Stream.error(http.ClientException('cut')),
+            200,
+          ),
+        ),
+      );
+      for (final call in withOtp) {
+        await expectLater(call(failing()), lost(null, 'no answer'));
+        await expectLater(call(cut()), lost(200, 'cut'));
+      }
+      // The exchange for production credentials has no OTP.
+      await expectLater(
+        exchange(failing()),
+        networkError('ZATCA request failed', transient: true),
+      );
+      await expectLater(
+        exchange(cut()),
+        networkError('Could not read the ZATCA response', transient: true),
+      );
     });
 
     test('programming errors in a supplied client are not hidden', () async {

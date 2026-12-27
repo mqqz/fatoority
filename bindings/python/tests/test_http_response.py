@@ -201,6 +201,28 @@ def test_an_incomplete_body_is_kept_but_not_decoded(monkeypatch, client, cut):
 
 
 @both
+@pytest.mark.parametrize("cut", ["none", "broken", "limit"])
+@pytest.mark.parametrize("name", ["request_compliance_csid", "renew_csid", "request_production_csid"])
+def test_a_request_with_an_otp_cannot_be_sent_again(monkeypatch, client, cut, name):
+    answer = [] if cut == "none" else [b"HTTP/1.1 200 Test\r\nContent-Length: 500\r\nConnection: close\r\n\r\n{"]
+    options = {"max_response_bytes": 1} if cut == "limit" else {}
+    with raw_gateway(monkeypatch, *answer), pytest.raises(NetworkError) as caught:
+        client(**options).call(name)
+    error = caught.value
+    assert error.http_status == (None if cut == "none" else 200)
+    assert not error.is_unsent
+    if name == "request_production_csid":
+        # The exchange has no OTP, so it is like any other request.
+        assert error.details["type"] == {"none": "network", "broken": "api_response_read",
+                                         "limit": "api_response_too_large"}[cut]
+        assert error.should_resend_to_confirm
+        return
+    assert error.details["type"] == "api_credentials_response_lost"
+    assert error.details["message"]
+    assert (error.is_transient, error.should_resend_to_confirm) == (False, False)
+
+
+@both
 @pytest.mark.parametrize("cut", ["broken", "limit"])
 @pytest.mark.parametrize("name,status,expected", [
     ("report_simplified_invoice", 200, True), ("report_simplified_invoice", 400, False),

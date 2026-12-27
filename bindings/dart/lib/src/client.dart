@@ -506,11 +506,15 @@ final class _Exchange {
   /// The status and headers, once they arrived.
   http.StreamedResponse? _head;
 
+  /// Whether the request has an OTP. ZATCA takes one once, so it cannot be sent again.
+  bool _hasOtp = false;
+
   Future<ZatcaHttpResponse> run(
     http.Client client,
     PreparedRequest<Object?> request,
     int maxResponseBytes,
   ) {
+    _hasOtp = request.headers.keys.any((name) => name.toLowerCase() == 'otp');
     _transfer(client, request, maxResponseBytes).then(
       (response) {
         if (!_result.isCompleted) _result.complete(response);
@@ -528,7 +532,7 @@ final class _Exchange {
       _result.complete(_interrupted(head, message, transient: transient));
     } else {
       _result.completeError(
-        _transportError(message, transient: transient),
+        _transportError(message, transient: transient, hasOtp: _hasOtp),
         StackTrace.current,
       );
     }
@@ -556,6 +560,7 @@ final class _Exchange {
       throw _transportError(
         'ZATCA request failed: $error',
         transient: true,
+        hasOtp: _hasOtp,
         cause: error,
       );
     }
@@ -631,16 +636,26 @@ final class _Exchange {
 NetworkException _transportError(
   String message, {
   required bool transient,
+  required bool hasOtp,
   Object? cause,
 }) => NetworkException(
   message,
-  details: {
-    'type': 'network',
-    'transient': transient,
-    'unsent': false,
-    'resend_to_confirm': true,
-    'diagnostics': [
-      {'message': '${cause ?? message}'},
-    ],
-  },
+  details: hasOtp
+      ? {
+          'type': 'api_credentials_response_lost',
+          'http_status': null,
+          'message': '${cause ?? message}',
+          'transient': false,
+          'unsent': false,
+          'resend_to_confirm': false,
+        }
+      : {
+          'type': 'network',
+          'transient': transient,
+          'unsent': false,
+          'resend_to_confirm': true,
+          'diagnostics': [
+            {'message': '${cause ?? message}'},
+          ],
+        },
 );

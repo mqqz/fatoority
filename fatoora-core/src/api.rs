@@ -112,6 +112,24 @@ pub enum ZatcaError {
         #[source]
         problem: RenewalResponseProblem,
     },
+    /// A request with an OTP, for first credentials or for a renewal, got no complete answer:
+    /// none at all, or one whose body broke off or is larger than the limit. ZATCA may have
+    /// issued credentials, which are lost. The error never has them: to keep the body, use
+    /// [`ZatcaClient::send`].
+    ///
+    /// Sending the same request again does not help, and
+    /// [`is_transient`](Self::is_transient) and
+    /// [`should_resend_to_confirm`](Self::should_resend_to_confirm) are `false`: ZATCA
+    /// takes an OTP once, also for a request that failed. Get a new OTP, and use a new CSR if
+    /// ZATCA says that it had the old one before. After a renewal, the old credentials may be
+    /// revoked: the device list of the Fatoora portal shows the state of the device.
+    #[error("No complete answer to a request for credentials{}: {message}", in_status(*.http_status))]
+    CredentialsResponseLost {
+        /// HTTP status code of the response, or `None` if none arrived.
+        http_status: Option<u16>,
+        /// Why there is no complete answer.
+        message: String,
+    },
     /// A CSID endpoint returned HTTP 401; carries the parsed (or synthesized) body.
     #[error("Unauthorized: {0:?}")]
     Unauthorized(UnauthorizedResponse),
@@ -129,6 +147,10 @@ pub enum ZatcaError {
     /// was sent.
     #[error("Invalid client configuration: {0}")]
     ClientConfig(#[source] ClientConfigProblem),
+}
+
+fn in_status(http_status: Option<u16>) -> String {
+    http_status.map_or_else(String::new, |status| format!(" (HTTP {status})"))
 }
 
 /// Why a request does not fit, in [`ZatcaError::ClientState`].
@@ -183,7 +205,8 @@ impl ZatcaError {
             | Self::ResponseTooLarge { http_status, .. }
             | Self::RenewalResponse { http_status, .. } => Some(*http_status),
             Self::NotAccepted(response) => response.http_status(),
-            Self::ClearedInvoice { http_status, .. } => *http_status,
+            Self::ClearedInvoice { http_status, .. }
+            | Self::CredentialsResponseLost { http_status, .. } => *http_status,
             Self::Unauthorized(_) => Some(401),
             Self::ServerError(response) => response.http_status,
             _ => None,
@@ -299,6 +322,27 @@ impl ZatcaError {
         }
     }
 
+    /// The error of a request with an OTP: an answer that did not arrive completely cannot be
+    /// asked for again.
+    pub(crate) fn of_otp_request(self) -> Self {
+        let (http_status, message) = match self {
+            Self::NetworkError(message) => (None, message),
+            Self::ResponseRead {
+                http_status,
+                message,
+            } => (Some(http_status), message),
+            Self::ResponseTooLarge { http_status, limit } => (
+                Some(http_status),
+                format!("the response is larger than {limit} bytes"),
+            ),
+            other => return other,
+        };
+        Self::CredentialsResponseLost {
+            http_status,
+            message,
+        }
+    }
+
     fn with_retry_after(mut self, wait: Option<std::time::Duration>) -> Self {
         match &mut self {
             Self::Response(response) | Self::ClearanceDisabled(response) => {
@@ -322,7 +366,9 @@ impl ZatcaError {
             Self::ResponseDecode { .. }
             | Self::ResponseEncoding(_)
             | Self::ClearedInvoice { .. } => crate::ErrorKind::Parse,
-            Self::ResponseRead { .. } | Self::ResponseTooLarge { .. } => crate::ErrorKind::Network,
+            Self::ResponseRead { .. }
+            | Self::ResponseTooLarge { .. }
+            | Self::CredentialsResponseLost { .. } => crate::ErrorKind::Network,
             Self::ConnectFailed(_) | Self::NetworkError(_) => crate::ErrorKind::Network,
             Self::InvalidResponse(_) | Self::RenewalResponse { .. } => crate::ErrorKind::Parse,
             Self::Unauthorized(_) => crate::ErrorKind::Unauthorized,
@@ -1158,6 +1204,7 @@ impl ZatcaClient {
     /// - [`ZatcaError::ConnectFailed`] if no connection was made. Nothing was sent.
     /// - [`ZatcaError::NetworkError`] if no response arrived. ZATCA may have received the
     ///   request.
+    /// - [`ZatcaError::CredentialsResponseLost`] instead, if the request has an OTP.
     pub async fn send(
         &self,
         request: &impl AsRef<HttpRequest>,
@@ -1180,6 +1227,8 @@ impl ZatcaClient {
                 } else if e.is_connect() {
                     // Only the connector fails this way, before the request is written.
                     ZatcaError::ConnectFailed(text)
+                } else if request.has_otp() {
+                    ZatcaError::NetworkError(text).of_otp_request()
                 } else {
                     ZatcaError::NetworkError(text)
                 }
@@ -1910,8 +1959,16 @@ mod tests {
         done_tx.send(()).unwrap();
         server.join().unwrap();
 
-        assert!(matches!(err, ZatcaError::NetworkError(_)), "{err:?}");
-        assert!(err.is_transient());
+        // The request has an OTP, so the same one cannot be sent again.
+        let lost = matches!(
+            err,
+            ZatcaError::CredentialsResponseLost {
+                http_status: None,
+                ..
+            }
+        );
+        assert!(lost, "{err:?}");
+        assert!(!err.is_transient() && !err.should_resend_to_confirm() && !err.is_unsent());
         assert_eq!(err.kind(), crate::ErrorKind::Network);
         assert!(
             started.elapsed() < std::time::Duration::from_secs(10),
@@ -1920,7 +1977,7 @@ mod tests {
     }
 
     #[test]
-    fn interrupted_renewal_body_is_a_read_failure() {
+    fn interrupted_renewal_body_loses_the_credentials() {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
@@ -1947,8 +2004,10 @@ mod tests {
                     .renew_csid(&current, &build_csr(), "123456", None)
                     .await
                     .unwrap_err();
-                assert!(matches!(err, ZatcaError::ResponseRead { .. }), "{err:?}");
+                let lost = matches!(err, ZatcaError::CredentialsResponseLost { .. });
+                assert!(lost, "{err:?}");
                 assert_eq!(err.http_status(), Some(status));
+                assert!(!err.is_transient() && !err.should_resend_to_confirm());
                 assert!(!format!("{err} {err:?}").contains(TEST_SECRET));
             }
         });

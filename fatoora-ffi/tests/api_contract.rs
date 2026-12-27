@@ -509,6 +509,24 @@ fn every_kind_of_request_is_sent_and_decoded() {
     let response = ok(client.send_renewal_request(&request));
     let outcome = ok(request.decode_response(&response));
     assert!(ok(outcome.production_csid()).is_some());
+    // A request with an OTP cannot be sent again, which every language reads from the details.
+    for (response, message) in [
+        (
+            ok(HttpResponse::too_large(200, b"[]", b"{", 1)),
+            "the response is larger than 1 bytes",
+        ),
+        (
+            ok(HttpResponse::interrupted(428, b"[]", b"{", b"reset")),
+            "reset",
+        ),
+    ] {
+        let error = request.decode_response(&response).err().unwrap();
+        assert_eq!(
+            details(&error),
+            json!({"type":"api_credentials_response_lost","http_status":response.status(),"message":message,"transient":false,"unsent":false,"resend_to_confirm":false})
+        );
+        assert!(!error.is_transient() && !error.should_resend_to_confirm());
+    }
 
     let invoice = ok(SignedInvoice::from_xml(SIMPLE));
     let request = ok(client.prepare_report_simplified_invoice(&invoice, &production, None));

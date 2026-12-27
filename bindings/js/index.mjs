@@ -161,7 +161,12 @@ async function exchange(request, { fetch: fetchImpl = globalThis.fetch, signal: 
       response = await race(fetchImpl(url, { ...init, signal }));
     } catch (cause) {
       const message = 'ZATCA request failed';
-      throw new NetworkError(message, { cause, details: { type: 'network', transient: transientFailure(signal), unsent, resend_to_confirm: !unsent, diagnostics: [{ message: String(cause?.message ?? cause) }] } });
+      const text = String(cause?.message ?? cause);
+      // ZATCA takes an OTP once, so a request that has one cannot be sent again.
+      if (!unsent && new Headers(init.headers).has('OTP')) {
+        throw new NetworkError(message, { cause, details: { type: 'api_credentials_response_lost', http_status: null, message: text, transient: false, unsent: false, resend_to_confirm: false } });
+      }
+      throw new NetworkError(message, { cause, details: { type: 'network', transient: transientFailure(signal), unsent, resend_to_confirm: !unsent, diagnostics: [{ message: text }] } });
     }
     const { status } = response;
     if (status === 0) {
