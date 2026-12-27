@@ -7,17 +7,19 @@ BODY, DETAILS = Path("response.body"), Path("response.txt")
 
 # --8<-- [start:store]
 def store(operation: InvoiceOperation, response: HttpResponse) -> None:
-    """Keep an answer. A database row with three columns works as well."""
-    if not response.is_complete:
-        return  # It broke off, so it proves nothing. Send the same signed XML again.
+    """Keep an answer, also one that broke off. A database row with four columns works as well."""
     BODY.write_bytes(response.body)
-    DETAILS.write_text(f"{operation.name} {response.status}")
+    DETAILS.write_text(f"{operation.name} {response.status} {response.is_complete}")
 
 
 def load() -> ValidationResponse:
-    """Read the answer again. This needs no client, invoice or credentials."""
-    operation, status = DETAILS.read_text().split()
-    return ValidationResponse.decode_response(InvoiceOperation[operation], int(status), BODY.read_bytes())
+    """Read the answer again. This needs no client, invoice or credentials.
+
+    An answer that broke off raises an error, and never gives the outcome of the part that arrived.
+    """
+    operation, status, is_complete = DETAILS.read_text().split()
+    response = HttpResponse(int(status), {}, BODY.read_bytes(), is_complete=is_complete == "True")
+    return ValidationResponse.decode_http_response(InvoiceOperation[operation], response)
 # --8<-- [end:store]
 
 

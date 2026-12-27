@@ -75,6 +75,11 @@ fn the_documented_example_reads_its_response_in_a_second_run() {
     assert!(recovery::run().unwrap().is_none());
     let response = recovery::run().unwrap().unwrap();
     assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
+    // The same body, but it is not known to be the whole answer.
+    let details = std::fs::read_to_string("response.json").unwrap();
+    assert_eq!(details, r#"["Reporting",200,true]"#);
+    std::fs::write("response.json", details.replace("true", "false")).unwrap();
+    assert!(recovery::run().unwrap_err().to_string().contains("200"));
     std::env::set_current_dir(std::env::temp_dir()).unwrap();
     std::fs::remove_dir_all(folder).unwrap();
 }

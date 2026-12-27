@@ -3,14 +3,13 @@
 #include <string.h>
 
 // --8<-- [start:store]
-/* Keeps an answer. A database row with three columns works as well. */
+/* Keeps an answer, also one that broke off. A database row with four columns works as well. */
 static bool store(FatooraInvoiceOperation operation, const FatooraHttpResponse *response) {
     bool complete = false, written = false;
     uint16_t status = 0;
     FatooraBytes *body = NULL;
     FatooraBytesView view;
-    /* An answer that broke off proves nothing. Send the same signed XML again. */
-    if (fatoora_http_response_is_complete(response, &complete, NULL) != FATOORA_OK || !complete) return false;
+    if (fatoora_http_response_is_complete(response, &complete, NULL) != FATOORA_OK) return false;
     if (fatoora_http_response_status(response, &status, NULL) != FATOORA_OK) return false;
     if (fatoora_http_response_body(response, &body, NULL) != FATOORA_OK) return false;
     FILE *file = fopen("response.body", "wb");
@@ -23,27 +22,35 @@ static bool store(FatooraInvoiceOperation operation, const FatooraHttpResponse *
     file = written ? fopen("response.txt", "w") : NULL;
     if (!file) return false;
     /* The numbers of the operations never change. */
-    written = fprintf(file, "%d %d", (int)operation, (int)status) > 0;
+    written = fprintf(file, "%d %d %d", (int)operation, (int)status, complete) > 0;
     return !fclose(file) && written;
 }
 
-/* Reads the answer again. This needs no client, invoice or credentials. */
+/* Reads the answer again. This needs no client, invoice or credentials. An answer that broke
+   off gives an error, and never the outcome of the part that arrived. */
 static FatooraStatus load(FILE *details, FatooraValidationResponse **out, FatooraError **error) {
-    int operation = -1, status = 0;
+    int operation = -1, status = 0, complete = 0;
     static uint8_t body[1024 * 1024];
     size_t body_len = 0;
-    bool complete = false;
+    bool whole_file = false;
+    FatooraHttpResponse *response = NULL;
     FILE *file = fopen("response.body", "rb");
     if (file) {
         body_len = fread(body, 1, sizeof body, file);
         /* A cut body can still decode, without the cleared invoice at its end. */
-        complete = fgetc(file) == EOF && !ferror(file);
+        whole_file = fgetc(file) == EOF && !ferror(file);
         fclose(file);
     }
-    if (!complete || fscanf(details, "%d %d", &operation, &status) != 2) return FATOORA_IO;
+    if (!whole_file || fscanf(details, "%d %d %d", &operation, &status, &complete) != 3) return FATOORA_IO;
     if (status < 0 || status > UINT16_MAX) return FATOORA_IO;
-    return fatoora_validation_response_decode_response(
-        (FatooraInvoiceOperation)operation, (uint16_t)status, body, body_len, out, error);
+    FatooraStatus result = fatoora_http_response_new((uint16_t)status, body, body_len, &response, error);
+    if (result == FATOORA_OK && !complete) result = fatoora_http_response_mark_incomplete(response, error);
+    if (result == FATOORA_OK) {
+        result = fatoora_validation_response_decode_http_response(
+            (FatooraInvoiceOperation)operation, response, out, error);
+    }
+    fatoora_http_response_free(response);
+    return result;
 }
 // --8<-- [end:store]
 

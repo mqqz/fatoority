@@ -8,21 +8,30 @@ final bodyFile = File('response.body');
 final detailsFile = File('response.txt');
 
 // --8<-- [start:store]
-/// Keeps an answer. A database row with three columns works as well.
+/// Keeps an answer, also one that broke off. A database row with four columns
+/// works as well.
 void store(InvoiceOperation operation, ZatcaHttpResponse response) {
-  // An answer that broke off proves nothing. Send the same signed XML again.
-  if (!response.isComplete) return;
   bodyFile.writeAsBytesSync(response.body);
-  detailsFile.writeAsStringSync('${operation.name} ${response.status}');
+  detailsFile.writeAsStringSync(
+    '${operation.name} ${response.status} ${response.isComplete}',
+  );
 }
 
-/// Reads the answer again. This needs no client, invoice or credentials.
+/// Reads the answer again. This needs no client, invoice or credentials. An
+/// answer that broke off throws an exception, and never gives the outcome of the
+/// part that arrived.
 ValidationResponse load() {
-  final [operation, status] = detailsFile.readAsStringSync().split(' ');
-  return ValidationResponse.decodeResponse(
+  final [operation, status, isComplete] = detailsFile.readAsStringSync().split(
+    ' ',
+  );
+  return ValidationResponse.decodeHttpResponse(
     InvoiceOperation.values.byName(operation),
-    int.parse(status),
-    bodyFile.readAsBytesSync(),
+    ZatcaHttpResponse(
+      status: int.parse(status),
+      headers: {},
+      body: bodyFile.readAsBytesSync(),
+      isComplete: bool.parse(isComplete),
+    ),
   );
 }
 // --8<-- [end:store]

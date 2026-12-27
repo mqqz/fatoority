@@ -2,18 +2,21 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { HttpResponse, InvoiceOperation, ValidationResponse } from 'fatoority';
 
 // --8<-- [start:store]
-/** Keep an answer. A database row with three columns works as well. */
+/** Keep an answer, also one that broke off. A database row with four columns works as well. */
 function store(operation, response) {
-  if (!response.isComplete) return; // It broke off, so it proves nothing. Send the same signed XML again.
   writeFileSync('response.body', response.body);
-  writeFileSync('response.txt', `${operation.value} ${response.status}`);
+  writeFileSync('response.txt', `${operation.value} ${response.status} ${response.isComplete}`);
 }
 
-/** Read the answer again. This needs no client, invoice or credentials. */
+/**
+ * Read the answer again. This needs no client, invoice or credentials. An answer that broke
+ * off throws an error, and never gives the outcome of the part that arrived.
+ */
 function load() {
-  const [operation, status] = readFileSync('response.txt', 'utf8').split(' ');
-  return ValidationResponse.decodeResponse(
-    InvoiceOperation[operation], Number(status), readFileSync('response.body'));
+  const [operation, status, isComplete] = readFileSync('response.txt', 'utf8').split(' ');
+  const response = new HttpResponse(
+    Number(status), {}, readFileSync('response.body'), { isComplete: isComplete === 'true' });
+  return ValidationResponse.decodeHttpResponse(InvoiceOperation[operation], response);
 }
 // --8<-- [end:store]
 

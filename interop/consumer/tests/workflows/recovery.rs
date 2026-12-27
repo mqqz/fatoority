@@ -46,14 +46,12 @@ async fn submit(
         Ok(response) => response,
         Err(error) => return Ok(Err(error)),
     };
-    if response.is_complete() {
-        store(folder, request.operation(), &response)?;
-    }
+    store(folder, request.operation(), &response)?;
     Ok(request.decode_response(&response).map(|r| r.outcome()))
 }
 
 fn store(folder: &Path, operation: InvoiceOperation, response: &HttpResponse) -> Result<()> {
-    let evidence = serde_json::to_string(&(operation, response.status()))?;
+    let evidence = serde_json::to_string(&(operation, response.status(), response.is_complete()))?;
     fs::write(folder.join("answer.json"), evidence)?;
     Ok(fs::write(folder.join("answer.body"), response.body())?)
 }
@@ -61,10 +59,13 @@ fn store(folder: &Path, operation: InvoiceOperation, response: &HttpResponse) ->
 /// Reads the stored answer. It needs neither a client nor the invoice.
 fn stored_answer(folder: &Path) -> Result<ValidationResponse> {
     let evidence = fs::read_to_string(folder.join("answer.json"))?;
-    let (operation, status) = serde_json::from_str(&evidence)?;
-    let body = fs::read(folder.join("answer.body"))?;
-    Ok(ValidationResponse::decode_response(
-        operation, status, &body,
+    let (operation, status, is_complete): (_, _, bool) = serde_json::from_str(&evidence)?;
+    let mut response = HttpResponse::new(status, [], fs::read(folder.join("answer.body"))?);
+    if !is_complete {
+        response = response.interrupted("the stored answer broke off");
+    }
+    Ok(ValidationResponse::decode_http_response(
+        operation, &response,
     )?)
 }
 
@@ -120,7 +121,7 @@ async fn a_lost_answer_is_resolved_by_sending_the_same_document() -> Result<()> 
 }
 
 #[tokio::test]
-async fn an_answer_that_breaks_off_is_not_evidence() -> Result<()> {
+async fn an_answer_that_breaks_off_is_kept_but_is_no_outcome() -> Result<()> {
     let folder = tempfile::tempdir()?;
     let folder = folder.path();
     let credentials = issue(folder)?;
@@ -133,7 +134,9 @@ async fn an_answer_that_breaks_off_is_not_evidence() -> Result<()> {
     let error = submit(folder, &gateway, &credentials).await?.unwrap_err();
     assert_eq!(error.http_status(), Some(200));
     assert!(error.should_resend_to_confirm());
-    assert!(!folder.join("answer.json").exists());
+    // The program keeps it, and after a restart it is still no outcome.
+    let error = stored_answer(folder).unwrap_err().to_string();
+    assert!(error.contains("200"), "{error}");
 
     let outcome = submit(folder, &gateway, &credentials).await?.unwrap();
     assert_eq!(outcome, InvoiceOutcome::Accepted);

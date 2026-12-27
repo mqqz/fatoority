@@ -15,26 +15,27 @@ else
     byte[] body = Encoding.UTF8.GetBytes(
         "{\"validationResults\": {\"status\": \"WARNING\", \"warningMessages\": [{\"code\": \"BR-KSA-98\"}]}, " +
         "\"reportingStatus\": \"REPORTED\"}");
-    using var answer = ZatcaHttpResponse.Create(200, new Dictionary<string, IEnumerable<string>>(), body);
+    using var answer = ZatcaHttpResponse.Create(200, [], body);
     Store(InvoiceOperation.Reporting, answer);
     Console.WriteLine("Stored the answer. Run this again to read it.");
 }
 
 // --8<-- [start:store]
-// Keeps an answer. A database row with three columns works as well.
+// Keeps an answer, also one that broke off. A database row with four columns works as well.
 static void Store(InvoiceOperation operation, ZatcaHttpResponse response)
 {
-    if (!response.IsComplete) return; // It broke off, so it proves nothing. Send the same signed XML again.
     using var body = response.Body();
     File.WriteAllBytes("response.body", body.ToArray());
-    File.WriteAllText("response.txt", $"{operation} {response.Status}");
+    File.WriteAllText("response.txt", $"{operation} {response.Status} {response.IsComplete}");
 }
 
-// Reads the answer again. This needs no client, invoice or credentials.
+// Reads the answer again. This needs no client, invoice or credentials. An answer that broke
+// off throws an exception, and never gives the outcome of the part that arrived.
 static ValidationResponse Load()
 {
     string[] details = File.ReadAllText("response.txt").Split(' ');
-    return ValidationResponse.DecodeResponse(
-        Enum.Parse<InvoiceOperation>(details[0]), ushort.Parse(details[1]), File.ReadAllBytes("response.body"));
+    using var response = ZatcaHttpResponse.Create(
+        ushort.Parse(details[1]), [], File.ReadAllBytes("response.body"), isComplete: bool.Parse(details[2]));
+    return ValidationResponse.DecodeResponse(Enum.Parse<InvoiceOperation>(details[0]), response);
 }
 // --8<-- [end:store]
