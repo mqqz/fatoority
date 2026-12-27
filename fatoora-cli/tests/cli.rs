@@ -1773,9 +1773,16 @@ fn cert_info_reads_the_certificate_from_a_credentials_answer() {
     // The temporary credentials of a renewal: the certificate is right, but not for real invoices.
     let mut provisional = fields.clone();
     provisional["dispositionMessage"] = "NOT_COMPLIANT".into();
+    // The message and the token in different objects.
+    let mut message_outside = serde_json::json!({ "value": fields.clone() });
+    message_outside["dispositionMessage"] = "NOT_COMPLIANT".into();
+    let mut message_inside = fields.clone();
+    message_inside["value"] = serde_json::json!({ "dispositionMessage": "NOT_COMPLIANT" });
     for (answer, warns) in [
         (serde_json::json!({ "value": provisional }), true),
         (provisional, true),
+        (message_outside, true),
+        (message_inside, true),
         (fields, false),
     ] {
         std::fs::write(&path, answer.to_string()).unwrap();

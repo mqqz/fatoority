@@ -626,11 +626,17 @@ fn read_credentials_certificate(path: &str) -> Result<Certificate> {
         )?;
     let certificate = Certificate::from_binary_security_token(token)
         .context("failed to read the certificate in the --credentials file")?;
-    if credentials
-        .get("dispositionMessage")
-        .and_then(|text| text.as_str())
-        == Some("NOT_COMPLIANT")
-    {
+    // Also if the message is not beside the token.
+    let provisional = [Some(&answer), answer.get("value")]
+        .into_iter()
+        .flatten()
+        .any(|object| {
+            object
+                .get("dispositionMessage")
+                .and_then(|text| text.as_str())
+                == Some("NOT_COMPLIANT")
+        });
+    if provisional {
         eprintln!(
             "warning: this renewal answer is NOT_COMPLIANT, so it has the certificate of temporary compliance credentials. Only sign your sample invoices with it."
         );
