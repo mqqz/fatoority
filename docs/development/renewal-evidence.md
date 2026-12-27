@@ -23,7 +23,7 @@ Any other 2xx or 428 is an error without the credentials.
 | The old CSID is revoked when the final one is issued | [Detailed Technical Guideline](https://zatca.gov.sa/en/E-Invoicing/Introduction/Guidelines/Documents/E-invoicing-Detailed-Technical-Guideline.pdf), section 3.3.5 |
 | The sandbox answers 200 with `ISSUED`, with the fields at the top level. Exchanging those credentials again gives 401, so they are final. | Our captures of 2026-12-26 |
 | The sandbox answers 401 with an empty body for unknown credentials, and 400 for a missing or wrong OTP or a bad CSR | Our captures of 2026-12-26 |
-| An OTP is taken once, also by a request that failed. A second request with it gets `Invalid-OTP`, the same code as for an expired or wrong one. | Answers in the Fatoora Developer Community about simulation, 2024: [renewal](https://zatca1.discourse.group/t/renew-csid-error/2115), [onboarding](https://zatca1.discourse.group/t/invalid-otps-in-simulation-env/3765). The forum does not show whether the account is staff. |
+| An OTP is taken once, also by a request that failed. A second request with it gets `Invalid-OTP`, the same code as for an expired or wrong one. | Answers in the Fatoora Developer Community about simulation, 2024: [renewal](https://zatca1.discourse.group/t/renew-csid-error/2115), [onboarding](https://zatca1.discourse.group/t/invalid-otps-in-simulation-env/3765). Both are from an account that the forum marks as staff. |
 
 The captures are in `fatoora-core/tests/fixtures/renewal`, without credentials. The live test
 `renew_csid_sandbox_skips_compliance_checks` compares the sandbox with them.
