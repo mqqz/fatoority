@@ -191,6 +191,33 @@ fn sending_the_same_xml_again_confirms_only_what_the_resubmission_table_says() {
     // Uncertain too, but sending it again does not settle that.
     assert!(!error(StandardReporting, 409, &reported).should_resend_to_confirm());
 
+    // The response that such an error keeps agrees with it, and so does its own error.
+    for operation in submissions {
+        for (status, expected) in [
+            (303, false),
+            (400, false),
+            (401, false),
+            (409, false),
+            (413, false),
+            (429, true),
+            (503, true),
+        ] {
+            if operation == Reporting && status == 409 {
+                continue; // A duplicate, not an error.
+            }
+            let error = error(operation, status, r#"{"validationResults":{}}"#);
+            assert_eq!(error.should_resend_to_confirm(), expected, "{error:?}");
+            let ZatcaError::Response(failed) = error else {
+                panic!("{operation:?} {status}: {error:?}");
+            };
+            let response = failed.validation_response().unwrap();
+            assert_eq!(response.outcome(), InvoiceOutcome::Unknown);
+            assert_eq!(response.should_resend_to_confirm(), expected, "{failed:?}");
+            let error = response.ensure_accepted().unwrap_err();
+            assert_eq!(error.should_resend_to_confirm(), expected, "{failed:?}");
+        }
+    }
+
     // The status of an answer counts as much without its body as with it.
     let request = |operation| {
         InvoiceRequest::new(

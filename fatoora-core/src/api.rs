@@ -274,7 +274,7 @@ impl ZatcaError {
             Self::NetworkError(_) | Self::ResponseDecode { .. } | Self::ResponseEncoding(_) => true,
             // A refusal is one without its message too.
             Self::ResponseRead { http_status, .. } | Self::ResponseTooLarge { http_status, .. } => {
-                matches!(http_status, 200..=299 | 429 | 500..=599)
+                response::leaves_outcome_open(*http_status)
             }
             Self::Response(_) => self.is_transient(),
             Self::NotAccepted(response) => response.should_resend_to_confirm(),
