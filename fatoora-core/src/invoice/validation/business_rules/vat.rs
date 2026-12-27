@@ -6,6 +6,34 @@ use super::{
     structural::{indicator, is_vat},
     xml::{CAC, NodeId, UBL, XmlView, a, b, normalize_space},
 };
+use std::cell::{OnceCell, RefCell};
+use std::collections::BTreeMap;
+
+type Sums<T> = RefCell<BTreeMap<(NodeId, &'static str), Result<T, FailureKind>>>;
+
+/// Values that are the same for every breakdown. Each is calculated once for a
+/// document: doing it for every breakdown would be quadratic.
+#[derive(Default)]
+pub(super) struct VatCache {
+    /// See [`expected_taxable`], by document and category code.
+    expected: Sums<Option<ExactDecimal>>,
+    /// See [`stated_taxable`], by `TaxTotal` and category code.
+    stated: Sums<ExactDecimal>,
+    has_standard_breakdown: OnceCell<bool>,
+    invoice_lines: OnceCell<usize>,
+}
+
+/// Errors are kept too, so a repeated check fails in the same way.
+fn once<T: Clone>(
+    sums: &Sums<T>,
+    key: (NodeId, &'static str),
+    calculate: impl FnOnce() -> Result<T, FailureKind>,
+) -> Result<T, FailureKind> {
+    sums.borrow_mut()
+        .entry(key)
+        .or_insert_with(calculate)
+        .clone()
+}
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum VatCheck {
@@ -74,7 +102,13 @@ impl VatCheck {
         }
     }
 
-    pub fn passes(self, xml: &XmlView, node: NodeId, digits: usize) -> Result<bool, FailureKind> {
+    pub fn passes(
+        self,
+        xml: &XmlView,
+        node: NodeId,
+        digits: usize,
+        cache: &VatCache,
+    ) -> Result<bool, FailureKind> {
         use VatCheck::*;
         let code = match self {
             ExemptBreakdown | ExemptChargeRate | ExemptTaxable | ExemptTaxZero
@@ -92,7 +126,7 @@ impl VatCheck {
             TaxComputation => "",
         };
         match self {
-            TaxComputation => tax_computation(xml, node, digits),
+            TaxComputation => tax_computation(xml, node, digits, cache),
             StandardTaxComputation => {
                 if !category_matches(xml, node, code)? {
                     return Ok(true);
@@ -104,7 +138,7 @@ impl VatCheck {
                     return Ok(false);
                 }
                 let subtotal = xml.node(node).parent.expect("selected tax category");
-                tax_computation(xml, subtotal, digits)
+                tax_computation(xml, subtotal, digits, cache)
             }
             ExemptBreakdown | OutsideBreakdown | StandardBreakdown | ZeroBreakdown => {
                 let mut sources = xml.all_path(&[a("AllowanceCharge"), a("TaxCategory")]);
@@ -169,7 +203,7 @@ impl VatCheck {
                 if !category_matches(xml, node, code)? {
                     return Ok(true);
                 }
-                taxable_passes(xml, node, code, digits)
+                taxable_passes(xml, node, code, digits, cache)
             }
             ExemptTaxZero | OutsideTaxZero | ZeroTaxZero => {
                 if !category_matches(xml, node, code)? {
@@ -182,13 +216,14 @@ impl VatCheck {
                 if !category_matches(xml, node, code)? {
                     return Ok(true);
                 }
-                let global_standard_text = xml
-                    .path(
+                let global_standard_text = *cache.has_standard_breakdown.get_or_init(|| {
+                    xml.path(
                         0,
                         &[a("TaxTotal"), a("TaxSubtotal"), a("TaxCategory"), b("ID")],
                     )
                     .into_iter()
-                    .any(|id| xml.node(id).direct_text.iter().any(|text| text == "S"));
+                    .any(|id| xml.node(id).direct_text.iter().any(|text| text == "S"))
+                });
                 Ok(!global_standard_text
                     || (xml.path(node, &[b("TaxExemptionReason")]).is_empty()
                         && xml.path(node, &[b("TaxExemptionReasonCode")]).is_empty()))
@@ -273,19 +308,46 @@ fn rate_passes(
 fn taxable_passes(
     xml: &XmlView,
     category: NodeId,
-    code: &str,
+    code: &'static str,
     digits: usize,
+    cache: &VatCache,
 ) -> Result<bool, FailureKind> {
     let subtotal = xml.node(category).parent.expect("selected tax category");
     let total = xml.node(subtotal).parent.expect("selected tax subtotal");
     let document = xml.node(total).parent.expect("selected tax total");
+    let expected = once(&cache.expected, (document, code), || {
+        expected_taxable(xml, document, code, digits)
+    })?;
+    let Some(expected) = expected else {
+        return Ok(false);
+    };
+    if code == "S" {
+        // BR-S-08 reconciles the sum of matching subtotals in this TaxTotal,
+        // rather than this category's own taxable amount or rate grouping.
+        let actual = once(&cache.stated, (total, code), || {
+            stated_taxable(xml, total, code, digits)
+        })?;
+        Ok(actual == expected)
+    } else {
+        Ok(amount(xml, subtotal, "TaxableAmount", digits)? == Some(expected))
+    }
+}
+
+/// The taxable amount of `code` from the lines, charges and allowances of the
+/// document, or `None` if none of them has this VAT category.
+fn expected_taxable(
+    xml: &XmlView,
+    document: NodeId,
+    code: &str,
+    digits: usize,
+) -> Result<Option<ExactDecimal>, FailureKind> {
     let mut sources = xml.path(document, &[a("AllowanceCharge"), a("TaxCategory")]);
     sources.extend(xml.path(
         document,
         &[a("InvoiceLine"), a("Item"), a("ClassifiedTaxCategory")],
     ));
     if !has_vat_id(xml, &sources, code)? {
-        return Ok(false);
+        return Ok(None);
     }
     let mut expected = ExactDecimal::zero();
     for line in xml.path(document, &[a("InvoiceLine")]) {
@@ -316,28 +378,37 @@ fn taxable_passes(
             expected.subtract(&sum, digits)?
         };
     }
-    if code == "S" {
-        // BR-S-08 reconciles the sum of matching subtotals in this TaxTotal,
-        // rather than this category's own taxable amount or rate grouping.
-        let mut actual = ExactDecimal::zero();
-        for sibling in xml.path(total, &[a("TaxSubtotal")]) {
-            if has_code(xml, &xml.path(sibling, &[a("TaxCategory")]), code)?
-                && let Some(value) = amount(xml, sibling, "TaxableAmount", digits)?
-            {
-                actual = actual.add(&value, digits)?;
-            }
+    Ok(Some(expected))
+}
+
+/// The sum of the taxable amounts that a `TaxTotal` states for `code`.
+fn stated_taxable(
+    xml: &XmlView,
+    total: NodeId,
+    code: &str,
+    digits: usize,
+) -> Result<ExactDecimal, FailureKind> {
+    let mut stated = ExactDecimal::zero();
+    for subtotal in xml.path(total, &[a("TaxSubtotal")]) {
+        if has_code(xml, &xml.path(subtotal, &[a("TaxCategory")]), code)?
+            && let Some(value) = amount(xml, subtotal, "TaxableAmount", digits)?
+        {
+            stated = stated.add(&value, digits)?;
         }
-        Ok(actual == expected)
-    } else {
-        Ok(amount(xml, subtotal, "TaxableAmount", digits)? == Some(expected))
     }
+    Ok(stated)
 }
 
 fn double(xml: &XmlView, nodes: &[NodeId]) -> Result<Option<f64>, FailureKind> {
     xml.singleton_text(nodes)?.map(parse_double).transpose()
 }
 
-fn tax_computation(xml: &XmlView, subtotal: NodeId, digits: usize) -> Result<bool, FailureKind> {
+fn tax_computation(
+    xml: &XmlView,
+    subtotal: NodeId,
+    digits: usize,
+    cache: &VatCache,
+) -> Result<bool, FailureKind> {
     let tax = double(xml, &xml.path(subtotal, &[b("TaxAmount")]))?;
     let taxable = double(xml, &xml.path(subtotal, &[b("TaxableAmount")]))?;
     let mut rates = Vec::new();
@@ -369,7 +440,10 @@ fn tax_computation(xml: &XmlView, subtotal: NodeId, digits: usize) -> Result<boo
     let should_be = round_double(formatted * 100.0) / 100.0;
     // The source declares this decimal expression as xs:float. Preserve that
     // single-precision rounding before promotion back to double arithmetic.
-    let tolerance = ((xml.all(CAC, "InvoiceLine").len() as f64 / 100.0) as f32) as f64;
+    let lines = *cache
+        .invoice_lines
+        .get_or_init(|| xml.all(CAC, "InvoiceLine").len());
+    let tolerance = ((lines as f64 / 100.0) as f32) as f64;
     let upper = round_double((should_be + tolerance) * 100.0) / 100.0;
     let lower = round_double((should_be - tolerance) * 100.0) / 100.0;
     Ok(tax.is_some_and(|tax| (tax <= upper && tax >= lower) || tax == should_be))

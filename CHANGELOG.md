@@ -181,6 +181,9 @@ The old names still work and are deprecated.
   `evaluated_at` in the report then has the offset `+03:00`. This applies to every binding
   and the command line. A `Date` in JavaScript and a `DateTime` in Dart have no offset of their
   own, so as `evaluatedAt` they get the one of Riyadh. Other values keep theirs.
+- Validating an invoice with thousands of VAT breakdowns takes about a second. It took up to a
+  minute, because the rules BR-S-08 and BR-S-10 went through the whole invoice again for each
+  breakdown. The findings are the same. This applies to every binding and the command line.
 - `validate_zatca` and `validate_for_issuance` accept invoices with more than 315
   standard-rated lines. They stopped with `CapacityExceeded`. The rules for VAT categories
   (such as BR-KSA-84) now report a problem once, and not again for every standard-rated line,

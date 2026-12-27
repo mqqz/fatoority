@@ -1,6 +1,6 @@
 use super::{
     FailureKind, Limits,
-    vat::VatCheck as V,
+    vat::{VatCache, VatCheck as V},
     xml::{CAC, CBC, CREDIT_NOTE, UBL, XmlView},
 };
 
@@ -18,10 +18,11 @@ fn run(check: V, body: &str) -> Result<Vec<bool>, FailureKind> {
 }
 
 fn run_document(check: V, xml: &XmlView, digits: usize) -> Result<Vec<bool>, FailureKind> {
+    let cache = VatCache::default();
     check
         .contexts(xml)
         .into_iter()
-        .map(|node| check.passes(xml, node, digits))
+        .map(|node| check.passes(xml, node, digits, &cache))
         .collect()
 }
 
@@ -607,4 +608,58 @@ fn float_tax_computation_preserves_tolerance_contexts_and_invalid_scalars() {
         run(V::TaxComputation, &format!("<cac:InvoiceLine/>{nonvat}")),
         Ok(vec![true])
     );
+}
+
+#[test]
+fn shared_sums_stay_separate_for_each_tax_total_and_category() {
+    let lines = format!("{}{}{}", line("S", "10"), line("Z", "20"), line("E", "30"));
+    let totals = format!(
+        "{}{}<cac:TaxTotal>{}{}{}</cac:TaxTotal>",
+        tax_total("S", "10", "0"),
+        tax_total("S", "9", "0"),
+        subtotal("S", "4", "0"),
+        subtotal("Z", "20", "0"),
+        subtotal("S", "6", "0"),
+    );
+    let body = format!("{lines}{totals}{}", tax_total("E", "31", "0"));
+    // In document order: S, S, then S, Z, S of the third total, then E.
+    let xml = document(&body, false);
+    let cache = VatCache::default();
+    let nodes = V::StandardTaxable.contexts(&xml);
+    for (check, expected) in [
+        (V::StandardTaxable, [true, false, true, true, true, true]),
+        (V::ZeroTaxable, [true; 6]),
+        (V::ExemptTaxable, [true, true, true, true, true, false]),
+    ] {
+        let results: Vec<_> = nodes
+            .iter()
+            .map(|&node| check.passes(&xml, node, 4096, &cache).unwrap())
+            .collect();
+        assert_eq!(results, expected, "{check:?}");
+    }
+}
+
+/// Each of these took time in proportion to the square of the breakdowns, which is
+/// minutes for this invoice in a test build.
+#[test]
+fn many_breakdowns_do_not_repeat_the_work_for_the_document() {
+    let count = 8000;
+    let body = format!(
+        "{}<cac:TaxTotal>{}</cac:TaxTotal>",
+        line("S", "8000"),
+        subtotal("S", "1", "0").repeat(count)
+    );
+    let xml = document(&body, false);
+    for check in [
+        V::StandardTaxable,
+        V::StandardNoExemption,
+        V::StandardTaxComputation,
+        V::TaxComputation,
+    ] {
+        assert_eq!(
+            run_document(check, &xml, 4096),
+            Ok(vec![true; count]),
+            "{check:?}"
+        );
+    }
 }
