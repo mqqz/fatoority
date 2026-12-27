@@ -68,24 +68,15 @@ For local XML output, start with [invoice creation](https://docs.fatoority.com/g
 | 📩 [CSR Generation](https://docs.fatoority.com/guides/csr/) | Generate signing keys and certificate requests for device onboarding. |
 | 📨 [API Requests](https://docs.fatoority.com/guides/api/) | Obtain and renew credentials, check compliance, report simplified invoices, and request standard-invoice clearance. |
 
-Local invoice processing needs no official SDK installation or network access.
-The Rust core has no Java dependency.
-Use the JavaScript WebAssembly package in Node.js or a browser, the Dart package in
-Flutter apps for mobile and desktop, and the Kotlin/Java artifact in native Android apps. API calls require network access; prepared
-requests let you use your own HTTP transport.
+### Why use fatoority?
 
-🚀 The recorded .NET benchmarks measured hashing at 9.1–14.4×, signing at 10.6–15.0×,
-and validation at over 200× the speed of the official .NET SDK on the tested
-fixtures. Against the official Java SDK, the recorded Java benchmarks measured
-hashing at 2.0–2.6×, signing at 3.3–4.3×, and validation at 75–85×. The
-separate CLI hashing benchmark measured about 187×, including
-process startup. See [benchmarks](https://docs.fatoority.com/benchmarks/) for
-hardware, versions, timings, and reproduction instructions.
-
-⚙️ The test suite includes property tests, fuzzing, and recorded comparisons with
-the official SDK. See [SDK compatibility](https://docs.fatoority.com/development/sdk-parity/)
-for the tested scope. Local validation does not establish certificate issuer
-trust or ZATCA gateway acceptance.
+- 🚀 **It's fast.** In our benchmarks, signing is over 10× faster than ZATCA's own .NET SDK and over 3× faster than its Java SDK. Validating an invoice takes under 2 ms, which is more than 200× faster than the .NET SDK and about 75× to 85× faster than the Java one. [See the numbers and run them yourself](https://docs.fatoority.com/benchmarks/).
+- 📴 **It works offline.** Create, hash, sign and validate invoices and make their QR codes on your own machine. You only need a connection to talk to ZATCA, and you never have to install the official SDK.
+- ✅ **It finds mistakes before you submit.** All 257 business rules from ZATCA's SDK run locally, along with the UBL schemas. Each problem comes with its rule code, so you know what to fix. ZATCA still has the final say when you send the invoice.
+- 📱 **It runs where your app runs.** Use it on a server, in the browser through WebAssembly, in a Flutter app for mobile or desktop, or in a native Android app. Every language uses the same Rust core, so you get the same totals and hashes everywhere.
+- 🔐 **Your private key can stay in your HSM.** Keep it in an HSM or a cloud KMS and [sign from there](https://docs.fatoority.com/guides/external-signing/).
+- 📨 **It talks to ZATCA for you.** Onboard a device, renew its credentials, and report or clear invoices with the built-in client. If you already have an HTTP client you like, use that instead.
+- 🧪 **It's tested against the official SDK.** We compare hashes, signatures, QR codes and validation results with recorded output from ZATCA's SDK, and fuzz the code on top of that. [Here's what we cover](https://docs.fatoority.com/development/sdk-parity/) and where we differ.
 
 ## 📥 Installation
 <details>
