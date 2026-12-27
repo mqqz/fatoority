@@ -23,6 +23,7 @@ Any other 2xx or 428 is an error without the credentials.
 | The old CSID is revoked when the final one is issued | [Detailed Technical Guideline](https://zatca.gov.sa/en/E-Invoicing/Introduction/Guidelines/Documents/E-invoicing-Detailed-Technical-Guideline.pdf), section 3.3.5 |
 | The sandbox answers 200 with `ISSUED`, with the fields at the top level. Exchanging those credentials again gives 401, so they are final. | Our captures of 2026-12-26 |
 | The sandbox answers 401 with an empty body for unknown credentials, and 400 for a missing or wrong OTP or a bad CSR | Our captures of 2026-12-26 |
+| An OTP is taken once, also by a request that failed. A second request with it gets `Invalid-OTP`, the same code as for an expired or wrong one. | Answers in the Fatoora Developer Community about simulation, 2024: [renewal](https://zatca1.discourse.group/t/renew-csid-error/2115), [onboarding](https://zatca1.discourse.group/t/invalid-otps-in-simulation-env/3765). The forum does not show whether the account is staff. |
 
 The captures are in `fatoora-core/tests/fixtures/renewal`, without credentials. The live test
 `renew_csid_sandbox_skips_compliance_checks` compares the sandbox with them.
@@ -39,6 +40,10 @@ The captures are in `fatoora-core/tests/fixtures/renewal`, without credentials. 
   disposition agree.
 - **How long the credentials of a 428 can be exchanged**, and whether a second renewal replaces
   them.
+- **A renewal without an answer.** Sending it again with the same OTP is expected to be refused,
+  so it tells nothing about the first request. `is_transient` and `should_resend_to_confirm` are
+  still true for it, because the error does not know its request (issue 177). Whether the old
+  credentials still work depends on which answer was lost.
 - **Invoices signed before a renewal.** We found no ZATCA statement on whether an invoice that
   was signed with the old certificate can be reported with the new credentials. The client does
   not compare the two.
