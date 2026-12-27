@@ -80,6 +80,10 @@ class FatooraError(RuntimeError):
         ZATCA may already have accepted the invoice, so send the same signed XML again. A
         copy that you sign again has the same hash, but it is not the document that ZATCA
         may have.
+
+        It is false if a request with an OTP, for first credentials or a renewal, got no
+        complete answer (the details type ``api_credentials_response_lost``). ZATCA takes an
+        OTP once, so get a new one.
         """
         return self.details.get("transient") is True
 

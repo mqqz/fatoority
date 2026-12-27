@@ -339,7 +339,7 @@ def test_truncated_body(monkeypatch):
     assert caught.value.details["type"] == "api_unauthorized"
 
 
-def test_truncated_credential_body_is_a_transient_read_error(monkeypatch):
+def test_truncated_credential_body_loses_the_credentials(monkeypatch):
     def handler(self):
         self.rfile.read(int(self.headers["Content-Length"]))
         self.send_response(200)
@@ -353,8 +353,11 @@ def test_truncated_credential_body_is_a_transient_read_error(monkeypatch):
 
     with server(monkeypatch, handler), pytest.raises(NetworkError) as caught:
         run(renew())
-    assert caught.value.details["type"] == "api_response_read"
-    assert caught.value.details["transient"] is True
+    # The request has an OTP, which ZATCA takes once: the same request cannot be sent again.
+    assert caught.value.details == {"type": "api_credentials_response_lost", "http_status": 200, "transient": False,
+                                    "unsent": False, "resend_to_confirm": False,
+                                    "message": caught.value.details["message"]}
+    assert isinstance(caught.value.__cause__, httpx.HTTPError)
 
 
 def test_transport_failure_raises_network_error(monkeypatch):

@@ -71,6 +71,11 @@ export class HttpResponse {
           failure.details.resend_to_confirm = error.details.resend_to_confirm;
           throw failure;
         }
+        if (failure && error.details?.type === 'api_credentials_response_lost') {
+          // Nor that the request had an OTP, which cannot be sent again.
+          failure.details = { ...error.details, message: failure.details.message };
+          throw failure;
+        }
         throw error;
       }
     };

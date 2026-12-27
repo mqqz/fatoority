@@ -41,9 +41,10 @@ The captures are in `fatoora-core/tests/fixtures/renewal`, without credentials. 
 - **How long the credentials of a 428 can be exchanged**, and whether a second renewal replaces
   them.
 - **A renewal without an answer.** Sending it again with the same OTP is expected to be refused,
-  so it tells nothing about the first request. `is_transient` and `should_resend_to_confirm` are
-  still true for it, because the error does not know its request (issue 177). Whether the old
-  credentials still work depends on which answer was lost.
+  so it tells nothing about the first request. That is why a request with an OTP that got no
+  complete answer is `CredentialsResponseLost`, for which `is_transient` and
+  `should_resend_to_confirm` are false (issue 177). Whether the old credentials still work
+  depends on which answer was lost.
 - **Invoices signed before a renewal.** We found no ZATCA statement on whether an invoice that
   was signed with the old certificate can be reported with the new credentials. The client does
   not compare the two.

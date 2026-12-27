@@ -272,6 +272,12 @@ impl ZatcaError {
             Self::ResponseTooLarge { http_status, limit } => {
                 json!({"type": "api_response_too_large", "http_status": http_status, "limit": limit})
             }
+            Self::CredentialsResponseLost {
+                http_status,
+                message,
+            } => {
+                json!({"type": "api_credentials_response_lost", "http_status": http_status, "message": message})
+            }
             Self::NotAccepted(response) => {
                 let mut body = json!(response);
                 crate::api::redact(&mut body);

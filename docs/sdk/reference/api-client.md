@@ -735,9 +735,17 @@ missing, you get an error of the type
 {% if slug == "rust" %}`ZatcaError::RenewalResponse`{% else %}[`api_renewal_response`](errors.md#details){% endif %} and no credentials. The error says what is
 wrong, but never shows the token or the secret.
 
-The new credentials are also lost when the connection breaks before the answer is complete. In both
-cases, renew again with a new OTP: ZATCA takes an OTP only once, also when the request failed, so
-the same request does not work a second time, whatever the error says about sending again.
+The new credentials are also lost when no answer arrives, or the connection breaks before the answer
+is complete. That is a network error of the type
+{% if slug == "rust" %}`ZatcaError::CredentialsResponseLost`{% else %}[`api_credentials_response_lost`](errors.md#details){% endif %}, also for your first
+credentials. It is not transient and does not ask you to send again: ZATCA takes an OTP only once, also
+when the request failed, so the same request does not work a second time. In both cases, renew again
+with a new OTP.
+{% if slug in ("javascript", "dart") %}
+
+This client cannot tell a connection that failed from an answer that did not arrive, so you get
+this error for both. If nothing was sent, the OTP is still good.
+{% endif %}
 
 The old credentials may be gone as well. They are expected to keep working if the lost answer
 asked for compliance checks, because ZATCA revokes them when it issues the final ones. If the lost

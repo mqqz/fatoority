@@ -139,11 +139,67 @@ async fn an_incomplete_body_is_never_decoded() {
         let too_large = matches!(error, ZatcaError::ResponseTooLarge { limit: 20, .. });
         assert_eq!(too_large, server.endpoint == large.endpoint, "{error:?}");
         assert!(too_large || matches!(error, ZatcaError::ResponseRead { .. }));
-        for error in credential_errors(&client).await {
+        let [compliance, production, renewal] = credential_errors(&client).await;
+        // An OTP is taken once, so the requests that have one cannot be sent again.
+        for error in [&compliance, &renewal] {
+            let lost = matches!(error, ZatcaError::CredentialsResponseLost { .. });
+            assert!(lost, "{error:?}");
+            assert!(!error.is_transient() && !error.should_resend_to_confirm());
+            assert_eq!(error.retry_after(), None);
+        }
+        // The exchange for production credentials has none.
+        let unread = matches!(
+            production,
+            ZatcaError::ResponseRead { .. } | ZatcaError::ResponseTooLarge { .. }
+        );
+        assert!(unread, "{production:?}");
+        for error in [compliance, production, renewal] {
             assert_eq!(error.http_status(), Some(200), "{error:?}");
             assert_eq!(error.kind(), ErrorKind::Network);
+            assert!(!error.is_unsent());
         }
     }
+}
+
+#[tokio::test]
+async fn no_answer_to_a_request_with_an_otp_cannot_be_asked_for_again() {
+    // Receives the request, then closes the connection.
+    let server = Server::start(|_, _| false);
+    let client = server.client().build().unwrap();
+    let [compliance, production, renewal] = credential_errors(&client).await;
+    for error in [compliance, renewal] {
+        let lost = matches!(
+            error,
+            ZatcaError::CredentialsResponseLost {
+                http_status: None,
+                ..
+            }
+        );
+        assert!(lost, "{error:?}");
+        assert!(!error.is_transient() && !error.should_resend_to_confirm());
+        assert!(!error.is_unsent());
+        assert_eq!(error.kind(), ErrorKind::Network);
+        let details = crate::Error::from(error).details_json();
+        let details: serde_json::Value = serde_json::from_str(&details).unwrap();
+        assert_eq!(details["type"], "api_credentials_response_lost");
+        assert_eq!(details["http_status"], serde_json::Value::Null);
+        assert_eq!(details["transient"], false);
+        assert_eq!(details["resend_to_confirm"], false);
+    }
+    assert!(
+        matches!(production, ZatcaError::NetworkError(_)),
+        "{production:?}"
+    );
+    // A prepared request that the caller sends says the same.
+    let csr = crate::api::tests::build_csr();
+    let request = client
+        .prepare_request_compliance_csid(&csr, "123456")
+        .unwrap();
+    let error = client.send(&request).await.unwrap_err();
+    assert!(
+        matches!(error, ZatcaError::CredentialsResponseLost { .. }),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]
@@ -155,7 +211,7 @@ async fn a_credential_error_status_survives_a_lost_body() {
         let client = server.client().build().unwrap();
         let [compliance, production, renewal] = credential_errors(&client).await;
         // HTTP 428 has the credentials of a renewal, so there the body matters.
-        let lost = matches!(renewal, ZatcaError::ResponseRead { .. });
+        let lost = matches!(renewal, ZatcaError::CredentialsResponseLost { .. });
         assert_eq!(lost, status == 428, "{renewal:?}");
         for error in [compliance, production, renewal] {
             assert_eq!(error.http_status(), Some(status));

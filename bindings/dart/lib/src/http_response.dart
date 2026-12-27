@@ -99,12 +99,16 @@ final class ZatcaHttpResponse {
       // The status alone was not enough, so say why the body is missing. But only
       // the library knows what the status says about the invoice.
       if (_failure case final failure?) {
+        // Nor that the request had an OTP, which cannot be sent again.
+        final lost = error.details['type'] == 'api_credentials_response_lost';
         throw NetworkException(
           failure.message,
-          details: {
-            ...failure.details,
-            'resend_to_confirm': error.shouldResendToConfirm,
-          },
+          details: lost
+              ? {...error.details, 'message': failure.details['message']}
+              : {
+                  ...failure.details,
+                  'resend_to_confirm': error.shouldResendToConfirm,
+                },
         );
       }
       rethrow;

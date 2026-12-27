@@ -42,6 +42,11 @@ impl HttpRequest {
     pub fn headers(&self) -> &[(String, String)] {
         &self.headers
     }
+    /// Whether ZATCA takes an OTP with this request, which it does only once.
+    pub(crate) fn has_otp(&self) -> bool {
+        let is_otp = |(name, _): &(String, String)| name.eq_ignore_ascii_case("OTP");
+        self.headers.iter().any(is_otp)
+    }
     /// Returns the request body (JSON) bytes.
     pub fn body(&self) -> &[u8] {
         &self.body
@@ -188,14 +193,15 @@ impl ComplianceRequest {
     /// An error status is read from the status alone if its body is not complete.
     ///
     /// # Errors
-    /// The same as [`ComplianceCsid::decode_response`], and [`ZatcaError::ResponseRead`] or
-    /// [`ZatcaError::ResponseTooLarge`] if the body is not
+    /// The same as [`ComplianceCsid::decode_response`], and
+    /// [`ZatcaError::CredentialsResponseLost`] if the body of a successful response is not
     /// [complete](HttpResponse::is_complete).
     pub fn decode_response(&self, response: &HttpResponse) -> Result<ComplianceCsid, ZatcaError> {
-        response.decode_with(
+        let decoded = response.decode_with(
             |status| !is_success(status),
             |status, body| self.decode(status, body),
-        )
+        );
+        decoded.map_err(ZatcaError::of_otp_request)
     }
 }
 
@@ -276,14 +282,15 @@ impl RenewalRequest {
     /// An error status is read from the status alone if its body is not complete.
     ///
     /// # Errors
-    /// The same as [`RenewalOutcome::decode_response`], and [`ZatcaError::ResponseRead`] or
-    /// [`ZatcaError::ResponseTooLarge`] if the body is not
-    /// [complete](HttpResponse::is_complete).
+    /// The same as [`RenewalOutcome::decode_response`], and
+    /// [`ZatcaError::CredentialsResponseLost`] if the body of a successful response or of an
+    /// HTTP 428 is not [complete](HttpResponse::is_complete).
     pub fn decode_response(&self, response: &HttpResponse) -> Result<RenewalOutcome, ZatcaError> {
-        response.decode_with(
+        let decoded = response.decode_with(
             |status| !is_success(status) && status != 428,
             |status, body| self.decode(status, body),
-        )
+        );
+        decoded.map_err(ZatcaError::of_otp_request)
     }
 }
 

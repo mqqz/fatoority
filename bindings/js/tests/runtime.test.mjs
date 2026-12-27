@@ -719,10 +719,36 @@ test('an oversized credential error is decoded from its status', async () => {
     [400, (c) => c.reportSimplifiedInvoice(invoice(), pcsid())],
   ]) {
     await assert.rejects(send(client(status)), (e) => {
-      assert.deepEqual(e.details, { type: 'api_response_too_large', http_status: status, limit: 1000, transient: false, unsent: false, resend_to_confirm: status === 200 });
+      // A renewal has an OTP, which ZATCA takes once: the same request cannot be sent again.
+      const expected = status === 428
+        ? { type: 'api_credentials_response_lost', http_status: 428, message: 'the response is larger than 1000 bytes', transient: false, unsent: false, resend_to_confirm: false }
+        : { type: 'api_response_too_large', http_status: status, limit: 1000, transient: false, unsent: false, resend_to_confirm: status === 200 };
+      assert.deepEqual(e.details, expected);
       return true;
     });
   }
+  // No answer, or one that breaks off, to a request with an OTP.
+  const failed = new sdk.ZatcaClient(config, { fetch: async () => { throw new TypeError('fetch failed'); } });
+  const cut = new sdk.ZatcaClient(config, { fetch: async () => new Response(new ReadableStream({ start(c) { c.error(new Error('broken')); } }), { status: 200 }) });
+  for (const send of [(c) => c.requestComplianceCsid(csr, '123345'), (c) => c.renewCsid(pcsid(), csr, '123345')]) {
+    await assert.rejects(send(failed), (e) => {
+      assert.ok(e instanceof sdk.NetworkError && e.cause.message === 'fetch failed');
+      assert.deepEqual(e.details, { type: 'api_credentials_response_lost', http_status: null, message: 'fetch failed', transient: false, unsent: false, resend_to_confirm: false });
+      assert.deepEqual([e.httpStatus, e.isTransient, e.isUnsent, e.shouldResendToConfirm], [null, false, false, false]);
+      return true;
+    });
+    await assert.rejects(send(cut), (e) => {
+      assert.ok(e instanceof sdk.NetworkError && e.cause.message === 'broken');
+      assert.deepEqual(e.details, { type: 'api_credentials_response_lost', http_status: 200, message: 'broken', transient: false, unsent: false, resend_to_confirm: false });
+      return true;
+    });
+  }
+  // The exchange for production credentials has no OTP.
+  await assert.rejects(failed.requestProductionCsid(ccsid()), (e) => e.details.type === 'network' && e.shouldResendToConfirm);
+  await assert.rejects(cut.requestProductionCsid(ccsid()), (e) => e.details.type === 'api_response_read' && e.shouldResendToConfirm);
+  // A request that was stopped before it left still has its OTP.
+  const stopped = new AbortController(); stopped.abort();
+  await assert.rejects(failed.requestComplianceCsid(csr, '123345', { signal: stopped.signal }), (e) => e.details.type === 'network' && e.isUnsent);
   // The body breaks off: a refusal stays one.
   for (const [status, resend] of [[200, true], [400, false]]) {
     const body = () => new ReadableStream({ start(c) { c.error(new Error('broken')); } });
