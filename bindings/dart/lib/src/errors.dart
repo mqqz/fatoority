@@ -136,6 +136,22 @@ class FatooraException implements Exception {
   /// on its own.
   bool get shouldResendToConfirm => details['resend_to_confirm'] == true;
 
+  /// What ZATCA decided about the invoice, if this exception is an answer of
+  /// ZATCA that could be read: the same value as [ValidationResponse.outcome].
+  ///
+  /// A rejection with HTTP 400 is an exception with the outcome
+  /// [InvoiceOutcome.rejected], and one with HTTP 200 is a response with that
+  /// outcome, so ask both in the same way. [InvoiceOutcome.unknown] means that
+  /// ZATCA answered and did not clearly say what it decided.
+  ///
+  /// Null means that there is no answer to read: nothing arrived, it broke off,
+  /// or it had another error status than 400, whatever its body says. See
+  /// [shouldResendToConfirm] and [isTransient] then.
+  InvoiceOutcome? get outcome => switch (details['outcome']) {
+    final String name => InvoiceOutcome.values.asNameMap()[name],
+    _ => null,
+  };
+
   /// How long the server asked to wait, from the `Retry-After` header, or null.
   Duration? get retryAfter => switch (details['retry_after_seconds']) {
     final int seconds => Duration(seconds: seconds),

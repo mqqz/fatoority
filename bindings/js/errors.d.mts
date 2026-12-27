@@ -1,4 +1,4 @@
-import type { ZatcaFinding, ZatcaValidationReport } from './index.mjs';
+import type { InvoiceOutcome, ZatcaFinding, ZatcaValidationReport } from './index.mjs';
 
 /** Category of a library failure, mirroring Rust `ErrorKind`; each value is its own name. */
 export declare const ErrorKind: Readonly<{
@@ -74,6 +74,19 @@ export declare class FatooraError extends Error {
    * for 24 hours. The library never sends anything again on its own.
    */
   get shouldResendToConfirm(): boolean;
+  /**
+   * What ZATCA decided about the invoice, if this error is an answer of ZATCA that could be
+   * read: the same value as `ValidationResponse.outcome`.
+   *
+   * A rejection with HTTP 400 is an error with the outcome `Rejected`, and one with HTTP 200
+   * is a response with that outcome, so ask both in the same way. `Unknown` means that ZATCA
+   * answered and did not clearly say what it decided.
+   *
+   * `null` means that there is no answer to read: nothing arrived, it broke off, or it had
+   * another error status than 400, whatever its body says. See `shouldResendToConfirm` and `isTransient`
+   * then.
+   */
+  get outcome(): InvoiceOutcome | null;
   /** How long the server asked to wait, from the `Retry-After` header, in milliseconds, or `null`. */
   get retryAfterMs(): number | null;
   /** Create the subclass that matches `code`; `FatooraError` for an unrecognized code. */

@@ -1,4 +1,5 @@
 import { finding, report } from './report.mjs';
+import { InvoiceOutcome } from './generated/InvoiceOutcome.mjs';
 
 /** Category of a library failure, mirroring Rust `ErrorKind`; each value is its own name. */
 export const ErrorKind = Object.freeze({
@@ -45,6 +46,16 @@ export class FatooraError extends Error {
   get isUnsent() { return this.details.unsent === true; }
   /** Whether ZATCA may have the invoice, and sending the same signed XML again is the way to find out. */
   get shouldResendToConfirm() { return this.details.resend_to_confirm === true; }
+  /** What ZATCA decided about the invoice, as an `InvoiceOutcome`, or `null` if this error is no answer that could be read. */
+  get outcome() {
+    const name = this.details.outcome;
+    if (typeof name !== 'string') return null;
+    try {
+      return InvoiceOutcome.fromValue(name[0].toUpperCase() + name.slice(1));
+    } catch {
+      return null;
+    }
+  }
   /** How long the server asked to wait, in milliseconds, or `null`. */
   get retryAfterMs() {
     const seconds = this.details.retry_after_seconds ?? null;

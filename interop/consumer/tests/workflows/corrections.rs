@@ -34,7 +34,8 @@ fn next_step(result: std::result::Result<ValidationResponse, ZatcaError>) -> Nex
         Err(error) if error.should_resend_to_confirm() || error.is_transient() => {
             NextStep::SendAgain(error.retry_after())
         }
-        Err(error) if error.http_status() == Some(400) => NextStep::Correct,
+        // A rejection with HTTP 400 is an error, and has the outcome of one with HTTP 200.
+        Err(error) if error.outcome() == Some(InvoiceOutcome::Rejected) => NextStep::Correct,
         Err(_) => NextStep::Investigate,
     }
 }

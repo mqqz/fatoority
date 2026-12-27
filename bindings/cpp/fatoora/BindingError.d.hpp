@@ -16,6 +16,7 @@ namespace capi { struct ZatcaFinding; }
 class ZatcaFinding;
 namespace capi { struct ZatcaValidationReport; }
 class ZatcaValidationReport;
+class InvoiceOutcome;
 } // namespace fatoora
 
 
@@ -96,6 +97,15 @@ public:
    * How many seconds the server asked to wait, if it did.
    */
   inline std::optional<uint32_t> retry_after_seconds() const;
+
+  /**
+   * What ZATCA decided about the invoice, if this error is an answer of ZATCA that could
+   * be read: the same value as `ValidationResponse::outcome`. A rejection with HTTP 400
+   * is `Rejected`, like one with HTTP 200. Absent if there is no answer to read: nothing
+   * arrived, it broke off, or it had another error status than 400. See `should_resend_to_confirm`
+   * then.
+   */
+  inline std::optional<fatoora::InvoiceOutcome> outcome() const;
 
     inline const fatoora::capi::BindingError* AsFFI() const;
     inline fatoora::capi::BindingError* AsFFI();

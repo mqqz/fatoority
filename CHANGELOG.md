@@ -92,6 +92,10 @@ The old names still work and are deprecated.
 
 #### Added
 
+- `ZatcaError::outcome` gives what ZATCA decided about the invoice, if the error is its
+  answer: the same `InvoiceOutcome` as `ValidationResponse::outcome`. A rejection with
+  HTTP 400 is an error and one with HTTP 200 is a response, and both are now asked in the
+  same way.
 - `ZatcaClientBuilder::disable_sandbox_clearance` makes the sandbox answer every clearance as
   if ZATCA had disabled clearance, to try what your application does then. For simulation and
   production, or with their address as the endpoint, `build` fails with
@@ -324,6 +328,10 @@ The old names still work and are deprecated.
 
 #### Added
 
+- An error says what ZATCA decided about the invoice, if it is ZATCA's answer: `outcome`
+  in each language's spelling, and `fatoora_error_outcome` in C. A rejection with HTTP 400
+  has the outcome rejected, like a response with HTTP 200. The details have it as
+  `outcome`.
 - Lists in C#, Kotlin, Java and JavaScript, such as `results.Warnings`, `data.lineItems` or
   `report.stages`, for everything that was read with a length and an index. In C#, Kotlin and Java the items
   are read-only copies, such as `InvoiceLineItemData`, that nobody has to dispose or close. Every method that takes the

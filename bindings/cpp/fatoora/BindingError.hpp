@@ -12,6 +12,7 @@
 #include <optional>
 #include <cstdlib>
 #include "../diplomat_runtime.hpp"
+#include "InvoiceOutcome.hpp"
 #include "ZatcaFinding.hpp"
 #include "ZatcaValidationReport.hpp"
 
@@ -45,6 +46,9 @@ namespace capi {
 
     typedef struct fatoora_BindingError_retry_after_seconds_result {union {uint32_t ok; }; bool is_ok;} fatoora_BindingError_retry_after_seconds_result;
     fatoora_BindingError_retry_after_seconds_result fatoora_BindingError_retry_after_seconds(const fatoora::capi::BindingError* self);
+
+    typedef struct fatoora_BindingError_outcome_result {union {fatoora::capi::InvoiceOutcome ok; }; bool is_ok;} fatoora_BindingError_outcome_result;
+    fatoora_BindingError_outcome_result fatoora_BindingError_outcome(const fatoora::capi::BindingError* self);
 
     void fatoora_BindingError_destroy(BindingError* self);
 
@@ -129,6 +133,11 @@ inline bool fatoora::BindingError::is_clearance_disabled() const {
 inline std::optional<uint32_t> fatoora::BindingError::retry_after_seconds() const {
     auto result = fatoora::capi::fatoora_BindingError_retry_after_seconds(this->AsFFI());
     return result.is_ok ? std::optional<uint32_t>(result.ok) : std::nullopt;
+}
+
+inline std::optional<fatoora::InvoiceOutcome> fatoora::BindingError::outcome() const {
+    auto result = fatoora::capi::fatoora_BindingError_outcome(this->AsFFI());
+    return result.is_ok ? std::optional<fatoora::InvoiceOutcome>(fatoora::InvoiceOutcome::FromFFI(result.ok)) : std::nullopt;
 }
 
 inline const fatoora::capi::BindingError* fatoora::BindingError::AsFFI() const {

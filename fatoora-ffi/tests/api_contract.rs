@@ -597,3 +597,25 @@ fn a_response_and_its_error_agree_on_sending_the_invoice_again() {
     let conflict = conflict.err().unwrap();
     assert!(!conflict.should_resend_to_confirm() && !conflict.is_transient());
 }
+
+#[test]
+fn a_rejection_has_the_same_outcome_as_a_response_and_as_an_error() {
+    let rejected = br#"{"validationResults":{"status":"ERROR"},"reportingStatus":"NOT_REPORTED"}"#;
+    let operation = || InvoiceOperation::Reporting;
+    let response = ok(ValidationResponse::decode_response(
+        operation(),
+        200,
+        rejected,
+    ));
+    assert!(matches!(response.outcome(), InvoiceOutcome::Rejected));
+    let error = response.ensure_accepted().err().unwrap();
+    assert!(matches!(error.outcome(), Some(InvoiceOutcome::Rejected)));
+    let error = ValidationResponse::decode_response(operation(), 400, rejected)
+        .err()
+        .unwrap();
+    assert!(matches!(error.outcome(), Some(InvoiceOutcome::Rejected)));
+    let error = ValidationResponse::decode_response(operation(), 503, rejected)
+        .err()
+        .unwrap();
+    assert!(error.outcome().is_none());
+}

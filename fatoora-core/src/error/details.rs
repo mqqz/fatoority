@@ -247,6 +247,15 @@ impl ZatcaError {
         if let Some(wait) = self.retry_after() {
             details["retry_after_seconds"] = wait.as_secs().into();
         }
+        if let Some(outcome) = self.outcome() {
+            details["outcome"] = match outcome {
+                crate::api::InvoiceOutcome::Accepted => "accepted",
+                crate::api::InvoiceOutcome::Rejected => "rejected",
+                crate::api::InvoiceOutcome::Duplicate => "duplicate",
+                crate::api::InvoiceOutcome::Unknown => "unknown",
+            }
+            .into();
+        }
         details
     }
 
@@ -284,7 +293,7 @@ impl ZatcaError {
             Self::NotAccepted(response) => {
                 let mut body = json!(response);
                 crate::api::redact(&mut body);
-                json!({"type": "api_not_accepted", "http_status": response.http_status(), "outcome": match response.outcome() { crate::api::InvoiceOutcome::Accepted => "accepted", crate::api::InvoiceOutcome::Rejected => "rejected", crate::api::InvoiceOutcome::Unknown => "unknown", crate::api::InvoiceOutcome::Duplicate => "duplicate" }, "response": body})
+                json!({"type": "api_not_accepted", "http_status": response.http_status(), "response": body})
             }
             Self::ClearedInvoice {
                 http_status,

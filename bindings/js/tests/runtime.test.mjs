@@ -496,8 +496,17 @@ test('HTTP failures decode in Rust; network, body-read and cancellation failures
       assert.ok(e instanceof sdk.FatooraError);
       assert.equal(e.details.http_status, status);
       assert.equal(e.details.transient, status >= 429);
+      // An error status never has the outcome accepted, whatever its body says.
+      assert.equal(e.outcome, status === 400 ? sdk.InvoiceOutcome.Unknown : null);
       assert.equal(JSON.parse(e.cause.detailsJson()).http_status, status); return true;
     });
+  }
+  // A rejection with HTTP 400 has the outcome of one with HTTP 200.
+  const rejectedBody = { validationResults: { status: 'ERROR' }, reportingStatus: 'NOT_REPORTED' };
+  for (const status of [200, 400]) {
+    const client = new sdk.ZatcaClient(config, { fetch: async () => json(rejectedBody, status) });
+    const outcome = await client.reportSimplifiedInvoice(invoice(), pcsid()).then(r => r.outcome, e => e.outcome);
+    assert.equal(outcome, sdk.InvoiceOutcome.Rejected);
   }
   // A repeated invoice hash is a duplicate acceptance, not an error, even with an empty body.
   for (const body of ['', JSON.stringify({ reportingStatus: 'NOT_REPORTED' })]) {

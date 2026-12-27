@@ -314,6 +314,13 @@ public class JavaContractsTest {
             fail("Expected ApiException");
         } catch (ApiException e) {
             assertTrue(e.shouldResendToConfirm() && !e.isTransient());
+            assertEquals(InvoiceOutcome.Unknown, e.getOutcome());
+        }
+        byte[] rejected = "{\"validationResults\":{\"status\":\"ERROR\"},\"reportingStatus\":\"NOT_REPORTED\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 400, rejected)) {
+            fail("Expected ApiException");
+        } catch (ApiException e) {
+            assertEquals(InvoiceOutcome.Rejected, e.getOutcome());
         }
     }
 

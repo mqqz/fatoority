@@ -49,7 +49,8 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `error.to_string()` | A message for people |
 
     `Error::Api` holds the `ZatcaError`. Its `http_status()`, `is_unsent()`, `is_transient()`,
-    `should_resend_to_confirm()` and `retry_after()` tell you [what happened to the request](api-client.md#resubmission).
+    `should_resend_to_confirm()` and `retry_after()` tell you [what happened to the request](api-client.md#resubmission),
+    and `outcome()` what [ZATCA decided](api-client.md#interpret-an-invoice-response), if the error is its answer.
 
     | `ZatcaError` | Meaning |
     | --- | --- |
@@ -90,6 +91,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `error.details` | The [details](#details) as a `dict` |
     | `error.http_status` | The HTTP status, or `None` if no answer came |
     | `error.is_unsent`, `error.is_transient`, `error.should_resend_to_confirm` | [What happened to the request](api-client.md#resubmission) |
+    | `error.outcome` | The `InvoiceOutcome` that [ZATCA gave](api-client.md#interpret-an-invoice-response) with the error, or `None` |
     | `error.retry_after` | How long the server asked to wait, as a `timedelta`, or `None` |
 
     `InvalidInputError` is also a `ValueError`, and `IoError` is also an `OSError`. A wrong
@@ -122,6 +124,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `error.details` | The [details](#details) as an object |
     | `error.httpStatus` | The HTTP status, or `null` if no answer came |
     | `error.isUnsent`, `error.isTransient`, `error.shouldResendToConfirm` | [What happened to the request](api-client.md#resubmission) |
+    | `error.outcome` | The `InvoiceOutcome` that [ZATCA gave](api-client.md#interpret-an-invoice-response) with the error, or `null` |
     | `error.retryAfterMs` | How long the server asked to wait, in milliseconds, or `null` |
     | `error.cause` | The error underneath, such as the one `fetch` threw |
 
@@ -161,6 +164,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `DetailsJson` | The [details](#details) as JSON |
     | `HttpStatus` | The HTTP status, or `null` if no answer came |
     | `IsUnsent`, `IsTransient`, `ShouldResendToConfirm` | [What happened to the request](api-client.md#resubmission) |
+    | `Outcome` | The `InvoiceOutcome` that [ZATCA gave](api-client.md#interpret-an-invoice-response) with the error, or `null` |
     | `RetryAfter` | How long the server asked to wait, as a `TimeSpan`, or `null` |
 
     There is nothing to dispose. If you also import `System.Xml` or
@@ -184,6 +188,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `detailsJson` | The [details](#details) as JSON |
     | `httpStatus` | The HTTP status, or `null` if no answer came |
     | `isUnsent`, `isTransient`, `shouldResendToConfirm` | [What happened to the request](api-client.md#resubmission) |
+    | `outcome` | The `InvoiceOutcome` that [ZATCA gave](api-client.md#interpret-an-invoice-response) with the error, or `null` |
     | `retryAfter` | How long the server asked to wait, as a `java.time.Duration`, or `null` |
 
     There is nothing to close. Using an object after `close()` throws `IllegalStateException`. In
@@ -203,6 +208,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `getDetailsJson()` | The [details](#details) as JSON |
     | `getHttpStatus()` | The HTTP status, or `null` if no answer came |
     | `isUnsent()`, `isTransient()`, `shouldResendToConfirm()` | [What happened to the request](api-client.md#resubmission) |
+    | `getOutcome()` | The `InvoiceOutcome` that [ZATCA gave](api-client.md#interpret-an-invoice-response) with the error, or `null` |
     | `getRetryAfter()` | How long the server asked to wait, as a `Duration`, or `null` |
 
     There is nothing to close. Using an object after `close()` throws `IllegalStateException`.
@@ -221,6 +227,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `details` | The [details](#details) as a `Map` that cannot be changed |
     | `httpStatus` | The HTTP status, or `null` if no answer came |
     | `isUnsent`, `isTransient`, `shouldResendToConfirm` | [What happened to the request](api-client.md#resubmission) |
+    | `outcome` | The `InvoiceOutcome` that [ZATCA gave](api-client.md#interpret-an-invoice-response) with the error, or `null` |
     | `retryAfter` | How long the server asked to wait, as a `Duration`, or `null` |
 
     Exceptions are plain data, so they can cross isolates. Mistakes in the code throw Dart's own
@@ -246,6 +253,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `fatoora_error_details_json(error)` | The [details](#details) as JSON |
     | `fatoora_error_http_status(error)` | The HTTP status, or 0 if no answer came |
     | `fatoora_error_is_unsent(error)`, `fatoora_error_is_transient(error)`, `fatoora_error_should_resend_to_confirm(error)` | [What happened to the request](api-client.md#resubmission) |
+    | `fatoora_error_outcome(error, &outcome)` | True, and the `FatooraInvoiceOutcome` that [ZATCA gave](api-client.md#interpret-an-invoice-response) with the error; false if it gave none |
     | `fatoora_error_retry_after_seconds(error, &seconds)` | Whether the server asked to wait, and for how long |
     | `fatoora_error_is_clearance_disabled(error)` | Whether ZATCA said that [clearance is disabled](api-client.md#clearance-disabled) |
 
@@ -335,7 +343,7 @@ A missing or wrong invoice field looks like this:
 | `api_response_read` | `http_status`, `message` for a failed response-body read |
 | `api_response_too_large` | `http_status`; `limit` in bytes. See [client settings](api-client.md#client-settings). |
 | `api_credentials_response_lost` | `http_status` or null; `message`. A request with an OTP, for first credentials or a renewal, got no complete answer. `transient` and `resend_to_confirm` are false: [get a new OTP](api-client.md#renewal). |
-| `api_not_accepted` | `http_status` or null, `outcome`: rejected or unknown, `response`: typed validation body |
+| `api_not_accepted` | `http_status` or null, `outcome`: `rejected` or `unknown`, `response`: typed validation body |
 | `api_cleared_invoice` | `http_status` or null; `reason`: `not_clearance`, `missing`, `invalid_base64`, `invalid_text`, `invalid_xml`, `field_mismatch`, `invoice_hash_mismatch`, `missing_signature`, `invalid_signature`, `unsupported_signature`, `missing_qr_code` or `invalid_qr_code`; `field`: `uuid`, `id`, `issue_date_time`, `invoice_counter`, `seller` or `buyer` for `field_mismatch`, otherwise null; `message`. See [the cleared invoice](api-client.md#cleared-invoice). |
 | `api_unauthorized` | `http_status`; `response`: timestamp, status, error, message |
 | `api_server` | `http_status`; `response`: category, code, message |
@@ -361,7 +369,8 @@ A missing or wrong invoice field looks like this:
 Errors from the API client (the `api_*` types, `network`, `invalid_response`, `http`,
 `client_state` and `client_config`) also have three booleans, `transient`, `unsent` and `resend_to_confirm`, and
 `retry_after_seconds` if the server asked to wait. They tell you
-[what happened to the request](api-client.md#resubmission).
+[what happened to the request](api-client.md#resubmission). `outcome` is `accepted`, `rejected`, `duplicate` or
+`unknown` if the error is an answer of ZATCA about the invoice that could be read, and missing otherwise.
 
 The details are made for a log. The SDK does not add the credentials you sent. Of ZATCA's answer:
 

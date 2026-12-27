@@ -19,6 +19,7 @@ struct RequestError {
     should_resend_to_confirm: bool,
     retry_after_seconds: Option<u32>,
     is_clearance_disabled: bool,
+    outcome: Option<fatoora_core::api::InvoiceOutcome>,
 }
 
 impl From<&fatoora_core::Error> for RequestError {
@@ -37,6 +38,7 @@ impl From<&fatoora_core::Error> for RequestError {
                 error,
                 fatoora_core::api::ZatcaError::ClearanceDisabled(_)
             ),
+            outcome: error.outcome(),
         }
     }
 }
@@ -330,6 +332,7 @@ mod tests {
 #[diplomat::attr(cpp, namespace = "fatoora")]
 pub mod ffi {
     use super::ErrorData;
+    use crate::api::ffi::InvoiceOutcome;
     use crate::validation::ffi::{ZatcaFinding, ZatcaValidationReport};
     use std::fmt::Write;
     #[diplomat::opaque]
@@ -401,6 +404,15 @@ pub mod ffi {
         #[diplomat::attr(not(any(c, cpp)), disable)]
         pub fn retry_after_seconds(&self) -> Option<u32> {
             self.0.request.retry_after_seconds
+        }
+        /// What ZATCA decided about the invoice, if this error is an answer of ZATCA that could
+        /// be read: the same value as `ValidationResponse::outcome`. A rejection with HTTP 400
+        /// is `Rejected`, like one with HTTP 200. Absent if there is no answer to read: nothing
+        /// arrived, it broke off, or it had another error status than 400. See `should_resend_to_confirm`
+        /// then.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn outcome(&self) -> Option<InvoiceOutcome> {
+            self.0.request.outcome.map(crate::api::outcome_to_ffi)
         }
     }
     /// ZATCA environment selecting the API base URL and certificate profile.

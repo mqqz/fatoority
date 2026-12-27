@@ -108,6 +108,15 @@ impl From<ffi::InvoiceOperation> for core_api::InvoiceOperation {
 
 /// The core enum is `#[non_exhaustive]`: an operation these bindings do not know
 /// yet is an error, not another operation.
+pub(crate) fn outcome_to_ffi(outcome: fatoora_core::api::InvoiceOutcome) -> ffi::InvoiceOutcome {
+    match outcome {
+        fatoora_core::api::InvoiceOutcome::Accepted => ffi::InvoiceOutcome::Accepted,
+        fatoora_core::api::InvoiceOutcome::Rejected => ffi::InvoiceOutcome::Rejected,
+        fatoora_core::api::InvoiceOutcome::Duplicate => ffi::InvoiceOutcome::Duplicate,
+        _ => ffi::InvoiceOutcome::Unknown,
+    }
+}
+
 fn operation_to_ffi(
     value: core_api::InvoiceOperation,
 ) -> Result<ffi::InvoiceOperation, Box<BindingError>> {
@@ -1218,12 +1227,7 @@ pub mod ffi {
             self.0.http_status()
         }
         pub fn outcome(&self) -> InvoiceOutcome {
-            match self.0.outcome() {
-                fatoora_core::api::InvoiceOutcome::Accepted => InvoiceOutcome::Accepted,
-                fatoora_core::api::InvoiceOutcome::Rejected => InvoiceOutcome::Rejected,
-                fatoora_core::api::InvoiceOutcome::Duplicate => InvoiceOutcome::Duplicate,
-                _ => InvoiceOutcome::Unknown,
-            }
+            super::outcome_to_ffi(self.0.outcome())
         }
         /// Whether ZATCA may have the reported or cleared invoice, and sending the same signed
         /// XML again is the way to find out: the outcome is unknown. If the second answer is the

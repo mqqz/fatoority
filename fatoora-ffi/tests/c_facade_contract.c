@@ -1087,8 +1087,27 @@ static void sent_responses(void) {
     assert(fatoora_validation_response_should_resend_to_confirm(invoice_response, &resend, &error) == FATOORA_OK && resend);
     assert(fatoora_validation_response_ensure_accepted(invoice_response, &error) == FATOORA_API);
     assert(fatoora_error_should_resend_to_confirm(error) && !fatoora_error_is_transient(error));
+    FatooraInvoiceOutcome outcome = FATOORA_OUTCOME_ACCEPTED;
+    assert(fatoora_error_outcome(error, &outcome) && outcome == FATOORA_OUTCOME_UNKNOWN);
     fatoora_error_free(error);
+    error = NULL;
     fatoora_validation_response_free(invoice_response);
+    invoice_response = NULL;
+    /* A rejection has the same outcome with HTTP 400 as with HTTP 200. */
+    const char *rejected = "{\"validationResults\":{\"status\":\"ERROR\"},\"reportingStatus\":\"NOT_REPORTED\"}";
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 400, (const uint8_t *)rejected,
+        strlen(rejected), &invoice_response, &error) == FATOORA_API && !invoice_response);
+    assert(fatoora_error_outcome(error, &outcome) && outcome == FATOORA_OUTCOME_REJECTED);
+    assert(fatoora_error_outcome(error, NULL));
+    fatoora_error_free(error);
+    error = NULL;
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 503, (const uint8_t *)rejected,
+        strlen(rejected), &invoice_response, &error) == FATOORA_API && !invoice_response);
+    outcome = FATOORA_OUTCOME_ACCEPTED;
+    assert(!fatoora_error_outcome(error, &outcome) && outcome == FATOORA_OUTCOME_UNKNOWN);
+    assert(!fatoora_error_outcome(NULL, &outcome) && !fatoora_error_outcome(NULL, NULL));
+    fatoora_error_free(error);
+    error = NULL;
     assert(!fatoora_error_http_status(NULL) && !fatoora_error_is_transient(NULL) && !fatoora_error_is_unsent(NULL));
     assert(!fatoora_error_retry_after_seconds(NULL, &seconds) && !fatoora_error_retry_after_seconds(NULL, NULL));
     fatoora_production_request_free(request);

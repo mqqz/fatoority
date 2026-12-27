@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include "diplomat_runtime.h"
 
+#include "InvoiceOutcome.d.h"
 #include "ZatcaFinding.d.h"
 #include "ZatcaValidationReport.d.h"
 
@@ -42,6 +43,9 @@ bool fatoora_BindingError_is_clearance_disabled(const BindingError* self);
 
 typedef struct fatoora_BindingError_retry_after_seconds_result {union {uint32_t ok; }; bool is_ok;} fatoora_BindingError_retry_after_seconds_result;
 fatoora_BindingError_retry_after_seconds_result fatoora_BindingError_retry_after_seconds(const BindingError* self);
+
+typedef struct fatoora_BindingError_outcome_result {union {InvoiceOutcome ok; }; bool is_ok;} fatoora_BindingError_outcome_result;
+fatoora_BindingError_outcome_result fatoora_BindingError_outcome(const BindingError* self);
 
 void fatoora_BindingError_destroy(BindingError* self);
 
