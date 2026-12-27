@@ -42,7 +42,8 @@ Windows also needs the
     ```
 
     Simple values are properties, such as `invoice.xml`. Anything that returns another object is
-    a function, such as `invoice.totals()`.
+    a function, such as `invoice.totals()`. [Lists](invoice-model.md#lists) are properties too, such as
+    `results.warnings`. Their items are plain objects and have nothing to close.
 
     A status in a ZATCA response is `null` when it is missing, and `Unknown` when this version
     does not know it. Then the property that ends in `Raw`, such as `reportingStatusRaw`, has
@@ -67,7 +68,8 @@ Windows also needs the
     ```
 
     Simple values have getters, such as `invoice.getXml()`. Anything that returns another object
-    is a method without `get`, such as `invoice.totals()`.
+    is a method without `get`, such as `invoice.totals()`. [Lists](invoice-model.md#lists) have getters too, such
+    as `results.getWarnings()`. Their items are plain objects and have nothing to close.
 
     A status in a ZATCA response is `null` when it is missing, and `Unknown` when this version
     does not know it. Then the getter that ends in `Raw`, such as `getReportingStatusRaw()`, has

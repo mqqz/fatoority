@@ -135,7 +135,7 @@ equal keys counts.
     | `csr.extensionValuesDer()` | `BytesList` |
 
     There is no function for files: read the file yourself and pass its text.
-    `bytes.toUint8Array()` copies the bytes.
+    `bytes.toUint8Array()` copies the bytes, and `list.toArray()` all the values of a `BytesList`.
 
 === "C#"
 
@@ -162,7 +162,8 @@ equal keys counts.
     | `csr.SubjectString` | Property | `string` |
     | `csr.ExtensionValuesDer()` | None | `BytesList` |
 
-    `bytes.ToArray()` copies the bytes into a `byte[]`.
+    `bytes.ToArray()` copies the bytes into a `byte[]`, and `list.ToList()` a `BytesList` into an
+    `IReadOnlyList<byte[]>`.
 
 === "Kotlin"
 
@@ -189,7 +190,8 @@ equal keys counts.
     | `csr.subjectString` | None | `String` |
     | `csr.extensionValuesDer()` | None | `BytesList` |
 
-    `bytes.toByteArray()` copies the bytes into a `ByteArray`.
+    `bytes.toByteArray()` copies the bytes into a `ByteArray`, and `list.toList()` a `BytesList` into a
+    `List<ByteArray>`.
 
 === "Java"
 
@@ -216,7 +218,8 @@ equal keys counts.
     | `csr.getSubjectString()` | None | `String` |
     | `csr.extensionValuesDer()` | None | `BytesList` |
 
-    `bytes.toByteArray()` copies the bytes into a `byte[]`.
+    `bytes.toByteArray()` copies the bytes into a `byte[]`, and `list.toList()` a `BytesList` into a
+    `List<byte[]>`.
 
 === "Dart"
 

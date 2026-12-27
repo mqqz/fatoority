@@ -36,22 +36,21 @@ offline. To try it without onboarding, use the demonstration
 [`certificate.pem` and `private-key.pem`](https://github.com/mqqz/fatoority/tree/main/docs/assets/examples).
 
 ```csharp
-using System.Globalization;
 using Fatoora;
 
 // The device's first invoice. For the next one, use ChainPosition.After(counter, hash).
 using var position = ChainPosition.First();
 
-using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
 builder.SetId("INV-1001");
 builder.SetUuid(Guid.NewGuid().ToString());
-builder.SetIssueDatetime(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+builder.SetIssueDatetime(DateTimeOffset.UtcNow);
 builder.SetCurrency("SAR");
 builder.SetChainPosition(position);
 builder.SetVatCategory(VatCategory.Standard);
 using var address = Address.Create("SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
 builder.SetSeller("Example Store", address, "399999999900003", "7003339333", "CRN");
-using (var cash = PaymentMeans.Create("10", null))
+using (var cash = PaymentMeans.Create("10"))
     builder.AddPaymentMeans(cash);
 builder.AddLineItem("Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);
 using var invoice = builder.Build();
@@ -127,7 +126,8 @@ File.WriteAllText("key.pem", key.ToPem());
   directions, converted exactly. Scalar getters are properties (`address.City`,
   `totals.PayableAmount`) and optional text is `string?`, keeping `null` distinct
   from empty; getters that return native objects (`invoice.Data()`) are methods.
-  Codes are enums such as `VatCategory.Standard` and
+  Lists are `IReadOnlyList` properties (`results.Warnings`) of plain records, which
+  have nothing to dispose. Codes are enums such as `VatCategory.Standard` and
   `ZatcaEnvironment.NonProduction` (named so it does not clash with
   `System.Environment`). Response statuses are a nullable enum, with the exact
   text in the matching `*Raw` property. `Bytes.ToArray()` copies into a new

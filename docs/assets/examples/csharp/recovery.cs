@@ -6,11 +6,8 @@ if (File.Exists("response.txt"))
     using var response = Load();
     Console.WriteLine($"Outcome: {response.Outcome}");
     using var results = response.ValidationResults();
-    for (nuint i = 0; i < results.WarningLen; i++)
-    {
-        using var message = results.WarningMessage(i);
+    foreach (var message in results.Warnings)
         Console.WriteLine($"Warning: {message.Code}");
-    }
 }
 else
 {

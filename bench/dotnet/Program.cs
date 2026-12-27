@@ -33,10 +33,7 @@ class Program
             }
             else
             {
-                using var r = Xml.ValidateZatca(xml, JsonSerializer.Serialize(new
-                {
-                    previous_invoice_hash = pih
-                }));
+                using var r = Xml.ValidateZatca(xml, new ZatcaValidationOptions { PreviousInvoiceHash = pih });
                 if (!r.IsValid)
                     throw new Exception("invalid");
                 Console.WriteLine("valid");
@@ -93,10 +90,7 @@ class Program
         var oursSigned = signer.SignXml(xml);
         var signed = File.ReadAllText($"{root}/cases/{kind}-invoice/sdk-signed.xml");
         var pih = Doc(xml).SelectSingleNode("//*[local-name()='AdditionalDocumentReference'][*[local-name()='ID']='PIH']//*[local-name()='EmbeddedDocumentBinaryObject']")!.InnerText;
-        var options = JsonSerializer.Serialize(new
-        {
-            previous_invoice_hash = pih
-        });
+        var options = new ZatcaValidationOptions { PreviousInvoiceHash = pih };
         var oh = new EInvoiceHashGenerator();
         var os = new EInvoiceSigner();
         var ov = new EInvoiceValidator();

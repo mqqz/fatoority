@@ -4,8 +4,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 public class Main {
@@ -21,7 +20,7 @@ public class Main {
              PaymentMeans cash = PaymentMeans.create("10")) { // 10 = cash
             builder.setId("INV-1001");
             builder.setUuid(UUID.randomUUID().toString());
-            builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
+            builder.setIssueDatetime(OffsetDateTime.now());
             builder.setCurrency("SAR");
             builder.setChainPosition(position);
             builder.setVatCategory(VatCategory.Standard);

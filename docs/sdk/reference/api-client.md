@@ -1196,8 +1196,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | `response.clearedInvoiceBase64` / `clearedInvoiceXml` | String or `null`; reading the XML can throw. |
     | `results.status` | `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) or `null` |
     | `results.statusRaw` | String or `null` |
-    | `results.infoLen` / `warningLen` / `errorLen` | Number of messages |
-    | `results.infoMessage(index)` / `warningMessage(index)` / `errorMessage(index)` | `ValidationMessage` |
+    | `results.infos()` / `warnings()` / `errors()` | Array of `ValidationMessage` |
     | `message.messageType` | `MessageType` (`Info`, `Warning`, `Error`, `Unknown`) or `null` |
     | `message.status` | `ValidationStatus` or `null` |
     | `message.messageTypeRaw` / `statusRaw` / `code` / `category` / `message` | String or `null` |
@@ -1206,8 +1205,6 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     present but not recognized by this version; the matching `*Raw`
     property holds the exact text. Compare with `=== ReportingStatus.Reported`, or read
     the name from `.value`.
-
-    Message indexes are zero-based and must be less than the corresponding length.
 
     ### Stored responses
 
@@ -1299,8 +1296,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | `response.ClearedInvoiceBase64` / `ClearedInvoiceXml` | `string?`; XML decoding can throw. |
     | `results.Status` | `ValidationStatus?` (`Pass`, `Warning`, `Error`, `Unknown`) |
     | `results.StatusRaw` | `string?` |
-    | `results.InfoLen` / `WarningLen` / `ErrorLen` | `nuint` message count |
-    | `results.InfoMessage(index)` / `WarningMessage(index)` / `ErrorMessage(index)` | `ValidationMessage` |
+    | `results.Infos` / `Warnings` / `Errors` | `IReadOnlyList<ValidationMessageData>`, with nothing to dispose |
     | `message.MessageType` | `MessageType?` (`Info`, `Warning`, `Error`, `Unknown`) |
     | `message.Status` | `ValidationStatus?` |
     | `message.MessageTypeRaw` / `StatusRaw` / `Code` / `Category` / `Message` | `string?` |
@@ -1308,8 +1304,6 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     Status enums are `null` when the field is absent and `Unknown` when it is present
     but not recognized by this version; the matching `*Raw` property returns
     the exact text.
-
-    Indexes start at zero.
 
     ### Stored responses
 
@@ -1400,8 +1394,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | `response.clearedInvoiceBase64` / `clearedInvoiceXml` | `String?`; XML decoding can throw. |
     | `results.status` | Nullable `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) |
     | `results.statusRaw` | `String?` |
-    | `results.infoLen` / `warningLen` / `errorLen` | `java.math.BigInteger` message count |
-    | `results.infoMessage(index)` / `warningMessage(index)` / `errorMessage(index)` | `ValidationMessage` |
+    | `results.infos` / `warnings` / `errors` | `List<ValidationMessageData>`, with nothing to close |
     | `message.messageType` | Nullable `MessageType` (`Info`, `Warning`, `Error`, `Unknown`) |
     | `message.status` | Nullable `ValidationStatus` |
     | `message.messageTypeRaw` / `statusRaw` / `code` / `category` / `message` | `String?` |
@@ -1409,8 +1402,6 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     Status enums are `null` when the field is absent and `Unknown` when it is present
     but not recognized by this version; the matching `*Raw` property holds
     the exact text.
-
-    Indexes start at zero and are `BigInteger` too.
 
     ### Stored responses
 
@@ -1497,8 +1488,7 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     | `response.getClearedInvoiceBase64()` / `getClearedInvoiceXml()` | Nullable `String`; XML decoding can throw. |
     | `results.getStatus()` | Nullable `ValidationStatus` (`Pass`, `Warning`, `Error`, `Unknown`) |
     | `results.getStatusRaw()` | Nullable `String` |
-    | `results.getInfoLen()` / `getWarningLen()` / `getErrorLen()` | `java.math.BigInteger` message count |
-    | `results.infoMessage(index)` / `warningMessage(index)` / `errorMessage(index)` | `ValidationMessage` |
+    | `results.getInfos()` / `getWarnings()` / `getErrors()` | `List<ValidationMessageData>`, with nothing to close |
     | `message.getMessageType()` | Nullable `MessageType` (`Info`, `Warning`, `Error`, `Unknown`) |
     | `message.getStatus()` | Nullable `ValidationStatus` |
     | `message.getMessageTypeRaw()` / `getStatusRaw()` / `getCode()` / `getCategory()` / `getMessage()` | Nullable `String` |
@@ -1506,8 +1496,6 @@ Only do this with a whole answer. If it broke off, treat it like no answer.
     Status enums are `null` when the field is absent and `Unknown` when it is present
     but not recognized by this version; the matching `get*Raw()` getter returns
     the exact text.
-
-    Indexes start at zero and are `BigInteger` too.
 
     ### Stored responses
 

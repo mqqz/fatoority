@@ -20,7 +20,7 @@ static InvoiceBuilder PricePerPack()
     line.SetVatCategory(VatCategory.Standard);
     line.SetVatRate(15m);
     using var amount = Adjustment.Amount(10m);
-    using var discount = amount.WithReason("Volume discount", null);
+    using var discount = amount.WithReason("Volume discount");
     line.AddAllowance(discount);
     using var item = line.Build();
     builder.AddItem(item);
@@ -34,8 +34,8 @@ static InvoiceBuilder DocumentDiscount()
     builder.AddLineItem("Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);
     // --8<-- [start:document-discount]
     using var amount = Adjustment.Amount(10m);
-    using var discount = amount.WithReason("Loyalty discount", null);
-    using var exemption = TaxExemption.Create(null, null); // None: the discount is standard-rated.
+    using var discount = amount.WithReason("Loyalty discount");
+    using var exemption = TaxExemption.Create(); // None: the discount is standard-rated.
     builder.AddAllowance(discount, VatCategory.Standard, 15m, exemption);
     // --8<-- [end:document-discount]
     return builder;
@@ -56,7 +56,7 @@ static InvoiceBuilder MixedVat()
 static InvoiceBuilder CreditNote()
 {
     // --8<-- [start:credit-note]
-    using var original = OriginalInvoiceRef.Create("INV-1001", null, null, null, null);
+    using var original = OriginalInvoiceRef.Create("INV-1001");
     var builder = InvoiceBuilder.NewWithReference(
         InvoiceTypeKind.CreditNote, InvoiceSubType.Simplified, original, "Return of goods");
     // --8<-- [end:credit-note]
@@ -80,7 +80,7 @@ static InvoiceBuilder Prepayment()
     using var original = OriginalInvoiceRef.Create(
         "PRE-1001", "b2a43c49-3aab-4e3b-9d67-0da45a5e33cc", "2026-10-25", "09:00:00Z", "386");
     line.AddDocumentReference(original);
-    using var exemption = TaxExemption.Create(null, null);
+    using var exemption = TaxExemption.Create();
     using var paid = VatBreakdown.Create(VatCategory.Standard, 15m, 20m, 3m, exemption);
     line.AddTaxSubtotal(paid);
     using var advance = line.Build();
@@ -92,7 +92,7 @@ static InvoiceBuilder Prepayment()
 
 static InvoiceBuilder NewInvoice()
 {
-    var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+    var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
     SetHeader(builder);
     return builder;
 }
@@ -101,14 +101,14 @@ static void SetHeader(InvoiceBuilder builder)
 {
     builder.SetId("INV-1002");
     builder.SetUuid("0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11");
-    builder.SetIssueDatetime("2026-10-26T09:30:00Z");
+    builder.SetIssueDatetime(new DateTimeOffset(2026, 10, 26, 12, 30, 0, TimeSpan.FromHours(3)));
     builder.SetCurrency("SAR");
     builder.SetInvoiceCounter(2);
     builder.SetPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==");
     builder.SetVatCategory(VatCategory.Standard);
     using var address = Address.Create("SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
-    builder.SetSeller("Example Store", address, "399999999900003", null, null);
-    using var cash = PaymentMeans.Create("10", null);
+    builder.SetSeller("Example Store", address, "399999999900003");
+    using var cash = PaymentMeans.Create("10");
     builder.AddPaymentMeans(cash);
 }
 

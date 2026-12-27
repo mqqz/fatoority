@@ -52,26 +52,31 @@ against the published packages, so the ones that need 0.9 are skipped until it i
 | The storage example kept an answer without asking whether all of it had arrived | It checks that first |
 | Some examples expected `REPORTED` after `ensure_accepted`, but a duplicate passes too, with any status | They print the outcome |
 | The guides told you to correct the invoice after every error from `ensure_accepted`, also for an unknown answer | They tell the two apart, and say when a correction, the next place in the chain or a credit note is right |
+| C#, Kotlin and Java read every list by its length and an index of type `nuint` or `BigInteger`, and closed each item | Read-only lists of plain copies. JavaScript has arrays. The length and index are deprecated and go in a later release. |
+| The issue time was text without a fraction in C#, Kotlin, Java and JavaScript | `DateTimeOffset`, `OffsetDateTime` and `Date`. The library converts it to UTC and drops the fraction. |
+| `null, null, null, null` for the optional arguments in C# and JavaScript | They can be left out |
+| The options of the ZATCA check were JSON in C#, Kotlin, Java and C | `ZatcaValidationOptions`, and a C function with two arguments |
 | "Never sign it again" came without the reason | The hash stays the same, so it does not show that your copy is no longer the document that ZATCA has |
 
 ## What an application still has to do itself
 
 | | Where |
 | --- | --- |
-| Write JSON | The options of the ZATCA check in C#, Kotlin, Java and C. The body for ZATCA comes from the library. |
+| Write JSON | Nothing. The body for ZATCA comes from the library. |
 | Read JSON | The headers of a prepared request in JavaScript, C#, Kotlin, Java and C |
 | Decode a certificate | Only with the command line, for a token from ZATCA |
 | Parse XML | Only to read the data of a cleared invoice. UUID, hash and QR code are there. |
 | Know HTTP statuses | To tell which failed requests to send again. See recommendation 5. |
 | Copy ZATCA's codes | Payment means, units, VAT exemption reasons and the prepayment code `386` |
 | Repeat validation rules | Nothing found |
-| Convert types | The issue time to text in JavaScript, C#, Kotlin and Java |
-| Handle ownership | Building uses up the builder, and signing the invoice. In Kotlin, Java, C# and C every object is closed by hand. |
+| Convert types | The issue time to text in C |
+| Handle ownership | Building uses up the builder, and signing the invoice. In Kotlin, Java, C# and C every object is closed by hand, except the items of a list in the first three. |
 
 ## Recommendations
 
 The maintainer approved all of them for 0.9.0 on 27 December 2026. They follow in separate changes, so the code under "Now" is
-how it is until then. The first three change or remove something, and so does the last row of 6. The others only add.
+how it is until then. The first two change or remove something, and so does the last row of 6. The others only add.
+Lists, times and options as native types, which were 3 and 4, are done: see the table above.
 
 ### 1. Make `new` fail in JavaScript
 
@@ -102,51 +107,6 @@ client.clear_standard_invoice(&invoice, &credentials, None).await?;
 One use remains: a clearance with the mode *disabled* is the only known way to see in the sandbox what ZATCA answers while clearance
 is disabled. A setting of the client would be enough for that. This breaks every call in every language, but the compiler finds
 them all, except in Python and JavaScript.
-
-### 3. Give lists to C#, Kotlin and Java
-
-They read every list by its length and index, and the index is a `nuint` or a `BigInteger`. Python, Dart and, for reports, JavaScript
-have real lists. The exceptions for a failed strict check have one too.
-
-```csharp
-// Now
-for (nuint i = 0; i < results.WarningLen; i++)
-{
-    using var warning = results.WarningMessage(i);
-    Console.WriteLine(warning.Code);
-}
-// Proposed
-foreach (var warning in results.Warnings)
-    Console.WriteLine(warning.Code);
-```
-
-```kotlin
-// Now
-for (i in 0 until results.warningLen.toLong()) {
-    results.warningMessage(BigInteger.valueOf(i)).use { println(it.code) }
-}
-// Proposed
-results.warnings.forEach { println(it.code) }
-```
-
-The items should be plain values, as in Python and Dart, so that nobody has to close them. The lists can be added next to
-the present members. Removing those is the breaking part.
-
-### 4. Take the time and the options as types
-
-```csharp
-// Now
-builder.SetIssueDatetime(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
-InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
-Xml.ValidateZatca(xml, JsonSerializer.Serialize(new { previous_invoice_hash = hash }));
-// Proposed
-builder.SetIssueDatetime(DateTimeOffset.UtcNow);
-InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
-Xml.ValidateZatca(xml, previousInvoiceHash: hash);
-```
-
-The same goes for `Instant` or `OffsetDateTime` in Kotlin and Java, and for `Date` in JavaScript, where a time with milliseconds must
-be cut by hand today. The strict check already takes these types.
 
 ### 5. Say when to send the same invoice again
 

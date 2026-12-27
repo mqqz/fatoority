@@ -3,8 +3,7 @@ import com.fatoora.*
 import java.io.File
 import java.math.BigDecimal
 import java.math.BigInteger
-import java.time.Instant
-import java.time.temporal.ChronoUnit
+import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.system.exitProcess
 
@@ -13,7 +12,7 @@ fun buildInvoice(position: ChainPosition): FinalizedInvoice =
     InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
         builder.setId("INV-1001")
         builder.setUuid(UUID.randomUUID().toString())
-        builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
+        builder.setIssueDatetime(OffsetDateTime.now())
         builder.setCurrency("SAR")
         builder.setChainPosition(position)
         builder.setVatCategory(VatCategory.Standard)

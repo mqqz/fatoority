@@ -12,10 +12,10 @@ function main(): void {
   const position = ChainPosition.first();
 
   // 1. Build the invoice. Totals and VAT are calculated for you.
-  const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+  const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
   builder.setId('INV-1001');
   builder.setUuid(randomUUID());
-  builder.setIssueDatetime(new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
+  builder.setIssueDatetime(new Date());
   builder.setCurrency('SAR');
   builder.setChainPosition(position);
   builder.setVatCategory(VatCategory.Standard);
@@ -24,7 +24,7 @@ function main(): void {
     Address.create('SA', 'Riyadh', 'King Fahd Road', '1234', '12222', null, '5678', 'Olaya'),
     '399999999900003', '7003339333', 'CRN',
   );
-  builder.addPaymentMeans(PaymentMeans.create('10', null)); // 10 = cash
+  builder.addPaymentMeans(PaymentMeans.create('10')); // 10 = cash
   // Amounts are exact decimal strings, never numbers.
   builder.addLineItem('Notebook', '2', 'PCE', '50', '15', VatCategory.Standard);
   const invoice = builder.build();

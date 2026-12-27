@@ -9,6 +9,4 @@ package com.fatoora
  * @property evaluatedAt The time for the time-dependent rules, now if null.
  */
 class ZatcaValidationOptions @JvmOverloads constructor(
-    val previousInvoiceHash: String? = null,
-    val evaluatedAt: java.time.OffsetDateTime? = null,
-)
+    val previousInvoiceHash: String? = null, val evaluatedAt: java.time.OffsetDateTime? = null)

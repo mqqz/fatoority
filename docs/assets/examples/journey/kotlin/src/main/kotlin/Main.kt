@@ -3,8 +3,7 @@ import com.fatoora.*
 import java.io.File
 import java.math.BigDecimal
 import java.math.BigInteger
-import java.time.Instant
-import java.time.temporal.ChronoUnit
+import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.system.exitProcess
 import kotlinx.serialization.json.*
@@ -21,13 +20,11 @@ fun JsonObject.text(name: String): String =
 fun saveJson(file: File, value: JsonElement) =
     file.writeText(pretty.encodeToString(JsonElement.serializer(), value) + "\n")
 
-fun messages(count: BigInteger, get: (BigInteger) -> ValidationMessage) = buildJsonArray {
-    for (index in 0 until count.toInt()) {
-        get(index.toBigInteger()).use {
-            addJsonObject {
-                put("code", it.code)
-                put("message", it.message)
-            }
+fun messages(items: List<ValidationMessageData>) = buildJsonArray {
+    for (item in items) {
+        addJsonObject {
+            put("code", item.code)
+            put("message", item.message)
         }
     }
 }
@@ -39,9 +36,9 @@ fun handleResponse(response: ValidationResponse, output: File) {
             put("outcome", response.outcome.name)
             put("reporting_status", response.reportingStatusRaw)
             put("validation_status", results.statusRaw)
-            put("info", messages(results.infoLen, results::infoMessage))
-            put("warnings", messages(results.warningLen, results::warningMessage))
-            put("errors", messages(results.errorLen, results::errorMessage))
+            put("info", messages(results.infos))
+            put("warnings", messages(results.warnings))
+            put("errors", messages(results.errors))
         }
     }
     saveJson(File(output, "response.json"), summary)
@@ -75,7 +72,7 @@ fun buildInvoice(data: JsonObject, uuid: String, position: ChainPosition): Final
     return InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
         builder.setId(data.text("invoice_id"))
         builder.setUuid(uuid)
-        builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
+        builder.setIssueDatetime(OffsetDateTime.now())
         builder.setCurrency("SAR")
         builder.setChainPosition(position)
         builder.setVatCategory(VatCategory.Standard)

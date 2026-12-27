@@ -20,6 +20,9 @@ VERSION = "0.8.0"
 # Examples that need a later release than VERSION are skipped until it catches up.
 SINCE = {"api.dart": "0.9.0", "framework": "0.9.0", "journey": "0.9.0", "onboarding": "0.9.0",
          "quickstart": "0.9.0", "recovery": "0.9.0", "renewal": "0.9.0"}
+# These take the issue time and the validation options as types in these languages.
+SINCE |= {f"{stem}.{suffix}": "0.9.0" for stem in ("creation", "recipes", "validation") for suffix in ("cs", "java", "kt", "mjs")
+          if (stem, suffix) != ("validation", "mjs")}
 # Examples without an entry point.
 FUNCTIONS_ONLY = ("onboarding", "renewal")
 SAVED = ("Saved signed.xml",)
@@ -307,8 +310,10 @@ def release(version):
     return tuple(map(int, version.split(".")))
 
 
-def released(name):
-    """Whether VERSION has what this example needs."""
+def released(name, path=None):
+    """Whether VERSION has what this example needs. SINCE can have its stem, or its file name for one language."""
+    if path and path.name in SINCE:
+        name = path.name
     since = SINCE.get(name, VERSION)
     if release(VERSION) < release(since):
         print(f"  {name}: skipped, needs {since}", flush=True)
@@ -347,14 +352,18 @@ def check_language(name, workdir):
     if released("quickstart"):
         run("quickstart", EXAMPLES / language.quickstart)
     for stem in ("creation", "recipes", "csr", "signing", "qr", "validation", *getattr(language, "extra", ())):
-        run(stem, source / f"{stem}.{language.suffix}")
+        path = source / f"{stem}.{language.suffix}"
+        if released(stem, path):
+            run(stem, path)
     if released("recovery"):
         for label in ("recovery", "recovery after a restart"):
             run(label, source / f"recovery.{language.suffix}")
     # The sample is unsigned, so the full profile reports findings and exits 1.
-    run("validation --zatca", source / f"validation.{language.suffix}", "--zatca", ok=(1,))
+    path = source / f"validation.{language.suffix}"
+    if released("validation", path):
+        run("validation --zatca", path, "--zatca", ok=(1,))
     for path in (p for stem in ("api*", *FUNCTIONS_ONLY) for p in sorted(source.glob(f"{stem}.{language.suffix}"))):
-        if released(path.name if path.name in SINCE else path.stem):
+        if released(path.stem, path):
             example(f"{path.stem} (compiled only)", lambda path=path: language.check(folder, path))
 
     project = workdir / f"{name}-journey"

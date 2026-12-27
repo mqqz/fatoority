@@ -9,9 +9,8 @@ public class Main {
     public static void main(String[] args) throws Exception {
         String xml = read("invoice.xml");
         if (java.util.Arrays.asList(args).contains("--zatca")) {
-            com.google.gson.JsonObject options = new com.google.gson.JsonObject();
-            options.addProperty("previous_invoice_hash", read("previous-hash.txt").trim());
-            try (ZatcaValidationReport report = Xml.validateZatca(xml, options.toString())) {
+            ZatcaValidationOptions options = new ZatcaValidationOptions(read("previous-hash.txt").trim());
+            try (ZatcaValidationReport report = Xml.validateZatca(xml, options)) {
                 System.out.println(report.toJson());
                 if (!report.isValid()) System.exit(1);
             }

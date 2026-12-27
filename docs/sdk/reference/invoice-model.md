@@ -22,7 +22,7 @@ Building checks formats and amounts. It does not run ZATCA's business rules; use
 | Type and subtype | The constructor | Tax invoice, prepayment, credit note or debit note; standard or simplified. Credit and debit notes also need the original invoice and a reason. |
 | ID | {{ b("set_id", "id") }} | Your invoice number, such as `INV-1001`. Not blank. |
 | UUID | {{ b("set_uuid", "uuid") }} | A new UUID for each invoice.{% if slug != "rust" %} Only checked for blank text.{% endif %} |
-| Issue time | {{ b("set_issue_datetime", "issue_datetime", "setIssueDateTime") }} | UTC, such as `2026-10-15T09:30:00Z`. |
+| Issue time | {{ b("set_issue_datetime", "issue_datetime", "setIssueDateTime") }} | {% if slug in ("csharp", "kotlin", "java", "javascript", "python", "dart", "rust") %}A {{ {"csharp": "`DateTimeOffset`", "kotlin": "`java.time.OffsetDateTime`", "java": "`java.time.OffsetDateTime`", "javascript": "`Date`", "python": "`datetime` with a time zone", "dart": "`DateTime`", "rust": "chrono `DateTime<Utc>` (feature `chrono`), as `value.into()`"}[slug] }}{% if slug != "dart" %}, or text in UTC such as `2026-10-15T09:30:00Z`{% endif %}. See [time of issue](#issue-time).{% else %}Text in UTC, such as `2026-10-15T09:30:00Z`. See [time of issue](#issue-time).{% endif %} |
 | Currency | {{ b("set_currency", "currency") }} | An ISO code, such as `SAR`. |
 | Previous invoice hash | {{ b("set_previous_invoice_hash", "previous_invoice_hash") }} | The [invoice hash](invoice-signing.md#invoice-hash) of this device's previous invoice, not a checksum of its file. The builder does not check the chain; a [chain position](#chain-position) sets this and the counter together. |
 | Invoice counter | {{ b("set_invoice_counter", "invoice_counter") }} | A whole number that goes up by one per invoice. |
@@ -38,6 +38,21 @@ negative, on credit notes either.
 An address needs a country (`SA` or `SAU`), city, street, building number and postal
 code. It can also have an additional street, additional number and district. A VAT
 number is only checked for blank text here; validation checks its format.
+
+## Time of issue { #issue-time }
+
+An invoice states its time of issue in UTC and whole seconds, as `YYYY-MM-DDTHH:MM:SSZ`.
+{% if slug == "c" %}
+Pass exactly this form. An offset such as `+03:00` or a fraction of a second is an error.
+{% else %}
+A time value is converted to UTC, so 01:30 on 1 January in Riyadh is 22:30 on 31 December. A fraction of a second
+is dropped, not rounded.{% if slug != "dart" %} Text is never converted: an offset such as `+03:00` or a fraction in it is an error.{% endif %}
+{% endif %}
+{% if slug == "csharp" %}
+
+A `DateTime` works too, because .NET converts it to a `DateTimeOffset`. .NET reads a `DateTime` that does not
+say its `Kind` as the local time of the machine, so prefer `DateTimeOffset`.
+{% endif %}
 
 ## Chain position
 
@@ -377,7 +392,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 
 === "JavaScript"
 
-    Import from `fatoority`. All decimal arguments and amounts are strings; counters use `bigint`, indexes and the flag mask use `number`, and codes are enum classes. Pass `null` for absent optional arguments. Operations are synchronous and throw a `FatooraError` subclass on failure; a [wrong argument](errors.md) can throw an ordinary `TypeError` or `RangeError`. Value getters are read-only properties (`data.id`, `totals.taxAmount`) and optional text is `string | null`; getters returning native objects (`seller()`, `lineItem(index)`) stay methods.
+    Import from `fatoority`. All decimal arguments and amounts are strings; counters use `bigint`, indexes and the flag mask use `number`, and codes are enum classes. Leave out optional arguments, or pass `null`. Operations are synchronous and throw a `FatooraError` subclass on failure; a [wrong argument](errors.md) can throw an ordinary `TypeError` or `RangeError`. Value getters are read-only properties (`data.id`, `totals.taxAmount`) and optional text is `string | null`; getters returning native objects (`seller()`) or arrays of them (`lineItems()`) stay methods.
 
     Enums: `InvoiceTypeKind` (`Tax`, `Prepayment`, `CreditNote`, `DebitNote`), `InvoiceSubType` (`Standard`, `Simplified`), and `VatCategory` (`Exempt`, `Standard`, `Zero`, `OutOfScope`); pass them as `InvoiceTypeKind.Tax`, `VatCategory.Standard`, and so on. A returned enum's `.value` is the variant name, such as `'Standard'`. Flags are a `number` bitmask; build it from `InvoiceFlag` bits, for example `InvoiceFlag.Export.bit | InvoiceFlag.Summary.bit` (`1` third party, `2` nominal, `4` export, `8` summary, `16` self-billed). Use zero for no flags.
 
@@ -385,10 +400,11 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 
     | Call | Returns |
     | --- | --- |
-    | `InvoiceBuilder.create(kind: InvoiceTypeKind, subtype: InvoiceSubType, originalId, originalUuid, originalDate, reason)` | `InvoiceBuilder` |
+    | `InvoiceBuilder.create(kind: InvoiceTypeKind, subtype: InvoiceSubType, originalId?, originalUuid?, originalDate?, reason?)` | `InvoiceBuilder` |
     | `addNote(language, value)` | `void` |
-    | `setSeller(name, address, vatId, otherId, scheme)` | `void` |
-    | `setBuyer(name, address, vatId, otherId, scheme)` | `void` |
+    | `setIssueDatetime(value: Date \| string)` | `void` |
+    | `setSeller(name, address, vatId, otherId?, scheme?)` | `void` |
+    | `setBuyer(name, address, vatId?, otherId?, scheme?)` | `void` |
     | `addLineItem(description, quantity, unitCode, unitPrice, vatRate, category: VatCategory)` | `void` |
     | `build()` | `FinalizedInvoice` |
 
@@ -396,7 +412,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 
     | Call | Returns |
     | --- | --- |
-    | `Address.create(countryCode, city, street, buildingNumber, postalCode, additionalStreet, additionalNumber, district)` | `Address` |
+    | `Address.create(countryCode, city, street, buildingNumber, postalCode, additionalStreet?, additionalNumber?, district?)` | `Address` |
 
     Building uses the builder up, even when it fails, and signing uses up the unsigned invoice. Using either again fails.
 
@@ -423,8 +439,11 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
     | `seller()` | `Party` |
     | `buyer()` | `Party | null` |
     | `note()` | `InvoiceNote | null` |
-    | `lineItemsLen` | `number` |
-    | `lineItem(index)` | `InvoiceLineItem` |
+    | `lineItems()` | `InvoiceLineItem[]` |
+    | `adjustments()` | `AllowanceCharge[]`: the discounts and charges of the document |
+    | `paymentMeans()` | `PaymentMeans[]` |
+    | `notes()` | `InvoiceNote[]` |
+    | `billingReferences()` | `OriginalInvoiceRef[]` |
     | `originalInvoiceRef()` | `OriginalInvoiceRef | null` |
     | `originalInvoiceReason` | `string | null` |
 
@@ -446,7 +465,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 
 === "C#"
 
-    Use the `Fatoora` namespace. Quantities, prices, rates and amounts are `decimal` in both directions; counters use `ulong`, indexes use `nuint`, codes use C# enums, and the flag mask uses `byte`. Pass `null` for absent optional arguments. Members throw on failure. Scalar getters are read-only properties and optional text is `string?`; getters returning owned objects stay methods. Dispose each owned object with `using`.
+    Use the `Fatoora` namespace. Quantities, prices, rates and amounts are `decimal` in both directions; counters use `ulong`, codes use C# enums, and the flag mask uses `byte`. Leave out optional arguments, or pass `null`. Members throw on failure. Scalar getters are read-only properties and optional text is `string?`; getters returning owned objects stay methods. Dispose each owned object with `using`. Lists are properties, and [their items](#lists) have nothing to dispose.
 
     Enums: `InvoiceTypeKind` (`Tax`, `Prepayment`, `CreditNote`, `DebitNote`), `InvoiceSubType` (`Standard`, `Simplified`), and `VatCategory` (`Exempt`, `Standard`, `Zero`, `OutOfScope`); pass them as `InvoiceTypeKind.Tax`, `VatCategory.Standard`, and so on. Flags are a `byte` bitmask; build it by casting `InvoiceFlag` values, for example `(byte)(InvoiceFlag.Export | InvoiceFlag.Summary)` (`1` third party, `2` nominal, `4` export, `8` summary, `16` self-billed). Use zero for no flags.
 
@@ -454,10 +473,11 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 
     | Call | Returns |
     | --- | --- |
-    | `InvoiceBuilder.Create(InvoiceTypeKind kind, InvoiceSubType subtype, string? originalId, string? originalUuid, string? originalDate, string? reason)` | `InvoiceBuilder` |
+    | `InvoiceBuilder.Create(InvoiceTypeKind kind, InvoiceSubType subtype, string? originalId = null, string? originalUuid = null, string? originalDate = null, string? reason = null)` | `InvoiceBuilder` |
     | `AddNote(string? language, string value)` | `void` |
-    | `SetSeller(string name, Address address, string vatId, string? otherId, string? scheme)` | `void` |
-    | `SetBuyer(string name, Address address, string? vatId, string? otherId, string? scheme)` | `void` |
+    | `SetIssueDatetime(DateTimeOffset value)`, or `(string value)` | `void` |
+    | `SetSeller(string name, Address address, string vatId, string? otherId = null, string? scheme = null)` | `void` |
+    | `SetBuyer(string name, Address address, string? vatId = null, string? otherId = null, string? scheme = null)` | `void` |
     | `AddLineItem(string description, decimal quantity, string unitCode, decimal unitPrice, decimal vatRate, VatCategory category)` | `void` |
     | `Build()` | `FinalizedInvoice` |
 
@@ -465,7 +485,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 
     | Call | Returns |
     | --- | --- |
-    | `Address.Create(string countryCode, string city, string street, string buildingNumber, string postalCode, string? additionalStreet, string? additionalNumber, string? district)` | `Address` |
+    | `Address.Create(string countryCode, string city, string street, string buildingNumber, string postalCode, string? additionalStreet = null, string? additionalNumber = null, string? district = null)` | `Address` |
 
     Building uses the builder up, even when it fails, and signing uses up the unsigned invoice. Using either again fails.
 
@@ -492,8 +512,11 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
     | `Seller()` | `Party` |
     | `Buyer()` | `Party?` |
     | `Note()` | `InvoiceNote?` |
-    | `LineItemsLen` | `nuint` |
-    | `LineItem(nuint index)` | `InvoiceLineItem` |
+    | `LineItems` | `IReadOnlyList<InvoiceLineItemData>` |
+    | `Adjustments` | `IReadOnlyList<AllowanceChargeData>`: the discounts and charges of the document |
+    | `PaymentMeansList` | `IReadOnlyList<PaymentMeansData>` |
+    | `Notes` | `IReadOnlyList<InvoiceNoteData>` |
+    | `BillingReferences` | `IReadOnlyList<OriginalInvoiceRefData>` |
     | `OriginalInvoiceRef()` | `OriginalInvoiceRef?` |
     | `OriginalInvoiceReason` | `string?` |
 
@@ -507,7 +530,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 
 === "Kotlin"
 
-    Use `com.fatoora`. Quantities, prices, rates and amounts are exact `java.math.BigDecimal` values; counters and indexes use `java.math.BigInteger`, codes use `com.fatoora` enums, and the flag mask uses `Int`. Optional values are nullable. Getters that return copied values are properties; getters that return native owners stay methods. Methods throw on failure. Close owned objects with `use`.
+    Use `com.fatoora`. Quantities, prices, rates and amounts are exact `java.math.BigDecimal` values; counters use `java.math.BigInteger`, codes use `com.fatoora` enums, and the flag mask uses `Int`. Optional values are nullable. Getters that return copied values are properties; getters that return native owners stay methods. Methods throw on failure. Close owned objects with `use`. Lists are properties, and [their items](#lists) have nothing to close.
 
     Enums: `InvoiceTypeKind` (`Tax`, `Prepayment`, `CreditNote`, `DebitNote`), `InvoiceSubType` (`Standard`, `Simplified`), and `VatCategory` (`Exempt`, `Standard`, `Zero`, `OutOfScope`); pass them as `InvoiceTypeKind.Tax`, `VatCategory.Standard`, and so on. Flags are an `Int` bitmask; build it from `InvoiceFlag` bits, for example `InvoiceFlag.Export.bit or InvoiceFlag.Summary.bit` (`1` third party, `2` nominal, `4` export, `8` summary, `16` self-billed). Use zero for no flags.
 
@@ -517,6 +540,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
     | --- | --- |
     | `InvoiceBuilder.create(kind: InvoiceTypeKind, subtype: InvoiceSubType, originalId: String? = null, originalUuid: String? = null, originalDate: String? = null, reason: String? = null)` | `InvoiceBuilder` |
     | `addNote(language: String?, value: String)` | `Unit` |
+    | `setIssueDatetime(value: OffsetDateTime)`, or `(value: String)` | `Unit` |
     | `setSeller(name: String, address: Address, vatId: String, otherId: String? = null, scheme: String? = null)` | `Unit` |
     | `setBuyer(name: String, address: Address, vatId: String? = null, otherId: String? = null, scheme: String? = null)` | `Unit` |
     | `addLineItem(description: String, quantity: BigDecimal, unitCode: String, unitPrice: BigDecimal, vatRate: BigDecimal, category: VatCategory)` | `Unit` |
@@ -553,8 +577,11 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
     | `seller()` | `Party` |
     | `buyer()` | `Party?` |
     | `note()` | `InvoiceNote?` |
-    | `lineItemsLen` | `java.math.BigInteger` |
-    | `lineItem(index: java.math.BigInteger)` | `InvoiceLineItem` |
+    | `lineItems` | `List<InvoiceLineItemData>` |
+    | `adjustments` | `List<AllowanceChargeData>`: the discounts and charges of the document |
+    | `paymentMeans` | `List<PaymentMeansData>` |
+    | `notes` | `List<InvoiceNoteData>` |
+    | `billingReferences` | `List<OriginalInvoiceRefData>` |
     | `originalInvoiceRef()` | `OriginalInvoiceRef?` |
     | `originalInvoiceReason` | `String?` |
 
@@ -576,7 +603,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 
 === "Java"
 
-    Import `com.fatoora.*`. Quantities, prices, rates and amounts use `java.math.BigDecimal`; counters and indexes use `BigInteger`, codes use `com.fatoora` enums, and the flag mask uses `int`. Optional values accept `null`. Call static `InvoiceBuilder.create(...)` and `Address.create(...)` with all arguments, including optional nulls. Close owned objects with try-with-resources. Value getters use `getX()`, `isX()` or `hasX()`.
+    Import `com.fatoora.*`. Quantities, prices, rates and amounts use `java.math.BigDecimal`; counters use `BigInteger`, codes use `com.fatoora` enums, and the flag mask uses `int`. Optional values accept `null`, and you can leave out the ones at the end: `InvoiceBuilder.create(kind, subtype)`. Close owned objects with try-with-resources. [The items of a list](#lists) have nothing to close. Value getters use `getX()`, `isX()` or `hasX()`.
 
     Enums: `InvoiceTypeKind` (`Tax`, `Prepayment`, `CreditNote`, `DebitNote`), `InvoiceSubType` (`Standard`, `Simplified`), and `VatCategory` (`Exempt`, `Standard`, `Zero`, `OutOfScope`); pass them as `InvoiceTypeKind.Tax`, `VatCategory.Standard`, and so on. Flags are an `int` bitmask; build it from `InvoiceFlag` bits, for example `InvoiceFlag.Export.getBit() | InvoiceFlag.Summary.getBit()` (`1` third party, `2` nominal, `4` export, `8` summary, `16` self-billed). Use zero for no flags.
 
@@ -586,6 +613,7 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
     | --- | --- |
     | `InvoiceBuilder.create(InvoiceTypeKind kind, InvoiceSubType subtype, String originalId, String originalUuid, String originalDate, String reason)` | `InvoiceBuilder` |
     | `addNote(String language, String value)` | `void` |
+    | `setIssueDatetime(OffsetDateTime value)`, or `(String value)` | `void` |
     | `setSeller(String name, Address address, String vatId, String otherId, String scheme)` | `void` |
     | `setBuyer(String name, Address address, String vatId, String otherId, String scheme)` | `void` |
     | `addLineItem(String description, BigDecimal quantity, String unitCode, BigDecimal unitPrice, BigDecimal vatRate, VatCategory category)` | `void` |
@@ -622,8 +650,11 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
     | `seller()` | `Party` |
     | `buyer()` | `Party` |
     | `note()` | `InvoiceNote` |
-    | `getLineItemsLen()` | `BigInteger` |
-    | `lineItem(BigInteger index)` | `InvoiceLineItem` |
+    | `getLineItems()` | `List<InvoiceLineItemData>` |
+    | `getAdjustments()` | `List<AllowanceChargeData>`: the discounts and charges of the document |
+    | `getPaymentMeans()` | `List<PaymentMeansData>` |
+    | `getNotes()` | `List<InvoiceNoteData>` |
+    | `getBillingReferences()` | `List<OriginalInvoiceRefData>` |
     | `originalInvoiceRef()` | `OriginalInvoiceRef` |
     | `getOriginalInvoiceReason()` | `String` |
 
@@ -753,6 +784,82 @@ yourself are [checked against the calculation](numbers.md#calculated-and-supplie
 
     Use [XML](xml.md) for serialization and [signing](invoice-signing.md) for consuming signing operations and metadata.
 
+{% if slug in ("csharp", "kotlin", "java", "javascript") %}
+## Lists { #lists }
+
+{% set release = "dispose" if slug == "csharp" else "close" %}
+{% if slug == "javascript" %}
+Every list is a method that returns an array. Use the usual array functions on it:
+{% else %}
+Every list is a read-only `{{ "IReadOnlyList" if slug == "csharp" else "List" }}`. Its items are plain copies: they stay valid after you {{ release }} the invoice,
+two of them with the same content are equal, and you have nothing to {{ release }}. Their classes have the name of the
+class they are copied from and `Data`, such as `InvoiceLineItemData`. The invoice's own `InvoiceData` is not such a copy: {{ release }} it.
+{% endif %}
+
+=== "JavaScript"
+
+    ```javascript
+    const data = invoice.data();
+    for (const item of data.lineItems()) {
+      console.log(item.description, item.totalAmount);
+      for (const allowance of item.allowances()) console.log('Discount', allowance.value);
+    }
+    ```
+
+=== "C#"
+
+    ```csharp
+    using var data = invoice.Data();
+    foreach (var item in data.LineItems)
+    {
+        Console.WriteLine($"{item.Description}: {item.TotalAmount}");
+        foreach (var allowance in item.Allowances)
+            Console.WriteLine($"Discount: {allowance.Value}");
+    }
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    invoice.data().use { data ->
+        for (item in data.lineItems) {
+            println("${item.description}: ${item.totalAmount}")
+            for (allowance in item.allowances) println("Discount: ${allowance.value}")
+        }
+    }
+    ```
+
+=== "Java"
+
+    ```java
+    try (InvoiceData data = invoice.data()) {
+        for (InvoiceLineItemData item : data.getLineItems()) {
+            System.out.println(item.getDescription() + ": " + item.getTotalAmount());
+            for (AdjustmentData allowance : item.getAllowances())
+                System.out.println("Discount: " + allowance.getValue());
+        }
+    }
+    ```
+
+=== "Other languages"
+
+    Not in this language.
+
+{% macro n(name) %}`{% if slug == "csharp" %}{{ name[0]|upper }}{{ name[1:] }}{% elif slug == "java" %}get{{ name[0]|upper }}{{ name[1:] }}(){% elif slug == "javascript" %}{{ name }}(){% else %}{{ name }}{% endif %}`{% endmacro %}
+| Object | Its other lists |
+| --- | --- |
+| Line item | {{ n("allowances") }}, {{ n("charges") }}, {{ n("documentReferences") }}, {{ n("taxSubtotals") }} |
+| Payment means | {{ n("instructionNotes") }} |
+| Seller or buyer | {{ n("identifiers") }} |
+| Totals | {{ n("vatBreakdownList") if slug == "csharp" else n("vatBreakdown") }} |
+
+{% if slug == "csharp" %}
+Two lists end in `List`, `PaymentMeansList` and `VatBreakdownList`, because the deprecated methods still have the
+shorter names.
+{% endif %}
+The members that end in {{ "`Len`" if slug != "java" else "`Len()`" }}, and those that take an index, are deprecated.
+
+{% endif %}
 ## What an invoice contains
 
 | Part | Contents |

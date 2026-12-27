@@ -44,10 +44,10 @@ import {
 // The device's first invoice. For the next one, use ChainPosition.after(counter, hash).
 const position = ChainPosition.first();
 
-const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
 builder.setId('INV-1001');
 builder.setUuid(randomUUID());
-builder.setIssueDatetime(new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
+builder.setIssueDatetime(new Date());
 builder.setCurrency('SAR');
 builder.setChainPosition(position);
 builder.setVatCategory(VatCategory.Standard);
@@ -56,7 +56,7 @@ builder.setSeller(
   Address.create('SA', 'Riyadh', 'King Fahd Road', '1234', '12222', null, '5678', 'Olaya'),
   '399999999900003', '7003339333', 'CRN',
 );
-builder.addPaymentMeans(PaymentMeans.create('10', null));
+builder.addPaymentMeans(PaymentMeans.create('10'));
 builder.addLineItem('Notebook', '2', 'PCE', '50', '15', VatCategory.Standard);
 const invoice = builder.build();
 const totals = invoice.totals();
@@ -130,7 +130,8 @@ const keyPem = key.toPem();
 
 - **Types.** Value getters are read-only properties (`invoice.xml`,
   `address.city`, `totals.taxAmount`); members that take arguments or return
-  another native object (`invoice.totals()`) are methods. Decimal arguments and
+  another native object (`invoice.totals()`) or an array of them
+  (`results.warnings()`) are methods. Decimal arguments and
   outputs are exact decimal strings, never `number`; invoice counters are
   `bigint`; binary data is a `Uint8Array`. Optional text is `string | null`,
   distinct from `''`. Enumerated codes are enum classes such as

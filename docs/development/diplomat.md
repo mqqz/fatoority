@@ -22,6 +22,22 @@ Keep the old bridge method, let it call the new one, and add it to `scripts/depr
 
 A zero-argument method that returns a value becomes a property. A name that starts with `compute` stays a method, which tells the reader that it does work on each call.
 
+### Return a list
+
+The bridge has no lists of objects. Give it an `x_len` method and a method for the item at an index, and add the pair to
+`scripts/bridge_lists.py`; the generators stop without it. C#, Kotlin and Java then have one read-only list, and JavaScript a method that returns an array. The
+length and the index are marked as deprecated there, and stay the interface in C and C++. Python and Dart build their
+lists in their own facades.
+
+In C# and Kotlin the items are plain copies, so nobody has to release them. A new kind of item, or of an object inside
+one, also goes into `DATA`, which generates its `<Class>Data`. Its members get their documentation from the bridge or
+from `scripts/dart_docs.py`.
+
+### Take a time
+
+A time argument is RFC 3339 text in the bridge. C#, Kotlin and JavaScript convert their own time type to it and leave
+the rules, such as UTC and whole seconds for the issue time, to Rust.
+
 ### Return strings
 
 Strings leave the bridge through a `&mut DiplomatWrite` argument; no binding sees a string handle.

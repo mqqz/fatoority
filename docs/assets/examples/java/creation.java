@@ -3,6 +3,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.time.OffsetDateTime;
 
 public class Main {
     public static void main(String[] args) throws Exception {
@@ -12,7 +13,7 @@ public class Main {
              PaymentMeans cash = PaymentMeans.create("10")) { // 10 = cash
             builder.setId("INV-1001");
             builder.setUuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d");
-            builder.setIssueDatetime("2026-10-26T09:00:00Z");
+            builder.setIssueDatetime(OffsetDateTime.parse("2026-10-26T12:00:00+03:00"));
             builder.setCurrency("SAR");
             // Demonstration predecessor; use your own invoice history in production.
             builder.setPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==");

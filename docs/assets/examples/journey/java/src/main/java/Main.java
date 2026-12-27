@@ -5,10 +5,9 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
-import java.util.function.Function;
 
 public class Main {
     static final Environment ENVIRONMENT = Environment.NonProduction; // Integration Sandbox only.
@@ -33,15 +32,13 @@ public class Main {
         return data.get(name).getAsString();
     }
 
-    static JsonArray messages(BigInteger count, Function<BigInteger, ValidationMessage> get) {
+    static JsonArray messages(List<ValidationMessageData> messages) {
         JsonArray result = new JsonArray();
-        for (int i = 0; i < count.intValue(); i++) {
-            try (ValidationMessage message = get.apply(BigInteger.valueOf(i))) {
-                JsonObject item = new JsonObject();
-                item.addProperty("code", message.getCode());
-                item.addProperty("message", message.getMessage());
-                result.add(item);
-            }
+        for (ValidationMessageData message : messages) {
+            JsonObject item = new JsonObject();
+            item.addProperty("code", message.getCode());
+            item.addProperty("message", message.getMessage());
+            result.add(item);
         }
         return result;
     }
@@ -53,9 +50,9 @@ public class Main {
             summary.addProperty("outcome", response.getOutcome().name());
             summary.addProperty("reporting_status", response.getReportingStatusRaw());
             summary.addProperty("validation_status", results.getStatusRaw());
-            summary.add("info", messages(results.getInfoLen(), results::infoMessage));
-            summary.add("warnings", messages(results.getWarningLen(), results::warningMessage));
-            summary.add("errors", messages(results.getErrorLen(), results::errorMessage));
+            summary.add("info", messages(results.getInfos()));
+            summary.add("warnings", messages(results.getWarnings()));
+            summary.add("errors", messages(results.getErrors()));
         }
         write(output.resolve("response.json"), GSON.toJson(summary) + "\n");
         System.out.println(GSON.toJson(summary));
@@ -91,7 +88,7 @@ public class Main {
              PaymentMeans cash = PaymentMeans.create("10")) {
             builder.setId(text(data, "invoice_id"));
             builder.setUuid(uuid);
-            builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
+            builder.setIssueDatetime(OffsetDateTime.now());
             builder.setCurrency("SAR");
             builder.setChainPosition(position);
             builder.setVatCategory(VatCategory.Standard);

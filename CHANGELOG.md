@@ -219,11 +219,26 @@ The old names still work and are deprecated.
 - In JavaScript, a redirect such as HTTP 303 is an API error with its status, as in the
   other languages. It was a network error without one. A browser hides the status, so there
   it is still a network error, but no longer transient.
+- `Xml.ValidateZatca` in C# and `Xml.validateZatca` in Kotlin and Java take a
+  `ZatcaValidationOptions` with the previous invoice hash and the time, instead of JSON text.
+  Calls without options, or with `null`, work as before.
 - In Python, two `PublicKey` objects with the same key are equal and have the same hash.
   Before, each object was equal only to itself. A set or a dict now keeps one of them.
 
 #### Added
 
+- Lists in C#, Kotlin, Java and JavaScript, such as `results.Warnings`, `data.lineItems` or
+  `report.stages`, for everything that was read with a length and an index. In C#, Kotlin and Java the items
+  are read-only copies, such as `InvoiceLineItemData`, that nobody has to dispose or close. The `Findings` of an
+  `IssuanceValidationException` are such copies too. In JavaScript each list is a method that returns an array. The
+  adjustments of a line are two lists, `allowances` and `charges`, as in Dart.
+- The issue time takes a `DateTimeOffset` in C#, an `OffsetDateTime` in Kotlin and Java and a
+  `Date` in JavaScript. The time is converted to UTC, and a fraction of a second is dropped, as in Rust.
+  Text is still possible and must be UTC in whole seconds.
+- C# and the TypeScript declarations have defaults for the optional arguments at the end, as Kotlin already had:
+  `InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified)`.
+- C has `fatoora_xml_validate_zatca_with_options`, and C++ `Xml::validate_zatca_with_options`, with the
+  previous invoice hash and the time as arguments instead of JSON.
 - `match_cleared_invoice` on a response and the class `ClearedInvoice`, as in Rust and in
   each language's spelling. Every problem with a cleared invoice is a `ClearedInvoiceError`
   (`ClearedInvoiceException` in C#, Kotlin, Java and Dart) with a `reason`, and a `field` if
@@ -292,6 +307,9 @@ The old names still work and are deprecated.
   in Dart, for the names above. Python gives a `DeprecationWarning`, C#, Kotlin,
   Java and Dart warn at compile time, and TypeScript editors mark them. C and C++
   only have a comment.
+- The lengths and the methods with an index that the new lists replace, such as `WarningLen` and
+  `WarningMessage(i)`, in C#, Kotlin, Java and JavaScript. They still work and are removed in a
+  later release. In C and C++ they stay.
 
 #### Fixed
 

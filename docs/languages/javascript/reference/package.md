@@ -35,6 +35,7 @@ text.
 
 Simple values are properties, such as `invoice.xml`. Anything that takes an argument, returns
 another object or changes something is a method, such as `response.validationResults()`.
+[Lists](invoice-model.md#lists) are methods that return an array, such as `results.warnings()`.
 
 ## Objects and memory
 

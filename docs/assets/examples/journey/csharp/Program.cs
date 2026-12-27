@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Globalization;
 using Fatoora;
 
 public static class Program
@@ -12,16 +11,8 @@ public static class Program
             : throw new InvalidOperationException($"Set {name} first");
     private static void Save(string path, object value) =>
         File.WriteAllText(path, JsonSerializer.Serialize(value, JsonOptions) + "\n");
-    private static object[] Messages(nuint count, Func<nuint, ValidationMessage> get)
-    {
-        var result = new List<object>();
-        for (nuint i = 0; i < count; i++)
-        {
-            using var message = get(i);
-            result.Add(new { code = message.Code, message = message.Message });
-        }
-        return result.ToArray();
-    }
+    private static object[] Messages(IReadOnlyList<ValidationMessageData> messages) =>
+        messages.Select(message => new { code = message.Code, message = message.Message }).ToArray();
     // Check the invoice strictly and keep the report, or every finding if a check fails.
     private static void Validate(SignedInvoice signed, ChainPosition position, string output)
     {
@@ -45,9 +36,9 @@ public static class Program
             http_status = response.HttpStatus, outcome = response.Outcome.ToString(),
             reporting_status = response.ReportingStatusRaw,
             validation_status = results.StatusRaw,
-            info = Messages(results.InfoLen, results.InfoMessage),
-            warnings = Messages(results.WarningLen, results.WarningMessage),
-            errors = Messages(results.ErrorLen, results.ErrorMessage),
+            info = Messages(results.Infos),
+            warnings = Messages(results.Warnings),
+            errors = Messages(results.Errors),
         };
         Save(Path.Combine(output, "response.json"), summary);
         Console.WriteLine(JsonSerializer.Serialize(summary, JsonOptions));
@@ -83,13 +74,13 @@ public static class Program
                 ? ChainPosition.First()
                 : ChainPosition.After(ulong.Parse(Field(last, "counter")), Field(last, "hash"));
             state["invoice_counter"] = position.InvoiceCounter.ToString();
-            using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+            using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
             builder.SetId(Field(data, "invoice_id"));
             builder.SetUuid(uuid);
-            builder.SetIssueDatetime(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+            builder.SetIssueDatetime(DateTimeOffset.UtcNow);
             builder.SetCurrency("SAR");
             builder.SetChainPosition(position);
-            using (var means = PaymentMeans.Create("10", null))
+            using (var means = PaymentMeans.Create("10"))
                 builder.AddPaymentMeans(means);
             builder.SetVatCategory(VatCategory.Standard);
             using var address = Address.Create("SA", Field(seller, "city"), Field(seller, "street"),
