@@ -85,3 +85,68 @@ fn an_invoice_with_too_many_bytes_is_too_large_to_write_and_to_sign() {
         })
     ));
 }
+
+#[test]
+fn every_limit_has_a_name_a_value_and_a_sentence() {
+    for (limit, name, max, sentence) in [
+        (
+            XmlLimit::Bytes,
+            "bytes",
+            8 * 1024 * 1024,
+            "its XML is longer than 8388608 bytes",
+        ),
+        (
+            XmlLimit::Elements,
+            "elements",
+            100_000,
+            "its XML has more than 100000 elements",
+        ),
+        (
+            XmlLimit::Nodes,
+            "nodes",
+            100_000,
+            "its XML has more than 100000 nodes",
+        ),
+        (
+            XmlLimit::Depth,
+            "depth",
+            128,
+            "its XML is nested deeper than 128 elements",
+        ),
+    ] {
+        assert_eq!(limit.as_str(), name);
+        assert_eq!(limit.max(), max);
+        assert_eq!(limit.to_string(), sentence);
+    }
+}
+
+#[test]
+fn xml_that_is_passed_in_has_the_same_limits() {
+    let signer = common::fixture_signer();
+    let limit_of = |xml: &str| match signer.sign_xml(xml) {
+        Err(SigningError::TooLarge { limit }) => limit,
+        other => panic!("{:?}", other.map(|xml| xml.len())),
+    };
+
+    let deep = format!("{}{}", "<a>".repeat(200), "</a>".repeat(200));
+    assert_eq!(limit_of(&deep), XmlLimit::Depth);
+    let wide = format!("<a>{}</a>", "<b/>".repeat(100_000));
+    assert_eq!(limit_of(&wide), XmlLimit::Elements);
+    let long = "!".repeat(XmlLimit::Bytes.max() + 1);
+    assert_eq!(limit_of(&long), XmlLimit::Bytes);
+
+    // The hash of XML has them too, and an invoice that cannot be written says so in its
+    // details.
+    assert!(matches!(
+        fatoora_core::invoice::compute_invoice_hash(&deep),
+        Err(SigningError::TooLarge {
+            limit: XmlLimit::Depth
+        })
+    ));
+    let error = Error::from(invoice(10_000).to_xml().unwrap_err());
+    assert_eq!(error.kind(), ErrorKind::InvalidInput);
+    let details: serde_json::Value = serde_json::from_str(&error.details_json()).unwrap();
+    assert_eq!(details["type"], "invoice_too_large");
+    assert_eq!(details["limit"], "bytes");
+    assert_eq!(details["max"], 8 * 1024 * 1024);
+}

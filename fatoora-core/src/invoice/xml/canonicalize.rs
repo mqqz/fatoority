@@ -466,4 +466,18 @@ mod tests {
             Err(DigestInputError::TooLarge(XmlLimit::Elements))
         ));
     }
+
+    #[test]
+    fn validation_gets_the_limit_as_text() {
+        let too_large = DigestInputError::TooLarge(XmlLimit::Nodes);
+        assert_eq!(
+            String::from(too_large),
+            "the invoice is too large: its XML has more than 100000 nodes"
+        );
+        assert_eq!(DigestInputError::from("other").to_string(), "other");
+        assert_eq!(
+            String::from(DigestInputError::from("other".to_owned())),
+            "other"
+        );
+    }
 }
