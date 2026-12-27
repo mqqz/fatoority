@@ -41,6 +41,16 @@ With bindings and support for many programming languages:
 
 - 🔌 Also, a Command Line Interface (CLI) Tool  <a href="https://crates.io/crates/fatoora-cli"><img src="https://img.shields.io/crates/v/fatoora-cli?logo=rust&label=fatoora-cli" alt="fatoora-cli Crates.io Version"/></a>
 
+## 🏆 Why use fatoority for ZATCA e-invoicing?
+
+- 🚀 **Faster than the official ZATCA SDK.** In our benchmarks, signing an e-invoice is over 10× faster than ZATCA's .NET SDK and over 3× faster than its Java SDK. Validation takes under 2 ms, which is more than 200× faster than the .NET SDK and about 75× to 85× faster than the Java one. [See the ZATCA SDK benchmarks](https://docs.fatoority.com/benchmarks/) and run them yourself.
+- 📴 **Works offline.** Create UBL XML invoices, sign them, validate them and generate ZATCA QR codes on your own machine. You only need a connection to talk to ZATCA, and you never have to install the official SDK.
+- ✅ **Finds invoice errors before you submit.** All 257 business rules from ZATCA's SDK run locally, along with the UBL schemas. Each problem comes with its rule code, so you know [what to fix](https://docs.fatoority.com/guides/validation/). ZATCA still has the final say when you send the invoice.
+- 📱 **Runs where your app runs.** Add Saudi e-invoicing to a server, a browser app through WebAssembly, a Flutter app for mobile or desktop, or a native Android app. Every language uses the same Rust core, so you get the same totals and hashes everywhere.
+- 📨 **Connects to the Fatoora platform for you.** Onboard a device and get its CSID, renew it, then report simplified invoices and clear standard ones with the built-in [ZATCA API client](https://docs.fatoority.com/guides/api/). If you already have an HTTP client you like, use that instead.
+- 🔐 **Lets you keep the private key in your HSM.** [Sign ZATCA invoices with an HSM or cloud KMS](https://docs.fatoority.com/guides/external-signing/), and the key never leaves it.
+- 🧪 **Tested against the official SDK.** We compare hashes, signatures, QR codes and validation results with recorded output from ZATCA's SDK, and fuzz the code on top of that. Here's [what our ZATCA SDK compatibility tests cover](https://docs.fatoority.com/development/sdk-parity/) and where we differ.
+
 > **Disclaimer**:
 > `fatoority` is not affiliated, associated, authorized, endorsed by, or in any way officially connected with ZATCA (Zakat, Tax and Customs Authority), or any of its subsidiaries or its affiliates.
 > The official ZATCA website can be found at https://zatca.gov.sa.
@@ -67,16 +77,6 @@ For local XML output, start with [invoice creation](https://docs.fatoority.com/g
 | 𖣯 [QR Generation](https://docs.fatoority.com/guides/qr/) | Generate base64 QR payloads or read them from signed XML. |
 | 📩 [CSR Generation](https://docs.fatoority.com/guides/csr/) | Generate signing keys and certificate requests for device onboarding. |
 | 📨 [API Requests](https://docs.fatoority.com/guides/api/) | Obtain and renew credentials, check compliance, report simplified invoices, and request standard-invoice clearance. |
-
-### Why use fatoority?
-
-- 🚀 **It's fast.** In our benchmarks, signing is over 10× faster than ZATCA's own .NET SDK and over 3× faster than its Java SDK. Validating an invoice takes under 2 ms, which is more than 200× faster than the .NET SDK and about 75× to 85× faster than the Java one. [See the numbers and run them yourself](https://docs.fatoority.com/benchmarks/).
-- 📴 **It works offline.** Create, hash, sign and validate invoices and make their QR codes on your own machine. You only need a connection to talk to ZATCA, and you never have to install the official SDK.
-- ✅ **It finds mistakes before you submit.** All 257 business rules from ZATCA's SDK run locally, along with the UBL schemas. Each problem comes with its rule code, so you know what to fix. ZATCA still has the final say when you send the invoice.
-- 📱 **It runs where your app runs.** Use it on a server, in the browser through WebAssembly, in a Flutter app for mobile or desktop, or in a native Android app. Every language uses the same Rust core, so you get the same totals and hashes everywhere.
-- 🔐 **Your private key can stay in your HSM.** Keep it in an HSM or a cloud KMS and [sign from there](https://docs.fatoority.com/guides/external-signing/).
-- 📨 **It talks to ZATCA for you.** Onboard a device, renew its credentials, and report or clear invoices with the built-in client. If you already have an HTTP client you like, use that instead.
-- 🧪 **It's tested against the official SDK.** We compare hashes, signatures, QR codes and validation results with recorded output from ZATCA's SDK, and fuzz the code on top of that. [Here's what we cover](https://docs.fatoority.com/development/sdk-parity/) and where we differ.
 
 ## 📥 Installation
 <details>
