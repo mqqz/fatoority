@@ -253,9 +253,12 @@ class WorkflowPaths(unittest.TestCase):
             sample = path.replace('**', 'file').replace('*', 'x')
             self.assertIn('rust', selected(sample), path)
         for path in ['fatoora-core/src/api.rs', 'fatoora-core/tests/csr.rs', 'fatoora-cli/src/main.rs',
-                     'docs/assets/examples/certificate.pem', 'docs/assets/examples/rust/external-signing.rs']:
+                     'docs/assets/examples/certificate.pem', 'docs/assets/examples/rust/external-signing.rs',
+                     'docs/assets/examples/sdk/rust/axum.rs', 'docs/assets/examples/journey/rust/src/main.rs',
+                     'docs/assets/examples/journey/input.json']:
             self.assertTrue(included(path, crates), path)
-        for path in ['scripts/build_js.py', 'bindings/js/package.json', 'bindings/c/fatoora.h']:
+        for path in ['scripts/build_js.py', 'bindings/js/package.json', 'bindings/c/fatoora.h',
+                     'docs/assets/examples/sdk/python/main.py', 'docs/assets/examples/journey/java/pom.xml']:
             self.assertFalse(included(path, crates), path)
 
     def test_full_matrix_runs_before_every_publication(self):
