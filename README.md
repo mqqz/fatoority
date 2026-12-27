@@ -41,12 +41,12 @@ With bindings and support for many programming languages:
 
 - 🔌 Also, a Command Line Interface (CLI) Tool  <a href="https://crates.io/crates/fatoora-cli"><img src="https://img.shields.io/crates/v/fatoora-cli?logo=rust&label=fatoora-cli" alt="fatoora-cli Crates.io Version"/></a>
 
-## 🏆 Why use fatoority for ZATCA e-invoicing?
+## Why use fatoority for ZATCA e-invoicing?
 
-- 🚀 **Fast, and light enough for serverless.** Signs invoices over 10× faster than ZATCA's .NET SDK and validates them over 200× faster (over 3× and about 75× for Java). A new .NET process starts and signs an invoice in about 50 ms, and the library adds 16 MB to your app instead of 105 MB. [See the ZATCA SDK benchmarks](https://docs.fatoority.com/benchmarks/).
-- 📴 **Works offline.** Everything except the calls to ZATCA runs on your own machine, and you don't need to install the official SDK.
-- 📱 **Runs where your app runs.** Add Saudi e-invoicing to a server, a browser, a Flutter app or a native Android app. They all share one Rust core, so an invoice comes out the same everywhere.
-- 🧪 **Tested hard.** Over 1,000 tests cover 98% of the Rust code. We fuzz the XML, QR and signing inputs, run property tests on the calculations, and [check our results against ZATCA's own SDK](https://docs.fatoority.com/development/sdk-parity/).
+- 📦 **No official SDK to install.** Signing, validation and QR generation run inside your app, with no extra Java runtime or command-line tool to call. The only network calls are the ones to ZATCA.
+- ✅ **Checked against ZATCA's SDK.** We compare our hashes, signatures, QR codes and validation results with [output recorded from the official SDK](https://docs.fatoority.com/development/sdk-parity/). Over 1,000 tests cover 98% of the Rust code, with fuzzing on XML, QR and signing inputs and property tests on the calculations.
+- 📱 **One core, every platform.** Use any of the languages above on a server, or build for the browser, Flutter and native Android. They all share one Rust core, so an invoice comes out the same everywhere.
+- 🚀 **Small and fast enough for serverless.** In .NET, fatoority adds 16 MB to your app, while ZATCA's SDK adds 105 MB. Starting a new process and signing one invoice takes about 50 ms with fatoority and 250 ms with ZATCA's SDK. Once it's running, validation is over 200× faster than ZATCA's .NET SDK and about 75× faster than its Java SDK. [See the ZATCA SDK benchmarks](https://docs.fatoority.com/benchmarks/).
 
 > **Disclaimer**:
 > `fatoority` is not affiliated, associated, authorized, endorsed by, or in any way officially connected with ZATCA (Zakat, Tax and Customs Authority), or any of its subsidiaries or its affiliates.
