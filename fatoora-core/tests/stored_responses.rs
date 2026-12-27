@@ -12,8 +12,8 @@ mod recovery {
 
 use fatoora_core::ErrorKind;
 use fatoora_core::api::{
-    CsidCredentials, InvoiceOperation, InvoiceOutcome, ProductionCsid, RenewalOutcome,
-    ReportingStatus, ValidationResponse, ZatcaClient, ZatcaError,
+    CsidCredentials, HttpResponse, InvoiceOperation, InvoiceOutcome, ProductionCsid,
+    RenewalOutcome, ReportingStatus, ValidationResponse, ZatcaClient, ZatcaError,
 };
 use fatoora_core::config::{Config, Environment};
 use serde::{Deserialize, Serialize};
@@ -129,4 +129,65 @@ fn stored_operation_names_are_stable() {
         );
     }
     assert!(serde_json::from_str::<InvoiceOperation>("\"Unknown\"").is_err());
+}
+
+/// The body of an incomplete response can look like a whole answer, or be empty.
+#[test]
+fn a_stored_incomplete_response_never_gives_an_outcome() {
+    use InvoiceOperation::*;
+    let accepted = r#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED","clearanceStatus":"CLEARED"}"#;
+    for operation in [Reporting, Clearance, Compliance, StandardReporting] {
+        for body in ["", "{", accepted] {
+            for (status, body_matters) in [
+                (200, true),
+                (202, true),
+                (208, true),
+                (303, operation == Clearance),
+                (400, true),
+                (401, false),
+                (409, true),
+                (429, false),
+                (503, false),
+            ] {
+                let context = format!("{operation:?} {status} {body:?}");
+                let headers = || [("retry-after".to_owned(), "7".to_owned())];
+                let stored = || HttpResponse::new(status, headers(), body);
+
+                let cut = stored().interrupted("lost");
+                assert!(!cut.is_complete());
+                let error = ValidationResponse::decode_http_response(operation, &cut).unwrap_err();
+                let too_large =
+                    ValidationResponse::decode_http_response(operation, &stored().too_large(5))
+                        .unwrap_err();
+                if body_matters {
+                    assert!(
+                        matches!(&error, ZatcaError::ResponseRead { http_status, message }
+                            if *http_status == status && message == "lost"),
+                        "{context}: {error:?}"
+                    );
+                    assert!(
+                        matches!(too_large, ZatcaError::ResponseTooLarge { http_status, limit: 5 }
+                            if http_status == status),
+                        "{context}: {too_large:?}"
+                    );
+                } else {
+                    // The status says enough, and the partial body is left out.
+                    let ZatcaError::Response(response) = &error else {
+                        panic!("{context}: {error:?}");
+                    };
+                    assert_eq!((response.http_status(), response.body()), (status, ""));
+                    assert_eq!(error.retry_after(), Some(std::time::Duration::from_secs(7)));
+                    assert_eq!(format!("{error:?}"), format!("{too_large:?}"));
+                }
+
+                // A complete response gives the same as its status and body.
+                let whole = ValidationResponse::decode_http_response(operation, &stored());
+                let plain = ValidationResponse::decode_response(operation, status, body.as_bytes());
+                assert_eq!(whole.is_ok(), plain.is_ok(), "{context}");
+                if let (Ok(whole), Ok(plain)) = (whole, plain) {
+                    assert_eq!(format!("{whole:?}"), format!("{plain:?}"));
+                }
+            }
+        }
+    }
 }

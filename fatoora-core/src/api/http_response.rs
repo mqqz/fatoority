@@ -55,10 +55,10 @@ impl std::fmt::Debug for HttpResponse {
 }
 
 impl HttpResponse {
-    /// A complete response that you received yourself, for example with your own HTTP
+    /// A response that you received yourself, for example with your own HTTP
     /// client or in a test. With its headers, an error has the time to
     /// [wait](Self::retry_after), which the shorter `decode(status, body)` of a request
-    /// cannot know.
+    /// cannot know. If part of the body is missing, add [`interrupted`](Self::interrupted).
     ///
     /// # Examples
     /// ```rust
@@ -89,15 +89,23 @@ impl HttpResponse {
         self.headers.push((name, value));
     }
 
-    /// For the bindings that send requests themselves: the body stopped early.
-    #[doc(hidden)]
+    /// The same response with a body that broke off, for example because the connection was
+    /// lost. It is not [complete](Self::is_complete) then.
+    ///
+    /// Use this for a response that you received or stored yourself, before you decode it with
+    /// [`ValidationResponse::decode_http_response`](super::ValidationResponse::decode_http_response)
+    /// or `decode_response` of the request. If the body matters, the result is
+    /// [`ZatcaError::ResponseRead`] with `message`, which says why the body is missing.
     pub fn interrupted(mut self, message: impl Into<String>) -> Self {
         self.unread = Some(Unread::Interrupted(message.into()));
         self
     }
 
-    /// For the bindings that send requests themselves: the body is larger than `limit`.
-    #[doc(hidden)]
+    /// The same response with a body that was not read to the end, because it has more than
+    /// `limit` bytes. It is not [complete](Self::is_complete) then.
+    ///
+    /// Like [`interrupted`](Self::interrupted), but the result is
+    /// [`ZatcaError::ResponseTooLarge`].
     pub fn too_large(mut self, limit: usize) -> Self {
         self.unread = Some(Unread::TooLarge(limit));
         self
@@ -132,7 +140,9 @@ impl HttpResponse {
     /// Whether the whole body was read. It is not if the connection broke, the request
     /// timed out or the body is larger than the limit of the client.
     ///
-    /// Do not store an incomplete response as ZATCA's answer.
+    /// If you store an incomplete response, store that it is incomplete too. It is not ZATCA's
+    /// whole answer: read it later with [`interrupted`](Self::interrupted) and
+    /// [`ValidationResponse::decode_http_response`](super::ValidationResponse::decode_http_response).
     pub fn is_complete(&self) -> bool {
         self.unread.is_none()
     }

@@ -152,6 +152,11 @@ The old names still work and are deprecated.
   credentials. Store the three values, and a restarted program reads the same
   outcome or error again. `InvoiceRequest::decode` and the client use the same
   decoder.
+- `ValidationResponse::decode_http_response` decodes a stored `HttpResponse` with only the
+  operation, by the same rules as `InvoiceRequest::decode_response`. With the new public
+  `HttpResponse::interrupted` and `too_large` you say that part of the body is missing. Such a
+  response is never accepted and never a duplicate, which `ValidationResponse::decode_response`
+  could not know.
 - `ComplianceCsid::decode_response`, `ProductionCsid::decode_response` and
   `RenewalOutcome::decode_response` do the same for credentials. They take the
   environment, which the response does not contain.

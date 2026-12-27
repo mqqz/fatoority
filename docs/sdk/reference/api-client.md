@@ -594,10 +594,30 @@ you decode it.
 | --- | --- |
 | `{{ names[0] }}` | The HTTP status |
 | `{{ names[1] }}` | The bytes of the body, unchanged. If the body is not complete, the part that arrived. |
-| `{{ names[2] }}` | Whether the whole body arrived. Do not store the answer if it did not. |
+| `{{ names[2] }}` | Whether the whole body arrived. {% if slug == "rust" %}If you store an answer that broke off, [store this too](#incomplete-responses).{% else %}Do not store the answer if it did not.{% endif %} |
 | `{{ names[3] }}` | All headers. If the gateway sends a request ID, it is here, and it helps when you ask ZATCA for support. |
 | `{{ names[4] }}` | How long the server asks you to wait, from the `Retry-After` header, if it is there |
 
+{% if slug == "rust" %}
+#### An answer that broke off { #incomplete-responses }
+
+An answer without its whole body still has a status, and that can tell you what to do next. To read it after a
+restart, store that it is incomplete, and say so when you decode it:
+
+```rust
+let mut response = HttpResponse::new(status, [], body);
+if !is_complete {
+    response = response.interrupted("the stored body is incomplete");
+}
+let result = ValidationResponse::decode_http_response(operation, &response);
+```
+
+This follows the same rules as `decode_response` of the request. An incomplete answer is never accepted and never
+a duplicate. You get `ZatcaError::ResponseRead` if the body matters, and the error of the status if it does not,
+such as for HTTP 503. `should_resend_to_confirm` tells you whether to send the same signed XML again.
+`ValidationResponse::decode_response` cannot know that a part is missing, so only use it for a complete body.
+
+{% endif %}
 A request only goes to the address it was prepared for. A client with another endpoint refuses it.
 
 {% if slug not in ("python", "dart") %}

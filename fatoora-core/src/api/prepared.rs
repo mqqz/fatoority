@@ -140,26 +140,16 @@ impl InvoiceRequest {
     }
     /// Decodes a response from [`ZatcaClient::send`].
     ///
-    /// An error status is read from the status alone if its body is not complete, except
-    /// HTTP 400 and 409, and HTTP 303 for a clearance: their body says more, and the same
-    /// request gives it again.
+    /// To decode a stored response without the request, use
+    /// [`ValidationResponse::decode_http_response`].
     ///
     /// # Errors
-    /// The same as [`ValidationResponse::decode_response`], and [`ZatcaError::ResponseRead`] or
-    /// [`ZatcaError::ResponseTooLarge`] if the body is not
-    /// [complete](HttpResponse::is_complete).
+    /// The same as [`ValidationResponse::decode_http_response`].
     pub fn decode_response(
         &self,
         response: &HttpResponse,
     ) -> Result<ValidationResponse, ZatcaError> {
-        response.decode_with(
-            |status| match status {
-                400 | 409 => false,
-                303 => self.operation != InvoiceOperation::Clearance,
-                _ => !is_success(status),
-            },
-            |status, body| self.decode(status, body),
-        )
+        ValidationResponse::decode_http_response(self.operation, response)
     }
 }
 
@@ -490,7 +480,7 @@ pub(super) fn check_status(status: u16) -> Result<http::StatusCode, ZatcaError> 
     http::StatusCode::from_u16(status).map_err(|e| ZatcaError::InvalidResponse(e.to_string()))
 }
 
-fn is_success(status: u16) -> bool {
+pub(super) fn is_success(status: u16) -> bool {
     (200..300).contains(&status)
 }
 
