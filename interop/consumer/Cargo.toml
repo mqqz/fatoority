@@ -21,7 +21,7 @@ uuid = { version = "1", features = ["v4"] }
 base64ct = { version = "1", features = ["alloc"] }
 # The date libraries that an application can already have.
 chrono = { version = "0.4", default-features = false, features = ["std"] }
-jiff = { version = "0.2", default-features = false, features = ["std"] }
+jiff = { version = "1", default-features = false, features = ["std"] }
 tempfile = "3"
 time = "0.3"
 # Plays ZATCA's certificate authority.

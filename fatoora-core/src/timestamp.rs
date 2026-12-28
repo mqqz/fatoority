@@ -1,6 +1,6 @@
 //! The time type of the public API. The date library behind it stays inside the crate.
 use crate::invoice::InvoiceError;
-use chrono::{DateTime, Datelike, FixedOffset, NaiveDateTime, SecondsFormat, Utc};
+use chrono::{DateTime, Datelike, FixedOffset, SecondsFormat, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{fmt, str::FromStr};
@@ -28,15 +28,18 @@ use std::{fmt, str::FromStr};
 /// ```
 ///
 /// # Other date libraries
-/// Convert through [`SystemTime`], which `chrono`, `time` and `jiff` all convert from and to:
+/// Convert through [`SystemTime`]:
 /// ```
 /// use fatoora_core::Timestamp;
 /// use std::time::SystemTime;
 ///
 /// # let date_time = SystemTime::now();
-/// // `date_time` is a `chrono::DateTime`, `time::OffsetDateTime` or `jiff::Timestamp`.
+/// // A `chrono::DateTime` or a `time::OffsetDateTime`:
 /// let time = Timestamp::try_from(SystemTime::from(date_time))?;
-/// # let _ = time; Ok::<(), fatoora_core::invoice::InvoiceError>(())
+/// # let _ = time;
+/// // A `jiff::Timestamp`:
+/// let time = Timestamp::try_from(SystemTime::try_from(date_time)?)?;
+/// # let _ = time; Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// # Calculating
@@ -104,8 +107,24 @@ impl Timestamp {
         DateTime::from_timestamp(seconds, nanoseconds).and_then(Self::new)
     }
 
-    pub(crate) fn from_naive_utc(time: NaiveDateTime) -> Option<Self> {
-        Self::new(time.and_utc())
+    /// Exactly `YYYY-MM-DDTHH:MM:SS`, without the other forms of RFC 3339, at `offset`.
+    pub(crate) fn from_clock(clock: &str, offset: &str) -> Option<Self> {
+        let exact = clock.len() == 19 && clock.as_bytes()[10] == b'T';
+        exact
+            .then(|| Self::parse(&format!("{clock}{offset}")).ok())
+            .flatten()
+    }
+
+    /// Exactly `YYYY-MM-DD` and `HH:MM:SS`, as an invoice has them. `24:00:00` is the end of
+    /// the day.
+    pub(crate) fn from_date_and_time(date: &str, time: &str, offset: &str) -> Option<Self> {
+        if time == "24:00:00" {
+            let start = Self::from_date_and_time(date, "00:00:00", offset)?;
+            return Self::from_unix(start.0.timestamp() + 24 * 60 * 60, 0);
+        }
+        (date.len() == 10)
+            .then(|| Self::from_clock(&format!("{date}T{time}"), offset))
+            .flatten()
     }
 
     #[cfg(test)]
@@ -171,11 +190,15 @@ impl TryFrom<SystemTime> for Timestamp {
         i64::try_from(nanoseconds.div_euclid(SECOND))
             .ok()
             .and_then(|seconds| Self::from_unix(seconds, nanoseconds.rem_euclid(SECOND) as u32))
-            .ok_or_else(|| InvoiceError::InvalidTimestamp(format!("{time:?}")))
+            .ok_or_else(|| {
+                InvoiceError::InvalidTimestamp("a system time outside the years 0 to 9999".into())
+            })
     }
 }
 
 impl From<Timestamp> for SystemTime {
+    /// On Windows, a `SystemTime` has steps of 100 ns, so the last two digits are dropped.
+    ///
     /// # Panics
     /// Panics if the platform's `SystemTime` cannot hold the moment: before 1970 on WebAssembly,
     /// and possibly before 1601 on Windows.

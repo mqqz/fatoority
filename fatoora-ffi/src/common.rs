@@ -174,8 +174,12 @@ pub(crate) fn timestamp(
     value: &diplomat_runtime::DiplomatStr,
     label: &str,
 ) -> Result<fatoora_core::Timestamp, Box<ffi::BindingError>> {
-    fatoora_core::Timestamp::parse(text(value)?)
-        .map_err(|_| local_error(1, &format!("{label} must be an RFC 3339 time")))
+    fatoora_core::Timestamp::parse(text(value)?).map_err(|_| {
+        local_error(
+            1,
+            &format!("{label} must be a valid RFC 3339 time in the years 0 to 9999"),
+        )
+    })
 }
 
 /// A consumable pending signature: the prehash stays readable after `finish`.

@@ -30,14 +30,14 @@ fn times_and_dates_of_other_libraries_convert() -> Result<()> {
     assert_eq!((time, date.as_str()), (expected, "2026-02-28"));
 
     let date_time: jiff::Timestamp = text.parse()?;
-    let time = Timestamp::try_from(SystemTime::from(date_time))?;
+    let time = Timestamp::try_from(SystemTime::try_from(date_time)?)?;
     assert_eq!(
         jiff::Timestamp::try_from(SystemTime::from(time))?,
         date_time
     );
     let date = InvoiceDate::parse(
         date_time
-            .to_zoned(jiff::tz::TimeZone::UTC)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .date()
             .to_string(),
     )?;

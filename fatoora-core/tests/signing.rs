@@ -248,6 +248,7 @@ fn malformed_signing_timestamps_fail_without_poisoning_the_signer() {
     for (from, to, label) in [
         ("2024-01-01", "2024-02-30", "issue date"),
         ("12:30:00", "25:30:00", "issue time"),
+        ("12:30:00", "12:30:60", "issue time"),
     ] {
         assert!(unsigned.contains(from));
         let error = signer

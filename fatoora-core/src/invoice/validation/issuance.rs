@@ -435,7 +435,7 @@ fn check_certificate(
         push(
             code,
             Severity::Error,
-            format!("The signing certificate {reason} {}", limit),
+            format!("The signing certificate {reason} {}", limit.to_utc_string()),
             None,
         );
     }

@@ -18,7 +18,6 @@ pub use qr::{QrCodeError, QrResult};
 pub use submission::SubmissionJsonProblem;
 pub use xml::parse::ParseError;
 
-use chrono::NaiveDate;
 use iso_currency::Currency as IsoCurrency;
 use isocountry::CountryCode as IsoCountryCode;
 use serde::{Deserialize, Serialize};
@@ -96,7 +95,7 @@ pub enum InvoiceError {
     #[error("Invalid currency code: {0}")]
     InvalidCurrencyCode(String),
     /// The input is not a valid [`Timestamp`], [`IssueTimestamp`] or [`InvoiceTime`].
-    #[error("Invalid invoice timestamp: {0}")]
+    #[error("Invalid timestamp: {0}")]
     InvalidTimestamp(String),
     /// The input is not a valid `YYYY-MM-DD` calendar date.
     #[error("Invalid invoice date: {0}")]
@@ -534,11 +533,7 @@ impl IssueTimestamp {
             Some(clock) => (clock, "Z"),
             None => (value.strip_suffix("+03:00").unwrap_or(value), "+03:00"),
         };
-        // No fraction, and none of the other forms of RFC 3339.
-        let exact = clock.len() == 19 && clock.as_bytes()[10] == b'T';
-        exact
-            .then(|| Timestamp::parse(&format!("{clock}{offset}")).ok())
-            .flatten()
+        Timestamp::from_clock(clock, offset)
             .map(|moment| match offset {
                 "Z" => Self::in_utc(moment),
                 _ => moment.into(),
@@ -642,7 +637,7 @@ impl TryFrom<&str> for IssueTimestamp {
 pub struct InvoiceDate(String);
 
 impl InvoiceDate {
-    /// Parses a trimmed `YYYY-MM-DD` calendar date and stores it in canonical form.
+    /// Parses a trimmed `YYYY-MM-DD` calendar date.
     ///
     /// The date types of `chrono`, `time` and `jiff` give this text:
     /// `InvoiceDate::parse(date.to_string())`.
@@ -652,9 +647,10 @@ impl InvoiceDate {
     /// format or is not a real calendar date.
     pub fn parse<S: Into<String>>(s: S) -> Result<Self> {
         let value = s.into().trim().to_string();
-        let parsed = NaiveDate::parse_from_str(&value, DATE_FORMAT)
-            .map_err(|_| InvoiceError::InvalidIssueDate(value.clone()))?;
-        Ok(Self(parsed.format(DATE_FORMAT).to_string()))
+        match Timestamp::from_date_and_time(&value, "00:00:00", "Z") {
+            Some(_) => Ok(Self(value)),
+            None => Err(InvoiceError::InvalidIssueDate(value)),
+        }
     }
 
     /// Returns the date as `YYYY-MM-DD`.
@@ -709,7 +705,7 @@ pub struct InvoiceTime(String);
 impl InvoiceTime {
     /// Parses a trimmed `HH:MM:SS` time with an optional trailing `Z` (UTC), which is preserved.
     ///
-    /// Exactly eight clock characters are required; `24:00:00` is also accepted.
+    /// `24:00:00` is also accepted. A leap second, such as `23:59:60`, is not.
     ///
     /// # Errors
     /// Returns [`InvoiceError::InvalidTimestamp`] if the clock part is not a valid
@@ -717,16 +713,10 @@ impl InvoiceTime {
     pub fn parse(value: impl Into<String>) -> Result<Self> {
         let value = value.into().trim().to_owned();
         let clock = value.strip_suffix('Z').unwrap_or(&value);
-        if clock == "24:00:00" {
-            return Ok(Self(value));
+        match Timestamp::from_date_and_time("2000-01-01", clock, "Z") {
+            Some(_) => Ok(Self(value)),
+            None => Err(InvoiceError::InvalidTimestamp(value)),
         }
-        let time = chrono::NaiveTime::parse_from_str(clock, "%H:%M:%S")
-            .map_err(|_| InvoiceError::InvalidTimestamp(value.clone()))?;
-        if clock.len() != 8 {
-            return Err(InvoiceError::InvalidTimestamp(value));
-        }
-        let suffix = if value.ends_with('Z') { "Z" } else { "" };
-        Ok(Self(format!("{}{suffix}", time.format("%H:%M:%S"))))
     }
     /// Returns the time as `HH:MM:SS` or `HH:MM:SSZ`, matching the parsed input.
     pub fn as_str(&self) -> &str {
@@ -766,9 +756,6 @@ impl TryFrom<&str> for InvoiceTime {
         InvoiceTime::parse(value)
     }
 }
-
-/// Format of [`InvoiceDate`].
-const DATE_FORMAT: &str = "%Y-%m-%d";
 
 /// Builds the validation error reported for a blank identifier.
 fn empty_field_error(field: InvoiceField) -> InvoiceError {

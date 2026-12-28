@@ -2,7 +2,7 @@
 //! inside the crate. A comment marks where such libraries differ.
 use fatoora_core::Timestamp;
 use fatoora_core::invoice::validation::{Validator, ZatcaValidationOptions, ZatcaValidationReport};
-use fatoora_core::invoice::{InvoiceDate, InvoiceError, IssueTimestamp};
+use fatoora_core::invoice::{InvoiceDate, InvoiceError, InvoiceTime, IssueTimestamp};
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -306,9 +306,54 @@ fn an_invoice_date_is_the_date_in_riyadh() {
 
 /// The date types of `chrono`, `time` and `jiff` give this text.
 #[test]
-fn an_invoice_date_is_read_from_the_text_of_a_date_type() {
-    for date in ["2026-02-28", "2024-02-29", "0001-01-01", "9999-12-31"] {
-        assert_eq!(InvoiceDate::parse(date).unwrap().as_str(), date);
+fn a_date_and_a_clock_have_one_form() {
+    for date in ["2026-02-28", "2024-02-29", "0000-01-01", "9999-12-31"] {
+        assert_eq!(
+            InvoiceDate::parse(format!(" {date}\n")).unwrap().as_str(),
+            date
+        );
+    }
+    // `chrono` reads most of these.
+    for date in [
+        "2026-3-1",
+        "+2026-03-01",
+        "2026- 3-1",
+        "2026-\n3-1",
+        "2026-\u{a0}03-1",
+        "26-3-1",
+        "-1-3-1",
+        "-001-03-01",
+        "+262142-12-31",
+        "10000-01-01",
+        "2026-02-29",
+        "2026/03/01",
+        "",
+    ] {
+        assert!(
+            matches!(InvoiceDate::parse(date), Err(InvoiceError::InvalidIssueDate(value)) if value == date),
+            "{date:?}"
+        );
+    }
+    for time in ["00:00:00", "23:59:59Z", "24:00:00", "24:00:00Z"] {
+        assert_eq!(InvoiceTime::parse(time).unwrap().as_str(), time);
+    }
+    for time in [
+        "12: 9:00",
+        "9:00:00",
+        "12:00",
+        "12:00:60",
+        "23:59:60Z",
+        "24:00:01",
+        "12:00:00.5",
+        "12:00:00z",
+        "12:00:00+03:00",
+        "+1:00:00",
+        "",
+    ] {
+        assert!(
+            matches!(InvoiceTime::parse(time), Err(InvoiceError::InvalidTimestamp(value)) if value == time),
+            "{time:?}"
+        );
     }
 }
 

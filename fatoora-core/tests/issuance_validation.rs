@@ -311,12 +311,12 @@ fn the_certificate_must_be_valid_at_the_evaluation_time() {
         (
             "2024-01-11T09:19:29Z",
             "CERTIFICATE_NOT_YET_VALID",
-            "The signing certificate is not valid before 2024-01-11T12:19:30+03:00",
+            "The signing certificate is not valid before 2024-01-11T09:19:30Z",
         ),
         (
             "2029-01-09T09:19:31Z",
             "CERTIFICATE_EXPIRED",
-            "The signing certificate expired at 2029-01-09T12:19:30+03:00",
+            "The signing certificate expired at 2029-01-09T09:19:30Z",
         ),
     ] {
         let error = check(time).unwrap_err();

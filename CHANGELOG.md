@@ -63,12 +63,13 @@ The old names still work and are deprecated.
   `chrono`, `time` and `jiff`. See
   [the guide](https://docs.fatoority.com/guides/migrate-0.9/#timestamp).
 - `InvoiceTimestamp` is removed. `Timestamp` replaces it.
-- Text for a time must have the exact form. An issue time such as `2026-3-1T9:00:00Z`, a leap
-  second such as `23:59:60`, and `evaluated_at` as `2026-03-01T09:00:00+0300` in the JSON of the
-  validation options were accepted. A time outside the years 0 to 9999 in UTC is an error too.
-  This applies to every binding and the command line.
-- The messages about an expired certificate, or one that is not valid yet, state the time in
-  Riyadh time. They stated it in UTC. This applies to every binding and the command line.
+- Text for a date or time must have the exact form, also in the XML of an invoice. Dates such
+  as `2026-3-1` or `22-8-7`, which was the year 22, a leap second such as `23:59:60`, and
+  `evaluated_at` as `2026-03-01T09:00:00+0300` in the JSON of the validation options were
+  accepted. A time outside the years 0 to 9999 in UTC is an error too. This applies to every
+  binding and the command line.
+- `evaluated_at` in saved `ZatcaValidationOptions` is written in Riyadh time, not with the
+  offset that it was given.
 - `InvoiceData::issue_datetime` returns this `IssueTimestamp`, on the clock that the invoice
   states. It was the moment in UTC, which gave a new invoice that was built from it the date of
   the day before, for sales between 00:00 and 03:00 in Riyadh. `issue_datetime().timestamp()` is

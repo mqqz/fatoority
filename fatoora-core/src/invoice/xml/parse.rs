@@ -15,7 +15,6 @@ use crate::invoice::{
     SubmissionJsonProblem, VatCategory, VatId,
 };
 use base64ct::{Base64, Encoding};
-use chrono::{NaiveDateTime, NaiveTime};
 use roxmltree::Document;
 use std::path::Path;
 use thiserror::Error;
@@ -249,7 +248,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         ctx.basic("DocumentCurrencyCode").content(),
         "DocumentCurrencyCode",
     )?;
-    let issue_datetime = parse_datetime(&issue_date, &issue_time)?;
+    let issue_datetime = parse_issue_time(&issue_date, &issue_time)?;
     let currency_code =
         CurrencyCode::parse(&currency_code).map_err(|_| ParseError::InvalidValue {
             field: "DocumentCurrencyCode",
@@ -285,11 +284,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         .imported()
         .id(id)
         .uuid(InvoiceUuid::parse(uuid)?)
-        .issue_datetime(IssueTimestamp::from_written(
-            issue_datetime,
-            InvoiceDate::parse(issue_date)?,
-            InvoiceTime::parse(issue_time)?,
-        ))
+        .issue_datetime(issue_datetime)
         .currency(currency_code.clone())
         .previous_invoice_hash(InvoiceHash::parse(previous_invoice_hash)?)
         .invoice_counter(invoice_counter)
@@ -1045,15 +1040,10 @@ fn parse_signed_properties(doc: &Document<'_>) -> Result<SignedProperties, Parse
             .content(),
         "SigningTime",
     )?;
-    let signing_time = chrono::NaiveDateTime::parse_from_str(&signing_time, "%Y-%m-%dT%H:%M:%S")
-        .map_err(|e| ParseError::InvalidValue {
-            field: "SigningTime",
-            value: format!("{signing_time} ({e:?})"),
-        })?;
     let signing_time =
-        Timestamp::from_naive_utc(signing_time).ok_or_else(|| ParseError::InvalidValue {
+        Timestamp::from_clock(&signing_time, "Z").ok_or(ParseError::InvalidValue {
             field: "SigningTime",
-            value: signing_time.to_string(),
+            value: signing_time,
         })?;
 
     let cert_hash = text_required(
@@ -1579,46 +1569,24 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
     Ok(items)
 }
 
-fn parse_datetime(date: &str, time: &str) -> Result<Timestamp, ParseError> {
-    let utc = time.ends_with('Z');
-    let clock = time.strip_suffix('Z').unwrap_or(time);
-    let end_of_day = clock == "24:00:00";
-    let time = NaiveTime::parse_from_str(if end_of_day { "00:00:00" } else { clock }, "%H:%M:%S")
-        .map_err(|e| ParseError::InvalidValue {
-        field: "IssueTime",
-        value: format!("{time} ({e:?})"),
-    })?;
-    let combined = format!("{date}T{}Z", time.format("%H:%M:%S"));
-    let naive = NaiveDateTime::parse_from_str(&combined, "%Y-%m-%dT%H:%M:%SZ").map_err(|e| {
-        ParseError::InvalidValue {
-            field: "IssueDateTime",
-            value: format!("{combined} ({e:?})"),
-        }
-    })?;
-    let naive = if end_of_day {
-        naive
-            .checked_add_signed(chrono::Duration::days(1))
-            .ok_or_else(|| ParseError::InvalidValue {
-                field: "IssueDateTime",
-                value: combined.clone(),
-            })?
-    } else {
-        naive
+/// `cbc:IssueDate` and `cbc:IssueTime`, as signing and reading an invoice take them.
+pub(super) fn parse_issue_time(date: &str, time: &str) -> Result<IssueTimestamp, ParseError> {
+    let invalid = |field, value: &str| ParseError::InvalidValue {
+        field,
+        value: value.to_owned(),
     };
-    let normalized = if utc {
-        naive
-    } else {
-        naive
-            .checked_sub_signed(chrono::Duration::hours(3))
-            .ok_or_else(|| ParseError::InvalidValue {
-                field: "IssueDateTime",
-                value: combined.clone(),
-            })?
+    let time = InvoiceTime::parse(time).map_err(|_| invalid("IssueTime", time))?;
+    let (clock, offset) = match time.as_str().strip_suffix('Z') {
+        Some(clock) => (clock, "Z"),
+        None => (time.as_str(), "+03:00"),
     };
-    Timestamp::from_naive_utc(normalized).ok_or(ParseError::InvalidValue {
-        field: "IssueDateTime",
-        value: combined,
-    })
+    let moment = Timestamp::from_date_and_time(date, clock, offset)
+        .ok_or_else(|| invalid("IssueDateTime", &format!("{date}T{time}")))?;
+    Ok(IssueTimestamp::from_written(
+        moment,
+        InvoiceDate::parse(date)?,
+        time,
+    ))
 }
 
 fn text_required(value: Option<String>, label: &'static str) -> Result<String, ParseError> {
@@ -1673,26 +1641,45 @@ fn check_amount(field: &'static str, value: &str, expected: Decimal) -> Result<(
 }
 
 #[cfg(test)]
-mod timestamp_boundaries {
+mod issue_time {
     use super::*;
 
     #[test]
-    fn overflow_is_reported_without_panicking() {
-        for (date, time) in [
-            (chrono::NaiveDate::MAX.to_string(), "24:00:00Z"),
-            (chrono::NaiveDate::MIN.to_string(), "00:00:00"),
-            // In UTC this is in the year before 0.
-            ("0000-01-01".to_owned(), "02:59:59"),
-            // The XML schema does not allow a leap second.
-            ("2016-12-31".to_owned(), "23:59:60Z"),
+    fn the_end_of_a_day_is_the_next_day() {
+        for (date, time, moment) in [
+            ("2026-02-28", "24:00:00", "2026-03-01T00:00:00+03:00"),
+            ("2026-02-28", "24:00:00Z", "2026-03-01T00:00:00Z"),
+            ("9999-12-31", "24:00:00", "9999-12-31T21:00:00Z"),
         ] {
-            assert!(matches!(
-                parse_datetime(&date, time),
-                Err(ParseError::InvalidValue {
-                    field: "IssueDateTime",
-                    ..
-                })
-            ));
+            let issued = parse_issue_time(date, time).unwrap();
+            assert_eq!(issued.timestamp(), moment.parse().unwrap());
+            assert_eq!(issued.date().as_str(), date);
+            assert_eq!(issued.time().as_str(), time);
+        }
+    }
+
+    #[test]
+    fn other_forms_are_errors_that_name_the_field() {
+        for (date, time, name) in [
+            ("2016-12-31", "23:59:60", "IssueTime"),
+            ("2016-12-31", "23:59:60Z", "IssueTime"),
+            ("2026-03-01", "12:00:60", "IssueTime"),
+            ("2026-03-01", "24:00:01", "IssueTime"),
+            ("2026-03-01", "9:00:00", "IssueTime"),
+            ("22-8-7", "12:00:00", "IssueDateTime"),
+            ("2026-02-30", "12:00:00", "IssueDateTime"),
+            // The year in UTC does not have four digits.
+            ("9999-12-31", "24:00:00Z", "IssueDateTime"),
+            ("0000-01-01", "02:59:59", "IssueDateTime"),
+            ("10000-01-01", "12:00:00", "IssueDateTime"),
+        ] {
+            assert!(
+                matches!(
+                    parse_issue_time(date, time),
+                    Err(ParseError::InvalidValue { field, .. }) if field == name
+                ),
+                "{date} {time}"
+            );
         }
     }
 }

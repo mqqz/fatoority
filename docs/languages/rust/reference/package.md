@@ -60,11 +60,13 @@ fatoora-core = { version = "{{ version }}", features = ["uuid"] }
 offset. As text, a `Timestamp` is in Riyadh time; `to_utc_string()` gives UTC. `.into()` makes an
 `IssueTimestamp` in Riyadh time from it, or the `InvoiceDate` in Riyadh.
 
-A date library is not needed. If your application has one, convert through `std::time::SystemTime`. The same
-line works for a `chrono::DateTime`, a `time::OffsetDateTime` and a `jiff::Timestamp`:
+A date library is not needed. If your application has one, convert through `std::time::SystemTime`:
 
 ```rust
+// chrono::DateTime or time::OffsetDateTime
 let time = Timestamp::try_from(SystemTime::from(date_time))?;
+// jiff::Timestamp
+let time = Timestamp::try_from(SystemTime::try_from(date_time)?)?;
 ```
 
 For the other direction, `SystemTime::from(time)` converts with `.into()`, or with `.try_into()?` for `jiff`. For a

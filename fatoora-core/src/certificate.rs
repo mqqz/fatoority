@@ -312,14 +312,14 @@ impl Certificate {
             return Ok(());
         }
         let reason = if now < self.not_before {
-            format!("not valid before {}", self.not_before)
+            format!("not valid before {}", self.not_before.to_utc_string())
         } else {
-            format!("expired at {}", self.not_after)
+            format!("expired at {}", self.not_after.to_utc_string())
         };
         Err(crate::invoice::sign::SigningError::InvalidInput(
             crate::Diagnostic::new(format!(
                 "signing certificate is {reason} (checked at {})",
-                now
+                now.to_utc_string()
             )),
         ))
     }

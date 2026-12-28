@@ -245,9 +245,7 @@ pub(crate) fn signing_time(
         .and_then(|node| node.content())
         .filter(|value| !value.trim().is_empty())
     {
-        let parsed = chrono::NaiveDateTime::parse_from_str(value.trim(), "%Y-%m-%dT%H:%M:%S")
-            .map_err(|_| "Invalid signing time")?;
-        let time = crate::Timestamp::from_naive_utc(parsed).ok_or("Invalid signing time")?;
+        let time = crate::Timestamp::from_clock(value.trim(), "Z").ok_or("Invalid signing time")?;
         return Ok(Some(time));
     }
     let root = doc.root_element();
@@ -255,14 +253,12 @@ pub(crate) fn signing_time(
         nav::content(singleton(children(root, CBC_NS, "IssueDate"))?.ok_or("missing issue date")?);
     let time =
         nav::content(singleton(children(root, CBC_NS, "IssueTime"))?.ok_or("missing issue time")?);
-    let date = chrono::NaiveDate::parse_from_str(date.trim(), "%Y-%m-%d")
-        .map_err(|_| "invalid issue date")?;
-    let clock = time.trim().strip_suffix('Z').unwrap_or(time.trim());
-    if clock == "24:00:00" {
-        date.succ_opt().ok_or("invalid issue date")?;
-    } else {
-        chrono::NaiveTime::parse_from_str(clock, "%H:%M:%S").map_err(|_| "invalid issue time")?;
-    }
+    super::parse::parse_issue_time(date.trim(), time.trim()).map_err(|error| match error {
+        super::parse::ParseError::InvalidValue {
+            field: "IssueTime", ..
+        } => "invalid issue time",
+        _ => "invalid issue date",
+    })?;
     Ok(None)
 }
 
@@ -865,6 +861,9 @@ mod tests {
             "<cbc:IssueDate>2024-02-30</cbc:IssueDate><cbc:IssueTime>12:30:00</cbc:IssueTime>",
             "<cbc:IssueDate>2024-02-29</cbc:IssueDate><cbc:IssueTime>1:30</cbc:IssueTime>",
             "<cbc:IssueDate>2024-02-29</cbc:IssueDate><cbc:IssueTime>24:00:01Z</cbc:IssueTime>",
+            "<cbc:IssueDate>2024-02-29</cbc:IssueDate><cbc:IssueTime>12:00:60</cbc:IssueTime>",
+            "<cbc:IssueDate>2024-02-29</cbc:IssueDate><cbc:IssueTime>12:00:60Z</cbc:IssueTime>",
+            "<cbc:IssueDate>24-2-29</cbc:IssueDate><cbc:IssueTime>12:00:00</cbc:IssueTime>",
         ] {
             assert!(signing_time(&invoice(content), &[]).is_err(), "{content}");
         }

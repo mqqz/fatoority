@@ -76,7 +76,10 @@ fn the_certificate_is_checked_at_the_given_time() {
             assert!(matches!(error, SigningError::InvalidInput(_)), "{error:?}");
             let text = error.to_string();
             assert!(text.contains(reason), "{text}");
-            assert!(text.contains(&format!("checked at {}", time)), "{text}");
+            assert!(
+                text.contains(&format!("checked at {}", time.to_utc_string())),
+                "{text}"
+            );
         }
     }
     // The clock of this machine does not matter: the certificate is valid now.
