@@ -564,10 +564,10 @@ final class InvoiceBuilder {
     return builder;
   }
 
-  /// Adds another seller identifier.
+  /// Adds another identifier to the seller that is set. Setting the seller again replaces it too. Throws if no seller is set yet.
   void addSellerIdentifier(String value, {String? scheme}) => _native(() => _raw.addSellerIdentifier(_text(value), _optionalText(scheme)));
 
-  /// Adds another buyer identifier. Needs a buyer.
+  /// Adds another identifier to the buyer that is set. Setting the buyer again replaces it too. Throws if no buyer is set yet.
   void addBuyerIdentifier(String value, {String? scheme}) => _native(() => _raw.addBuyerIdentifier(_text(value), _optionalText(scheme)));
 
   /// Adds a VAT subtotal to state as given, after checking its arithmetic.

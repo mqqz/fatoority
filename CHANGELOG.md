@@ -45,6 +45,10 @@ The old names still work and are deprecated.
   instead of the text in `message`. The error also covers the new checks below. Its kind
   is always `Parse`.
 
+- An identifier that is added before its party fails the build: `seller_identifier` before
+  `seller`, or `buyer_identifier` before `buyer`, is `Missing` for `Seller` or `Buyer`. The
+  identifier was kept for the party that came later. See
+  [a party owns its identifiers](https://docs.fatoority.com/guides/migrate-0.9/#party-identifiers).
 - `InvoiceBuilder::issue_datetime` takes the new `IssueTimestamp`: Riyadh time
   (`2026-03-01T00:30:00`) or UTC (with `Z`). With the `chrono` feature, a `DateTime` in any
   time zone is written in Riyadh time; it was written in UTC. Calls with `.parse()?` or
@@ -217,9 +221,17 @@ The old names still work and are deprecated.
   names above. The values are the same.
 - `parse_signed_invoice_xml`, `parse_finalized_invoice_xml` and their `_file` variants in
   `invoice::xml::parse`, for `from_xml` and `from_file` above.
+- `InvoiceBuilder::seller_identifier`, `seller_identifiers`, `buyer_identifier` and
+  `buyer_identifiers`, for `Party::identifier` on the party before it goes to the builder:
+  `builder.seller(seller.identifier(id))`.
 
 #### Fixed
 
+- `InvoiceBuilder::seller` and `buyer` replace the party with its identifiers. The
+  identifiers from `seller_identifier` and `buyer_identifier` were kept apart and added
+  when the invoice was built, so they went to whichever party was set last: after
+  `.seller(a).seller_identifier(x).seller(b)`, seller `b` had `x`. An identifier now
+  belongs to the party that is set when it is added.
 - The response that an error keeps, `HttpResponseError::validation_response()`, is never
   accepted. For an HTTP 400 with a body that says `REPORTED` or `CLEARED`, its `outcome()`
   was `Accepted` and `ensure_accepted()` passed, while `ZatcaError::outcome()` said
@@ -306,6 +318,10 @@ The old names still work and are deprecated.
 
 #### Changed (breaking)
 
+- Set the seller or buyer before you add an identifier to it. `add_seller_identifier` and
+  `add_buyer_identifier` (in each language's spelling) give an invalid-input error while
+  their party is not set. The identifier was kept for the party that came later, and a
+  buyer identifier without a buyer only failed when the invoice was built.
 - A `datetime` in Python and a `DateTime` in Dart are written on the invoice in Riyadh time
   instead of UTC. Text with a `Z` stays in UTC.
 - Renewing returns a renewal outcome, with the same fix as Rust. It has the shape
@@ -482,9 +498,17 @@ The old names still work and are deprecated.
 - The lengths and the methods with an index that the new lists replace, such as `WarningLen` and
   `WarningMessage(i)`, in C#, Kotlin, Java and JavaScript. They still work and are removed in a
   later release. In C and C++ they stay.
+- Python: `add_seller_identifier` and `add_buyer_identifier`, with a `DeprecationWarning`.
+  Give the party its identifiers: `Party(..., identifiers=(...))`. In the other languages
+  the setters take plain arguments, and these methods stay.
 
 #### Fixed
 
+- Setting a seller or buyer replaces the one before it with its identifiers, in every
+  language. An identifier from `add_seller_identifier` or `add_buyer_identifier` stayed on
+  the invoice when the party was replaced. In Python, where a `Party` can have several
+  identifiers, `set_seller(a).set_seller(b)` gave seller `b` the second identifier of `a`,
+  and setting the same `Party` twice repeated its identifiers.
 - An invoice that is too large to sign or to write as XML gives an invalid-input error of the
   new details type `invoice_too_large`, with the `limit` that it is above and its `max`.
   Above about 2,000 lines it was an XML error that said "nodes limit reached". The limits

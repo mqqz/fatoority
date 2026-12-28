@@ -85,12 +85,12 @@ xml: The unsigned invoice XML.""",
     "InvoiceBuilder": """
 addAdjustment: Adds a document-level discount or charge, such as one read from another invoice.
 addBillingReference: Adds a reference to an earlier invoice.
-addBuyerIdentifier: Adds another buyer identifier. Needs a buyer.
+addBuyerIdentifier: Adds another identifier to the buyer that is set. Setting the buyer again replaces it too. Throws if no buyer is set yet.
 addItem: Adds a line, after any earlier ones.
 addLineItem: Adds a line and calculates its amounts. See [InvoiceLineItem.new].
 addNote: Adds a note. [language] is a code such as `ar`.
 addPaymentMeans: Adds a means of payment.
-addSellerIdentifier: Adds another seller identifier.
+addSellerIdentifier: Adds another identifier to the seller that is set. Setting the seller again replaces it too. Throws if no seller is set yet.
 addTaxExemption: States why VAT does not apply to [category] at [rate].
 addVatBreakdown: Adds a VAT subtotal to state as given, after checking its arithmetic.
 build: Checks the values, calculates the totals and returns the invoice.\\n\\nThrows a [ValidationException] listing every missing or invalid field.

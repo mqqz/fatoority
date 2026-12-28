@@ -60,8 +60,7 @@ def test_every_builder_setter_returns_the_builder():
                .set_purchase_order_id("PO").set_contract_id("C").add_note("n")
                .add_payment_means(PaymentMeans("10"))
                .set_seller("Acme", vat_id="399999999900003", **SELLER_ADDRESS)
-               .add_seller_identifier("7003339333", "CRN")
-               .set_buyer_without_address("Buyer").add_buyer_identifier("1", "NAT")
+               .set_buyer_without_address("Buyer")
                .add_line_item("item", 1, "PCE", 100, 15, VatCategory.STANDARD)
                .add_allowance(Adjustment(1).with_reason("discount"), VatCategory.STANDARD, 15)
                .add_charge(Adjustment(2).with_reason("fee"), VatCategory.STANDARD, 15)
@@ -330,6 +329,23 @@ def test_stored_and_computed_invoice_hashes_agree(kind, invoice_id):
     assert compute_invoice_hash(changed) != expected
     with pytest.raises(FatooraError):
         SignedInvoice.from_xml(changed)
+
+
+def test_identifier_setters_warn_and_need_their_party():
+    b = header()
+    for add in (b.add_seller_identifier, b.add_buyer_identifier):
+        with pytest.warns(DeprecationWarning, match="identifiers"), \
+                pytest.raises(FatooraError, match="before adding an identifier"):
+            add("early", "OTH")
+    complete(b).set_buyer_without_address("Buyer", other_id="1", scheme="NAT")
+    with pytest.warns(DeprecationWarning, match=r"Party\(") as record:
+        assert b.add_seller_identifier("7003339333", "CRN") is b
+    assert record[0].filename == __file__  # the warning points at the caller
+    with pytest.warns(DeprecationWarning, match=r"Party\("):
+        assert b.add_buyer_identifier("2", "NAT") is b
+    invoice = b.build()
+    assert [i.value for i in invoice.seller.identifiers] == ["7003339333"]
+    assert [i.value for i in invoice.buyer.identifiers] == ["1", "2"]
 
 
 def test_former_hash_names_warn_and_keep_working():

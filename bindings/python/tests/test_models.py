@@ -132,6 +132,37 @@ def test_party_setters():
         header().set_seller(Party("Acme", vat_id="399999999900003"))
 
 
+def _two_ids(name: str, role: str) -> Party:
+    address = ADDRESS if role == "seller" else None
+    vat_id = "399999999900003" if role == "seller" else None
+    return Party(name, address, vat_id=vat_id,
+                 identifiers=(Identifier(f"{name}1", "OTH"), Identifier(f"{name}2", "OTH")))
+
+
+def _party_ids(builder: InvoiceBuilder, role: str) -> list[str]:
+    invoice = builder.add_payment_means(PaymentMeans("10")).add_line_item(
+        "Item", 1, "PCE", 100, 15, VatCategory.STANDARD)
+    if role == "buyer":
+        invoice.set_seller(SELLER)
+    built = invoice.build()
+    restored = FinalizedInvoice.from_xml(built.xml)
+    assert getattr(restored, role) == getattr(built, role)
+    return [built.seller.name if role == "seller" else built.buyer.name,
+            *(i.value for i in getattr(built, role).identifiers)]
+
+
+@pytest.mark.parametrize("role", ["seller", "buyer"])
+def test_setting_a_party_replaces_it_with_its_identifiers(role):
+    a, b = _two_ids("A", role), _two_ids("B", role)
+    setter = f"set_{role}"
+    replaced = getattr(getattr(header(), setter)(a), setter)(b)
+    assert _party_ids(replaced, role) == ["B", "B1", "B2"]
+    twice = getattr(getattr(header(), setter)(a), setter)(a)
+    assert _party_ids(twice, role) == ["A", "A1", "A2"]
+    in_constructor = getattr(header(**{role: a}), setter)(b)
+    assert _party_ids(in_constructor, role) == ["B", "B1", "B2"]
+
+
 def test_document_adjustment_category_from_the_value():
     entry = Adjustment(10, category=VatCategory.EXEMPT, rate=0,
                        exemption=TaxExemption("VATEX-SA-29", "exempt"))
