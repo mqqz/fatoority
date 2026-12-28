@@ -356,6 +356,13 @@ The old names still work and are deprecated.
   03:00, and the 24 hours for simplified invoices (BR-KSA-98) ended three hours late.
   `evaluated_at` in the report always has the offset `+03:00`. This applies to every binding
   and the command line.
+- The time in a QR code without an offset is Riyadh time, like the issue time. It was read as UTC.
+  `SignedInvoice::from_xml` and the ZATCA check now accept an invoice in UTC whose QR code has
+  Riyadh time, as ZATCA's SDK writes it, and `+03:00` in the QR code of an invoice in Riyadh
+  time. A QR code whose offset makes it three hours later than such an invoice, such as
+  `15:30:00+03:00` for `12:30:00`, is now a `QR_TIMESTAMP` error. The same date and time with
+  a `Z` in only one of the two places is still accepted. This applies to every binding and the
+  command line.
 - The `SigningTime` of a signature is the time when signing began, in UTC. It was the issue
   time of the invoice without its time zone, so it was wrong for an invoice signed later, and
   three hours off for one with an issue time in Riyadh time. XML that already states a signing

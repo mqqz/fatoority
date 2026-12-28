@@ -291,8 +291,8 @@ fn qr_values_reject_float_collisions_nonfinite_and_malformed_timestamps() {
         (5, b"\xff", Some("QR_VAT")),
         (3, b"2024-01-01T12:30:00ZZ", Some("QR_TIMESTAMP")),
         (3, b"2024-01-01T12:30:00garbage", Some("QR_TIMESTAMP")),
-        (3, b"2024-01-01T12:30:00+03:00", Some("QR_TIMESTAMP")),
-        (3, b"2024-01-01T15:30:00+03:00", None),
+        (3, b"2024-01-01T12:30:00+03:00", None),
+        (3, b"2024-01-01T15:30:00+03:00", Some("QR_TIMESTAMP")),
         (3, b"\xff", Some("QR_TIMESTAMP")),
     ] {
         let input = qr_with_tag(SIMPLIFIED, tag, value);
@@ -304,6 +304,68 @@ fn qr_values_reject_float_collisions_nonfinite_and_malformed_timestamps() {
             qr(&xml, &verified).unwrap();
         }
     }
+}
+
+#[test]
+fn the_qr_timestamp_states_the_moment_of_the_issue_time() {
+    let issue_time = "<cbc:IssueTime>12:30:00</cbc:IssueTime>";
+    for (issued, qr_time, accepted) in [
+        // Riyadh time.
+        ("12:30:00", "2024-01-01T12:30:00", true),
+        ("12:30:00", "2024-01-01T12:30:00+03:00", true),
+        ("12:30:00", "2024-01-01T09:30:00Z", true),
+        // The same date and time with a `Z` that one place leaves out: SDK-QR-002.
+        ("12:30:00", "2024-01-01T12:30:00Z", true),
+        ("12:30:00Z", "2024-01-01T12:30:00", true),
+        // Three hours apart.
+        ("12:30:00", "2024-01-01T15:30:00", false),
+        ("12:30:00", "2024-01-01T15:30:00+03:00", false),
+        ("12:30:00", "2024-01-01T09:30:00", false),
+        // UTC. The SDK and ZATCA write Riyadh time into the QR code.
+        ("12:30:00Z", "2024-01-01T12:30:00Z", true),
+        ("12:30:00Z", "2024-01-01T15:30:00", true),
+        ("12:30:00Z", "2024-01-01T15:30:00+03:00", true),
+        ("12:30:00Z", "2024-01-01T12:30:00+03:00", false),
+        ("12:30:00Z", "2024-01-01T15:30:00Z", false),
+        ("12:30:00Z", "2024-01-01T09:30:00", false),
+        // The date in Riyadh is the next day.
+        ("21:30:00Z", "2024-01-02T00:30:00", true),
+        ("21:30:00Z", "2024-01-01T00:30:00", false),
+        ("00:30:00", "2023-12-31T21:30:00Z", true),
+    ] {
+        let input = replace(
+            &qr_with_tag(SIMPLIFIED, 3, qr_time.as_bytes()),
+            issue_time,
+            &format!("<cbc:IssueTime>{issued}</cbc:IssueTime>"),
+        );
+        let xml = Xml::parse(&input).unwrap();
+        let hash = text(
+            SIMPLIFIED,
+            "//ds:Reference[@Id='invoiceSignedData']/ds:DigestValue",
+        );
+        for profile in [QrProfile::Sdk, QrProfile::Signing, QrProfile::Cleared] {
+            let result = qr_invoice_values(&xml, &hash, profile).map(|_| ());
+            if accepted {
+                assert!(result.is_ok(), "{issued} {qr_time}: {result:?}");
+            } else {
+                violation(result, "QR_TIMESTAMP");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_invoice_signed_by_the_sdk_with_a_utc_issue_time_loads() {
+    let path = fixtures().join("sdk-parity-typed/cases/simplified-invoice/sdk-signed.xml");
+    let input = fs::read_to_string(path).unwrap();
+    assert!(input.contains("<cbc:IssueTime>12:30:00Z</cbc:IssueTime>"));
+    let signed = crate::invoice::SignedInvoice::from_xml(&input).unwrap();
+    let tags = crate::invoice::qr::decode_tlv(signed.qr_code()).unwrap();
+    assert_eq!(tags[&3], b"2024-01-01T15:30:00");
+    assert_eq!(
+        signed.data().issue_datetime().to_string(),
+        "2024-01-01T12:30:00Z"
+    );
 }
 
 #[test]

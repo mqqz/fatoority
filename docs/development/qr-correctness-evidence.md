@@ -34,6 +34,33 @@ The SDK and development API reject QR Tag 4 `115.0` against XML `115.00`. The un
 
 The sample `Standard/Invoice/Advance Payment adjustments with foreign currency invoice.xml` has document currency USD, accounting VAT `1068.75` SAR and invoice VAT `285` USD. Its original QR uses `1068.75` in Tag 5. The published security standard names BT-110; the [XML standard](https://zatca.gov.sa/ar/E-Invoicing/SystemsDevelopers/Documents/20230519_ZATCA_Electronic_Invoice_XML_Implementation_Standard_%20vF.pdf), sections 9.2 and BR-KSA-CL-02, distinguishes BT-110 from accounting-currency BT-111. Fatoority selects `285` and rejects the original sample on strict import under `SDK-QR-005`. This selection follows the published business-term interpretation. The pinned SDK regenerated `1068.75`; this observed difference is recorded in the comparison report. Standard SDK-profile QR validation remains inapplicable.
 
+## QR timestamps
+
+Both the XML and tag 3 can leave out the offset. For an issue time in UTC, the SDK `238-R3.4.8` converts to
+the time zone of its computer and writes no offset. We signed the simplified sample in three time zones:
+
+| Issue time in the XML | Computer in Riyadh | Computer in UTC | Computer in New York |
+| --- | --- | --- | --- |
+| `12:30:00` | `12:30:00` | `12:30:00` | `12:30:00` |
+| `12:30:00Z` | `15:30:00` | `12:30:00` | `07:30:00` |
+
+The SDK then accepted all of these. It also accepted the frozen cases with another day in tag 3, so its result
+says nothing about the time. ZATCA's sandbox writes `15:30:00` too when it clears an invoice.
+
+Signed import, the full local check and the check of cleared invoices all use the same rule:
+
+| Tag 3 | Issue time `12:30:00` (Riyadh) | Issue time `12:30:00Z` |
+| --- | --- | --- |
+| `12:30:00` | Accepted | Accepted: the SDK on a computer in UTC |
+| `12:30:00Z` | Accepted: a frozen SDK case, and it loaded before | Accepted |
+| `12:30:00+03:00` | Accepted | `QR_TIMESTAMP` |
+| `15:30:00` | `QR_TIMESTAMP` | Accepted: the SDK in Riyadh, and ZATCA |
+| `15:30:00+03:00` | `QR_TIMESTAMP` | Accepted |
+| `09:30:00Z` | Accepted | `QR_TIMESTAMP` |
+| `07:30:00` | `QR_TIMESTAMP` | `QR_TIMESTAMP`, as before: the SDK in New York |
+
+fatoority itself always writes the date and time of the XML into tag 3, with the `Z` if there is one.
+
 ## Reproduce the comparison
 
 Build the CLI, then run with the pinned SDK installed. Choose new output directories. Set `TMPDIR` to a filesystem with enough space for an isolated SDK copy if needed.

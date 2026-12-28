@@ -159,14 +159,15 @@ def cases():
             "SDK-QR-003",
         ),
         ("qr-time-z", 3, b"2024-01-01T12:30:00Z", None, None),
-        ("qr-time-offset", 3, b"2024-01-01T15:30:00+03:00", None, None),
+        # The issue time is 12:30 in Riyadh. The names are from when it was read as UTC.
         (
-            "qr-time-wrong-offset",
+            "qr-time-offset",
             3,
-            b"2024-01-01T12:30:00+03:00",
+            b"2024-01-01T15:30:00+03:00",
             "QR_TIMESTAMP",
             "SDK-QR-002",
         ),
+        ("qr-time-wrong-offset", 3, b"2024-01-01T12:30:00+03:00", None, None),
         (
             "qr-time-garbage",
             3,

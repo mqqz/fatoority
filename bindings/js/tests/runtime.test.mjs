@@ -1535,9 +1535,13 @@ test('optional line fields and repeated identifiers survive WASM import', () => 
   assert.equal(parsed.xml, invoice.xml);
 });
 
-test('signed import rejects the SDK fixture with a shifted QR timestamp', () => {
+test('signed import reads a QR timestamp without an offset as Riyadh time', () => {
+  // The SDK writes 12:15 in Riyadh into the QR code of an invoice from 09:15 UTC.
+  const signed = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity-typed/cases/standard-invoice/sdk-signed.xml'));
+  assert.equal(signed.data().issueDatetime, '2024-02-10T09:15:00Z');
+  assert.ok(Buffer.from(signed.qrCode, 'base64').includes('2024-02-10T12:15:00'));
   assert.throws(() => sdk.SignedInvoice.fromXml(
-    loadFixture('sdk-parity-typed/cases/standard-invoice/sdk-signed.xml')),
+    loadFixture('business-rules/integrity/cases/qr-time-offset/input.xml')),
     e => e instanceof sdk.FatooraError && e.cause instanceof sdk.BindingError && e.message.includes('QR_TIMESTAMP'));
 });
 
