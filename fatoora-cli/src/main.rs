@@ -671,6 +671,8 @@ fn write_or_print(path: Option<&str>, output: &str, what: &str) -> Result<()> {
 fn print_certificate(certificate: &Certificate, format: CertificateOutput) {
     let standard = certificate.permits_standard_invoices();
     let simplified = certificate.permits_simplified_invoices();
+    let utc = |time: fatoora_core::Timestamp| time.to_utc_string().replace('Z', "+00:00");
+    let (not_before, not_after) = (utc(certificate.not_before()), utc(certificate.not_after()));
     match format {
         CertificateOutput::Pem => print!("{}", certificate.to_pem()),
         CertificateOutput::Json => println!(
@@ -679,8 +681,8 @@ fn print_certificate(certificate: &Certificate, format: CertificateOutput) {
                 "subject": certificate.subject(),
                 "issuer": certificate.issuer(),
                 "serial_number": certificate.serial_number(),
-                "not_before": certificate.not_before().to_rfc3339(),
-                "not_after": certificate.not_after().to_rfc3339(),
+                "not_before": not_before,
+                "not_after": not_after,
                 "vat_number": certificate.vat_number().map(|vat| vat.as_str()),
                 "invoice_types": certificate.invoice_types(),
                 "permits_standard_invoices": standard,
@@ -691,8 +693,8 @@ fn print_certificate(certificate: &Certificate, format: CertificateOutput) {
             println!("Subject:       {}", certificate.subject());
             println!("Issuer:        {}", certificate.issuer());
             println!("Serial number: {}", certificate.serial_number());
-            println!("Not before:    {}", certificate.not_before().to_rfc3339());
-            println!("Not after:     {}", certificate.not_after().to_rfc3339());
+            println!("Not before:    {not_before}");
+            println!("Not after:     {not_after}");
             let vat = certificate
                 .vat_number()
                 .map_or("(absent)", |vat| vat.as_str());
@@ -857,7 +859,7 @@ fn validation_input_failure(format: ValidationFormat, kind: &str, message: &str)
 
 fn print_zatca_report(report: &ZatcaValidationReport) {
     println!("Profile: {}", report.profile);
-    println!("Evaluated at: {}", report.evaluated_at.to_rfc3339());
+    println!("Evaluated at: {}", report.evaluated_at);
     for stage in &report.stages {
         println!(
             "{}: {}",

@@ -1,15 +1,16 @@
 //! Issue 164: the caller can give the time at which an invoice is signed.
 mod common;
 
+use fatoora_core::Timestamp;
 use fatoora_core::certificate::Certificate;
-use fatoora_core::invoice::sign::{InvoiceSigner, SigningError, SigningInstant};
+use fatoora_core::invoice::sign::{InvoiceSigner, SigningError};
 use fatoora_core::invoice::xml;
 
 // Valid from 2024-01-11 to 2029-01-09.
 const CERT: &[u8] = include_bytes!("fixtures/sdk-parity/credentials/certificate.der");
 const KEY: &[u8] = include_bytes!("fixtures/sdk-parity/credentials/private-key.der");
 
-fn at(text: &str) -> SigningInstant {
+fn at(text: &str) -> Timestamp {
     text.parse().unwrap()
 }
 
@@ -26,7 +27,7 @@ fn the_given_time_is_the_signing_time() {
         .unwrap();
     // The signing time is written in UTC.
     assert_eq!(
-        signed.signed_properties().signing_time().as_str(),
+        signed.signed_properties().signing_time().to_utc_string(),
         "2025-06-01T09:00:00Z"
     );
     assert!(signed.xml().contains("2025-06-01T09:00:00"));
@@ -75,10 +76,7 @@ fn the_certificate_is_checked_at_the_given_time() {
             assert!(matches!(error, SigningError::InvalidInput(_)), "{error:?}");
             let text = error.to_string();
             assert!(text.contains(reason), "{text}");
-            assert!(
-                text.contains(&format!("checked at {}", time.to_rfc3339())),
-                "{text}"
-            );
+            assert!(text.contains(&format!("checked at {}", time)), "{text}");
         }
     }
     // The clock of this machine does not matter: the certificate is valid now.

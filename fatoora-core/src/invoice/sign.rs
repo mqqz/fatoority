@@ -1,7 +1,8 @@
 //! XML signing and signature helpers.
+use crate::Timestamp;
 use crate::certificate::Certificate;
 use crate::invoice::qr::QrPayload;
-use crate::invoice::{FinalizedInvoice, InvoiceHash, InvoiceTimestamp, SignedInvoice};
+use crate::invoice::{FinalizedInvoice, InvoiceHash, SignedInvoice};
 use base64ct::{Base64, Encoding};
 use k256::ecdsa::Signature;
 #[cfg(test)]
@@ -10,10 +11,6 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write;
 use thiserror::Error;
 use x509_cert::der::Encode;
-
-/// The time at which an invoice is signed, for the functions that take it from the caller, such
-/// as [`FinalizedInvoice::sign_at`].
-pub type SigningInstant = chrono::DateTime<chrono::FixedOffset>;
 
 /// Errors emitted by signing operations.
 #[derive(Debug, Error)]
@@ -145,7 +142,7 @@ pub struct SignedProperties {
     pub(crate) serial: String,
     pub(crate) cert_hash: String,
     pub(crate) signed_props_hash: String,
-    pub(crate) signing_time: InvoiceTimestamp,
+    pub(crate) signing_time: Timestamp,
     pub(crate) zatca_key_signature: Option<String>,
 }
 
@@ -194,16 +191,15 @@ impl SignedProperties {
         &self.signed_props_hash
     }
 
-    /// XAdES signing time (`xades:SigningTime`), in UTC.
+    /// XAdES signing time (`xades:SigningTime`), in whole seconds.
     ///
     /// This is the time of the clock when signing began, not the issue time of the invoice.
     /// XML that already states a signing time keeps it.
     ///
-    /// The XML element carries no zone suffix (`YYYY-MM-DDTHH:MM:SS`); the returned
-    /// [`InvoiceTimestamp`] holds the same clock value in its canonical
-    /// `YYYY-MM-DDTHH:MM:SSZ` form.
-    pub fn signing_time(&self) -> &InvoiceTimestamp {
-        &self.signing_time
+    /// The XML states it in UTC without a `Z`. [`Timestamp::to_utc_string`] gives the same
+    /// clock with it.
+    pub fn signing_time(&self) -> Timestamp {
+        self.signing_time
     }
 
     #[cfg(test)]
@@ -221,10 +217,7 @@ impl SignedProperties {
             serial: "test".to_string(),
             cert_hash: "test".to_string(),
             signed_props_hash: "test".to_string(),
-            signing_time: InvoiceTimestamp::parse_xades(
-                &chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S").to_string(),
-            )
-            .expect("formatted signing time"),
+            signing_time: Timestamp::now().whole_seconds(),
             zatca_key_signature: zatca_key_signature.map(|s| s.to_string()),
         }
     }
@@ -310,7 +303,7 @@ impl InvoiceSigner {
     pub(crate) fn sign(
         &self,
         invoice: FinalizedInvoice,
-        at: Option<SigningInstant>,
+        at: Option<Timestamp>,
     ) -> Result<SignedInvoice, SigningError> {
         let pending = PendingInvoiceSignature::prepare(invoice, &self.certificate, at)?;
         let signature = self.sign_prehash(pending.prehash())?;
@@ -338,11 +331,11 @@ impl InvoiceSigner {
     /// # Errors
     /// Returns [`SigningError`] if XML parsing or signature application fails, or
     /// the certificate is outside its validity period at `at`.
-    pub fn sign_xml_at(&self, xml: &str, at: SigningInstant) -> Result<String, SigningError> {
+    pub fn sign_xml_at(&self, xml: &str, at: Timestamp) -> Result<String, SigningError> {
         self.sign_xml_with(xml, Some(at))
     }
 
-    fn sign_xml_with(&self, xml: &str, at: Option<SigningInstant>) -> Result<String, SigningError> {
+    fn sign_xml_with(&self, xml: &str, at: Option<Timestamp>) -> Result<String, SigningError> {
         let pending = PendingXmlSignature::prepare(xml, &self.certificate, at)?;
         let signature = self.sign_prehash(pending.prehash())?;
         pending.finish(signature)
@@ -402,7 +395,7 @@ impl PendingInvoiceSignature {
     pub(crate) fn prepare(
         invoice: FinalizedInvoice,
         certificate: &Certificate,
-        at: Option<SigningInstant>,
+        at: Option<Timestamp>,
     ) -> Result<Self, SigningError> {
         let xml = invoice.to_xml()?;
         let prepared = Prepared::new(xml, certificate, at)?;
@@ -463,7 +456,7 @@ impl PendingXmlSignature {
     pub(crate) fn prepare(
         xml: &str,
         certificate: &Certificate,
-        at: Option<SigningInstant>,
+        at: Option<Timestamp>,
     ) -> Result<Self, SigningError> {
         Ok(Self {
             prepared: Prepared::new(xml.to_owned(), certificate, at)?,
@@ -535,7 +528,7 @@ struct Prepared {
     xml: String,
     certificate: Certificate,
     public_key: k256::ecdsa::VerifyingKey,
-    signing_time: InvoiceTimestamp,
+    signing_time: Timestamp,
     invoice_hash: InvoiceHash,
     prehash: [u8; 32],
     properties: String,
@@ -548,7 +541,7 @@ impl Prepared {
     fn new(
         xml: String,
         certificate: &Certificate,
-        at: Option<SigningInstant>,
+        at: Option<Timestamp>,
     ) -> Result<Self, SigningError> {
         use super::xml::{XmlLimit, fragments, lexical};
         lexical::document(&xml).map_err(|error| match XmlLimit::of(&error) {
@@ -565,18 +558,16 @@ impl Prepared {
             None => crate::clock::now()?,
         };
         certificate.ensure_valid_at(now)?;
-        let signing_time =
-            match fragments::signing_time(&xml, certificate.der()).map_err(invalid_input)? {
-                Some(stated) => InvoiceTimestamp::parse_xades(&stated)?,
-                None => InvoiceTimestamp::from_naive_utc(now.naive_utc()),
-            };
+        let signing_time = fragments::signing_time(&xml, certificate.der())
+            .map_err(invalid_input)?
+            .unwrap_or(now.whole_seconds());
         let digest = invoice_digest(&xml)?;
         let prehash: [u8; 32] = Sha256::digest(digest).into();
         let invoice_hash = Base64::encode_string(&digest);
         let cert_hash = certificate_hash_base64(certificate.inner())?;
         let (issuer, serial) = issuer_and_serial(certificate.inner())?;
         let properties =
-            signed_properties_xml(signing_time.xades_str(), &cert_hash, &issuer, &serial);
+            signed_properties_xml(&xades_time(signing_time), &cert_hash, &issuer, &serial);
         Ok(Self {
             xml,
             certificate: certificate.clone(),
@@ -724,6 +715,13 @@ pub(crate) fn serial_bytes_to_decimal_string(bytes: &[u8]) -> String {
     }
 
     digits.iter().rev().map(|d| (b'0' + *d) as char).collect()
+}
+
+/// `xades:SigningTime`: UTC, without the `Z`.
+pub(crate) fn xades_time(time: Timestamp) -> String {
+    let mut text = time.to_utc_string();
+    text.pop();
+    text
 }
 
 fn signed_properties_xml(
@@ -894,7 +892,7 @@ mod tests {
             for changed in [
                 output.replace(signing.signature(), "AQ=="),
                 output.replace(signing.cert_hash(), "AQ=="),
-                output.replace(signing.signing_time().xades_str(), "2000-01-01T00:00:00"),
+                output.replace(&xades_time(signing.signing_time()), "2000-01-01T00:00:00"),
                 output.replace("URI=\"#xadesSignedProperties\"", "URI=\"#other\""),
                 output.replace(&qr, "AQFB"),
             ] {
@@ -925,24 +923,17 @@ mod tests {
         let cert = signer.certificate().clone();
         let xml =
             include_str!("../../tests/fixtures/sdk-parity/cases/simplified-invoice/input.xml");
-        let second = chrono::Duration::seconds(1);
-        let riyadh = chrono::FixedOffset::east_opt(3 * 3600).unwrap();
-        let minus_ten = chrono::FixedOffset::west_opt(10 * 3600).unwrap();
         for (at, ok) in [
-            (cert.not_before() - second, false),
+            (cert.not_before().plus_millis(-1), false),
             (cert.not_before(), true),
             (cert.not_after(), true),
-            (cert.not_after() + second, false),
+            (cert.not_after().plus_millis(1), false),
         ] {
-            // The same instant in any offset yields the same decision.
-            for zone in [at, at.with_timezone(&riyadh), at.with_timezone(&minus_ten)] {
-                let result = crate::clock::with_test_time(zone, || signer.sign_xml(xml));
-                assert_eq!(result.is_ok(), ok, "{zone}: {result:?}");
-                let pending = crate::clock::with_test_time(zone, || {
-                    PendingXmlSignature::prepare(xml, &cert, None)
-                });
-                assert_eq!(pending.is_ok(), ok, "{zone}");
-            }
+            let result = crate::clock::with_test_time(at, || signer.sign_xml(xml));
+            assert_eq!(result.is_ok(), ok, "{at}: {result:?}");
+            let pending =
+                crate::clock::with_test_time(at, || PendingXmlSignature::prepare(xml, &cert, None));
+            assert_eq!(pending.is_ok(), ok, "{at}");
         }
     }
 
@@ -950,16 +941,14 @@ mod tests {
     fn signing_time_is_the_clock_in_utc_and_not_the_issue_time() {
         let key = SigningKey::from_bytes((&[0x66; 32]).into()).unwrap();
         let signer = test_signer(&key);
-        // Issued in 2022. The clock is in Riyadh, with a fraction of a second.
+        // Issued in 2022. The clock has a fraction of a second.
         let xml =
             include_str!("../../tests/fixtures/sdk-parity/cases/simplified-invoice/input.xml");
-        let riyadh = chrono::FixedOffset::east_opt(3 * 3600).unwrap();
-        let now = (signer.certificate().not_before() + chrono::Duration::milliseconds(1999))
-            .with_timezone(&riyadh);
-        let expected = now.to_utc().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let start = signer.certificate().not_before();
+        let now = start.plus_millis(1999);
         let (signing, signed) =
             crate::clock::with_test_time(now, || signer.sign_xml_bundle(xml)).unwrap();
-        assert_eq!(signing.signing_time().as_str(), expected);
+        assert_eq!(signing.signing_time(), start.plus_millis(1000));
 
         // Signing begins with `begin_signing`. The external signer can take its time.
         let pending = crate::clock::with_test_time(now, || {
@@ -970,7 +959,7 @@ mod tests {
         assert_eq!(pending.finish(signature).unwrap(), signed);
 
         // XML that states a signing time keeps it.
-        let later = now + chrono::Duration::minutes(30);
+        let later = now.plus_millis(30 * 60 * 1000);
         let again = crate::clock::with_test_time(later, || signer.sign_xml(&signed)).unwrap();
         assert_eq!(again, signed);
     }

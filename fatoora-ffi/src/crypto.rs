@@ -4,9 +4,10 @@
 #[diplomat::abi_rename = "fatoora_{0}"]
 #[diplomat::attr(cpp, namespace = "fatoora")]
 pub mod ffi {
+    use super::utc;
     use crate::common::ffi::{BindingError, Environment};
     use crate::common::{
-        boundary, core_error, environment_to_ffi, local_error, signing_instant, text, write,
+        boundary, core_error, environment_to_ffi, local_error, text, timestamp, write,
         write_optional,
     };
     use crate::invoice::ffi::{FinalizedInvoice, SignedInvoice};
@@ -323,7 +324,7 @@ pub mod ffi {
             signing_time: &DiplomatStr,
         ) -> Result<Box<SignedInvoice>, Box<BindingError>> {
             boundary(|| {
-                let at = signing_instant(signing_time)?;
+                let at = timestamp(signing_time, "signing_time")?;
                 Ok(Box::new(SignedInvoice(Some(
                     invoice
                         .0
@@ -354,7 +355,7 @@ pub mod ffi {
             out: &mut DiplomatWrite,
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
-                let at = signing_instant(signing_time)?;
+                let at = timestamp(signing_time, "signing_time")?;
                 write(
                     &self.0.sign_xml_at(text(xml)?, at).map_err(core_error)?,
                     out,
@@ -414,11 +415,11 @@ pub mod ffi {
         }
         /// Start of the validity period, RFC 3339 in UTC.
         pub fn not_before(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| write(self.0.not_before().to_rfc3339(), out))
+            boundary(|| write(utc(self.0.not_before()), out))
         }
         /// End of the validity period (inclusive), RFC 3339 in UTC.
         pub fn not_after(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| write(self.0.not_after().to_rfc3339(), out))
+            boundary(|| write(utc(self.0.not_after()), out))
         }
         /// VAT registration number from the SAN directory name `UID`, if present.
         pub fn vat_number(&self, out: &mut DiplomatWrite) -> Option<()> {
@@ -630,6 +631,11 @@ pub mod ffi {
             })
         }
     }
+}
+
+/// The bindings have the validity period of a certificate with the offset `+00:00`.
+fn utc(time: fatoora_core::Timestamp) -> String {
+    time.to_utc_string().replace('Z', "+00:00")
 }
 
 #[cfg(test)]

@@ -21,7 +21,7 @@ mod vat;
 mod xml;
 
 use super::Severity;
-use chrono::{DateTime, FixedOffset};
+use crate::Timestamp;
 use serde::Serialize;
 
 #[derive(Debug, Clone)]
@@ -51,10 +51,10 @@ impl Default for Limits {
     }
 }
 
-/// The caller snapshots the evaluation instant and offset exactly once.
+/// The caller snapshots the evaluation instant exactly once.
 #[derive(Debug, Clone)]
 pub(super) struct EvaluationContext {
-    pub instant: DateTime<FixedOffset>,
+    pub instant: Timestamp,
     pub limits: Limits,
 }
 
@@ -113,7 +113,7 @@ pub(super) struct StageReport {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(super) struct BusinessRuleReport {
     pub profile: &'static str,
-    pub evaluated_at: DateTime<FixedOffset>,
+    pub evaluated_at: Timestamp,
     pub stages: Vec<StageReport>,
 }
 
@@ -230,7 +230,9 @@ fn evaluate_matching(
             kind: FailureKind::UnsupportedXml("expected UBL Invoice or CreditNote".into()),
         }));
     }
-    let facts = rules::Facts::new(&view, context.limits.decimal_digits, context.instant);
+    // On an invoice, dates and times without a zone are Riyadh time.
+    let instant = context.instant.in_riyadh();
+    let facts = rules::Facts::new(&view, context.limits.decimal_digits, instant);
     let mut finding_count = 0;
     let mut finding_bytes = 0usize;
     for index in 0..report.stages.len() {

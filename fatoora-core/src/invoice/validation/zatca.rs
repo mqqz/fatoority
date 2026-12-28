@@ -6,26 +6,8 @@ use super::{
     business_rules::{self, FailureKind, Source, StageStatus},
     integrity,
 };
+use crate::Timestamp;
 use crate::invoice::InvoiceHash;
-
-/// The rules read dates and times without a zone in the offset of the clock. On an invoice
-/// those are Riyadh time, so with a UTC clock an invoice issued between 00:00 and 03:00
-/// would be dated in the future.
-///
-/// If the year in Riyadh does not have the four digits of RFC 3339, the time is in UTC. The
-/// bindings can then read it from the report, and it does not overflow at chrono's limits.
-fn riyadh_time(
-    time: chrono::DateTime<chrono::FixedOffset>,
-) -> chrono::DateTime<chrono::FixedOffset> {
-    use chrono::{Datelike, FixedOffset};
-    let riyadh = FixedOffset::east_opt(3 * 3600).expect("valid offset");
-    let local = time.naive_utc().checked_add_offset(riyadh);
-    if local.is_some_and(|local| (0..=9999).contains(&local.year())) {
-        time.with_timezone(&riyadh)
-    } else {
-        time.to_utc().fixed_offset()
-    }
-}
 
 /// Implementation of [`Validator::validate_zatca`].
 pub(super) fn validate_zatca(
@@ -34,18 +16,15 @@ pub(super) fn validate_zatca(
     options: &ZatcaValidationOptions,
 ) -> Result<ZatcaValidationReport, ZatcaValidationError> {
     #[cfg(not(target_arch = "wasm32"))]
-    let instant = options
-        .evaluated_at
-        .unwrap_or_else(|| chrono::Utc::now().fixed_offset());
+    let evaluated_at = options.evaluated_at.unwrap_or_else(Timestamp::now);
     #[cfg(target_arch = "wasm32")]
-    let instant = options
+    let evaluated_at = options
         .evaluated_at
-        .unwrap_or(chrono::DateTime::UNIX_EPOCH.fixed_offset());
-    let instant = riyadh_time(instant);
+        .unwrap_or_else(|| Timestamp::from_unix(0, 0).expect("1970 is in range"));
     let mut report = ZatcaValidationReport {
         schema_version: 1,
         profile: "zatca-sdk-238-R3.4.8".into(),
-        evaluated_at: instant,
+        evaluated_at,
         stages: [
             ZatcaStage::Xsd,
             ZatcaStage::Cen,
@@ -110,7 +89,7 @@ pub(super) fn validate_zatca(
     let rules = business_rules::evaluate(
         xml,
         &business_rules::EvaluationContext {
-            instant,
+            instant: evaluated_at,
             limits: Default::default(),
         },
     );

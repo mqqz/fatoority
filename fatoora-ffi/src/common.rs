@@ -169,12 +169,13 @@ impl From<ffi::Environment> for fatoora_core::config::Environment {
         }
     }
 }
-/// The signing time that a caller gives, as RFC 3339 text with any offset.
-pub(crate) fn signing_instant(
+/// An RFC 3339 time with any offset and fraction, for the argument `label`.
+pub(crate) fn timestamp(
     value: &diplomat_runtime::DiplomatStr,
-) -> Result<fatoora_core::invoice::sign::SigningInstant, Box<ffi::BindingError>> {
-    chrono::DateTime::parse_from_rfc3339(text(value)?)
-        .map_err(|_| local_error(1, "signing_time must be an RFC 3339 time"))
+    label: &str,
+) -> Result<fatoora_core::Timestamp, Box<ffi::BindingError>> {
+    fatoora_core::Timestamp::parse(text(value)?)
+        .map_err(|_| local_error(1, &format!("{label} must be an RFC 3339 time")))
 }
 
 /// A consumable pending signature: the prehash stays readable after `finish`.

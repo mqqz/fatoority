@@ -51,7 +51,7 @@ self_cell = "1.3.0"
 # Original byte ranges are part of the XML editing contract.
 roxmltree = { version = "0.21.1", features = ["positions"] }
 isocountry = "0.3.2"
-chrono = { version = "0.4.42", default-features = false, features = ["std", "serde"] }
+chrono = { version = "0.4.42", default-features = false, features = ["std"] }
 iso_currency = { version = "0.5.3", features = ["with-serde"] }
 http = "1"
 bitflags = { version = "2.10.0", features = ["serde"] }
@@ -64,14 +64,8 @@ unicode-blocks = "0.1.9"
 uuid = { version = "1.18", default-features = false, optional = true }
 
 [features]
-# Public `From` conversions from chrono types. The `chrono` dependency itself is
-# always used internally; this feature only adds the conversions to the API.
-chrono = []
 # `From<uuid::Uuid>` for `InvoiceUuid`.
 uuid = ["dep:uuid"]
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-chrono = { version = "0.4.42", default-features = false, features = ["clock"] }
 
 [target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))'.dependencies]
 reqwest = { version = "0.13.5", features = ["json"] }

@@ -531,7 +531,6 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
- "serde",
  "wasm-bindgen",
  "windows-link",
 ]
@@ -1033,7 +1032,6 @@ name = "fatoora-ffi"
 version = "0.8.0"
 dependencies = [
  "base64ct",
- "chrono",
  "diplomat",
  "diplomat-runtime",
  "fatoora-core",

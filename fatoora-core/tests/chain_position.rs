@@ -277,9 +277,7 @@ fn one_chain_spans_every_kind_of_document() {
         // The library's own PIH stage agrees with the position.
         let options = ZatcaValidationOptions {
             previous_invoice_hash: Some(position.previous_invoice_hash().clone()),
-            evaluated_at: Some(
-                chrono::DateTime::parse_from_rfc3339("2024-01-01T15:30:00+03:00").unwrap(),
-            ),
+            evaluated_at: Some("2024-01-01T15:30:00+03:00".parse().unwrap()),
         };
         let report = Validator::new()
             .validate_zatca(signed.xml(), &options)

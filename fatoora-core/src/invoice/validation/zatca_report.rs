@@ -1,17 +1,16 @@
 //! Explicit coverage, findings, and failures for local ZATCA validation.
 use super::{Severity, ValidationFinding, ValidationLayer, ValidationLocation, ValidationReport};
+use crate::Timestamp;
 use crate::invoice::InvoiceHash;
-use chrono::{DateTime, FixedOffset};
 use serde::{Deserialize, Serialize};
 
 /// Caller context for a local ZATCA validation run.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ZatcaValidationOptions {
-    /// The time for the time-dependent rules; the current time if `None`. Its offset does not
-    /// matter: dates and times without a zone are read as Riyadh time. Required on WASM, which
-    /// has no clock.
-    pub evaluated_at: Option<DateTime<FixedOffset>>,
+    /// The time for the time-dependent rules; the current time if `None`. Required on WASM,
+    /// which has no clock.
+    pub evaluated_at: Option<Timestamp>,
     /// Expected predecessor invoice hash, when chain context is available.
     pub previous_invoice_hash: Option<InvoiceHash>,
 }
@@ -141,9 +140,8 @@ pub struct ZatcaValidationReport {
     pub schema_version: u32,
     /// Identifier of the validation profile (the ZATCA SDK release it mirrors).
     pub profile: String,
-    /// Instant used for time-dependent rules. Validation states it with the offset of Riyadh;
-    /// a report that was stored by an earlier version keeps its own.
-    pub evaluated_at: DateTime<FixedOffset>,
+    /// The time used for time-dependent rules.
+    pub evaluated_at: Timestamp,
     /// One report per [`ZatcaStage`], in stage order.
     pub stages: Vec<ZatcaStageReport>,
 }

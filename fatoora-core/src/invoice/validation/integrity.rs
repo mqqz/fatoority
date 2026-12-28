@@ -871,7 +871,7 @@ pub(crate) fn signing_postcondition(
                 .children(XADES, "SignedSignatureProperties")
                 .children(XADES, "SigningTime"),
         )?;
-        if time != intended.signing_time().xades_str()
+        if time != crate::invoice::sign::xades_time(intended.signing_time())
             || xml.text(&xml.document_reference("QR"))? != qr_payload
         {
             return Err(bad(

@@ -7,14 +7,6 @@ use fatoora_core::invoice as inv_core;
 fn decimal(value: &[u8], label: &str) -> Result<fatoora_core::Decimal, Box<BindingError>> {
     fatoora_core::Decimal::parse(text(value)?).map_err(|e| crate::common::context_error(e, label))
 }
-/// An RFC 3339 time with any offset and fraction, for the argument `label`.
-fn instant(
-    value: &[u8],
-    label: &str,
-) -> Result<chrono::DateTime<chrono::FixedOffset>, Box<BindingError>> {
-    chrono::DateTime::parse_from_rfc3339(text(value)?)
-        .map_err(|_| local_error(1, &format!("{label} must be an RFC 3339 time")))
-}
 fn validate_zatca(
     xml: &[u8],
     options: &inv_core::validation::ZatcaValidationOptions,
@@ -50,10 +42,10 @@ fn party<R: inv_core::PartyRole>(p: &inv_core::Party<R>) -> ffi::Party {
 #[diplomat::abi_rename = "fatoora_{0}"]
 #[diplomat::attr(cpp, namespace = "fatoora")]
 pub mod ffi {
-    use super::{PartyData, decimal, instant, inv_core, party, validate_zatca};
+    use super::{PartyData, decimal, inv_core, party, validate_zatca};
     use crate::common::ffi::BindingError;
     use crate::common::{
-        boundary, core_error, local_error, optional_text, read_json, signing_instant, text, write,
+        boundary, core_error, local_error, optional_text, read_json, text, timestamp, write,
         write_json, write_optional,
     };
     use crate::crypto::ffi::{Certificate, PendingInvoiceSignature, PendingXmlSignature};
@@ -1342,19 +1334,14 @@ pub mod ffi {
             value: &DiplomatStr,
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
-                let time = instant(value, "issue_datetime")?.to_utc();
-                // The year has four digits, in UTC and in Riyadh, and an offset can move the
-                // time out of them.
-                let riyadh = time + chrono::Duration::hours(3);
-                if [time, riyadh]
-                    .iter()
-                    .any(|time| !(0..=9999).contains(&chrono::Datelike::year(time)))
-                {
+                let time: inv_core::IssueTimestamp = timestamp(value, "issue_datetime")?.into();
+                // In the last hours of 9999, the year in Riyadh has more than four digits.
+                if time.to_string().ends_with('Z') {
                     return Err(core_error(inv_core::InvoiceError::InvalidTimestamp(
                         text(value)?.into(),
                     )));
                 }
-                self.update(|b| b.issue_datetime(time.into()))
+                self.update(|b| b.issue_datetime(time))
             })
         }
         pub fn set_currency(&mut self, value: &DiplomatStr) -> Result<(), Box<BindingError>> {
@@ -1559,7 +1546,7 @@ pub mod ffi {
             signing_time: &DiplomatStr,
         ) -> Result<Box<PendingInvoiceSignature>, Box<BindingError>> {
             boundary(|| {
-                let at = signing_instant(signing_time)?;
+                let at = timestamp(signing_time, "signing_time")?;
                 let pending = self.get()?.begin_signing_at(&certificate.0, at);
                 Ok(Box::new(PendingInvoiceSignature(
                     pending.map_err(core_error)?.into(),
@@ -1638,9 +1625,9 @@ pub mod ffi {
         ) -> Result<Box<LocallyValidatedInvoice>, Box<BindingError>> {
             boundary(|| {
                 let evaluated_at = match evaluated_at {
-                    Some(value) => instant(value, "evaluated_at")?,
+                    Some(value) => timestamp(value, "evaluated_at")?,
                     #[cfg(not(target_arch = "wasm32"))]
-                    None => chrono::Utc::now().fixed_offset(),
+                    None => fatoora_core::Timestamp::now(),
                     #[cfg(target_arch = "wasm32")]
                     None => return Err(local_error(1, "evaluated_at is required on WASM")),
                 };
@@ -1707,7 +1694,7 @@ pub mod ffi {
             boundary(|| {
                 // The exported string keeps the XAdES form, without the `Z` suffix.
                 let time = self.get()?.signed_properties().signing_time();
-                write(time.as_str().trim_end_matches('Z'), out)
+                write(time.to_utc_string().trim_end_matches('Z'), out)
             })
         }
         // An `x_present`/`x` pair, merged into one nullable string by the facades:
@@ -2263,7 +2250,7 @@ pub mod ffi {
             signing_time: &DiplomatStr,
         ) -> Result<Box<PendingXmlSignature>, Box<BindingError>> {
             boundary(|| {
-                let at = signing_instant(signing_time)?;
+                let at = timestamp(signing_time, "signing_time")?;
                 let pending = inv_core::xml::begin_signing_at(text(xml)?, &certificate.0, at);
                 Ok(Box::new(PendingXmlSignature(
                     pending.map_err(core_error)?.into(),
@@ -2313,7 +2300,7 @@ pub mod ffi {
                         .transpose()
                         .map_err(core_error)?,
                     evaluated_at: evaluated_at
-                        .map(|value| instant(value, "evaluated_at"))
+                        .map(|value| timestamp(value, "evaluated_at"))
                         .transpose()?,
                 };
                 validate_zatca(xml, &options)

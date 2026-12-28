@@ -30,7 +30,7 @@ fn signed(xml: &str, san: &str) -> SignedInvoice {
 fn validate_now(
     invoice: &SignedInvoice,
 ) -> Result<LocallyValidatedInvoice, IssuanceValidationError> {
-    let now = chrono::Utc::now().fixed_offset();
+    let now = crate::Timestamp::now();
     Validator::new().validate_for_issuance(invoice, &ChainPosition::first(), now)
 }
 
@@ -155,7 +155,7 @@ fn an_interrupted_validation_keeps_its_error_and_partial_report() {
 /// A rejected run, with the wrong counter and previous hash.
 fn rejected() -> Box<IssuanceReport> {
     let invoice = signed(SIMPLIFIED, "UID=399999999900003,title=0100");
-    let now = chrono::Utc::now().fixed_offset();
+    let now = crate::Timestamp::now();
     let position = ChainPosition::after_invoice(&invoice).unwrap();
     match Validator::new().validate_for_issuance(&invoice, &position, now) {
         Err(IssuanceValidationError::Invalid(report)) => report,

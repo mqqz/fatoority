@@ -45,12 +45,12 @@ fn both_kinds_of_credentials_give_the_certificate() {
     assert_eq!(certificate.invoice_types(), Some("1100"));
     assert!(certificate.permits_standard_invoices() && certificate.permits_simplified_invoices());
     assert_eq!(
-        certificate.not_before().to_rfc3339(),
-        "2024-01-11T09:19:30+00:00"
+        certificate.not_before().to_utc_string(),
+        "2024-01-11T09:19:30Z"
     );
     assert_eq!(
-        certificate.not_after().to_rfc3339(),
-        "2029-01-09T09:19:30+00:00"
+        certificate.not_after().to_utc_string(),
+        "2029-01-09T09:19:30Z"
     );
     assert!(!certificate.serial_number().is_empty());
 }

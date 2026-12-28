@@ -182,7 +182,10 @@ fn owned<'a, 'input>(doc: &'a Document<'input>) -> Result<Owned<'a, 'input>, Str
 
 /// The signing time that `xml` already states, or `None` if signing has to supply it.
 /// Without one, the issue date and time are checked, but they say nothing about signing.
-pub(crate) fn signing_time(xml: &str, certificate: &[u8]) -> Result<Option<String>, String> {
+pub(crate) fn signing_time(
+    xml: &str,
+    certificate: &[u8],
+) -> Result<Option<crate::Timestamp>, String> {
     let doc = lexical::document(xml).map_err(|e| e.to_string())?;
     let owned = owned(&doc)?;
     let invoice = Element::invoice(&doc);
@@ -244,7 +247,8 @@ pub(crate) fn signing_time(xml: &str, certificate: &[u8]) -> Result<Option<Strin
     {
         let parsed = chrono::NaiveDateTime::parse_from_str(value.trim(), "%Y-%m-%dT%H:%M:%S")
             .map_err(|_| "Invalid signing time")?;
-        return Ok(Some(parsed.format("%Y-%m-%dT%H:%M:%S").to_string()));
+        let time = crate::Timestamp::from_naive_utc(parsed).ok_or("Invalid signing time")?;
+        return Ok(Some(time));
     }
     let root = doc.root_element();
     let date =

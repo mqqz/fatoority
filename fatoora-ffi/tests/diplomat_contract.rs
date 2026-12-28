@@ -461,6 +461,7 @@ fn an_issue_time_with_an_offset_and_a_fraction_becomes_riyadh_seconds() {
     for invalid in [
         &b"2026-01-01T09:00:00"[..],
         b"9999-12-31T23:30:00-01:00",
+        b"9999-12-31T21:00:00Z",
         b"0000-01-01T00:30:00+01:00",
         b"\xff",
     ] {

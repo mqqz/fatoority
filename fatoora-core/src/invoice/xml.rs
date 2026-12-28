@@ -344,7 +344,7 @@ pub fn begin_signing(
 pub fn begin_signing_at(
     xml: &str,
     certificate: &crate::certificate::Certificate,
-    at: super::sign::SigningInstant,
+    at: crate::Timestamp,
 ) -> Result<super::sign::PendingXmlSignature, super::sign::SigningError> {
     super::sign::PendingXmlSignature::prepare(xml, certificate, Some(at))
 }
