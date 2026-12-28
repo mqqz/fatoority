@@ -192,6 +192,7 @@ an accepted one can come without the cleared invoice.
 | Duplicate | ZATCA already has it. Treat it as sent. |
 | Rejected | Read the messages, fix the data, and issue a **new** invoice. |
 | Unknown: an answer without a status that you know | This is no rejection. Send **the same signed XML** again. If the answer is the same, look into it. |
+| HTTP 400 that does not clearly say that the invoice was rejected | Do **not** issue a new invoice. Keep the answer and read its message. If it does not say what is wrong, ask ZATCA. |
 | No answer, a timeout or a server error | ZATCA may have the invoice. Send **the same signed XML** again later. |
 
 {% if slug != "cli" %}

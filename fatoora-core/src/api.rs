@@ -285,8 +285,8 @@ impl ZatcaError {
     /// - After HTTP 401 or 403, fix the credentials first.
     /// - After HTTP 303, 400 or 409 without its whole body
     ///   ([`ResponseRead`](Self::ResponseRead), [`ResponseTooLarge`](Self::ResponseTooLarge)),
-    ///   the status says what a complete answer of that status would, and only its message
-    ///   is lost. Send the same request once more to get it:
+    ///   the message is lost, and with it what ZATCA decided: HTTP 400 alone does not prove a
+    ///   rejection. Send the same request once more to get it:
     ///   [`is_transient`](Self::is_transient) is `true` if the body broke off. An incomplete
     ///   answer is never decoded to an outcome, so the HTTP 409 for a simplified invoice
     ///   that was already reported is [`InvoiceOutcome::Duplicate`] only on that second,
