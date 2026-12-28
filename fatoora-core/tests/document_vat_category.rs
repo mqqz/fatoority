@@ -1,5 +1,5 @@
 //! The document has no VAT category of its own: `InvoiceData::vat_category` is the one of
-//! the first line, whatever the builder or an old document says.
+//! the first line, whatever the builder or a saved document says.
 #![allow(deprecated)]
 mod common;
 use fatoora_core::{Decimal, invoice::*};
@@ -159,7 +159,7 @@ fn a_saved_document_loads_with_any_category() {
         .unwrap();
     let data = invoice.data();
     let mut saved = serde_json::to_value(data).unwrap();
-    // 0.8 and older cannot load a document without it.
+    // 0.8 cannot load a document without it.
     assert_eq!(saved["vat_category"], "Zero");
     for category in CATEGORIES {
         saved["vat_category"] = serde_json::to_value(category).unwrap();
@@ -172,34 +172,4 @@ fn a_saved_document_loads_with_any_category() {
     saved["line_items"] = serde_json::json!([]);
     let loaded: InvoiceData = serde_json::from_value(saved).unwrap();
     assert_eq!(loaded.vat_category(), VatCategory::Standard);
-}
-
-#[test]
-fn an_old_adjustment_takes_the_category_that_the_document_states() {
-    // `Standard` with a line of 200 and one of 50 zero-rated; the discount is 10 and the
-    // charge 4, without a category of their own.
-    let mut saved: serde_json::Value = serde_json::from_str(include_str!(
-        "fixtures/serde/invoice-data-v0.6.0-aggregates.json"
-    ))
-    .unwrap();
-    for reversed in [false, true] {
-        if reversed {
-            saved["line_items"].as_array_mut().unwrap().reverse();
-        }
-        for (category, rate) in [(VatCategory::Standard, "15"), (VatCategory::Zero, "0")] {
-            saved["vat_category"] = serde_json::to_value(category).unwrap();
-            let loaded: InvoiceData = serde_json::from_value(saved.clone()).unwrap();
-            assert_eq!(loaded.vat_category(), loaded.line_items()[0].vat_category());
-            let groups: Vec<_> = loaded
-                .adjustments()
-                .iter()
-                .map(|entry| (entry.category(), entry.rate()))
-                .collect();
-            assert_eq!(groups, [(category, d(rate)); 2]);
-
-            // Saving it again keeps the entries, and does not need the category any more.
-            let again = serde_json::to_string(&loaded).unwrap();
-            assert_eq!(serde_json::from_str::<InvoiceData>(&again).unwrap(), loaded);
-        }
-    }
 }

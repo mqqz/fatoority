@@ -1089,7 +1089,6 @@ pub fn hash_xml(xml: &str) -> std::result::Result<InvoiceHash, sign::SigningErro
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Address {
     /// Province or region, serialized as UBL `cbc:CountrySubentity`.
-    #[serde(default)]
     province: Option<String>,
     /// Country; serialized as its ISO alpha-2 code in `cac:Country/cbc:IdentificationCode`.
     country_code: CountryCode,
@@ -1355,7 +1354,6 @@ impl std::fmt::Display for OtherId {
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct InvoiceNote {
-    #[serde(default)]
     language_omitted: bool,
     language: String,
     text: String,
@@ -1442,7 +1440,6 @@ pub struct Party<R: PartyRole> {
     name: String,
     address: Option<Address>,
     vat_id: Option<VatId>,
-    #[serde(default)]
     identifiers: Vec<OtherId>,
 }
 
@@ -1559,9 +1556,7 @@ pub struct OriginalInvoiceRef {
     id: String,
     uuid: Option<InvoiceUuid>,
     issue_date: Option<InvoiceDate>,
-    #[serde(default)]
     issue_time: Option<InvoiceTime>,
-    #[serde(default)]
     document_type_code: Option<String>,
 }
 
@@ -1856,10 +1851,6 @@ impl Delivery {
     }
 }
 
-fn one_tax_category() -> usize {
-    1
-}
-
 /// Whether an adjustment is an allowance (discount) or a charge (surcharge).
 ///
 /// Maps to the UBL `cbc:ChargeIndicator` element: `false` for
@@ -1907,37 +1898,6 @@ impl AdjustmentKind {
     pub const fn is_allowance(self) -> bool {
         matches!(self, Self::Allowance)
     }
-
-    // COMPAT(1.0): JSON saved by 0.5 has `charge` instead of `kind`; remove this function and the
-    // `Repr` and `Compact` structs of `AllowanceCharge` and `LineAdjustment`, which can then derive
-    // `Deserialize`, and the tests of `charge` in `tests/legacy_serde.rs`.
-    /// Resolves a serialized adjustment's kind from the 0.6 `kind` field and/or
-    /// the 0.5 `charge` boolean, which must agree when both are present.
-    pub(crate) fn from_serialized(
-        kind: Option<Self>,
-        charge: Option<bool>,
-    ) -> std::result::Result<Self, &'static str> {
-        match (kind, charge.map(Self::from_charge_indicator)) {
-            (Some(kind), Some(legacy)) if kind != legacy => {
-                Err("conflicting adjustment `kind` and legacy `charge` fields")
-            }
-            (Some(kind), _) | (None, Some(kind)) => Ok(kind),
-            (None, None) => Err("missing field `kind`"),
-        }
-    }
-}
-
-/// Deserializes a field that is serialized bare (not as an `Option`) into
-/// `Some`, so formats with explicit options (such as RON) still round-trip.
-/// An absent field falls back to `None` through `#[serde(default)]`.
-pub(crate) fn deserialize_present<'de, D, T>(
-    deserializer: D,
-) -> std::result::Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
 }
 
 /// One document allowance or charge, retaining its own VAT category and reason.
@@ -1963,20 +1923,16 @@ where
 /// assert_eq!(entry.reason(), Some("Freight"));
 /// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AllowanceCharge {
     /// Preserve an absent VAT rate for an out-of-scope adjustment.
-    #[serde(default)]
     omitted_rate: bool,
     /// Base amount the percentage applies to (`cbc:BaseAmount`).
-    #[serde(default)]
     base_amount: Option<Decimal>,
     /// Percentage applied to the base amount (`cbc:MultiplierFactorNumeric`).
-    #[serde(default)]
     percentage: Option<Decimal>,
     /// Identical repeated VAT classifications, as used by the bundled SDK fixtures.
     /// Must be in `1..=Self::MAX_TAX_CATEGORY_COUNT` (an implementation resource limit).
-    #[serde(default = "one_tax_category")]
     tax_category_count: usize,
     /// Whether this is an allowance or a charge (`cbc:ChargeIndicator`).
     kind: AdjustmentKind,
@@ -1991,103 +1947,7 @@ pub struct AllowanceCharge {
     /// VAT rate percentage for the category.
     rate: Decimal,
     /// Exemption code and reason for exempt, zero-rated or out-of-scope categories.
-    #[serde(default)]
     exemption: TaxExemption,
-}
-
-/// Deserialization shape of [`AllowanceCharge`]: accepts `kind`, or the 0.5
-/// `charge` boolean, and otherwise mirrors the struct's field attributes.
-#[derive(Deserialize)]
-#[serde(rename = "AllowanceCharge")]
-struct AllowanceChargeRepr {
-    #[serde(default)]
-    omitted_rate: bool,
-    #[serde(default)]
-    base_amount: Option<Decimal>,
-    #[serde(default)]
-    percentage: Option<Decimal>,
-    #[serde(default = "one_tax_category")]
-    tax_category_count: usize,
-    #[serde(default, deserialize_with = "deserialize_present")]
-    kind: Option<AdjustmentKind>,
-    #[serde(default, deserialize_with = "deserialize_present")]
-    charge: Option<bool>,
-    amount: Decimal,
-    reason: Option<String>,
-    reason_code: Option<String>,
-    category: VatCategory,
-    rate: Decimal,
-    #[serde(default)]
-    exemption: TaxExemption,
-}
-
-/// Exact serialized shape of [`AllowanceCharge`], used by compact formats
-/// (such as bincode) that read fields by position and can't skip a legacy one.
-#[derive(Deserialize)]
-#[serde(rename = "AllowanceCharge")]
-struct AllowanceChargeCompact {
-    #[serde(default)]
-    omitted_rate: bool,
-    #[serde(default)]
-    base_amount: Option<Decimal>,
-    #[serde(default)]
-    percentage: Option<Decimal>,
-    #[serde(default = "one_tax_category")]
-    tax_category_count: usize,
-    kind: AdjustmentKind,
-    amount: Decimal,
-    reason: Option<String>,
-    reason_code: Option<String>,
-    category: VatCategory,
-    rate: Decimal,
-    #[serde(default)]
-    exemption: TaxExemption,
-}
-
-impl<'de> Deserialize<'de> for AllowanceCharge {
-    fn deserialize<D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> std::result::Result<Self, D::Error> {
-        if !deserializer.is_human_readable() {
-            let c = AllowanceChargeCompact::deserialize(deserializer)?;
-            return Ok(Self {
-                omitted_rate: c.omitted_rate,
-                base_amount: c.base_amount,
-                percentage: c.percentage,
-                tax_category_count: c.tax_category_count,
-                kind: c.kind,
-                amount: c.amount,
-                reason: c.reason,
-                reason_code: c.reason_code,
-                category: c.category,
-                rate: c.rate,
-                exemption: c.exemption,
-            });
-        }
-        AllowanceChargeRepr::deserialize(deserializer)?
-            .try_into()
-            .map_err(serde::de::Error::custom)
-    }
-}
-
-impl TryFrom<AllowanceChargeRepr> for AllowanceCharge {
-    type Error = &'static str;
-
-    fn try_from(repr: AllowanceChargeRepr) -> std::result::Result<Self, Self::Error> {
-        Ok(Self {
-            omitted_rate: repr.omitted_rate,
-            base_amount: repr.base_amount,
-            percentage: repr.percentage,
-            tax_category_count: repr.tax_category_count,
-            kind: AdjustmentKind::from_serialized(repr.kind, repr.charge)?,
-            amount: repr.amount,
-            reason: repr.reason,
-            reason_code: repr.reason_code,
-            category: repr.category,
-            rate: repr.rate,
-            exemption: repr.exemption,
-        })
-    }
 }
 
 impl AllowanceCharge {
@@ -2239,36 +2099,21 @@ impl AllowanceCharge {
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LineItem {
-    #[serde(default)]
     omitted_tax_amount: bool,
-    #[serde(default)]
     omitted_gross_amount: bool,
-    #[serde(default)]
     omitted_vat_rate: bool,
-    #[serde(default)]
     price_base_quantity: Option<Decimal>,
-    #[serde(default)]
     price_base_unit: Option<String>,
-    #[serde(default)]
     price_discount: Option<Decimal>,
-    #[serde(default)]
     gross_price: Option<Decimal>,
-    #[serde(default)]
     adjustments: Vec<LineAdjustment>,
-    #[serde(default)]
     seller_item_id: Option<OtherId>,
-    #[serde(default)]
     buyer_item_id: Option<OtherId>,
-    #[serde(default)]
     standard_item_id: Option<OtherId>,
 
-    #[serde(default)]
     document_references: Vec<OriginalInvoiceRef>,
-    #[serde(default)]
     tax_subtotals: Vec<VatBreakdown>,
-    #[serde(default)]
     id: Option<String>,
-    #[serde(default)]
     exemption: TaxExemption,
     description: String,
     quantity: Decimal,
@@ -2594,13 +2439,11 @@ impl LineItem {
 /// ```
 ///
 /// # Serialization
-/// Data serialized by 0.5 or 0.6 with an aggregate document-level discount or
-/// charge (`invoice_level_discount`, `invoice_level_charge`, `allowance_reason`
-/// and `adjustment_vat_rate`, with no `adjustments` entries) is converted on
-/// load into equivalent [`AllowanceCharge`] entries, which render the same XML.
-/// Human-readable formats no longer write those fields; compact formats such as
-/// bincode keep their positions so the layout stays readable by 0.6.
-#[derive(Clone, PartialEq)]
+/// Data saved by 0.7 and 0.8 loads. Data of 0.6 and earlier is not supported: loading it fails if
+/// it has a discount or charge only as `invoice_level_discount`, `invoice_level_charge` or
+/// `allowance_reason`, without `adjustments` entries.
+#[derive(Clone, PartialEq, Deserialize)]
+#[serde(try_from = "InvoiceDataRepr")]
 pub struct InvoiceData {
     document_tax_first: bool,
     invoice_type: InvoiceType,
@@ -2634,13 +2477,13 @@ impl std::fmt::Debug for InvoiceData {
     }
 }
 
-// COMPAT(1.0): 0.8 cannot load data without `vat_category`, and 0.6 cannot load bincode without the
-// aggregate fields; stop writing these five fields and remove `serialize_present`. This changes the
-// binary layout, so change `InvoiceDataRepr` at the same time.
-/// Serialized shape of [`InvoiceData`]. The legacy aggregate fields are
-/// skipped in human-readable formats and written (as the entry totals and
-/// `None`) in compact formats, which read fields by position. `vat_category` is
-/// only written because 0.8 and older cannot load a document without it.
+// COMPAT(1.0): 0.8 cannot load data without `vat_category`, or binary data without the aggregate
+// fields; stop writing these five fields and remove `serialize_present`. This changes the binary
+// layout, so remove them from `InvoiceDataRepr` at the same time.
+/// Serialized shape of [`InvoiceData`]. The aggregate fields are skipped in
+/// human-readable formats and written (as the entry totals and `None`) in compact
+/// formats, which read fields by position. `vat_category` is only written because
+/// 0.8 cannot load a document without it.
 #[derive(Serialize)]
 #[serde(rename = "InvoiceData")]
 struct InvoiceDataSer<'a> {
@@ -2691,7 +2534,7 @@ struct InvoiceDataSer<'a> {
 }
 
 /// Serializes a field that [`InvoiceDataSer`] only emits when present as its
-/// bare value, matching the 0.6 layout.
+/// bare value, matching the layout of 0.8.
 fn serialize_present<T: Serialize, S: serde::Serializer>(
     value: &Option<T>,
     serializer: S,
@@ -2749,85 +2592,61 @@ impl Serialize for InvoiceData {
     }
 }
 
-// COMPAT(1.0): data saved by 0.5 and 0.6 has aggregate discounts and charges; stop converting them
-// (`legacy_adjustments`), but refuse data that has them: serde ignores unknown fields, so the
-// invoice would load without its discount. Then remove `vat_category` and `deserialize_present`, and
-// the tests of old data in `legacy_serde.rs`, `legacy_serde_tests.rs` and
-// `document_vat_category.rs`; keep those of round trips and getters.
-/// Deserialization shape of [`InvoiceData`]: the current fields plus the 0.5/0.6
-/// aggregate fields, which are converted into [`AllowanceCharge`] entries when
-/// `adjustments` is empty. `vat_category` is only read for that: these fields have
-/// no VAT category of their own. The field order matches the compact layout.
+/// Deserialization shape of [`InvoiceData`]. The field order matches the compact layout.
 #[derive(Deserialize)]
 #[serde(rename = "InvoiceData")]
 struct InvoiceDataRepr {
-    #[serde(default)]
     issue_date_override: Option<InvoiceDate>,
-    #[serde(default)]
     issue_time_override: Option<InvoiceTime>,
-    #[serde(default)]
     document_tax_first: bool,
     invoice_type: InvoiceType,
     id: String,
     uuid: InvoiceUuid,
     issue_datetime: InvoiceTimestamp,
     currency: CurrencyCode,
-    #[serde(default)]
     tax_currency: Option<CurrencyCode>,
-    #[serde(default)]
     tax_currency_amount: Option<Decimal>,
     previous_invoice_hash: InvoiceHash,
     invoice_counter: u64,
     notes: Vec<InvoiceNote>,
     billing_references: Vec<OriginalInvoiceRef>,
-    #[serde(default)]
     purchase_order_id: Option<String>,
-    #[serde(default)]
     contract_id: Option<String>,
     seller: Seller,
     buyer: Option<Buyer>,
-    #[serde(default)]
     delivery: Option<Delivery>,
     line_items: Vec<LineItem>,
     payment_means: Vec<PaymentMeans>,
-    vat_category: VatCategory,
+    // COMPAT(1.0): binary data has these five fields, see `InvoiceDataSer`, and data saved by 0.6
+    // can have a discount or charge only here; remove them and the check in `try_from`, and add
+    // `deny_unknown_fields`, or JSON of 0.6 loads without its discount. 1.0 then refuses all
+    // invoice data saved before it, also by 0.9; say so in its guide.
+    #[serde(rename = "vat_category")]
+    _vat_category: VatCategory,
     flags: InvoiceFlags,
-    #[serde(default, deserialize_with = "deserialize_present")]
-    invoice_level_charge: Option<Decimal>,
-    #[serde(default, deserialize_with = "deserialize_present")]
-    invoice_level_discount: Option<Decimal>,
     #[serde(default)]
-    adjustment_vat_rate: Option<Decimal>,
+    invoice_level_charge: Decimal,
     #[serde(default)]
+    invoice_level_discount: Decimal,
+    #[serde(rename = "adjustment_vat_rate")]
+    _adjustment_vat_rate: Option<Decimal>,
     allowance_reason: Option<String>,
-    #[serde(default)]
     adjustments: Vec<AllowanceCharge>,
 }
 
-impl<'de> Deserialize<'de> for InvoiceData {
-    fn deserialize<D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> std::result::Result<Self, D::Error> {
-        InvoiceDataRepr::deserialize(deserializer)?
-            .try_into()
-            .map_err(serde::de::Error::custom)
-    }
-}
-
 impl TryFrom<InvoiceDataRepr> for InvoiceData {
-    type Error = String;
+    type Error = &'static str;
 
     fn try_from(repr: InvoiceDataRepr) -> std::result::Result<Self, Self::Error> {
-        let mut adjustments = repr.adjustments;
-        if adjustments.is_empty() {
-            adjustments = legacy_adjustments(
-                &repr.line_items,
-                repr.vat_category,
-                repr.invoice_level_discount.unwrap_or(Decimal::ZERO),
-                repr.invoice_level_charge.unwrap_or(Decimal::ZERO),
-                repr.adjustment_vat_rate,
-                repr.allowance_reason,
-            )?;
+        if repr.adjustments.is_empty()
+            && (repr.invoice_level_discount != Decimal::ZERO
+                || repr.invoice_level_charge != Decimal::ZERO
+                || repr.allowance_reason.is_some())
+        {
+            return Err(
+                "the discount or charge was saved by 0.6 or earlier: load the data with 0.8 and \
+                 save it again, or read the XML of the invoice",
+            );
         }
         // Without the overrides, the invoice states its time in UTC.
         let in_utc = IssueTimestamp::from(repr.issue_datetime);
@@ -2854,7 +2673,7 @@ impl TryFrom<InvoiceDataRepr> for InvoiceData {
             line_items: repr.line_items,
             payment_means: repr.payment_means,
             flags: repr.flags,
-            adjustments,
+            adjustments: repr.adjustments,
         };
         // The totals getters rely on the entry sums being representable.
         for kind in [AdjustmentKind::Allowance, AdjustmentKind::Charge] {
@@ -2863,85 +2682,6 @@ impl TryFrom<InvoiceDataRepr> for InvoiceData {
         }
         Ok(data)
     }
-}
-
-/// Converts the 0.5/0.6 aggregate document-level discount and charge into the
-/// entries the legacy totals and XML implied: a discount (emitted when non-zero
-/// or when a reason is set) then a charge (when non-zero), in the single VAT
-/// group of the non-prepayment lines matching `vat_category` (and
-/// `adjustment_vat_rate`, if set), each with the shared reason or the legacy
-/// default `"discount"`/`"charge"`.
-fn legacy_adjustments(
-    lines: &[LineItem],
-    vat_category: VatCategory,
-    discount: Decimal,
-    charge: Decimal,
-    adjustment_vat_rate: Option<Decimal>,
-    reason: Option<String>,
-) -> std::result::Result<Vec<AllowanceCharge>, String> {
-    let mut entries = Vec::new();
-    if discount != Decimal::ZERO || reason.is_some() {
-        entries.push((AdjustmentKind::Allowance, discount, "discount"));
-    }
-    if charge != Decimal::ZERO {
-        entries.push((AdjustmentKind::Charge, charge, "charge"));
-    }
-    if entries.is_empty() {
-        return Ok(Vec::new());
-    }
-    // A reason with zero amounts never touched the totals, so 0.6 required no
-    // unique VAT group: its XML took the rate from `adjustment_vat_rate` or the
-    // first line in the category.
-    if discount == Decimal::ZERO && charge == Decimal::ZERO {
-        let written = adjustment_vat_rate.or_else(|| {
-            lines
-                .iter()
-                .find(|line| line.vat_category == vat_category)
-                .map(|line| line.vat_rate)
-        });
-        if let Some(rate) = written {
-            return Ok(vec![
-                AllowanceCharge::new(AdjustmentKind::Allowance, discount, vat_category, rate)
-                    .with_reason(reason.as_deref().unwrap_or("discount")),
-            ]);
-        }
-    }
-    let mut rates: Vec<Decimal> = Vec::new();
-    for line in lines {
-        if !line.is_prepayment_adjustment()
-            && line.vat_category == vat_category
-            && adjustment_vat_rate.is_none_or(|rate| line.vat_rate == rate)
-            && !rates.contains(&line.vat_rate)
-        {
-            rates.push(line.vat_rate);
-        }
-    }
-    let [rate] = rates[..] else {
-        let rate = adjustment_vat_rate.map_or_else(String::new, |rate| format!(" and rate {rate}"));
-        return Err(format!(
-            "cannot convert the legacy invoice_level_discount/invoice_level_charge: VAT category \
-             {vat_category:?}{rate} matches {} VAT groups of the line items, expected exactly one",
-            rates.len()
-        ));
-    };
-    // Keep the rate's written form: the legacy XML took it from
-    // `adjustment_vat_rate` or the first line in the category.
-    let rate = adjustment_vat_rate
-        .or_else(|| {
-            lines
-                .iter()
-                .find(|line| line.vat_category == vat_category)
-                .map(|line| line.vat_rate)
-        })
-        .filter(|written| *written == rate)
-        .unwrap_or(rate);
-    Ok(entries
-        .into_iter()
-        .map(|(kind, amount, default_reason)| {
-            AllowanceCharge::new(kind, amount, vat_category, rate)
-                .with_reason(reason.as_deref().unwrap_or(default_reason))
-        })
-        .collect())
 }
 
 impl InvoiceData {
@@ -3168,7 +2908,6 @@ impl InvoiceData {
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InvoiceTotals {
-    #[serde(default)]
     pub(crate) omitted_optional_amounts: [bool; 4],
     line_extension: Decimal,
     tax_amount: Decimal,
@@ -3184,9 +2923,7 @@ pub struct InvoiceTotals {
 /// Finalized document-level VAT calculation for one category and rate.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VatBreakdown {
-    #[serde(default)]
     pub(crate) exemption: TaxExemption,
-    #[serde(default)]
     pub(crate) omitted_rate: bool,
     pub(crate) category: VatCategory,
     pub(crate) rate: Decimal,

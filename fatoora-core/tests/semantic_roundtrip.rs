@@ -295,31 +295,6 @@ fn optional_language_and_payment_instructions_are_preserved() {
 }
 
 #[test]
-fn previous_serde_models_default_new_optional_fields() {
-    let invoice = common::dummy_finalized_invoice();
-    let mut data = serde_json::to_value(invoice.data()).unwrap();
-    for field in [
-        "delivery",
-        "adjustments",
-        "payment_instruction",
-        "payment_instruction_absent",
-        "tax_currency",
-        "tax_currency_amount",
-    ] {
-        data.as_object_mut().unwrap().remove(field);
-    }
-    for line in data["line_items"].as_array_mut().unwrap() {
-        for field in ["id", "exemption"] {
-            line.as_object_mut().unwrap().remove(field);
-        }
-    }
-    let parsed: InvoiceData = serde_json::from_value(data).unwrap();
-    assert!(parsed.delivery().is_none());
-    assert!(parsed.adjustments().is_empty());
-    assert_eq!(parsed.line_items()[0].exemption(), &TaxExemption::default());
-}
-
-#[test]
 fn delivery_order_is_reported_by_business_validation_without_import_repair() {
     use fatoora_core::invoice::validation::{Validator, ZatcaValidationOptions};
     let invoice = builder()
@@ -596,24 +571,6 @@ fn line_prepayment_subtotals_preserve_every_vat_category_and_reject_invalid_valu
         assert_ne!(bad_amount, tail);
         assert!(FinalizedInvoice::from_xml(&format!("{head}{bad_amount}")).is_err());
     }
-}
-
-#[test]
-fn serialized_adjustments_default_the_legacy_tax_category_count() {
-    let adjustment = AllowanceCharge::new(
-        AdjustmentKind::Charge,
-        d("1"),
-        VatCategory::Standard,
-        d("15"),
-    )
-    .with_tax_category_count(2);
-    let mut serialized = serde_json::to_value(&adjustment).unwrap();
-    serialized
-        .as_object_mut()
-        .unwrap()
-        .remove("tax_category_count");
-    let decoded: AllowanceCharge = serde_json::from_value(serialized).unwrap();
-    assert_eq!(decoded.tax_category_count(), 1);
 }
 
 #[test]

@@ -1302,6 +1302,3 @@ impl InvoiceView for SignedInvoice {
         Some(self.qr_code())
     }
 }
-
-#[cfg(test)]
-mod legacy_serde_tests;

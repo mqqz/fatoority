@@ -193,52 +193,12 @@ impl Adjustment {
 ///
 /// Read from [`LineItem::adjustments`]; add one with
 /// [`LineItemBuilder::allowance`] or [`LineItemBuilder::charge`].
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LineAdjustment {
     /// A charge increases the line amount; an allowance decreases it (`cbc:ChargeIndicator`).
     kind: AdjustmentKind,
     /// The amount calculation and reason.
     adjustment: Adjustment,
-}
-/// Deserialization shape of [`LineAdjustment`]: accepts `kind`, or the 0.5 `charge` boolean.
-#[derive(Deserialize)]
-#[serde(rename = "LineAdjustment")]
-struct LineAdjustmentRepr {
-    #[serde(default, deserialize_with = "crate::invoice::deserialize_present")]
-    kind: Option<AdjustmentKind>,
-    #[serde(default, deserialize_with = "crate::invoice::deserialize_present")]
-    charge: Option<bool>,
-    adjustment: Adjustment,
-}
-/// Exact serialized shape of [`LineAdjustment`], used by compact formats
-/// (such as bincode) that read fields by position and can't skip a legacy one.
-#[derive(Deserialize)]
-#[serde(rename = "LineAdjustment")]
-struct LineAdjustmentCompact {
-    kind: AdjustmentKind,
-    adjustment: Adjustment,
-}
-impl<'de> Deserialize<'de> for LineAdjustment {
-    fn deserialize<D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> std::result::Result<Self, D::Error> {
-        if !deserializer.is_human_readable() {
-            let c = LineAdjustmentCompact::deserialize(deserializer)?;
-            return Ok(Self::new(c.kind, c.adjustment));
-        }
-        LineAdjustmentRepr::deserialize(deserializer)?
-            .try_into()
-            .map_err(serde::de::Error::custom)
-    }
-}
-impl TryFrom<LineAdjustmentRepr> for LineAdjustment {
-    type Error = &'static str;
-    fn try_from(repr: LineAdjustmentRepr) -> std::result::Result<Self, Self::Error> {
-        Ok(Self::new(
-            AdjustmentKind::from_serialized(repr.kind, repr.charge)?,
-            repr.adjustment,
-        ))
-    }
 }
 impl LineAdjustment {
     pub(crate) fn new(kind: AdjustmentKind, adjustment: Adjustment) -> Self {
@@ -294,15 +254,10 @@ pub struct DocumentAdjustment {
     exemption: TaxExemption,
     /// Omit the VAT rate (`cbc:Percent`) from XML; only valid for an out-of-scope
     /// adjustment with a zero rate.
-    #[serde(default)]
     omitted_rate: bool,
     /// Number of identical `cac:TaxCategory` elements to emit, as used by the bundled SDK
     /// fixtures. Must be in `1..=AllowanceCharge::MAX_TAX_CATEGORY_COUNT`; checked in `build`.
-    #[serde(default = "one_tax_category")]
     tax_category_count: usize,
-}
-fn one_tax_category() -> usize {
-    1
 }
 impl DocumentAdjustment {
     /// Checks the adjustment and converts it into the entry of an invoice.

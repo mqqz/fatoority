@@ -5,12 +5,12 @@
   "invoice_type": {
     "Tax": "Simplified"
   },
-  "id": "INV-LEGACY-AGG",
+  "id": "INV-LEGACY-1",
   "uuid": "8e6000cf-1a98-4174-b3e7-b5d5954bc10d",
   "issue_datetime": "2024-01-01T12:30:00Z",
   "currency": "SAR",
   "tax_currency": "SAR",
-  "tax_currency_amount": "30",
+  "tax_currency_amount": "29.85",
   "previous_invoice_hash": "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==",
   "invoice_counter": 0,
   "notes": [],
@@ -50,7 +50,28 @@
       "price_base_unit": null,
       "price_discount": null,
       "gross_price": null,
-      "adjustments": [],
+      "adjustments": [
+        {
+          "kind": "allowance",
+          "adjustment": {
+            "amount": "5",
+            "base_amount": null,
+            "percentage": null,
+            "reason": "Line discount",
+            "reason_code": "95"
+          }
+        },
+        {
+          "kind": "charge",
+          "adjustment": {
+            "amount": "10",
+            "base_amount": "100",
+            "percentage": "10",
+            "reason": "Line handling",
+            "reason_code": "ABL"
+          }
+        }
+      ],
       "seller_item_id": null,
       "buyer_item_id": null,
       "standard_item_id": null,
@@ -61,42 +82,14 @@
         "reason_code": null,
         "reason": null
       },
-      "description": "Item",
+      "description": "Widget",
       "quantity": "2",
       "unit_code": "PCE",
       "unit_price": "100",
-      "total_amount": "200",
+      "total_amount": "205",
       "vat_rate": "15",
-      "vat_amount": "30",
+      "vat_amount": "30.75",
       "vat_category": "Standard"
-    },
-    {
-      "omitted_tax_amount": false,
-      "omitted_gross_amount": false,
-      "omitted_vat_rate": false,
-      "price_base_quantity": null,
-      "price_base_unit": null,
-      "price_discount": null,
-      "gross_price": null,
-      "adjustments": [],
-      "seller_item_id": null,
-      "buyer_item_id": null,
-      "standard_item_id": null,
-      "document_references": [],
-      "tax_subtotals": [],
-      "id": "2",
-      "exemption": {
-        "reason_code": null,
-        "reason": null
-      },
-      "description": "Zero",
-      "quantity": "1",
-      "unit_code": "PCE",
-      "unit_price": "50",
-      "total_amount": "50",
-      "vat_rate": "0",
-      "vat_amount": "0",
-      "vat_category": "Zero"
     }
   ],
   "payment_means": [
@@ -108,9 +101,38 @@
   ],
   "vat_category": "Standard",
   "flags": "",
-  "invoice_level_charge": "0",
-  "invoice_level_discount": "0",
-  "adjustment_vat_rate": null,
-  "allowance_reason": "Reason only",
-  "adjustments": []
+  "adjustments": [
+    {
+      "omitted_rate": false,
+      "base_amount": null,
+      "percentage": null,
+      "tax_category_count": 1,
+      "kind": "allowance",
+      "amount": "10",
+      "reason": "Loyalty discount",
+      "reason_code": "95",
+      "category": "Standard",
+      "rate": "15",
+      "exemption": {
+        "reason_code": null,
+        "reason": null
+      }
+    },
+    {
+      "omitted_rate": false,
+      "base_amount": null,
+      "percentage": null,
+      "tax_category_count": 1,
+      "kind": "charge",
+      "amount": "4",
+      "reason": "Freight",
+      "reason_code": "FC",
+      "category": "Standard",
+      "rate": "15",
+      "exemption": {
+        "reason_code": null,
+        "reason": null
+      }
+    }
+  ]
 }

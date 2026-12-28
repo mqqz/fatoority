@@ -10,8 +10,7 @@ bindings/python/native/generated/sub_modules/**/*.cpp whitespace=-blank-at-eol
 fatoora-core/tests/fixtures/xml-migration/** -text
 # Signed, so every byte counts.
 fatoora-core/tests/fixtures/issuance/*.xml -text
-# Byte-exact XML rendered and bincode written by an older release.
-fatoora-core/tests/fixtures/serde/*.xml -text
+# Written by an older release.
 fatoora-core/tests/fixtures/serde/*.bincode binary
 
 # Exact bytes of a submitted invoice and of the answers to it.

@@ -365,14 +365,3 @@ fn payment_means_appends() {
         .collect();
     assert_eq!(codes, ["10", "30"]);
 }
-
-#[test]
-fn document_adjustment_deserializes_without_the_new_fields() {
-    let json = serde_json::to_value(entry("5").with_reason("Freight")).unwrap();
-    let mut object = json.as_object().unwrap().clone();
-    assert_eq!(object.remove("omitted_rate"), Some(false.into()));
-    assert_eq!(object.remove("tax_category_count"), Some(1.into()));
-    let restored: DocumentAdjustment =
-        serde_json::from_value(serde_json::Value::Object(object)).unwrap();
-    assert_eq!(restored, entry("5").with_reason("Freight"));
-}
