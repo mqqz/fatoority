@@ -9,11 +9,11 @@ fn run(check: K, body: &str, now: &str) -> Result<Vec<bool>, FailureKind> {
         &Limits::default(),
     )
     .unwrap();
-    let now = now.parse::<crate::Timestamp>().unwrap().in_riyadh();
+    let now = now.parse().unwrap();
     check
         .contexts(&xml)
         .into_iter()
-        .map(|n| check.passes(&xml, n, &now, 4096))
+        .map(|n| check.passes(&xml, n, now, 4096))
         .collect()
 }
 const NOW: &str = "2026-09-23T10:00:00+03:00";

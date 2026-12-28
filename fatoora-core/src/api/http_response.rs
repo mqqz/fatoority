@@ -1,5 +1,6 @@
 //! The HTTP response to a request, before it is decoded.
 use super::ZatcaError;
+use crate::Timestamp;
 use std::time::Duration;
 
 /// An HTTP response as it arrived, from [`ZatcaClient::send`](super::ZatcaClient::send).
@@ -192,9 +193,10 @@ impl HttpResponse {
                     .min(longest),
             );
         }
-        let date = |text: &str| chrono::DateTime::parse_from_rfc2822(text.trim()).ok();
-        let wait = date(value)? - date(self.header("date")?)?;
-        Some(wait.to_std().unwrap_or_default().min(longest))
+        let seconds =
+            |text: &str| Timestamp::from_http_date(text.trim()).map(Timestamp::unix_seconds);
+        let wait = seconds(value)? - seconds(self.header("date")?)?;
+        Some(Duration::from_secs(wait.max(0).unsigned_abs()).min(longest))
     }
 
     /// Runs `decode` on the status and body. `status_suffices` says for which statuses an

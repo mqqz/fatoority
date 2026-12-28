@@ -1,9 +1,10 @@
 //! The time type of the public API. The date library behind it stays inside the crate.
 use crate::invoice::InvoiceError;
-use chrono::{DateTime, Datelike, FixedOffset, SecondsFormat, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{fmt, str::FromStr};
+use time::format_description::well_known::{Rfc2822, Rfc3339};
+use time::{OffsetDateTime, UtcDateTime, UtcOffset};
 
 /// An exact moment, with nanoseconds, in the years 0 to 9999 (UTC).
 ///
@@ -55,7 +56,7 @@ use std::{fmt, str::FromStr};
 /// }
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Timestamp(DateTime<Utc>);
+pub struct Timestamp(UtcDateTime);
 
 impl Timestamp {
     /// The current time of the system clock.
@@ -82,29 +83,50 @@ impl Timestamp {
     /// Returns [`InvoiceError::InvalidTimestamp`] if the text is not such a time, or its year
     /// in UTC is not 0 to 9999.
     pub fn parse(value: &str) -> Result<Self, InvoiceError> {
-        // chrono also reads U+2212 as the sign of an offset.
-        value
-            .is_ascii()
-            .then(|| DateTime::parse_from_rfc3339(value).ok())
-            .flatten()
-            .and_then(|time| Self::new(time.to_utc()))
+        Self::parse_with_offset(value)
+            .map(|(time, _)| time)
             .ok_or_else(|| InvoiceError::InvalidTimestamp(value.to_owned()))
+    }
+
+    /// Like [`parse`](Self::parse), with the offset of the text in seconds.
+    pub(crate) fn parse_with_offset(value: &str) -> Option<(Self, i32)> {
+        // `time` takes any character between the date and the time, and 23:59:60 as
+        // 23:59:59.999999999.
+        let separator = value.as_bytes().get(10)?;
+        if !matches!(separator, b'T' | b't' | b' ') || value.get(17..19) == Some("60") {
+            return None;
+        }
+        let time = OffsetDateTime::parse(value, &Rfc3339).ok()?;
+        Some((Self::from_time(time)?, time.offset().whole_seconds()))
+    }
+
+    /// A date of an HTTP header, such as `Tue, 06 Oct 2026 08:49:37 GMT`.
+    pub(crate) fn from_http_date(value: &str) -> Option<Self> {
+        OffsetDateTime::parse(value, &Rfc2822)
+            .ok()
+            .and_then(Self::from_time)
     }
 
     /// Formats as RFC 3339 in UTC, such as `2026-02-28T21:30:00Z`.
     pub fn to_utc_string(self) -> String {
-        self.0.to_rfc3339_opts(SecondsFormat::AutoSi, true)
+        rfc_3339(self.0.to_offset(UtcOffset::UTC))
     }
 
     /// Every value is made here.
-    fn new(time: DateTime<Utc>) -> Option<Self> {
-        // chrono keeps a leap second as more than 999,999,999 nanoseconds.
-        let leap_second = time.timestamp_subsec_nanos() >= 1_000_000_000;
-        ((0..=9999).contains(&time.year()) && !leap_second).then_some(Self(time))
+    fn new(time: UtcDateTime) -> Option<Self> {
+        // An application can turn on the feature `large-dates` of `time`.
+        (0..=9999).contains(&time.year()).then_some(Self(time))
+    }
+
+    fn from_time(time: OffsetDateTime) -> Option<Self> {
+        time.checked_to_utc().and_then(Self::new)
     }
 
     pub(crate) fn from_unix(seconds: i64, nanoseconds: u32) -> Option<Self> {
-        DateTime::from_timestamp(seconds, nanoseconds).and_then(Self::new)
+        UtcDateTime::from_unix_timestamp(seconds)
+            .and_then(|time| time.replace_nanosecond(nanoseconds))
+            .ok()
+            .and_then(Self::new)
     }
 
     /// Exactly `YYYY-MM-DDTHH:MM:SS`, without the other forms of RFC 3339, at `offset`.
@@ -120,7 +142,7 @@ impl Timestamp {
     pub(crate) fn from_date_and_time(date: &str, time: &str, offset: &str) -> Option<Self> {
         if time == "24:00:00" {
             let start = Self::from_date_and_time(date, "00:00:00", offset)?;
-            return Self::from_unix(start.0.timestamp() + 24 * 60 * 60, 0);
+            return Self::from_unix(start.unix_seconds() + 24 * 60 * 60, 0);
         }
         (date.len() == 10)
             .then(|| Self::from_clock(&format!("{date}T{time}"), offset))
@@ -129,25 +151,58 @@ impl Timestamp {
 
     #[cfg(test)]
     pub(crate) fn plus_millis(self, milliseconds: i64) -> Self {
-        Self::new(self.0 + chrono::Duration::milliseconds(milliseconds)).unwrap()
+        Self::new(self.0 + time::Duration::milliseconds(milliseconds)).unwrap()
     }
 
     /// Without the fraction of a second, which an invoice does not state.
     pub(crate) fn whole_seconds(self) -> Self {
-        Self::from_unix(self.0.timestamp(), 0).expect("the same second is in range")
+        Self::from_unix(self.unix_seconds(), 0).expect("the same second is in range")
+    }
+
+    /// The whole seconds since 1970, rounded down.
+    pub(crate) fn unix_seconds(self) -> i64 {
+        self.0.unix_timestamp()
+    }
+
+    /// The nanoseconds after [`unix_seconds`](Self::unix_seconds).
+    pub(crate) fn nanoseconds(self) -> u32 {
+        self.0.nanosecond()
+    }
+
+    /// The offset of the clock that [`Display`](fmt::Display) shows, in seconds.
+    pub(crate) fn riyadh_offset(self) -> i32 {
+        self.in_riyadh().offset().whole_seconds()
     }
 
     /// The clock in Riyadh. In the last three hours of 9999, when the year in Riyadh does not
     /// have the four digits of RFC 3339, it is in UTC.
-    pub(crate) fn in_riyadh(self) -> DateTime<FixedOffset> {
-        let riyadh = FixedOffset::east_opt(3 * 3600).expect("valid offset");
-        let local = self.0.with_timezone(&riyadh);
-        if local.year() > 9999 {
-            self.0.fixed_offset()
-        } else {
-            local
-        }
+    fn in_riyadh(self) -> OffsetDateTime {
+        let riyadh = UtcOffset::from_hms(3, 0, 0).expect("valid offset");
+        self.0
+            .checked_to_offset(riyadh)
+            .filter(|local| local.year() <= 9999)
+            .unwrap_or_else(|| self.0.to_offset(UtcOffset::UTC))
     }
+}
+
+/// `time` in UTC or Riyadh time, with a fraction of 3, 6 or 9 digits if there is one. `time`
+/// itself writes `.5`.
+fn rfc_3339(time: OffsetDateTime) -> String {
+    let (year, month, day) = time.to_calendar_date();
+    let (hour, minute, second, nanoseconds) = time.to_hms_nano();
+    let fraction = match nanoseconds {
+        0 => String::new(),
+        n if n % 1_000_000 == 0 => format!(".{:03}", n / 1_000_000),
+        n if n % 1000 == 0 => format!(".{:06}", n / 1000),
+        n => format!(".{n:09}"),
+    };
+    let offset = if time.offset().is_utc() {
+        "Z"
+    } else {
+        "+03:00"
+    };
+    let month = u8::from(month);
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}{fraction}{offset}")
 }
 
 /// RFC 3339 in Riyadh time, such as `2026-03-01T00:30:00+03:00`, with a fraction of 3, 6 or 9
@@ -155,11 +210,7 @@ impl Timestamp {
 /// in the year 10000 in Riyadh.
 impl fmt::Display for Timestamp {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(
-            &self
-                .in_riyadh()
-                .to_rfc3339_opts(SecondsFormat::AutoSi, true),
-        )
+        f.write_str(&rfc_3339(self.in_riyadh()))
     }
 }
 
@@ -203,13 +254,13 @@ impl From<Timestamp> for SystemTime {
     /// Panics if the platform's `SystemTime` cannot hold the moment: before 1970 on WebAssembly,
     /// and possibly before 1601 on Windows.
     fn from(time: Timestamp) -> Self {
-        let seconds = Duration::from_secs(time.0.timestamp().unsigned_abs());
-        let whole = if time.0.timestamp() < 0 {
+        let seconds = Duration::from_secs(time.unix_seconds().unsigned_abs());
+        let whole = if time.unix_seconds() < 0 {
             UNIX_EPOCH - seconds
         } else {
             UNIX_EPOCH + seconds
         };
-        whole + Duration::from_nanos(time.0.timestamp_subsec_nanos().into())
+        whole + Duration::from_nanos(time.nanoseconds().into())
     }
 }
 

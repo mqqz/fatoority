@@ -679,17 +679,15 @@ fn qr_invoice_values(xml: &Xml<'_>, hash: &str, profile: QrProfile) -> Checked<T
         }
         [value.to_owned(), format!("{value}{absent_offset}")]
             .iter()
-            .find(|text| crate::Timestamp::parse(text).is_ok())
-            .and_then(|text| chrono::DateTime::parse_from_rfc3339(text).ok())
+            .find_map(|text| crate::Timestamp::parse_with_offset(text))
     };
     let both = |absent_offset| {
         timestamp(time, absent_offset).zip(timestamp(&expected_time, absent_offset))
     };
-    let same_moment = both("+03:00").is_some_and(|(qr, invoice)| qr == invoice);
+    let same_moment = both("+03:00").is_some_and(|((qr, _), (invoice, _))| qr == invoice);
     // Other software, and the SDK on a computer in UTC, can write the same date and time
     // with the `Z` in only one of the two places.
-    let same_but_for_z =
-        both("Z").is_some_and(|(qr, invoice)| qr == invoice && qr.offset() == invoice.offset());
+    let same_but_for_z = both("Z").is_some_and(|(qr, invoice)| qr == invoice);
     if !(same_moment || same_but_for_z) {
         return Err(bad(
             "QR_TIMESTAMP",
