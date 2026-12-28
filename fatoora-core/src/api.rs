@@ -570,6 +570,17 @@ impl std::fmt::Debug for ZatcaClient {
 /// [`ValidationResponse::decode_response`].
 ///
 /// `Debug` leaves out the cleared invoice.
+///
+/// A response that is dropped can be a rejection, so that is a warning:
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// use fatoora_core::api::{InvoiceOperation, ValidationResponse, ZatcaError};
+///
+/// fn main() -> Result<(), ZatcaError> {
+///     ValidationResponse::decode_response(InvoiceOperation::Reporting, 200, b"{}")?;
+///     Ok(())
+/// }
+/// ```
 #[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[must_use = "a response can be a rejection: call ensure_accepted() or check outcome()"]
 pub struct ValidationResponse {
