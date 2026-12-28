@@ -394,10 +394,6 @@ fn blank_required_scalars_report_their_own_field_and_leave_next_parse_usable() {
         ("cac:PaymentMeans/cbc:PaymentMeansCode".to_owned(), "PaymentMeansCode"),
         (format!("{seller}/cac:PartyLegalEntity/cbc:RegistrationName"), "SellerName"),
         (format!("{seller}/cac:PartyTaxScheme/cbc:CompanyID"), "SellerVAT"),
-        (format!("{seller}/cac:PostalAddress/cbc:StreetName"), "SellerStreet"),
-        (format!("{seller}/cac:PostalAddress/cbc:BuildingNumber"), "SellerBuildingNumber"),
-        (format!("{seller}/cac:PostalAddress/cbc:CityName"), "SellerCity"),
-        (format!("{seller}/cac:PostalAddress/cbc:PostalZone"), "SellerPostalCode"),
         (format!("{seller}/cac:PostalAddress/cac:Country/cbc:IdentificationCode"), "SellerCountry"),
         ("cac:AdditionalDocumentReference[cbc:ID='PIH']/cac:Attachment/cbc:EmbeddedDocumentBinaryObject".to_owned(), "PIH"),
         ("cac:AdditionalDocumentReference[cbc:ID='ICV']/cbc:UUID".to_owned(), "ICV"),
@@ -533,6 +529,28 @@ fn unsupported_structure_and_duplicate_document_identifiers_are_rejected() {
             .to_string()
             .contains("BuyerParty")
     );
+}
+
+#[test]
+fn blank_and_absent_address_parts_are_read_as_they_are() {
+    let address = "cac:AccountingSupplierParty/cac:Party/cac:PostalAddress";
+    for part in ["StreetName", "BuildingNumber", "CityName", "PostalZone"] {
+        let path = format!("{ROOT}/{address}/cbc:{part}");
+        let doc = roxmltree::Document::parse(XML).unwrap();
+        let mut absent = XML.to_owned();
+        absent.replace_range(test_xml::select(&doc, &path)[0].range(), "");
+        for (xml, text) in [(change(XML, &path, " "), " "), (absent, "")] {
+            let invoice = FinalizedInvoice::from_xml(&xml).unwrap();
+            let address = invoice.data().seller().address().unwrap();
+            let actual = match part {
+                "StreetName" => address.street(),
+                "BuildingNumber" => address.building_number(),
+                "CityName" => address.city(),
+                _ => address.postal_code(),
+            };
+            assert_eq!(actual, text, "{part}");
+        }
+    }
 }
 
 #[test]

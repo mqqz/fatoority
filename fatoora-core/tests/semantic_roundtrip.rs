@@ -89,13 +89,17 @@ fn buyers_preserve_identifiers_address_and_optional_fields() {
         ))
         .is_err()
     );
-    assert!(
+    // `build` takes a blank name, so it can be read. A name that is not there cannot.
+    let renamed = |name| {
         FinalizedInvoice::from_xml(&xml.replace(
             "<cbc:RegistrationName>Blue Desert Retail LLC</cbc:RegistrationName>",
-            "<cbc:RegistrationName/> "
+            name,
         ))
-        .is_err()
-    );
+    };
+    let blank = renamed("<cbc:RegistrationName/>").unwrap();
+    assert_eq!(blank.data().buyer().unwrap().name(), "");
+    let error = renamed("").unwrap_err().to_string();
+    assert!(error.contains("BuyerName"), "{error}");
 }
 #[test]
 fn delivery_dates_are_independent_and_invalid_dates_fail() {

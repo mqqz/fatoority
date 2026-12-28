@@ -328,17 +328,18 @@ A missing or wrong invoice field looks like this:
 
 `kind` is `missing`, `empty`, `invalid_format`, `out_of_range` or `mismatch`.
 `line_item_index` starts at zero, and is null for a field of the invoice itself. Amounts are text, or null.
+`missing` for `line_items` means that there are no lines, or that every line deducts an advance payment and none sells something.
 
 `field` is one of these:
 
 | Part of the invoice | `field` |
 | --- | --- |
-| Document | `id`, `uuid`, `issue_date_time`, `currency`, `previous_invoice_hash`, `invoice_counter`, `original_invoice_id`, `payment_means_code`, `payment_instruction`, `line_items` |
-| Parties | `seller`, `buyer` |
+| Document | `id`, `uuid`, `issue_date_time`, `currency`, `previous_invoice_hash`, `invoice_counter`, `original_invoice_id`, `purchase_order_id`, `contract_id`, `payment_means_code`, `payment_instruction`, `line_items` |
+| Parties | `seller`, `buyer`, `seller_identifier`, `buyer_identifier` |
 | Document allowance or charge | `invoice_level_discount`, `invoice_level_charge` |
 | Amounts of the document | `prepaid_amount`, `payable_rounding_amount`, `tax_currency_amount` |
 | VAT category or breakdown | `vat_category`, `vat_breakdown_rate`, `vat_breakdown_taxable_amount`, `vat_breakdown_tax_amount`, `tax_exemption` |
-| Line | `line_item_id`, `line_item_description`, `line_item_document_reference_id`, `line_item_quantity`, `line_item_unit_code`, `line_item_allowance`, `line_item_charge` |
+| Line | `line_item_id`, `line_item_description`, `line_item_document_reference_id`, `line_item_seller_identifier`, `line_item_buyer_identifier`, `line_item_standard_identifier`, `line_item_quantity`, `line_item_unit_code`, `line_item_allowance`, `line_item_charge` |
 | Price of a line | `line_item_unit_price` (after the discount), `line_item_gross_price` (before it), `line_item_price_discount`, `line_item_price_base_quantity`, `line_item_price_base_quantity_unit_code` |
 | Amounts of a line | `line_item_total_amount` (without VAT), `line_item_vat_rate`, `line_item_vat_amount`, `line_item_gross_amount` (with VAT) |
 

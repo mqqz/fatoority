@@ -91,6 +91,29 @@ def test_a_wrong_document_adjustment_is_named_by_its_kind(method, field):
         "field": field, "kind": "mismatch", "line_item_index": None, "supplied": "5", "expected": "10"}]
 
 
+def test_blank_ids_are_named():
+    from fatoora import LineItemBuilder, VatCategory
+
+    builder = InvoiceBuilder(InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED)
+    builder.set_purchase_order_id("  ").set_contract_id("")
+    with pytest.raises(ValidationError) as caught:
+        builder.build()
+    empty = {issue["field"] for issue in caught.value.details["issues"] if issue["kind"] == "empty"}
+    assert empty == {"purchase_order_id", "contract_id"}
+
+    line = LineItemBuilder()
+    line.set_item_name("Pen")
+    line.set_invoiced_quantity("1")
+    line.set_item_net_price("1")
+    line.set_vat_category(VatCategory.STANDARD)
+    line.set_vat_rate("15")
+    line.set_item_seller_identifier(" ", None)
+    with pytest.raises(ValidationError) as caught:
+        line.build()
+    [issue] = caught.value.details["issues"]
+    assert (issue["field"], issue["kind"]) == ("line_item_seller_identifier", "empty")
+
+
 def test_a_changed_signed_invoice_names_the_failed_check():
     from pathlib import Path
     from fatoora import SignedInvoice

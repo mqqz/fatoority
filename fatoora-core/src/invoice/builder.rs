@@ -487,14 +487,14 @@ impl InvoiceBuilder {
     ) -> Self {
         references.into_iter().fold(self, Self::billing_reference)
     }
-    /// Set the purchase order ID.
+    /// Set the purchase order ID, which must not be blank. Without an order, leave out the call.
     ///
     /// Replaces any previously set value.
     pub fn purchase_order_id(mut self, value: impl Into<String>) -> Self {
         self.purchase_order_id = Some(value.into());
         self
     }
-    /// Set the contract ID.
+    /// Set the contract ID, which must not be blank. Without a contract, leave out the call.
     ///
     /// Replaces any previously set value.
     pub fn contract_id(mut self, value: impl Into<String>) -> Self {
@@ -563,7 +563,9 @@ impl InvoiceBuilder {
     /// Run the implemented field checks and compute totals.
     ///
     /// Checks include required fields, supported formats, numeric ranges, and
-    /// selected amount consistency checks. This does not run XSD validation,
+    /// selected amount consistency checks. An identifier that is set must not be blank, and at
+    /// least one line or document-level charge must be for something else than a
+    /// [prepayment](super::LineItem::prepayment). This does not run XSD validation,
     /// full business rules, or signature verification.
     ///
     /// The VAT amounts of [prepayment lines](super::LineItem::prepayment) are checked too, also
@@ -616,6 +618,29 @@ impl InvoiceBuilder {
                 push_issue(InvoiceField::Id, ValidationKind::Empty, None)
             }
             _ => {}
+        }
+        let blank = |id: &Option<String>| id.as_ref().is_some_and(|id| id.trim().is_empty());
+        let blank_id = |ids: Option<&[super::OtherId]>| {
+            ids.is_some_and(|ids| ids.iter().any(super::OtherId::is_blank))
+        };
+        for (field, blank) in [
+            (
+                InvoiceField::PurchaseOrderId,
+                blank(&self.purchase_order_id),
+            ),
+            (InvoiceField::ContractId, blank(&self.contract_id)),
+            (
+                InvoiceField::SellerIdentifier,
+                blank_id(self.seller.as_ref().map(super::Party::identifiers)),
+            ),
+            (
+                InvoiceField::BuyerIdentifier,
+                blank_id(self.buyer.as_ref().map(super::Party::identifiers)),
+            ),
+        ] {
+            if blank {
+                push_issue(field, ValidationKind::Empty, None);
+            }
         }
         if self.uuid.is_none() {
             push_issue(InvoiceField::Uuid, ValidationKind::Missing, None);
@@ -672,6 +697,9 @@ impl InvoiceBuilder {
                 };
                 if item.id().is_some_and(|id| id.trim().is_empty()) {
                     push_issue(InvoiceField::LineItemId, ValidationKind::Empty);
+                }
+                for field in item.blank_identifiers() {
+                    push_issue(field, ValidationKind::Empty);
                 }
                 for reference in item.document_references() {
                     if reference.id().trim().is_empty() {
@@ -828,6 +856,15 @@ impl InvoiceBuilder {
             return Err(ValidationError::new(issues).into());
         }
         let mut totals = InvoiceTotals::from_data(&invoice)?;
+        if totals.groups.is_empty() {
+            // Every line deducts an advance payment. An invoice needs a VAT breakdown (BR-CO-18).
+            return Err(ValidationError::new(vec![ValidationIssue::new(
+                InvoiceField::LineItems,
+                ValidationKind::Missing,
+                None,
+            )])
+            .into());
+        }
         let mut seen_groups = Vec::new();
         for supplied in self.supplied_breakdowns {
             let key = (supplied.category, supplied.rate);

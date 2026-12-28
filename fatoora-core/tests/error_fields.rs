@@ -550,6 +550,29 @@ fn an_imported_line_has_its_index_too() {
 #[test]
 fn every_field_has_a_name_for_the_bindings_and_a_location() {
     for (field, name, location) in [
+        (F::PurchaseOrderId, "purchase_order_id", "purchase_order_id"),
+        (F::ContractId, "contract_id", "contract_id"),
+        (
+            F::SellerIdentifier,
+            "seller_identifier",
+            "seller_identifier",
+        ),
+        (F::BuyerIdentifier, "buyer_identifier", "buyer_identifier"),
+        (
+            F::LineItemSellerIdentifier,
+            "line_item_seller_identifier",
+            "line_items[3].seller_identifier",
+        ),
+        (
+            F::LineItemBuyerIdentifier,
+            "line_item_buyer_identifier",
+            "line_items[3].buyer_identifier",
+        ),
+        (
+            F::LineItemStandardIdentifier,
+            "line_item_standard_identifier",
+            "line_items[3].standard_identifier",
+        ),
         (F::TaxExemption, "tax_exemption", "tax_exemption"),
         (
             F::VatBreakdownRate,

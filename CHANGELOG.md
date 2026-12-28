@@ -146,6 +146,16 @@ The old names still work and are deprecated.
   wrong VAT went into the amount to pay. Rounding differences are allowed, and XML with such a line
   still loads. See
   [the VAT amount of an advance payment](https://docs.fatoority.com/guides/migrate-0.9/#prepayment-vat).
+- A purchase order ID, a contract ID or an identifier of a party or an item that is set, but
+  blank, is `Empty`, also if only its scheme is blank. It says nothing, and an invoice with one
+  could be signed but not read again. XML in which the scheme of an item identifier is blank is
+  refused too, as for a party. The new variants of `InvoiceField` are
+  `PurchaseOrderId`, `ContractId`, `SellerIdentifier`, `BuyerIdentifier`,
+  `LineItemSellerIdentifier`, `LineItemBuyerIdentifier` and `LineItemStandardIdentifier`. See
+  [blank IDs](https://docs.fatoority.com/guides/migrate-0.9/#blank-ids).
+- `InvoiceBuilder::build` refuses an invoice on which every line deducts an advance payment, with
+  `Missing` for `LineItems`. It has no VAT breakdown, which ZATCA refuses (BR-CO-18). One
+  from 0.8 cannot be read.
 
 #### Added
 
@@ -315,6 +325,13 @@ The old names still work and are deprecated.
 
 #### Fixed
 
+- `SignedInvoice::from_xml` and `from_submission_json` read every invoice that this version signs.
+  They refused one with a blank note, buyer name or part of an address, and a seller address
+  without its street, building number, city or postal code, so a stored invoice could not be sent
+  again. `FinalizedInvoice::from_xml` reads them too, also in a cleared invoice. This applies to
+  every binding.
+- `Decimal` reads every value that fits without the zeros at the end of its fraction. An amount
+  such as `7922816251426433759354395033.00`, which the library writes, was `OutOfRange`.
 - `InvoiceBuilder::seller` and `buyer` replace the party with its identifiers. The
   identifiers from `seller_identifier` and `buyer_identifier` were kept apart and added
   when the invoice was built, so they went to whichever party was set last: after
@@ -502,6 +519,12 @@ The old names still work and are deprecated.
   `invoice_integrity`, with the code and the layer in `findings`. It was `qr_invalid_field` with
   the code in the text. The error is still an invalid-input error. If the check cannot run, for
   example because a namespace is relative, it is an XML error of the type `xml_parse` instead.
+- A purchase order ID, a contract ID or an identifier of a party or an item that is set, but blank,
+  is refused, as in Rust: `empty` for `purchase_order_id`, `contract_id`, `seller_identifier`,
+  `buyer_identifier`, `line_item_seller_identifier`, `line_item_buyer_identifier` or
+  `line_item_standard_identifier`. An invoice on which every line deducts an advance payment is
+  `missing` for `line_items`. See
+  [blank IDs](https://docs.fatoority.com/guides/migrate-0.9/#blank-ids).
 - A price base quantity that is zero or negative is a validation error for
   `line_item_price_base_quantity`, instead of an error of the type `decimal_out_of_range`. A
   base-quantity unit without a base quantity is `missing` instead of `out_of_range`.
