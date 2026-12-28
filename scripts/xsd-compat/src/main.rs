@@ -5,7 +5,10 @@ use libxml::{
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{path::Path, process::Command};
+use std::{
+    path::{Path, PathBuf},
+    process::Command,
+};
 use xsd_schema::{
     SchemaSet, SchemaSetBuilder,
     validation::{
@@ -14,10 +17,7 @@ use xsd_schema::{
 };
 
 fn candidate(schema: &SchemaSet, xml: &str) -> (bool, Vec<String>) {
-    let validator = SchemaValidator::new(
-        schema,
-        ValidationFlags::default() | ValidationFlags::PROCESS_IDENTITY_CONSTRAINTS,
-    );
+    let validator = SchemaValidator::new(schema, ValidationFlags::default());
     let mut errors = Vec::new();
     let outcome = {
         let mut runtime = validator.start_run(ErrorOnlySink {
@@ -75,48 +75,63 @@ fn compare(
         "production_error": production.and_then(Result::err).map(|e| format!("{e:?}")), "xsd_errors": errors, "libxml_errors": old_errors})
 }
 
-fn main() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+const INVOICE_XSD: &str = "fatoora-core/assets/schemas/UBL2.1/xsd/maindoc/UBL-Invoice-2.1.xsd";
+
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
-        .unwrap();
-    let xsd = root.join("fatoora-core/assets/schemas/UBL2.1/xsd/maindoc/UBL-Invoice-2.1.xsd");
-    let schema = SchemaSetBuilder::new()
+        .unwrap()
+}
+
+fn bundled_schema(xsd: &Path) -> SchemaSet {
+    SchemaSetBuilder::new()
         .add("", xsd.to_str().unwrap())
         .unwrap()
         .compile()
         .expect("unchanged UBL/XAdES schema must compile")
-        .into_schema_set();
-    let _ = Parser::default();
-    let mut parser = SchemaParserContext::from_file(xsd.to_str().unwrap());
-    let mut baseline = SchemaValidationContext::from_parser(&mut parser).unwrap();
+        .into_schema_set()
+}
+
+/// Paths of the fixtures in Git, each followed by a NUL byte.
+fn tracked_fixtures(root: &Path) -> Vec<u8> {
     let files = Command::new("git")
         .args(["ls-files", "-z", "fatoora-core/tests/fixtures"])
-        .current_dir(&root)
+        .current_dir(root)
         .output()
         .unwrap();
     assert!(files.status.success());
-    let verified_artifacts = verify_artifacts(&root, &files.stdout);
+    files.stdout
+}
+
+/// The captured XSD verdict of the SDK for an `input.xml`, if there is one.
+fn sdk_verdict(input: &Path) -> Option<bool> {
+    let expected = input.with_file_name("expected.json");
+    if !input.ends_with("input.xml") || !expected.exists() {
+        return None;
+    }
+    let value: Value = serde_json::from_slice(&std::fs::read(expected).unwrap()).unwrap();
+    match value["layers"]["xsd"].as_str() {
+        Some("passed") => Some(true),
+        Some("failed") => Some(false),
+        _ => None,
+    }
+}
+
+fn main() {
+    let root = repository();
+    let xsd = root.join(INVOICE_XSD);
+    let schema = bundled_schema(&xsd);
+    let _ = Parser::default();
+    let mut parser = SchemaParserContext::from_file(xsd.to_str().unwrap());
+    let mut baseline = SchemaValidationContext::from_parser(&mut parser).unwrap();
+    let files = tracked_fixtures(&root);
+    let verified_artifacts = verify_artifacts(&root, &files);
     let mut results = Vec::new();
-    for file in files
-        .stdout
-        .split(|b| *b == 0)
-        .filter(|p| p.ends_with(b".xml"))
-    {
+    for file in files.split(|b| *b == 0).filter(|p| p.ends_with(b".xml")) {
         let name = std::str::from_utf8(file).unwrap();
         let xml = std::fs::read_to_string(root.join(name)).unwrap();
-        let expected_path = root.join(name).with_file_name("expected.json");
-        let expected = if name.ends_with("/input.xml") && expected_path.exists() {
-            let value: Value =
-                serde_json::from_slice(&std::fs::read(expected_path).unwrap()).unwrap();
-            match value["layers"]["xsd"].as_str() {
-                Some("passed") => Some(true),
-                Some("failed") => Some(false),
-                _ => None,
-            }
-        } else {
-            None
-        };
+        let expected = sdk_verdict(&root.join(name));
         results.push(compare(&schema, &mut baseline, name, &xml, expected, true));
     }
     let sample = std::fs::read_to_string(
@@ -198,7 +213,7 @@ fn main() {
         .iter()
         .filter(|r| r["case"].as_str().unwrap().ends_with("/input.xml") && !r["expected"].is_null())
         .collect();
-    let report = json!({"upstream_version": "0.2.2", "candidate": "fatoora-core decimal adapter", "verified_artifacts": verified_artifacts,
+    let report = json!({"upstream_version": "0.4.1", "candidate": "fatoora-core decimal adapter", "verified_artifacts": verified_artifacts,
         "cases": results.len(), "libxml_accepted": results.iter().filter(|r| r["libxml"] == true).count(),
         "candidate_accepted": results.iter().filter(|r| r["xsd_schema"] == true).count(), "mismatches": mismatches,
         "sdk_cases": sdk.len(), "sdk_mismatches": sdk.iter().filter(|r| r["expected_matches"] == false).count(),
@@ -282,6 +297,37 @@ fn minimal_cases() -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Never lower this number or edit a captured verdict to make this pass:
+    /// a difference means that a validator disagrees with ZATCA's SDK.
+    const SDK_VERDICTS: usize = 448;
+
+    #[test]
+    fn both_validators_agree_with_every_captured_sdk_verdict() {
+        let root = repository();
+        let schema = bundled_schema(&root.join(INVOICE_XSD));
+        let production = fatoora_core::invoice::validation::Validator::new();
+        let mut captured = 0;
+        let mut differences = Vec::new();
+        for file in tracked_fixtures(&root).split(|b| *b == 0) {
+            let input = root.join(std::str::from_utf8(file).unwrap());
+            let Some(expected) = sdk_verdict(&input) else {
+                continue;
+            };
+            captured += 1;
+            let xml = std::fs::read_to_string(&input).unwrap();
+            let verdict = production.validate_xml(&xml).is_ok();
+            let (raw, _) = candidate(&schema, &xml);
+            if (verdict, raw) != (expected, expected) {
+                differences.push((input, expected, verdict, raw));
+            }
+        }
+        assert!(
+            differences.is_empty(),
+            "input, SDK, production, upstream: {differences:#?}"
+        );
+        assert_eq!(captured, SDK_VERDICTS);
+    }
 
     #[test]
     fn raw_candidate_finalizes_deferred_references() {

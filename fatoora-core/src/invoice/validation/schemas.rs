@@ -169,7 +169,7 @@ impl Adapter {
         let outcome =
             drive_quick_xml_with(xml.as_bytes(), &mut runtime, &self.schema, &mut handler)
                 .map_err(|error| XmlValidationError::XmlParse {
-                    message: format!("{error:?}"),
+                    message: error.to_string(),
                 })?;
         let completion = runtime.end_validation();
         drop(runtime);
@@ -241,10 +241,7 @@ self_cell::self_cell!(
 impl Prepared {
     fn from_adapter(adapter: Adapter) -> Self {
         Self::new(adapter, |adapter| {
-            SchemaValidator::new(
-                &adapter.schema,
-                ValidationFlags::default() | ValidationFlags::PROCESS_IDENTITY_CONSTRAINTS,
-            )
+            SchemaValidator::new(&adapter.schema, ValidationFlags::default())
         })
     }
 

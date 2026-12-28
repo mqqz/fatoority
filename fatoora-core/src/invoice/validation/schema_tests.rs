@@ -277,26 +277,38 @@ fn certificate_serial_numbers_keep_existing_digit_string_constraint() {
 #[test]
 fn streaming_adapter_rejects_parse_errors_and_missing_roots() {
     let adapter = Prepared::from_adapter(Adapter::compile().unwrap());
-    assert!(matches!(
-        adapter.validate("<Invoice"),
-        Err(XmlValidationError::XmlParse { .. })
-    ));
-    let Err(XmlValidationError::SchemaValidation { errors }) = adapter.validate("") else {
-        panic!("an empty stream must not count as a valid document");
-    };
-    assert_eq!(errors.len(), 1);
-    assert_eq!(errors[0].message(), "document has no valid UBL root");
+    for xml in ["<Invoice", "", "<!-- no root -->"] {
+        for result in [adapter.validate(xml), validate(xml)] {
+            assert!(
+                matches!(result, Err(XmlValidationError::XmlParse { .. })),
+                "{xml}"
+            );
+        }
+    }
     adapter.validate(INVOICE).unwrap();
 }
 
 #[test]
+fn a_root_without_a_verdict_is_refused() {
+    for validity in [None, Some(SchemaValidity::NotKnown)] {
+        let Err(XmlValidationError::SchemaValidation { errors }) =
+            validation_result(validity, Vec::new(), Ok(()), Vec::new())
+        else {
+            panic!("only a valid root counts as a valid document");
+        };
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].message(), "document has no valid UBL root");
+    }
+}
+
+#[test]
 fn completion_failure_overrides_valid_root_without_losing_diagnostics() {
-    let completion = ValidationError {
-        constraint: "validation-resource-limit",
-        message: "content model completion exceeded its execution limit".into(),
-        location: None,
-        element_path: Some("/Invoice".into()),
-    };
+    let completion = xsd_schema::validation::error(
+        "validation-resource-limit",
+        "content model completion exceeded its execution limit",
+        None,
+    )
+    .with_path("/Invoice");
     let Err(XmlValidationError::SchemaValidation { errors }) = validation_result(
         Some(SchemaValidity::Valid),
         Vec::new(),
