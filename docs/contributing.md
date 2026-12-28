@@ -107,7 +107,9 @@ docs.rs and pub.dev. After an API change there, run `scripts/docs/refresh_invent
 
 Write for someone who is new to e-invoicing. A guide does one thing: the goal, the
 code, how to run it, what you should see, and where to go next. Facts and options belong
-in the reference. Run `scripts/check_docs_examples.py` after changing an example.
+in the reference. Run `scripts/check_docs_examples.py` after changing an example. It uses
+the published packages and skips what they do not have yet; add `--local` to build the packages
+from your checkout and run everything.
 
 ## Choose the target branch
 

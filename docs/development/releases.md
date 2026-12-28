@@ -39,6 +39,14 @@ cargo publish --workspace --locked --dry-run
 
 The release checker requires Python 3.11+; workspace publication requires Cargo 1.90+. Package verification can require registry access. Fix failures rather than bypassing verification.
 
+CI skips the documentation examples that need the new version until it is published. Run all of them with packages built from the candidate:
+
+```sh
+python3 scripts/check_docs_examples.py --local
+```
+
+This needs the tools of every language, with Java 17 or newer, and the Rust target `wasm32-unknown-unknown`. A language without its tools is skipped, so read the output. For Gradle, `GRADLE="$PWD/bindings/kotlin/gradlew"` is enough. It sends nothing to ZATCA: examples that call it are only compiled.
+
 Inspect packages for expected code, schemas, native libraries, headers and licenses. Test installed packages in fresh consumers. Run `python3 scripts/check_xml_free_artifacts.py <artifact paths>` on the built native archives and wheels. Wait for the candidate's platform and package CI checks, and recheck the final commit after changes. Pull requests from `release/*` branches run every platform job; other pull requests mostly run on Linux, so do not tag from a branch with another name.
 
 ## Check publication access
