@@ -279,7 +279,7 @@ static void cleared_contract(const std::string &fixture) {
         assert(stamp_key->as_slice().size() > 0 && stamp_key->as_slice().data()[0] == 0x30);
         assert(stamp_signer->public_key().is_err());
     }
-    assert(decode(208, "{}")->match_cleared_invoice(*submitted).err().value()->code() == 3);
+    assert(decode(208, "{}")->match_cleared_invoice(*submitted).ok().value() == nullptr);
     const auto disabled = read_file(folder + "specification-303.json");
     for (const auto operation : {fatoora::InvoiceOperation::Clearance, fatoora::InvoiceOperation::StandardReporting}) {
         auto error = fatoora::ValidationResponse::decode_response(operation, 303,

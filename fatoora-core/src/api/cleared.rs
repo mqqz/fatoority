@@ -137,8 +137,6 @@ pub enum ClearedInvoiceProblem {
     /// The response does not answer a clearance request, or it was deserialized without its
     /// HTTP status and operation. Use [`ValidationResponse::decode_response`].
     NotClearance,
-    /// ZATCA accepted the invoice but did not return it.
-    Missing,
     /// The content is not Base64.
     InvalidBase64,
     /// The decoded content is empty, not UTF-8, or has a NUL character.
@@ -166,7 +164,6 @@ impl fmt::Display for ClearedInvoiceProblem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::NotClearance => "the response does not answer a clearance request",
-            Self::Missing => "the response has no cleared invoice",
             Self::InvalidBase64 => "it is not valid Base64",
             Self::InvalidText => "it is empty, not UTF-8, or has a NUL character",
             Self::InvalidXml => "it is not readable XML",
@@ -197,16 +194,20 @@ pub(super) fn decode_xml(encoded: &str) -> Result<String, ClearedInvoiceProblem>
 }
 
 impl ValidationResponse {
-    /// Get the cleared invoice, after checking that it is the one you `submitted`.
+    /// Get the cleared invoice, after checking that ZATCA accepted it and that it is the one
+    /// you `submitted`.
+    ///
+    /// `None` means that ZATCA accepted the invoice and did not return it, which happens. Look
+    /// for the cleared invoice in an earlier response, and do not give the buyer the XML that you
+    /// submitted. Everything else that is wrong is an error.
     ///
     /// ZATCA may replace the signature and the QR code when it clears an invoice. Everything else
     /// has to stay the same, which the [invoice hash](SignedInvoice::invoice_hash) proves.
     /// The new QR code must repeat the invoice's own values. The new signature must not be made
     /// with your key, but is not checked further: see [`ClearedInvoice::verify_signature`].
     ///
-    /// This works for a duplicate too. ZATCA normally returns the invoice again, but not
-    /// always: [`cleared_invoice_base64`](Self::cleared_invoice_base64) is `None` then. Nothing
-    /// is sent, and the response with its warnings stays yours to read.
+    /// This works for a duplicate too, for which ZATCA normally returns the invoice again.
+    /// Nothing is sent, and the response with its warnings stays yours to read.
     ///
     /// # Errors
     /// - [`ZatcaError::NotAccepted`] if [`ensure_accepted`](Self::ensure_accepted) fails.
@@ -216,7 +217,7 @@ impl ValidationResponse {
     ///
     /// # Examples
     /// ```rust
-    /// use fatoora_core::api::{ValidationResponse, ZatcaError};
+    /// use fatoora_core::api::{ClearedInvoice, ValidationResponse, ZatcaError};
     /// use fatoora_core::invoice::SignedInvoice;
     ///
     /// /// The XML to give to the buyer, or `None` if ZATCA accepted the invoice without
@@ -225,26 +226,23 @@ impl ValidationResponse {
     ///     response: &ValidationResponse,
     ///     submitted: &SignedInvoice,
     /// ) -> Result<Option<String>, ZatcaError> {
-    ///     response.ensure_accepted()?;
-    ///     if response.cleared_invoice_base64().is_none() {
-    ///         return Ok(None);
-    ///     }
-    ///     Ok(Some(response.match_cleared_invoice(submitted)?.into_xml()))
+    ///     let cleared = response.match_cleared_invoice(submitted)?;
+    ///     Ok(cleared.map(ClearedInvoice::into_xml))
     /// }
     /// ```
     pub fn match_cleared_invoice(
         &self,
         submitted: &SignedInvoice,
-    ) -> Result<ClearedInvoice, ZatcaError> {
+    ) -> Result<Option<ClearedInvoice>, ZatcaError> {
         let fail = |problem| self.cleared_invoice_error(problem);
         if self.operation != Some(InvoiceOperation::Clearance) {
             return Err(fail(ClearedInvoiceProblem::NotClearance));
         }
         self.ensure_accepted()?;
-        let xml = self
-            .cleared_invoice_xml()?
-            .ok_or_else(|| fail(ClearedInvoiceProblem::Missing))?;
-        match_xml(xml, submitted).map_err(fail)
+        self.cleared_invoice_xml()?
+            .map(|xml| match_xml(xml, submitted))
+            .transpose()
+            .map_err(fail)
     }
 
     pub(super) fn cleared_invoice_error(&self, problem: ClearedInvoiceProblem) -> ZatcaError {

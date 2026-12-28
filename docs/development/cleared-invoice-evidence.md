@@ -59,7 +59,7 @@ hash already proves the content, so the check of the QR code accepts them:
   [has the VAT in SAR](https://zatca1.discourse.group/t/qr-for-foreign-currency-invoice-showing-incorrect-currency/7520).
   Any VAT total of the invoice passes.
 - **CLEARED without an invoice.** It has happened [with a 200](https://zatca1.discourse.group/t/the-simulation-portal-return-null-cleared-invoice/427).
-  This is the problem `Missing`: ZATCA accepted the invoice.
+  Matching gives `None` then and no error: ZATCA accepted the invoice.
 
 ## Not confirmed
 

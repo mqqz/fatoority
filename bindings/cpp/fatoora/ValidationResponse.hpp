@@ -114,10 +114,10 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
-inline diplomat::result<std::unique_ptr<fatoora::ClearedInvoice>, std::unique_ptr<fatoora::BindingError>> fatoora::ValidationResponse::match_cleared_invoice(const fatoora::SignedInvoice& submitted) const {
+inline diplomat::result<diplomat::maybe_null<std::unique_ptr<fatoora::ClearedInvoice>>, std::unique_ptr<fatoora::BindingError>> fatoora::ValidationResponse::match_cleared_invoice(const fatoora::SignedInvoice& submitted) const {
     auto result = fatoora::capi::fatoora_ValidationResponse_match_cleared_invoice(this->AsFFI(),
         submitted.AsFFI());
-    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ClearedInvoice>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ClearedInvoice>>(std::unique_ptr<fatoora::ClearedInvoice>(fatoora::ClearedInvoice::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ClearedInvoice>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+    return result.is_ok ? diplomat::result<diplomat::maybe_null<std::unique_ptr<fatoora::ClearedInvoice>>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<diplomat::maybe_null<std::unique_ptr<fatoora::ClearedInvoice>>>(std::unique_ptr<fatoora::ClearedInvoice>(fatoora::ClearedInvoice::FromFFI(result.ok)))) : diplomat::result<diplomat::maybe_null<std::unique_ptr<fatoora::ClearedInvoice>>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline bool fatoora::ValidationResponse::cleared_invoice_xml_present() const {

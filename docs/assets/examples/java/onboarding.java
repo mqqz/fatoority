@@ -35,12 +35,9 @@ class Onboarding {
     // Any other problem throws.
     static String clear(ZatcaClient client, SignedInvoice invoice, ProductionCsid credentials) {
         try (ValidationResponse response =
-                 client.clearStandardInvoice(invoice, credentials, "en")) {
-            response.ensureAccepted();
-            if (response.getClearedInvoiceBase64() == null) return null;
-            try (ClearedInvoice cleared = response.matchClearedInvoice(invoice)) {
-                return cleared.getXml();
-            }
+                 client.clearStandardInvoice(invoice, credentials, "en");
+             ClearedInvoice cleared = response.matchClearedInvoice(invoice)) {
+            return cleared == null ? null : cleared.getXml();
         }
     }
     // --8<-- [end:clear]

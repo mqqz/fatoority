@@ -85,7 +85,7 @@ export class IssuanceValidationError extends ValidationError {
 }
 export class ParseError extends FatooraError {}
 export class ClearedInvoiceError extends ParseError {
-  /** What is wrong, such as `missing`. */
+  /** What is wrong, such as `invalid_xml`. */
   get reason() { return this.details.reason ?? ''; }
   /** The field that differs, or `null`. */
   get field() { return this.details.field ?? null; }

@@ -222,7 +222,7 @@ public class ParseException : FatooraException
 }
 
 /// <summary>
-/// The cleared invoice in a response is missing, unreadable or not the submitted one, or its
+/// The cleared invoice in a response is unreadable or not the submitted one, or its
 /// signature could not be verified (code 3).
 /// </summary>
 /// <remarks>
@@ -235,7 +235,7 @@ public class ClearedInvoiceException : ParseException
     public ClearedInvoiceException(string message, string detailsJson = "{}") : base(message, detailsJson) { }
 
     /// <summary>
-    /// What is wrong, such as <c>missing</c> or <c>invoice_hash_mismatch</c>. New reasons can appear in any version.
+    /// What is wrong, such as <c>invalid_xml</c> or <c>invoice_hash_mismatch</c>. New reasons can appear in any version.
     /// </summary>
     public string Reason => Text(DetailsJson, "reason") ?? "";
 

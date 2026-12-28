@@ -287,7 +287,7 @@ fn sending_the_same_xml_again_confirms_only_what_the_resubmission_table_says() {
         (
             ZatcaError::ClearedInvoice {
                 http_status: Some(200),
-                problem: ClearedInvoiceProblem::Missing,
+                problem: ClearedInvoiceProblem::InvalidXml,
             },
             false,
         ),

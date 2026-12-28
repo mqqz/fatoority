@@ -1026,18 +1026,23 @@ class ValidationResponse(_Owned):
     def ensure_accepted(self) -> None:
         return self._invoke("ensure_accepted")
 
-    def match_cleared_invoice(self, submitted: "SignedInvoice") -> ClearedInvoice:
-        """Get the cleared invoice, after checking that it is the ``submitted`` one.
+    def match_cleared_invoice(self, submitted: "SignedInvoice") -> Optional[ClearedInvoice]:
+        """Get the cleared invoice, after checking that ZATCA accepted it and that it is the
+        ``submitted`` one.
 
-        It must have the same UUID and invoice hash, a new signature, and a QR code that
-        belongs to both. A duplicate works too, if ZATCA returned the invoice again. If it
-        did not, ``cleared_invoice_base64`` is ``None``: check that first.
+        ``None`` means that ZATCA accepted the invoice and did not return it. Look for the
+        cleared invoice in an earlier response, and do not give the buyer the XML that you
+        submitted.
+
+        The invoice must have the same UUID and invoice hash, a new signature, and a QR code
+        that belongs to both. A duplicate works too.
 
         Raises ``ApiError`` unless ZATCA accepted the invoice. Any other error has the
         details type ``api_cleared_invoice``, and does not mean that ZATCA rejected the
         invoice.
         """
-        return ClearedInvoice._wrap(self._invoke("match_cleared_invoice", submitted))
+        cleared = self._invoke("match_cleared_invoice", submitted)
+        return None if cleared is None else ClearedInvoice._wrap(cleared)
 
     @property
     def cleared_invoice_base64(self) -> Optional[str]:

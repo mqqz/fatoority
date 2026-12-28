@@ -216,7 +216,7 @@ class ParseException extends FatooraException {
   String get _name => 'ParseException';
 }
 
-/// The cleared invoice in a response is missing, unreadable or not the submitted
+/// The cleared invoice in a response is unreadable or not the submitted
 /// one, or its signature could not be verified.
 ///
 /// It does not mean that ZATCA rejected the invoice, so do not issue the invoice
@@ -226,7 +226,7 @@ class ClearedInvoiceException extends ParseException {
   /// Creates an exception of kind [ErrorKind.parse].
   ClearedInvoiceException(super.message, {super.details});
 
-  /// What is wrong, such as `missing` or `invoice_hash_mismatch`. New reasons can
+  /// What is wrong, such as `invalid_xml` or `invoice_hash_mismatch`. New reasons can
   /// appear in any version.
   String get reason => switch (details['reason']) {
     final String reason => reason,

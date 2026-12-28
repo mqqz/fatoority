@@ -596,10 +596,8 @@ static void cleared_invoice(const char *fixture) {
     assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, 208, NULL, 0,
         &response, &error) == FATOORA_OK);
     assert(fatoora_validation_response_ensure_accepted(response, &error) == FATOORA_OK);
-    assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_PARSE);
-    assert(!cleared && error);
-    fatoora_error_free(error);
-    error = NULL;
+    assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_OK);
+    assert(!cleared && !error);
     fatoora_validation_response_free(response);
     assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 409, NULL, 0,
         &response, &error) == FATOORA_OK);

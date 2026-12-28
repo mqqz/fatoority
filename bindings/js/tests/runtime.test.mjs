@@ -441,7 +441,7 @@ test('a cleared invoice is matched with the submitted one', () => {
     return true;
   };
   const other = JSON.stringify({ ...JSON.parse(synthetic), clearedInvoice: null });
-  assert.throws(() => decode(other, 208).matchClearedInvoice(submitted), problem('missing'));
+  assert.equal(decode(other, 208).matchClearedInvoice(submitted), null);
   const malformed = JSON.stringify({ ...JSON.parse(synthetic), clearedInvoice: 'PEludm9pY2U+' });
   assert.throws(() => decode(malformed).matchClearedInvoice(submitted), problem('invalid_xml'));
   assert.throws(() => decode(synthetic, 200, sdk.InvoiceOperation.Reporting).matchClearedInvoice(submitted), problem('not_clearance'));

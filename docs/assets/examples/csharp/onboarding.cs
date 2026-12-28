@@ -36,10 +36,8 @@ static class Onboarding
     static string? Clear(ZatcaClient client, SignedInvoice invoice, ProductionCsid credentials)
     {
         using var response = client.ClearStandardInvoice(invoice, credentials, "en");
-        response.EnsureAccepted();
-        if (response.ClearedInvoiceBase64 is null) return null;
         using var cleared = response.MatchClearedInvoice(invoice);
-        return cleared.Xml;
+        return cleared?.Xml;
     }
     // --8<-- [end:clear]
 

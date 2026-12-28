@@ -193,7 +193,7 @@ class ParseError(FatooraError):
 
 
 class ClearedInvoiceError(ParseError):
-    """The cleared invoice in a response is missing, unreadable or not the submitted one, or
+    """The cleared invoice in a response is unreadable or not the submitted one, or
     its signature could not be verified (code 3).
 
     It does not mean that ZATCA rejected the invoice, so do not issue the invoice again.
@@ -202,7 +202,7 @@ class ClearedInvoiceError(ParseError):
 
     @property
     def reason(self) -> str:
-        """What is wrong, such as ``"missing"`` or ``"invoice_hash_mismatch"``. New reasons can appear."""
+        """What is wrong, such as ``"invalid_xml"`` or ``"invoice_hash_mismatch"``. New reasons can appear."""
         return self.details.get("reason", "")
 
     @property

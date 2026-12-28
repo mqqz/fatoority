@@ -75,15 +75,18 @@ public:
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> ensure_accepted() const;
 
   /**
-   * Get the cleared invoice, after checking that it is the submitted one.
+   * Get the cleared invoice, after checking that ZATCA accepted it and that it is the
+   * submitted one.
    *
-   * Fails unless ZATCA accepted the clearance request and returned an invoice with the
+   * Null means that ZATCA accepted the invoice and did not return it. Look for the cleared
+   * invoice in an earlier response, and do not give the buyer the XML that you submitted.
+   *
+   * Fails unless ZATCA accepted the clearance request, and the returned invoice has the
    * same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
-   * duplicate works too, if ZATCA returned the invoice again. If it did not, the cleared
-   * invoice in Base64 is absent: check that first. An error of the details type
-   * `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
+   * duplicate works too. An error of the details type `api_cleared_invoice` does not mean
+   * that ZATCA rejected the invoice.
    */
-  inline diplomat::result<std::unique_ptr<fatoora::ClearedInvoice>, std::unique_ptr<fatoora::BindingError>> match_cleared_invoice(const fatoora::SignedInvoice& submitted) const;
+  inline diplomat::result<diplomat::maybe_null<std::unique_ptr<fatoora::ClearedInvoice>>, std::unique_ptr<fatoora::BindingError>> match_cleared_invoice(const fatoora::SignedInvoice& submitted) const;
 
   /**
    * Whether the response carries a cleared invoice.

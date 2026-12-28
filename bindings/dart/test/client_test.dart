@@ -420,7 +420,7 @@ void main() {
       (208, syntheticClearance),
     ]) {
       final response = decode(status, body);
-      final cleared = response.matchClearedInvoice(submitted);
+      final cleared = response.matchClearedInvoice(submitted)!;
       expect(cleared.xml, response.clearedInvoiceXml);
       expect(cleared.uuid, submitted.data.uuid);
       expect(cleared.invoiceHash, submitted.invoiceHash);
@@ -432,27 +432,24 @@ void main() {
     decode(
       200,
       syntheticClearance,
-    ).matchClearedInvoice(submitted).verifySignature();
-    final stamped = decode(200, syntheticClearance).matchClearedInvoice(submitted);
+    ).matchClearedInvoice(submitted)!.verifySignature();
+    final stamped = decode(200, syntheticClearance).matchClearedInvoice(submitted)!;
     final signer = stamped.signerCertificate();
     expect(stamped.xml, contains(base64.encode(signer.toDer())));
     expect(signer.publicKeySpkiDer().first, 0x30);
     // A P-256 key, like that of the simulation: bytes to compare, but no key to sign with.
     expect(signer.publicKey, throwsA(isA<FatooraException>()));
-    final sample = decode(202, sandboxClearance).matchClearedInvoice(submitted).signerCertificate();
+    final sample = decode(202, sandboxClearance).matchClearedInvoice(submitted)!.signerCertificate();
     expect(sample.publicKey().toSpkiDer(), sample.publicKeySpkiDer());
     expect(sample.publicKeySpkiDer(), isNot(signer.publicKeySpkiDer()));
     expect(
       decode(
         202,
         sandboxClearance,
-      ).matchClearedInvoice(submitted).verifySignature,
+      ).matchClearedInvoice(submitted)!.verifySignature,
       problem('invalid_signature'),
     );
-    expect(
-      () => decode(208, const []).matchClearedInvoice(submitted),
-      problem('missing', status: 208),
-    );
+    expect(decode(208, const []).matchClearedInvoice(submitted), isNull);
     expect(
       () =>
           decode(200, syntheticClearance).matchClearedInvoice(signedInvoice()),
@@ -466,7 +463,7 @@ void main() {
         syntheticClearance,
       ),
     );
-    moved.matchClearedInvoice(submitted).verifySignature();
+    moved.matchClearedInvoice(submitted)!.verifySignature();
   });
 
   test('rejected and cleared invoices', () async {

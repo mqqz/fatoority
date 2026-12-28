@@ -59,7 +59,7 @@ async fn the_buyer_gets_the_invoice_that_came_back() -> Result<()> {
     assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
     let warnings = response.validation_results().warning_messages();
     assert_eq!(warnings[0].code(), Some("BR-KSA-98"));
-    let matched = response.match_cleared_invoice(&submitted)?;
+    let matched = response.match_cleared_invoice(&submitted)?.unwrap();
     assert_eq!(matched.uuid(), submitted.uuid());
     assert_eq!(matched.invoice_hash(), submitted.invoice_hash());
     assert_ne!(matched.qr_code(), submitted.qr_code());
@@ -189,7 +189,7 @@ fn recorded_answers_match_the_submitted_invoice() -> Result<()> {
         let body = read(name)?;
         let operation = InvoiceOperation::Clearance;
         let response = ValidationResponse::decode_response(operation, status, body.as_bytes())?;
-        let cleared = response.match_cleared_invoice(&submitted)?;
+        let cleared = response.match_cleared_invoice(&submitted)?.unwrap();
         assert_eq!(cleared.verify_signature().is_ok(), verifies, "{name}");
     }
     Ok(())

@@ -747,7 +747,7 @@ class ContractsTest {
         fun <T> cleared(status: Int, body: ByteArray, operation: InvoiceOperation = InvoiceOperation.Clearance, check: (ClearedInvoice) -> T) =
             SignedInvoice.fromXml(File(root, "submitted.xml").readText()).use { submitted ->
                 ValidationResponse.decodeResponse(operation, status, body).use { response ->
-                    response.matchClearedInvoice(submitted).use { cleared ->
+                    response.matchClearedInvoice(submitted)?.use { cleared ->
                         assertEquals(response.clearedInvoiceXml, cleared.xml)
                         submitted.data().use { assertEquals(it.uuid, cleared.uuid) }
                         assertEquals(submitted.invoiceHash, cleared.invoiceHash)
@@ -780,8 +780,8 @@ class ContractsTest {
         }
         val other = assertFailsWith<ClearedInvoiceException> { cleared(200, synthetic, InvoiceOperation.Compliance) {} }
         assertEquals("not_clearance", other.reason)
-        val missing = assertFailsWith<ParseException> { cleared(208, ByteArray(0)) {} }
-        assertTrue(missing is ClearedInvoiceException && missing.reason == "missing" && missing.httpStatus == 208)
+        assertTrue(other is ParseException && other.httpStatus == 200)
+        assertNull(cleared(208, ByteArray(0)) { true })
         val differs = FatooraException.fromCode(3, "m", "{\"field\": \"seller\", \"type\":\"api_cleared_invoice\"}")
         assertEquals("seller", (differs as ClearedInvoiceException).field)
     }

@@ -142,7 +142,9 @@ The old names still work and are deprecated.
   `ClientConfigProblem::SandboxOnly`.
 - `ValidationResponse::match_cleared_invoice` checks that the cleared invoice in a
   response is the one you submitted, and returns it as a `ClearedInvoice` with the exact
-  XML, UUID, invoice hash and QR code. `ClearedInvoice::verify_signature` checks the new
+  XML, UUID, invoice hash and QR code. It is `None` if ZATCA accepted the invoice without
+  returning it; a rejection, another kind of response and another invoice are errors.
+  `ClearedInvoice::verify_signature` checks the new
   signature with the certificate in the invoice. It does not check whose certificate that
   is, and always fails in the sandbox, which returns a certificate that does not match.
 - `LineItem::gross_amount` gives the amount of a line with VAT (KSA-12), as the XML states it,
@@ -481,7 +483,8 @@ The old names still work and are deprecated.
 - The client setting `disable_sandbox_clearance`, in each language's spelling, as in Rust. For
   simulation and production it is an invalid-input error with the reason `sandbox_only`.
 - `match_cleared_invoice` on a response and the class `ClearedInvoice`, as in Rust and in
-  each language's spelling. Every problem with a cleared invoice is a `ClearedInvoiceError`
+  each language's spelling. The result is null if ZATCA accepted the invoice without
+  returning it. Every problem with a cleared invoice is a `ClearedInvoiceError`
   (`ClearedInvoiceException` in C#, Kotlin, Java and Dart) with a `reason`, and a `field` if
   one differs. It extends the parse error that 0.8 gave. In C and C++ the details type
   `api_cleared_invoice` has both.

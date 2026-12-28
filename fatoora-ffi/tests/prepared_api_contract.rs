@@ -491,7 +491,7 @@ fn a_cleared_invoice_is_matched_with_the_submitted_one() {
         ))
     };
     let response = decode(208, synthetic);
-    let cleared = ok(response.match_cleared_invoice(&submitted));
+    let cleared = ok(response.match_cleared_invoice(&submitted)).unwrap();
     assert_eq!(
         written(|out| ok(cleared.xml(out))),
         written(|out| ok(response.cleared_invoice_xml(out)))
@@ -512,15 +512,11 @@ fn a_cleared_invoice_is_matched_with_the_submitted_one() {
     // A P-256 key, like that of the simulation: bytes to compare, but no key to sign with.
     assert!(signer.public_key().is_err());
 
-    let sandbox = ok(decode(202, sandbox).match_cleared_invoice(&submitted));
+    let sandbox = ok(decode(202, sandbox).match_cleared_invoice(&submitted)).unwrap();
     let error = sandbox.verify_signature().err().unwrap();
     assert_eq!(error.code(), 3);
     assert!(written(|out| error.details_json(out)).contains("invalid_signature"));
-    let error = decode(208, b"")
-        .match_cleared_invoice(&submitted)
-        .err()
-        .unwrap();
-    assert_eq!(error.code(), 3);
+    assert!(ok(decode(208, b"").match_cleared_invoice(&submitted)).is_none());
 
     written(|out| ok(submitted.into_xml(out)));
     let error = response.match_cleared_invoice(&submitted).err().unwrap();

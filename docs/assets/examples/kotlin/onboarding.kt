@@ -32,9 +32,7 @@ fun createSigner(credentials: ProductionCsid, key: SigningKey): InvoiceSigner =
  */
 fun clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCsid): String? =
     client.clearStandardInvoice(invoice, credentials, "en").use { response ->
-        response.ensureAccepted()
-        if (response.clearedInvoiceBase64 == null) null
-        else response.matchClearedInvoice(invoice).use { it.xml }
+        response.matchClearedInvoice(invoice)?.use { it.xml }
     }
 // --8<-- [end:clear]
 

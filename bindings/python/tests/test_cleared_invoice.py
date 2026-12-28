@@ -55,7 +55,6 @@ def changed(**fields):
 
 
 @pytest.mark.parametrize("fields, reason, field", [
-    ({"clearedInvoice": None}, "missing", None),
     ({"clearedInvoice": "!!!"}, "invalid_base64", None),
     ({"clearedInvoice": "PEludm9pY2U+"}, "invalid_xml", None),
     ({"clearedInvoice": base64.b64encode(SUBMITTED.replace("Acme Inc", "Other").encode()).decode()},
@@ -69,6 +68,12 @@ def test_cleared_invoice_problems(fields, reason, field):
     assert isinstance(error, ParseError) and error.kind is ErrorKind.PARSE
     assert error.details["type"] == "api_cleared_invoice"
     assert (error.reason, error.field, error.http_status) == (reason, field, 208)
+
+
+@pytest.mark.parametrize("status, body", [(200, changed(clearedInvoice=None)), (208, "")])
+def test_an_accepted_clearance_can_come_without_the_invoice(status, body):
+    with decode(body.encode(), status) as response:
+        assert response.match_cleared_invoice(SignedInvoice.from_xml(SUBMITTED)) is None
 
 
 def test_only_an_accepted_clearance_matches():

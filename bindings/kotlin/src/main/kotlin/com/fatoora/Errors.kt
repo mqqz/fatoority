@@ -163,7 +163,7 @@ open class ParseException @JvmOverloads constructor(message: String, detailsJson
     FatooraException(ErrorKind.Parse.code, message, detailsJson)
 
 /**
- * The cleared invoice in a response is missing, unreadable or not the submitted one, or its
+ * The cleared invoice in a response is unreadable or not the submitted one, or its
  * signature could not be verified (code 3).
  *
  * It does not mean that ZATCA rejected the invoice, so do not issue the invoice again.
@@ -171,7 +171,7 @@ open class ParseException @JvmOverloads constructor(message: String, detailsJson
  */
 class ClearedInvoiceException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     ParseException(message, detailsJson) {
-    /** What is wrong, such as `missing` or `invoice_hash_mismatch`. New reasons can appear in any version. */
+    /** What is wrong, such as `invalid_xml` or `invoice_hash_mismatch`. New reasons can appear in any version. */
     val reason: String get() = topLevelText(detailsJson, "reason").orEmpty()
 
     /** The field that differs, such as `seller`, if [reason] is `field_mismatch`, otherwise `null`. */

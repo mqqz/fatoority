@@ -28,9 +28,7 @@ export function createSigner(credentials, key) {
 // Any other problem throws.
 export async function clear(client, invoice, credentials) {
   const response = await client.clearStandardInvoice(invoice, credentials, 'en');
-  response.ensureAccepted();
-  if (response.clearedInvoiceBase64 === null) return null;
-  return response.matchClearedInvoice(invoice).xml;
+  return response.matchClearedInvoice(invoice)?.xml ?? null;
 }
 // --8<-- [end:clear]
 

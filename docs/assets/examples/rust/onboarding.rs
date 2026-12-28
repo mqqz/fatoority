@@ -1,4 +1,4 @@
-use fatoora_core::api::{ProductionCsid, ValidationResponse, ZatcaClient, ZatcaError};
+use fatoora_core::api::{ClearedInvoice, ProductionCsid, ValidationResponse, ZatcaClient, ZatcaError};
 use fatoora_core::csr::{Csr, SigningKey};
 use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice, sign::InvoiceSigner};
 
@@ -41,11 +41,7 @@ pub async fn clear(
     let response = client
         .clear_standard_invoice(invoice, credentials, Some("en"))
         .await?;
-    response.ensure_accepted()?;
-    if response.cleared_invoice_base64().is_none() {
-        return Ok(None);
-    }
-    Ok(Some(response.match_cleared_invoice(invoice)?.into_xml()))
+    Ok(response.match_cleared_invoice(invoice)?.map(ClearedInvoice::into_xml))
 }
 // --8<-- [end:clear]
 

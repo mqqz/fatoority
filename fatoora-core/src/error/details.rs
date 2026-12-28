@@ -313,7 +313,6 @@ impl ZatcaError {
             } => {
                 let (reason, field) = match problem {
                     ClearedInvoiceProblem::NotClearance => ("not_clearance", None),
-                    ClearedInvoiceProblem::Missing => ("missing", None),
                     ClearedInvoiceProblem::InvalidBase64 => ("invalid_base64", None),
                     ClearedInvoiceProblem::InvalidText => ("invalid_text", None),
                     ClearedInvoiceProblem::InvalidXml => ("invalid_xml", None),
