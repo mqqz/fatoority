@@ -320,7 +320,7 @@ A missing or wrong invoice field looks like this:
       "kind": "mismatch",
       "line_item_index": 0,
       "supplied": "10",
-      "expected": "15"
+      "expected": "0"
     }
   ]
 }

@@ -1195,7 +1195,7 @@ final class LineItemBuilder {
   /// Sets the net amount, which must be within 0.01 of the calculated one.
   void setLineNetAmount(Decimal value) => _native(() => _raw.setLineNetAmount(_decimalText(value)));
 
-  /// Sets the VAT amount instead of calculating it. It is kept and not compared with the calculation.
+  /// Sets the VAT amount instead of calculating it. It is kept and not compared with the calculation, but it must be zero in a category other than standard.
   void setLineVatAmount(Decimal value) => _native(() => _raw.setLineVatAmount(_decimalText(value)));
 
   /// Sets the amount including VAT, which must equal net plus VAT.

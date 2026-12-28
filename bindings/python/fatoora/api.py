@@ -1627,8 +1627,8 @@ class InvoiceLineItem:
     ``vat_rate`` and ``vat_category`` are required: the line net amount
     (``total_amount``) and VAT (``vat_amount``) are calculated when omitted.
     A given ``total_amount`` must be within 0.01 of the calculation. A given
-    ``vat_amount`` is kept and not compared. Values read from an invoice always
-    carry them.
+    ``vat_amount`` is kept and not compared, but it must be zero in a category
+    other than standard. Values read from an invoice always carry them.
 
     Pass the amounts and the rate by keyword: a ``vat_rate`` and a ``vat_amount``
     in the wrong order are not noticed.

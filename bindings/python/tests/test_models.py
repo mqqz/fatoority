@@ -175,3 +175,26 @@ def test_document_adjustment_category_from_the_value():
     assert invoice.adjustments == [entry]
     with pytest.raises(TypeError, match="category and rate"):
         header().add_charge(Adjustment(1))
+
+
+def test_a_read_line_with_vat_in_a_category_without_vat_is_refused_when_it_is_added():
+    source = (header().set_seller(SELLER).set_buyer("Buyer", address=ADDRESS)
+              .add_payment_means(PaymentMeans("10"))
+              .add_line_item("Item", 1, "PCE", 100, 0, VatCategory.ZERO).build())
+    start = source.xml.index("<cac:InvoiceLine>")
+    line = source.xml[start:]
+    for name, before, after in (("TaxAmount", "0", "5"), ("RoundingAmount", "100", "105")):
+        old, new = (f'<cbc:{name} currencyID="SAR">{value}<' for value in (f"{before}.00", f"{after}.00"))
+        assert line.count(old) == 1
+        line = line.replace(old, new)
+    item = FinalizedInvoice.from_xml(source.xml[:start] + line).line_item(0)
+    assert (item.vat_amount, item.gross_amount) == (5, 105)
+
+    with pytest.raises(FatooraError) as error:
+        header().add_item(item)
+    assert "LineItemVatAmount: Mismatch, supplied 5, expected 0" in str(error.value)
+    assert error.value.details["issues"][0]["field"] == "line_item_vat_amount"
+    copy = (header().set_seller(SELLER).set_buyer("Buyer", address=ADDRESS)
+            .add_payment_means(PaymentMeans("10"))
+            .add_item(dataclasses.replace(item, vat_amount=None)).build())
+    assert copy.line_item(0).vat_amount == 0
