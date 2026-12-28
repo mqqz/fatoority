@@ -337,10 +337,10 @@ if repeated := DOCS.keys() & dart_docs.entries().keys():
     raise SystemExit(f"scripts/dart_docs.py: also in dart_facade.py: {sorted(map(str, repeated))}")
 DOCS |= dart_docs.entries()
 
-# The former name of a handwritten class's method is handwritten too.
-DEPRECATED = {key: replacement for key, replacement in deprecations.by_name(generate_kotlin.camel).items()
-              if key[0] not in HANDWRITTEN}
-UNREPLACED = deprecations.unreplaced(generate_kotlin.camel)
+# A deprecated method of a handwritten class is handwritten too.
+DEPRECATED, UNREPLACED = ({key: value for key, value in table.items() if key[0] not in HANDWRITTEN}
+                          for table in (deprecations.by_name(generate_kotlin.camel),
+                                        deprecations.unreplaced(generate_kotlin.camel)))
 
 MEMBER = re.compile(r"^  (static )?([A-Za-z][\w.<>?]*) (\w+)\((.*)\) \{$", re.M)
 

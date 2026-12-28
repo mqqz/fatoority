@@ -288,7 +288,7 @@ fun validateZatca(xml: String, options: ZatcaValidationOptions? = null): ZatcaVa
     "ZatcaHttpResponse": """/**
  * A response that you received with your own HTTP client or stored, or for a test. Pass it
  * to `decodeResponse` of the request, or of [ValidationResponse], [ComplianceCsid],
- * [ProductionCsid] or [RenewalOutcome]. With its headers, an exception has [FatooraException.retryAfter], which `decode(status, body)` cannot know.
+ * [ProductionCsid] or [RenewalOutcome]. With its headers, an exception has [FatooraException.retryAfter].
  *
  * @param headers The values of each header, such as `response.headers().map()` of the Java
  *   HTTP client or `response.headers.toMultimap()` of OkHttp. The null key that

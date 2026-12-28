@@ -354,7 +354,7 @@ final class ZatcaClient {
 /// A request to send with your own transport, and the decoder for its response.
 ///
 /// Send [method], [url], [headers] and [body] unchanged, do not follow
-/// redirects, then pass any response to [decode], whatever its status.
+/// redirects, then pass any response to [decodeResponse], whatever its status.
 /// [headers] and [body] contain credentials, so do not log them.
 final class PreparedRequest<T> {
   PreparedRequest._(
@@ -364,7 +364,6 @@ final class PreparedRequest<T> {
     this._endpoint,
     String headersJson,
     raw.Bytes body,
-    this._decode,
     this._decodeResponse,
     this._dispose, {
     this.operation,
@@ -388,7 +387,6 @@ final class PreparedRequest<T> {
       native.endpoint(),
       native.headersJson(),
       native.body(),
-      (status, body) => ComplianceCsid._(native.decode(status, body)),
       (response) => ComplianceCsid._(native.decodeResponse(response)),
       native.dispose,
     ),
@@ -405,7 +403,6 @@ final class PreparedRequest<T> {
       native.endpoint(),
       native.headersJson(),
       native.body(),
-      (status, body) => ProductionCsid._(native.decode(status, body)),
       (response) => ProductionCsid._(native.decodeResponse(response)),
       native.dispose,
     ),
@@ -422,7 +419,6 @@ final class PreparedRequest<T> {
       native.endpoint(),
       native.headersJson(),
       native.body(),
-      (status, body) => RenewalOutcome._from(native.decode(status, body)),
       (response) => RenewalOutcome._from(native.decodeResponse(response)),
       native.dispose,
     ),
@@ -439,11 +435,6 @@ final class PreparedRequest<T> {
       native.endpoint(),
       native.headersJson(),
       native.body(),
-      (status, body) => ValidationResponse._from(
-        native.decode(status, body),
-        InvoiceOperation.values[native.operation().index],
-        body,
-      ),
       (response) => ValidationResponse._from(
         native.decodeResponse(response),
         InvoiceOperation.values[native.operation().index],
@@ -455,7 +446,6 @@ final class PreparedRequest<T> {
   );
 
   final String _endpoint;
-  final T Function(int status, List<int> body) _decode;
   final T Function(raw.HttpResponse response) _decodeResponse;
   final void Function() _dispose;
 
@@ -479,18 +469,21 @@ final class PreparedRequest<T> {
   /// The request body.
   final Uint8List body;
 
-  /// Decodes a response with any [status].
-  ///
-  /// Throws the [FatooraException] that describes an unsuccessful one.
-  T decode(int status, List<int> body) =>
-      _native(() => _decode(_unsigned(status, 0xFFFF, 'status'), _bytes(body)));
-
-  /// Decodes a response from [ZatcaClient.send].
+  /// Decodes a response from [ZatcaClient.send], or your own.
   ///
   /// Throws the [FatooraException] that describes an unsuccessful one, or a
   /// [NetworkException] if the body is not complete.
   T decodeResponse(ZatcaHttpResponse response) =>
       response._decode(_decodeResponse);
+
+  // COMPAT(1.0): callers of 0.8 use it; remove it.
+  /// Decodes a response from its [status] and its whole [body].
+  @Deprecated(
+    'Use decodeResponse. A status and a body do not say if a part is missing, or how long to wait.',
+  )
+  T decode(int status, List<int> body) => decodeResponse(
+    ZatcaHttpResponse(status: status, headers: const {}, body: body),
+  );
 
   /// Releases the native decoder. Calling this again does nothing.
   void dispose() => _dispose();

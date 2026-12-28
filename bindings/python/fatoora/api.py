@@ -1098,8 +1098,7 @@ class HttpResponse(_Owned):
         """A response that you received with your own HTTP client or stored, or for a test.
 
         Pass it to any ``decode_response``, or to ``decode_renewal_response``. With its
-        headers, an error has
-        ``retry_after``, which ``decode(status, body)`` cannot know. ``headers`` has ``items()``,
+        headers, an error has ``retry_after``. ``headers`` has ``items()``,
         like the ``headers`` of most HTTP libraries, or is pairs of a name and a value.
 
         Pass ``is_complete=False`` if part of the body is missing, because the connection
@@ -1204,9 +1203,6 @@ class _PreparedRequest(_Owned):
     def body(self) -> bytes:
         return self._invoke("body")
 
-    def _decode(self, status: int, body: bytes):
-        return self._result(self._invoke("decode", status, body))
-
     def _decode_response(self, response: HttpResponse):
         return self._result(response._decode_with(lambda: self._invoke("decode_response", response)))
 
@@ -1229,13 +1225,9 @@ class InvoiceRequest(_PreparedRequest):
         with ``ValidationResponse.decode_response``."""
         return InvoiceOperation(_native_enum_value(self._invoke("operation")))
 
-    def decode(self, status: int, body: bytes) -> ValidationResponse:
-        """Decode a response that you received with your own HTTP client."""
-        return self._decode(status, body)
-
     def decode_response(self, response: HttpResponse) -> ValidationResponse:
-        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
-        ``NetworkError``."""
+        """Decode a response from ``ZatcaClient.send``, or your own. A body that is not complete
+        raises ``NetworkError`` if it matters."""
         return self._decode_response(response)
 
 
@@ -1244,13 +1236,9 @@ class ComplianceRequest(_CredentialRequest):
     _factories = "ZatcaClient.prepare_request_compliance_csid"
     _result = staticmethod(ComplianceCsid._wrap)
 
-    def decode(self, status: int, body: bytes) -> ComplianceCsid:
-        """Decode a response that you received with your own HTTP client."""
-        return self._decode(status, body)
-
     def decode_response(self, response: HttpResponse) -> ComplianceCsid:
-        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
-        ``NetworkError``."""
+        """Decode a response from ``ZatcaClient.send``, or your own. A body that is not complete
+        raises ``NetworkError`` if it matters."""
         return self._decode_response(response)
 
 
@@ -1259,13 +1247,9 @@ class ProductionRequest(_CredentialRequest):
     _factories = "ZatcaClient.prepare_request_production_csid"
     _result = staticmethod(ProductionCsid._wrap)
 
-    def decode(self, status: int, body: bytes) -> ProductionCsid:
-        """Decode a response that you received with your own HTTP client."""
-        return self._decode(status, body)
-
     def decode_response(self, response: HttpResponse) -> ProductionCsid:
-        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
-        ``NetworkError``."""
+        """Decode a response from ``ZatcaClient.send``, or your own. A body that is not complete
+        raises ``NetworkError`` if it matters."""
         return self._decode_response(response)
 
 
@@ -1274,13 +1258,9 @@ class RenewalRequest(_CredentialRequest):
     _factories = "ZatcaClient.prepare_renew_csid"
     _result = staticmethod(_renewal_outcome)
 
-    def decode(self, status: int, body: bytes) -> RenewalOutcome:
-        """Decode a response that you received with your own HTTP client."""
-        return self._decode(status, body)
-
     def decode_response(self, response: HttpResponse) -> RenewalOutcome:
-        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
-        ``NetworkError``."""
+        """Decode a response from ``ZatcaClient.send``, or your own. A body that is not complete
+        raises ``NetworkError`` if it matters."""
         return self._decode_response(response)
 
 

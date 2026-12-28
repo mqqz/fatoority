@@ -81,17 +81,16 @@ def test_send_and_decode_is_the_same_as_the_call(monkeypatch, client, name):
         direct = client().call(name)
     assert response.retry_after is None
     decoded = request.decode_response(response)
-    again = request.decode(response.status, response.body)
     if body == INVOICE_BODY.encode():
         stored = ValidationResponse.decode_response(request.operation, HttpResponse(response.status, {}, response.body))
-        assert {r.outcome for r in (decoded, again, direct, stored)} == {InvoiceOutcome.ACCEPTED}
+        assert {r.outcome for r in (decoded, direct, stored)} == {InvoiceOutcome.ACCEPTED}
         return
     assert request.env is ENV
     if name == "renew_csid":
-        assert all(isinstance(outcome, Renewed) for outcome in (decoded, again, direct))
-        decoded, again, direct = decoded.credentials, again.credentials, direct.credentials
+        assert all(isinstance(outcome, Renewed) for outcome in (decoded, direct))
+        decoded, direct = decoded.credentials, direct.credentials
     assert type(decoded) is type(direct)
-    assert decoded.secret == again.secret == direct.secret == "issued-secret"
+    assert decoded.secret == direct.secret == "issued-secret"
 
 
 def test_a_prepared_request_shows_no_credentials():
@@ -121,10 +120,6 @@ def test_a_response_from_another_http_client_keeps_its_headers(headers):
     with pytest.raises(ApiError) as caught:
         request.decode_response(response)
     assert caught.value.retry_after == timedelta(seconds=120)
-    # The status and body alone do not say how long to wait.
-    with pytest.raises(ApiError) as caught:
-        request.decode(429, b"later")
-    assert caught.value.retry_after is None
 
 
 def test_a_stored_incomplete_response_is_decoded_without_its_request():

@@ -477,7 +477,7 @@ pub mod ffi {
         ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
             boundary(|| {
                 self.0
-                    .decode(status, body)
+                    .decode_response(&core_api::HttpResponse::new(status, [], body))
                     .map(|v| Box::new(ValidationResponse(v)))
                     .map_err(core_error)
             })
@@ -514,7 +514,7 @@ pub mod ffi {
         ) -> Result<Box<ComplianceCsid>, Box<BindingError>> {
             boundary(|| {
                 self.0
-                    .decode(status, body)
+                    .decode_response(&core_api::HttpResponse::new(status, [], body))
                     .map(|v| Box::new(ComplianceCsid(v)))
                     .map_err(core_error)
             })
@@ -551,7 +551,7 @@ pub mod ffi {
         ) -> Result<Box<ProductionCsid>, Box<BindingError>> {
             boundary(|| {
                 self.0
-                    .decode(status, body)
+                    .decode_response(&core_api::HttpResponse::new(status, [], body))
                     .map(|v| Box::new(ProductionCsid(v)))
                     .map_err(core_error)
             })
@@ -588,7 +588,7 @@ pub mod ffi {
         ) -> Result<Box<RenewalOutcome>, Box<BindingError>> {
             boundary(|| {
                 self.0
-                    .decode(status, body)
+                    .decode_response(&core_api::HttpResponse::new(status, [], body))
                     .map(|v| Box::new(RenewalOutcome(v)))
                     .map_err(core_error)
             })

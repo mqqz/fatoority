@@ -60,9 +60,8 @@ impl std::fmt::Debug for HttpResponse {
 
 impl HttpResponse {
     /// A response that you received yourself, for example with your own HTTP
-    /// client or in a test. With its headers, an error has the time to
-    /// [wait](Self::retry_after), which the shorter `decode(status, body)` of a request
-    /// cannot know. If part of the body is missing, add [`interrupted`](Self::interrupted).
+    /// client or in a test. Only its headers have the time to
+    /// [wait](Self::retry_after). If part of the body is missing, add [`interrupted`](Self::interrupted).
     ///
     /// # Examples
     /// ```rust

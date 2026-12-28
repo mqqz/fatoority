@@ -23,6 +23,8 @@ DECODE_STORED(validation_response, FatooraInvoiceOperation, FatooraValidationRes
 DECODE_STORED(compliance_csid, FatooraEnvironment, FatooraComplianceCsid)
 DECODE_STORED(production_csid, FatooraEnvironment, FatooraProductionCsid)
 DECODE_STORED(renewal_outcome, FatooraEnvironment, FatooraRenewalOutcome)
+DECODE_STORED(invoice_request, const FatooraInvoiceRequest *, FatooraValidationResponse)
+DECODE_STORED(renewal_request, const FatooraRenewalRequest *, FatooraRenewalOutcome)
 
 static void failure(FatooraStatus status, FatooraError **error) {
     assert(status != FATOORA_OK);
@@ -269,6 +271,7 @@ static void statuses(const char *fixture) {
     const char *body = "{\"validationResults\":{\"status\":\"PARTIAL\",\"errorMessages\":[{\"type\":\"ERROR\"}]},"
         "\"clearanceStatus\":\"CLEARED\"}";
     FatooraValidationResponse *response = NULL;
+    /* Code for 0.8 decodes a status and a body. */
     assert(fatoora_invoice_request_decode(request, 200, (const uint8_t *)body, strlen(body), &response, &error) == FATOORA_OK);
     bool has_value = true;
     FatooraReportingStatus reporting = FATOORA_REPORTING_STATUS_REPORTED;
@@ -302,7 +305,7 @@ static void statuses(const char *fixture) {
         "{\"validationResults\":{},\"clearedInvoice\":\"!!!\"}",
     };
     for (size_t i = 0; i < 2; i++) {
-        assert(fatoora_invoice_request_decode(request, 200, (const uint8_t *)bodies[i], strlen(bodies[i]),
+        assert(decode_invoice_request(request, 200, (const uint8_t *)bodies[i], strlen(bodies[i]),
             &response, &error) == FATOORA_OK);
         if (i == 0) {
             assert(fatoora_validation_response_cleared_invoice_xml(response, &cleared, &error) == FATOORA_OK);
@@ -518,14 +521,14 @@ static void renewal(void) {
         const char *body = bodies[i];
         FatooraRenewalOutcome *outcome = NULL;
         /* The other status contradicts this body. */
-        assert(fatoora_renewal_request_decode(request, statuses[1 - i], (const uint8_t *)body, strlen(body),
+        assert(decode_renewal_request(request, statuses[1 - i], (const uint8_t *)body, strlen(body),
             &outcome, &error) == FATOORA_PARSE);
         assert(!outcome && error);
         fatoora_error_free(error);
         error = NULL;
         FatooraComplianceCsid *compliance = NULL;
         FatooraProductionCsid *renewed = NULL;
-        assert(fatoora_renewal_request_decode(request, statuses[i], (const uint8_t *)body, strlen(body),
+        assert(decode_renewal_request(request, statuses[i], (const uint8_t *)body, strlen(body),
             &outcome, &error) == FATOORA_OK);
         assert(fatoora_renewal_outcome_compliance_csid(outcome, &compliance, &error) == FATOORA_OK);
         assert(fatoora_renewal_outcome_production_csid(outcome, &renewed, &error) == FATOORA_OK);

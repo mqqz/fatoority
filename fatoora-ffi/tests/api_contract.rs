@@ -468,7 +468,7 @@ fn a_wrong_input_of_a_request_is_unsent() {
         SignedInvoice::from_xml(b"<nope/>").err(),
         SignedInvoice::from_xml(b"\0").err(),
         ProductionCsid::new(env, None, b"token\0", b"secret").err(),
-        request.decode(0, b"").err(),
+        request.decode_response(&answered(0, b"")).err(),
     ] {
         let error = error.unwrap();
         assert!(!error.is_unsent());

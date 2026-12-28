@@ -892,6 +892,7 @@ export declare class ComplianceRequest {
    * with `ComplianceCsid`.
    */
   get env(): Environment;
+  /** @deprecated Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
   decode(status: number, body: Uint8Array | readonly number[]): ComplianceCsid;
   /**
    * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
@@ -1230,6 +1231,7 @@ export declare class InvoiceRequest {
    * with `ValidationResponse`.
    */
   get operation(): InvoiceOperation;
+  /** @deprecated Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
   decode(status: number, body: Uint8Array | readonly number[]): ValidationResponse;
   /**
    * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
@@ -1528,6 +1530,7 @@ export declare class ProductionRequest {
    * with `ProductionCsid`.
    */
   get env(): Environment;
+  /** @deprecated Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
   decode(status: number, body: Uint8Array | readonly number[]): ProductionCsid;
   /**
    * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
@@ -1610,6 +1613,7 @@ export declare class RenewalRequest {
    * with `RenewalOutcome`.
    */
   get env(): Environment;
+  /** @deprecated Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
   decode(status: number, body: Uint8Array | readonly number[]): import('./http.mjs').RenewalOutcome;
   /**
    * Decode a response from `ZatcaClient.send`. A body that is not complete is a network

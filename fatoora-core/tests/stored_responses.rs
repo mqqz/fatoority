@@ -54,7 +54,10 @@ fn before_the_restart(status: u16, body: &[u8]) -> (Vec<u8>, String) {
     };
     (
         serde_json::to_vec(&row).unwrap(),
-        format!("{:?}", request.decode(status, body)),
+        format!(
+            "{:?}",
+            request.decode_response(&HttpResponse::new(status, [], body))
+        ),
     )
 }
 
@@ -592,4 +595,42 @@ fn a_stored_response_with_credentials_decodes_the_same_without_its_request() {
             }
         }
     }
+}
+
+/// Code for 0.8 decodes with the request, from the status and the body.
+#[test]
+#[allow(deprecated)]
+fn a_prepared_request_still_decodes_a_status_and_a_body() {
+    let env = Environment::NonProduction;
+    let client = ZatcaClient::new(Config::new(env)).unwrap();
+    let csr = include_str!("fixtures/csr-configs/csr-config-example-EN.properties")
+        .parse::<CsrProperties>()
+        .unwrap()
+        .build(&SigningKey::generate(), env)
+        .unwrap();
+    let ccsid = ComplianceCsid::new(env, Some("1".into()), "token", "secret");
+    let pcsid = ProductionCsid::new(env, None, "token", "secret");
+    let invoice = common::dummy_finalized_invoice()
+        .sign(&common::fixture_signer())
+        .unwrap();
+    let invoice = client
+        .prepare_report_simplified_invoice(&invoice, &pcsid, None)
+        .unwrap();
+    let compliance = client.prepare_request_compliance_csid(&csr, "1").unwrap();
+    let production = client.prepare_request_production_csid(&ccsid).unwrap();
+    let renewal = client.prepare_renew_csid(&pcsid, &csr, "1", None).unwrap();
+    let issued = br#"{"requestID":7,"dispositionMessage":"ISSUED","binarySecurityToken":"token","secret":"new"}"#;
+    assert_eq!(
+        invoice.decode(409, b"").unwrap().outcome(),
+        InvoiceOutcome::Duplicate
+    );
+    assert_eq!(compliance.decode(200, issued).unwrap().secret(), "new");
+    assert_eq!(production.decode(200, issued).unwrap().secret(), "new");
+    let renewed = renewal.decode(200, issued).unwrap();
+    assert!(matches!(renewed, RenewalOutcome::Renewed(csid) if csid.secret() == "new"));
+    let error = production.decode(429, b"later").unwrap_err();
+    assert_eq!(
+        (error.http_status(), error.retry_after()),
+        (Some(429), None)
+    );
 }

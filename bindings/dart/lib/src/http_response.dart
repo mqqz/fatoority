@@ -14,7 +14,7 @@ final class ZatcaHttpResponse {
   /// Pass it to [PreparedRequest.decodeResponse], or to `decodeResponse` of
   /// [ValidationResponse], [ComplianceCsid], [ProductionCsid] or [RenewalOutcome].
   /// With its [headers], an exception has
-  /// [FatooraException.retryAfter], which [PreparedRequest.decode] cannot know.
+  /// [FatooraException.retryAfter], which a status and a body do not tell.
   /// Set [isComplete] to false if part of the body is missing, because the
   /// connection broke, for example. Set [exceededLimit], in bytes, if the body was
   /// not read to the end because it is larger: the [exceededLimit] of a response

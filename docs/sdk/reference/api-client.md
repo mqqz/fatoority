@@ -1259,7 +1259,6 @@ Give the library the headers of the answer too. Only they say how long to wait b
     ones that matter here. Decode the answer even if a header cannot be added.
 
 If the answer broke off, say so when you make the response: see [an answer that broke off](#incomplete-responses).
-{% if slug == "c" %}`fatoora_invoice_request_decode`{% else %}`{{ name("decode") }}`{% endif %} is shorter and only takes the status and the body. So its error never says how long to wait, and the body has to be complete.
 
 ## Calls
 
@@ -1359,11 +1358,10 @@ If the answer broke off, say so when you make the response: see [an answer that 
     `&str`, `headers()` returns `&[(String, String)]`, and `body()` returns `&[u8]`.
     `operation()` on an `InvoiceRequest` returns its `InvoiceOperation`, and `env()` on the other
     requests returns their `Environment`.
-    `prepared.decode(status: u16, body: &[u8])` returns the corresponding response,
-    credentials or `RenewalOutcome` in `Result<_, ZatcaError>`.
     `client.send(&prepared)` returns `Result<HttpResponse, ZatcaError>` after `.await`. It takes any
     `&impl AsRef<HttpRequest>`, so a prepared request or its `HttpRequest`.
-    `prepared.decode_response(&response)` decodes [what it returns](#send).
+    `prepared.decode_response(&response)` decodes [what it returns](#send) to the corresponding response,
+    credentials or `RenewalOutcome` in `Result<_, ZatcaError>`. `decode(status, body)` of 0.8 is deprecated.
     `HttpResponse::new(status, headers, body)` makes one yourself, from
     [your own HTTP client](#http-failures-and-custom-transport) or for a test. The request owns its data, so it can outlive the client, invoice and credentials.
 
@@ -1451,7 +1449,6 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `client.send(request)` | `HttpResponse`: [the answer as it came](#send) |
     | `request.decode_response(response)` | What the HTTP method returns, from an `HttpResponse` |
     | `HttpResponse(status: int, headers, body: bytes, *, is_complete: bool = True, exceeded_limit: int | None = None)` | An answer to [your own HTTP client](#http-failures-and-custom-transport). `headers` has `items()`, like those of most HTTP libraries, or is pairs of a name and a value. |
-    | `request.decode(status: int, body: bytes)` | What the HTTP method returns, without the headers |
     | `request.method` / `url` / `body` | `str` / `str` / `bytes` |
     | `request.headers` | `list[tuple[str, str]]`. They contain your credentials, so do not log them. |
     | `request.operation` | The `InvoiceOperation` of an `InvoiceRequest` |
@@ -1556,8 +1553,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
 
     `request.method`, `url`, and `headersJson` are strings; `body()` returns
     `Bytes`; `toUint8Array()` copies it. `request.operation` is the `InvoiceOperation` of an
-    `InvoiceRequest`, and `request.env` the `Environment` of the others. `request.decode(status, body)` takes an HTTP
-    status number and a `Uint8Array` and returns the corresponding credentials or validation response.
+    `InvoiceRequest`, and `request.env` the `Environment` of the others. `request.decode(status, body)` of 0.8 is deprecated.
     `await sendPrepared(request, { fetch, signal, timeoutMs, maxResponseBytes })` sends and decodes in one
     step, with a `fetch` for this request. For a renewal, all of them give you the same
     [`RenewalOutcome`](#renewal).
@@ -1654,10 +1650,9 @@ If the answer broke off, say so when you make the response: see [an answer that 
     The `request.Method`, `Url`, and `HeadersJson` properties
     return `string`; `Body()` returns owned `Bytes`. `Operation` is the `InvoiceOperation` of an
     `InvoiceRequest`, and `Env` the `ZatcaEnvironment` of the others.
-    `request.Decode(status, body)` accepts `ushort` HTTP status and
-    `byte[]` response body, and returns what the HTTP counterpart returns.
     `client.Send(request)` returns a `ZatcaHttpResponse`, [the answer as it came](#send), and
-    `request.DecodeResponse(response)` decodes it. Dispose both.
+    `request.DecodeResponse(response)` returns what the HTTP counterpart returns. Dispose both.
+    `request.Decode(status, body)` of 0.8 is obsolete.
     `ZatcaHttpResponse.Create(status, headers, body, isComplete = true, exceededLimit = null)` makes one from
     [your own HTTP client](#http-failures-and-custom-transport), with
     `IEnumerable<KeyValuePair<string, IEnumerable<string>>>` for the headers.
@@ -1754,10 +1749,9 @@ If the answer broke off, say so when you make the response: see [an answer that 
     The `request.method`, `url`, and `headersJson` properties
     are `String`; `body()` returns owned `Bytes`. `operation` is the `InvoiceOperation` of an
     `InvoiceRequest`, and `env` the `Environment` of the others.
-    `request.decode(status, body)` accepts `Int` HTTP status and
-    `ByteArray` response body, and returns what the HTTP counterpart returns.
     `client.send(request)`, or `client.sendAsync(request)` in a coroutine, returns a `ZatcaHttpResponse`,
-    [the answer as it came](#send), and `request.decodeResponse(response)` decodes it. Close both.
+    [the answer as it came](#send), and `request.decodeResponse(response)` returns what the HTTP counterpart
+    returns. Close both. `request.decode(status, body)` of 0.8 is deprecated.
     `ZatcaHttpResponse.create(status, headers, body)` makes one, complete unless you add `false` or the limit that it exceeded, from
     [your own HTTP client](#http-failures-and-custom-transport), with a `Map<String, List<String>>` for the headers.
     A prepared request owns its data, so you can close the client and inputs first.
@@ -1850,10 +1844,9 @@ If the answer broke off, say so when you make the response: see [an answer that 
     `request.getMethod()`, `getUrl()`, and `getHeadersJson()`
     return `String`; `body()` returns owned `Bytes`. `getOperation()` returns the `InvoiceOperation`
     of an `InvoiceRequest`, and `getEnv()` the `Environment` of the others.
-    `request.decode(status, body)` accepts `int` HTTP status and
-    `byte[]` response body, and returns what the HTTP counterpart returns.
     `client.send(request)` returns a `ZatcaHttpResponse`, [the answer as it came](#send), and
-    `request.decodeResponse(response)` decodes it. Close both.
+    `request.decodeResponse(response)` returns what the HTTP counterpart returns. Close both.
+    `request.decode(status, body)` of 0.8 is deprecated.
     `ZatcaHttpResponse.create(status, headers, body)` makes one, complete unless you add `false` or the limit that it exceeded, from
     [your own HTTP client](#http-failures-and-custom-transport), with a `Map<String, List<String>>` for the headers.
     A prepared request owns its data, so you can close the client and inputs first.
@@ -1940,8 +1933,8 @@ If the answer broke off, say so when you make the response: see [an answer that 
     anything. `client.send(request)` gives you [the answer as it came](#send), a `ZatcaHttpResponse`, and
     `request.decodeResponse(response)` decodes it. To use your own HTTP code, send its `method`, `url` (`Uri`), `headers` (`Map<String, String>`) and `body`
     (`Uint8List`) unchanged, then decode a
-    [`ZatcaHttpResponse` of your own](#http-failures-and-custom-transport), or call `decode(status, body)`.
-    Both return what the HTTP method returns. `environment` is the environment of the request, and
+    [`ZatcaHttpResponse` of your own](#http-failures-and-custom-transport).
+    You get what the HTTP method returns. `decode(status, body)` of 0.8 is deprecated. `environment` is the environment of the request, and
     `operation` the `InvoiceOperation`, or `null` for a request for credentials.
     Pass non-2xx responses through decoding too, and disable redirects. Do not log the
     headers: they contain credentials. Call `dispose()` afterwards.
@@ -2094,13 +2087,12 @@ If the answer broke off, say so when you make the response: see [an answer that 
     `char **out`, and `error`; `body` uses `FatooraBytes **out`.
     `fatoora_invoice_request_operation` writes a `FatooraInvoiceOperation`, and `env` of the other
     three a `FatooraEnvironment`.
-    `decode` takes `self`, `uint16_t status`, `const uint8_t *body`, `size_t body_len`,
-    the output pointer of the HTTP function, and `error`.
 
     `fatoora_zatca_client_send_invoice_request`, and the same with `compliance`, `production` and
     `renewal`, take `self`, the request, `FatooraHttpResponse **out` and `error`. They give you
     [the answer as it came](#send). `decode_response` of the request takes `self`,
     `const FatooraHttpResponse *response`, the output pointer of the HTTP function, and `error`.
+    `decode` of the request, which 0.8 has, takes only a status and a body and is deprecated.
     `fatoora_http_response_new` and `fatoora_http_response_add_header` make a response from
     [your own HTTP code](#http-failures-and-custom-transport), and `fatoora_http_response_mark_incomplete` says that
     [its body broke off](#incomplete-responses), or `fatoora_http_response_mark_too_large` that it is above a limit. The [functions for stored responses](#stored-response-functions) decode it without the request.

@@ -41,8 +41,7 @@ public class JavaContractsTest {
              ZatcaClient client = ZatcaClient.create(config);
              ProductionCsid credentials = ProductionCsid.create(Environment.NonProduction, null, "token", "secret");
              InvoiceRequest request = client.prepareReportSimplifiedInvoice(invoice, credentials);
-             ValidationResponse response = request.decode(200,
-                 "{\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}".getBytes(StandardCharsets.UTF_8))) {
+             ValidationResponse response = request.decodeResponse(answered(200, "{\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}".getBytes(StandardCharsets.UTF_8)))) {
             Integer status = response.getHttpStatus();
             assertEquals(Integer.valueOf(200), status);
             assertEquals(ReportingStatus.Reported, response.getReportingStatus());
@@ -103,7 +102,7 @@ public class JavaContractsTest {
     }
 
     @Test public void renewalOutcomeIsJavaCallable() throws Exception {
-        assertEquals(RenewalOutcome.class, RenewalRequest.class.getMethod("decode", int.class, byte[].class).getReturnType());
+        assertEquals(RenewalOutcome.class, RenewalRequest.class.getMethod("decodeResponse", ZatcaHttpResponse.class).getReturnType());
         try (ComplianceCsid compliance = ComplianceCsid.create(Environment.NonProduction, "88", "token", "secret")) {
             RenewalOutcome outcome = new RenewalOutcome.ComplianceRequired(compliance);
             assertFalse(outcome instanceof RenewalOutcome.Renewed);
@@ -134,7 +133,7 @@ public class JavaContractsTest {
              SignedInvoice invoice = SignedInvoice.fromXml(xml);
              InvoiceRequest report = client.prepareReportStandardInvoice(invoice, credentials)) {
             assertEquals(InvoiceOperation.StandardReporting, report.getOperation());
-            assertThrows(ApiException.class, () -> report.decode(303, disabled));
+            assertThrows(ApiException.class, () -> report.decodeResponse(answered(303, disabled)));
         }
         ApiException error = assertThrows(ClearanceDisabledException.class,
             () -> ValidationResponse.decodeResponse(InvoiceOperation.Clearance, answered(303, disabled)));
@@ -296,7 +295,7 @@ public class JavaContractsTest {
             assertFalse(response.getHeadersJson().contains("HTTP/1.1"));
             try { request.decodeResponse(response).close(); fail("Expected ApiException"); }
             catch (ApiException e) { assertEquals(java.time.Duration.ofSeconds(120), e.getRetryAfter()); }
-            // The status and body alone do not say how long to wait.
+            // Code for 0.8 passes only these two, which do not say how long to wait.
             try { request.decode(429, new byte[0]).close(); fail("Expected ApiException"); }
             catch (ApiException e) { assertNull(e.getRetryAfter()); }
             headers.put("Broken\0", java.util.Arrays.asList("1"));

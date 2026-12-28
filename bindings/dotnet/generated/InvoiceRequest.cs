@@ -215,6 +215,7 @@ public partial class InvoiceRequest: IDisposable
     /// <returns>
     /// A <c>ValidationResponse</c> allocated on Rust side.
     /// </returns>
+    [Obsolete("Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait.")]
     public ValidationResponse Decode(ushort status, byte[] body)
     {
         unsafe

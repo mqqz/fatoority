@@ -731,7 +731,7 @@ class ContractsTest {
                 }
             }
             request.use {
-                when (val outcome = it.decode(428, answer("NOT_COMPLIANT"))) {
+                when (val outcome = it.decodeResponse(answered(428, answer("NOT_COMPLIANT")))) {
                     is RenewalOutcome.ComplianceRequired -> outcome.credentials.use { credentials ->
                         assertEquals("88", credentials.requestId)
                         assertFalse("new-" in outcome.toString())
@@ -742,10 +742,10 @@ class ContractsTest {
                     }
                     is RenewalOutcome.Renewed -> error("HTTP 428 credentials need compliance checks")
                 }
-                val error = assertFailsWith<ParseException> { it.decode(200, answer("NOT_COMPLIANT")) }
+                val error = assertFailsWith<ParseException> { it.decodeResponse(answered(200, answer("NOT_COMPLIANT"))) }
                 assertTrue("api_renewal_response" in error.detailsJson)
                 assertFalse("new-" in error.detailsJson)
-                val (credentials) = it.decode(200, answer("ISSUED")) as RenewalOutcome.Renewed
+                val (credentials) = it.decodeResponse(answered(200, answer("ISSUED"))) as RenewalOutcome.Renewed
                 credentials.use { renewed -> assertEquals("new-token", renewed.binarySecurityToken) }
             }
         } }
@@ -896,7 +896,7 @@ class ContractsTest {
 
             client.prepareReportStandardInvoice(invoice, credentials).use {
                 assertEquals(InvoiceOperation.StandardReporting, it.operation)
-                assertFailsWith<ApiException> { it.decode(409, ByteArray(0)) }
+                assertFailsWith<ApiException> { it.decodeResponse(answered(409, ByteArray(0))) }
             }
             val error = assertFailsWith<InvalidInputException> { client.prepareReportStandardInvoice(simplified, credentials) }
             assertTrue(error.isUnsent && "invoice_not_standard" in error.detailsJson)
@@ -1076,7 +1076,7 @@ class ContractsTest {
                 request.use {
                     assertEquals("POST", it.method)
                     it.body().use { body -> assertTrue(String(body.toByteArray()).contains("invoiceHash")) }
-                    it.decode(200, """{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}""".toByteArray()).use { response ->
+                    it.decodeResponse(answered(200, """{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}""".toByteArray())).use { response ->
                         assertEquals(InvoiceOutcome.Accepted, response.outcome)
                         assertEquals(ReportingStatus.Reported, response.reportingStatus)
                         assertEquals("REPORTED", response.reportingStatusRaw)
@@ -1085,9 +1085,9 @@ class ContractsTest {
                         response.validationResults().use { results -> assertEquals(ValidationStatus.Pass, results.status) }
                         response.ensureAccepted()
                     }
-                    assertFailsWith<FatooraException> { it.decode(400, "bad response".toByteArray()) }
+                    assertFailsWith<FatooraException> { it.decodeResponse(answered(400, "bad response".toByteArray())) }
                     val cleared = { encoded: String ->
-                        it.decode(200, """{"validationResults":{},"clearedInvoice":"$encoded"}""".toByteArray())
+                        it.decodeResponse(answered(200, """{"validationResults":{},"clearedInvoice":"$encoded"}""".toByteArray()))
                     }
                     cleared("PEludm9pY2UvPg==").use { response -> assertEquals("<Invoice/>", response.clearedInvoiceXml) }
                     cleared("!!!").use { response ->

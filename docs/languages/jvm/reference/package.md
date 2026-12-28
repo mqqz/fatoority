@@ -157,7 +157,6 @@ To send a request with your own HTTP client, use the method that starts with `pr
     | `headersJson` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
     | `body()` | `Bytes`. Copy them with `toByteArray()`. |
     | `decodeResponse(response)` | The credentials or the response. It throws for a refused request. |
-    | `decode(status, body)` | The same, without the headers |
 
 === "Java"
 
@@ -167,7 +166,6 @@ To send a request with your own HTTP client, use the method that starts with `pr
     | `getHeadersJson()` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
     | `body()` | `Bytes`. Copy them with `toByteArray()`. |
     | `decodeResponse(response)` | The credentials or the response. It throws for a refused request. |
-    | `decode(status, body)` | The same, without the headers |
 
 Make a `ZatcaHttpResponse` of the answer, [with its headers](api-client.md#http-failures-and-custom-transport). Pass
 every answer to `decodeResponse`, failures too, and do not follow redirects. Close the request, its

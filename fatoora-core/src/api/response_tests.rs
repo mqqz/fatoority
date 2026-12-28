@@ -919,7 +919,9 @@ async fn invoice_decoders_agree_on_every_kind_of_response() {
             };
             let results = [
                 native,
-                prepared.unwrap().decode(status, body.as_bytes()),
+                prepared
+                    .unwrap()
+                    .decode_response(&HttpResponse::new(status, [], body.as_bytes())),
                 ValidationResponse::decode_response(
                     operation,
                     &HttpResponse::new(status, [], body.as_bytes()),
@@ -985,7 +987,7 @@ async fn credential_decoders_agree_on_every_kind_of_response() {
         let prepared = client.prepare_request_compliance_csid(&csr, "1").unwrap();
         let results = [
             client.request_compliance_csid(&csr, "1").await,
-            prepared.decode(status, bytes),
+            prepared.decode_response(&HttpResponse::new(status, [], bytes)),
             ComplianceCsid::decode_response(env, &HttpResponse::new(status, [], bytes)),
         ];
         assert_eq!(agreed(results, &context).is_ok(), compliance, "{context}");
@@ -994,7 +996,7 @@ async fn credential_decoders_agree_on_every_kind_of_response() {
         let prepared = client.prepare_request_production_csid(&ccsid).unwrap();
         let results = [
             client.request_production_csid(&ccsid).await,
-            prepared.decode(status, bytes),
+            prepared.decode_response(&HttpResponse::new(status, [], bytes)),
             ProductionCsid::decode_response(env, &HttpResponse::new(status, [], bytes)),
         ];
         assert_eq!(agreed(results, &context).is_ok(), production, "{context}");
@@ -1003,7 +1005,7 @@ async fn credential_decoders_agree_on_every_kind_of_response() {
         let prepared = client.prepare_renew_csid(&pcsid, &csr, "1", None).unwrap();
         let results = [
             client.renew_csid(&pcsid, &csr, "1", None).await,
-            prepared.decode(status, bytes),
+            prepared.decode_response(&HttpResponse::new(status, [], bytes)),
             RenewalOutcome::decode_response(env, &HttpResponse::new(status, [], bytes)),
         ];
         let outcome = agreed(results, &context);

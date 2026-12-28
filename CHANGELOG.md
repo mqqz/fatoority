@@ -343,6 +343,8 @@ The old names still work and are deprecated.
   names above. The values are the same.
 - `parse_signed_invoice_xml`, `parse_finalized_invoice_xml` and their `_file` variants in
   `invoice::xml::parse`, for `from_xml` and `from_file` above.
+- `decode(status, body)` on the prepared requests, for `decode_response`, which takes an
+  `HttpResponse`. A status and a body do not say if a part is missing, or how long to wait.
 - `InvoiceBuilder::seller_identifier`, `seller_identifiers`, `buyer_identifier` and
   `buyer_identifiers`, for `Party::identifier` on the party before it goes to the builder:
   `builder.seller(seller.identifier(id))`.
@@ -720,6 +722,8 @@ The old names still work and are deprecated.
 - The lengths and the methods with an index that the new lists replace, such as `WarningLen` and
   `WarningMessage(i)`, in C#, Kotlin, Java and JavaScript. They still work and are removed in a
   later release. In C and C++ they stay.
+- `decode(status, body)` on the prepared requests, for `decode_response` in each language's
+  spelling, as in Rust. Python has only `decode_response`.
 - Python: `add_seller_identifier` and `add_buyer_identifier`, with a `DeprecationWarning`.
   Give the party its identifiers: `Party(..., identifiers=(...))`. In the other languages
   the setters take plain arguments, and these methods stay.

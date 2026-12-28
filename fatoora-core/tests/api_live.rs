@@ -2,8 +2,8 @@ mod common;
 
 use base64ct::{Base64, Encoding};
 use fatoora_core::api::{
-    ClearanceStatus, ClearedInvoiceProblem, CsidCredentials, InvoiceOutcome, ProductionCsid,
-    RenewalOutcome, ReportingStatus, ZatcaClient, ZatcaError,
+    ClearanceStatus, ClearedInvoiceProblem, CsidCredentials, HttpResponse, InvoiceOutcome,
+    ProductionCsid, RenewalOutcome, ReportingStatus, ZatcaClient, ZatcaError,
 };
 use fatoora_core::certificate::Certificate;
 use fatoora_core::config::{Config, Environment};
@@ -241,7 +241,9 @@ async fn renew_csid_sandbox_skips_compliance_checks() {
     let status = response.status().as_u16();
     let body = response.bytes().await.expect("renewal body");
     // The sandbox answers 200 `ISSUED`; simulation and production answer 428.
-    let RenewalOutcome::Renewed(renewed) = prepared.decode(status, &body).expect("renew csid")
+    let RenewalOutcome::Renewed(renewed) = prepared
+        .decode_response(&HttpResponse::new(status, [], body.clone()))
+        .expect("renew csid")
     else {
         panic!("sandbox renewal required compliance checks");
     };
@@ -365,7 +367,7 @@ async fn clear_invoice_with_live_pcsid() {
     let status = response.status().as_u16();
     let body = response.bytes().await.expect("clearance body");
     let clearance_response = prepared
-        .decode(status, &body)
+        .decode_response(&HttpResponse::new(status, [], body.clone()))
         .expect("clear signed invoice");
     println!(
         "Invoice clearance errors: {:#?}",

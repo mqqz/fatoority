@@ -222,10 +222,6 @@
   "ComplianceRequest": {
     "body": "property",
     "close": [],
-    "decode": [
-      "status",
-      "body"
-    ],
     "decode_response": [
       "response"
     ],
@@ -663,10 +659,6 @@
   "InvoiceRequest": {
     "body": "property",
     "close": [],
-    "decode": [
-      "status",
-      "body"
-    ],
     "decode_response": [
       "response"
     ],
@@ -952,10 +944,6 @@
   "ProductionRequest": {
     "body": "property",
     "close": [],
-    "decode": [
-      "status",
-      "body"
-    ],
     "decode_response": [
       "response"
     ],
@@ -986,10 +974,6 @@
   "RenewalRequest": {
     "body": "property",
     "close": [],
-    "decode": [
-      "status",
-      "body"
-    ],
     "decode_response": [
       "response"
     ],

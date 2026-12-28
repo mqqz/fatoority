@@ -150,7 +150,7 @@ const keyPem = key.toPem();
 - **Your own transport.** Import `ZatcaClient` from `fatoority/raw`, call a
   `prepare*` method, send `method`, `url`, `headersJson` and
   `body().toUint8Array()` yourself, then finish with
-  `request.decode(status, bytes)`. A prepared request contains authorization
+  `request.decodeResponse(new HttpResponse(status, headers, bytes))`. A prepared request contains authorization
   headers and must not be logged.
 - **Memory.** Native objects are released by `FinalizationRegistry`; do not share
   handles between workers. Consuming operations such as `build()`, signing and

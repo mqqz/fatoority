@@ -349,7 +349,7 @@ test('prepared request retains context after invoice consumption and WASM memory
   wasm.memory.grow(1);
   for (let i = 0; i < 20; i++) sdk.SigningKey.generate();
   assert.equal(JSON.parse(Buffer.from(request.body().toUint8Array()).toString()).invoiceHash, original.invoiceHash);
-  const result = request.decode(200, new TextEncoder().encode(JSON.stringify(validationBody)));
+  const result = request.decodeResponse(answered(200, new TextEncoder().encode(JSON.stringify(validationBody))));
   assert.equal(result.httpStatus, 200);
   assert.equal(result.outcome.value, 'Accepted');
   assert.equal(result.reportingStatus, sdk.ReportingStatus.Reported);
@@ -357,11 +357,11 @@ test('prepared request retains context after invoice consumption and WASM memory
   assert.equal(result.validationResults().status, sdk.ValidationStatus.Pass);
   assert.equal(result.clearanceStatus, null);
   assert.equal(result.clearanceStatusRaw, null);
-  const unknown = request.decode(200, [...Buffer.from(JSON.stringify({validationResults: {status: 'PARTIAL'}, reportingStatus: 'LATER'}))]);
+  const unknown = request.decodeResponse(answered(200, Buffer.from(JSON.stringify({validationResults: {status: 'PARTIAL'}, reportingStatus: 'LATER'}))));
   assert.equal(unknown.reportingStatus, sdk.ReportingStatus.Unknown);
   assert.equal(unknown.reportingStatusRaw, 'LATER');
   assert.equal(unknown.validationResults().status, sdk.ValidationStatus.Unknown);
-  const decode = (body) => request.decode(200, [...Buffer.from(JSON.stringify({validationResults: {}, ...body}))]);
+  const decode = (body) => request.decodeResponse(answered(200, Buffer.from(JSON.stringify({validationResults: {}, ...body}))));
   assert.equal(result.clearedInvoiceXml, null);
   assert.equal(decode({clearedInvoice: Buffer.from('<Invoice/>').toString('base64')}).clearedInvoiceXml, '<Invoice/>');
   assert.throws(() => decode({clearedInvoice: '!!!'}).clearedInvoiceXml, e => e instanceof sdk.ClearedInvoiceError && e.reason === 'invalid_base64');
@@ -420,7 +420,7 @@ test('all credential operations share Rust decoding; a renewal says what comes n
     assert.ok(renewed.credentials instanceof sdk.ProductionCsid);
     assert.equal(renewed.credentials.secret, 'new-secret');
   }
-  assert.equal(request.decode(428, new TextEncoder().encode(JSON.stringify(provisional))).kind, 'ComplianceRequired');
+  assert.equal(request.decodeResponse(answered(428, new TextEncoder().encode(JSON.stringify(provisional)))).kind, 'ComplianceRequired');
   assert.equal(new Headers(calls[0].init.headers).get('otp'), '123456');
   assert.equal(calls[1].init.method, 'PATCH');
 });
@@ -1105,7 +1105,7 @@ test('a response from another HTTP client keeps its headers', () => {
     assert.deepEqual(response.body, body);
     assert.throws(() => request.decodeResponse(response), (e) => e instanceof sdk.ApiError && e.retryAfterMs === 120_000);
   }
-  // The status and body alone do not say how long to wait.
+  // Code for 0.8 passes only these two, which do not say how long to wait.
   assert.throws(() => request.decode(429, body), (e) => e instanceof sdk.ApiError && e.retryAfterMs === null);
   assert.equal(request.decodeResponse(new sdk.HttpResponse(200, {}, Buffer.from(JSON.stringify(credentialsBody)))).secret, 'new-secret');
   assert.throws(() => new sdk.HttpResponse(70_000, {}, body), RangeError);

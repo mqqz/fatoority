@@ -157,8 +157,5 @@ fn an_answer_from_another_http_client_keeps_the_time_to_wait() -> Result<()> {
     let error = request.decode_response(&response).unwrap_err();
     assert_eq!(error.retry_after().map(|wait| wait.as_secs()), Some(120));
     assert!(error.is_transient());
-    // The shorter way has no headers.
-    let error = request.decode(429, b"").unwrap_err();
-    assert_eq!(error.retry_after(), None);
     Ok(())
 }

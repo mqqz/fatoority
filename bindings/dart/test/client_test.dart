@@ -1329,7 +1329,10 @@ void main() {
         credentials,
       );
       expect(request.operation, InvoiceOperation.standardReporting);
-      expect(() => request.decode(409, []), plainApiError(409));
+      expect(
+        () => request.decodeResponse(answered(409, [])),
+        plainApiError(409),
+      );
       expect(
         () => client.prepareReportStandardInvoice(signedInvoice(), credentials),
         throwsA(isA<InvalidInputException>()),
@@ -1352,17 +1355,17 @@ void main() {
     expect(request.environment, Environment.nonProduction);
     expect(utf8.decode(request.body), contains('invoiceHash'));
     expect(
-      request.decode(200, utf8.encode(accepted)).outcome,
+      request.decodeResponse(answered(200, utf8.encode(accepted))).outcome,
       InvoiceOutcome.accepted,
     );
-    expect(() => request.decode(-1, []), throwsRangeError);
+    expect(() => request.decodeResponse(answered(-1, [])), throwsRangeError);
     expect(
-      () => request.decode(400, utf8.encode('bad response')),
+      () => request.decodeResponse(answered(400, utf8.encode('bad response'))),
       throwsA(isA<FatooraException>()),
     );
     request.dispose();
     request.dispose();
-    expect(() => request.decode(200, []), throwsStateError);
+    expect(() => request.decodeResponse(answered(200, [])), throwsStateError);
   });
 
   test('a stored incomplete response is decoded without its request', () {
@@ -1510,8 +1513,9 @@ void main() {
         ),
       ),
     );
-    // The status and body alone do not say how long to wait.
+    // Code for 0.8 passes only these two, which do not say how long to wait.
     expect(
+      // ignore: deprecated_member_use_from_same_package
       () => request.decode(429, body),
       throwsA(
         isA<ApiException>().having((e) => e.retryAfter, 'retryAfter', isNull),

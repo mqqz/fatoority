@@ -22,8 +22,7 @@ public partial class ZatcaHttpResponse
     /// A response that you received with your own HTTP client or stored, or for a test. Pass it to
     /// <c>DecodeResponse</c> of the request, or of <see cref="ValidationResponse"/>,
     /// <see cref="ComplianceCsid"/>, <see cref="ProductionCsid"/> or <see cref="RenewalOutcome"/>. With
-    /// its headers, an exception has <see cref="FatooraException.RetryAfter"/>, which <c>Decode(status, body)</c> cannot
-    /// know.
+    /// its headers, an exception has <see cref="FatooraException.RetryAfter"/>.
     /// </summary>
     /// <param name="status">The HTTP status.</param>
     /// <param name="headers">The headers, such as <c>HttpResponseMessage.Headers</c>.</param>

@@ -118,6 +118,7 @@ export function installStaticDecodeResponse(type) {
   } });
 }
 
+// COMPAT(1.0): callers of 0.8 use `decode`; remove it here and in `RETURN_TYPES` of generate_js_facade.py.
 /** Make both decoders of a renewal request return the union of `renewalOutcome`. */
 export function installRenewalOutcome({ prototype }) {
   const { decode: fromStatus, decodeResponse: fromResponse } = prototype;

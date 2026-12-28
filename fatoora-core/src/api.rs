@@ -2329,7 +2329,7 @@ mod tests {
         let outcome = simulation
             .prepare_renew_csid(&current, &csr, "123456", None)
             .unwrap()
-            .decode(428, body)
+            .decode_response(&HttpResponse::new(428, [], body))
             .unwrap();
         let provisional =
             ComplianceCsid::new(Environment::Simulation, Some("88".into()), "new", "key");
