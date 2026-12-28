@@ -471,7 +471,7 @@ pub(super) fn check_supplied(
 /// ```
 ///
 /// To keep amounts from another system, supply them. The net amount is checked, and the VAT
-/// amount is kept as it is:
+/// amount of a standard line is kept as it is:
 /// ```rust
 /// # use fatoora_core::Decimal;
 /// # use fatoora_core::invoice::{LineItem, VatCategory};
@@ -567,7 +567,8 @@ impl LineItemBuilder {
         /// Supplies the line net amount; checked against the calculated amount within `0.01`.
         line_net_amount => net,
         /// Supplies the line VAT amount instead of calculating `net * rate / 100`. It is kept and not
-        /// compared with that calculation; it must not be negative or have more than two decimals.
+        /// compared with that calculation; it must not be negative or have more than two decimals,
+        /// and must be zero in a non-standard category.
         line_vat_amount => vat,
         /// Supplies the line amount including VAT; must equal net plus VAT exactly.
         line_amount_with_vat => gross,
@@ -627,8 +628,8 @@ impl LineItemBuilder {
     /// and the VAT amount to `net * rate / 100`, each rounded to two decimals. A missing net price is
     /// derived from gross price minus discount, and a supplied net amount may differ from the
     /// calculated one by at most `0.01`. A supplied VAT amount is kept without comparing it, because
-    /// the rounding of another system can differ. The VAT of the invoice comes from the net
-    /// amounts and not from the VAT of its lines.
+    /// the rounding of another system can differ, but in a non-standard category it must be zero.
+    /// The VAT of the invoice comes from the net amounts and not from the VAT of its lines.
     ///
     /// # Errors
     /// Returns [`InvoiceError::Validation`] with the first of these problems, on the field to fix:
@@ -641,7 +642,8 @@ impl LineItemBuilder {
     ///   discount exceeds the gross price, the rate exceeds 100 or has more than two decimals, a
     ///   non-standard category has a non-zero rate, the net amount is negative, or the VAT amount
     ///   is negative or has more than two decimals ([`ValidationKind::OutOfRange`]);
-    /// - a supplied net, VAT-inclusive or adjustment amount disagrees with its calculated value;
+    /// - a supplied net, VAT-inclusive or adjustment amount disagrees with its calculated value, or a
+    ///   non-standard category has a supplied VAT amount above zero ([`ValidationKind::Mismatch`]);
     /// - an omitted tax total is combined with a non-zero VAT amount or tax subtotals.
     ///
     /// Returns [`InvoiceError::Decimal`] if an intermediate calculation overflows the decimal range.
@@ -754,6 +756,14 @@ impl LineItemBuilder {
                 InvoiceField::LineItemVatAmount,
                 ValidationKind::OutOfRange,
             ));
+        }
+        if category != VatCategory::Standard {
+            check_supplied(
+                InvoiceField::LineItemVatAmount,
+                line.vat_amount,
+                Decimal::ZERO,
+                Decimal::ZERO,
+            )?;
         }
         if let Some(gross) = self.gross {
             check_supplied(

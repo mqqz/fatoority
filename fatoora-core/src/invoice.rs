@@ -2459,7 +2459,8 @@ impl LineItem {
     /// `total_amount` has more than two decimal places or differs from
     /// `quantity * unit_price` by more than `0.01`, or with a
     /// [`ValidationKind::OutOfRange`] issue on [`InvoiceField::LineItemVatAmount`] if
-    /// `vat_amount` is negative or has more than two decimal places.
+    /// `vat_amount` is negative or has more than two decimal places, or a
+    /// [`ValidationKind::Mismatch`] issue on it if it is above zero in a non-standard category.
     #[deprecated(
         since = "0.9.0",
         note = "use `LineItem::builder` with `line_net_amount` and `line_vat_amount`"

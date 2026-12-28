@@ -136,6 +136,11 @@ The old names still work and are deprecated.
 - `From<AllowanceCharge> for DocumentAdjustment` is removed. It dropped whether the entry was a
   discount or a charge, so a charge that was passed to `allowance` became a discount without an
   error. Use `InvoiceBuilder::adjustment(entry)`.
+- `LineItemBuilder::build` refuses a supplied `line_vat_amount` above zero in the category `Zero`,
+  `Exempt` or `OutOfScope`: a `Mismatch` for `LineItemVatAmount`, with the supplied amount and the
+  expected `0`. The line was built with that VAT, but the invoice had none. XML and saved lines
+  with such an amount still load, and `InvoiceBuilder::line_item` still takes them. See
+  [the VAT amount of a line without VAT](https://docs.fatoority.com/guides/migrate-0.9/#line-without-vat).
 
 #### Added
 
@@ -490,6 +495,11 @@ The old names still work and are deprecated.
 - For an XML invoice without lines, the error details name the field `InvoiceLine` instead of
   `VatCategory`. For a missing or unknown VAT category on the first line they name `LineVatCategory`,
   as on the other lines.
+- A line with a supplied VAT amount above zero in a category without VAT is refused when it is
+  built, as in Rust: a `mismatch` for `line_item_vat_amount`. Such a line that is read from XML can
+  still be added to another invoice, except in Python: `add_item` builds the line again, so it
+  raises this error. Pass `dataclasses.replace(item, vat_amount=None)` there. See
+  [the VAT amount of a line without VAT](https://docs.fatoority.com/guides/migrate-0.9/#line-without-vat).
 - In Python, two `PublicKey` objects with the same key are equal and have the same hash.
   Before, each object was equal only to itself. A set or a dict now keeps one of them.
 

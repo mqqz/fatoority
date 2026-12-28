@@ -297,8 +297,8 @@ A discount on the whole line, with {{ l("add_allowance", "allowance") }}, lowers
 not the unit price.
 
 If you supply a line total yourself, it is [checked against the calculation](numbers.md#calculated-and-supplied-values).
-A line VAT that you supply is kept and not compared. [The recipes](../guides/invoice-recipes.md) show
-more lines.
+A line VAT that you supply is kept and not compared, but it must be zero in a category other than standard.
+[The recipes](../guides/invoice-recipes.md) show more lines.
 
 A line item gives its amount with VAT (KSA-12) as `{{ "fatoora_invoice_line_item_gross_amount" if slug == "c" else name("gross_amount") }}`, next to the
 amount without VAT and the VAT amount, for example to show lines with VAT on a receipt. It is the value in
@@ -396,7 +396,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `set_buyer(name: str, *, address: Address | None = None, vat_id=None, other_id=None, other_id_scheme=None, ...address fields...)` | As `set_seller`; `vat_id` is optional. |
     | `set_buyer_without_address(name: str, vat_id=None, other_id=None, scheme=None)` | |
     | `add_line_item(description: str, quantity, unit_code: str, unit_price, vat_rate, vat_category: VatCategory, *, id=None, exemption=TaxExemption(), document_references=(), tax_subtotals=())` | `document_references` holds `OriginalInvoiceRef` values. |
-    | `add_item(item: InvoiceLineItem)` | `total_amount` and `vat_amount` are calculated when `None`. A given `total_amount` must be within 0.01 of the calculation; a given `vat_amount` is kept and not compared. |
+    | `add_item(item: InvoiceLineItem)` | `total_amount` and `vat_amount` are calculated when `None`. A given `total_amount` must be within 0.01 of the calculation; a given `vat_amount` is kept and not compared, but must be zero in a category other than standard. |
     | `add_note(text: str, *, language: str | None = None)` | Appends a note. |
     | `add_payment_means(value: PaymentMeans)` | Appends a payment means. |
     | `add_allowance(value: Adjustment, category: VatCategory | None = None, rate=None, exemption=None)` | Document-level allowance (discount). Omitted arguments come from the `Adjustment`. |

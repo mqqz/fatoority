@@ -223,7 +223,7 @@ setItemSellerIdentifier: Sets the seller's identifier for the item.
 setItemStandardIdentifier: Sets a standard identifier for the item, such as a GTIN.
 setLineAmountWithVat: Sets the amount including VAT, which must equal net plus VAT.
 setLineNetAmount: Sets the net amount, which must be within 0.01 of the calculated one.
-setLineVatAmount: Sets the VAT amount instead of calculating it. It is kept and not compared with the calculation.
+setLineVatAmount: Sets the VAT amount instead of calculating it. It is kept and not compared with the calculation, but it must be zero in a category other than standard.
 setTaxTotalPresent: Sets whether the XML states the line's VAT amount. It does by default, and must unless the VAT is zero.
 setVatCategory: Sets the VAT category. Required.
 setVatRate: Sets the VAT rate in percent. Required unless the line is out of scope.""",

@@ -1882,3 +1882,48 @@ fn the_issue_time_reads_back_as_text_that_the_builder_takes() {
     let other = builder().set_issue_datetime(b"2026-03-01T00:30:00+02:00");
     assert!(other.is_err());
 }
+
+#[test]
+fn a_line_without_vat_refuses_a_vat_amount_but_a_read_one_can_be_added() {
+    use fatoora_ffi::invoice::ffi::{InvoiceLineItem, LineItemBuilder};
+    let mut line = LineItemBuilder::new();
+    ok(line.set_item_name(b"Item"));
+    ok(line.set_invoiced_quantity(b"1"));
+    ok(line.set_item_net_price(b"100"));
+    ok(line.set_vat_category(VatCategory::Zero));
+    ok(line.set_vat_rate(b"0"));
+    ok(line.set_line_vat_amount(b"5"));
+    let error = line.build().err().unwrap();
+    let details: serde_json::Value =
+        serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+    let issue = serde_json::json!({
+        "field": "line_item_vat_amount", "kind": "mismatch", "line_item_index": null,
+        "supplied": "5", "expected": "0",
+    });
+    assert_eq!(details["issues"], serde_json::json!([issue]));
+
+    let item = ok(InvoiceLineItem::new(
+        b"Item",
+        b"1",
+        b"PCE",
+        b"100",
+        b"0",
+        VatCategory::Zero,
+    ));
+    let mut json: serde_json::Value =
+        serde_json::from_str(&written(|out| ok(item.to_json(out)))).unwrap();
+    json["vat_amount"] = "5".into();
+    // The copies of C#, Kotlin, Java and Dart come back through this JSON.
+    let stored = ok(InvoiceLineItem::from_json(json.to_string().as_bytes()));
+    let mut b = builder();
+    ok(b.add_item(&stored));
+    let xml = written(|out| ok(ok(b.build()).xml(out)));
+    let read = ok(FinalizedInvoice::from_xml(xml.as_bytes()));
+    let item = ok(ok(read.data()).line_item(0));
+    let mut b = builder();
+    ok(b.add_item(&item));
+    let copy = ok(b.build());
+    let item = ok(ok(copy.data()).line_item(0));
+    assert_eq!(written(|out| ok(item.vat_amount(out))), "5");
+    assert_eq!(written(|out| ok(ok(copy.totals()).tax_amount(out))), "0");
+}

@@ -497,3 +497,59 @@ fn nonstandard_vat_adjustments_preserve_category_and_amounts_on_import() {
         assert_eq!(groups[0].rate(), d("0"));
     }
 }
+
+#[test]
+fn a_line_without_vat_refuses_a_vat_amount_but_a_read_one_still_loads() {
+    use fatoora_core::invoice::{FinalizedInvoice, InvoiceError, InvoiceField, ValidationKind};
+    for category in [
+        VatCategory::Zero,
+        VatCategory::Exempt,
+        VatCategory::OutOfScope,
+    ] {
+        let line = || {
+            LineItem::builder()
+                .item_name("Item")
+                .invoiced_quantity(d("1"))
+                .item_net_price(d("100"))
+                .vat_category(category)
+                .vat_rate(d("0"))
+        };
+        let refused = |vat: &str| {
+            let InvoiceError::Validation(error) =
+                line().line_vat_amount(d(vat)).build().unwrap_err()
+            else {
+                panic!("wrong error")
+            };
+            let [issue] = error.issues() else {
+                panic!("{error}")
+            };
+            assert_eq!(issue.field(), InvoiceField::LineItemVatAmount);
+            (issue.kind(), issue.supplied(), issue.expected())
+        };
+        for vat in ["5", "0.01"] {
+            let expected = (ValidationKind::Mismatch, Some(d(vat)), Some(d("0")));
+            assert_eq!(refused(vat), expected);
+        }
+        for vat in ["-1", "0.001"] {
+            assert_eq!(refused(vat), (ValidationKind::OutOfRange, None, None));
+        }
+        let zero = line().line_vat_amount(d("0.00")).build().unwrap();
+        assert_eq!(zero, line().build().unwrap());
+
+        // Stored lines and XML can have the amount, and loading them does not change.
+        let mut json = serde_json::to_value(&zero).unwrap();
+        json["vat_amount"] = "5".into();
+        let stored: LineItem = serde_json::from_value(json).unwrap();
+        let bytes = bincode::serialize(&stored).unwrap();
+        assert_eq!(bincode::deserialize::<LineItem>(&bytes).unwrap(), stored);
+        let original = invoice(vec![stored], d("0"), d("0"));
+        let read = FinalizedInvoice::from_xml(&original.to_xml().unwrap()).unwrap();
+        let copy = read.data().line_items()[0].clone();
+        assert_eq!(copy.vat_amount(), d("5"));
+        assert_eq!(copy.gross_amount(), Some(d("105")));
+        assert_eq!(read.totals().payable_amount(), d("100"));
+        // A copy goes into another invoice as it is.
+        let copied = invoice(vec![copy], d("0"), d("0"));
+        assert_eq!(copied.totals().tax_amount(), d("0"));
+    }
+}
