@@ -65,7 +65,8 @@ version = "0.2.0"
             release.check_release(self.root)
 
     def test_tool_workspaces_reject_stale_transitive_sdk_versions(self):
-        for directory, core_path in (("fuzz", "../core"), ("scripts/xsd-compat", "../../core")):
+        for directory, core_path in (("fuzz", "../core"), ("scripts/xsd-compat", "../../core"),
+                                     ("interop/pkcs11", "../../core")):
             with self.subTest(directory=directory):
                 self.write(f"{directory}/Cargo.toml", f'''[package]
 name = "tool"
@@ -80,6 +81,65 @@ fatoora-core = {{ path = "{core_path}" }}
                 with self.assertRaisesRegex(ValueError, "must be locked"):
                     release.check_release(self.root)
                 self.replace(f"{directory}/Cargo.lock", 'version = "0.1.3"', 'version = "0.2.0"')
+
+    def test_consumer_without_a_tracked_lockfile_is_not_checked(self):
+        self.write("interop/consumer/Cargo.toml", '[workspace]\n[dependencies]\nfatoora-core = { path = "../../core" }\n')
+        self.assertEqual(release.check_release(self.root), "0.2.0")
+
+    def test_changelogs_have_the_version(self):
+        for name, heading in (("bindings/dart/CHANGELOG.md", "## {}\n"), ("CHANGELOG.md", "## [{}] - 2026-01-01\n")):
+            with self.subTest(name=name):
+                # A version in the text, or one that only starts the same, is no heading.
+                for stale in (heading.format("0.1.3") + "Before 0.2.0\n", heading.format("0.2.01")):
+                    self.write(name, stale)
+                    with self.assertRaisesRegex(ValueError, f"{name} needs the heading"):
+                        release.check_release(self.root)
+                self.write(name, "## Unreleased\n\n" + heading.format("0.2.0") + heading.format("0.1.3"))
+                self.assertEqual(release.check_release(self.root), "0.2.0")
+
+    def test_install_guides_name_the_version(self):
+        for name, text in (
+            ("README.md", 'implementation("com.fatoority:fatoority:{}")\nUse `com.fatoority:fatoority-android:0.2.0`.\n'),
+            ("bindings/kotlin/README.md", "<artifactId>fatoority</artifactId>\n  <version>{}</version>\n"),
+            ("bindings/kotlin/DEVELOPMENT.md", "Use `com.fatoority:fatoority-android:{}`.\n"),
+            ("bindings/dotnet/DEVELOPMENT.md", "dotnet add package Fatoority --version {}\n"),
+        ):
+            with self.subTest(name=name):
+                self.write(name, text.format("0.2.0"))
+                self.assertEqual(release.check_release(self.root), "0.2.0")
+                self.write(name, text.format("0.1.3"))
+                with self.assertRaisesRegex(ValueError, f"{name} must install 0.2.0"):
+                    release.check_release(self.root)
+                self.write(name, "")
+
+    def test_documentation_projects_use_the_published_version(self):
+        manifests = {
+            "java/pom.xml": "<artifactId>fatoority-guide</artifactId><version>1.0</version>"
+                            "<artifactId>fatoority</artifactId><version>0.1.3</version>",
+            "journey/csharp/Journey.csproj": '<PackageReference Include="Fatoority" Version="0.1.3" />',
+            "journey/dart/pubspec.yaml": "name: fatoority_sandbox_journey\ndependencies:\n  fatoority: 0.1.3\n",
+            "journey/python/requirements.txt": "fatoority==0.1.3\n",
+            "journey/rust/Cargo.toml": '[package]\nname = "fatoority-sandbox-journey"\nversion = "0.1.0"\n'
+                                       '[dependencies]\nfatoora-core = { version = "0.1.3" }\n',
+            "journey/typescript/package.json": '{"name": "fatoority-sandbox-journey", "dependencies": {"fatoority": "0.1.3"}}',
+            "kotlin/build.gradle.kts": 'implementation("com.fatoority:fatoority:0.1.3")\n',
+        }
+        # The packages are ahead of the documentation until they are published.
+        self.write("docs/languages.yml", "# Comment\nversion: 0.1.3\n")
+        for name, text in manifests.items():
+            self.write(f"docs/assets/examples/{name}", text)
+        self.assertEqual(release.check_release(self.root), "0.2.0")
+        for name in manifests:
+            with self.subTest(name=name):
+                path = f"docs/assets/examples/{name}"
+                self.replace(path, "0.1.3", "0.1.2")
+                with self.assertRaisesRegex(ValueError, f"{name} must use 0.1.3"):
+                    release.check_release(self.root)
+                self.replace(path, "0.1.2", "0.1.3")
+        for languages, message in (("version: 0.10.0\n", "later than 0.2.0"), ("version: next\n", "no version")):
+            self.write("docs/languages.yml", languages)
+            with self.assertRaisesRegex(ValueError, message):
+                release.check_release(self.root)
 
     def test_tool_workspace_rejects_missing_direct_sdk_entry(self):
         self.write("fuzz/Cargo.toml", '[workspace]\n[dependencies]\nfatoora-core = { path = "../core" }\n')

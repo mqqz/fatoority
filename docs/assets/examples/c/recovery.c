@@ -67,6 +67,15 @@ static FatooraStatus load(FILE *details, FatooraValidationResponse **out, Fatoor
 }
 // --8<-- [end:store]
 
+static const char *outcome_name(FatooraInvoiceOutcome outcome) {
+    switch (outcome) {
+        case FATOORA_OUTCOME_ACCEPTED: return "accepted";
+        case FATOORA_OUTCOME_DUPLICATE: return "duplicate"; /* ZATCA already has it: treat it as accepted. */
+        case FATOORA_OUTCOME_REJECTED: return "rejected";
+        default: return "unknown";
+    }
+}
+
 int main(void) {
     FILE *details = fopen("response.txt", "r");
     if (!details) {
@@ -87,7 +96,7 @@ int main(void) {
     FatooraStatus status = load(details, &response, &error);
     fclose(details);
     if (status == FATOORA_OK) status = fatoora_validation_response_outcome(response, &outcome, &error);
-    if (status == FATOORA_OK) puts(outcome == FATOORA_OUTCOME_ACCEPTED ? "Outcome: accepted" : "Outcome: not accepted");
+    if (status == FATOORA_OK) printf("Outcome: %s\n", outcome_name(outcome));
     else fprintf(stderr, "Error %d: %s\n", (int)status, error ? fatoora_error_message(error) : "cannot read the files");
     fatoora_validation_response_free(response);
     fatoora_error_free(error);

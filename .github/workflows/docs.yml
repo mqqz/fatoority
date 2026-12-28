@@ -20,7 +20,10 @@ on:
       - 'scripts/docs/**'
       - 'scripts/check_c_reference.py'
       - 'scripts/check_docs_examples.py'
+      - 'scripts/check_release.py'
       - 'scripts/package_journey_examples.py'
+      # Every release/* branch changes it, and runs local-examples.
+      - 'fatoora-cli/Cargo.toml'
   push:
     branches: [main]
     paths:
@@ -42,7 +45,10 @@ on:
       - 'scripts/docs/**'
       - 'scripts/check_c_reference.py'
       - 'scripts/check_docs_examples.py'
+      - 'scripts/check_release.py'
       - 'scripts/package_journey_examples.py'
+      # Every release/* branch changes it, and runs local-examples.
+      - 'fatoora-cli/Cargo.toml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,6 +67,8 @@ jobs:
           python-version: '3.12'
       - run: pip install -r docs/requirements.txt
       - run: python scripts/package_journey_examples.py --check
+      # The example projects install the version in docs/languages.yml.
+      - run: python scripts/check_release.py
       - name: Build every site and check links and language leaks
         run: python scripts/build_docs.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -118,6 +126,42 @@ jobs:
           tar -xzf fatoora-ffi-x86_64-unknown-linux-gnu.tar.gz -C "$RUNNER_TEMP/fatoora"
           echo "FATOORA_C_DIR=$RUNNER_TEMP/fatoora" >> "$GITHUB_ENV"
       - run: python scripts/check_docs_examples.py --language ${{ matrix.language }}
+  # The same programs with packages built from this commit, before it is released.
+  # The job above skips what the published packages do not have yet.
+  local-examples:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '8.11.1'
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: stable
+          cache: 'false'
+      # The script builds the native library once, and fails if a named language cannot run.
+      - run: >-
+          python scripts/check_docs_examples.py --local
+          --language python javascript csharp rust kotlin java dart c
   deploy:
     needs: validate
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

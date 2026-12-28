@@ -19,9 +19,13 @@ Create a `release/<version>` branch. Keep one version across all packages:
 | C# | `bindings/dotnet/Fatoora.csproj` |
 | Kotlin and Java | `bindings/kotlin/build.gradle.kts` |
 | Dart | `bindings/dart/pubspec.yaml`, and a heading for the version in `bindings/dart/CHANGELOG.md` |
+| Changelog | The heading `## [<version>] - Unreleased` in `CHANGELOG.md` |
+| Install guides | `README.md`, `bindings/kotlin/README.md`, and `DEVELOPMENT.md` of Kotlin and C# |
 | Independent Rust workspaces | `fuzz/Cargo.lock`, `interop/pkcs11/Cargo.lock` and `scripts/xsd-compat/Cargo.lock` |
 
-After publication, set the new version in `docs/languages.yml`, in the example projects under `docs/assets/examples/` and in `scripts/check_docs_examples.py`, and run `scripts/docs/refresh_inventory.py`. The docs examples run against the published packages, so this cannot happen before the release. For 0.9.0, also replace the deprecated invoice hash names in those examples; 0.8.0 does not have the new ones.
+`scripts/check_release.py` fails until all of these have the same version.
+
+After publication, set the new version in `docs/languages.yml` and in the example projects under `docs/assets/examples/`, run `scripts/package_journey_examples.py`, and run `scripts/docs/refresh_inventory.py`. The docs examples run against the published packages, so this cannot happen before the release. The release checker requires the example projects to have the version of `docs/languages.yml`. For 0.9.0, also replace the deprecated invoice hash names in those examples; 0.8.0 does not have the new ones.
 
 Avoid unrelated dependency upgrades. Add a curated changelog entry, including migration instructions for changed public contracts. Leave the release date as `Unreleased` until publication.
 
@@ -38,6 +42,14 @@ cargo publish --workspace --locked --dry-run
 ```
 
 The release checker requires Python 3.11+; workspace publication requires Cargo 1.90+. Package verification can require registry access. Fix failures rather than bypassing verification.
+
+The documentation examples normally run against the published packages, without those that need the new version. On `release/*` branches the job `local-examples` runs all of them with packages built from the candidate. To do the same on your machine:
+
+```sh
+python3 scripts/check_docs_examples.py --local
+```
+
+This needs the tools of every language, with Java 17 or newer, and the Rust target `wasm32-unknown-unknown`. A language without its tools is skipped, so read the output. For Gradle, `GRADLE="$PWD/bindings/kotlin/gradlew"` is enough. It sends nothing to ZATCA: examples that call it are only compiled.
 
 Inspect packages for expected code, schemas, native libraries, headers and licenses. Test installed packages in fresh consumers. Run `python3 scripts/check_xml_free_artifacts.py <artifact paths>` on the built native archives and wheels. Wait for the candidate's platform and package CI checks, and recheck the final commit after changes. Pull requests from `release/*` branches run every platform job; other pull requests mostly run on Linux, so do not tag from a branch with another name.
 

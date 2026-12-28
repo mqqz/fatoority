@@ -500,7 +500,7 @@ result. Store the answer, and read it again whenever you need it:
 
 | Store | Why |
 | --- | --- |
-| The operation: reporting, clearance, compliance check or standard reporting | The body does not say which request it answers, and the same body can mean different things |
+| The operation: reporting, clearance, compliance check or standard reporting | The body does not say which request it answers, and the same answer can mean different things. HTTP 409 is a duplicate for reporting, which is for simplified invoices, and an error for the others. A standard invoice may [be reported already](#clearance-disabled) then. |
 | The HTTP status | A duplicate, for example, only shows in the status. Its body can be empty. |
 | The body, byte for byte | It has everything else |
 | Whether the body is complete | The connection can break in the middle. What arrived is not ZATCA's answer, but it shows that ZATCA answered. |
@@ -737,9 +737,15 @@ A request only goes to the address it was prepared for. A client with another en
 You can also [send the request with your own HTTP code](#http-failures-and-custom-transport).
 {% endif %}
 
-You can store the answer to a request for credentials too, with the
-[environment](configuration.md) instead of the operation. ZATCA's answer does not name it, but the
-prepared request does. The body has the token and the secret, so **store it as carefully as a password**.
+You can store the answer to a request for credentials too. Instead of the operation, store two things that the
+answer does not say:
+
+| Store | Why |
+| --- | --- |
+| What you asked for: compliance credentials, production credentials or a renewal | Each has [its own function](#stored-response-functions) to read the answer, and **more than one can read the same successful body**. The wrong one can give you compliance credentials as production ones, without an error. |
+| The [environment](configuration.md) | The credentials only work there. The prepared request has it. |
+
+The body has the token and the secret, so **store it as carefully as a password**.
 
 Reading a stored answer does not prove that it came from ZATCA. Protect your storage from changes.
 
@@ -1258,7 +1264,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     and the parsed response, if any. `Debug` leaves the cleared invoice and these bodies out, so you
     can log an error.
 
-    ### Stored responses
+    ### Stored responses { #stored-response-functions }
 
     | Function | Returns |
     | --- | --- |
@@ -1268,7 +1274,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `ProductionCsid::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<ProductionCsid, ZatcaError>` |
     | `RenewalOutcome::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<RenewalOutcome, ZatcaError>` |
 
-    `InvoiceOperation` is `Reporting`, `Clearance` or `Compliance`. It implements `Serialize` and
+    `InvoiceOperation` is `Reporting`, `Clearance`, `Compliance` or `StandardReporting`. It implements `Serialize` and
     `Deserialize`, and more operations can be added. These functions also work on `wasm32` targets. See [Reading a stored response](#stored-responses).
 
     ### Prepared requests
@@ -1351,7 +1357,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     `response.reporting_status == "REPORTED"` holds. A value this version does not
     recognize is a member whose `name` is `"OTHER"` and whose `value` is the text ZATCA sent.
 
-    ### Stored responses
+    ### Stored responses { #stored-response-functions }
 
     | Function | Returns |
     | --- | --- |
@@ -1361,7 +1367,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `ProductionCsid.decode_response(env: Environment, status: int, body: bytes)` | `ProductionCsid` |
     | `decode_renewal_response(env: Environment, status: int, body: bytes)` | `RenewalOutcome` |
 
-    `InvoiceOperation` is `REPORTING`, `CLEARANCE` or `COMPLIANCE`. The functions raise the same errors
+    `InvoiceOperation` is `REPORTING`, `CLEARANCE`, `COMPLIANCE` or `STANDARD_REPORTING`. The functions raise the same errors
     as the client, a `ValueError` for a number that is not in the enum, and a `TypeError` for a member
     of another enum. See [Reading a stored response](#stored-responses).
 
@@ -1452,7 +1458,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     property holds the exact text. Compare with `=== ReportingStatus.Reported`, or read
     the name from `.value`.
 
-    ### Stored responses
+    ### Stored responses { #stored-response-functions }
 
     | Function | Returns |
     | --- | --- |
@@ -1462,7 +1468,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
     | `decodeRenewalResponse(environment, status, body)` | `RenewalOutcome` |
 
-    `operation` is `InvoiceOperation.Reporting`, `.Clearance` or `.Compliance`, `status` is a number
+    `operation` is `InvoiceOperation.Reporting`, `.Clearance`, `.Compliance` or `.StandardReporting`, `status` is a number
     and `body` is a `Uint8Array`. The functions throw the same errors as the client, a `RangeError`
     for a number that cannot be a status, and a `TypeError` for another type such as an `ArrayBuffer`. See
     [Reading a stored response](#stored-responses).
@@ -1554,7 +1560,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     but not recognized by this version; the matching `*Raw` property returns
     the exact text.
 
-    ### Stored responses
+    ### Stored responses { #stored-response-functions }
 
     | Method | Returns |
     | --- | --- |
@@ -1564,7 +1570,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `ProductionCsid.DecodeResponse(environment, status, body)` | `ProductionCsid` |
     | `RenewalOutcome.DecodeResponse(environment, status, body)` | `RenewalOutcome` |
 
-    `operation` is `InvoiceOperation.Reporting`, `Clearance` or `Compliance`, `environment` is a
+    `operation` is `InvoiceOperation.Reporting`, `Clearance`, `Compliance` or `StandardReporting`, `environment` is a
     `ZatcaEnvironment`, `status` is a `ushort` and `body` is a `byte[]`. The methods throw the same
     exceptions as the client, and an `ArgumentOutOfRangeException` for a number that is not in the enum. See [Reading a stored response](#stored-responses).
 
@@ -1655,7 +1661,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     but not recognized by this version; the matching `*Raw` property holds
     the exact text.
 
-    ### Stored responses
+    ### Stored responses { #stored-response-functions }
 
     | Method | Returns |
     | --- | --- |
@@ -1665,7 +1671,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
     | `RenewalOutcome.decodeResponse(environment, status, body)` | `RenewalOutcome` |
 
-    `operation` is `InvoiceOperation.Reporting`, `Clearance` or `Compliance`, `environment` is an
+    `operation` is `InvoiceOperation.Reporting`, `Clearance`, `Compliance` or `StandardReporting`, `environment` is an
     `Environment`, `status` is an `Int` and `body` is a `ByteArray`. The methods throw the same exceptions as
     the client. See [Reading a stored response](#stored-responses).
 
@@ -1752,7 +1758,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     but not recognized by this version; the matching `get*Raw()` getter returns
     the exact text.
 
-    ### Stored responses
+    ### Stored responses { #stored-response-functions }
 
     | Method | Returns |
     | --- | --- |
@@ -1762,7 +1768,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
     | `RenewalOutcome.decodeResponse(environment, status, body)` | `RenewalOutcome` |
 
-    `operation` is `InvoiceOperation.Reporting`, `Clearance` or `Compliance`, `environment` is an
+    `operation` is `InvoiceOperation.Reporting`, `Clearance`, `Compliance` or `StandardReporting`, `environment` is an
     `Environment`, `status` is an `int` and `body` is a `byte[]`. The methods throw the same exceptions as
     the client. See [Reading a stored response](#stored-responses).
 
@@ -1849,7 +1855,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     Status enums are `null` when the field is absent and `unknown` when this version does
     not recognize the value; the matching `*Raw` property holds the exact text.
 
-    ### Stored responses
+    ### Stored responses { #stored-response-functions }
 
     | Constructor | Creates |
     | --- | --- |
@@ -1859,7 +1865,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
     | `RenewalOutcome.decodeResponse(environment, status, body)` | `RenewalOutcome` |
 
-    `operation` is `InvoiceOperation.reporting`, `clearance` or `compliance`, `environment` is an
+    `operation` is `InvoiceOperation.reporting`, `clearance`, `compliance` or `standardReporting`, `environment` is an
     `Environment`, `status` is an `int` and `body` is a `List<int>`. They throw the same exceptions as
     the client. See [Reading a stored response](#stored-responses).
 
@@ -1990,7 +1996,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     `FatooraMessageType *out` and `status` writes `FatooraValidationStatus *out`, each
     with `bool *has_value`.
 
-    ### Stored responses
+    ### Stored responses { #stored-response-functions }
 
     ```c
     FatooraStatus fatoora_validation_response_decode_response(
@@ -2007,8 +2013,8 @@ If the answer broke off, say so when you make the response: see [an answer that 
         FatooraRenewalOutcome **out, FatooraError **error);
     ```
 
-    `operation` is `FATOORA_OPERATION_REPORTING`, `FATOORA_OPERATION_CLEARANCE` or
-    `FATOORA_OPERATION_COMPLIANCE`. For an empty body, `body` can be `NULL`. The functions return the
+    `operation` is `FATOORA_OPERATION_REPORTING`, `FATOORA_OPERATION_CLEARANCE`, `FATOORA_OPERATION_COMPLIANCE` or
+    `FATOORA_OPERATION_STANDARD_REPORTING`. For an empty body, `body` can be `NULL`. The functions return the
     same status codes as the client. See [Reading a stored response](#stored-responses).
 
     ### Prepared requests
