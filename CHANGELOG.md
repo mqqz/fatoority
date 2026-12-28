@@ -220,6 +220,12 @@ The old names still work and are deprecated.
 
 #### Fixed
 
+- `InvoiceBuilder::seller` and `buyer` replace the party with its identifiers. The
+  identifiers from `seller_identifier` and `buyer_identifier` were kept apart and added
+  when the invoice was built, so they went to whichever party was set last: after
+  `.seller(a).seller_identifier(x).seller(b)`, seller `b` had `x`. An identifier now
+  belongs to the party that is set when it is added. One that is added before any party
+  goes to the first party, as before, and not to a party that replaces it.
 - The response that an error keeps, `HttpResponseError::validation_response()`, is never
   accepted. For an HTTP 400 with a body that says `REPORTED` or `CLEARED`, its `outcome()`
   was `Accepted` and `ensure_accepted()` passed, while `ZatcaError::outcome()` said
@@ -485,6 +491,12 @@ The old names still work and are deprecated.
 
 #### Fixed
 
+- Setting a seller or buyer replaces the one before it with its identifiers, in every
+  language. An identifier from `add_seller_identifier` or `add_buyer_identifier` stayed on
+  the invoice when the party was replaced. In Python, where a `Party` can have several
+  identifiers, `set_seller(a).set_seller(b)` gave seller `b` the second identifier of `a`,
+  and setting the same `Party` twice repeated its identifiers. An identifier that is added
+  before any party still goes to the first party.
 - An invoice that is too large to sign or to write as XML gives an invalid-input error of the
   new details type `invoice_too_large`, with the `limit` that it is above and its `max`.
   Above about 2,000 lines it was an XML error that said "nodes limit reached". The limits

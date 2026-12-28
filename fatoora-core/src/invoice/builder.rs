@@ -125,7 +125,9 @@ pub struct InvoiceBuilder {
     adjustments: Vec<(super::AdjustmentKind, super::DocumentAdjustment)>,
     exemptions: Vec<(VatCategory, Decimal, super::TaxExemption)>,
     supplied_breakdowns: Vec<super::VatBreakdown>,
-    party_identifiers: Vec<(bool, super::OtherId)>,
+    // Identifiers given before their party; the first party set takes them.
+    pending_seller_identifiers: Vec<super::OtherId>,
+    pending_buyer_identifiers: Vec<super::OtherId>,
 }
 
 // Manual impl: the derived one would print the whole invoice into a log.
@@ -138,19 +140,29 @@ impl std::fmt::Debug for InvoiceBuilder {
 }
 
 impl InvoiceBuilder {
-    /// Append an additional seller identifier, applied to the seller during `build`.
+    /// Append an additional identifier to the seller.
     ///
-    /// Appends; earlier identifiers are kept in call order.
+    /// Appends; earlier identifiers are kept in call order. The identifier belongs
+    /// to the seller that is set now, so [`seller`](Self::seller) with another
+    /// seller discards it. Before any seller is set, it is kept for the first one.
     pub fn seller_identifier(mut self, value: super::OtherId) -> Self {
-        self.party_identifiers.push((true, value));
+        match self.seller.take() {
+            Some(seller) => self.seller = Some(seller.identifier(value)),
+            None => self.pending_seller_identifiers.push(value),
+        }
         self
     }
-    /// Append an additional buyer identifier, applied to the buyer during `build`.
+    /// Append an additional identifier to the buyer.
     ///
-    /// Appends; earlier identifiers are kept in call order. `build` fails if no
-    /// buyer is set.
+    /// Appends; earlier identifiers are kept in call order. The identifier belongs
+    /// to the buyer that is set now, so [`buyer`](Self::buyer) with another buyer
+    /// discards it. Before any buyer is set, it is kept for the first one, and
+    /// `build` fails if none is set.
     pub fn buyer_identifier(mut self, value: super::OtherId) -> Self {
-        self.party_identifiers.push((false, value));
+        match self.buyer.take() {
+            Some(buyer) => self.buyer = Some(buyer.identifier(value)),
+            None => self.pending_buyer_identifiers.push(value),
+        }
         self
     }
 
@@ -339,7 +351,8 @@ impl InvoiceBuilder {
             adjustments: Vec::new(),
             exemptions: Vec::new(),
             supplied_breakdowns: Vec::new(),
-            party_identifiers: Vec::new(),
+            pending_seller_identifiers: Vec::new(),
+            pending_buyer_identifiers: Vec::new(),
         }
     }
 
@@ -413,9 +426,11 @@ impl InvoiceBuilder {
 
     /// Set the seller.
     ///
-    /// Replaces any previously set value.
+    /// Replaces any previously set seller as a whole, with the identifiers added
+    /// to it by [`seller_identifier`](Self::seller_identifier).
     pub fn seller(mut self, seller: Seller) -> Self {
-        self.seller = Some(seller);
+        let pending = std::mem::take(&mut self.pending_seller_identifiers);
+        self.seller = Some(pending.into_iter().fold(seller, Seller::identifier));
         self
     }
 
@@ -468,9 +483,11 @@ impl InvoiceBuilder {
 
     /// Set the buyer.
     ///
-    /// Replaces any previously set value.
+    /// Replaces any previously set buyer as a whole, with the identifiers added
+    /// to it by [`buyer_identifier`](Self::buyer_identifier).
     pub fn buyer(mut self, buyer: Buyer) -> Self {
-        self.buyer = Some(buyer);
+        let pending = std::mem::take(&mut self.pending_buyer_identifiers);
+        self.buyer = Some(pending.into_iter().fold(buyer, Buyer::identifier));
         self
     }
 
@@ -733,19 +750,14 @@ impl InvoiceBuilder {
             }
             adjustments.push(adjustment);
         }
-        for (seller, value) in self.party_identifiers {
-            if seller {
-                self.seller = self.seller.map(|p| p.identifier(value));
-            } else {
-                let buyer = self.buyer.take().ok_or_else(|| {
-                    ValidationError::new(vec![ValidationIssue::new(
-                        InvoiceField::Buyer,
-                        ValidationKind::Missing,
-                        None,
-                    )])
-                })?;
-                self.buyer = Some(buyer.identifier(value));
-            }
+        // Buyer identifiers still pending have no buyer to belong to.
+        if !self.pending_buyer_identifiers.is_empty() {
+            return Err(ValidationError::new(vec![ValidationIssue::new(
+                InvoiceField::Buyer,
+                ValidationKind::Missing,
+                None,
+            )])
+            .into());
         }
         let issue_datetime = self.issue_datetime.expect("validated issue datetime");
         let (issue_date, issue_time) = issue_datetime.riyadh.unzip();

@@ -191,6 +191,114 @@ fn buyer_identifiers_equals_repeated_buyer_identifier() {
     );
 }
 
+fn id(value: &str) -> OtherId {
+    OtherId::with_scheme(value, "OTH")
+}
+
+fn seller(name: &str, own_id: &str) -> Party<SellerRole> {
+    Party::<SellerRole>::new(
+        name,
+        address(),
+        "399999999900003".parse().unwrap(),
+        Some(id(own_id)),
+    )
+}
+
+fn buyer(name: &str, own_id: &str) -> Party<BuyerRole> {
+    Party::<BuyerRole>::new(name, address(), None, Some(id(own_id)))
+}
+
+#[test]
+fn replacing_a_party_discards_the_identifiers_added_to_the_old_one() {
+    let invoice = base()
+        .line_items(lines())
+        .seller(seller("A", "A1"))
+        .seller_identifier(id("A2"))
+        .seller(seller("B", "B1"))
+        .buyer(buyer("C", "C1"))
+        .buyer_identifier(id("C2"))
+        .buyer(buyer("D", "D1"))
+        .build()
+        .unwrap();
+    let data = invoice.data();
+    assert_eq!(data.seller().name(), "B");
+    assert_eq!(data.seller().identifiers(), [id("B1")]);
+    assert_eq!(data.buyer().unwrap().name(), "D");
+    assert_eq!(data.buyer().unwrap().identifiers(), [id("D1")]);
+}
+
+#[test]
+fn setting_the_same_party_twice_does_not_repeat_its_identifiers() {
+    let set = |b: InvoiceBuilder| {
+        b.seller(seller("A", "A1"))
+            .seller_identifier(id("A2"))
+            .buyer(buyer("C", "C1"))
+            .buyer_identifier(id("C2"))
+    };
+    let invoice = set(set(base().line_items(lines()))).build().unwrap();
+    let data = invoice.data();
+    assert_eq!(data.seller().identifiers(), [id("A1"), id("A2")]);
+    assert_eq!(data.buyer().unwrap().identifiers(), [id("C1"), id("C2")]);
+}
+
+#[test]
+fn identifiers_given_before_a_party_go_to_the_first_party_only() {
+    let invoice = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Standard))
+        .id("INV-1")
+        .uuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d".parse().unwrap())
+        .issue_datetime("2024-01-01T12:30:00Z".parse().unwrap())
+        .currency("SAR".parse().unwrap())
+        .previous_invoice_hash("hash".parse().unwrap())
+        .invoice_counter(1)
+        .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
+        .vat_category(VatCategory::Standard)
+        .line_items(lines())
+        .seller_identifier(id("early-seller"))
+        .buyer_identifier(id("early-buyer"))
+        .seller(seller("A", "A1"))
+        .buyer(buyer("C", "C1"));
+    let first = invoice.clone().build().unwrap();
+    assert_eq!(
+        first.data().seller().identifiers(),
+        [id("A1"), id("early-seller")]
+    );
+    assert_eq!(
+        first.data().buyer().unwrap().identifiers(),
+        [id("C1"), id("early-buyer")]
+    );
+
+    let replaced = invoice
+        .seller(seller("B", "B1"))
+        .buyer(buyer("D", "D1"))
+        .build()
+        .unwrap();
+    assert_eq!(replaced.data().seller().identifiers(), [id("B1")]);
+    assert_eq!(replaced.data().buyer().unwrap().identifiers(), [id("D1")]);
+}
+
+#[test]
+fn a_buyer_identifier_without_a_buyer_fails_the_build() {
+    let err = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
+        .id("INV-1")
+        .uuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d".parse().unwrap())
+        .issue_datetime("2024-01-01T12:30:00Z".parse().unwrap())
+        .currency("SAR".parse().unwrap())
+        .previous_invoice_hash("hash".parse().unwrap())
+        .invoice_counter(1)
+        .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
+        .vat_category(VatCategory::Standard)
+        .line_items(lines())
+        .seller(seller("A", "A1"))
+        .buyer_identifier(id("orphan"))
+        .build()
+        .unwrap_err();
+    let InvoiceError::Validation(validation) = err else {
+        panic!("expected validation error");
+    };
+    assert_eq!(validation.issues()[0].field(), InvoiceField::Buyer);
+    assert_eq!(validation.issues()[0].kind(), ValidationKind::Missing);
+}
+
 fn assert_empty_issue(err: InvoiceError, field: InvoiceField) {
     let InvoiceError::Validation(validation) = err else {
         panic!("expected validation error");

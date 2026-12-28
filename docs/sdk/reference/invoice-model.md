@@ -208,7 +208,7 @@ Methods that start with `{{ "Set" if slug == "csharp" else "set" }}` replace the
 {% if slug not in ("rust", "python") %}
 | Buyer without an address | {{ api("InvoiceBuilder.set_buyer_without_address") }} | Name, with optional IDs. |
 {% endif %}
-| More seller or buyer IDs | {{ b("add_seller_identifier", "seller_identifier") }}, {{ b("add_buyer_identifier", "buyer_identifier") }} | A value and its scheme, such as `CRN`. |
+| More seller or buyer IDs | {{ b("add_seller_identifier", "seller_identifier") }}, {{ b("add_buyer_identifier", "buyer_identifier") }} | A value and its scheme, such as `CRN`. It belongs to the party that is set then; setting the party again replaces its IDs too. |
 | Note | {{ b("add_note", "note") }} | Text with an optional language. |
 | Discount on the invoice | {{ b("add_allowance", "allowance") }} | An amount or percentage, with its own VAT category and rate. |
 | Charge on the invoice | {{ b("add_charge", "charge") }} | The same, for delivery fees and other surcharges. |
