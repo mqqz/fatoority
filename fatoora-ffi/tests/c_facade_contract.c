@@ -1003,8 +1003,8 @@ static void issuance(const char *fixture) {
     assert(fatoora_issuance_report_profile_report(whole, &report, NULL) == FATOORA_OK);
     fatoora_issuance_report_free(whole);
     assert(fatoora_locally_validated_invoice_warnings_len(validated, &warnings, NULL) == FATOORA_OK && warnings > 0);
-    assert(fatoora_locally_validated_invoice_warning(validated, 0, &warning, NULL) == FATOORA_OK);
     failure(fatoora_locally_validated_invoice_warning(validated, warnings, &warning, &error), &error);
+    assert(fatoora_locally_validated_invoice_warning(validated, 0, &warning, NULL) == FATOORA_OK);
     /* What was read outlives the validated invoice. */
     fatoora_locally_validated_invoice_free(validated);
     assert(fatoora_zatca_validation_report_is_valid(report, &valid, NULL) == FATOORA_OK && valid);

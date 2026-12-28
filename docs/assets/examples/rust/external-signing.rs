@@ -19,7 +19,7 @@ fn external_sign(prehash: &[u8; 32]) -> Result<Vec<u8>, Box<dyn std::error::Erro
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Onboarding: build a CSR from the external key's public key.
     let public_key = PublicKey::from_spki_pem(&std::fs::read_to_string("public-key.pem")?)?;
-    let properties: CsrProperties = std::fs::read_to_string("csr.properties")?.parse()?;
+    let properties = CsrProperties::from_file("csr.properties")?;
     let pending = properties.begin_signing(&public_key, Environment::NonProduction)?;
     let signature = external_sign(pending.prehash())?;
     std::fs::write("csr.pem", pending.finish_der(&signature)?.to_pem()?)?;

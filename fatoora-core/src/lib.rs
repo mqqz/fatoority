@@ -1,12 +1,37 @@
 //! Rust toolkit for ZATCA Phase 1/2 e-invoicing (CSR, signing, validation, QR, and API).
 //!
 //! # Examples
+//! Two notebooks at SAR 50 each, plus 15% VAT:
 //! ```rust
-//! use fatoora_core::config::{Config, Environment};
+//! use fatoora_core::invoice::{
+//!     Address, ChainPosition, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, OtherId,
+//!     PaymentMeans, Seller, VatCategory,
+//! };
 //!
-//! let config = Config::new(Environment::NonProduction);
-//! # let _ = config;
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let address = Address::new("SA".parse()?, "Riyadh", "King Fahd Road", "1234", "12222")
+//!     .with_district("Olaya");
+//! let vat_number = "399999999900003".parse()?;
+//! let crn = OtherId::with_scheme("7003339333", "CRN"); // Commercial registration number
+//! let invoice = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
+//!     .id("INV-1001")
+//!     .uuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d".parse()?)
+//!     .issue_datetime("2026-10-26T12:00:00".parse()?)
+//!     .currency("SAR".parse()?)
+//!     .chain_position(ChainPosition::first())
+//!     .seller(Seller::new("Example Store", address, vat_number, Some(crn)))
+//!     .payment_means(PaymentMeans::new("10")) // 10 = cash
+//!     .line_item(LineItem::new("Notebook", 2.into(), "PCE", 50.into(), 15.into(), VatCategory::Standard)?)
+//!     .build()?;
+//!
+//! assert_eq!(invoice.totals().payable_amount(), 115.into());
+//! # Ok(())
+//! # }
 //! ```
+//!
+//! [`FinalizedInvoice::sign`](invoice::FinalizedInvoice::sign) signs it, and
+//! [`Validator`](invoice::validation::Validator) checks it against ZATCA's rules.
+//! [`ZatcaClient`](api::ZatcaClient) sends it.
 #![warn(missing_docs)]
 #![warn(clippy::missing_errors_doc)]
 #![warn(clippy::missing_panics_doc)]

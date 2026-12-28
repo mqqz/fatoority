@@ -114,9 +114,10 @@ void setHeader(InvoiceBuilder builder) => builder
   ..setUuid('0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11')
   ..setIssueDateTime(DateTime.utc(2026, 10, 26, 9, 30))
   ..setCurrency('SAR')
-  ..setInvoiceCounter(2)
-  ..setPreviousInvoiceHash(
-    'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==',
+  // INV-1001 from creation.dart came before this one. Use the counter and hash
+  // you stored.
+  ..setChainPosition(
+    ChainPosition.after(1, 'nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84='),
   )
   ..setSeller(
     name: 'Example Store',

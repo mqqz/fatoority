@@ -5,7 +5,7 @@ from fatoora import Config, Environment, ProductionCsid, SignedInvoice, ZatcaCli
 environment = Environment.NON_PRODUCTION
 token = os.environ["ZATCA_TOKEN"]
 secret = os.environ["ZATCA_SECRET"]
-with Config(environment) as config, ZatcaClient(config) as client:
+with ZatcaClient(Config(environment)) as client:
     with ProductionCsid(environment, token=token, secret=secret) as credentials:
         with SignedInvoice.from_file("signed.xml") as invoice:
             with client.report_simplified_invoice(

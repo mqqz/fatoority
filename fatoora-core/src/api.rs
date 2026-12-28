@@ -537,9 +537,9 @@ mod scope {
 /// # Examples
 /// ```rust,no_run
 /// use fatoora_core::api::ZatcaClient;
-/// use fatoora_core::config::Config;
+/// use fatoora_core::config::Environment;
 ///
-/// let client = ZatcaClient::new(Config::default())?;
+/// let client = ZatcaClient::new(Environment::NonProduction)?;
 /// # let _ = client;
 /// use fatoora_core::api::ZatcaError;
 /// # Ok::<(), ZatcaError>(())
@@ -847,10 +847,10 @@ impl ServerErrorResponse {
 ///
 /// # Examples
 /// ```rust
-/// use fatoora_core::api::{CsidCredentials, Compliance};
+/// use fatoora_core::api::ComplianceCsid;
 /// use fatoora_core::config::Environment;
 ///
-/// let creds = CsidCredentials::<Compliance>::new(
+/// let creds = ComplianceCsid::new(
 ///     Environment::NonProduction,
 ///     Some("1234567890123".to_string()), // requestID field
 ///     "TUlJQ1BUQ0NBZU9nQXdJQkFnS....",   // binarySecurityToken field
@@ -1152,9 +1152,9 @@ impl ZatcaClient {
     /// ```rust,no_run
     /// use std::time::Duration;
     /// use fatoora_core::api::{ZatcaClient, ZatcaError};
-    /// use fatoora_core::config::Config;
+    /// use fatoora_core::config::Environment;
     ///
-    /// let client = ZatcaClient::with_timeout(Config::default(), Duration::from_secs(30))?;
+    /// let client = ZatcaClient::with_timeout(Environment::NonProduction, Duration::from_secs(30))?;
     /// # let _ = client;
     /// # Ok::<(), ZatcaError>(())
     /// ```

@@ -1,14 +1,12 @@
 //! What surrounds the application: ZATCA's gateway and certificate authority, and a till.
 use base64ct::{Base64, Encoding};
-use fatoora_core::Decimal;
 use fatoora_core::api::{ProductionCsid, ZatcaClient};
 use fatoora_core::config::Environment;
 use fatoora_core::csr::{Csr, CsrProperties, SigningKey};
 use fatoora_core::invoice::sign::InvoiceSigner;
 use fatoora_core::invoice::{
-    Address, Buyer, ChainPosition, CountryCode, Delivery, InvoiceBuilder, InvoiceSubType,
-    InvoiceType, LineItem, OriginalInvoiceRef, OtherId, PaymentMeans, Seller, SignedInvoice,
-    VatCategory, VatId,
+    Address, Buyer, ChainPosition, Delivery, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem,
+    OriginalInvoiceRef, OtherId, PaymentMeans, Seller, SignedInvoice, VatCategory,
 };
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -264,15 +262,11 @@ pub const SIMPLIFIED: InvoiceType = InvoiceType::Tax(InvoiceSubType::Simplified)
 pub const STANDARD: InvoiceType = InvoiceType::Tax(InvoiceSubType::Standard);
 
 fn address(city: &str) -> Result<Address> {
-    Ok(Address::new(
-        CountryCode::parse("SA")?,
-        city,
-        "King Fahd Road",
-        "1234",
-        "12222",
+    Ok(
+        Address::new("SA".parse()?, city, "King Fahd Road", "1234", "12222")
+            .with_additional_number("5678")
+            .with_district("Olaya"),
     )
-    .with_additional_number("5678")
-    .with_district("Olaya"))
 }
 
 /// Three notebooks at SAR 33.35, issued now: SAR 100.05 and SAR 15.01 VAT.
@@ -287,16 +281,16 @@ pub fn sale(kind: InvoiceType, position: ChainPosition) -> Result<InvoiceBuilder
         .seller(Seller::new(
             "Example Store",
             address("Riyadh")?,
-            VatId::parse("399999999900003")?,
+            "399999999900003".parse()?,
             Some(OtherId::with_scheme("7003339333", "CRN")),
         ))
         .payment_means(PaymentMeans::new("10"))
         .line_item(LineItem::new(
             "Notebook",
-            Decimal::from(3),
+            3.into(),
             "PCE",
             "33.35".parse()?,
-            Decimal::from(15),
+            15.into(),
             VatCategory::Standard,
         )?);
     if is_simplified {
@@ -307,7 +301,7 @@ pub fn sale(kind: InvoiceType, position: ChainPosition) -> Result<InvoiceBuilder
         .buyer(Buyer::new(
             "Example Buyer",
             address("Jeddah")?,
-            Some(VatId::parse("310122393500003")?),
+            Some("310122393500003".parse()?),
             None,
         ))
         .delivery(Delivery::default().with_actual_date(today.parse()?)))

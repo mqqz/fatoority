@@ -6,13 +6,12 @@ invoice_xml_path = (
 )
 
 # --8<-- [start:example]
-from fatoora import validate_zatca
+from fatoora import ChainPosition, validate_zatca
 
-# For later invoices, use the actual predecessor digest from your invoice history.
-initial_hash = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ=="
 report = validate_zatca(
     invoice_xml_path.read_text(),
-    previous_invoice_hash=initial_hash,
+    # This sample has the hash of a first invoice. For a later one, use the hash you stored.
+    previous_invoice_hash=ChainPosition.first().previous_invoice_hash,
     evaluated_at="2026-09-23T12:00:00+03:00",
 )
 assert report.is_valid

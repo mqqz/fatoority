@@ -6,8 +6,8 @@ use chrono::Utc;
 use fatoora_core::invoice::sign::InvoiceSigner;
 use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{
-    Address, ChainPosition, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem,
-    OtherId, Party, PaymentMeans, SellerRole, VatCategory, VatId,
+    Address, ChainPosition, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, OtherId,
+    PaymentMeans, Seller, VatCategory,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -57,19 +57,13 @@ impl Issuer {
             Some(invoice) => ChainPosition::after(invoice.counter, invoice.hash.parse()?)?,
             None => ChainPosition::first(),
         };
-        let address = Address::new(
-            CountryCode::parse("SA")?,
-            "Riyadh",
-            "King Fahd Road",
-            "1234",
-            "12222",
-        )
-        .with_additional_number("5678")
-        .with_district("Olaya");
-        let seller = Party::<SellerRole>::new(
+        let address = Address::new("SA".parse()?, "Riyadh", "King Fahd Road", "1234", "12222")
+            .with_additional_number("5678")
+            .with_district("Olaya");
+        let seller = Seller::new(
             "Example Store",
             address,
-            VatId::parse("399999999900003")?,
+            "399999999900003".parse()?, // VAT number
             Some(OtherId::with_scheme("7003339333", "CRN")),
         );
         let mut builder = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
@@ -86,7 +80,7 @@ impl Issuer {
                 line.quantity.parse()?,
                 "PCE",
                 line.unit_price.parse()?,
-                "15".parse()?,
+                15.into(),
                 VatCategory::Standard,
             )?);
         }

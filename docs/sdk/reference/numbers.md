@@ -10,7 +10,7 @@ languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
 
 === "Rust"
 
-    `fatoora_core::Decimal` is parsed from text or converted from an integer with `Decimal::from`. Parsing returns `DecimalError` on invalid syntax or range. Numeric getters return `Decimal`.
+    `fatoora_core::Decimal` is parsed from text, or converted from an integer with `50.into()`. Parsing returns `DecimalError` on invalid syntax or range. Numeric getters return `Decimal`.
 
     ```rust
     let price: fatoora_core::Decimal = "0.3333".parse()?;

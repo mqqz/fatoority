@@ -114,6 +114,7 @@ static FatooraStatus new_invoice(FatooraInvoiceBuilder **builder, FatooraError *
 }
 
 static FatooraStatus set_header(FatooraInvoiceBuilder *builder, FatooraError **error) {
+    FatooraChainPosition *position = NULL;
     FatooraAddress *address = NULL;
     FatooraPaymentMeans *cash = NULL;
     FatooraStatus status = FATOORA_OK;
@@ -126,9 +127,9 @@ static FatooraStatus set_header(FatooraInvoiceBuilder *builder, FatooraError **e
     TRY(fatoora_invoice_builder_set_uuid(builder, "0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11", error));
     TRY(fatoora_invoice_builder_set_issue_datetime(builder, "2026-10-26T12:30:00", error));
     TRY(fatoora_invoice_builder_set_currency(builder, "SAR", error));
-    TRY(fatoora_invoice_builder_set_invoice_counter(builder, 2, error));
-    TRY(fatoora_invoice_builder_set_previous_invoice_hash(builder,
-        "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==", error));
+    /* INV-1001 from creation.c came before this one. Use the counter and hash you stored. */
+    TRY(fatoora_chain_position_after(1, "nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84=", &position, error));
+    TRY(fatoora_invoice_builder_set_chain_position(builder, position, error));
     TRY(fatoora_address_new(&location, &address, error));
     FatooraPartyOptions seller = {.name = "Example Store", .address = address, .vat_id = "399999999900003"};
     TRY(fatoora_invoice_builder_set_seller(builder, &seller, error));
@@ -137,6 +138,7 @@ static FatooraStatus set_header(FatooraInvoiceBuilder *builder, FatooraError **e
 cleanup:
     fatoora_payment_means_free(cash);
     fatoora_address_free(address);
+    fatoora_chain_position_free(position);
     return status;
 }
 

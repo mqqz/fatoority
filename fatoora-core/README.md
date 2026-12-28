@@ -42,20 +42,20 @@ offline. To try it without onboarding, use the demonstration
 use fatoora_core::invoice::sign::InvoiceSigner;
 use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{
-    Address, ChainPosition, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem,
-    OtherId, Party, PaymentMeans, SellerRole, VatCategory, VatId,
+    Address, ChainPosition, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, OtherId,
+    PaymentMeans, Seller, VatCategory,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The device's first invoice. For the next one, use ChainPosition::after(counter, hash).
     let position = ChainPosition::first();
 
-    let seller = Party::<SellerRole>::new(
+    let seller = Seller::new(
         "Example Store",
-        Address::new(CountryCode::parse("SA")?, "Riyadh", "King Fahd Road", "1234", "12222")
+        Address::new("SA".parse()?, "Riyadh", "King Fahd Road", "1234", "12222")
             .with_additional_number("5678")
             .with_district("Olaya"),
-        VatId::parse("399999999900003")?,
+        "399999999900003".parse()?, // VAT number
         Some(OtherId::with_scheme("7003339333", "CRN")),
     );
     let invoice = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
@@ -67,7 +67,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .seller(seller)
         .payment_means(PaymentMeans::new("10"))
         .line_item(LineItem::new(
-            "Notebook", "2".parse()?, "PCE", "50".parse()?, "15".parse()?, VatCategory::Standard,
+            "Notebook", 2.into(), "PCE", 50.into(), 15.into(), VatCategory::Standard,
         )?)
         .build()?;
     println!("{} {}", invoice.totals().tax_amount(), invoice.totals().payable_amount()); // 15 115
@@ -95,15 +95,15 @@ Report a simplified invoice (or clear a standard one with
 async; this example runs on Tokio.
 
 ```rust
-use fatoora_core::api::{CsidCredentials, Production, ZatcaClient};
-use fatoora_core::config::{Config, Environment};
+use fatoora_core::api::{ProductionCsid, ZatcaClient};
+use fatoora_core::config::Environment;
 use fatoora_core::invoice::SignedInvoice;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let environment = Environment::NonProduction; // or Simulation, Production
-    let client = ZatcaClient::new(Config::new(environment))?;
-    let credentials = CsidCredentials::<Production>::new(
+    let client = ZatcaClient::new(environment)?;
+    let credentials = ProductionCsid::new(
         environment, None, std::env::var("ZATCA_TOKEN")?, std::env::var("ZATCA_SECRET")?,
     );
     let invoice = SignedInvoice::from_xml(&std::fs::read_to_string("signed.xml")?)?;

@@ -10,10 +10,8 @@ public class Main {
         Files.write(Paths.get(path), text.getBytes(StandardCharsets.UTF_8));
     }
     public static void main(String[] args) throws Exception {
-        try (InvoiceSigner signer = InvoiceSigner.fromPem(read("certificate.pem"), read("private-key.pem"));
-             FinalizedInvoice invoice = FinalizedInvoice.fromXml(read("invoice.xml"));
-             SignedInvoice signed = signer.sign(invoice)) {
-            write("signed.xml", signed.intoXml());
+        try (InvoiceSigner signer = InvoiceSigner.fromPem(read("certificate.pem"), read("private-key.pem"))) {
+            write("signed.xml", signer.signXml(read("invoice.xml")));
         }
         System.out.println("Saved signed.xml");
     }

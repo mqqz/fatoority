@@ -87,11 +87,13 @@ public class Main {
         builder.setUuid("0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11");
         builder.setIssueDatetime(OffsetDateTime.parse("2026-10-26T12:30:00+03:00"));
         builder.setCurrency("SAR");
-        builder.setInvoiceCounter(BigInteger.valueOf(2));
-        builder.setPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==");
         try (Address address = Address.create(
                  "SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
-             PaymentMeans cash = PaymentMeans.create("10")) {
+             PaymentMeans cash = PaymentMeans.create("10");
+             // INV-1001 from creation.java came before this one. Use the counter and hash you stored.
+             ChainPosition position = ChainPosition.after(
+                 BigInteger.ONE, "nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84=")) {
+            builder.setChainPosition(position);
             builder.setSeller("Example Store", address, "399999999900003");
             builder.addPaymentMeans(cash);
         }

@@ -1189,11 +1189,11 @@ If the answer broke off, say so when you make the response: see [an answer that 
 === "Rust"
 
     The types are in `fatoora_core::api`.
-    `ZatcaClient::new(config)` returns `Result<ZatcaClient, ZatcaError>`.
-    `ZatcaClient::with_timeout(config, timeout: Duration)` also sets the timeout, and
-    `ZatcaClient::builder(config)` sets [everything else](#client-settings). A timeout is a `ZatcaError::NetworkError`, or a
+    `ZatcaClient::new(environment)` returns `Result<ZatcaClient, ZatcaError>`.
+    `ZatcaClient::with_timeout(environment, timeout: Duration)` also sets the timeout, and
+    `ZatcaClient::builder(environment)` sets [everything else](#client-settings). A timeout is a `ZatcaError::NetworkError`, or a
     `ZatcaError::ResponseRead` while the answer is being read. Both are `ErrorKind::Network`. All
-    three take a `Config` or an `Environment`. If no connection was made, the error is
+    three take an `Environment` or a `Config`. If no connection was made, the error is
     `ZatcaError::ConnectFailed`, and nothing was sent.
     The methods are async, so call them with `.await` on Tokio.
 
@@ -1203,18 +1203,17 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | --- | --- |
     | `request_compliance_csid(csr: &Csr, otp: &str)` | `Result<ComplianceCsid, ZatcaError>` |
     | `request_production_csid(ccsid: &ComplianceCsid)` | `Result<ProductionCsid, ZatcaError>` |
-    | `renew_csid(pcsid: &CsidCredentials<Production>, csr: &Csr, otp: &str, accept_language: Option<&str>)` | `Result<RenewalOutcome, ZatcaError>` |
-    | `check_invoice_compliance(invoice: &SignedInvoice, credentials: &CsidCredentials<Compliance>)` | `Result<ValidationResponse, ZatcaError>` |
-    | `report_simplified_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
-    | `clear_standard_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
-    | `report_standard_invoice(invoice: &SignedInvoice, credentials: &CsidCredentials<Production>, accept_language: Option<&str>)`: only [while clearance is disabled](#clearance-disabled) | `Result<ValidationResponse, ZatcaError>` |
+    | `renew_csid(pcsid: &ProductionCsid, csr: &Csr, otp: &str, accept_language: Option<&str>)` | `Result<RenewalOutcome, ZatcaError>` |
+    | `check_invoice_compliance(invoice: &SignedInvoice, credentials: &ComplianceCsid)` | `Result<ValidationResponse, ZatcaError>` |
+    | `report_simplified_invoice(invoice: &SignedInvoice, credentials: &ProductionCsid, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
+    | `clear_standard_invoice(invoice: &SignedInvoice, credentials: &ProductionCsid, accept_language: Option<&str>)` | `Result<ValidationResponse, ZatcaError>` |
+    | `report_standard_invoice(invoice: &SignedInvoice, credentials: &ProductionCsid, accept_language: Option<&str>)`: only [while clearance is disabled](#clearance-disabled) | `Result<ValidationResponse, ZatcaError>` |
 
     ### Credentials
 
-    `CsidCredentials::<Compliance>::new(env, request_id, token, secret)` creates compliance
-    credentials; use `Production` for production scope. `ComplianceCsid` and `ProductionCsid`
-    are aliases for `CsidCredentials<Compliance>` and `CsidCredentials<Production>`.
-    Arguments are `Environment`,
+    `ProductionCsid::new(env, request_id, token, secret)` creates production credentials, and
+    `ComplianceCsid::new` compliance credentials. They are aliases for `CsidCredentials<Production>`
+    and `CsidCredentials<Compliance>`. Arguments are `Environment`,
     `Option<String>`, and two `impl Into<String>` values.
 
     | Accessor | Returns |
