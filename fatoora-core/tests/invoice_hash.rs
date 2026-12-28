@@ -3,6 +3,7 @@ mod common;
 
 use base64ct::{Base64, Encoding};
 use fatoora_core::invoice::compute_invoice_hash;
+use fatoora_core::invoice::xml::XmlFormat;
 use fatoora_core::invoice::xml::parse::ParseError;
 use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice};
 use sha2::{Digest, Sha256};
@@ -58,6 +59,32 @@ fn signing_and_adding_a_qr_code_keep_the_hash() {
         let again = SignedInvoice::from_xml(signed.xml()).unwrap();
         assert_eq!(again.xml(), signed.xml(), "{kind}");
         assert_eq!(again.invoice_hash(), &hash, "{kind}");
+    }
+}
+
+/// The bytes of `to_xml` are compared with files in `sdk_parity.rs`. This derives the compact
+/// form from them, so it pins those bytes too.
+#[test]
+fn the_compact_format_has_its_own_bytes_and_its_own_hash() {
+    let signer = common::fixture_signer();
+    for (kind, invoice) in common::parity_invoices() {
+        let indented = invoice.to_xml().unwrap();
+        let (declaration, content) = indented.split_once('\n').unwrap();
+        let content: String = content.lines().map(|line| line.trim_start()).collect();
+        let compact = invoice.to_xml_with_format(XmlFormat::Compact).unwrap();
+        assert_eq!(compact, format!("{declaration}\n{content}"), "{kind}");
+
+        // Both can be signed, but only `to_xml` gives the hash of the typed invoice.
+        let hash = invoice.compute_invoice_hash().unwrap();
+        for (xml, same) in [(indented, true), (compact, false)] {
+            let signed = SignedInvoice::from_xml(&signer.sign_xml(&xml).unwrap()).unwrap();
+            assert_eq!(
+                signed.invoice_hash(),
+                &compute_invoice_hash(&xml).unwrap(),
+                "{kind}"
+            );
+            assert_eq!(signed.invoice_hash() == &hash, same, "{kind}");
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 //! XML signing and signature helpers.
 use crate::certificate::Certificate;
-use crate::invoice::QrPayload;
+use crate::invoice::qr::QrPayload;
 use crate::invoice::{FinalizedInvoice, InvoiceHash, InvoiceTimestamp, SignedInvoice};
 use base64ct::{Base64, Encoding};
 use k256::ecdsa::Signature;

@@ -115,11 +115,14 @@ impl InvoiceXmlError {
     }
 }
 
-/// XML formatting options.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+/// How [`FinalizedInvoice::to_xml_with_format`] writes the white space between elements.
+///
+/// This white space is part of the [invoice hash](super::compute_invoice_hash), so the same
+/// invoice has another hash in each format. There is no `Default`: for the format in which a
+/// [`FinalizedInvoice`] is hashed and signed, call [`FinalizedInvoice::to_xml`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum XmlFormat {
     /// No indentation or line breaks between elements.
-    #[default]
     Compact,
     /// Each element on its own line, indented per nesting level.
     Pretty {
@@ -1310,6 +1313,9 @@ impl<'a> Serialize for InvoiceLineXml<'a> {
 impl FinalizedInvoice {
     /// Serialize to XML using two-space indentation.
     ///
+    /// This is the XML that [`compute_invoice_hash`](Self::compute_invoice_hash) hashes and that
+    /// [`sign`](Self::sign) and [`begin_signing`](Self::begin_signing) sign.
+    ///
     /// No serialization trait import is needed. Signed invoices instead expose
     /// their exact stored XML through `SignedInvoice::xml()` and `into_xml()`.
     ///
@@ -1331,6 +1337,10 @@ impl FinalizedInvoice {
     }
 
     /// Serialize unsigned invoice XML with the requested formatting.
+    ///
+    /// To hash or sign the invoice, use [`to_xml`](Self::to_xml): XML in another format has
+    /// another invoice hash than [`compute_invoice_hash`](Self::compute_invoice_hash) and
+    /// [`sign`](Self::sign) give.
     ///
     /// # Errors
     /// Returns [`InvoiceXmlError`] if XML serialization fails.

@@ -17,6 +17,17 @@ fn flags_keep_their_bits_and_serialization() {
     assert_eq!((flags - InvoiceFlags::EXPORT).bits(), 0b01000);
 }
 
+/// Stored invoices contain these names.
+#[test]
+fn every_flag_keeps_its_serialized_name() {
+    let json = "\"THIRD_PARTY | NOMINAL | EXPORT | SUMMARY | SELF_BILLED\"";
+    assert_eq!(serde_json::to_string(&InvoiceFlags::all()).unwrap(), json);
+    assert_eq!(
+        serde_json::from_str::<InvoiceFlags>(json).unwrap(),
+        InvoiceFlags::all()
+    );
+}
+
 #[test]
 fn owned_iterators_preserve_unknown_bits() {
     let flags = InvoiceFlags::from_bits_retain(0b1000_0100);
@@ -32,5 +43,6 @@ fn owned_iterators_preserve_unknown_bits() {
     assert!(InvoiceFlags::from_bits(128).is_none());
     assert_eq!(InvoiceFlags::from_bits_truncate(128), InvoiceFlags::empty());
     let json = serde_json::to_string(&flags).unwrap();
+    assert_eq!(json, "\"EXPORT | 0x80\"");
     assert_eq!(serde_json::from_str::<InvoiceFlags>(&json).unwrap(), flags);
 }

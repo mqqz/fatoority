@@ -56,11 +56,10 @@ impl QrCodeError {
 /// QR result alias.
 pub type QrResult<T> = std::result::Result<T, QrCodeError>;
 
-/// QR payload used internally by signing. Read a completed payload with
-/// [`super::SignedInvoice::qr_code`]. Typed signing serializes before constructing
-/// QR fields; importing signed XML extracts its existing payload.
+/// The QR fields that signing reads from the serialized XML. Users read the encoded payload with
+/// [`super::SignedInvoice::qr_code`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct QrPayload {
+pub(crate) struct QrPayload {
     applicability: QrApplicability,
     seller_name: String,
     seller_vat: String,
