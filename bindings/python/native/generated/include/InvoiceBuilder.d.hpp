@@ -91,6 +91,12 @@ public:
    */
   inline static _native::diplomat::result<std::unique_ptr<_native::InvoiceBuilder>, std::unique_ptr<_native::BindingError>> new_with_reference(_native::InvoiceTypeKind kind, _native::InvoiceSubType subtype, const _native::OriginalInvoiceRef& reference, std::string_view reason);
 
+  /**
+   * Sets the first note of the first payment means, such as the reason for a credit or
+   * debit note. The payment means can be added before or after this call, and its own
+   * notes follow. Replaces the note of an earlier call and the reason given to the
+   * constructor, but no note of the payment means.
+   */
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> set_payment_instruction(std::string_view instruction);
 
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> set_prepaid_amount(std::string_view amount);

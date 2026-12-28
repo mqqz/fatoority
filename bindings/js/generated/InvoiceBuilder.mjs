@@ -276,6 +276,12 @@ export class InvoiceBuilder {
         }
     }
 
+    /**
+     * Sets the first note of the first payment means, such as the reason for a credit or
+     * debit note. The payment means can be added before or after this call, and its own
+     * notes follow. Replaces the note of an earlier call and the reason given to the
+     * constructor, but no note of the payment means.
+     */
     setPaymentInstruction(instruction) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 

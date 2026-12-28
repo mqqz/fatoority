@@ -266,6 +266,12 @@ The old names still work and are deprecated.
   when the invoice was built, so they went to whichever party was set last: after
   `.seller(a).seller_identifier(x).seller(b)`, seller `b` had `x`. An identifier now
   belongs to the party that is set when it is added.
+- `InvoiceBuilder::payment_instruction` gives the same invoice before and after
+  `payment_means`: its note comes first, and the notes of the payment means follow. After
+  `payment_means` it deleted those notes, so the reason for a credit note could replace the
+  note of the transfer. A second call still replaces the first one. Without any payment means,
+  `PaymentMeansCode` is now `Missing` instead of `Empty`. This applies to every binding. See
+  [the reason keeps the notes of a payment](https://docs.fatoority.com/guides/migrate-0.9/#payment-instruction).
 - The response that an error keeps, `HttpResponseError::validation_response()`, is never
   accepted. For an HTTP 400 with a body that says `REPORTED` or `CLEARED`, its `outcome()`
   was `Accepted` and `ensure_accepted()` passed, while `ZatcaError::outcome()` said

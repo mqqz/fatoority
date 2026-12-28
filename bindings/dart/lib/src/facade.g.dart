@@ -588,7 +588,9 @@ final class InvoiceBuilder {
   /// Sets a buyer whose address is unknown.
   void setBuyerWithoutAddress(String name, {String? vatId, String? otherId, String? scheme}) => _native(() => _raw.setBuyerWithoutAddress(_text(name), vatId: _optionalText(vatId), otherId: _optionalText(otherId), scheme: _optionalText(scheme)));
 
-  /// Sets the note on the first means of payment, such as the reason for a credit note.
+  /// Sets the first note of the first means of payment, such as the reason for a credit or debit note.
+  ///
+  /// The means of payment can be added before or after this call, and its own notes follow. Replaces the note of an earlier call and the reason given to the constructor, but no note of the means of payment.
   void setPaymentInstruction(String instruction) => _native(() => _raw.setPaymentInstruction(_text(instruction)));
 
   /// Sets the amount already paid.
