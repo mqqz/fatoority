@@ -213,7 +213,7 @@ fn main() {
         .iter()
         .filter(|r| r["case"].as_str().unwrap().ends_with("/input.xml") && !r["expected"].is_null())
         .collect();
-    let report = json!({"upstream_version": "0.4.1", "candidate": "fatoora-core decimal adapter", "verified_artifacts": verified_artifacts,
+    let report = json!({"upstream_version": "0.4.1", "candidate": "fatoora-core", "verified_artifacts": verified_artifacts,
         "cases": results.len(), "libxml_accepted": results.iter().filter(|r| r["libxml"] == true).count(),
         "candidate_accepted": results.iter().filter(|r| r["xsd_schema"] == true).count(), "mismatches": mismatches,
         "sdk_cases": sdk.len(), "sdk_mismatches": sdk.iter().filter(|r| r["expected_matches"] == false).count(),

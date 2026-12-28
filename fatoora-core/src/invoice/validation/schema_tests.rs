@@ -1,6 +1,7 @@
 use super::*;
 const INVOICE: &str =
     include_str!("../../../tests/fixtures/invoices/sample-simplified-invoice.xml");
+const CCT: &str = "urn:un:unece:uncefact:data:specification:CoreComponentTypeSchemaModule:2";
 const CBC: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
 
 fn field(name: &str, attributes: &str, value: &str) -> String {
@@ -125,135 +126,6 @@ fn schema_loader_only_reads_embedded_resources() {
     );
 }
 
-// A schema update must revisit this adapter if decimals gain value facets,
-// defaults, or identity constraints: treating them as strings would change
-// numeric equality/order semantics even though lexical validation still passes.
-#[test]
-fn bundled_decimal_contract_has_no_numeric_facets_or_identity_constraints() {
-    use std::collections::{HashMap, HashSet};
-    const XSD: &str = "http://www.w3.org/2001/XMLSchema";
-    let documents: Vec<_> = RESOURCES
-        .iter()
-        .map(|(_, bytes)| {
-            roxmltree::Document::parse_with_options(
-                std::str::from_utf8(bytes).unwrap(),
-                roxmltree::ParsingOptions {
-                    allow_dtd: true,
-                    ..Default::default()
-                },
-            )
-            .unwrap()
-        })
-        .collect();
-    let qname = |node: roxmltree::Node<'_, '_>, name: &str| {
-        let (prefix, local) = name
-            .split_once(':')
-            .map_or((None, name), |(p, n)| (Some(p), n));
-        (
-            node.lookup_namespace_uri(prefix).unwrap_or("").to_owned(),
-            local.to_owned(),
-        )
-    };
-    let mut types = HashMap::new();
-    for doc in &documents {
-        let root = doc.root_element();
-        for node in root
-            .children()
-            .filter(|n| n.has_tag_name((XSD, "complexType")) || n.has_tag_name((XSD, "simpleType")))
-        {
-            types.insert(
-                (
-                    root.attribute("targetNamespace").unwrap().to_owned(),
-                    node.attribute("name").unwrap().to_owned(),
-                ),
-                node,
-            );
-        }
-        assert!(
-            !root
-                .descendants()
-                .any(|n| n.tag_name().namespace() == Some(XSD)
-                    && matches!(n.tag_name().name(), "key" | "keyref" | "unique"))
-        );
-    }
-    let mut decimals = HashSet::from([(XSD.to_owned(), "decimal".to_owned())]);
-    loop {
-        let before = decimals.len();
-        for (name, node) in &types {
-            if node.descendants().any(|n| {
-                n.attribute("base")
-                    .is_some_and(|base| decimals.contains(&qname(n, base)))
-            }) {
-                decimals.insert(name.clone());
-            }
-        }
-        if decimals.len() == before {
-            break;
-        }
-    }
-    let mut roots = Vec::new();
-    for (name, node) in &types {
-        if !decimals.contains(name) {
-            continue;
-        }
-        for child in node
-            .descendants()
-            .filter(|n| n.tag_name().namespace() == Some(XSD))
-        {
-            assert!(
-                !matches!(
-                    child.tag_name().name(),
-                    "minInclusive"
-                        | "maxInclusive"
-                        | "minExclusive"
-                        | "maxExclusive"
-                        | "totalDigits"
-                        | "fractionDigits"
-                        | "pattern"
-                        | "enumeration"
-                        | "whiteSpace"
-                ),
-                "facet added to {name:?}"
-            );
-            if child
-                .attribute("base")
-                .is_some_and(|base| qname(child, base) == (XSD.to_owned(), "decimal".to_owned()))
-            {
-                roots.push(name.clone());
-            }
-        }
-    }
-    roots.sort();
-    let mut expected: Vec<_> = DECIMAL_TYPES
-        .iter()
-        .map(|name| (CCT.to_owned(), (*name).to_owned()))
-        .collect();
-    expected.sort();
-    assert_eq!(roots, expected);
-    let mut fields = 0;
-    for doc in &documents {
-        for node in doc
-            .descendants()
-            .filter(|n| n.has_tag_name((XSD, "element")))
-        {
-            if node
-                .attribute("type")
-                .is_some_and(|ty| decimals.contains(&qname(node, ty)))
-            {
-                fields += 1;
-                for attr in ["default", "fixed", "nillable"] {
-                    assert!(node.attribute(attr).is_none());
-                }
-            }
-        }
-    }
-    assert_eq!(
-        fields, 196,
-        "review decimal coverage when bundled schemas change"
-    );
-    assert_eq!(decimals.len() - 1, 207);
-}
-
 #[test]
 fn decimal_descendant_of_unknown_lax_extension_is_checked() {
     let xml = format!(
@@ -275,24 +147,24 @@ fn certificate_serial_numbers_keep_existing_digit_string_constraint() {
 }
 
 #[test]
-fn streaming_adapter_rejects_parse_errors_and_missing_roots() {
-    let adapter = Prepared::from_adapter(Adapter::compile().unwrap());
+fn streaming_validator_rejects_parse_errors_and_missing_roots() {
+    let prepared = Prepared::from_schema(compile().unwrap());
     for xml in ["<Invoice", "", "<!-- no root -->"] {
-        for result in [adapter.validate(xml), validate(xml)] {
+        for result in [prepared.validate(xml), validate(xml)] {
             assert!(
                 matches!(result, Err(XmlValidationError::XmlParse { .. })),
                 "{xml}"
             );
         }
     }
-    adapter.validate(INVOICE).unwrap();
+    prepared.validate(INVOICE).unwrap();
 }
 
 #[test]
 fn a_root_without_a_verdict_is_refused() {
     for validity in [None, Some(SchemaValidity::NotKnown)] {
         let Err(XmlValidationError::SchemaValidation { errors }) =
-            validation_result(validity, Vec::new(), Ok(()), Vec::new())
+            validation_result(Ok(validity), Vec::new())
         else {
             panic!("only a valid root counts as a valid document");
         };
@@ -302,26 +174,24 @@ fn a_root_without_a_verdict_is_refused() {
 }
 
 #[test]
-fn completion_failure_overrides_valid_root_without_losing_diagnostics() {
+fn a_failed_completion_check_keeps_the_other_diagnostics() {
     let completion = xsd_schema::validation::error(
         "validation-resource-limit",
         "content model completion exceeded its execution limit",
         None,
     )
     .with_path("/Invoice");
-    let Err(XmlValidationError::SchemaValidation { errors }) = validation_result(
-        Some(SchemaValidity::Valid),
-        Vec::new(),
-        Err(completion),
-        vec![Diagnostic::new("invalid decimal value")],
-    ) else {
-        panic!("a valid root cannot override a failed completion check");
+    let invalid = xsd_schema::validation::error("cvc-datatype-valid", "invalid decimal", None);
+    let Err(XmlValidationError::SchemaValidation { errors }) =
+        validation_result(Err(DriveError::Validation(completion)), vec![invalid])
+    else {
+        panic!("a failed completion check must refuse the document");
     };
     assert_eq!(errors.len(), 2);
-    assert!(errors[0].message().contains("validation-resource-limit"));
-    assert!(errors[0].message().contains("/Invoice"));
-    assert_eq!(errors[0].severity(), Some(crate::DiagnosticSeverity::Error));
-    assert_eq!(errors[1].message(), "invalid decimal value");
+    assert!(errors[0].message().contains("invalid decimal"));
+    assert!(errors[1].message().contains("validation-resource-limit"));
+    assert!(errors[1].message().contains("/Invoice"));
+    assert_eq!(errors[1].severity(), Some(crate::DiagnosticSeverity::Error));
 }
 
 #[test]
@@ -413,7 +283,7 @@ fn decimal_overrides_preserve_declared_type_and_attribute_constraints() {
 }
 
 #[test]
-fn decimal_shim_does_not_widen_unrelated_numeric_restrictions() {
+fn numeric_types_keep_their_restrictions() {
     let object = |ty: &str, value: &str| {
         format!(
             "<ds:Object xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><probe xmlns=\"urn:probe\" xsi:type=\"xs:{ty}\">{value}</probe></ds:Object>"
@@ -438,7 +308,7 @@ fn decimal_shim_does_not_widen_unrelated_numeric_restrictions() {
 }
 
 #[test]
-fn decimal_shim_preserves_invoice_order_cardinality_and_namespaces() {
+fn invoice_order_cardinality_and_namespaces_are_checked() {
     validate(INVOICE).unwrap();
     let document = roxmltree::Document::parse(INVOICE).unwrap();
     let range = |name: &str| {
@@ -489,7 +359,7 @@ fn decimal_shim_preserves_invoice_order_cardinality_and_namespaces() {
 }
 
 #[test]
-fn decimal_shim_preserves_extension_wildcard_boundaries() {
+fn extension_wildcard_boundaries_are_checked() {
     const EXT: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2";
     let content = |child: &str| {
         format!("<ext:ExtensionContent xmlns:ext=\"{EXT}\">{child}</ext:ExtensionContent>")
@@ -520,11 +390,11 @@ fn decimal_shim_preserves_extension_wildcard_boundaries() {
 
 #[test]
 fn idle_schema_sets_are_reused_up_to_the_limit() {
-    let idle = IdleAdapters::new();
+    let idle = IdleSchemas::new();
     assert!(idle.take().is_none());
-    idle.put(Adapter::compile().unwrap(), 1);
-    idle.put(Adapter::compile().unwrap(), 1);
-    let reused = Prepared::from_adapter(idle.take().expect("kept below the limit"));
+    idle.put(compile().unwrap(), 1);
+    idle.put(compile().unwrap(), 1);
+    let reused = Prepared::from_schema(idle.take().expect("kept below the limit"));
     assert!(idle.take().is_none(), "a full pool drops the schema set");
     // Neither results nor errors carry over between documents or owners.
     for _ in 0..2 {
@@ -532,13 +402,13 @@ fn idle_schema_sets_are_reused_up_to_the_limit() {
         assert!(reused.validate("<Invoice/>").is_err());
     }
     idle.put(reused.into_owner(), 1);
-    let next_owner = Prepared::from_adapter(idle.take().unwrap());
+    let next_owner = Prepared::from_schema(idle.take().unwrap());
     next_owner.validate(INVOICE).unwrap();
 }
 
 #[test]
 fn a_released_schema_set_goes_to_the_next_owner() {
-    static POOL: IdleAdapters = IdleAdapters::new();
+    static POOL: IdleSchemas = IdleSchemas::new();
     let first = ThreadSchema::acquire(&POOL).unwrap();
     first.validate(INVOICE).unwrap();
     assert!(POOL.take().is_none(), "a set in use is not idle");

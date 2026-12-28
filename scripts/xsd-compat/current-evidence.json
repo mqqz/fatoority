@@ -1,8 +1,8 @@
 {
-  "candidate": "fatoora-core decimal adapter",
-  "candidate_accepted": 556,
-  "cases": 607,
-  "libxml_accepted": 555,
+  "candidate": "fatoora-core",
+  "candidate_accepted": 582,
+  "cases": 646,
+  "libxml_accepted": 581,
   "minimal": [
     {
       "case": "minimal: time: 09:15:00",
@@ -229,20 +229,18 @@
     {
       "case": "minimal: decimal: 10000000000000000000000000000000000000000",
       "expected": true,
-      "expected_matches": false,
+      "expected_matches": true,
       "libxml": true,
       "libxml_errors": [],
-      "matches": false,
+      "matches": true,
       "production_error": null,
-      "raw_xsd_schema": false,
+      "raw_xsd_schema": true,
       "schema": "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"v\" type=\"xs:decimal\"/></xs:schema>",
       "sha256": "d3f82711058d027a599e780cdeba10b9bb3a5dd5b27d00dbac65b8775c93e05d",
       "well_formed": true,
       "xml": "<v>10000000000000000000000000000000000000000</v>",
-      "xsd_errors": [
-        "[cvc-datatype-valid] Invalid decimal value '10000000000000000000000000000000000000000': Invalid decimal: overflow from too many digits (/v)"
-      ],
-      "xsd_schema": false
+      "xsd_errors": [],
+      "xsd_schema": true
     },
     {
       "case": "minimal: decimal: 1e2",
@@ -265,19 +263,19 @@
       "xsd_schema": false
     }
   ],
-  "minimal_failures": 1,
+  "minimal_failures": 0,
   "mismatches": 1,
   "sdk_cases": 448,
   "sdk_mismatches": 0,
-  "upstream_version": "0.2.2",
-  "verified_artifacts": 3209,
-  "date": "2026-10-10",
-  "base_revision": "b054505ab6f4594ca824eca11d6699f5f16fe78b",
-  "working_tree": "review regressions on remove-libxml-v2; source hashes identify the tested tree",
+  "upstream_version": "0.4.1",
+  "verified_artifacts": 3380,
+  "date": "2026-12-29",
+  "base_revision": "9cb3ebf2dc5a3b1fcf3b36ff9452b070898acbf1",
+  "working_tree": "chore/xsd-schema-0.4; the source hashes identify the tested tree",
   "system_libxml_version": "2.13.8",
-  "fixture_cases": 595,
+  "fixture_cases": 634,
   "fixture_inventory_format": "sorted case name, TAB, input sha256, LF; tracked XML only",
-  "fixture_inventory_sha256": "0c84492100aa5e3840d967a7a3f362492e36a6a5564741d5db235d94c113db56",
+  "fixture_inventory_sha256": "e9b507b8677f1cea2a79b7264ede9a438d9c0b75c671fd707df77c922c3c98aa",
   "disagreements": [
     {
       "case": "fatoora-core/tests/fixtures/business-rules/ksa-dates/cases/issue-time-whitespace/input.xml",
@@ -296,7 +294,7 @@
       "xsd_schema": true
     }
   ],
-  "resolved_overflows": [
+  "overflow_cases": [
     {
       "case": "fatoora-core/tests/fixtures/business-rules/ksa-arithmetic/cases/division-large-divisor-no-zeros/input.xml",
       "expected": true,
@@ -305,12 +303,10 @@
       "libxml_errors": [],
       "matches": true,
       "production_error": null,
-      "raw_xsd_schema": false,
+      "raw_xsd_schema": true,
       "sha256": "ed1981e766b7304d83b9eeeaadd0173cb2c675380399dd8e010943ff65c6c46a",
       "well_formed": true,
-      "xsd_errors": [
-        "[cvc-datatype-valid] Invalid decimal value '10000000000000000000000000000000000000000': Invalid decimal: overflow from too many digits (/Invoice/InvoiceLine/InvoicedQuantity)"
-      ],
+      "xsd_errors": [],
       "xsd_schema": true
     },
     {
@@ -321,12 +317,10 @@
       "libxml_errors": [],
       "matches": true,
       "production_error": null,
-      "raw_xsd_schema": false,
+      "raw_xsd_schema": true,
       "sha256": "03333d96268909a9f881e70f81d765cda544316b2ddab82a223c122842044785",
       "well_formed": true,
-      "xsd_errors": [
-        "[cvc-datatype-valid] Invalid decimal value '10000000000000000000000000000000000000000': Invalid decimal: overflow from too many digits (/Invoice/InvoiceLine/InvoicedQuantity)"
-      ],
+      "xsd_errors": [],
       "xsd_schema": true
     },
     {
@@ -337,16 +331,15 @@
       "libxml_errors": [],
       "matches": true,
       "production_error": null,
-      "raw_xsd_schema": false,
+      "raw_xsd_schema": true,
       "sha256": "5b53d9060895403086cfc76dd96d7217a319d4ae84882489e1b5f639e9ba02a5",
       "well_formed": true,
-      "xsd_errors": [
-        "[cvc-datatype-valid] Invalid decimal value '10000000000000000000000000000000000000000': Invalid decimal: overflow from too many digits (/Invoice/InvoiceLine/InvoicedQuantity)"
-      ],
+      "xsd_errors": [],
       "xsd_schema": true
     }
   ],
-  "raw_upstream_sdk_mismatches": 3,
+  "raw_upstream_sdk_mismatches": 0,
+  "libxml_sdk_mismatches": 1,
   "schema_sha256": {
     "fatoora-core/assets/schemas/UBL2.1/xsd/common/CCTS_CCT_SchemaModule-2.1.xsd": "dd546e4809df86b6445589f69f0d6c9df162840ae386574ddfc1da7638103e15",
     "fatoora-core/assets/schemas/UBL2.1/xsd/common/UBL-CommonAggregateComponents-2.1.xsd": "9bd9582ed0c575d929dba2a9c9bfd97f97ceb0e758aa8d8ea259b8ae3ef1c250",
@@ -364,13 +357,13 @@
     "fatoora-core/assets/schemas/UBL2.1/xsd/common/UBL-xmldsig-core-schema-2.1.xsd": "520ecbc5ef660761c39a6b80c24790262a279f9a0e6bd77e57e02b2ec82c038f",
     "fatoora-core/assets/schemas/UBL2.1/xsd/maindoc/UBL-Invoice-2.1.xsd": "40fae8cb436f3a9506d7acce65ba162caef3b0bed4d5cbc0992b2153ded4edf4"
   },
-  "adapter_source_sha256": {
-    "Cargo.lock": "6f4a80bc8779f1c78a4b3d4e0df12fa44707bbf887aa4509a3f60598dc4f90dc",
-    "fatoora-core/Cargo.toml": "fee4f283392a935ddb8b330a760c733faab15a23512a4c9b7ba51e3779924b0e",
-    "fatoora-core/src/invoice/validation.rs": "e3ff5e66e7016637a1b120c483bf7c4127733e9ed731d7847c020dca4a79f566",
-    "fatoora-core/src/invoice/validation/schemas.rs": "27180ab791a06c280f26a6851706c83af108de7482f82216a2968002e78caa94",
-    "fatoora-core/src/invoice/validation/decimal_lexical.rs": "a88e6f55bdc0f4c7420c833981fa3aa29ba3019cec84a0d0ae08ad2c92d8e481",
-    "scripts/xsd-compat/src/main.rs": "528872cd5187ea9ca137fa590a34d85ece0cbeeb01c86a70cde85e09c8e54719",
-    "scripts/xsd-compat/Cargo.lock": "31be8bb17f53fec2b4f8ec505ecefabaa67afcae8c3a6ae097da4d54fe3308d3"
+  "source_sha256": {
+    "Cargo.lock": "eee1c4953a62c4dfd2e931f50800b68a9beec40c0225be8b045cb6e3c5326a93",
+    "fatoora-core/Cargo.toml": "3113222841b2264d7e2614cd242ed8ed0ab348ffe5a8958a1a0975b3560b62bf",
+    "fatoora-core/build.rs": "7a23f3cb012ebafc25e9cdd3d16f6d8fbab5a7dade14a7a7b22806ae032cfad7",
+    "fatoora-core/src/invoice/validation.rs": "a493f8419160f475082d66c4167018487c0fd7de8f70f6ac978d83d517beba2a",
+    "fatoora-core/src/invoice/validation/schemas.rs": "5484e2d4e8b56fb0fbc490a987e8920846877c6c04290f4a281095c6fba0394f",
+    "scripts/xsd-compat/src/main.rs": "076edf2279c70dcd21faab017b047ae70845f007c50dc06ba5c529114fcebf6a",
+    "scripts/xsd-compat/Cargo.lock": "2e345d22bb24974c949cdb34ba52274016185ba9a405c2fe527bef8871176266"
   }
 }

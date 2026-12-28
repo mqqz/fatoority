@@ -2,7 +2,6 @@
 //!
 //! XSD checks do not run builder field checks, business rules, or signature
 //! verification. Signed imports separately check local signature and QR integrity.
-mod decimal_lexical;
 pub(crate) mod integrity;
 mod integrity_xml;
 #[cfg(test)]
