@@ -52,7 +52,6 @@ invoice = (
         issue_datetime=datetime.now(timezone.utc),
         currency="SAR",
         chain_position=position,
-        vat_category=VatCategory.STANDARD,
     )
     .set_seller(
         "Example Store",

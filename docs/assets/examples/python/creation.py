@@ -18,7 +18,6 @@ invoice = (
         # Demonstration predecessor; use your own invoice history in production.
         previous_invoice_hash="NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==",
         invoice_counter=1,
-        vat_category=VatCategory.STANDARD,
     )
     .set_seller("Example Store", address=seller_address, vat_id="399999999900003",
                 other_id="7003339333", other_id_scheme="CRN")

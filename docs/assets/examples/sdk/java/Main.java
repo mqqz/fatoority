@@ -22,7 +22,6 @@ public class Main {
             builder.setIssueDatetime(OffsetDateTime.now());
             builder.setCurrency("SAR");
             builder.setChainPosition(position);
-            builder.setVatCategory(VatCategory.Standard);
             builder.setSeller("Example Store", address, "399999999900003", "7003339333", "CRN");
             builder.addPaymentMeans(cash);
             builder.addLineItem("Notebook", new BigDecimal("2"), "PCE", new BigDecimal("50"),

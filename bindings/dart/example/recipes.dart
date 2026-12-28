@@ -130,7 +130,6 @@ void setHeader(InvoiceBuilder builder) => builder
   ..setPreviousInvoiceHash(
     'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==',
   )
-  ..setVatCategory(VatCategory.standard)
   ..setSeller(
     name: 'Example Store',
     vatId: '399999999900003',

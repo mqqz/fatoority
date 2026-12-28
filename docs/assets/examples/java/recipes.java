@@ -100,7 +100,6 @@ public class Main {
         builder.setCurrency("SAR");
         builder.setInvoiceCounter(BigInteger.valueOf(2));
         builder.setPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==");
-        builder.setVatCategory(VatCategory.Standard);
         try (Address address = Address.create(
                  "SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
              PaymentMeans cash = PaymentMeans.create("10")) {

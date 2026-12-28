@@ -85,7 +85,6 @@ def run(input_path, submit):
             issue_datetime=datetime.now(timezone.utc),
             currency="SAR",
             chain_position=position,
-            vat_category=VatCategory.STANDARD,
         ) as builder:
             (builder
                 .set_seller(seller["name"], address=address, vat_id=seller["vat_id"],

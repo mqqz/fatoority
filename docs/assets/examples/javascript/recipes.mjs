@@ -12,7 +12,6 @@ function setHeader(builder) {
   builder.setCurrency('SAR');
   builder.setInvoiceCounter(2n);
   builder.setPreviousInvoiceHash('NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==');
-  builder.setVatCategory(VatCategory.Standard);
   builder.setSeller('Example Store', Address.create(
     'SA', 'Riyadh', 'King Fahd Road', '1234', '12222', null, '5678', 'Olaya',
   ), '399999999900003');

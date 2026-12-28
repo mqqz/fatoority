@@ -75,7 +75,6 @@ fun buildInvoice(data: JsonObject, uuid: String, position: ChainPosition): Final
         builder.setIssueDatetime(OffsetDateTime.now())
         builder.setCurrency("SAR")
         builder.setChainPosition(position)
-        builder.setVatCategory(VatCategory.Standard)
         Address.create("SA", seller.text("city"), seller.text("street"), seller.text("building_number"),
             seller.text("postal_code"), additionalNumber = seller.text("additional_number"),
             district = seller.text("district")).use { address ->

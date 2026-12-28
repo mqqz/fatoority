@@ -27,7 +27,6 @@ int main(void) {
     CHECK(fatoora_invoice_builder_set_invoice_counter(builder, 1, &error));
     CHECK(fatoora_payment_means_new("10", NULL, &means, &error));
     CHECK(fatoora_invoice_builder_add_payment_means(builder, means, &error));
-    CHECK(fatoora_invoice_builder_set_vat_category(builder, FATOORA_VAT_STANDARD, &error));
 
     FatooraAddressOptions address_options = {
         .country_code = "SA", .city = "Riyadh", .street = "King Fahd",

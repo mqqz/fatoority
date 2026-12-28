@@ -166,7 +166,6 @@ static FatooraStatus build_invoice(const char *uuid, const FatooraChainPosition 
     TRY(fatoora_invoice_builder_set_issue_datetime(builder, now, error));
     TRY(fatoora_invoice_builder_set_currency(builder, "SAR", error));
     TRY(fatoora_invoice_builder_set_chain_position(builder, position, error));
-    TRY(fatoora_invoice_builder_set_vat_category(builder, FATOORA_VAT_STANDARD, error));
     TRY(fatoora_address_new(&SELLER_ADDRESS, &address, error));
     FatooraPartyOptions seller = {
         .name = SELLER_NAME, .address = address, .vat_id = SELLER_VAT_ID,

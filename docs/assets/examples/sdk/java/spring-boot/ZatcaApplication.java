@@ -86,7 +86,6 @@ class InvoiceIssuer {
             builder.setIssueDatetime(OffsetDateTime.now());
             builder.setCurrency("SAR");
             builder.setChainPosition(position);
-            builder.setVatCategory(VatCategory.Standard);
             builder.setSeller("Example Store", address, "399999999900003", "7003339333", "CRN");
             builder.addPaymentMeans(cash);
             for (SaleLine line : sale.lines()) {

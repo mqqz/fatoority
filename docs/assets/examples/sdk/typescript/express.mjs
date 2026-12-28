@@ -24,7 +24,6 @@ function issue({ invoiceId, lines }) {
   builder.setIssueDatetime(new Date());
   builder.setCurrency('SAR');
   builder.setChainPosition(position);
-  builder.setVatCategory(VatCategory.Standard);
   builder.setSeller(
     'Example Store',
     Address.create('SA', 'Riyadh', 'King Fahd Road', '1234', '12222', null, '5678', 'Olaya'),

@@ -14,7 +14,6 @@ fun buildInvoice(position: ChainPosition): FinalizedInvoice =
         builder.setIssueDatetime(OffsetDateTime.now())
         builder.setCurrency("SAR")
         builder.setChainPosition(position)
-        builder.setVatCategory(VatCategory.Standard)
         Address.create("SA", "Riyadh", "King Fahd Road", "1234", "12222",
             additionalNumber = "5678", district = "Olaya").use { address ->
             builder.setSeller("Example Store", address, "399999999900003", "7003339333", "CRN")

@@ -92,7 +92,6 @@ fun setHeader(builder: InvoiceBuilder) {
     builder.setCurrency("SAR")
     builder.setInvoiceCounter(BigInteger.TWO)
     builder.setPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==")
-    builder.setVatCategory(VatCategory.Standard)
     Address.create("SA", "Riyadh", "King Fahd Road", "1234", "12222",
         additionalNumber = "5678", district = "Olaya").use {
         builder.setSeller("Example Store", it, "399999999900003")

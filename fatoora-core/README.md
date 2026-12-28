@@ -66,7 +66,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .chain_position(position.clone())
         .seller(seller)
         .payment_means(PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(LineItem::new(
             "Notebook", "2".parse()?, "PCE", "50".parse()?, "15".parse()?, VatCategory::Standard,
         )?)

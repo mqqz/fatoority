@@ -45,7 +45,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .chain_position(position.clone())
         .seller(seller)
         .payment_means(PaymentMeans::new("10")) // 10 = cash
-        .vat_category(VatCategory::Standard)
         .line_item(item)
         .build()?;
     let totals = invoice.totals();

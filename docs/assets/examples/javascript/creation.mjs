@@ -14,7 +14,6 @@ builder.setCurrency('SAR');
 // Demonstration predecessor; use your own invoice history in production.
 builder.setPreviousInvoiceHash('NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==');
 builder.setInvoiceCounter(1n);
-builder.setVatCategory(VatCategory.Standard);
 builder.setSeller('Example Store', address, '399999999900003', '7003339333', 'CRN');
 builder.addPaymentMeans(PaymentMeans.create('10')); // 10 = cash
 // Amounts are exact decimal strings, never numbers.

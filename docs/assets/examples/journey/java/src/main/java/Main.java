@@ -91,7 +91,6 @@ public class Main {
             builder.setIssueDatetime(OffsetDateTime.now());
             builder.setCurrency("SAR");
             builder.setChainPosition(position);
-            builder.setVatCategory(VatCategory.Standard);
             builder.setSeller(text(seller, "name"), address, text(seller, "vat_id"), text(seller, "crn"), "CRN");
             builder.addPaymentMeans(cash);
             builder.addLineItem("دفتر", new BigDecimal("2"), "PCE", new BigDecimal("50"),

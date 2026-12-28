@@ -255,7 +255,6 @@ invoice = (
         currency="SAR",
         # The device's first invoice. For the next one: ChainPosition.after(counter, hash).
         chain_position=ChainPosition.first(),
-        vat_category=VatCategory.STANDARD,
     )
     .set_seller("Example Store", address=seller_address, vat_id="399999999900003",
                 other_id="7003339333", other_id_scheme="CRN")

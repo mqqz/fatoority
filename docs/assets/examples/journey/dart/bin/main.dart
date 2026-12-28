@@ -72,7 +72,6 @@ FinalizedInvoice buildInvoice(
     ..setIssueDateTime(DateTime.now())
     ..setCurrency('SAR')
     ..setChainPosition(position)
-    ..setVatCategory(VatCategory.standard)
     ..setSeller(
       name: seller['name'] as String,
       vatId: seller['vat_id'] as String,

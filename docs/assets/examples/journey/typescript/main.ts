@@ -86,7 +86,6 @@ export async function run(inputPath: string, submit: boolean, transport?: typeof
     builder.setCurrency('SAR');
     builder.setChainPosition(position);
     builder.addPaymentMeans(PaymentMeans.create('10'));
-    builder.setVatCategory(VatCategory.Standard);
     const address = Address.create('SA', seller.city, seller.street, seller.building_number,
       seller.postal_code, null, seller.additional_number, seller.district);
     builder.setSeller(seller.name, address, seller.vat_id, seller.crn, 'CRN');
