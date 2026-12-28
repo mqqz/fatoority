@@ -120,6 +120,9 @@ The old names still work and are deprecated.
   relative, the error is `ParseError::XmlParse` with the kind `Xml`, instead of `ParseError::Qr`.
 - `invoice::QrPayload` is no longer public. No function returned or took one, so it could only be
   named. `SignedInvoice::qr_code` gives the QR code, as before.
+- `XmlFormat` has no `Default`. It was `Compact`, which is not what `to_xml` writes and `sign`
+  signs, and the two have different invoice hashes. Write `XmlFormat::Compact` for the same XML
+  as before. No XML changes.
 - A price base quantity that is zero or negative is `OutOfRange` for `LineItemPriceBaseQuantity`
   instead of `InvoiceError::Decimal`. A base-quantity unit without a base quantity is `Missing`
   instead of `OutOfRange`.

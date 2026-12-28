@@ -39,8 +39,10 @@ trusted or that ZATCA cleared the invoice.
     SignedInvoice::from_submission_json(json: &str) -> Result<SignedInvoice, ParseError>
     ```
 
-    `to_xml` indents with two spaces. For anything else, pass `XmlFormat::Compact` or
-    `XmlFormat::Pretty { indent_char: ' ', indent_size: 4 }`. `into_xml` hands over the stored text
+    `to_xml` indents with two spaces, and `sign` and `compute_invoice_hash` of the invoice use this
+    XML. For anything else, pass `XmlFormat::Compact` or
+    `XmlFormat::Pretty { indent_char: ' ', indent_size: 4 }`. That XML has another
+    [invoice hash](xml-and-schemas.md#the-invoice-hash). `into_xml` hands over the stored text
     without a copy.
 
 === "Python"
