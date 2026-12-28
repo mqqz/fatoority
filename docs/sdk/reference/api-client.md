@@ -49,7 +49,8 @@ passes for accepted and duplicate invoices, and fails for the others.
   "c": "fatoora_error_outcome(error, &outcome)",
 }[slug] %}
 **A rejection comes in two forms.** With HTTP 200 it is a response with the outcome rejected. With HTTP 400 it is
-an error. Ask the error in the same way: `{{ error_outcome }}` is the outcome that ZATCA gave with it, {% if slug == "c" %}and returns false{% elif slug == "rust" %}or `None`{% elif slug == "python" %}or `None`{% else %}or `null`{% endif %} if the
+an error. **But not every HTTP 400 is a rejection**: the outcome is unknown if the answer does not clearly say that ZATCA refused
+the invoice. So look at the outcome, not at the status. Ask the error in the same way: `{{ error_outcome }}` is the outcome that ZATCA gave with it, {% if slug == "c" %}and returns false{% elif slug == "rust" %}or `None`{% elif slug == "python" %}or `None`{% else %}or `null`{% endif %} if the
 error is no answer that could be read: nothing arrived, it broke off, or it had another error status than 400, whatever its body
 says. Then see [sending an invoice again](#resubmission).
 
@@ -196,14 +197,15 @@ status, because nothing is sent. The outcome of the response is what counts, so 
 | You have | What happened | Does sending it again tell you? | What to do |
 | --- | --- | --- | --- |
 | An accepted or duplicate response | ZATCA has the invoice | No | Store the response, and the cleared XML if there is any. Do not send it again. The only exception is a [missing cleared invoice](#no-cleared-invoice). |
-| A rejected response, or HTTP 400 (`{{ error_outcome }}` is rejected for both) | ZATCA refused it | No | Correct it as [a new invoice](#corrections) |
+| The outcome rejected, from a response or from an error with HTTP 400 (`{{ error_outcome }}`) | ZATCA refused it | No | Correct it as [a new invoice](#corrections), unless one of the next two rows fits |
 | HTTP 400 when you clear, and the message sends you to the other endpoint or says that the document has the wrong type | Nothing in the invoice is wrong | No | Do not correct or replace it. [Keep the answer](#send) and ask ZATCA. |
 | HTTP 400 when you [report a standard invoice](#clearance-disabled), and the message says that it is not a simplified document | Not reported. Clearance is probably on again. Developers report this answer, but ZATCA does not document it. | No | Ask for clearance with the same signed invoice. If an earlier report of it got no answer, ask ZATCA first. |
+| Any other HTTP 400: the outcome is unknown, or there is none because the body cannot be read | The request was refused, but the answer does not clearly say what ZATCA decided about the invoice | No | Do not make a new invoice. [Keep the answer](#send) and read its message. If it does not say what is wrong, ask ZATCA. |
 | An unknown response | ZATCA answered, but not clearly | **Yes** | Send the same signed XML again. If the answer is the same, look into it yourself. |
 | An unsent request | Nothing reached ZATCA | No | If it is transient, send it later. If not, fix the cause: the settings, the credentials, the input or the kind of invoice. |
 | A network error without an HTTP status | **Not known**: ZATCA may have it | **Yes** | Wait, then send the same signed XML again |
 | A network error with an HTTP status of 2xx | **Not known**: an answer came, but broke off or was too large | **Yes** | The same. If it was too large, raise the [limit](#client-settings) first. |
-| A network error with HTTP 303, 400 or 409 | What the row of that status says, but its message is lost | No | Send the same signed XML once more to get the message. If the answer was too large, raise the [limit](#client-settings) first. For a simplified invoice with HTTP 409, the complete answer is the duplicate response: ZATCA has it. |
+| A network error with HTTP 303, 400 or 409 | ZATCA answered, but its message is lost, and with it what was decided. HTTP 400 alone does not prove a rejection. | No | Do not make a new invoice yet. Send the same signed XML once more to get the message, and go on with the row that fits it. If the answer was too large, raise the [limit](#client-settings) first. For a simplified invoice with HTTP 409, the complete answer is the duplicate response: ZATCA has it. |
 | HTTP 401 or 403 | The credentials were refused | No | Fix them, then send the same signed XML |
 | HTTP 429 or 5xx | ZATCA or its gateway has a problem now. Treat it as **not known**. | **Yes** | Wait for `{{ asks[3] }}` if it is there, then send the same signed XML again |
 | A successful status that cannot be read | **Not known** | **Yes** | [Keep the answer](#send) and send the same signed XML again |
@@ -239,8 +241,9 @@ first time was longer ago, ask ZATCA what happened to the invoice before you sen
 | ZATCA refuses it | Yes | Keep it with ZATCA's answer. Make a new invoice with a new UUID and time, in the [next place in the chain](invoice-model.md#chain-position). |
 | ZATCA accepted it, and the sale changes later | Yes, and it stays valid | Issue a [credit or debit note](../guides/invoice-recipes.md#credit-note) that names it. |
 
-{{ "`ZatcaError::NotAccepted`" if slug == "rust" else "The error" }} from `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted") }}` also comes for an **unknown** response, which is no refusal.
-Look at the outcome before you make a new invoice. When the law asks for a note, and what else you owe after a refusal, is a question for
+{{ "`ZatcaError::NotAccepted`" if slug == "rust" else "The error" }} from `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted") }}` also comes for an **unknown** response, which is no refusal,
+and an error with HTTP 400 can have an unknown outcome or none. After one of these, only make a new invoice if the outcome is
+rejected. When the law asks for a note, and what else you owe after a refusal, is a question for
 ZATCA or your tax adviser.
 
 ## Storing an invoice until you send it { #store-and-send }

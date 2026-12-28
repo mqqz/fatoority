@@ -128,6 +128,7 @@ Search this page for the message you see.
 | Status 303 on clearance | The invoice was not cleared. If ZATCA's message says that clearance is disabled, [report the same invoice](api.md#clearance-disabled). The status alone does not prove it: another server can redirect too. Then keep the answer and ask ZATCA. |
 | Status 400 on clearance with a message to use the other endpoint | Nothing in the invoice is wrong, so do not make a new one. Keep the answer and ask ZATCA. |
 | Status 400 when you report a standard invoice, because it is not a simplified document | It was not reported, and clearance is probably on again. Ask for clearance with the same signed XML. If an earlier report of it got no answer, ask ZATCA first. |
+| Another status 400 | Only issue a new invoice if ZATCA says that it rejected this one{% if slug != "cli" %}, which is the [outcome](../reference/api-client.md#interpret-an-invoice-response) of the error{% endif %}. Otherwise keep the answer, read its message, and ask ZATCA if it does not say what is wrong. |
 | A timeout or a server error | Send the same signed XML again. Do not [sign or build it again](api.md#read-the-result). {% if slug != "cli" %}`{{ "fatoora_error_" if slug == "c" }}{{ name("should_resend_to_confirm") }}` on the error [covers every such case](../reference/api-client.md#resubmission). {% endif %}|
 {% if slug not in ("cli", "javascript") %}
 | `FATOORA_ZATCA_BASE_URL is set but no longer used` | [Set the endpoint](../reference/api-client.md#endpoint) in your code, or unset the variable. |
