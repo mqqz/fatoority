@@ -720,6 +720,41 @@ fn payment_instruction_does_not_depend_on_the_order_of_calls() {
 }
 
 #[test]
+fn copied_payment_means_do_not_repeat_the_reason() {
+    let build = |b: InvoiceBuilder| {
+        let invoice = b.line_item(line().build().unwrap()).build().unwrap();
+        invoice.data().payment_means()[0].clone()
+    };
+    let payment = PaymentMeans::new("30").with_instruction_note("transfer");
+    let mut copied = build(
+        builder()
+            .payment_means(payment)
+            .payment_instruction("reason"),
+    );
+    for _ in 0..2 {
+        let early = builder()
+            .payment_instruction("reason")
+            .payment_means(copied.clone());
+        let late = builder()
+            .payment_means(copied)
+            .payment_instruction("reason");
+        copied = build(early);
+        assert_eq!(copied, build(late));
+        assert_eq!(copied.instruction_notes(), ["reason", "transfer"]);
+    }
+    // Only the first note counts: the reason comes first, and no other note is dropped.
+    let other = build(
+        builder()
+            .payment_means(copied)
+            .payment_instruction("transfer"),
+    );
+    assert_eq!(
+        other.instruction_notes(),
+        ["transfer", "reason", "transfer"]
+    );
+}
+
+#[test]
 fn a_payment_code_is_required() {
     let blank = || PaymentMeans::new("");
     let payment = || PaymentMeans::new("30");

@@ -269,8 +269,10 @@ The old names still work and are deprecated.
 - `InvoiceBuilder::payment_instruction` gives the same invoice before and after
   `payment_means`: its note comes first, and the notes of the payment means follow. After
   `payment_means` it deleted those notes, so the reason for a credit note could replace the
-  note of the transfer. A second call still replaces the first one. Without any payment means,
-  `PaymentMeansCode` is now `Missing` instead of `Empty`. This applies to every binding. See
+  note of the transfer. A payment means that already starts with the same note, such as one
+  copied from another invoice, does not get it twice. A second call still replaces the first
+  one. Without any payment means, `PaymentMeansCode` is now `Missing` instead of `Empty`.
+  This applies to every binding. See
   [the reason keeps the notes of a payment](https://docs.fatoority.com/guides/migrate-0.9/#payment-instruction).
 - The response that an error keeps, `HttpResponseError::validation_response()`, is never
   accepted. For an HTTP 400 with a body that says `REPORTED` or `CLEARED`, its `outcome()`

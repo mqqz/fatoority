@@ -273,8 +273,9 @@ impl InvoiceBuilder {
     /// credit or debit note.
     ///
     /// The payment means can be added before or after this call, and its own notes follow this
-    /// one. `build` fails if there is no payment means. Each further payment means of a credit
-    /// or debit note needs a note of its own (BR-KSA-17): add it with
+    /// one. If they start with the same text, it is not repeated. `build` fails if there is no
+    /// payment means. Each further payment means of a credit or debit note needs a note of its
+    /// own (BR-KSA-17): add it with
     /// [`PaymentMeans::with_instruction_note`](super::PaymentMeans::with_instruction_note).
     ///
     /// Replaces the note of an earlier call, but no note of the payment means.
@@ -607,6 +608,8 @@ impl InvoiceBuilder {
         }
         if let Some(note) = self.payment_instruction.take() {
             match self.payment_means.first_mut() {
+                // Payment means copied from another invoice can start with this note already.
+                Some(payment) if payment.instruction_notes.first() == Some(&note) => {}
                 Some(payment) => payment.instruction_notes.insert(0, note),
                 None => push_issue(
                     InvoiceField::PaymentMeansCode,
