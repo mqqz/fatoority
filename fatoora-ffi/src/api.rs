@@ -1358,23 +1358,16 @@ pub mod ffi {
             write_optional(self.0.status().map(|v| v.as_str()), out)
         }
         pub fn info_len(&self) -> usize {
-            match self.0.info_messages() {
-                fatoora_core::api::MessageList::One(_) => 1,
-                fatoora_core::api::MessageList::Many(values) => values.len(),
-                fatoora_core::api::MessageList::Empty => 0,
-            }
+            self.0.info_messages().len()
         }
         pub fn info_message(
             &self,
             index: usize,
         ) -> Result<Box<ValidationMessage>, Box<BindingError>> {
             boundary(|| {
-                let value = match self.0.info_messages() {
-                    fatoora_core::api::MessageList::One(value) => (index == 0).then_some(value),
-                    fatoora_core::api::MessageList::Many(values) => values.get(index),
-                    fatoora_core::api::MessageList::Empty => None,
-                };
-                value
+                self.0
+                    .info_messages()
+                    .get(index)
                     .cloned()
                     .map(|value| Box::new(ValidationMessage(value)))
                     .ok_or_else(|| local_error(1, "info message index out of range"))

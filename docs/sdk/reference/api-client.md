@@ -1241,8 +1241,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `response.cleared_invoice_base64()` | `Option<&str>` |
     | `response.cleared_invoice_xml()` | `Result<Option<String>, ZatcaError>` |
     | `results.status()` | `Option<&ValidationStatus>`: `Pass`, `Warning`, `Error`, `Other(String)` |
-    | `results.info_messages()` | `&MessageList`: `One`, `Many`, or `Empty` |
-    | `results.warning_messages()` / `results.error_messages()` | `&[ValidationMessage]` |
+    | `results.info_messages()` / `warning_messages()` / `error_messages()` | `&[ValidationMessage]` |
     | `message.message_type()` | `Option<&MessageType>`: `Info`, `Warning`, `Error`, `Other(String)` |
     | `message.status()` | `Option<&ValidationStatus>` |
     | `message.code()` / `category()` / `message()` | `Option<&str>` |

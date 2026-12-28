@@ -1,7 +1,7 @@
 //! One simplified invoice: create, sign, validate, report, inspect the result.
 use chrono::Utc;
 use fatoora_core::api::{
-    CsidCredentials, MessageList, Production, ValidationMessage, ValidationResponse, ZatcaClient,
+    CsidCredentials, Production, ValidationMessage, ValidationResponse, ZatcaClient,
 };
 use fatoora_core::config::{Config, Environment};
 use fatoora_core::invoice::sign::InvoiceSigner;
@@ -56,17 +56,12 @@ fn messages(items: &[ValidationMessage]) -> Vec<Value> {
 
 fn handle_response(response: &ValidationResponse, output: &Path) -> Result<()> {
     let results = response.validation_results();
-    let info = match results.info_messages() {
-        MessageList::One(message) => std::slice::from_ref(message),
-        MessageList::Many(messages) => messages,
-        MessageList::Empty => &[],
-    };
     let summary = json!({
         "http_status": response.http_status(),
         "outcome": format!("{:?}", response.outcome()),
         "reporting_status": response.reporting_status().map(|status| status.as_str()),
         "validation_status": results.status().map(|status| status.as_str()),
-        "info": messages(info),
+        "info": messages(results.info_messages()),
         "warnings": messages(results.warning_messages()),
         "errors": messages(results.error_messages()),
     });

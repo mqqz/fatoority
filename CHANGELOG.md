@@ -45,6 +45,9 @@ The old names still work and are deprecated.
   instead of the text in `message`. The error also covers the new checks below. Its kind
   is always `Parse`.
 
+- `ValidationResults::info_messages` returns `&[ValidationMessage]`, like `warning_messages` and
+  `error_messages`, and `MessageList` is removed. ZATCA sends one message without a list
+  sometimes, and every caller had to match that. The JSON of a response is the same.
 - An identifier that is added before its party fails the build: `seller_identifier` before
   `seller`, or `buyer_identifier` before `buyer`, is `Missing` for `Seller` or `Buyer`. The
   identifier was kept for the party that came later. See

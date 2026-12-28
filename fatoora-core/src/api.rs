@@ -663,10 +663,14 @@ pub struct ValidationResults {
 }
 
 impl ValidationResults {
-    /// Returns the informational messages (`infoMessages`), which ZATCA may
-    /// send as a single object or a list.
-    pub fn info_messages(&self) -> &MessageList {
-        &self.info_messages
+    /// Returns the informational messages (`infoMessages`). ZATCA may send one of them
+    /// without a list: that is a slice of one here, and serializes as ZATCA sent it.
+    pub fn info_messages(&self) -> &[ValidationMessage] {
+        match &self.info_messages {
+            MessageList::One(message) => std::slice::from_ref(message),
+            MessageList::Many(messages) => messages,
+            MessageList::Empty => &[],
+        }
     }
 
     /// Returns the warning messages (`warningMessages`).
@@ -724,16 +728,13 @@ impl ValidationMessage {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// `infoMessages` in the form in which ZATCA sent it, to serialize it the same way.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(Default)]
-/// Message list returned by the API.
-pub enum MessageList {
-    /// A single message object.
+enum MessageList {
     One(ValidationMessage),
-    /// A list of messages.
     Many(Vec<ValidationMessage>),
-    /// No messages (field absent or `null`).
+    /// The field is absent or `null`.
     #[default]
     Empty,
 }
@@ -1939,10 +1940,9 @@ mod tests {
         }"#;
 
         let parsed: ValidationResponse = serde_json::from_str(payload).expect("deserialize");
-        match parsed.validation_results.info_messages {
-            MessageList::One(msg) => assert_eq!(msg.code.as_deref(), Some("XSD_ZATCA_VALID")),
-            other => panic!("expected single info message, got {:?}", other),
-        }
+        let info = parsed.validation_results().info_messages();
+        assert_eq!(info.len(), 1);
+        assert_eq!(info[0].code(), Some("XSD_ZATCA_VALID"));
     }
 
     #[test]
@@ -1977,10 +1977,7 @@ mod tests {
         }"#;
 
         let parsed: ValidationResponse = serde_json::from_str(payload).expect("deserialize");
-        match parsed.validation_results.info_messages {
-            MessageList::Many(list) => assert_eq!(list.len(), 1),
-            other => panic!("expected info list, got {:?}", other),
-        }
+        assert_eq!(parsed.validation_results().info_messages().len(), 1);
         assert_eq!(parsed.validation_results.error_messages.len(), 1);
     }
 
@@ -1999,10 +1996,7 @@ mod tests {
         }"#;
 
         let parsed: ValidationResponse = serde_json::from_str(payload).expect("deserialize");
-        assert!(matches!(
-            parsed.validation_results.info_messages,
-            MessageList::Empty
-        ));
+        assert!(parsed.validation_results().info_messages().is_empty());
     }
 
     #[test]
@@ -2063,16 +2057,14 @@ mod tests {
         assert_eq!(warning.status().map(ValidationStatus::as_str), Some("WARN"));
         assert_eq!(results.error_messages().len(), 0);
 
-        match results.info_messages() {
-            MessageList::One(message) => {
-                assert_eq!(message.message_type(), Some(&MessageType::Info));
-                assert_eq!(message.code(), Some("INFO_CODE"));
-                assert_eq!(message.category(), Some("Info"));
-                assert_eq!(message.message(), Some("ok"));
-                assert_eq!(message.status(), Some(&ValidationStatus::Pass));
-            }
-            _ => panic!("expected info message"),
-        }
+        let [message] = results.info_messages() else {
+            panic!("expected one info message");
+        };
+        assert_eq!(message.message_type(), Some(&MessageType::Info));
+        assert_eq!(message.code(), Some("INFO_CODE"));
+        assert_eq!(message.category(), Some("Info"));
+        assert_eq!(message.message(), Some("ok"));
+        assert_eq!(message.status(), Some(&ValidationStatus::Pass));
     }
 
     #[test]
