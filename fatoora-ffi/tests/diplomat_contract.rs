@@ -1305,8 +1305,16 @@ fn a_late_payment_instruction_replaces_the_reason_and_no_payment_note() {
     ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
     let transfer = ok(PaymentMeans::new(b"30", Some(b"transfer")));
     ok(b.add_payment_means(&transfer));
+    let cash = ok(PaymentMeans::new(b"10", Some(b"cash")));
+    ok(b.add_payment_means(&cash));
     ok(b.set_payment_instruction(b"reason"));
     let data = ok(ok(b.build()).data());
+    let cash = ok(data.payment_means(1));
+    assert_eq!(cash.instruction_notes_len(), 2);
+    assert_eq!(
+        written(|out| ok(cash.instruction_note_at(0, out))),
+        "reason"
+    );
     let payment = ok(data.payment_means(0));
     assert_eq!(payment.instruction_notes_len(), 2);
     assert_eq!(

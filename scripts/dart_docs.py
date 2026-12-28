@@ -101,7 +101,7 @@ setCurrency: Sets the document currency, an ISO 4217 code such as `SAR`.
 setDelivery: Sets the delivery dates, as `YYYY-MM-DD`.
 setId: Sets the invoice number.
 setPayableRoundingAmount: Sets the rounding added to the payable amount.
-setPaymentInstruction: Sets the first note of the first means of payment, such as the reason for a credit or debit note.\\n\\nThe means of payment can be added before or after this call, and its own notes follow. If they start with the same text, it is not repeated. Replaces the note of an earlier call and the reason given to the constructor, but no note of the means of payment. Each further means of payment of a credit or debit note needs a note of its own (BR-KSA-17).
+setPaymentInstruction: Sets the reason for a credit or debit note: the first note of every means of payment.\\n\\nZATCA wants a note on each one (BR-KSA-17). In other invoices it only goes on the first means of payment.\\n\\nThe means of payment can be added before or after this call, and their own notes follow. If one already starts with the same text, it is not repeated there. Replaces the note of an earlier call and the reason given to the constructor, but no note of a means of payment.
 setPrepaidAmount: Sets the amount already paid.
 setPreviousInvoiceHash: Sets the hash of the invoice issued before this one, in Base64.\\n\\nTake it from [SignedInvoice.invoiceHash] of that invoice. It is not a checksum of the XML file, and the builder does not check it.
 setPurchaseOrderId: Sets the purchase order number.

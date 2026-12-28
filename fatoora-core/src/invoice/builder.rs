@@ -118,7 +118,7 @@ pub struct InvoiceBuilder {
     delivery: Option<super::Delivery>,
     line_items: Vec<LineItem>,
     payment_means: Vec<super::PaymentMeans>,
-    // Goes onto the first payment means in `build`.
+    // Goes onto the payment means in `build`.
     payment_instruction: Option<String>,
     prepaid_amount: Decimal,
     payable_rounding_amount: Decimal,
@@ -267,16 +267,16 @@ impl InvoiceBuilder {
         self.payment_means.push(value);
         self
     }
-    /// Set the first instruction note of the first payment means, such as the reason for a
-    /// credit or debit note.
+    /// Set the reason for a credit or debit note: the first instruction note of every payment
+    /// means. In other invoices it only goes on the first payment means.
     ///
-    /// The payment means can be added before or after this call, and its own notes follow this
-    /// one. If they start with the same text, it is not repeated. `build` fails if there is no
-    /// payment means. Each further payment means of a credit or debit note needs a note of its
-    /// own (BR-KSA-17): add it with
-    /// [`PaymentMeans::with_instruction_note`](super::PaymentMeans::with_instruction_note).
+    /// ZATCA wants a note on every payment means of a credit or debit note (BR-KSA-17).
     ///
-    /// Replaces the note of an earlier call, but no note of the payment means.
+    /// The payment means can be added before or after this call, and their own notes follow this
+    /// one. If a payment means already starts with the same text, it is not repeated there.
+    /// `build` fails if there is no payment means.
+    ///
+    /// Replaces the note of an earlier call, but no note of a payment means.
     pub fn payment_instruction(mut self, instruction: impl Into<String>) -> Self {
         self.payment_instruction = Some(instruction.into());
         self
@@ -608,15 +608,22 @@ impl InvoiceBuilder {
             }
         }
         if let Some(note) = self.payment_instruction.take() {
-            match self.payment_means.first_mut() {
-                // Payment means copied from another invoice can start with this note already.
-                Some(payment) if payment.instruction_notes.first() == Some(&note) => {}
-                Some(payment) => payment.instruction_notes.insert(0, note),
-                None => push_issue(
+            if self.payment_means.is_empty() {
+                push_issue(
                     InvoiceField::PaymentMeansCode,
                     ValidationKind::Missing,
                     None,
-                ),
+                );
+            }
+            let count = match self.invoice_type {
+                InvoiceType::CreditNote(_) | InvoiceType::DebitNote(_) => self.payment_means.len(),
+                InvoiceType::Tax(_) | InvoiceType::Prepayment(_) => 1,
+            };
+            for payment in self.payment_means.iter_mut().take(count) {
+                // Payment means copied from another invoice can start with this note already.
+                if payment.instruction_notes.first() != Some(&note) {
+                    payment.instruction_notes.insert(0, note.clone());
+                }
             }
         }
         if self.line_items.is_empty() {

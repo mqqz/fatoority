@@ -1,14 +1,20 @@
 mod common;
 use fatoora_core::{
     Decimal,
-    invoice::{validation::Validator, *},
+    invoice::{
+        validation::{Validator, ZatcaStage, ZatcaStageStatus, ZatcaValidationOptions},
+        *,
+    },
 };
 fn d(v: &str) -> Decimal {
     v.parse().unwrap()
 }
 fn builder() -> InvoiceBuilder {
+    builder_of(InvoiceType::Tax(InvoiceSubType::Simplified))
+}
+fn builder_of(kind: InvoiceType) -> InvoiceBuilder {
     let source = common::dummy_finalized_invoice();
-    InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
+    InvoiceBuilder::new(kind)
         .id("fields")
         .uuid(source.data().uuid().clone())
         .issue_datetime("2024-01-01T12:30:00Z".parse().unwrap())
@@ -719,6 +725,93 @@ fn payment_instruction_does_not_depend_on_the_order_of_calls() {
 }
 
 #[test]
+fn a_credit_or_debit_note_gives_the_reason_to_every_payment_means() {
+    use InvoiceSubType::{Simplified, Standard};
+    let means = |code: &str, notes: &[&str]| {
+        notes.iter().fold(PaymentMeans::new(code), |means, note| {
+            means.with_instruction_note(*note)
+        })
+    };
+    let added = [
+        means("30", &["transfer"]),
+        means("10", &[]),
+        means("48", &["card", "terminal 7"]),
+        means("42", &["transfer"]),
+        means("1", &[""]),
+    ];
+    let in_notes = [
+        means("30", &["reason", "transfer"]),
+        means("10", &["reason"]),
+        means("48", &["reason", "card", "terminal 7"]),
+        means("42", &["reason", "transfer"]),
+        means("1", &["reason", ""]),
+    ];
+    let mut elsewhere = added.clone();
+    elsewhere[0] = in_notes[0].clone();
+    for (kind, expected) in [
+        (InvoiceType::CreditNote(Simplified), &in_notes),
+        (InvoiceType::CreditNote(Standard), &in_notes),
+        (InvoiceType::DebitNote(Simplified), &in_notes),
+        (InvoiceType::DebitNote(Standard), &in_notes),
+        (InvoiceType::Tax(Simplified), &elsewhere),
+        (InvoiceType::Tax(Standard), &elsewhere),
+        (InvoiceType::Prepayment(Simplified), &elsewhere),
+    ] {
+        for count in 1..=added.len() {
+            // The reason is set before the payment means at this index, or after all of them.
+            for position in 0..=count {
+                let mut b = builder_of(kind).line_item(line().build().unwrap());
+                for (index, payment) in added[..count].iter().enumerate() {
+                    if index == position {
+                        b = b.payment_instruction("reason");
+                    }
+                    b = b.payment_means(payment.clone());
+                }
+                if position == count {
+                    b = b.payment_instruction("reason");
+                }
+                let invoice = b.build().unwrap();
+                assert_eq!(invoice.data().payment_means(), &expected[..count]);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_reason_satisfies_br_ksa_17_and_parsing_does_not_add_it() {
+    let missing = |xml: &str| {
+        let report = Validator::new()
+            .validate_zatca(xml, &ZatcaValidationOptions::default())
+            .unwrap();
+        let ksa = report.stages.iter().find(|s| s.stage == ZatcaStage::Ksa);
+        let ksa = ksa.unwrap();
+        assert_eq!(ksa.status, ZatcaStageStatus::Completed);
+        let codes = ksa.findings.iter().map(|finding| finding.code());
+        codes.filter(|code| *code == "BR-KSA-17").count()
+    };
+    for kind in [InvoiceType::CreditNote, InvoiceType::DebitNote] {
+        let invoice = builder_of(kind(InvoiceSubType::Simplified))
+            .line_item(line().build().unwrap())
+            .payment_means(PaymentMeans::new("10"))
+            .payment_means(PaymentMeans::new("30"))
+            .payment_means(PaymentMeans::new("48"))
+            .payment_instruction("reason")
+            .build()
+            .unwrap();
+        let xml = invoice.to_xml().unwrap();
+        assert_eq!(missing(&xml), 0);
+
+        // The invoice of 0.8, with the reason on the first payment means only.
+        let note = "<cbc:InstructionNote>reason</cbc:InstructionNote>";
+        let first = xml.find(note).unwrap() + note.len();
+        let old = format!("{}{}", &xml[..first], xml[first..].replace(note, ""));
+        assert_eq!(missing(&old), 2);
+        let parsed = FinalizedInvoice::from_xml(&old).unwrap();
+        assert_eq!(leaves(&parsed.to_xml().unwrap()), leaves(&old));
+    }
+}
+
+#[test]
 fn copied_payment_means_do_not_repeat_the_reason() {
     let build = |b: InvoiceBuilder| {
         let invoice = b.line_item(line().build().unwrap()).build().unwrap();
@@ -751,6 +844,30 @@ fn copied_payment_means_do_not_repeat_the_reason() {
         other.instruction_notes(),
         ["transfer", "reason", "transfer"]
     );
+}
+
+#[test]
+fn payment_means_copied_from_a_credit_note_state_the_new_reason_first() {
+    let credit_note = |reason: &str, payments: &[PaymentMeans]| {
+        let b = builder_of(InvoiceType::CreditNote(InvoiceSubType::Simplified))
+            .line_item(line().build().unwrap())
+            .payment_instruction(reason);
+        let b = payments
+            .iter()
+            .cloned()
+            .fold(b, InvoiceBuilder::payment_means);
+        b.build().unwrap().data().payment_means().to_vec()
+    };
+    let notes = |payments: &[PaymentMeans]| -> Vec<Vec<String>> {
+        payments
+            .iter()
+            .map(|p| p.instruction_notes().to_vec())
+            .collect()
+    };
+    let first = credit_note("A", &[PaymentMeans::new("10"), PaymentMeans::new("30")]);
+    assert_eq!(notes(&first), [["A"], ["A"]]);
+    assert_eq!(credit_note("A", &first), first);
+    assert_eq!(notes(&credit_note("B", &first)), [["B", "A"], ["B", "A"]]);
 }
 
 #[test]
