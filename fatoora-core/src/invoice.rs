@@ -1105,9 +1105,9 @@ impl Address {
     ///
     /// # Examples
     /// ```rust
-    /// use fatoora_core::invoice::{Address, CountryCode};
+    /// use fatoora_core::invoice::Address;
     ///
-    /// let address = Address::new(CountryCode::parse("SA")?, "Riyadh", "King Fahd", "1234", "12222")
+    /// let address = Address::new("SA".parse()?, "Riyadh", "King Fahd", "1234", "12222")
     ///     .with_additional_number("5678")
     ///     .with_district("Al Olaya");
     /// assert_eq!(address.city(), "Riyadh");
@@ -1407,7 +1407,7 @@ impl PartyRole for BuyerRole {}
 ///     "Acme Inc",
 ///     Address::new("SA".parse()?, "Riyadh", "King Fahd", "1234", "12222")
 ///         .with_additional_number("5678"),
-///     "399999999900003".parse()?,
+///     "399999999900003".parse()?, // VAT number
 ///     Some(OtherId::with_scheme("7003339333", "CRN")),
 /// );
 /// assert_eq!(seller.vat_id().map(VatId::as_str), Some("399999999900003"));

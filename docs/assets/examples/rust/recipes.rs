@@ -23,7 +23,7 @@ fn new_invoice(kind: InvoiceType) -> Result<InvoiceBuilder> {
         .seller(Seller::new(
             "Example Store",
             address,
-            "399999999900003".parse()?,
+            "399999999900003".parse()?, // VAT number
             None,
         ))
         .payment_means(PaymentMeans::new("10")))

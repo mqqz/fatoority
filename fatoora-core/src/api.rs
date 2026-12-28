@@ -1152,9 +1152,9 @@ impl ZatcaClient {
     /// ```rust,no_run
     /// use std::time::Duration;
     /// use fatoora_core::api::{ZatcaClient, ZatcaError};
-    /// use fatoora_core::config::Config;
+    /// use fatoora_core::config::Environment;
     ///
-    /// let client = ZatcaClient::with_timeout(Config::default(), Duration::from_secs(30))?;
+    /// let client = ZatcaClient::with_timeout(Environment::NonProduction, Duration::from_secs(30))?;
     /// # let _ = client;
     /// # Ok::<(), ZatcaError>(())
     /// ```
