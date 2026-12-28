@@ -274,6 +274,7 @@ Methods that start with `{{ "Set" if slug == "csharp" else "set" }}` replace the
 | Discount or charge the line | {{ l("add_allowance", "allowance") }}, {{ l("add_charge", "charge") }} |
 | Set the VAT | {{ l("set_vat_category", "vat_category") }}, {{ l("set_vat_rate", "vat_rate") }}, {{ l("set_exemption", "exemption") }} |
 | Add your own, the buyer's or a standard item ID | {{ l("set_item_seller_identifier", "item_seller_identifier") }}, {{ l("set_item_buyer_identifier", "item_buyer_identifier") }}, {{ l("set_item_standard_identifier", "item_standard_identifier") }} |
+| Refer to another document, or state VAT subtotals of the line | {{ l("add_document_reference", "document_reference") }}, {{ l("add_tax_subtotal", "tax_subtotal") }} |
 | Supply line amounts yourself | {{ l("set_line_net_amount", "line_net_amount") }}, {{ l("set_line_vat_amount", "line_vat_amount") }}, {{ l("set_line_amount_with_vat", "line_amount_with_vat") }} |
 
 A line for an advance payment has [a constructor of its own](../guides/invoice-recipes.md#deduct-a-prepayment).
