@@ -77,6 +77,20 @@ def test_imported_invoice_validation_keeps_structured_issues():
 
 
 
+def test_a_changed_signed_invoice_names_the_failed_check():
+    from pathlib import Path
+    from fatoora import SignedInvoice
+    from fatoora.errors import InvalidInputError
+
+    fixture = Path(__file__).resolve().parents[3] / \
+        "fatoora-core/tests/fixtures/sdk-parity/cases/simplified-invoice/sdk-signed.xml"
+    with pytest.raises(InvalidInputError) as caught:
+        SignedInvoice.from_xml(fixture.read_text().replace("<cbc:ProfileID>", " <cbc:ProfileID>"))
+    assert caught.value.details["type"] == "invoice_integrity"
+    [finding] = caught.value.details["findings"]
+    assert (finding["code"], finding["layer"]) == ("SIGNATURE_DIGEST", "signature")
+
+
 def test_generated_error_is_owned_and_preserves_missing_property():
     import gc
     from fatoora import CsrProperties

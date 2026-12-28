@@ -1281,6 +1281,16 @@ test('validation report is plain data matching the native report', () => {
   assert.equal(findings.find(f => f.code === 'SIGNATURE_DIGEST').location, null);
 });
 
+test('a changed signed invoice names the failed check', () => {
+  const xml = loadFixture('sdk-parity/cases/simplified-invoice/sdk-signed.xml');
+  assert.throws(() => sdk.SignedInvoice.fromXml(xml.replace('<cbc:ProfileID>', ' <cbc:ProfileID>')), (error) => {
+    assert.equal(error.constructor, sdk.InvalidInputError);
+    assert.equal(error.details.type, 'invoice_integrity');
+    assert.deepEqual(error.details.findings.map(f => [f.code, f.layer]), [['SIGNATURE_DIGEST', 'signature']]);
+    return true;
+  });
+});
+
 test('clearance and compliance use their own acceptance fields', async () => {
   const client = new sdk.ZatcaClient(config, {fetch: async (url) => url.includes('/clearance/')
     ? json({validationResults: {status: 'PASS'}, clearanceStatus: 'CLEARED', reportingStatus: 'NOT_REPORTED'})

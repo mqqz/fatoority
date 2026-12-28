@@ -982,6 +982,28 @@ fn supplied_blank_line_ids_return_indexed_binding_validation_errors() {
 }
 
 #[test]
+fn error_details_name_the_field_and_the_failed_check() {
+    let details = |error: Box<BindingError>| -> serde_json::Value {
+        serde_json::from_str(&written(|out| error.details_json(out))).unwrap()
+    };
+    let mut b = builder();
+    ok(b.add_line_item(b"First", b"1", b"PCE", b"10", b"15", VatCategory::Standard));
+    ok(b.set_prepaid_amount(b"-1"));
+    let error = details(b.build().err().unwrap());
+    assert_eq!(error["issues"][0]["field"], "prepaid_amount");
+    assert_eq!(error["issues"][0]["kind"], "out_of_range");
+
+    let xml = include_str!(
+        "../../fatoora-core/tests/fixtures/sdk-parity/cases/simplified-invoice/sdk-signed.xml"
+    )
+    .replace("<cbc:ProfileID>", " <cbc:ProfileID>");
+    let error = details(SignedInvoice::from_xml(xml.as_bytes()).err().unwrap());
+    assert_eq!(error["type"], "invoice_integrity");
+    assert_eq!(error["findings"][0]["code"], "SIGNATURE_DIGEST");
+    assert_eq!(error["findings"][0]["layer"], "signature");
+}
+
+#[test]
 fn mixed_category_adjustment_preserves_invoice_and_adjustment_categories() {
     use fatoora_ffi::invoice::ffi::{AllowanceCharge, TaxExemption};
     let exemption = ok(TaxExemption::new(
