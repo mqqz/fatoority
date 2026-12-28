@@ -263,8 +263,19 @@ test('validateForIssuance returns evidence or throws every finding', () => {
   }
   for (const time of [date, foreign, [evaluatedAt]]) assert.throws(() => sdk.Xml.validateZatca(xml, time), TypeError);
   assert.equal(evaluated(first, { evaluatedAt: foreign }), date.getTime());
-  for (const time of [date.getTime(), {}]) {
+  assert.equal(Date.parse(sdk.Xml.validateZatca(xml, { evaluatedAt: foreign }).evaluatedAt), date.getTime());
+  // An invalid `Date` of any realm must not be taken for now.
+  for (const invalid of [new Date(NaN), runInNewContext('new Date(NaN)')]) {
+    assert.throws(() => sdk.Xml.validateZatca(xml, { evaluatedAt: invalid }), RangeError);
+    assert.throws(() => signed.validateForIssuance(first, { evaluatedAt: invalid }), RangeError);
+  }
+  // `JSON.stringify` makes `null`, which stands for now, of the last two.
+  for (const time of [date.getTime(), true, {}, NaN, { toJSON: () => null }]) {
     assert.throws(() => signed.validateForIssuance(first, { evaluatedAt: time }), /^TypeError: evaluatedAt must be a Date/);
+    assert.throws(() => sdk.Xml.validateZatca(xml, { evaluatedAt: time }), /^TypeError: evaluatedAt must be a Date/);
+  }
+  for (const evaluatedAt of [null, undefined]) {
+    assert.ok(Math.abs(Date.now() - Date.parse(sdk.Xml.validateZatca(xml, { evaluatedAt }).evaluatedAt)) < 60_000);
   }
   assert.throws(() => new sdk.LocallyValidatedInvoice(), TypeError);
   assert.throws(() => new sdk.LocallyValidatedInvoice(whole), /validateForIssuance/);
@@ -1362,6 +1373,10 @@ test('documented examples and signing work in the optimized artifact', async () 
     assert.deepEqual(invoice.beginSigningAt(signer.certificate(), at).prehash(), prehash);
     assert.deepEqual(sdk.Xml.beginSigningAt(invoice.xml, signer.certificate(), at).prehash(), prehash);
     assert.equal(signer.signAt(invoice, at).signingTime, '2026-12-23T09:00:00');
+    // The invoice states whole seconds, but the certificate is checked at the exact time.
+    assert.equal(signer.signXmlAt(input, new Date(at.getTime() + 999)), fixed);
+    signer.signXmlAt(input, new Date('2029-01-09T09:19:30Z'));
+    assert.throws(() => signer.signXmlAt(input, new Date('2029-01-09T09:19:30.001Z')), sdk.InvalidInputError);
     // The certificate is not valid then.
     assert.throws(() => signer.signXmlAt(input, '1999-01-01T00:00:00Z'), e => e instanceof sdk.FatooraError);
     assert.throws(() => signer.signXmlAt(input, 'yesterday'), e => e instanceof sdk.FatooraError);
@@ -1520,9 +1535,13 @@ test('optional line fields and repeated identifiers survive WASM import', () => 
   assert.equal(parsed.xml, invoice.xml);
 });
 
-test('signed import rejects the SDK fixture with a shifted QR timestamp', () => {
+test('signed import reads a QR timestamp without an offset as Riyadh time', () => {
+  // The SDK writes 12:15 in Riyadh into the QR code of an invoice from 09:15 UTC.
+  const signed = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity-typed/cases/standard-invoice/sdk-signed.xml'));
+  assert.equal(signed.data().issueDatetime, '2024-02-10T09:15:00Z');
+  assert.ok(Buffer.from(signed.qrCode, 'base64').includes('2024-02-10T12:15:00'));
   assert.throws(() => sdk.SignedInvoice.fromXml(
-    loadFixture('sdk-parity-typed/cases/standard-invoice/sdk-signed.xml')),
+    loadFixture('business-rules/integrity/cases/qr-time-offset/input.xml')),
     e => e instanceof sdk.FatooraError && e.cause instanceof sdk.BindingError && e.message.includes('QR_TIMESTAMP'));
 });
 

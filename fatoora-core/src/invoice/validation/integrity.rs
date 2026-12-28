@@ -671,8 +671,8 @@ fn qr_invoice_values(xml: &Xml<'_>, hash: &str, profile: QrProfile) -> Checked<T
             xml.text(&xml.root().children(CBC, "IssueTime"))?
         )
     );
-    // SDK-QR-002: the SDK ignores malformed suffixes. Require a complete
-    // timestamp and compare instants; absent offsets mean UTC in this profile.
+    // SDK-QR-002: the SDK does not compare this tag. Require a complete timestamp
+    // and compare instants; without an offset, a time is Riyadh time.
     let timestamp = |value: &str, absent_offset: &str| {
         if value.len() > 128 {
             return None;
@@ -683,13 +683,15 @@ fn qr_invoice_values(xml: &Xml<'_>, hash: &str, profile: QrProfile) -> Checked<T
                 chrono::DateTime::parse_from_rfc3339(&format!("{value}{absent_offset}")).ok()
             })
     };
-    let same_time = |absent_offset| {
-        timestamp(time, absent_offset)
-            .zip(timestamp(&expected_time, absent_offset))
-            .is_some_and(|(a, b)| a == b)
+    let both = |absent_offset| {
+        timestamp(time, absent_offset).zip(timestamp(&expected_time, absent_offset))
     };
-    // ZATCA writes the local time of a UTC issue time, without an offset.
-    if !(same_time("Z") || profile == QrProfile::Cleared && same_time("+03:00")) {
+    let same_moment = both("+03:00").is_some_and(|(qr, invoice)| qr == invoice);
+    // Other software, and the SDK on a computer in UTC, can write the same date and time
+    // with the `Z` in only one of the two places.
+    let same_but_for_z =
+        both("Z").is_some_and(|(qr, invoice)| qr == invoice && qr.offset() == invoice.offset());
+    if !(same_moment || same_but_for_z) {
         return Err(bad(
             "QR_TIMESTAMP",
             "QR timestamp differs from the invoice issue timestamp",

@@ -1037,6 +1037,11 @@ class ContractsTest {
                     signer.signAt(invoice, at).use { assertEquals("2026-12-23T09:00:00", it.signingTime) }
                 }
             }
+            // The invoice states whole seconds, but the certificate is checked at the exact time.
+            assertEquals(fixed, signer.signXmlAt(xml, at.plusNanos(999_999_999)))
+            val end = java.time.OffsetDateTime.parse("2029-01-09T09:19:30Z")
+            signer.signXmlAt(xml, end)
+            assertFailsWith<InvalidInputException> { signer.signXmlAt(xml, end.plusNanos(1)) }
             // The certificate is not valid then.
             assertFailsWith<FatooraException> { signer.signXmlAt(xml, java.time.OffsetDateTime.parse("1999-01-01T00:00:00Z")) }
             Config.create(Environment.NonProduction).use { config -> ZatcaClient.create(config).use { client ->

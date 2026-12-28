@@ -3115,7 +3115,7 @@ def _time_text(name: str, value: Optional[_DateTimeIn]) -> Optional[str]:
     if isinstance(value, datetime):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError(f"{name} must be timezone-aware")
-        return value.isoformat(timespec="seconds")
+        return value.isoformat()
     return _validated_text(name, value)
 
 

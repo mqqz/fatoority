@@ -133,8 +133,8 @@ To decide the time yourself, use the calls that end in `{% if slug in ("rust", "
 database, so that signing and [the check before issuing](invoice-validation.md) agree, and in tests, where
 the same time gives the same signed invoice.
 
-The invoice states the time in UTC and whole seconds, whatever offset you give. If the certificate is not
-valid at that time, signing fails and nothing is signed.
+The invoice states the time in UTC and whole seconds, whatever offset you give. The certificate is checked at
+the exact time, with its fraction of a second. If it is not valid then, signing fails and nothing is signed.
 
 ## Calls
 

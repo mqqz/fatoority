@@ -234,18 +234,18 @@
     {
       "id": "qr-time-offset",
       "native": {
-        "qr": null
+        "qr": "QR_TIMESTAMP"
       },
-      "policy": null,
+      "policy": "SDK-QR-002",
       "started_at": "2026-09-23T15:53:47.140464+00:00",
       "finished_at": "2026-09-23T15:53:48.242995+00:00"
     },
     {
       "id": "qr-time-wrong-offset",
       "native": {
-        "qr": "QR_TIMESTAMP"
+        "qr": null
       },
-      "policy": "SDK-QR-002",
+      "policy": null,
       "started_at": "2026-09-23T15:53:48.243063+00:00",
       "finished_at": "2026-09-23T15:53:49.343501+00:00"
     },

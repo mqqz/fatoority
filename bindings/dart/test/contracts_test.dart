@@ -364,6 +364,14 @@ void main() {
       expect(report.profileReport.evaluatedAt, time);
       expect(report.toJson()['outcome'], 'passed');
       expect(report.toJson()['profile_report'], report.profileReport.toJson());
+      // The certificate ends half a second before.
+      expect(
+        () => signed.validateForIssuance(
+          first,
+          evaluatedAt: DateTime.utc(2029, 1, 9, 9, 19, 30, 500),
+        ),
+        throwsA(isA<IssuanceValidationException>()),
+      );
       expect(validated.warnings, isNotEmpty);
       expect(validated.warnings.map((warning) => warning.severity).toSet(), {
         Severity.warning,
@@ -584,6 +592,30 @@ void main() {
       expect(signer.signAt(invoice, at).signingTime, '2026-12-23T09:00:00');
       // It used up the invoice, like sign.
       expect(() => signer.signAt(invoice, at), throwsStateError);
+      // The invoice states whole seconds, but the certificate is checked at the exact time.
+      expect(
+        signer.signXmlAt(
+          invoiceXml,
+          at.add(const Duration(microseconds: 999999)),
+        ),
+        signed,
+      );
+      final end = DateTime.utc(2029, 1, 9, 9, 19, 30);
+      final late = end.add(const Duration(microseconds: 1));
+      expect(
+        signer.signXmlAt(invoiceXml, end),
+        contains('2029-01-09T09:19:30'),
+      );
+      for (final sign in [
+        () => signer.signXmlAt(invoiceXml, late),
+        () => signer.signAt(FinalizedInvoice.fromXml(invoiceXml), late),
+        () => FinalizedInvoice.fromXml(
+          invoiceXml,
+        ).beginSigningAt(certificate, late),
+        () => Xml.beginSigningAt(invoiceXml, certificate, late),
+      ]) {
+        expect(sign, throwsA(isA<InvalidInputException>()));
+      }
       // The certificate is not valid then.
       expect(
         () => signer.signXmlAt(invoiceXml, DateTime.utc(1999)),

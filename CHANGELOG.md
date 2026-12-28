@@ -356,6 +356,13 @@ The old names still work and are deprecated.
   03:00, and the 24 hours for simplified invoices (BR-KSA-98) ended three hours late.
   `evaluated_at` in the report always has the offset `+03:00`. This applies to every binding
   and the command line.
+- The time in a QR code without an offset is Riyadh time, like the issue time. It was read as UTC.
+  `SignedInvoice::from_xml` and the ZATCA check now accept an invoice in UTC whose QR code has
+  Riyadh time, as ZATCA's SDK writes it, and `+03:00` in the QR code of an invoice in Riyadh
+  time. A QR code whose offset makes it three hours later than such an invoice, such as
+  `15:30:00+03:00` for `12:30:00`, is now a `QR_TIMESTAMP` error. The same date and time with
+  a `Z` in only one of the two places is still accepted. This applies to every binding and the
+  command line.
 - The `SigningTime` of a signature is the time when signing began, in UTC. It was the issue
   time of the invoice without its time zone, so it was wrong for an invoice signed later, and
   three hours off for one with an issue time in Riyadh time. XML that already states a signing
@@ -576,7 +583,8 @@ The old names still work and are deprecated.
   in each language's spelling, and `begin_signing_xml_at` in Python. The time is an aware
   `datetime` or RFC 3339 text in Python, a `Date` or RFC 3339 text in JavaScript, a
   `DateTimeOffset` in C#, an `OffsetDateTime` in Kotlin and Java, a `DateTime` in Dart, and
-  RFC 3339 text in C and C++.
+  RFC 3339 text in C and C++. The certificate is checked at the exact time, and the invoice
+  states whole seconds.
 - `report_standard_invoice` and `prepare_report_standard_invoice`, as in Rust and in each
   language's spelling, for when ZATCA has disabled clearance. The clearance then fails with a
   `ClearanceDisabledError` (`ClearanceDisabledException` in C#, Kotlin, Java and Dart), which
@@ -714,6 +722,10 @@ The old names still work and are deprecated.
   names the argument. It used to throw `ReferenceError: typeError is not defined`.
 - `Xml.validateZatca` throws a `TypeError` if you pass a `Date` in place of the options. It
   used to ignore it and check against the current time.
+- `Xml.validateZatca` throws a `TypeError` if `evaluatedAt` is not a `Date`, a string, `null` or
+  `undefined`, and a `RangeError` for an invalid `Date` from another realm, such as an iframe. For
+  `NaN` and such a `Date` it used to check against the current time. Other numbers, booleans and
+  objects were an `InvalidInputError`.
 
 #### Changed
 
