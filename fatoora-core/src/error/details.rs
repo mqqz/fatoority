@@ -170,6 +170,7 @@ impl ParseError {
     fn details(&self) -> Value {
         match self {
             Self::Qr(error) => error.details(),
+            Self::Integrity(finding) => json!({"type": "invoice_integrity", "findings": [finding]}),
             Self::Invoice(error) => error.details(),
             Self::Decimal(error) => decimal_details(error),
             Self::Io { path, source } => {
@@ -425,15 +426,31 @@ fn field_name(value: InvoiceField) -> &'static str {
         InvoiceField::PaymentInstruction => "payment_instruction",
         InvoiceField::OriginalInvoiceId => "original_invoice_id",
         InvoiceField::VatCategory => "vat_category",
+        InvoiceField::TaxExemption => "tax_exemption",
+        InvoiceField::VatBreakdownRate => "vat_breakdown_rate",
+        InvoiceField::VatBreakdownTaxableAmount => "vat_breakdown_taxable_amount",
+        InvoiceField::VatBreakdownTaxAmount => "vat_breakdown_tax_amount",
+        InvoiceField::TaxCurrencyAmount => "tax_currency_amount",
+        InvoiceField::PrepaidAmount => "prepaid_amount",
+        InvoiceField::PayableRoundingAmount => "payable_rounding_amount",
         InvoiceField::LineItemDocumentReferenceId => "line_item_document_reference_id",
         InvoiceField::LineItemId => "line_item_id",
         InvoiceField::LineItemDescription => "line_item_description",
         InvoiceField::LineItemUnitCode => "line_item_unit_code",
         InvoiceField::LineItemQuantity => "line_item_quantity",
         InvoiceField::LineItemUnitPrice => "line_item_unit_price",
+        InvoiceField::LineItemGrossPrice => "line_item_gross_price",
+        InvoiceField::LineItemPriceDiscount => "line_item_price_discount",
+        InvoiceField::LineItemPriceBaseQuantity => "line_item_price_base_quantity",
+        InvoiceField::LineItemPriceBaseQuantityUnitCode => {
+            "line_item_price_base_quantity_unit_code"
+        }
+        InvoiceField::LineItemAllowance => "line_item_allowance",
+        InvoiceField::LineItemCharge => "line_item_charge",
         InvoiceField::LineItemTotalAmount => "line_item_total_amount",
         InvoiceField::LineItemVatRate => "line_item_vat_rate",
         InvoiceField::LineItemVatAmount => "line_item_vat_amount",
+        InvoiceField::LineItemGrossAmount => "line_item_gross_amount",
         InvoiceField::InvoiceLevelDiscount => "invoice_level_discount",
         InvoiceField::InvoiceLevelCharge => "invoice_level_charge",
     }

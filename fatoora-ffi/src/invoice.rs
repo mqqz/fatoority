@@ -420,7 +420,7 @@ pub mod ffi {
                 let percent = decimal(percent, "percent")?;
                 inv_core::Adjustment::percent_of(base, percent)
                     .supplied_amount(self.0.amount())
-                    .value()
+                    .document_value(self.0.kind())
                     .map_err(core_error)?;
                 Ok(Box::new(Self(
                     self.0
@@ -1068,7 +1068,8 @@ pub mod ffi {
             exemption: &TaxExemption,
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
-                let value = Self::document_adjustment(value, category, rate, exemption)?;
+                let kind = inv_core::AdjustmentKind::Allowance;
+                let value = Self::document_adjustment(kind, value, category, rate, exemption)?;
                 self.update(|b| b.allowance(value))
             })
         }
@@ -1081,7 +1082,8 @@ pub mod ffi {
             exemption: &TaxExemption,
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
-                let value = Self::document_adjustment(value, category, rate, exemption)?;
+                let kind = inv_core::AdjustmentKind::Charge;
+                let value = Self::document_adjustment(kind, value, category, rate, exemption)?;
                 self.update(|b| b.charge(value))
             })
         }
@@ -2314,13 +2316,17 @@ pub mod ffi {
 }
 impl ffi::InvoiceBuilder {
     fn document_adjustment(
+        kind: inv_core::AdjustmentKind,
         value: &ffi::Adjustment,
         category: ffi::VatCategory,
         rate: &[u8],
         exemption: &ffi::TaxExemption,
     ) -> Result<inv_core::DocumentAdjustment, Box<BindingError>> {
         // Report an invalid calculation when the adjustment is added.
-        value.0.value().map_err(crate::common::core_error)?;
+        value
+            .0
+            .document_value(kind)
+            .map_err(crate::common::core_error)?;
         Ok(inv_core::DocumentAdjustment::new(
             value.0.clone(),
             category.into(),

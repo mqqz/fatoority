@@ -607,3 +607,14 @@ fn qr_payable_missing_or_over_limit_is_rejected() {
         Err(CheckError::Backend(_))
     ));
 }
+
+#[test]
+fn a_check_that_cannot_run_is_not_a_finding() {
+    use crate::invoice::xml::parse::ParseError;
+    let error = CheckError::Backend("limit".into()).at(ValidationLayer::Signature);
+    let error = ParseError::from(error);
+    assert!(
+        matches!(&error, ParseError::XmlParse(m) if m == "limit"),
+        "{error:?}"
+    );
+}

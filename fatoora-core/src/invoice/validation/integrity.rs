@@ -31,6 +31,34 @@ enum CheckError {
     Backend(String),
 }
 type Checked<T> = Result<T, CheckError>;
+
+/// Why a signed document is refused.
+#[derive(Debug)]
+pub(crate) enum IntegrityError {
+    /// The document does not belong to its signature or QR code.
+    Finding(ValidationFinding),
+    /// The check could not run.
+    Unchecked(String),
+}
+impl CheckError {
+    fn at(self, layer: ValidationLayer) -> IntegrityError {
+        match self {
+            Self::Violation(code, message) => {
+                IntegrityError::Finding(finding(layer, code, message))
+            }
+            Self::Backend(message) => IntegrityError::Unchecked(message),
+        }
+    }
+}
+fn finding(layer: ValidationLayer, code: &str, message: String) -> ValidationFinding {
+    ValidationFinding {
+        layer,
+        code: code.into(),
+        severity: Severity::Error,
+        message,
+        location: None,
+    }
+}
 fn bad(code: &'static str, message: impl Into<String>) -> CheckError {
     CheckError::Violation(code, message.into())
 }
@@ -718,17 +746,15 @@ fn record(
         Err(CheckError::Violation(code, message)) => {
             result_stage.findings.push(ZatcaFinding {
                 assertion_site: None,
-                finding: ValidationFinding {
-                    layer: match stage {
+                finding: finding(
+                    match stage {
                         ZatcaStage::Signature => ValidationLayer::Signature,
                         ZatcaStage::Qr => ValidationLayer::Qr,
                         _ => ValidationLayer::PreviousInvoiceHash,
                     },
-                    code: code.into(),
-                    severity: Severity::Error,
+                    code,
                     message,
-                    location: None,
-                },
+                ),
             });
             Ok(())
         }
@@ -798,15 +824,13 @@ mod tests;
 /// Verify the original signed document and return its exact embedded QR payload and
 /// signing certificate.
 /// This establishes local cryptographic integrity, not certificate issuer trust.
-pub(crate) fn verify_signed(input: &str) -> Result<(String, Certificate), String> {
-    let xml = Xml::parse(input)?;
-    let checked = || -> Checked<(String, Certificate)> {
-        let verified = signature(&xml, input)?;
-        qr_for_profile(&xml, &verified, QrProfile::Signing)?;
-        let qr = xml.text(&xml.document_reference("QR"))?;
-        Ok((qr, verified.certificate))
-    };
-    checked().map_err(|e| format!("signed QR integrity: {e:?}"))
+pub(crate) fn verify_signed(input: &str) -> Result<(String, Certificate), IntegrityError> {
+    let xml = Xml::parse(input).map_err(IntegrityError::Unchecked)?;
+    let verified = signature(&xml, input).map_err(|e| e.at(ValidationLayer::Signature))?;
+    let qr = qr_for_profile(&xml, &verified, QrProfile::Signing)
+        .and_then(|()| xml.text(&xml.document_reference("QR")))
+        .map_err(|e| e.at(ValidationLayer::Qr))?;
+    Ok((qr, verified.certificate))
 }
 
 pub(crate) fn signing_postcondition(

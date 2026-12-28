@@ -2,7 +2,9 @@
 use super::{
     Buyer, ChainPosition, CurrencyCode, InvoiceData, InvoiceError, InvoiceField, InvoiceFlags,
     InvoiceHash, InvoiceNote, InvoiceTotals, InvoiceType, InvoiceUuid, IssueTimestamp, LineItem,
-    QrCodeError, QrResult, Seller, ValidationError, ValidationIssue, ValidationKind, VatCategory,
+    Seller, ValidationError, ValidationIssue, ValidationKind, VatCategory,
+    line_builder::{amount_out_of_range, check_supplied},
+    validation::integrity::IntegrityError,
 };
 use crate::Decimal;
 use crate::invoice::sign::{InvoiceSigner, SignedProperties, SigningError};
@@ -618,111 +620,93 @@ impl InvoiceBuilder {
             push_issue(InvoiceField::LineItems, ValidationKind::Missing, None);
         } else {
             for (idx, item) in self.line_items.iter().enumerate() {
+                let mut push_issue = |field: InvoiceField, kind: ValidationKind| {
+                    issues.push(ValidationIssue::new(field, kind, Some(idx)));
+                };
                 if item.id().is_some_and(|id| id.trim().is_empty()) {
-                    push_issue(InvoiceField::LineItemId, ValidationKind::Empty, Some(idx));
+                    push_issue(InvoiceField::LineItemId, ValidationKind::Empty);
                 }
                 for reference in item.document_references() {
                     if reference.id().trim().is_empty() {
                         push_issue(
                             InvoiceField::LineItemDocumentReferenceId,
                             ValidationKind::Empty,
-                            Some(idx),
                         );
                     }
                 }
                 if item.description().trim().is_empty() {
-                    push_issue(
-                        InvoiceField::LineItemDescription,
-                        ValidationKind::Empty,
-                        Some(idx),
-                    );
+                    push_issue(InvoiceField::LineItemDescription, ValidationKind::Empty);
                 }
                 if item.quantity() < Decimal::ZERO {
-                    push_issue(
-                        InvoiceField::LineItemQuantity,
-                        ValidationKind::OutOfRange,
-                        Some(idx),
-                    );
+                    push_issue(InvoiceField::LineItemQuantity, ValidationKind::OutOfRange);
                 }
                 if item.unit_price() < Decimal::ZERO {
-                    push_issue(
-                        InvoiceField::LineItemUnitPrice,
-                        ValidationKind::OutOfRange,
-                        Some(idx),
-                    );
+                    push_issue(InvoiceField::LineItemUnitPrice, ValidationKind::OutOfRange);
                 }
                 if item.total_amount() < Decimal::ZERO {
                     push_issue(
                         InvoiceField::LineItemTotalAmount,
                         ValidationKind::OutOfRange,
-                        Some(idx),
                     );
                 }
                 if item.vat_rate() < Decimal::ZERO
                     || item.vat_rate() > Decimal::from(100)
                     || item.vat_rate().scale() > 2
                 {
-                    push_issue(
-                        InvoiceField::LineItemVatRate,
-                        ValidationKind::OutOfRange,
-                        Some(idx),
-                    );
+                    push_issue(InvoiceField::LineItemVatRate, ValidationKind::OutOfRange);
                 }
                 if item.vat_amount() < Decimal::ZERO {
-                    push_issue(
-                        InvoiceField::LineItemVatAmount,
-                        ValidationKind::OutOfRange,
-                        Some(idx),
-                    );
+                    push_issue(InvoiceField::LineItemVatAmount, ValidationKind::OutOfRange);
                 }
                 if let Some(field) = item.tax_presence_error() {
-                    push_issue(field, ValidationKind::OutOfRange, Some(idx));
-                }
-                if item.is_prepayment_adjustment()
-                    && (item.quantity() != Decimal::ZERO
-                        || item.unit_price() != Decimal::ZERO
-                        || item.total_amount() != Decimal::ZERO
-                        || item.vat_amount() != Decimal::ZERO
-                        || item
-                            .adjustments()
-                            .iter()
-                            .any(|a| a.adjustment().value().is_ok_and(|v| v != Decimal::ZERO)))
-                {
-                    push_issue(
-                        InvoiceField::LineItemTotalAmount,
-                        ValidationKind::Mismatch,
-                        Some(idx),
-                    );
-                }
-                let expected = item.expected_net()?;
-                if super::line_builder::check_supplied(
-                    InvoiceField::LineItemTotalAmount,
-                    item.total_amount(),
-                    expected,
-                    "0.01".parse()?,
-                )
-                .is_err()
-                {
-                    push_issue(
-                        InvoiceField::LineItemTotalAmount,
-                        ValidationKind::Mismatch,
-                        Some(idx),
-                    );
+                    push_issue(field, ValidationKind::OutOfRange);
                 }
                 if item.vat_amount().scale() > 2 {
-                    push_issue(
-                        InvoiceField::LineItemVatAmount,
-                        ValidationKind::OutOfRange,
-                        Some(idx),
-                    );
+                    push_issue(InvoiceField::LineItemVatAmount, ValidationKind::OutOfRange);
                 }
                 if item.vat_category() != VatCategory::Standard && item.vat_rate() != Decimal::ZERO
                 {
-                    push_issue(
-                        InvoiceField::LineItemVatRate,
-                        ValidationKind::Mismatch,
-                        Some(idx),
+                    push_issue(InvoiceField::LineItemVatRate, ValidationKind::Mismatch);
+                }
+                if item.is_prepayment_adjustment() {
+                    let amounts = [
+                        (InvoiceField::LineItemQuantity, item.quantity()),
+                        (InvoiceField::LineItemUnitPrice, item.unit_price()),
+                        (InvoiceField::LineItemTotalAmount, item.total_amount()),
+                        (InvoiceField::LineItemVatAmount, item.vat_amount()),
+                    ];
+                    let adjustments = item
+                        .adjustments()
+                        .iter()
+                        .filter_map(|a| Some((a.field(), a.value().ok()?)));
+                    issues.extend(
+                        amounts
+                            .into_iter()
+                            .chain(adjustments)
+                            .filter(|(_, amount)| *amount != Decimal::ZERO)
+                            .map(|(field, amount)| ValidationIssue {
+                                line_item_index: Some(idx),
+                                ..ValidationIssue::mismatch(field, amount, Decimal::ZERO)
+                            }),
                     );
+                }
+                // The check above has reported this total already.
+                let reported =
+                    item.is_prepayment_adjustment() && item.total_amount() != Decimal::ZERO;
+                let net = item.expected_net().and_then(|expected| {
+                    if reported {
+                        return Ok(());
+                    }
+                    check_supplied(
+                        InvoiceField::LineItemTotalAmount,
+                        item.total_amount(),
+                        expected,
+                        "0.01".parse()?,
+                    )
+                });
+                match net.map_err(|error| error.at_line(idx)) {
+                    Err(InvoiceError::Validation(error)) => issues.extend(error.issues),
+                    result => result?,
                 }
                 item.total_amount().add(item.vat_amount())?;
             }
@@ -731,35 +715,7 @@ impl InvoiceBuilder {
             return Err(InvoiceError::Validation(ValidationError::new(issues)));
         }
 
-        let mut adjustments = Vec::with_capacity(entries.len());
-        for entry in entries {
-            let adjustment = entry?;
-            super::Adjustment {
-                amount: Some(adjustment.amount),
-                base_amount: adjustment.base_amount,
-                percentage: adjustment.percentage,
-                reason: adjustment.reason.clone(),
-                reason_code: adjustment.reason_code.clone(),
-            }
-            .value()?;
-            if (adjustment.omitted_rate && adjustment.category != VatCategory::OutOfScope)
-                || adjustment.amount < Decimal::ZERO
-                || adjustment.amount.scale() > 2
-                || adjustment.rate < Decimal::ZERO
-                || adjustment.rate > Decimal::from(100)
-                || adjustment.rate.scale() > 2
-                || (adjustment.category != VatCategory::Standard
-                    && adjustment.rate != Decimal::ZERO)
-            {
-                return Err(ValidationError::new(vec![ValidationIssue::new(
-                    InvoiceField::InvoiceLevelDiscount,
-                    ValidationKind::OutOfRange,
-                    None,
-                )])
-                .into());
-            }
-            adjustments.push(adjustment);
-        }
+        let adjustments = entries.into_iter().collect::<Result<Vec<_>, _>>()?;
         // An identifier was added while its party was not set.
         if let Some(party) = self.identifier_without_party {
             return Err(ValidationError::new(vec![ValidationIssue::new(
@@ -800,23 +756,26 @@ impl InvoiceBuilder {
             adjustments,
         };
 
-        if self.prepaid_amount < Decimal::ZERO
-            || self.prepaid_amount.scale() > 2
-            || self.payable_rounding_amount.scale() > 2
-            || invoice
-                .tax_currency_amount
-                .is_some_and(|v| v < Decimal::ZERO || v.scale() > 2)
-            || invoice.adjustments.iter().any(|a| {
-                !(1..=super::AllowanceCharge::MAX_TAX_CATEGORY_COUNT)
-                    .contains(&a.tax_category_count)
-            })
-        {
-            return Err(ValidationError::new(vec![ValidationIssue::new(
-                InvoiceField::InvoiceLevelCharge,
-                ValidationKind::OutOfRange,
-                None,
-            )])
-            .into());
+        let issues: Vec<_> = [
+            (
+                InvoiceField::PrepaidAmount,
+                amount_out_of_range(self.prepaid_amount),
+            ),
+            (
+                InvoiceField::PayableRoundingAmount,
+                self.payable_rounding_amount.scale() > 2,
+            ),
+            (
+                InvoiceField::TaxCurrencyAmount,
+                invoice.tax_currency_amount.is_some_and(amount_out_of_range),
+            ),
+        ]
+        .into_iter()
+        .filter(|(_, out_of_range)| *out_of_range)
+        .map(|(field, _)| ValidationIssue::new(field, ValidationKind::OutOfRange, None))
+        .collect();
+        if !issues.is_empty() {
+            return Err(ValidationError::new(issues).into());
         }
         let mut totals = InvoiceTotals::from_data(&invoice)?;
         let mut seen_groups = Vec::new();
@@ -850,20 +809,15 @@ impl InvoiceBuilder {
             .iter()
             .try_fold(Decimal::ZERO, |sum, g| sum.add(g.tax_amount))?;
         totals.tax_inclusive_amount = totals.taxable_amount.add(totals.tax_amount)?;
-        if invoice
-            .tax_currency
-            .as_ref()
-            .is_some_and(|c| c == &invoice.currency)
-            && invoice
-                .tax_currency_amount
-                .is_some_and(|amount| amount != totals.tax_amount)
+        if invoice.tax_currency.as_ref() == Some(&invoice.currency)
+            && let Some(amount) = invoice.tax_currency_amount
         {
-            return Err(ValidationError::new(vec![ValidationIssue::new(
-                InvoiceField::Currency,
-                ValidationKind::Mismatch,
-                None,
-            )])
-            .into());
+            check_supplied(
+                InvoiceField::TaxCurrencyAmount,
+                amount,
+                totals.tax_amount,
+                Decimal::ZERO,
+            )?;
         }
         if invoice.tax_currency.is_none() {
             invoice.tax_currency = Some(invoice.currency.clone());
@@ -885,8 +839,8 @@ impl InvoiceBuilder {
                 .try_fold(Decimal::ZERO, |sum, g| {
                     sum.add(g.taxable_amount)?.add(g.tax_amount)
                 })?;
-            super::line_builder::check_supplied(
-                InvoiceField::InvoiceLevelDiscount,
+            check_supplied(
+                InvoiceField::PrepaidAmount,
                 self.prepaid_amount,
                 expected,
                 Decimal::ZERO,
@@ -906,7 +860,7 @@ impl InvoiceBuilder {
             {
                 if previous != &exemption {
                     return Err(ValidationError::new(vec![ValidationIssue::new(
-                        InvoiceField::VatCategory,
+                        InvoiceField::TaxExemption,
                         ValidationKind::Mismatch,
                         None,
                     )])
@@ -928,7 +882,7 @@ impl InvoiceBuilder {
                 })?;
             if seen_groups.contains(&(category, rate)) && group.exemption != exemption {
                 return Err(ValidationError::new(vec![ValidationIssue::new(
-                    InvoiceField::VatCategory,
+                    InvoiceField::TaxExemption,
                     ValidationKind::Mismatch,
                     None,
                 )])
@@ -1015,11 +969,10 @@ impl FinalizedInvoice {
     /// Each call writes and hashes the XML again.
     ///
     /// # Errors
-    /// Returns [`SigningError`] if XML serialization, parsing, or hashing fails.
+    /// Returns [`SigningError::TooLarge`] if the invoice is above a limit of the library, and
+    /// [`SigningError`] if XML serialization, parsing, or hashing fails.
     pub fn compute_invoice_hash(&self) -> Result<InvoiceHash, SigningError> {
-        let xml = self
-            .to_xml()
-            .map_err(|e| SigningError::SigningError(e.to_string()))?;
+        let xml = self.to_xml()?;
         super::compute_invoice_hash(&xml)
     }
 
@@ -1103,9 +1056,8 @@ impl FinalizedInvoice {
         self,
         signed_properties: SignedProperties,
         signed_xml: String,
-    ) -> QrResult<SignedInvoice> {
-        let (qr_code, certificate) = super::validation::integrity::verify_signed(&signed_xml)
-            .map_err(QrCodeError::InvalidField)?;
+    ) -> Result<SignedInvoice, IntegrityError> {
+        let (qr_code, certificate) = super::validation::integrity::verify_signed(&signed_xml)?;
         Ok(SignedInvoice {
             finalized: self,
             signed_properties,

@@ -5,6 +5,7 @@ use super::{
 };
 use crate::Decimal;
 use crate::invoice::sign::SignedProperties;
+use crate::invoice::validation::integrity::IntegrityError;
 use crate::invoice::xml::constants::{DS_NS, XADES_NS};
 use crate::invoice::{
     Address, CountryCode, CurrencyCode, FinalizedInvoice, InvoiceBuilder, InvoiceDate,
@@ -22,9 +23,17 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum ParseError {
-    /// The embedded QR payload is invalid or inconsistent with the document.
+    /// The QR payload is invalid. Current parsers do not produce this variant: see
+    /// [`Integrity`](Self::Integrity).
     #[error("{0}")]
     Qr(#[from] crate::invoice::QrCodeError),
+    /// The signature, a digest or the QR code of a signed invoice does not belong to its content.
+    ///
+    /// The `code`, such as `SIGNATURE_DIGEST`, and the `layer` are those that
+    /// [`Validator::validate_zatca`](crate::invoice::validation::Validator::validate_zatca)
+    /// reports for the same problem.
+    #[error("invalid signed invoice: {}: {}", .0.code, .0.message)]
+    Integrity(crate::invoice::validation::ValidationFinding),
     /// A parsed value failed invoice construction or builder field checks.
     #[error("{0}")]
     Invoice(#[from] crate::invoice::InvoiceError),
@@ -73,9 +82,19 @@ impl ParseError {
             Self::Io { .. } => crate::ErrorKind::Io,
             Self::XmlParse(_) => crate::ErrorKind::Xml,
             Self::XPath(_) => crate::ErrorKind::Parse,
-            Self::MissingField(_) | Self::InvalidValue { .. } | Self::SubmissionJson(_) => {
-                crate::ErrorKind::InvalidInput
-            }
+            Self::MissingField(_)
+            | Self::InvalidValue { .. }
+            | Self::SubmissionJson(_)
+            | Self::Integrity(_) => crate::ErrorKind::InvalidInput,
+        }
+    }
+}
+
+impl From<IntegrityError> for ParseError {
+    fn from(error: IntegrityError) -> Self {
+        match error {
+            IntegrityError::Finding(finding) => Self::Integrity(finding),
+            IntegrityError::Unchecked(message) => Self::XmlParse(message),
         }
     }
 }
@@ -132,8 +151,9 @@ impl SignedInvoice {
     /// ```
     ///
     /// # Errors
-    /// Returns [`ParseError`] if the XML is invalid, required fields are missing, or the
-    /// signature, the digest or the QR code does not belong to the invoice.
+    /// Returns [`ParseError::Integrity`] if the signature, a digest or the QR code does not
+    /// belong to the invoice, and another [`ParseError`] if the XML is invalid or required
+    /// fields are missing.
     pub fn from_xml(xml: &str) -> Result<Self, ParseError> {
         let doc = lexical::document(xml).map_err(|e| ParseError::XmlParse(format!("{e:?}")))?;
         let finalized = parse_finalized_invoice_doc(&doc)?;
@@ -1340,7 +1360,7 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
         return Err(ParseError::MissingField("InvoiceLine"));
     }
     let mut items = Vec::with_capacity(nodes.len());
-    for line in nodes {
+    for (index, line) in nodes.into_iter().enumerate() {
         let id = text_required(line.basic("ID").content(), "LineID")?;
         let name = content_required(line.aggregate("Item").basic("Name").content(), "LineName")?;
         let quantity = text_required(line.basic("InvoicedQuantity").content(), "InvoicedQuantity")?;
@@ -1428,11 +1448,16 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
         }
         // BR-KSA-50 was removed in the May 2023 standard. Imported line VAT
         // is supplied data; validate its scale and gross equation, not a guessed formula.
-        if total_amount.scale() > 2 || vat_amount.scale() > 2 {
-            return Err(ParseError::InvalidValue {
-                field: "LineItem",
-                value: "amounts require at most two decimals".into(),
-            });
+        for (field, amount) in [
+            ("LineExtensionAmount", total_amount),
+            ("LineTaxAmount", vat_amount),
+        ] {
+            if amount.scale() > 2 {
+                return Err(ParseError::InvalidValue {
+                    field,
+                    value: amount.to_string(),
+                });
+            }
         }
         if let Some(gross) =
             content_optional(line.aggregate("TaxTotal").basic("RoundingAmount").content())?
@@ -1476,7 +1501,8 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
                 rate,
                 decimal_required(subtotal.basic("TaxableAmount").content(), "TaxableAmount")?,
                 decimal_required(subtotal.basic("TaxAmount").content(), "TaxAmount")?,
-            )?
+            )
+            .map_err(|error| error.at_line(index))?
             .with_exemption(parse_exemption(category));
             breakdown.omitted_rate = rate_text.is_none();
             tax_subtotals.push(breakdown);
@@ -1560,9 +1586,12 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
                 percentage: decimal_optional(node, "MultiplierFactorNumeric")?,
                 reason: node.basic("AllowanceChargeReason").content(),
                 reason_code: node.basic("AllowanceChargeReasonCode").content(),
-            }
-            .finalize()?;
-            adjustments.push(crate::invoice::LineAdjustment::new(kind, adjustment));
+            };
+            adjustments.push(
+                crate::invoice::LineAdjustment::new(kind, adjustment)
+                    .finalize()
+                    .map_err(|error| error.at_line(index))?,
+            );
         }
         let item_id = |name| -> Result<Option<OtherId>, ParseError> {
             let node = line.aggregate("Item").aggregate(name);

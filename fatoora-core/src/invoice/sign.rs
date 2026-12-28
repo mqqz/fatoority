@@ -81,6 +81,19 @@ mod size_error_tests {
     }
 
     #[test]
+    fn output_that_fails_its_check_is_an_xml_error() {
+        use crate::invoice::validation::integrity::{IntegrityError, verify_signed};
+        let xml = "<Invoice/>";
+        let text = |error: IntegrityError| match SigningError::from(error) {
+            SigningError::Xml(diagnostic) => diagnostic.message().to_owned(),
+            error => panic!("{error:?}"),
+        };
+        let code = text(verify_signed(xml).unwrap_err());
+        assert!(code.starts_with("INTEGRITY_STRUCTURE: "), "{code}");
+        assert_eq!(text(IntegrityError::Unchecked("no".into())), "no");
+    }
+
+    #[test]
     fn the_node_limit_of_the_parser_has_a_name() {
         let limit = XmlLimit::of(&lexical::XmlError::Limit(lexical::LIMIT_NODES));
         assert!(matches!(limit, Some(XmlLimit::Nodes)), "{limit:?}");
@@ -93,6 +106,16 @@ impl From<super::xml::InvoiceXmlError> for SigningError {
             super::xml::InvoiceXmlError::TooLarge { limit } => Self::TooLarge { limit },
             error => Self::Serialize(error),
         }
+    }
+}
+
+impl From<super::validation::integrity::IntegrityError> for SigningError {
+    fn from(error: super::validation::integrity::IntegrityError) -> Self {
+        use super::validation::integrity::IntegrityError::{Finding, Unchecked};
+        Self::Xml(crate::Diagnostic::new(match error {
+            Finding(finding) => format!("{}: {}", finding.code, finding.message),
+            Unchecked(message) => message,
+        }))
     }
 }
 

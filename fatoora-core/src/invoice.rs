@@ -166,6 +166,18 @@ impl ValidationError {
     }
 }
 
+impl InvoiceError {
+    /// Says which line a validation error of one line belongs to.
+    pub(crate) fn at_line(mut self, index: usize) -> Self {
+        if let Self::Validation(error) = &mut self {
+            for issue in &mut error.issues {
+                issue.line_item_index = Some(index);
+            }
+        }
+        self
+    }
+}
+
 /// Single validation issue.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ValidationIssue {
@@ -260,6 +272,20 @@ pub enum InvoiceField {
     OriginalInvoiceId,
     /// VAT category of a line, allowance/charge or VAT breakdown.
     VatCategory,
+    /// VAT exemption reason of a VAT category and rate.
+    TaxExemption,
+    /// VAT rate of a VAT breakdown.
+    VatBreakdownRate,
+    /// Taxable amount of a VAT breakdown.
+    VatBreakdownTaxableAmount,
+    /// VAT amount of a VAT breakdown.
+    VatBreakdownTaxAmount,
+    /// Total VAT amount in the tax currency.
+    TaxCurrencyAmount,
+    /// Amount that was already paid.
+    PrepaidAmount,
+    /// Rounding of the payable amount.
+    PayableRoundingAmount,
     /// Line item ID.
     LineItemId,
     /// ID of a document reference on a line item.
@@ -270,14 +296,28 @@ pub enum InvoiceField {
     LineItemUnitCode,
     /// Line item quantity.
     LineItemQuantity,
-    /// Line item unit price.
+    /// Line item unit price, after the price discount.
     LineItemUnitPrice,
+    /// Line item gross price, before the price discount.
+    LineItemGrossPrice,
+    /// Discount on the price of a line item.
+    LineItemPriceDiscount,
+    /// Quantity that the price of a line item applies to.
+    LineItemPriceBaseQuantity,
+    /// Unit of measure code of the price base quantity.
+    LineItemPriceBaseQuantityUnitCode,
+    /// Line item allowance (discount).
+    LineItemAllowance,
+    /// Line item charge.
+    LineItemCharge,
     /// Line item net total amount.
     LineItemTotalAmount,
     /// Line item VAT rate.
     LineItemVatRate,
     /// Line item VAT amount.
     LineItemVatAmount,
+    /// Line item amount including VAT.
+    LineItemGrossAmount,
     /// Document-level allowance (discount).
     InvoiceLevelDiscount,
     /// Document-level charge.
@@ -2980,24 +3020,22 @@ impl VatBreakdown {
     /// Marks the subtotal so its VAT rate (`cbc:Percent`) is omitted from XML.
     ///
     /// # Errors
-    /// Returns [`InvoiceError::Validation`] with an [`InvoiceField::VatCategory`] /
+    /// Returns [`InvoiceError::Validation`] with an [`InvoiceField::VatBreakdownRate`] /
     /// [`ValidationKind::OutOfRange`] issue unless the category is
     /// [`VatCategory::OutOfScope`] and the rate is zero.
     pub fn omit_vat_rate(mut self) -> Result<Self> {
         if self.category != VatCategory::OutOfScope || self.rate != Decimal::ZERO {
-            return Err(ValidationError::new(vec![ValidationIssue::new(
-                InvoiceField::VatCategory,
+            return Err(line_builder::invalid(
+                InvoiceField::VatBreakdownRate,
                 ValidationKind::OutOfRange,
-                None,
-            )])
-            .into());
+            ));
         }
         self.omitted_rate = true;
         Ok(self)
     }
     pub(crate) fn check_against(&self, expected: &Self, line_count: usize) -> Result<()> {
         line_builder::check_supplied(
-            InvoiceField::VatCategory,
+            InvoiceField::VatBreakdownTaxableAmount,
             self.taxable_amount,
             expected.taxable_amount,
             Decimal::ZERO,
@@ -3008,15 +3046,13 @@ impl VatBreakdown {
             Decimal::ZERO
         };
         if self.tax_amount < Decimal::ZERO {
-            return Err(ValidationError::new(vec![ValidationIssue::new(
-                InvoiceField::VatCategory,
+            return Err(line_builder::invalid(
+                InvoiceField::VatBreakdownTaxAmount,
                 ValidationKind::OutOfRange,
-                None,
-            )])
-            .into());
+            ));
         }
         line_builder::check_supplied(
-            InvoiceField::VatCategory,
+            InvoiceField::VatBreakdownTaxAmount,
             self.tax_amount,
             self.taxable_amount.vat_tolerance_center(self.rate)?,
             tolerance,
@@ -3026,29 +3062,33 @@ impl VatBreakdown {
     /// Supplied line-level tax subtotal (for example a prepayment adjustment).
     ///
     /// # Errors
-    /// Returns [`InvoiceError::Validation`] with an [`InvoiceField::VatCategory`] /
-    /// [`ValidationKind::OutOfRange`] issue if the rate is outside `0..=100`, any value
-    /// is negative, or any value has more than two decimal places.
+    /// Returns [`InvoiceError::Validation`] with an [`ValidationKind::OutOfRange`] issue for
+    /// [`InvoiceField::VatBreakdownRate`], [`InvoiceField::VatBreakdownTaxableAmount`] or
+    /// [`InvoiceField::VatBreakdownTaxAmount`], the first that is negative or has more than
+    /// two decimal places, or for a rate above 100.
     pub fn new(
         category: VatCategory,
         rate: Decimal,
         taxable_amount: Decimal,
         tax_amount: Decimal,
     ) -> Result<Self> {
-        if rate < Decimal::ZERO
-            || rate > Decimal::from(100)
-            || rate.scale() > 2
-            || taxable_amount < Decimal::ZERO
-            || taxable_amount.scale() > 2
-            || tax_amount < Decimal::ZERO
-            || tax_amount.scale() > 2
-        {
-            return Err(ValidationError::new(vec![ValidationIssue::new(
-                InvoiceField::VatCategory,
-                ValidationKind::OutOfRange,
-                None,
-            )])
-            .into());
+        for (field, out_of_range) in [
+            (
+                InvoiceField::VatBreakdownRate,
+                line_builder::rate_out_of_range(rate),
+            ),
+            (
+                InvoiceField::VatBreakdownTaxableAmount,
+                line_builder::amount_out_of_range(taxable_amount),
+            ),
+            (
+                InvoiceField::VatBreakdownTaxAmount,
+                line_builder::amount_out_of_range(tax_amount),
+            ),
+        ] {
+            if out_of_range {
+                return Err(line_builder::invalid(field, ValidationKind::OutOfRange));
+            }
         }
         Ok(Self {
             omitted_rate: false,

@@ -77,6 +77,34 @@ def test_imported_invoice_validation_keeps_structured_issues():
 
 
 
+@pytest.mark.parametrize("method, field", [
+    ("add_allowance", "invoice_level_discount"), ("add_charge", "invoice_level_charge")])
+def test_a_wrong_document_adjustment_is_named_by_its_kind(method, field):
+    from decimal import Decimal
+    from fatoora import Adjustment, VatCategory
+
+    builder = InvoiceBuilder(InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED)
+    wrong = Adjustment(Decimal("5"), base_amount=Decimal("100"), percentage=Decimal("10"))
+    with pytest.raises(ValidationError) as caught:
+        getattr(builder, method)(wrong, VatCategory.STANDARD, "15")
+    assert caught.value.details["issues"] == [{
+        "field": field, "kind": "mismatch", "line_item_index": None, "supplied": "5", "expected": "10"}]
+
+
+def test_a_changed_signed_invoice_names_the_failed_check():
+    from pathlib import Path
+    from fatoora import SignedInvoice
+    from fatoora.errors import InvalidInputError
+
+    fixture = Path(__file__).resolve().parents[3] / \
+        "fatoora-core/tests/fixtures/sdk-parity/cases/simplified-invoice/sdk-signed.xml"
+    with pytest.raises(InvalidInputError) as caught:
+        SignedInvoice.from_xml(fixture.read_text().replace("<cbc:ProfileID>", " <cbc:ProfileID>"))
+    assert caught.value.details["type"] == "invoice_integrity"
+    [finding] = caught.value.details["findings"]
+    assert (finding["code"], finding["layer"]) == ("SIGNATURE_DIGEST", "signature")
+
+
 def test_generated_error_is_owned_and_preserves_missing_property():
     import gc
     from fatoora import CsrProperties
