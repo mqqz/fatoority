@@ -105,7 +105,11 @@ The old names still work and are deprecated.
 - `SignedInvoice::from_xml` fails with the new `ParseError::Integrity` if the signature, a digest
   or the QR code does not belong to the invoice. It holds a `ValidationFinding` with the code,
   such as `SIGNATURE_DIGEST`, and the layer. It was `ParseError::Qr` with the code in the text.
-  The kind is still `InvalidInput`.
+  The kind is still `InvalidInput`. If the check cannot run, for example because a namespace is
+  relative, the error is `ParseError::XmlParse` with the kind `Xml`, instead of `ParseError::Qr`.
+- A price base quantity that is zero or negative is `OutOfRange` for `LineItemPriceBaseQuantity`
+  instead of `InvoiceError::Decimal`. A base-quantity unit without a base quantity is `Missing`
+  instead of `OutOfRange`.
 
 #### Added
 
@@ -410,7 +414,11 @@ The old names still work and are deprecated.
   [the field that an error names](https://docs.fatoority.com/guides/migrate-0.9/#error-fields).
 - Reading a signed invoice that does not match its signature or QR code gives the details type
   `invoice_integrity`, with the code and the layer in `findings`. It was `qr_invalid_field` with
-  the code in the text. The error is still an invalid-input error.
+  the code in the text. The error is still an invalid-input error. If the check cannot run, for
+  example because a namespace is relative, it is an XML error of the type `xml_parse` instead.
+- A price base quantity that is zero or negative is a validation error for
+  `line_item_price_base_quantity`, instead of an error of the type `decimal_out_of_range`. A
+  base-quantity unit without a base quantity is `missing` instead of `out_of_range`.
 - In Python, two `PublicKey` objects with the same key are equal and have the same hash.
   Before, each object was equal only to itself. A set or a dict now keeps one of them.
 

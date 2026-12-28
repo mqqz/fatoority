@@ -982,6 +982,81 @@ fn supplied_blank_line_ids_return_indexed_binding_validation_errors() {
 }
 
 #[test]
+fn a_wrong_document_adjustment_is_named_by_its_kind_when_it_is_added() {
+    use fatoora_ffi::invoice::ffi::{Adjustment, AllowanceCharge, LineItemBuilder, TaxExemption};
+    let issue = |error: Option<Box<BindingError>>| -> serde_json::Value {
+        let error = error.expect("the adjustment is wrong");
+        let details: serde_json::Value =
+            serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+        assert_eq!(details["issues"].as_array().unwrap().len(), 1);
+        details["issues"][0].clone()
+    };
+    let expected = |field: &str, kind: &str, amounts: Option<(&str, &str)>| {
+        serde_json::json!({
+            "field": field, "kind": kind, "line_item_index": null,
+            "supplied": amounts.map(|a| a.0), "expected": amounts.map(|a| a.1),
+        })
+    };
+    let none = ok(TaxExemption::new(None, None));
+    let negative = ok(Adjustment::amount(b"-5"));
+    let nine = ok(ok(Adjustment::percent_of(b"100", b"10")).supplied_amount(b"9"));
+    let mut b = builder();
+    let mut add = |kind, value: &Adjustment| match kind {
+        AdjustmentKind::Allowance => b.add_allowance(value, VatCategory::Standard, b"15", &none),
+        AdjustmentKind::Charge => b.add_charge(value, VatCategory::Standard, b"15", &none),
+    };
+    for (kind, field, line_field) in [
+        (
+            AdjustmentKind::Allowance,
+            "invoice_level_discount",
+            "line_item_allowance",
+        ),
+        (
+            AdjustmentKind::Charge,
+            "invoice_level_charge",
+            "line_item_charge",
+        ),
+    ] {
+        assert_eq!(
+            issue(add(kind, &negative).err()),
+            expected(field, "out_of_range", None)
+        );
+        assert_eq!(
+            issue(add(kind, &nine).err()),
+            expected(field, "mismatch", Some(("9", "10")))
+        );
+        let entry = ok(AllowanceCharge::new(
+            kind,
+            b"5",
+            None,
+            None,
+            VatCategory::Standard,
+            b"15",
+            &none,
+        ));
+        assert_eq!(
+            issue(entry.with_percentage(b"100", b"10").err()),
+            expected(field, "mismatch", Some(("5", "10")))
+        );
+
+        let mut line = LineItemBuilder::new();
+        ok(line.set_item_name(b"Item"));
+        ok(line.set_invoiced_quantity(b"1"));
+        ok(line.set_item_net_price(b"100"));
+        ok(line.set_vat_category(VatCategory::Standard));
+        ok(line.set_vat_rate(b"15"));
+        ok(match kind {
+            AdjustmentKind::Allowance => line.add_allowance(&nine),
+            AdjustmentKind::Charge => line.add_charge(&nine),
+        });
+        assert_eq!(
+            issue(line.build().err()),
+            expected(line_field, "mismatch", Some(("9", "10")))
+        );
+    }
+}
+
+#[test]
 fn error_details_name_the_field_and_the_failed_check() {
     let details = |error: Box<BindingError>| -> serde_json::Value {
         serde_json::from_str(&written(|out| error.details_json(out))).unwrap()

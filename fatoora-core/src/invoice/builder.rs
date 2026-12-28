@@ -690,7 +690,13 @@ impl InvoiceBuilder {
                             }),
                     );
                 }
+                // The check above has reported this total already.
+                let reported =
+                    item.is_prepayment_adjustment() && item.total_amount() != Decimal::ZERO;
                 let net = item.expected_net().and_then(|expected| {
+                    if reported {
+                        return Ok(());
+                    }
                     check_supplied(
                         InvoiceField::LineItemTotalAmount,
                         item.total_amount(),

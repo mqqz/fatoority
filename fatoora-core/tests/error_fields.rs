@@ -395,6 +395,14 @@ fn a_prepayment_line_names_each_amount_that_is_not_zero() {
         ]
     );
 
+    // This total is wrong for the quantity too, which is not a second problem.
+    let item = stored(json!({
+        "quantity": "0", "unit_price": "0", "total_amount": "5", "vat_amount": "0",
+    }))
+    .document_reference(reference());
+    let error = invoice().line_item(item).build().unwrap_err();
+    assert_eq!(only(error), zero(F::LineItemTotalAmount, "5"));
+
     let advance = line()
         .invoiced_quantity(d("0"))
         .item_net_price(d("0"))
@@ -657,6 +665,19 @@ fn a_changed_signed_invoice_says_which_check_failed() {
             }]})
         );
     }
+}
+
+#[test]
+fn a_signed_invoice_that_cannot_be_checked_is_an_xml_error() {
+    let signed = invoice().build().unwrap().sign(&fixture_signer()).unwrap();
+    // Canonical XML has no relative namespaces, so there is no digest to compare.
+    let xml = signed
+        .xml()
+        .replacen("<Invoice ", "<Invoice xmlns:rel=\"rel\" ", 1);
+    assert_ne!(xml, signed.xml());
+    let error = Error::from(SignedInvoice::from_xml(&xml).unwrap_err());
+    assert_eq!(error.kind(), ErrorKind::Xml, "{error}");
+    assert_eq!(details(error)["type"], "xml_parse");
 }
 
 #[test]

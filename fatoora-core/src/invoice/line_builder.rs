@@ -141,6 +141,12 @@ impl Adjustment {
     pub fn value(&self) -> Result<Decimal> {
         self.value_for(InvoiceField::InvoiceLevelDiscount)
     }
+    /// [`value`](Self::value) of a document-level allowance or charge, whose errors name that
+    /// kind. Public for the bindings, which check an adjustment when it is added.
+    #[doc(hidden)]
+    pub fn document_value(&self, kind: AdjustmentKind) -> Result<Decimal> {
+        self.value_for(kind.document_field())
+    }
     /// [`value`](Self::value), with errors for `field`.
     fn value_for(&self, field: InvoiceField) -> Result<Decimal> {
         if self.base_amount.is_some_and(amount_out_of_range)
@@ -303,7 +309,7 @@ impl DocumentAdjustment {
     /// Checks the adjustment and converts it into the entry of an invoice.
     pub(crate) fn into_entry(self, kind: AdjustmentKind) -> Result<AllowanceCharge> {
         let field = kind.document_field();
-        let amount = self.adjustment.value_for(field)?;
+        let amount = self.adjustment.document_value(kind)?;
         if rate_out_of_range(self.rate)
             || (self.omitted_rate && self.category != VatCategory::OutOfScope)
             || (self.category != VatCategory::Standard && self.rate != Decimal::ZERO)
