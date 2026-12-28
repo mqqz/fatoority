@@ -47,8 +47,9 @@ Validation and signing do not depend on the environment.
     ```
 
     The values are `Environment.NON_PRODUCTION`, `SIMULATION` and `PRODUCTION`. `Config()` is
-    non-production. `config.env` returns the environment. Close the configuration with
-    `with` or `close()`.
+    non-production. `config.env` returns the environment. Close a configuration that you keep with
+    `with` or `close()`. One that you pass straight to a client, as in
+    `ZatcaClient(Config(Environment.SIMULATION))`, needs no closing.
 
 === "JavaScript"
 
