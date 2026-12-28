@@ -94,12 +94,12 @@ public:
   inline static diplomat::result<std::unique_ptr<fatoora::InvoiceBuilder>, std::unique_ptr<fatoora::BindingError>> new_with_reference(fatoora::InvoiceTypeKind kind, fatoora::InvoiceSubType subtype, const fatoora::OriginalInvoiceRef& reference, std::string_view reason);
 
   /**
-   * Sets the first note of the first payment means, such as the reason for a credit or
-   * debit note. The payment means can be added before or after this call, and its own
-   * notes follow. If they start with the same text, it is not repeated. Replaces the
-   * note of an earlier call and the reason given to the constructor, but no note of the
-   * payment means. Each further payment means of a credit or debit note needs a note of
-   * its own (BR-KSA-17).
+   * Sets the reason for a credit or debit note: the first note of every payment means,
+   * as ZATCA wants a note on each one (BR-KSA-17). In other invoices it only goes on the
+   * first payment means. The payment means can be added before or after this call, and
+   * their own notes follow. If a payment means already starts with the same text, it is
+   * not repeated there. Replaces the note of an earlier call and the reason given to the
+   * constructor, but no note of a payment means.
    */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_payment_instruction(std::string_view instruction);
 

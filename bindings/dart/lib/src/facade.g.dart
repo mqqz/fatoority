@@ -588,9 +588,11 @@ final class InvoiceBuilder {
   /// Sets a buyer whose address is unknown.
   void setBuyerWithoutAddress(String name, {String? vatId, String? otherId, String? scheme}) => _native(() => _raw.setBuyerWithoutAddress(_text(name), vatId: _optionalText(vatId), otherId: _optionalText(otherId), scheme: _optionalText(scheme)));
 
-  /// Sets the first note of the first means of payment, such as the reason for a credit or debit note.
+  /// Sets the reason for a credit or debit note: the first note of every means of payment.
   ///
-  /// The means of payment can be added before or after this call, and its own notes follow. If they start with the same text, it is not repeated. Replaces the note of an earlier call and the reason given to the constructor, but no note of the means of payment. Each further means of payment of a credit or debit note needs a note of its own (BR-KSA-17).
+  /// ZATCA wants a note on each one (BR-KSA-17). In other invoices it only goes on the first means of payment.
+  ///
+  /// The means of payment can be added before or after this call, and their own notes follow. If one already starts with the same text, it is not repeated there. Replaces the note of an earlier call and the reason given to the constructor, but no note of a means of payment.
   void setPaymentInstruction(String instruction) => _native(() => _raw.setPaymentInstruction(_text(instruction)));
 
   /// Sets the amount already paid.

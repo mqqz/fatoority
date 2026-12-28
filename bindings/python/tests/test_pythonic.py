@@ -62,8 +62,8 @@ def test_the_reason_and_the_payment_notes_do_not_depend_on_the_order_of_calls():
     for b in (credit_note().set_payment_instruction("reason").add_payment_means(payment),
               credit_note().add_payment_means(payment).set_payment_instruction("reason"),
               credit_note(**original).add_payment_means(payment).set_payment_instruction("reason")):
-        invoice = b.build()
-        assert [p.instruction_notes for p in invoice.payment_means] == [("reason", "transfer")]
+        invoice = b.add_payment_means(PaymentMeans("10", ("cash",))).build()
+        assert [p.instruction_notes for p in invoice.payment_means] == [("reason", "transfer"), ("reason", "cash")]
         assert invoice.payment_instruction == "reason"
 
 
