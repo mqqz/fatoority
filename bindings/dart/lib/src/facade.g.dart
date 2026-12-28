@@ -857,10 +857,11 @@ final class InvoiceLineItem with _Value {
 
   /// Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,
   /// issue date and issue time of that invoice; its document type code is set to `386`.
-  /// `paid` is the amount before VAT and the VAT that it states. The line itself is zero, and
-  /// has the VAT category and rate of `paid`. If the advance invoice has more VAT categories
-  /// or rates, start with one that this invoice also sells, and add the others as further tax
-  /// subtotals of the line. Building the invoice adds up the prepaid amount.
+  /// `paid` is the amount before VAT and the VAT that it states; a rate that it omits is
+  /// stated as zero. The line itself is zero, and has the VAT category and rate of `paid`. If
+  /// the advance invoice has more VAT categories or rates, start with one that this invoice
+  /// also sells, and add the others as further tax subtotals of the line. Building the
+  /// invoice adds up the prepaid amount.
   factory InvoiceLineItem.prepayment(String description, OriginalInvoiceRef reference, VatBreakdown paid) => _lending((scope) => InvoiceLineItem._from(raw.InvoiceLineItem.prepayment(_text(description), reference._lend(scope), paid._lend(scope))));
 
   /// Creates a line, calculating its net and VAT amounts.

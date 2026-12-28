@@ -13,10 +13,11 @@ class InvoiceLineItem internal constructor(internal val raw: com.fatoora.raw.Inv
         /**
          * Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,
          * issue date and issue time of that invoice; its document type code is set to `386`.
-         * `paid` is the amount before VAT and the VAT that it states. The line itself is zero, and
-         * has the VAT category and rate of `paid`. If the advance invoice has more VAT categories
-         * or rates, start with one that this invoice also sells, and add the others as further tax
-         * subtotals of the line. Building the invoice adds up the prepaid amount.
+         * `paid` is the amount before VAT and the VAT that it states; a rate that it omits is
+         * stated as zero. The line itself is zero, and has the VAT category and rate of `paid`. If
+         * the advance invoice has more VAT categories or rates, start with one that this invoice
+         * also sells, and add the others as further tax subtotals of the line. Building the
+         * invoice adds up the prepaid amount.
          */
         @JvmStatic
         fun prepayment(description: String, reference: OriginalInvoiceRef, paid: VatBreakdown): InvoiceLineItem = nativeCall(listOfNotNull(reference, paid)) {

@@ -2369,7 +2369,8 @@ impl LineItem {
     /// that the advance invoice states.
     ///
     /// The quantity, price and totals of the line are zero, and its VAT category and rate are
-    /// those of `paid`. If the advance invoice has more than one VAT category or rate, start
+    /// those of `paid`. ZATCA requires the rate here, so a rate that `paid` omits is stated as
+    /// zero. If the advance invoice has more than one VAT category or rate, start
     /// with one that this invoice also sells, or ZATCA's rules give a warning such as `BR-Z-01`,
     /// and add the others with [`tax_subtotal`](Self::tax_subtotal).
     ///
@@ -2399,9 +2400,10 @@ impl LineItem {
     pub fn prepayment(
         description: impl Into<String>,
         reference: OriginalInvoiceRef,
-        paid: VatBreakdown,
+        mut paid: VatBreakdown,
     ) -> Result<Self> {
-        let mut line = Self::new(
+        paid.omitted_rate = false;
+        let line = Self::new(
             description,
             Decimal::ZERO,
             "PCE",
@@ -2409,7 +2411,6 @@ impl LineItem {
             paid.rate(),
             paid.category(),
         )?;
-        line.omitted_vat_rate = !paid.has_vat_rate();
         Ok(line
             .document_reference(reference.with_document_type_code("386"))
             .tax_subtotal(paid))

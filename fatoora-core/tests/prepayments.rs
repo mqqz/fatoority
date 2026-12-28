@@ -221,11 +221,12 @@ fn every_category_can_be_paid_in_advance() {
         assert_eq!(amounts(&invoice), (d("20"), d("80")));
         assert_eq!(codes, [""; 0], "{category:?}");
     }
-    let line = advance(
-        "PRE-1001",
-        paid(OutOfScope, "20", "0").omit_vat_rate().unwrap(),
-    );
-    assert!(!line.has_vat_rate());
+    // The XML of the advance invoice can leave out this rate, but a prepayment line must state it.
+    let omitted = paid(OutOfScope, "20", "0").omit_vat_rate().unwrap();
+    let line = advance("PRE-1001", omitted);
+    assert_eq!(line, advance("PRE-1001", paid(OutOfScope, "20", "0")));
+    let (_, codes) = check(builder(&[OutOfScope]).line_item(line));
+    assert_eq!(codes, [""; 0]);
 }
 
 #[test]

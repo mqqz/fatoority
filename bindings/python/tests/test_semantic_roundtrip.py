@@ -74,6 +74,11 @@ def test_prepayment_lines_are_added_up_and_a_given_total_is_checked():
     assert [group.category for group in mixed.tax_subtotals] == [VatCategory.STANDARD, VatCategory.ZERO]
     assert mixed.tax_subtotals[1].exemption == zero.exemption
     assert mixed.gross_amount is None
+    # ZATCA requires the rate on this line, also for the category that can leave it out elsewhere.
+    omitted = VatBreakdown(VatCategory.OUT_OF_SCOPE, 0, 10, 0, TaxExemption(), omitted_rate=True)
+    line = InvoiceLineItem.prepayment("Advance", original, omitted, omitted)
+    assert not line.omitted_vat_rate
+    assert [group.omitted_rate for group in line.tax_subtotals] == [False, False]
 
     def invoice(prepaid=None):
         b = builder().add_line_item("Item", 1, "PCE", 100, 15, VatCategory.STANDARD)

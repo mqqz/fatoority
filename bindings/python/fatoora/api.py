@@ -1687,7 +1687,8 @@ class InvoiceLineItem:
 
         ZATCA requires the ID, issue date and issue time of that invoice in ``reference``. Its
         document type code is set to ``386``. ``paid`` is the amount before VAT and the VAT that
-        it states, one value for each of its VAT categories and rates. The line itself is zero
+        it states, one value for each of its VAT categories and rates. A rate that a value omits
+        is stated as zero, because ZATCA requires it here. The line itself is zero
         and has the VAT category and rate of the first one, so start with a category that this
         invoice also sells.
 
@@ -1698,7 +1699,8 @@ class InvoiceLineItem:
         item = _call(_native.InvoiceLineItem.prepayment, description,
                      _reference_in(reference)._native_value(), paid[0]._native_value())
         for value in paid[1:]:
-            item = _call(item.with_tax_subtotal, value._native_value())
+            stated = dataclasses.replace(value, omitted_rate=False)
+            item = _call(item.with_tax_subtotal, stated._native_value())
         # A copy without `gross_amount`, which only a line that was read from an invoice has.
         return dataclasses.replace(_Invoice._line_item_value(item))
 
