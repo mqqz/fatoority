@@ -14,17 +14,17 @@ fn decimal(value: &str) -> Decimal {
 
 #[test]
 fn wrapping_retains_validation_fields_and_exact_amounts() {
-    let original = LineItem::try_from_parts(
-        "item",
-        decimal("1"),
-        "PCE",
-        decimal("100"),
-        decimal("99"),
-        decimal("15"),
-        decimal("10"),
-        VatCategory::Standard,
-    )
-    .unwrap_err();
+    let original = LineItem::builder()
+        .item_name("item")
+        .invoiced_quantity(decimal("1"))
+        .invoiced_quantity_unit_code("PCE")
+        .item_net_price(decimal("100"))
+        .line_net_amount(decimal("99"))
+        .vat_rate(decimal("15"))
+        .line_vat_amount(decimal("10"))
+        .vat_category(VatCategory::Standard)
+        .build()
+        .unwrap_err();
     let error: Error = original.into();
     assert_eq!(error.kind(), ErrorKind::Validation);
     let Error::Invoice(InvoiceError::Validation(validation)) = &error else {

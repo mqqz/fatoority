@@ -2339,7 +2339,8 @@ impl LineItem {
 
     /// Creates a line, calculating the net amount (`quantity * unit_price`) and VAT amount.
     ///
-    /// Shorthand for [`LineItem::builder`] with the corresponding setters.
+    /// Shorthand for [`LineItem::builder`] with the corresponding setters. Use the builder for a
+    /// discount, or for amounts that you calculated yourself.
     ///
     /// # Errors
     /// Returns the errors of [`LineItemBuilder::build`], for example
@@ -2422,6 +2423,10 @@ impl LineItem {
     /// [`ValidationKind::Mismatch`] issue on [`InvoiceField::LineItemTotalAmount`] if
     /// `total_amount` has more than two decimal places or differs from
     /// `quantity * unit_price` by more than `0.01`.
+    #[deprecated(
+        since = "0.9.0",
+        note = "use `LineItem::builder` with `line_net_amount`"
+    )]
     #[allow(clippy::too_many_arguments)]
     pub fn from_totals(
         description: impl Into<String>,
@@ -2442,14 +2447,23 @@ impl LineItem {
             .line_net_amount(total_amount)
             .build()
     }
-    /// Creates a line with supplied net total and VAT amount, both checked against calculated values.
+    /// Creates a line with a supplied net total and VAT amount.
     ///
-    /// The VAT amount is used as given rather than recalculated.
+    /// The net total is checked against the calculated one. The VAT amount is kept as given and
+    /// not compared with `total_amount * vat_rate / 100`, so swapping `vat_rate` and `vat_amount`
+    /// can go unnoticed. The builder names them.
     ///
     /// # Errors
-    /// Returns the errors of [`LineItem::from_totals`], plus [`InvoiceError::Validation`] with a
+    /// Returns the errors of [`LineItem::new`], plus [`InvoiceError::Validation`] with a
+    /// [`ValidationKind::Mismatch`] issue on [`InvoiceField::LineItemTotalAmount`] if
+    /// `total_amount` has more than two decimal places or differs from
+    /// `quantity * unit_price` by more than `0.01`, or with a
     /// [`ValidationKind::OutOfRange`] issue on [`InvoiceField::LineItemVatAmount`] if
     /// `vat_amount` is negative or has more than two decimal places.
+    #[deprecated(
+        since = "0.9.0",
+        note = "use `LineItem::builder` with `line_net_amount` and `line_vat_amount`"
+    )]
     #[allow(clippy::too_many_arguments)]
     pub fn try_from_parts(
         description: impl Into<String>,

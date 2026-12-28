@@ -297,6 +297,11 @@ The old names still work and are deprecated.
   `InvoiceData::vat_category`, read `InvoiceTotals::vat_breakdown`, which has the totals of each
   category. See
   [an invoice has no VAT category of its own](https://docs.fatoority.com/guides/migrate-0.9/#invoice-vat-category).
+- `LineItem::from_totals` and `try_from_parts`, for `LineItem::builder`, which names each value
+  and makes the same line. `try_from_parts` accepted a VAT rate and a VAT amount in the wrong
+  order. Its documentation said that it checks the VAT amount against the calculation; it keeps
+  the amount as given, and so does the builder. `LineItem::new` stays. See
+  [lines with your own amounts](https://docs.fatoority.com/guides/migrate-0.9/#line-constructors).
 
 #### Fixed
 

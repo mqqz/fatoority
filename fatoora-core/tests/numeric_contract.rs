@@ -95,33 +95,33 @@ fn document_vat_groups_are_rounded_independently() {
 #[test]
 fn beyond_one_cent_supplied_mismatch_is_rejected() {
     assert!(
-        LineItem::try_from_parts(
-            "item",
-            d("1.0"),
-            "PCE",
-            d("1.0"),
-            d("1.02"),
-            d("0.0"),
-            d("0.0"),
-            VatCategory::Standard
-        )
-        .is_err()
+        LineItem::builder()
+            .item_name("item")
+            .invoiced_quantity(d("1.0"))
+            .invoiced_quantity_unit_code("PCE")
+            .item_net_price(d("1.0"))
+            .line_net_amount(d("1.02"))
+            .vat_rate(d("0.0"))
+            .line_vat_amount(d("0.0"))
+            .vat_category(VatCategory::Standard)
+            .build()
+            .is_err()
     );
 }
 #[test]
 fn subcent_supplied_amount_is_rejected() {
     assert!(
-        LineItem::try_from_parts(
-            "item",
-            d("1.0"),
-            "PCE",
-            d("1.0"),
-            d("1.001"),
-            d("0.0"),
-            d("0.0"),
-            VatCategory::Standard
-        )
-        .is_err()
+        LineItem::builder()
+            .item_name("item")
+            .invoiced_quantity(d("1.0"))
+            .invoiced_quantity_unit_code("PCE")
+            .item_net_price(d("1.0"))
+            .line_net_amount(d("1.001"))
+            .vat_rate(d("0.0"))
+            .line_vat_amount(d("0.0"))
+            .vat_category(VatCategory::Standard)
+            .build()
+            .is_err()
     );
 }
 
@@ -157,17 +157,17 @@ fn xml_contains_each_vat_group() {
 }
 #[test]
 fn supplied_mismatch_reports_both_values() {
-    let err = LineItem::try_from_parts(
-        "item",
-        d("1"),
-        "PCE",
-        d("1"),
-        d("1.02"),
-        d("0"),
-        d("0"),
-        VatCategory::Standard,
-    )
-    .unwrap_err();
+    let err = LineItem::builder()
+        .item_name("item")
+        .invoiced_quantity(d("1"))
+        .invoiced_quantity_unit_code("PCE")
+        .item_net_price(d("1"))
+        .line_net_amount(d("1.02"))
+        .vat_rate(d("0"))
+        .line_vat_amount(d("0"))
+        .vat_category(VatCategory::Standard)
+        .build()
+        .unwrap_err();
     let fatoora_core::invoice::InvoiceError::Validation(err) = err else {
         panic!("wrong error")
     };
@@ -380,34 +380,86 @@ fn discount_cannot_make_its_tax_group_negative() {
 
 #[test]
 fn supplied_line_total_is_checked_before_accepting_computed_vat() {
-    let valid = LineItem::from_totals(
-        "Item",
-        d("3"),
-        "PCE",
-        d("0.3333"),
-        d("1"),
-        d("15"),
-        VatCategory::Standard,
-    )
-    .unwrap();
+    let valid = LineItem::builder()
+        .item_name("Item")
+        .invoiced_quantity(d("3"))
+        .invoiced_quantity_unit_code("PCE")
+        .item_net_price(d("0.3333"))
+        .line_net_amount(d("1"))
+        .vat_rate(d("15"))
+        .vat_category(VatCategory::Standard)
+        .build()
+        .unwrap();
     assert_eq!(valid.unit_price(), d("0.3333"));
     assert_eq!(valid.total_amount(), d("1"));
     assert_eq!(valid.vat_amount(), d("0.15"));
-    let error: fatoora_core::Error = LineItem::from_totals(
-        "Item",
-        d("3"),
-        "PCE",
-        d("0.3333"),
-        d("1.02"),
-        d("15"),
-        VatCategory::Standard,
-    )
-    .unwrap_err()
-    .into();
+    let error: fatoora_core::Error = LineItem::builder()
+        .item_name("Item")
+        .invoiced_quantity(d("3"))
+        .invoiced_quantity_unit_code("PCE")
+        .item_net_price(d("0.3333"))
+        .line_net_amount(d("1.02"))
+        .vat_rate(d("15"))
+        .vat_category(VatCategory::Standard)
+        .build()
+        .unwrap_err()
+        .into();
     let details: serde_json::Value = serde_json::from_str(&error.details_json()).unwrap();
     assert_eq!(details["issues"][0]["field"], "line_item_total_amount");
     assert_eq!(details["issues"][0]["supplied"], "1.02");
     assert_eq!(details["issues"][0]["expected"], "1");
+}
+
+#[test]
+fn supplied_line_vat_is_kept_and_only_checked_for_sign_and_scale() {
+    use fatoora_core::invoice::{InvoiceError, InvoiceField, ValidationKind};
+    let line = |vat: &str| {
+        LineItem::builder()
+            .item_name("Item")
+            .invoiced_quantity(d("1"))
+            .item_net_price(d("100"))
+            .vat_category(VatCategory::Standard)
+            .vat_rate(d("15"))
+            .line_vat_amount(d(vat))
+            .build()
+    };
+    let supplied = line("14.99").unwrap();
+    assert_eq!(supplied.vat_amount(), d("14.99"));
+    assert_eq!(supplied.gross_amount(), Some(d("114.99")));
+    let invoice = invoice(vec![supplied], d("0"), d("0"));
+    assert_eq!(invoice.totals().tax_amount(), d("15"));
+    for vat in ["-0.01", "15.001"] {
+        let InvoiceError::Validation(error) = line(vat).unwrap_err() else {
+            panic!("wrong error")
+        };
+        let issue = &error.issues()[0];
+        assert_eq!(issue.field(), InvoiceField::LineItemVatAmount);
+        assert_eq!(issue.kind(), ValidationKind::OutOfRange);
+    }
+}
+
+#[test]
+#[allow(deprecated)]
+fn deprecated_line_constructors_make_the_line_of_the_builder() {
+    let (quantity, price, net, rate) = (d("3"), d("0.3333"), d("1"), d("15"));
+    let category = VatCategory::Standard;
+    let builder = LineItem::builder()
+        .item_name("Item")
+        .invoiced_quantity(quantity)
+        .invoiced_quantity_unit_code("PCE")
+        .item_net_price(price)
+        .line_net_amount(net)
+        .vat_rate(rate)
+        .vat_category(category);
+    assert_eq!(
+        LineItem::from_totals("Item", quantity, "PCE", price, net, rate, category).unwrap(),
+        builder.clone().build().unwrap()
+    );
+    let vat = d("0.14");
+    assert_eq!(
+        LineItem::try_from_parts("Item", quantity, "PCE", price, net, rate, vat, category).unwrap(),
+        builder.line_vat_amount(vat).build().unwrap()
+    );
 }
 
 #[test]

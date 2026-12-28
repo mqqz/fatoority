@@ -206,7 +206,7 @@ addAllowance: Adds a discount, which reduces the net amount.
 addCharge: Adds a charge, which increases the net amount.
 addDocumentReference: Adds a document this line refers to, such as a prepayment invoice.
 addTaxSubtotal: Adds a VAT subtotal, used for prepayments.
-build: Calculates the amounts you did not set, checks those you did and returns the line.
+build: Calculates the amounts you did not set and returns the line. A net amount or an amount including VAT that you set is checked.
 setExemption: Sets why VAT does not apply.
 setGrossAmountPresent: Sets whether the XML states the amount including VAT. It does by default.
 setId: Sets the line number. Lines without one are numbered automatically.
@@ -223,7 +223,7 @@ setItemSellerIdentifier: Sets the seller's identifier for the item.
 setItemStandardIdentifier: Sets a standard identifier for the item, such as a GTIN.
 setLineAmountWithVat: Sets the amount including VAT, which must equal net plus VAT.
 setLineNetAmount: Sets the net amount, which must be within 0.01 of the calculated one.
-setLineVatAmount: Sets the VAT amount instead of calculating it.
+setLineVatAmount: Sets the VAT amount instead of calculating it. It is kept and not compared with the calculation.
 setTaxTotalPresent: Sets whether the XML states the line's VAT amount. It does by default, and must unless the VAT is zero.
 setVatCategory: Sets the VAT category. Required.
 setVatRate: Sets the VAT rate in percent. Required unless the line is out of scope.""",

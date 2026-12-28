@@ -86,7 +86,7 @@ with `dataclasses.replace`, and pass them to a builder:
 | `OriginalInvoiceRef` | `id`, `uuid=None`, `issue_date=None`, `issue_time=None`, `document_type_code=None` |
 | `PaymentMeans` | `code`, `instruction_notes=()`, `account_identifier=None`, `payment_terms=None` |
 | `Adjustment` | `amount`, `reason=None`, `reason_code=None`, or `Adjustment.percent_of(base, percent, ...)` |
-| `InvoiceLineItem` | As input, `total_amount` and `vat_amount` are optional. They are calculated, or checked if you give them. |
+| `InvoiceLineItem` | As input, `total_amount` and `vat_amount` are optional: calculated when `None`. A given `total_amount` must be within 0.01 of the calculation; a given `vat_amount` is kept and not compared. Pass the amounts and the rate by keyword. |
 
 ```python
 from fatoora import Adjustment, FinalizedInvoice, InvoiceBuilder, InvoiceLineItem, VatCategory

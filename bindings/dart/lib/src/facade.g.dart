@@ -1162,7 +1162,7 @@ final class LineItemBuilder {
   /// Sets whether the XML states the amount including VAT. It does by default.
   void setGrossAmountPresent(bool present) => _native(() => _raw.setGrossAmountPresent(present));
 
-  /// Calculates the amounts you did not set, checks those you did and returns the line.
+  /// Calculates the amounts you did not set and returns the line. A net amount or an amount including VAT that you set is checked.
   InvoiceLineItem build() => _native(() => _consume((native) => InvoiceLineItem._from(native.build())));
 
   /// Sets the item name. Required.
@@ -1195,7 +1195,7 @@ final class LineItemBuilder {
   /// Sets the net amount, which must be within 0.01 of the calculated one.
   void setLineNetAmount(Decimal value) => _native(() => _raw.setLineNetAmount(_decimalText(value)));
 
-  /// Sets the VAT amount instead of calculating it.
+  /// Sets the VAT amount instead of calculating it. It is kept and not compared with the calculation.
   void setLineVatAmount(Decimal value) => _native(() => _raw.setLineVatAmount(_decimalText(value)));
 
   /// Sets the amount including VAT, which must equal net plus VAT.
