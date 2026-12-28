@@ -279,8 +279,26 @@ Methods that start with `{{ "Set" if slug == "csharp" else "set" }}` replace the
 
 A line for an advance payment has [a constructor of its own](../guides/invoice-recipes.md#deduct-a-prepayment).
 
-[The recipes](../guides/invoice-recipes.md) show these at work. Amounts you supply
-yourself are [checked against the calculation](numbers.md#calculated-and-supplied-values).
+### The amounts of a line { #line-amounts }
+
+Two notebooks for SAR 60 each, with SAR 10 off each and 15% VAT:
+
+| Amount | Example | Set with |
+| --- | --- | --- |
+| Unit price before the discount | 60 | {{ l("set_item_gross_price", "item_gross_price") }} |
+| Discount per unit | 10 | {{ l("set_item_price_discount", "item_price_discount") }} |
+| Unit price | 60 − 10 = 50 | {{ l("set_item_net_price", "item_net_price") }} |
+| Line total without VAT (net) | 2 × 50 = 100 | {{ l("set_line_net_amount", "line_net_amount") }} |
+| Line VAT | 100 × 15% = 15 | {{ l("set_line_vat_amount", "line_vat_amount") }} |
+| Line total with VAT | 100 + 15 = 115 | {{ l("set_line_amount_with_vat", "line_amount_with_vat") }} |
+
+Set the first two, or only the unit price. The rest is calculated. All prices are without VAT.
+A discount on the whole line, with {{ l("add_allowance", "allowance") }}, lowers the line total and
+not the unit price.
+
+If you supply a line total yourself, it is [checked against the calculation](numbers.md#calculated-and-supplied-values).
+A line VAT that you supply is kept and not compared. [The recipes](../guides/invoice-recipes.md) show
+more lines.
 
 A line item gives its amount with VAT (KSA-12) as `{{ "fatoora_invoice_line_item_gross_amount" if slug == "c" else name("gross_amount") }}`, next to the
 amount without VAT and the VAT amount, for example to show lines with VAT on a receipt. It is the value in
@@ -316,7 +334,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
 
     | Value | Create it with |
     | --- | --- |
-    | `LineItem` | `LineItem::new(description, quantity, unit_code, unit_price, vat_rate, vat_category)?`. `from_totals` also takes the line total, and `try_from_parts` the total and the VAT amount; both are checked. For an advance payment, use `LineItem::prepayment(description, reference, paid)?`. |
+    | `LineItem` | `LineItem::new(description, quantity, unit_code, unit_price, vat_rate, vat_category)?`. For a discount or for amounts of your own, use [`LineItem::builder()`](#build-an-item-in-steps). For an advance payment, use `LineItem::prepayment(description, reference, paid)?`. |
     | `Address` | `Address::new(country_code, city, street, building_number, postal_code)`, then `with_additional_street`, `with_additional_number`, `with_district`, `with_province` |
     | `Seller` | `Seller::new(name, address, vat_id, other_id)`, with `other_id: Option<OtherId>` |
     | `Buyer` | `Buyer::new(name, address, vat_id, other_id)`; everything except the name can be `None` |

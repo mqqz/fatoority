@@ -79,12 +79,13 @@ A prepayment line adds to the prepaid amount and not to the sales total.
 ## Calculated and supplied values
 
 You can leave out every total. If you do supply one, or read it from XML, it is
-checked and kept. A mismatch is an error that states both the expected and the supplied amount.
+kept, and must pass the check in this table. A mismatch is an error that states both the expected and the supplied amount.
 
 | Supplied value | Must be |
 | --- | --- |
 | Unit price | Exactly the gross price minus the price discount, when you give both |
 | Line total | Within 0.01 of the calculation |
+| Line VAT | Not negative, with at most two decimals. It is not compared with the calculation, because another system can round differently. The invoice VAT does not use it. |
 | Line total with VAT | Exactly the line total plus the line VAT |
 | Prepaid amount, with prepayment lines | Exactly the sum of what they state |
 | Discount or charge with a percentage | Exactly the rounded result of base × percentage |
