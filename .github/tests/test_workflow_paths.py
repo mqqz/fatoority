@@ -1,6 +1,7 @@
 """Routing regressions for workflow-level path filters (no GitHub credentials)."""
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import unittest
 
@@ -74,8 +75,7 @@ class WorkflowPaths(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(selected(path), {'docs'})
                 self.assertEqual(selected(path, 'push'), {'docs'})
-        for path in ['CONTRIBUTING.md', 'README.md', 'CHANGELOG.md', 'bindings/js/README.md',
-                     'bindings/dart/CHANGELOG.md', 'bindings/kotlin/DEVELOPMENT.md']:
+        for path in ['CONTRIBUTING.md', 'bindings/js/README.md', 'bindings/python/README.md']:
             with self.subTest(path=path):
                 self.assertEqual(selected(path), set())
         # Packaged notices are content, not documentation.
@@ -138,6 +138,13 @@ class WorkflowPaths(unittest.TestCase):
         self.assertIn('python3 scripts/check_release.py', steps)
         for path in ['Cargo.toml', 'Cargo.lock']:
             self.assertTrue({'rust', 'release', 'dart', 'kotlin', 'dotnet', 'python', 'javascript'} <= selected(path))
+
+    def test_versions_in_texts_start_only_the_light_check(self):
+        namespace = runpy.run_path(str(ROOT / 'scripts/check_release.py'))
+        for path in [*namespace['CHANGELOGS'], *namespace['INSTALL_GUIDES']]:
+            for event in ('pull_request', 'push'):
+                with self.subTest(path=path, event=event):
+                    self.assertEqual(selected(path, event), {'workflow-checks'})
 
     def test_generated_bindings_reach_the_combined_check(self):
         for path in [

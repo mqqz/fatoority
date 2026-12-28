@@ -13,6 +13,46 @@ def read_toml(path):
         return tomllib.load(file)
 
 
+# Where a page or an example project names the package that it installs.
+PINNED = re.compile(r"""(?:fatoority|fatoority-android|fatoora-core)(?![-\w])"""
+                    r"""(?:[\s:=@"'{]|--|</?\w+>|version)*(\d+\.\d+\.\d+)""", re.IGNORECASE)
+# These show how to install or build this version. Packages carry some of them.
+INSTALL_GUIDES = ("README.md", "bindings/kotlin/README.md", "bindings/kotlin/DEVELOPMENT.md", "bindings/dotnet/DEVELOPMENT.md")
+CHANGELOGS = {"CHANGELOG.md": "## [{}]", "bindings/dart/CHANGELOG.md": "## {}"}
+MANIFESTS = {"Cargo.toml", "build.gradle.kts", "package.json", "pom.xml", "pubspec.yaml", "requirements.txt"}
+
+
+def check_texts(root, version):
+    """The changelogs and install guides belong to the version of the packages."""
+    for name, heading in CHANGELOGS.items():
+        path, heading = root / name, heading.format(version)
+        if path.exists() and not re.search(rf"^{re.escape(heading)}(?:\s|$)", path.read_text(encoding="utf-8"), re.MULTILINE):
+            raise ValueError(f"{name} needs the heading {heading!r}")
+    for name in INSTALL_GUIDES:
+        path = root / name
+        pins = PINNED.findall(path.read_text(encoding="utf-8")) if path.exists() else []
+        if set(pins) - {version}:
+            raise ValueError(f"{name} must install {version}, found {sorted(set(pins))}")
+
+
+def check_published(root, version):
+    """The documentation shows the last published version, which can be older than the packages."""
+    languages = root / "docs/languages.yml"
+    if not languages.exists():
+        return
+    match = re.search(r"^version: (\d+\.\d+\.\d+)$", languages.read_text(encoding="utf-8"), re.MULTILINE)
+    if not match:
+        raise ValueError("docs/languages.yml has no version")
+    published = match[1]
+    if [int(part) for part in published.split(".")] > [int(part) for part in version.split(".")]:
+        raise ValueError(f"docs/languages.yml shows {published}, which is later than {version}")
+    for path in sorted((root / "docs/assets/examples").rglob("*")):
+        if path.name in MANIFESTS or path.suffix == ".csproj":
+            pins = PINNED.findall(path.read_text(encoding="utf-8"))
+            if pins != [published]:
+                raise ValueError(f"{path.relative_to(root)} must use {published} once, as docs/languages.yml, found {pins}")
+
+
 def check_release(root, tag=None):
     workspace = read_toml(root / "Cargo.toml")["workspace"]
     manifests = {
@@ -72,7 +112,9 @@ def check_release(root, tag=None):
                 raise ValueError(f"{path}: {name} must be locked at {version}")
 
     # Independent tooling workspaces keep their own resolutions of path crates.
-    tool_manifests = [root / "fuzz/Cargo.toml", *root.glob("scripts/*/Cargo.toml")]
+    # interop/consumer has no lockfile, like a new project, so a local one can be old.
+    tool_manifests = [root / "fuzz/Cargo.toml", *root.glob("scripts/*/Cargo.toml"),
+                      *(path for path in root.glob("interop/*/Cargo.toml") if path.parent.name != "consumer")]
     for manifest_path in tool_manifests:
         if not manifest_path.exists():
             continue
@@ -96,6 +138,9 @@ def check_release(root, tag=None):
             entries = [p for p in local if p["name"] == name]
             if len(entries) != 1 or entries[0]["version"] != version:
                 raise ValueError(f"{lock_path.relative_to(root)}: {name} must be locked at {version}")
+
+    check_texts(root, version)
+    check_published(root, version)
 
     if tag is not None and tag != f"v{version}":
         raise ValueError(f"Release tag must be v{version}, found {tag!r}")

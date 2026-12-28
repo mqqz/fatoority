@@ -20,6 +20,7 @@ on:
       - 'scripts/docs/**'
       - 'scripts/check_c_reference.py'
       - 'scripts/check_docs_examples.py'
+      - 'scripts/check_release.py'
       - 'scripts/package_journey_examples.py'
   push:
     branches: [main]
@@ -42,6 +43,7 @@ on:
       - 'scripts/docs/**'
       - 'scripts/check_c_reference.py'
       - 'scripts/check_docs_examples.py'
+      - 'scripts/check_release.py'
       - 'scripts/package_journey_examples.py'
   workflow_dispatch:
 permissions:
@@ -61,6 +63,8 @@ jobs:
           python-version: '3.12'
       - run: pip install -r docs/requirements.txt
       - run: python scripts/package_journey_examples.py --check
+      # The example projects install the version in docs/languages.yml.
+      - run: python scripts/check_release.py
       - name: Build every site and check links and language leaks
         run: python scripts/build_docs.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
