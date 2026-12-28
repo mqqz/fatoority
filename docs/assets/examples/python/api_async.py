@@ -11,10 +11,9 @@ secret = os.environ["ZATCA_SECRET"]
 
 
 async def main():
-    with Config(environment) as config, \
-            ProductionCsid(environment, token=token, secret=secret) as credentials, \
+    with ProductionCsid(environment, token=token, secret=secret) as credentials, \
             SignedInvoice.from_file("signed.xml") as invoice:
-        async with AsyncZatcaClient(config, timeout=30) as client:
+        async with AsyncZatcaClient(Config(environment), timeout=30) as client:
             with await client.report_simplified_invoice(
                 invoice, credentials, accept_language="en"
             ) as response:

@@ -11,8 +11,7 @@ from fatoora import Config, Environment, ProductionCsid, SignedInvoice, ZatcaCli
 # signed_xml_path = "path/to/signed_invoice.xml"
 signed = SignedInvoice.from_file(signed_xml_path)
 
-config = Config(Environment.NON_PRODUCTION)
-client = ZatcaClient(config)
+client = ZatcaClient(Config(Environment.NON_PRODUCTION))
 
 pcsid = ProductionCsid(Environment.NON_PRODUCTION, token=EXAMPLE_BST, secret=EXAMPLE_SECRET)
 

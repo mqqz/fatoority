@@ -89,7 +89,7 @@ import os
 from fatoora import Config, Environment, ProductionCsid, SignedInvoice, ZatcaClient
 
 environment = Environment.NON_PRODUCTION  # or SIMULATION, PRODUCTION
-with Config(environment) as config, ZatcaClient(config) as client:
+with ZatcaClient(Config(environment)) as client:
     with ProductionCsid(environment, token=os.environ["ZATCA_TOKEN"],
                         secret=os.environ["ZATCA_SECRET"]) as credentials:
         with SignedInvoice.from_file("signed.xml") as invoice:

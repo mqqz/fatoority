@@ -17,9 +17,7 @@ public static class SdkExamples
     public static string SignInvoice(string xml, string certificatePem, string keyPem)
     {
         using var signer = InvoiceSigner.FromPem(certificatePem, keyPem);
-        using var invoice = FinalizedInvoice.FromXml(xml);
-        using var signed = signer.Sign(invoice); // Consumes invoice's inner state.
-        return signed.IntoXml();
+        return signer.SignXml(xml);
     }
     // --8<-- [end:signing]
 

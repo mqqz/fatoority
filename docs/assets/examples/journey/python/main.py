@@ -115,7 +115,7 @@ def run(input_path, submit):
                     state["submitted"] = True  # Attempted; outcome may be unknown if the connection fails.
                     save_json(output / "state.json", state)
                     with ProductionCsid(ENVIRONMENT, token=token, secret=secret) as credentials, \
-                            Config(ENVIRONMENT) as config, ZatcaClient(config) as client:
+                            ZatcaClient(Config(ENVIRONMENT)) as client:
                         with client.report_simplified_invoice(signed, credentials, accept_language="en") as response:
                             handle_response(response, output)
                     state["stage"] = "accepted"

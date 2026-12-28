@@ -8,10 +8,8 @@ public final class JavaExamples {
 
     // --8<-- [start:signing]
     public static String signInvoice(String xml, String certificatePem, String keyPem) {
-        try (InvoiceSigner signer = InvoiceSigner.fromPem(certificatePem, keyPem);
-             FinalizedInvoice invoice = FinalizedInvoice.fromXml(xml);
-             SignedInvoice signed = signer.sign(invoice)) {
-            return signed.intoXml();
+        try (InvoiceSigner signer = InvoiceSigner.fromPem(certificatePem, keyPem)) {
+            return signer.signXml(xml);
         }
     }
     // --8<-- [end:signing]

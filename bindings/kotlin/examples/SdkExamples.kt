@@ -15,11 +15,7 @@ object SdkExamples {
 
     // --8<-- [start:signing]
     fun signInvoice(xml: String, certificatePem: String, keyPem: String): String =
-        InvoiceSigner.fromPem(certificatePem, keyPem).use { signer ->
-            FinalizedInvoice.fromXml(xml).use { invoice ->
-                signer.sign(invoice).use { signed -> signed.intoXml() }
-            }
-        }
+        InvoiceSigner.fromPem(certificatePem, keyPem).use { signer -> signer.signXml(xml) }
     // --8<-- [end:signing]
 
     // --8<-- [start:external-signing]

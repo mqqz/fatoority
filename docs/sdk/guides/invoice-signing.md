@@ -30,12 +30,10 @@ three files. These are public samples, for practice only:
     {{ example("signing", output="Saved signed.xml") }}
 
 {% if slug != "cli" %}
-{% if slug == "c" %}
-Signing uses up the unsigned invoice, so read what you need from it first. You
-still have to free its handle.
-{% else %}
-Signing uses up the unsigned invoice, so read what you need from it first.
-{% endif %}
+{% set sign = {"rust": "invoice.sign(&signer)", "python": "invoice.sign(signer)", "csharp": "signer.Sign(invoice)", "c": "fatoora_invoice_signer_sign"}.get(slug, "signer.sign(invoice)") %}
+An invoice that you just built needs no XML first: sign it with `{{ sign }}`. That uses it up, so
+read what you need from it before.{% if slug == "c" %} You still have to free its handle.{% endif %}
+
 {% endif %}
 
 !!! warning "Keep the signed XML as it is"
