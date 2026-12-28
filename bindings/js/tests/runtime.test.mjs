@@ -24,7 +24,7 @@ const code = (n) => (error) => error.constructor === sdk.FatooraError.fromCode(n
 
 test('artifact imports only supported host functions and generates real keys', () => {
   const module = new WebAssembly.Module(readFileSync(new URL('../fatoora_ffi.wasm', import.meta.url)));
-  assert.deepEqual(WebAssembly.Module.imports(module).map(i => `${i.module}.${i.name}`), ['env.fatoora_random_fill', 'env.diplomat_throw_error_js']);
+  assert.deepEqual(WebAssembly.Module.imports(module).map(i => `${i.module}.${i.name}`), ['env.fatoora_random_fill']);
   const key = sdk.SigningKey.generate();
   assert.match(key.toPem(), /BEGIN PRIVATE KEY/);
   assert.notEqual(key.toPem(), sdk.SigningKey.generate().toPem());

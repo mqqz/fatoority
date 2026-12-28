@@ -24,10 +24,12 @@ Build a local tarball with `npm pack` in `bindings/js`. Version tags publish the
 
 If you set `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS`, retain `--cfg getrandom_backend="custom"`: these override `.cargo/config.toml` and otherwise break the WASM random backend.
 
-The WASM build uses getrandom's custom backend with Web Crypto. `xsd-schema` transitively enables Chrono's wasm-bindgen features; the pinned Binaryen step removes unused descriptor exports and maps its retained UTF-8 throw helper to Diplomat's equivalent host import. The build fails if any unsupported import remains, including a JS clock or wasm-bindgen object runtime. Native transport and clock behavior use the normal Rust dependencies.
+The WASM build uses getrandom's custom backend with Web Crypto. `check-wasm-imports.mjs` fails the build if the module needs any host function that the package does not supply, such as a JS clock or the wasm-bindgen runtime. Native transport and clock behavior use the normal Rust dependencies.
 
 ## WASM size
 
-The measured package is 3.525 MB raw and 1.512 MB gzipped, down from an 8.974 MB Rust release artifact. `scripts/build_js.py` selects `wasm-release` (`opt-level = "z"`, LTO, one codegen unit and symbol stripping), runs pinned Binaryen `wasm-opt -Oz`, and rejects artifacts above 4 MB raw or 1.8 MB gzip.
+The measured file is 4.171 MB raw and 1.765 MB gzipped. `scripts/build_js.py` selects `wasm-release` (`opt-level = "z"`, LTO, one codegen unit and symbol stripping), runs pinned Binaryen `wasm-opt -Oz`, and rejects artifacts above 4.25 MB raw or 1.8 MB gzip.
+
+The file grew by 0.3 MB with `xsd-schema` 0.4, which has more validation code. These would make it smaller, but were tried and left out: more `wasm-opt` passes (49 KB for 45 seconds more in each build), our own reader for CSR properties (156 KB, but `java-properties` is safer), and schemas without their documentation (121 KB, but the schemas stay complete and unmodified).
 
 The 15 UBL schemas originally totalled 2,996,782 bytes. WASM embeds them with lossless compression; each build verifies that decompression reproduces every source byte. Unicode regex behavior remains enabled. Run `python3 scripts/check_wasm_size.py --json` to inspect code/data sections and transfer size. Schema compilation still requires decompressed data in memory.
