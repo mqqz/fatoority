@@ -84,8 +84,9 @@ fun setHeader(builder: InvoiceBuilder) {
     builder.setUuid("0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11")
     builder.setIssueDatetime(OffsetDateTime.parse("2026-10-26T12:30:00+03:00"))
     builder.setCurrency("SAR")
-    builder.setInvoiceCounter(BigInteger.TWO)
-    builder.setPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==")
+    // INV-1001 from creation.kt came before this one. Use the counter and hash you stored.
+    ChainPosition.after(BigInteger.ONE, "nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84=")
+        .use { builder.setChainPosition(it) }
     Address.create("SA", "Riyadh", "King Fahd Road", "1234", "12222",
         additionalNumber = "5678", district = "Olaya").use {
         builder.setSeller("Example Store", it, "399999999900003")

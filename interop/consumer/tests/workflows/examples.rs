@@ -1,6 +1,7 @@
 //! Runs the programs of the guides that send nothing, each in a folder with the files that its
 //! page tells the reader to download. `api` and `axum` are only built.
 use crate::support::{Result, asset};
+use fatoora_core::invoice::compute_invoice_hash;
 use serde_json::Value;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -58,6 +59,28 @@ fn the_programs_of_the_guides_run() -> Result<()> {
         (env!("CARGO_BIN_EXE_journey"), "Local run complete."),
     ] {
         run(program, folder.path(), expected)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn the_recipes_follow_the_invoice_of_the_creation_example() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    run(env!("CARGO_BIN_EXE_creation"), folder.path(), "Saved")?;
+    let xml = std::fs::read_to_string(folder.path().join("invoice.xml"))?;
+    let hash = compute_invoice_hash(&xml)?;
+    for recipes in [
+        "c/recipes.c",
+        "csharp/recipes.cs",
+        "java/recipes.java",
+        "javascript/recipes.mjs",
+        "kotlin/recipes.kt",
+        "python/recipes.py",
+        "rust/recipes.rs",
+        "../../../bindings/dart/example/recipes.dart",
+    ] {
+        let source = std::fs::read_to_string(asset(recipes))?;
+        assert!(source.contains(hash.as_str()), "{recipes} needs {hash}");
     }
     Ok(())
 }

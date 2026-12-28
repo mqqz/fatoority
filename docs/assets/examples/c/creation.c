@@ -6,6 +6,7 @@
 int main(void) {
     FatooraError *error = NULL;
     FatooraInvoiceBuilder *builder = NULL;
+    FatooraChainPosition *position = NULL;
     FatooraAddress *address = NULL;
     FatooraPaymentMeans *cash = NULL;
     FatooraFinalizedInvoice *invoice = NULL;
@@ -21,10 +22,9 @@ int main(void) {
     TRY(fatoora_invoice_builder_set_uuid(builder, "8e6000cf-1a98-4174-b3e7-b5d5954bc10d", &error));
     TRY(fatoora_invoice_builder_set_issue_datetime(builder, "2026-10-26T12:00:00", &error));
     TRY(fatoora_invoice_builder_set_currency(builder, "SAR", &error));
-    /* Demonstration predecessor; use your own invoice history in production. */
-    TRY(fatoora_invoice_builder_set_previous_invoice_hash(builder,
-        "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==", &error));
-    TRY(fatoora_invoice_builder_set_invoice_counter(builder, 1, &error));
+    /* The device's first invoice. For the next one, use fatoora_chain_position_after. */
+    TRY(fatoora_chain_position_first(&position, &error));
+    TRY(fatoora_invoice_builder_set_chain_position(builder, position, &error));
 
     FatooraAddressOptions location = {
         .country_code = "SA", .city = "Riyadh", .street = "King Fahd Road",
@@ -67,6 +67,7 @@ cleanup:
     fatoora_finalized_invoice_free(invoice);
     fatoora_payment_means_free(cash);
     fatoora_address_free(address);
+    fatoora_chain_position_free(position);
     fatoora_invoice_builder_free(builder);
     fatoora_error_free(error);
     return exit_code;

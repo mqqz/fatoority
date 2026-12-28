@@ -7,9 +7,9 @@ builder.SetId("INV-1001");
 builder.SetUuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d");
 builder.SetIssueDatetime(new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.FromHours(3)));
 builder.SetCurrency("SAR");
-// Demonstration predecessor; use your own invoice history in production.
-builder.SetPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==");
-builder.SetInvoiceCounter(1);
+// The device's first invoice. For the next one, use ChainPosition.After(counter, hash).
+using var position = ChainPosition.First();
+builder.SetChainPosition(position);
 builder.SetSeller("Example Store", address, "399999999900003", "7003339333", "CRN");
 builder.AddPaymentMeans(cash);
 builder.AddLineItem("Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);

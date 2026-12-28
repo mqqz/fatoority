@@ -1,8 +1,9 @@
 // Pricing, VAT, credit note and prepayment recipes. Each section adds to creation.mjs.
 import assert from 'node:assert';
 import {
-  Address, Adjustment, InvoiceBuilder, InvoiceLineItem, InvoiceSubType, InvoiceTypeKind,
-  LineItemBuilder, OriginalInvoiceRef, PaymentMeans, TaxExemption, VatBreakdown, VatCategory,
+  Address, Adjustment, ChainPosition, InvoiceBuilder, InvoiceLineItem, InvoiceSubType,
+  InvoiceTypeKind, LineItemBuilder, OriginalInvoiceRef, PaymentMeans, TaxExemption, VatBreakdown,
+  VatCategory,
 } from 'fatoority';
 
 function setHeader(builder) {
@@ -10,8 +11,8 @@ function setHeader(builder) {
   builder.setUuid('0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11');
   builder.setIssueDatetime(new Date('2026-10-26T12:30:00+03:00'));
   builder.setCurrency('SAR');
-  builder.setInvoiceCounter(2n);
-  builder.setPreviousInvoiceHash('NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==');
+  // INV-1001 from creation.mjs came before this one. Use the counter and hash you stored.
+  builder.setChainPosition(ChainPosition.after(1n, 'nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84='));
   builder.setSeller('Example Store', Address.create(
     'SA', 'Riyadh', 'King Fahd Road', '1234', '12222', null, '5678', 'Olaya',
   ), '399999999900003');

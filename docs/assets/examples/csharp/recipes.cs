@@ -93,8 +93,9 @@ static void SetHeader(InvoiceBuilder builder)
     builder.SetUuid("0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11");
     builder.SetIssueDatetime(new DateTimeOffset(2026, 10, 26, 12, 30, 0, TimeSpan.FromHours(3)));
     builder.SetCurrency("SAR");
-    builder.SetInvoiceCounter(2);
-    builder.SetPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==");
+    // INV-1001 from creation.cs came before this one. Use the counter and hash you stored.
+    using var position = ChainPosition.After(1, "nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84=");
+    builder.SetChainPosition(position);
     using var address = Address.Create("SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
     builder.SetSeller("Example Store", address, "399999999900003");
     using var cash = PaymentMeans.Create("10");
