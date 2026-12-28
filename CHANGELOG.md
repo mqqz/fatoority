@@ -129,7 +129,12 @@ The old names still work and are deprecated.
 - `InvoiceData::vat_category` always gives the VAT category of the first line, and
   `InvoiceBuilder::vat_category` has no effect. An invoice that was built with another category
   changed when it was read back from its XML, and was not equal to the one that was built. The XML
-  and the totals never used the category, so they are the same. Saved `InvoiceData` still loads.
+  and the totals never used the category, so they are the same.
+- `InvoiceData` that 0.6 or earlier saved with serde is no longer converted. Loading it fails if it
+  has a discount or charge only in `invoice_level_discount`, `invoice_level_charge` or
+  `allowance_reason`, or with `charge` instead of `kind`, as in 0.5. Load it with 0.8 and save it
+  again, or read the XML. Data of 0.7 and 0.8 still loads. See
+  [saved invoice data](https://docs.fatoority.com/guides/migrate-0.9/#saved-invoice-data).
 - An invoice in XML without lines fails with `ParseError::MissingField("InvoiceLine")` instead of
   `"VatCategory"`. A missing or unknown VAT category on the first line names `LineVatCategory`, as
   on the other lines.
