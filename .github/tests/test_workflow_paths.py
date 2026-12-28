@@ -122,7 +122,6 @@ class WorkflowPaths(unittest.TestCase):
         # rust.yml runs scripts/check_release.py for every package, so a version
         # in one manifest does not have to start the other packages.
         for path, package in {
-            'fatoora-cli/Cargo.toml': 'release',
             'fuzz/Cargo.lock': 'fuzz',
             'scripts/xsd-compat/Cargo.lock': None,
             'bindings/python/pyproject.toml': 'python', 'bindings/python/uv.lock': 'python',
@@ -133,6 +132,8 @@ class WorkflowPaths(unittest.TestCase):
         }.items():
             with self.subTest(path=path):
                 self.assertEqual(selected(path), {'rust', package} - {None})
+        # release/* branches always change this one, and run the release and local example jobs.
+        self.assertEqual(selected('fatoora-cli/Cargo.toml'), {'rust', 'release', 'docs'})
         steps = [step.get('run', '') for step in WORKFLOWS['rust']['jobs']['coverage']['steps']
                  if 'if' not in step]
         self.assertIn('python3 scripts/check_release.py', steps)
@@ -349,6 +350,14 @@ class WorkflowPaths(unittest.TestCase):
             self.assertEqual(WORKFLOWS[name]['on']['push']['tags'], ['v*'])
             self.assertNotIn('paths', WORKFLOWS[name]['on']['workflow_dispatch'] or {})
         self.assertNotIn('branches', WORKFLOWS['release']['on']['push'])
+
+    def test_local_examples_run_before_a_release_only(self):
+        job = WORKFLOWS['docs']['jobs']['local-examples']
+        self.assertEqual(job['if'], "github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/')")
+        namespace = runpy.run_path(str(ROOT / 'scripts/check_docs_examples.py'))
+        command = job['steps'][-1]['run'].split('--language ')
+        self.assertIn('--local', command[0])
+        self.assertEqual(set(command[1].split()), set(namespace['LANGUAGES']))
 
     def test_docs_deploy_is_not_available_to_pull_requests(self):
         workflow = WORKFLOWS['docs']

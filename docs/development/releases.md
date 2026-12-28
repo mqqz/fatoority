@@ -43,7 +43,7 @@ cargo publish --workspace --locked --dry-run
 
 The release checker requires Python 3.11+; workspace publication requires Cargo 1.90+. Package verification can require registry access. Fix failures rather than bypassing verification.
 
-CI skips the documentation examples that need the new version until it is published. Run all of them with packages built from the candidate:
+The documentation examples normally run against the published packages, without those that need the new version. On `release/*` branches the job `local-examples` runs all of them with packages built from the candidate. To do the same on your machine:
 
 ```sh
 python3 scripts/check_docs_examples.py --local
