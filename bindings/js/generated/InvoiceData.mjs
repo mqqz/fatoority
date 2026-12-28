@@ -383,6 +383,11 @@ export class InvoiceData {
         }
     }
 
+    /**
+     * The issue time on the clock that the invoice states, as RFC 3339 text:
+     * `2026-03-01T00:30:00+03:00` for Riyadh time, or with a final `Z` for UTC. The builder
+     * takes this text, so a new invoice can state the same date and time.
+     */
     issueDatetime() {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 

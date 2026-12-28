@@ -877,7 +877,7 @@ using (var anonymous = ComplianceCsid.Create(ZatcaEnvironment.Simulation, null, 
     using var data = finalized.Data();
     using var totals = finalized.Totals();
     using var seller = data.Seller();
-    Check(data.IssueDatetime == "2025-12-31T22:30:59Z", "Issue time in UTC, without the fraction");
+    Check(data.IssueDatetime == "2026-01-01T01:30:59+03:00", "Issue time on the clock of the invoice, without the fraction");
     Check(data.IssueDate == "2026-01-01" && data.IssueTime == "01:30:59", "The invoice states Riyadh time");
     var item = data.LineItems.Single();
     var (references, payments, notes, adjustments) = (data.BillingReferences, data.PaymentMeansList, data.Notes, data.Adjustments);

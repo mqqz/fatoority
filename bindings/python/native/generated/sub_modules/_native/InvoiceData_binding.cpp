@@ -29,7 +29,7 @@ void add_InvoiceData_binding(nb::module_ mod) {
         .def("invoice_sub_type", &_native::InvoiceData::invoice_sub_type)
         .def("invoice_type_kind", &_native::InvoiceData::invoice_type_kind)
         .def("issue_date", std::move(maybe_op_unwrap(&_native::InvoiceData::issue_date)))
-        .def("issue_datetime", std::move(maybe_op_unwrap(&_native::InvoiceData::issue_datetime)))
+        .def("issue_datetime", std::move(maybe_op_unwrap(&_native::InvoiceData::issue_datetime)), "The issue time on the clock that the invoice states, as RFC 3339 text:\n`2026-03-01T00:30:00+03:00` for Riyadh time, or with a final `Z` for UTC. The builder\ntakes this text, so a new invoice can state the same date and time.")
         .def("issue_time", std::move(maybe_op_unwrap(&_native::InvoiceData::issue_time)))
         .def("latest_delivery_date", &_native::InvoiceData::latest_delivery_date)
         .def("line_item", std::move(maybe_op_unwrap(&_native::InvoiceData::line_item)), "index"_a)

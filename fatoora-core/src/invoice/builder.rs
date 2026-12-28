@@ -726,15 +726,12 @@ impl InvoiceBuilder {
             .into());
         }
         let issue_datetime = self.issue_datetime.expect("validated issue datetime");
-        let (issue_date, issue_time) = issue_datetime.riyadh.unzip();
         let mut invoice = InvoiceData {
-            issue_date_override: issue_date,
-            issue_time_override: issue_time,
             document_tax_first: false,
             invoice_type: self.invoice_type,
             id: self.id.expect("validated id"),
             uuid: self.uuid.expect("validated uuid"),
-            issue_datetime: issue_datetime.utc,
+            issue_datetime,
             currency: self.currency.expect("validated currency"),
             tax_currency: self.tax_currency,
             tax_currency_amount: self.tax_currency_amount,
@@ -909,16 +906,6 @@ impl FinalizedInvoice {
             self.data.tax_currency_amount = None;
         }
         self.data.document_tax_first = document_first;
-    }
-    pub(super) fn preserve_import_time(
-        &mut self,
-        date: super::InvoiceDate,
-        time: super::InvoiceTime,
-    ) {
-        if !time.as_str().ends_with('Z') || time.as_str() == "24:00:00Z" {
-            self.data.issue_date_override = Some(date);
-            self.data.issue_time_override = Some(time);
-        }
     }
     pub(super) fn refresh_accounting_tax(&mut self) {
         if self.data.tax_currency.as_ref() == Some(&self.data.currency) {

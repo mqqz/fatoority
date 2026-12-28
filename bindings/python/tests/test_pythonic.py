@@ -97,7 +97,7 @@ def test_datetime_uuid_and_date_values():
     assert invoice.latest_delivery_date == date(2024, 1, 3)
     signed = SignedInvoice.from_file(SIGNED_XML)
     assert signed.signing_time == datetime(2025, 7, 22, 15, 51, 28, tzinfo=timezone.utc)
-    assert signed.issue_datetime.utcoffset() == timedelta(0)
+    assert signed.issue_datetime.utcoffset() == timedelta(hours=3)  # As the invoice states it.
 
 
 def test_strings_are_still_accepted():
@@ -115,6 +115,14 @@ def test_issue_time_is_written_in_riyadh_time_unless_text_says_utc(value, day, c
     invoice = complete(header(issue_datetime=value)).build()
     assert (invoice.issue_date, invoice.issue_time) == (day, clock)
     assert invoice.issue_datetime == datetime(2026, 2, 28, 21, 30, tzinfo=timezone.utc)
+    assert invoice.issue_datetime.date() == day
+    assert invoice.issue_datetime.utcoffset() == timedelta(hours=0 if clock.endswith("Z") else 3)
+
+
+def test_the_issue_time_read_back_is_still_in_the_same_month():
+    first = complete(header(issue_datetime="2026-03-01T00:30:00")).build()
+    copy = complete(header(issue_datetime=first.issue_datetime)).build()
+    assert (copy.issue_date, copy.issue_time) == (date(2026, 3, 1), "00:30:00")
 
 
 def test_naive_and_wrongly_typed_values_are_rejected():

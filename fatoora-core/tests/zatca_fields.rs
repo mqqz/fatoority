@@ -593,7 +593,7 @@ fn utc_and_ast_clock_values_survive_import_including_midnight() {
     }
     let parsed = FinalizedInvoice::from_xml(&local).unwrap();
     assert_eq!(
-        parsed.data().issue_datetime().as_str(),
+        parsed.data().issue_datetime().utc().as_str(),
         "2023-12-31T22:30:00Z"
     );
     assert_eq!(parsed.data().issue_date().as_str(), "2024-01-01");
@@ -627,7 +627,7 @@ fn utc_and_ast_clock_values_survive_import_including_midnight() {
             } else {
                 format!("{date}T21:00:00Z")
             };
-            assert_eq!(parsed.data().issue_datetime().as_str(), expected);
+            assert_eq!(parsed.data().issue_datetime().utc().as_str(), expected);
             assert_eq!(parsed.data().issue_date().as_str(), date);
             assert_eq!(parsed.data().issue_time().as_str(), time);
             let output = parsed.to_xml().unwrap();

@@ -340,6 +340,11 @@ class InvoiceData internal constructor (
         }
     }
 
+    /**
+     * The issue time on the clock that the invoice states, as RFC 3339 text:
+     * `2026-03-01T00:30:00+03:00` for Riyadh time, or with a final `Z` for UTC. The builder
+     * takes this text, so a new invoice can state the same date and time.
+     */
     fun issueDatetime(): Result<String> {
         val write = DW.lib.diplomat_buffer_write_create(0)
         val returnVal = lib.fatoora_InvoiceData_issue_datetime(handle, write);

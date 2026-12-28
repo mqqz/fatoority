@@ -600,7 +600,8 @@ export class InvoiceBuilder {
     /**
      * Sets the issue time: `YYYY-MM-DDTHH:MM:SS` in Riyadh time, or with a final `Z` in
      * UTC. The invoice states the same clock. Between 00:00 and 03:00 in Riyadh, the UTC
-     * date is the day before, which can be in another tax period.
+     * date is the day before, which can be in another tax period. Riyadh time can also end
+     * with `+03:00`; another offset is an error.
      */
     setIssueDatetime(value) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();

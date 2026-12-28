@@ -106,6 +106,11 @@ public:
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> currency_write(W& writeable_output) const;
 
+  /**
+   * The issue time on the clock that the invoice states, as RFC 3339 text:
+   * `2026-03-01T00:30:00+03:00` for Riyadh time, or with a final `Z` for UTC. The builder
+   * takes this text, so a new invoice can state the same date and time.
+   */
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> issue_datetime() const;
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> issue_datetime_write(W& writeable_output) const;

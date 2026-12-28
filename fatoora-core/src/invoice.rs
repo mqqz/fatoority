@@ -565,23 +565,29 @@ const RIYADH_OFFSET: chrono::Duration = chrono::Duration::hours(3);
 /// `chrono::DateTime` in any time zone converts to Riyadh time via `From`. An
 /// [`InvoiceTimestamp`] converts too, and stays in UTC.
 ///
+/// [`InvoiceData::issue_datetime`] returns it, so a new invoice can state the same date and
+/// time. Two values are equal if they state the same moment on the same clock; compare
+/// [`utc`](Self::utc) to compare only the moment.
+///
 /// # Examples
 /// ```rust
 /// use fatoora_core::invoice::IssueTimestamp;
 ///
 /// let riyadh: IssueTimestamp = "2026-03-01T00:30:00".parse()?;
+/// assert_eq!(riyadh.to_string(), "2026-03-01T00:30:00+03:00");
 /// assert_eq!(riyadh.utc().as_str(), "2026-02-28T21:30:00Z");
 /// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IssueTimestamp {
     utc: InvoiceTimestamp,
-    /// The date and time as written on the invoice, if that is not UTC.
-    riyadh: Option<(InvoiceDate, InvoiceTime)>,
+    /// The date and time as written on the invoice, if `utc` does not already say it.
+    written: Option<(InvoiceDate, InvoiceTime)>,
 }
 
 impl IssueTimestamp {
     /// Parses a trimmed `YYYY-MM-DDTHH:MM:SS` time in Riyadh, or `YYYY-MM-DDTHH:MM:SSZ` in UTC.
+    /// A time in Riyadh can also end with its offset, `+03:00`. No other offset is accepted.
     ///
     /// # Errors
     /// Returns [`InvoiceError::InvalidTimestamp`] if the input matches neither format or
@@ -592,7 +598,8 @@ impl IssueTimestamp {
         if value.ends_with('Z') {
             return InvoiceTimestamp::parse(value).map(Self::from);
         }
-        NaiveDateTime::parse_from_str(value, XADES_FORMAT)
+        let clock = value.strip_suffix("+03:00").unwrap_or(value);
+        NaiveDateTime::parse_from_str(clock, XADES_FORMAT)
             .ok()
             .and_then(Self::from_riyadh)
             .ok_or_else(|| InvoiceError::InvalidTimestamp(value.to_owned()))
@@ -608,18 +615,64 @@ impl IssueTimestamp {
         let utc = value.checked_sub_signed(RIYADH_OFFSET)?;
         Some(Self {
             utc: InvoiceTimestamp::from_naive_utc(utc),
-            riyadh: Some((
+            written: Some((
                 InvoiceDate(value.format(DATE_FORMAT).to_string()),
                 InvoiceTime(value.format("%H:%M:%S").to_string()),
             )),
         })
+    }
+
+    /// The date and time of an existing invoice, exactly as written there, and their moment.
+    pub(crate) fn from_written(
+        utc: InvoiceTimestamp,
+        date: InvoiceDate,
+        time: InvoiceTime,
+    ) -> Self {
+        let in_utc = date.as_str() == utc.date_str() && time.as_str() == utc.time_str();
+        Self {
+            utc,
+            written: (!in_utc).then_some((date, time)),
+        }
+    }
+
+    fn date(&self) -> InvoiceDate {
+        match &self.written {
+            Some((date, _)) => date.clone(),
+            None => InvoiceDate(self.utc.date_str().to_owned()),
+        }
+    }
+
+    fn time(&self) -> InvoiceTime {
+        match &self.written {
+            Some((_, time)) => time.clone(),
+            None => InvoiceTime(self.utc.time_str().to_owned()),
+        }
+    }
+}
+
+impl std::fmt::Display for IssueTimestamp {
+    /// Formats as RFC 3339, with the offset of the clock that the invoice uses:
+    /// `2026-03-01T00:30:00+03:00` in Riyadh time, or `2026-02-28T21:30:00Z` in UTC.
+    /// [`parse`](IssueTimestamp::parse) reads both.
+    ///
+    /// The time `24:00:00` is formatted as 00:00:00 on the next day.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let riyadh = NaiveDateTime::parse_from_str(self.utc.as_str(), TIMESTAMP_FORMAT)
+            .ok()
+            .and_then(|utc| utc.checked_add_signed(RIYADH_OFFSET));
+        match (&self.written, riyadh) {
+            (Some((_, time)), Some(riyadh)) if !time.as_str().ends_with('Z') => {
+                write!(f, "{}+03:00", riyadh.format(XADES_FORMAT))
+            }
+            _ => f.write_str(self.utc.as_str()),
+        }
     }
 }
 
 impl From<InvoiceTimestamp> for IssueTimestamp {
     /// Keeps the time in UTC.
     fn from(utc: InvoiceTimestamp) -> Self {
-        Self { utc, riyadh: None }
+        Self { utc, written: None }
     }
 }
 
@@ -2446,13 +2499,11 @@ impl LineItem {
 /// bincode keep their positions so the layout stays readable by 0.6.
 #[derive(Clone, PartialEq)]
 pub struct InvoiceData {
-    issue_date_override: Option<InvoiceDate>,
-    issue_time_override: Option<InvoiceTime>,
     document_tax_first: bool,
     invoice_type: InvoiceType,
     id: String,
     uuid: InvoiceUuid,
-    issue_datetime: InvoiceTimestamp,
+    issue_datetime: IssueTimestamp,
     currency: CurrencyCode,
     tax_currency: Option<CurrencyCode>,
     tax_currency_amount: Option<Decimal>,
@@ -2487,8 +2538,8 @@ impl std::fmt::Debug for InvoiceData {
 #[derive(Serialize)]
 #[serde(rename = "InvoiceData")]
 struct InvoiceDataSer<'a> {
-    issue_date_override: &'a Option<InvoiceDate>,
-    issue_time_override: &'a Option<InvoiceTime>,
+    issue_date_override: Option<&'a InvoiceDate>,
+    issue_time_override: Option<&'a InvoiceTime>,
     document_tax_first: bool,
     invoice_type: &'a InvoiceType,
     id: &'a str,
@@ -2555,14 +2606,15 @@ impl Serialize for InvoiceData {
             self.adjustment_total(kind)
                 .map_err(serde::ser::Error::custom)
         };
+        let written = self.issue_datetime.written.as_ref();
         InvoiceDataSer {
-            issue_date_override: &self.issue_date_override,
-            issue_time_override: &self.issue_time_override,
+            issue_date_override: written.map(|(date, _)| date),
+            issue_time_override: written.map(|(_, time)| time),
             document_tax_first: self.document_tax_first,
             invoice_type: &self.invoice_type,
             id: &self.id,
             uuid: &self.uuid,
-            issue_datetime: &self.issue_datetime,
+            issue_datetime: &self.issue_datetime.utc,
             currency: &self.currency,
             tax_currency: &self.tax_currency,
             tax_currency_amount: &self.tax_currency_amount,
@@ -2665,14 +2717,16 @@ impl TryFrom<InvoiceDataRepr> for InvoiceData {
                 repr.allowance_reason,
             )?;
         }
+        // Without the overrides, the invoice states its time in UTC.
+        let in_utc = IssueTimestamp::from(repr.issue_datetime);
+        let issue_date = repr.issue_date_override.unwrap_or(in_utc.date());
+        let issue_time = repr.issue_time_override.unwrap_or(in_utc.time());
         let data = Self {
-            issue_date_override: repr.issue_date_override,
-            issue_time_override: repr.issue_time_override,
             document_tax_first: repr.document_tax_first,
             invoice_type: repr.invoice_type,
             id: repr.id,
             uuid: repr.uuid,
-            issue_datetime: repr.issue_datetime,
+            issue_datetime: IssueTimestamp::from_written(in_utc.utc, issue_date, issue_time),
             currency: repr.currency,
             tax_currency: repr.tax_currency,
             tax_currency_amount: repr.tax_currency_amount,
@@ -2844,19 +2898,19 @@ impl InvoiceData {
     /// Built invoices report the time given to the builder, in Riyadh time or UTC;
     /// parsed invoices keep the value from the XML.
     pub fn issue_time(&self) -> InvoiceTime {
-        self.issue_time_override
-            .clone()
-            .unwrap_or_else(|| InvoiceTime(self.issue_datetime.time_str().to_owned()))
+        self.issue_datetime.time()
     }
     /// Returns the issue date (`cbc:IssueDate`), on the same clock as [`issue_time`](Self::issue_time).
     pub fn issue_date(&self) -> InvoiceDate {
-        self.issue_date_override
-            .clone()
-            .unwrap_or_else(|| InvoiceDate(self.issue_datetime.date_str().to_owned()))
+        self.issue_datetime.date()
     }
 
-    /// Returns the issue timestamp in UTC `YYYY-MM-DDTHH:MM:SSZ` form.
-    pub fn issue_datetime(&self) -> &InvoiceTimestamp {
+    /// Returns the issue date and time as the invoice states them, in Riyadh time or UTC.
+    ///
+    /// Give a clone to [`InvoiceBuilder::issue_datetime`] to state the same date and time on
+    /// another invoice. [`IssueTimestamp::utc`] is the same moment in UTC. Between 00:00 and
+    /// 03:00 in Riyadh, its date is the day before.
+    pub fn issue_datetime(&self) -> &IssueTimestamp {
         &self.issue_datetime
     }
 

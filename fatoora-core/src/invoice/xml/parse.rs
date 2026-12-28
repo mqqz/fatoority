@@ -9,9 +9,9 @@ use crate::invoice::validation::integrity::IntegrityError;
 use crate::invoice::xml::constants::{DS_NS, XADES_NS};
 use crate::invoice::{
     Address, CountryCode, CurrencyCode, FinalizedInvoice, InvoiceBuilder, InvoiceDate,
-    InvoiceFlags, InvoiceHash, InvoiceSubType, InvoiceTimestamp, InvoiceType, InvoiceUuid,
-    LineItem, OriginalInvoiceRef, OtherId, Party, SellerRole, SignedInvoice, SubmissionJsonProblem,
-    VatCategory, VatId,
+    InvoiceFlags, InvoiceHash, InvoiceSubType, InvoiceTime, InvoiceTimestamp, InvoiceType,
+    InvoiceUuid, IssueTimestamp, LineItem, OriginalInvoiceRef, OtherId, Party, SellerRole,
+    SignedInvoice, SubmissionJsonProblem, VatCategory, VatId,
 };
 use base64ct::{Base64, Encoding};
 use chrono::{NaiveDateTime, NaiveTime};
@@ -273,7 +273,11 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
     builder = builder
         .id(id)
         .uuid(InvoiceUuid::parse(uuid)?)
-        .issue_datetime(InvoiceTimestamp::parse(issue_datetime)?.into())
+        .issue_datetime(IssueTimestamp::from_written(
+            InvoiceTimestamp::parse(issue_datetime)?,
+            InvoiceDate::parse(issue_date)?,
+            InvoiceTime::parse(issue_time)?,
+        ))
         .currency(currency_code.clone())
         .previous_invoice_hash(InvoiceHash::parse(previous_invoice_hash)?)
         .invoice_counter(invoice_counter)
@@ -693,10 +697,6 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
     invoice.totals.prepaid_amount = prepaid;
     invoice.totals.payable_rounding_amount = rounding;
     invoice.totals.payable_amount = payable;
-    invoice.preserve_import_time(
-        InvoiceDate::parse(issue_date)?,
-        crate::invoice::InvoiceTime::parse(issue_time)?,
-    );
     invoice.preserve_import_tax_layout(
         ctx.basic("TaxCurrencyCode")
             .content()

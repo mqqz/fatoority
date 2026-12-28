@@ -1323,7 +1323,8 @@ pub mod ffi {
         }
         /// Sets the issue time: `YYYY-MM-DDTHH:MM:SS` in Riyadh time, or with a final `Z` in
         /// UTC. The invoice states the same clock. Between 00:00 and 03:00 in Riyadh, the UTC
-        /// date is the day before, which can be in another tax period.
+        /// date is the day before, which can be in another tax period. Riyadh time can also end
+        /// with `+03:00`; another offset is an error.
         pub fn set_issue_datetime(&mut self, value: &DiplomatStr) -> Result<(), Box<BindingError>> {
             boundary(|| {
                 let value = inv_core::IssueTimestamp::parse(text(value)?).map_err(core_error)?;
@@ -1827,8 +1828,11 @@ pub mod ffi {
         pub fn currency(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(self.0.currency().as_str(), out))
         }
+        /// The issue time on the clock that the invoice states, as RFC 3339 text:
+        /// `2026-03-01T00:30:00+03:00` for Riyadh time, or with a final `Z` for UTC. The builder
+        /// takes this text, so a new invoice can state the same date and time.
         pub fn issue_datetime(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| write(self.0.issue_datetime().as_str(), out))
+            boundary(|| write(self.0.issue_datetime().to_string(), out))
         }
         pub fn invoice_level_charge(
             &self,

@@ -168,10 +168,12 @@ test('an issue time is a Date or strict text', () => {
   assert.equal(stated(new Date('2026-02-28T21:30:00Z')), '2026-03-01 00:30:00');
   assert.equal(stated('2026-03-01T00:30:00'), '2026-03-01 00:30:00');
   assert.equal(stated('2026-02-28T21:30:00Z'), '2026-02-28 21:30:00Z');
-  assert.equal(issued(new Date('2026-01-01T01:30:59.999+03:00')), '2025-12-31T22:30:59Z');
-  assert.equal(issued(runInNewContext('new Date(0)')), '1970-01-01T00:00:00Z');
+  assert.equal(issued(new Date('2026-01-01T01:30:59.999+03:00')), '2026-01-01T01:30:59+03:00');
+  assert.equal(issued(runInNewContext('new Date(0)')), '1970-01-01T03:00:00+03:00');
   assert.equal(issued('2026-01-01T09:00:00Z'), '2026-01-01T09:00:00Z');
-  for (const text of ['2026-01-01T09:00:00.500Z', '2026-01-01T09:00:00+03:00']) assert.throws(() => issued(text), sdk.FatooraError);
+  for (const text of ['2026-01-01T09:00:00.500Z', '2026-01-01T09:00:00+02:00']) assert.throws(() => issued(text), sdk.FatooraError);
+  // What an invoice gives back states the same date and time on another one.
+  for (const text of ['2026-03-01T00:30:00', '2026-02-28T21:30:00Z']) assert.equal(stated(issued(text)), stated(text));
   assert.throws(() => issued(new Date(NaN)), RangeError);
   assert.throws(() => issued(new Date(8.64e15)), sdk.InvalidInputError);
   assert.equal('setIssueDatetimeRfc3339' in sdk.InvoiceBuilder.prototype, false);

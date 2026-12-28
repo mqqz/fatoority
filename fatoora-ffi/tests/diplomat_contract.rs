@@ -441,16 +441,16 @@ fn an_identifier_belongs_to_the_party_that_is_set() {
 }
 
 #[test]
-fn an_issue_time_with_an_offset_and_a_fraction_becomes_utc_seconds() {
+fn an_issue_time_with_an_offset_and_a_fraction_becomes_riyadh_seconds() {
     for (value, expected) in [
         (
             "2026-01-01T01:30:00.999999999+03:00",
-            "2025-12-31T22:30:00Z",
+            "2026-01-01T01:30:00+03:00",
         ),
-        ("2026-06-30T23:59:59.5-00:30", "2026-07-01T00:29:59Z"),
-        ("2026-01-01T09:00:00Z", "2026-01-01T09:00:00Z"),
+        ("2026-06-30T23:59:59.5-00:30", "2026-07-01T03:29:59+03:00"),
+        ("2026-01-01T09:00:00Z", "2026-01-01T12:00:00+03:00"),
         // Before 1970 a fraction is dropped too, not rounded towards 1970.
-        ("1969-12-31T23:59:58.9Z", "1969-12-31T23:59:58Z"),
+        ("1969-12-31T20:59:58.9Z", "1969-12-31T23:59:58+03:00"),
     ] {
         let mut b = builder();
         ok(b.set_issue_datetime_rfc3339(value.as_bytes()));
@@ -1757,16 +1757,35 @@ fn invoice_flag_bits_match_core_flags_and_build_a_mask() {
 }
 
 #[test]
-fn issue_time_without_a_zone_is_riyadh_time() {
-    let mut b = builder();
-    ok(b.add_line_item(b"Item", b"2", b"PCE", b"50", b"15", VatCategory::Standard));
-    ok(b.set_issue_datetime(b"2026-03-01T00:30:00"));
-    assert!(b.set_issue_datetime(b"2026-03-01T00:30:00+03:00").is_err());
-    let data = ok(ok(b.build()).data());
-    assert_eq!(written(|out| ok(data.issue_date(out))), "2026-03-01");
-    assert_eq!(written(|out| ok(data.issue_time(out))), "00:30:00");
-    assert_eq!(
-        written(|out| ok(data.issue_datetime(out))),
-        "2026-02-28T21:30:00Z"
-    );
+fn the_issue_time_reads_back_as_text_that_the_builder_takes() {
+    let build = |text: &str| {
+        let mut b = builder();
+        ok(b.add_line_item(b"Item", b"2", b"PCE", b"50", b"15", VatCategory::Standard));
+        ok(b.set_issue_datetime(text.as_bytes()));
+        ok(ok(b.build()).data())
+    };
+    for (text, date, time, read) in [
+        (
+            "2026-03-01T00:30:00",
+            "2026-03-01",
+            "00:30:00",
+            "2026-03-01T00:30:00+03:00",
+        ),
+        (
+            "2026-02-28T21:30:00Z",
+            "2026-02-28",
+            "21:30:00Z",
+            "2026-02-28T21:30:00Z",
+        ),
+    ] {
+        let first = build(text);
+        let text = written(|out| ok(first.issue_datetime(out)));
+        assert_eq!(text, read);
+        for data in [first, build(&text)] {
+            assert_eq!(written(|out| ok(data.issue_date(out))), date);
+            assert_eq!(written(|out| ok(data.issue_time(out))), time);
+        }
+    }
+    let other = builder().set_issue_datetime(b"2026-03-01T00:30:00+02:00");
+    assert!(other.is_err());
 }

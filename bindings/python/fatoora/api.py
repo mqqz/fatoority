@@ -1958,7 +1958,10 @@ class _Invoice(_Owned):
 
     @property
     def issue_datetime(self) -> datetime:
-        """Issue timestamp as a timezone-aware (UTC) ``datetime``."""
+        """Issue time as a timezone-aware ``datetime``, on the clock that the invoice states.
+
+        That is Riyadh time (``+03:00``) or UTC, so the date is the one on the invoice.
+        """
         return self._get("issue_datetime")
 
     @property
@@ -2598,7 +2601,7 @@ class InvoiceBuilder(_Owned):
 
         Text is ``YYYY-MM-DDTHH:MM:SS`` in Riyadh time, or with a final ``Z`` in UTC. Between
         00:00 and 03:00 in Riyadh, the UTC date is the day before, which can be in another
-        tax period.
+        tax period. Riyadh time can also end with ``+03:00``; another offset is an error.
         """
         return self._set("set_issue_datetime", _timestamp_text(issue_datetime, "issue_datetime"))
 

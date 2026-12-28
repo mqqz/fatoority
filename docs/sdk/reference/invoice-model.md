@@ -52,11 +52,25 @@ dropped, not rounded.
 {% endif %}
 {% if slug != "dart" %}
 Text without a zone, such as `2026-03-01T00:30:00`, is Riyadh time. Text with a `Z`, such as
-`2026-02-28T21:30:00Z`, stays in UTC. An offset such as `+03:00` or a fraction in text is an error.
+`2026-02-28T21:30:00Z`, stays in UTC. Text can also end with the offset of Riyadh, `+03:00`. Another
+offset or a fraction in text is an error.
 {% endif %}
 
-The issue time that you read back as one value is in UTC. The separate date and time are as the
-invoice states them.
+{% if slug == "rust" %}
+`issue_datetime()` on the invoice data returns the same `IssueTimestamp`. A clone of it gives another
+invoice the same date and time. Its `utc()` is the moment in UTC, and as text it has the offset, as in
+`2026-03-01T00:30:00+03:00`.
+{% elif slug == "dart" %}
+`issueDateTime` on the invoice data is in UTC, because a `DateTime` cannot have the offset of Riyadh. For
+the date on the invoice, use `issueDate` and `issueTime`.
+{% elif slug == "python" %}
+`issue_datetime` on the invoice is a `datetime` with the offset that the invoice uses: `+03:00` for
+Riyadh time, or UTC. So its date is the date on the invoice.
+{% else %}
+The issue time that you read back is text with the offset that the invoice uses:
+`2026-03-01T00:30:00+03:00` for Riyadh time, or `2026-02-28T21:30:00Z` for UTC. You can give it to
+another invoice as it is, which then has the same date and time.
+{% endif %}
 {% if slug == "csharp" %}
 
 A `DateTime` works too if its `Kind` is `Utc` or `Local`. With `Unspecified`, as many values from a database have, it is
@@ -374,7 +388,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | --- | --- |
     | `id`, `currency`, `previous_invoice_hash`, `payment_means_code` | `str` |
     | `uuid` | `str` (the exact text) |
-    | `issue_datetime` | timezone-aware `datetime` (UTC) |
+    | `issue_datetime` | timezone-aware `datetime`, in Riyadh time or UTC as on the invoice |
     | `issue_date` | `date` |
     | `issue_time` | `str`, `HH:MM:SS` (AST) or `HH:MM:SSZ` (UTC) as written |
     | `invoice_counter`, `line_item_count`, `flags_raw` | `int` |
