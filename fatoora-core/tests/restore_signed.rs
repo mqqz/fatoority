@@ -2,9 +2,9 @@
 //! before signing and after it. Text and numbers that make this impossible are refused by `build`.
 mod common;
 use base64ct::{Base64, Encoding};
-use fatoora_core::Decimal;
 use fatoora_core::invoice::xml::{InvoiceXmlError, XmlFormat, XmlLimit};
 use fatoora_core::invoice::{InvoiceField as F, ValidationKind as K, *};
+use fatoora_core::{Decimal, Timestamp};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
 
@@ -578,6 +578,126 @@ fn saved_parts_that_could_not_be_read_again_are_refused() {
         issues(builder.build().unwrap_err()),
         [(F::VatBreakdownRate, K::OutOfRange, None)]
     );
+}
+
+/// An invoice with this issue time, and with this date in every other place for one.
+fn dated(issued: IssueTimestamp, date: &InvoiceDate, time: &InvoiceTime) -> FinalizedInvoice {
+    let reference = OriginalInvoiceRef::new("INV-0")
+        .with_issue_date(date.clone())
+        .with_issue_time(time.clone());
+    let delivery = Delivery::default()
+        .with_actual_date(date.clone())
+        .with_latest_date(date.clone());
+    let kind = InvoiceType::CreditNote(InvoiceSubType::Simplified);
+    let source = common::dummy_finalized_invoice();
+    InvoiceBuilder::new(kind)
+        .id("DATED")
+        .uuid(source.data().uuid().clone())
+        .issue_datetime(issued)
+        .currency("SAR".parse().unwrap())
+        .chain_position(ChainPosition::first())
+        .seller(source.data().seller().clone())
+        .billing_reference(reference)
+        .payment_means(PaymentMeans::new("10"))
+        .payment_instruction("Return")
+        .delivery(delivery)
+        .line_item(zero_rated(d("1")))
+        .build()
+        .unwrap()
+}
+
+#[test]
+fn dates_and_times_at_the_limits_can_be_restored() {
+    let first = Timestamp::parse("0000-01-01T00:00:00Z").unwrap();
+    let last = Timestamp::parse("9999-12-31T23:59:59.999999999Z").unwrap();
+    for issued in [
+        IssueTimestamp::from(first),
+        last.into(),
+        "0000-01-01T00:00:00Z".parse().unwrap(),
+        "0000-01-01T03:00:00".parse().unwrap(),
+        "9999-12-31T23:59:59Z".parse().unwrap(),
+        "9999-12-31T23:59:59".parse().unwrap(),
+    ] {
+        for (date, time) in [("0000-01-01", "00:00:00"), ("9999-12-31", "24:00:00Z")] {
+            let (date, time) = (date.parse().unwrap(), time.parse().unwrap());
+            let invoice = dated(issued.clone(), &date, &time);
+            let json = serde_json::to_string(invoice.data()).unwrap();
+            let saved: InvoiceData = serde_json::from_str(&json).unwrap();
+            assert!(&saved == invoice.data());
+            restore(invoice);
+        }
+    }
+    for time in [first, last] {
+        let date = InvoiceDate::from(time);
+        assert_eq!(InvoiceDate::parse(date.as_str()).unwrap(), date);
+    }
+}
+
+/// Conversions start from a `Timestamp`, which has no other years: see `tests/timestamp.rs`.
+#[test]
+fn years_without_four_digits_are_refused_everywhere() {
+    let refused = |value: &str| {
+        assert!(Timestamp::parse(value).is_err(), "{value}");
+        assert!(IssueTimestamp::parse(value).is_err(), "{value}");
+        assert!(serde_json::from_value::<Timestamp>(value.into()).is_err());
+    };
+    let invoice = dated(
+        "2024-01-01T12:30:00".parse().unwrap(),
+        &"2024-01-02".parse().unwrap(),
+        &"09:00:00".parse().unwrap(),
+    );
+    let xml = invoice.to_xml().unwrap();
+    let saved = serde_json::to_value(invoice.data()).unwrap();
+    for year in ["-0001", "-1", "10000", "+10000", "+262142", "24"] {
+        let date = format!("{year}-01-01");
+        assert!(InvoiceDate::parse(date.as_str()).is_err(), "{date}");
+        assert!(InvoiceDate::try_from(date.as_str()).is_err());
+        assert!(serde_json::from_value::<InvoiceDate>(date.as_str().into()).is_err());
+        for zone in ["Z", "+03:00"] {
+            refused(&format!("{date}T12:30:00{zone}"));
+        }
+        for pointer in [
+            "/issue_date_override",
+            "/billing_references/0/issue_date",
+            "/delivery/actual_date",
+            "/delivery/latest_date",
+        ] {
+            let mut json = saved.clone();
+            *json.pointer_mut(pointer).expect(pointer) = date.as_str().into();
+            assert!(serde_json::from_value::<InvoiceData>(json).is_err());
+        }
+        let mut json = saved.clone();
+        json["issue_datetime"] = format!("{date}T09:30:00Z").into();
+        assert!(serde_json::from_value::<InvoiceData>(json).is_err());
+        for (element, stated, places) in [
+            ("IssueDate", "2024-01-01", 1),
+            ("IssueDate", "2024-01-02", 1),
+            ("ActualDeliveryDate", "2024-01-02", 1),
+            ("LatestDeliveryDate", "2024-01-02", 1),
+        ] {
+            let stated = format!("<cbc:{element}>{stated}<");
+            assert_eq!(xml.matches(&stated).count(), places, "{stated}");
+            let changed = xml.replace(&stated, &format!("<cbc:{element}>{date}<"));
+            assert!(
+                FinalizedInvoice::from_xml(&changed).is_err(),
+                "{stated} {date}"
+            );
+        }
+    }
+    // Four digits, but another year in UTC.
+    refused("0000-01-01T02:59:59+03:00");
+    assert!(IssueTimestamp::parse("0000-01-01T02:59:59").is_err());
+    // Saved parts that contradict each other would be read back as another moment.
+    for (date, time) in [
+        ("0000-01-01", "02:59:59"),
+        ("9999-12-31", "24:00:00Z"),
+        ("2024-01-02", "12:30:00"),
+    ] {
+        let mut json = saved.clone();
+        json["issue_date_override"] = date.into();
+        json["issue_time_override"] = time.into();
+        assert!(serde_json::from_value::<InvoiceData>(json).is_err());
+    }
 }
 
 #[test]

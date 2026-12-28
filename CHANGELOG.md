@@ -68,6 +68,8 @@ The old names still work and are deprecated.
   `evaluated_at` as `2026-03-01T09:00:00+0300` in the JSON of the validation options were
   accepted. A time outside the years 0 to 9999 in UTC is an error too. This applies to every
   binding and the command line.
+- Saved `InvoiceData` whose issue date and time do not state its moment is refused. The invoice
+  would have another issue time when it is read again. The library does not save such data.
 - `evaluated_at` in saved `ZatcaValidationOptions` is written in Riyadh time, not with the
   offset that it was given.
 - `InvoiceData::issue_datetime` returns this `IssueTimestamp`, on the clock that the invoice

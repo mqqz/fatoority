@@ -2566,16 +2566,16 @@ impl TryFrom<InvoiceDataRepr> for InvoiceData {
         let in_utc = IssueTimestamp::in_utc(repr.issue_datetime);
         let issue_date = repr.issue_date_override.unwrap_or(in_utc.date());
         let issue_time = repr.issue_time_override.unwrap_or(in_utc.time());
+        let issue_datetime = xml::parse::parse_issue_time(issue_date.as_str(), issue_time.as_str())
+            .ok()
+            .filter(|written| written.timestamp() == in_utc.timestamp())
+            .ok_or("the issue date and time do not state the moment of the issue time")?;
         let data = Self {
             document_tax_first: repr.document_tax_first,
             invoice_type: repr.invoice_type,
             id: repr.id,
             uuid: repr.uuid,
-            issue_datetime: IssueTimestamp::from_written(
-                repr.issue_datetime,
-                issue_date,
-                issue_time,
-            ),
+            issue_datetime,
             currency: repr.currency,
             tax_currency: repr.tax_currency,
             tax_currency_amount: repr.tax_currency_amount,

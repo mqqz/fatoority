@@ -1569,8 +1569,8 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
     Ok(items)
 }
 
-/// `cbc:IssueDate` and `cbc:IssueTime`, as signing and reading an invoice take them.
-pub(super) fn parse_issue_time(date: &str, time: &str) -> Result<IssueTimestamp, ParseError> {
+/// `cbc:IssueDate` and `cbc:IssueTime`, as signing, reading and loading an invoice take them.
+pub(crate) fn parse_issue_time(date: &str, time: &str) -> Result<IssueTimestamp, ParseError> {
     let invalid = |field, value: &str| ParseError::InvalidValue {
         field,
         value: value.to_owned(),
