@@ -3,14 +3,13 @@ use super::{
     ksa_dates::KsaDateCheck as K,
     xml::{CAC, CBC, UBL, XmlView},
 };
-use chrono::{DateTime, FixedOffset};
 fn run(check: K, body: &str, now: &str) -> Result<Vec<bool>, FailureKind> {
     let xml = XmlView::parse(
         &format!("<Invoice xmlns='{UBL}' xmlns:cac='{CAC}' xmlns:cbc='{CBC}'>{body}</Invoice>"),
         &Limits::default(),
     )
     .unwrap();
-    let now: DateTime<FixedOffset> = now.parse().unwrap();
+    let now = now.parse::<crate::Timestamp>().unwrap().in_riyadh();
     check
         .contexts(&xml)
         .into_iter()
@@ -224,4 +223,209 @@ fn date_guards_precede_singleton_casts_and_calendar_years_are_astronomical() {
         ),
         Err(FailureKind::InvalidDateTime)
     );
+}
+
+fn deadline(date: &str, time: &str, now: &str) -> Result<bool, FailureKind> {
+    let body = format!(
+        "<cbc:InvoiceTypeCode name='0200000'/><cbc:IssueDate>{date}</cbc:IssueDate><cbc:IssueTime>{time}</cbc:IssueTime>"
+    );
+    run(K::SubmissionDeadline, &body, now).map(|results| results[0])
+}
+
+#[test]
+fn the_deadline_is_exact_at_the_limits_of_the_calendar() {
+    let invalid = Err(FailureKind::InvalidDateTime);
+    let limit = Err(FailureKind::Limit("date year"));
+    for (date, time, now, expected) in [
+        // 24:00:00 is the next day, also at the end of a month, of February and of a year.
+        (
+            "2026-02-28",
+            "24:00:00",
+            "2026-03-02T00:00:00+03:00",
+            Ok(true),
+        ),
+        (
+            "2026-02-28",
+            "24:00:00",
+            "2026-03-02T00:00:00.000000001+03:00",
+            Ok(false),
+        ),
+        (
+            "2024-02-28",
+            "24:00:00",
+            "2024-03-01T00:00:00+03:00",
+            Ok(true),
+        ),
+        (
+            "2024-02-28",
+            "24:00:00",
+            "2024-03-01T00:00:01+03:00",
+            Ok(false),
+        ),
+        (
+            "2025-12-31",
+            "24:00:00Z",
+            "2026-01-02T03:00:00+03:00",
+            Ok(true),
+        ),
+        (
+            "2025-12-31",
+            "24:00:00Z",
+            "2026-01-02T03:00:01+03:00",
+            Ok(false),
+        ),
+        // The fractions of both sides count.
+        (
+            "2026-09-22",
+            "10:00:00.5",
+            "2026-09-23T10:00:00.500+03:00",
+            Ok(true),
+        ),
+        (
+            "2026-09-22",
+            "10:00:00.499999999",
+            "2026-09-23T10:00:00.500+03:00",
+            Ok(false),
+        ),
+        (
+            "1969-12-31",
+            "10:00:00.5",
+            "1970-01-01T10:00:00.500+03:00",
+            Ok(true),
+        ),
+        (
+            "1969-12-31",
+            "10:00:00.4",
+            "1970-01-01T10:00:00.500+03:00",
+            Ok(false),
+        ),
+        // Offsets.
+        ("2026-09-22", "21:59:00+14:59", NOW, Ok(true)),
+        ("2026-09-22", "21:58:59+14:59", NOW, Ok(false)),
+        ("2026-09-21", "16:01:00-14:59", NOW, Ok(true)),
+        ("2026-09-21", "16:00:59-14:59", NOW, Ok(false)),
+        ("2026-09-22", "10:00:00+15:00", NOW, invalid.clone()),
+        ("2026-09-22", "10:00:00+03:60", NOW, invalid.clone()),
+        ("2026-09-22Z", "10:00:00", NOW, invalid.clone()),
+        // In the last three hours of the year 9999, now is in UTC.
+        ("9999-12-30", "21:00:00", "9999-12-31T21:00:00Z", Ok(true)),
+        ("9999-12-30", "20:59:59", "9999-12-31T21:00:00Z", Ok(false)),
+        (
+            "9999-12-30",
+            "23:59:59",
+            "9999-12-31T23:59:59+03:00",
+            Ok(true),
+        ),
+        (
+            "9999-12-30",
+            "23:59:58",
+            "9999-12-31T23:59:59+03:00",
+            Ok(false),
+        ),
+        // The first moment of `Timestamp`, in the year 0.
+        (
+            "-0001-12-31",
+            "03:00:00",
+            "0000-01-01T03:00:00+03:00",
+            Ok(true),
+        ),
+        (
+            "-0001-12-31",
+            "02:59:59",
+            "0000-01-01T03:00:00+03:00",
+            Ok(false),
+        ),
+        // Years that no invoice of this library has are still compared, up to a limit.
+        ("10000-01-01", "00:00:00", NOW, Ok(true)),
+        ("9999-12-31", "24:00:00", NOW, Ok(true)),
+        ("262142-12-31", "23:59:59", NOW, Ok(true)),
+        ("262142-12-31", "24:00:00", NOW, limit.clone()),
+        ("262143-01-01", "00:00:00", NOW, limit.clone()),
+        ("-262143-01-01", "00:00:00", NOW, Ok(false)),
+        ("-262144-12-31", "00:00:00", NOW, limit),
+        // Not a date.
+        ("02026-09-23", "10:00:00", NOW, invalid.clone()),
+        ("2026-00-01", "10:00:00", NOW, invalid.clone()),
+        ("2026-13-01", "10:00:00", NOW, invalid.clone()),
+        ("2026-09-00", "10:00:00", NOW, invalid.clone()),
+        ("2026-09-31", "10:00:00", NOW, invalid.clone()),
+        ("2026-12-32", "10:00:00", NOW, invalid.clone()),
+        ("1900-02-29", "10:00:00", NOW, invalid.clone()),
+        ("10100-02-29", "10:00:00", NOW, invalid),
+        ("10000-02-29", "10:00:00", NOW, Ok(true)),
+        ("2000-02-29", "10:00:00", NOW, Ok(false)),
+    ] {
+        assert_eq!(
+            deadline(date, time, now),
+            expected,
+            "{date}T{time} at {now}"
+        );
+    }
+}
+
+#[test]
+fn today_is_the_day_in_riyadh_at_its_limits() {
+    for (date, now, expected) in [
+        ("2026-09-23", "2026-09-22T23:59:59.999999999+03:00", false),
+        ("2026-09-23", "2026-09-23T00:00:00+03:00", true),
+        ("2026-09-24", "2026-09-23T23:59:59.999999999+03:00", false),
+        ("2026-03-01", "2026-03-01T00:00:00+03:00", true),
+        // Midnight in another zone.
+        ("2026-09-23+03:00", NOW, true),
+        ("2026-09-23+02:59", NOW, false),
+        ("2026-09-23+14:59", NOW, true),
+        ("2026-09-22-14:59", NOW, true),
+        ("2026-09-24+14:59", NOW, false),
+        // Before 1970.
+        ("1969-12-31", "1969-12-31T00:00:00+03:00", true),
+        ("1970-01-01", "1969-12-31T23:59:59.500+03:00", false),
+        // The first and the last day of `Timestamp`. Its last three hours are in UTC.
+        ("0000-01-01", "0000-01-01T03:00:00+03:00", true),
+        ("0000-01-02", "0000-01-01T03:00:00+03:00", false),
+        ("-0001-12-31", "0000-01-01T03:00:00+03:00", true),
+        ("9999-12-31", "9999-12-31T20:59:59+03:00", true),
+        ("9999-12-31", "9999-12-31T21:00:00Z", true),
+        ("9999-12-31-01:00", "9999-12-31T21:00:00Z", false),
+        ("10000-01-01", "9999-12-31T21:00:00Z", false),
+        ("10000-01-01", NOW, false),
+        ("262142-12-31", NOW, false),
+        ("-262143-01-01", NOW, true),
+    ] {
+        assert_eq!(
+            run(
+                K::FutureIssueDate,
+                &format!("<cbc:IssueDate>{date}</cbc:IssueDate>"),
+                now
+            ),
+            Ok(vec![expected]),
+            "{date} at {now}"
+        );
+    }
+}
+
+#[test]
+fn delivery_dates_are_compared_in_the_years_1800_to_2099() {
+    for (start, end, expected) in [
+        ("1800-01-02", "1800-01-01", false),
+        ("1800-01-01", "1799-12-31", true),
+        ("2099-12-31", "2099-12-30", false),
+        ("2100-01-01", "2099-12-31", true),
+        ("2024-03-01", "2024-02-29", false),
+        ("2024-02-29", "2024-03-01", true),
+        ("2023-02-29", "2023-02-28", true),
+        ("2024-12-31", "2025-01-01", true),
+        ("2025-01-01", "2024-12-31", false),
+    ] {
+        assert_eq!(
+            run(
+                K::DeliveryOrder,
+                &format!(
+                    "<cac:Delivery><cbc:ActualDeliveryDate>{start}</cbc:ActualDeliveryDate><cbc:LatestDeliveryDate>{end}</cbc:LatestDeliveryDate></cac:Delivery>"
+                ),
+                NOW
+            ),
+            Ok(vec![expected]),
+            "{start} to {end}"
+        );
+    }
 }
