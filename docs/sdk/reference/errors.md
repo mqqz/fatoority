@@ -63,7 +63,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
     | `ResponseDecode`, `RenewalResponse` | A successful answer without a usable result |
     | `Response`, `Unauthorized`, `ServerError` | An HTTP error. Look at `http_status()`: 401 and 403 for credentials, 429 for too many requests, 5xx for the server. |
     | `ClearanceDisabled` | ZATCA says that clearance is disabled. You can [report the same standard invoice](api-client.md#clearance-disabled). |
-    | `ClearedInvoice` | The [cleared invoice](api-client.md#cleared-invoice) is missing, unreadable or not yours, or its signature is not verified. It does not mean that ZATCA rejected the invoice. The `problem` says why, and `http_status` is `None` if you checked the signature. |
+    | `ClearedInvoice` | The [cleared invoice](api-client.md#cleared-invoice) is unreadable or not yours, or its signature is not verified. It does not mean that ZATCA rejected the invoice. The `problem` says why, and `http_status` is `None` if you checked the signature. |
     | `NotAccepted` | From `ensure_accepted()`: ZATCA did not accept the invoice |
 
     The error enums are `#[non_exhaustive]`, so a `match` needs a `_` arm. A `Diagnostic` inside
@@ -359,7 +359,7 @@ A missing or wrong invoice field looks like this:
 | `api_response_too_large` | `http_status`; `limit` in bytes. See [client settings](api-client.md#client-settings). |
 | `api_credentials_response_lost` | `http_status` or null; `message`. A request with an OTP, for first credentials or a renewal, got no complete answer. `transient` and `resend_to_confirm` are false: [get a new OTP](api-client.md#renewal). |
 | `api_not_accepted` | `http_status` or null, `outcome`: `rejected` or `unknown`, `response`: typed validation body |
-| `api_cleared_invoice` | `http_status` or null; `reason`: `not_clearance`, `missing`, `invalid_base64`, `invalid_text`, `invalid_xml`, `field_mismatch`, `invoice_hash_mismatch`, `missing_signature`, `invalid_signature`, `unsupported_signature`, `missing_qr_code` or `invalid_qr_code`; `field`: `uuid`, `id`, `issue_date_time`, `invoice_counter`, `seller` or `buyer` for `field_mismatch`, otherwise null; `message`. See [the cleared invoice](api-client.md#cleared-invoice). |
+| `api_cleared_invoice` | `http_status` or null; `reason`: `not_clearance`, `unreadable_response`, `invalid_base64`, `invalid_text`, `invalid_xml`, `field_mismatch`, `invoice_hash_mismatch`, `missing_signature`, `invalid_signature`, `unsupported_signature`, `missing_qr_code` or `invalid_qr_code`; `field`: `uuid`, `id`, `issue_date_time`, `invoice_counter`, `seller` or `buyer` for `field_mismatch`, otherwise null; `message`. See [the cleared invoice](api-client.md#cleared-invoice). |
 | `api_unauthorized` | `http_status`; `response`: timestamp, status, error, message |
 | `api_server` | `http_status`; `response`: category, code, message |
 | `api_renewal_response` | `http_status`; `reason`: `malformed_body`, `invalid_field` or `unexpected_disposition`; `field` or null. See [renewing credentials](api-client.md#renewal). |
@@ -384,7 +384,8 @@ A missing or wrong invoice field looks like this:
 Errors from the API client (the `api_*` types, `network`, `invalid_response`, `http`,
 `client_state` and `client_config`) also have three booleans, `transient`, `unsent` and `resend_to_confirm`, and
 `retry_after_seconds` if the server asked to wait. They tell you
-[what happened to the request](api-client.md#resubmission). `outcome` is `accepted`, `rejected`, `duplicate` or
+[what happened to the request](api-client.md#resubmission). `transient` and `resend_to_confirm` are false for every
+request [with an OTP](api-client.md#renewal) that left. `outcome` is `accepted`, `rejected`, `duplicate` or
 `unknown` if the error is an answer of ZATCA about the invoice that could be read, and missing otherwise.
 
 The details are made for a log. The SDK does not add the credentials you sent. Of ZATCA's answer:

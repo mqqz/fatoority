@@ -106,31 +106,35 @@ final class ValidationResponse implements ffi.Finalizable {
     }
   }
 
-  /// Get the cleared invoice, after checking that it is the submitted one.
+  /// Get the cleared invoice, after checking that ZATCA accepted it and that it is the
+  /// submitted one.
   ///
-  /// Fails unless ZATCA accepted the clearance request and returned an invoice with the
+  /// Null means that ZATCA accepted the invoice and did not return it. Look for the cleared
+  /// invoice in an earlier response, and do not give the buyer the XML that you submitted.
+  ///
+  /// Fails unless ZATCA accepted the clearance request, and the returned invoice has the
   /// same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
-  /// duplicate works too, if ZATCA returned the invoice again. If it did not, the cleared
-  /// invoice in Base64 is absent: check that first. An error of the details type
+  /// duplicate works too, and fails if its body cannot be read. An error of the details type
   /// `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
   ///
   /// Throws [BindingError] on failure.
-  ClearedInvoice matchClearedInvoice(SignedInvoice submitted) {
+  ClearedInvoice? matchClearedInvoice(SignedInvoice submitted) {
     final result = _fatoora_ValidationResponse_match_cleared_invoice(_ffi, submitted._ffi);
     if (!result.isOk) {
       throw BindingError._fromFfi(result.union.err, []);
     }
-    return ClearedInvoice._fromFfi(result.union.ok, []);
+    return result.union.ok.address == 0 ? null : ClearedInvoice._fromFfi(result.union.ok, []);
   }
 
-  /// Whether the response carries a cleared invoice.
+  /// Whether the response carries a cleared invoice, or one that cannot be read.
   bool clearedInvoiceXmlPresent() {
     final result = _fatoora_ValidationResponse_cleared_invoice_xml_present(_ffi);
     return result;
   }
 
   /// The decoded cleared invoice, or null when the response has none.
-  /// Fails when the content is not base64-encoded UTF-8 text without NUL.
+  /// Fails when the content is not base64-encoded UTF-8 text without NUL, or when the body
+  /// of a duplicate cannot be read.
   ///
   /// Throws [BindingError] on failure.
   String clearedInvoiceXml() {

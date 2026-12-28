@@ -198,11 +198,16 @@ public partial class ValidationResponse: IDisposable
         }
     }
 
+    /// <summary>
+    /// The cleared invoice, after checking that ZATCA accepted it and that it is the submitted one.
+    /// <c>null</c> means that ZATCA accepted the invoice and did not return it. A
+    /// <see cref="ClearedInvoiceException"/> does not mean that ZATCA rejected the invoice.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ClearedInvoice</c> allocated on Rust side.
     /// </returns>
-    public ClearedInvoice MatchClearedInvoice(SignedInvoice submitted)
+    public ClearedInvoice? MatchClearedInvoice(SignedInvoice submitted)
     {
         unsafe
         {
@@ -218,7 +223,7 @@ public partial class ValidationResponse: IDisposable
                 {
                     throw FatooraException.FromNative(new BindingError(result.Err));
                 }
-                return new ClearedInvoice(result.Ok);
+                return result.Ok == null ? null : new ClearedInvoice(result.Ok);
             }
             finally
             {

@@ -302,13 +302,21 @@ async fn every_request_classifies_an_error_status_alike() {
         for body in ["", "<html>gateway</html>", r#"{"message":"why","new":[1]}"#] {
             let server = Server::start(move |_, stream| respond(stream, status, body));
             let client = server.client().build().unwrap();
-            let mut errors = Vec::from(credential_errors(&client).await);
-            errors.push(clear(&client).await.unwrap_err());
-            for error in errors {
+            let [compliance, production, renewal] = credential_errors(&client).await;
+            let clearance = clear(&client).await.unwrap_err();
+            for (error, has_otp) in [
+                (compliance, true),
+                (production, false),
+                (renewal, true),
+                (clearance, false),
+            ] {
                 let context = format!("{status} {body}: {error:?}");
                 assert_eq!(error.http_status(), Some(status), "{context}");
                 assert_eq!(error.kind(), kind, "{context}");
+                // An OTP is taken once, also by a request that ZATCA answered with an error.
+                let transient = transient && !has_otp;
                 assert_eq!(error.is_transient(), transient, "{context}");
+                assert!(!has_otp || !error.should_resend_to_confirm(), "{context}");
                 assert!(!error.is_unsent(), "{context}");
                 assert_eq!(error.retry_after(), None);
                 // The conversion to the shared error and the binding details keep them.
@@ -325,6 +333,25 @@ async fn every_request_classifies_an_error_status_alike() {
     }
 }
 
+/// The stored answer says the same as the call: only the kind of request matters.
+#[test]
+fn no_answer_to_a_request_with_an_otp_asks_to_send_it_again() {
+    let env = Environment::Simulation;
+    // 200 with `{}` has no credentials, so they are lost.
+    for status in [200, 400, 401, 403, 429, 500, 503] {
+        let compliance = ComplianceCsid::decode_response(env, status, b"{}").unwrap_err();
+        let renewal = RenewalOutcome::decode_response(env, status, b"{}").unwrap_err();
+        for error in [compliance, renewal] {
+            assert_eq!(error.http_status(), Some(status));
+            assert!(!error.is_transient(), "{error:?}");
+            assert!(!error.should_resend_to_confirm(), "{error:?}");
+        }
+        // The exchange for production credentials has no OTP.
+        let production = ProductionCsid::decode_response(env, status, b"{}").unwrap_err();
+        assert_eq!(production.is_transient(), status >= 429, "{production:?}");
+    }
+}
+
 #[test]
 fn text_that_is_not_utf8_is_never_repaired() {
     let mut body = format!(
@@ -336,22 +363,26 @@ fn text_that_is_not_utf8_is_never_repaired() {
     let env = Environment::Simulation;
     let mut accepted = CLEARED.as_bytes().to_vec();
     accepted.insert(2, 0xff);
-    for (error, credentials) in [
+    for (error, credentials, has_otp) in [
         (
             ComplianceCsid::decode_response(env, 200, &body).unwrap_err(),
+            true,
             true,
         ),
         (
             ProductionCsid::decode_response(env, 200, &body).unwrap_err(),
             true,
+            false,
         ),
         (
             RenewalOutcome::decode_response(env, 200, &body).unwrap_err(),
+            true,
             true,
         ),
         (
             ValidationResponse::decode_response(InvoiceOperation::Clearance, 200, &accepted)
                 .unwrap_err(),
+            false,
             false,
         ),
     ] {
@@ -366,7 +397,7 @@ fn text_that_is_not_utf8_is_never_repaired() {
             details(error),
             serde_json::json!({
                 "type": "api_response_encoding", "http_status": 200,
-                "transient": false, "unsent": false, "resend_to_confirm": true,
+                "transient": false, "unsent": false, "resend_to_confirm": !has_otp,
             })
         );
     }

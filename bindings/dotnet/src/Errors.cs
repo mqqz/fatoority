@@ -69,9 +69,9 @@ public class FatooraException : Exception
     /// It does not say what happened to this request. Unless <see cref="IsUnsent"/> is true,
     /// ZATCA may already have accepted the invoice, so send the same signed XML again. A copy
     /// that you sign again has the same hash, but it is not the document that ZATCA may have.
-    /// <para>It is false if a request with an OTP, for first credentials or a renewal, got no
-    /// complete answer (the details type <c>api_credentials_response_lost</c>). ZATCA takes an
-    /// OTP once, so get a new one.</para>
+    /// <para>It is false for a request with an OTP that left, for first credentials or a renewal,
+    /// also after HTTP 429 or 5xx. ZATCA takes an OTP once, so get a new one before you ask
+    /// again.</para>
     /// </remarks>
     public bool IsTransient => Detail("transient") is { ValueKind: JsonValueKind.True };
 
@@ -222,7 +222,7 @@ public class ParseException : FatooraException
 }
 
 /// <summary>
-/// The cleared invoice in a response is missing, unreadable or not the submitted one, or its
+/// The cleared invoice in a response is unreadable or not the submitted one, or its
 /// signature could not be verified (code 3).
 /// </summary>
 /// <remarks>
@@ -235,7 +235,7 @@ public class ClearedInvoiceException : ParseException
     public ClearedInvoiceException(string message, string detailsJson = "{}") : base(message, detailsJson) { }
 
     /// <summary>
-    /// What is wrong, such as <c>missing</c> or <c>invoice_hash_mismatch</c>. New reasons can appear in any version.
+    /// What is wrong, such as <c>invalid_xml</c> or <c>invoice_hash_mismatch</c>. New reasons can appear in any version.
     /// </summary>
     public string Reason => Text(DetailsJson, "reason") ?? "";
 

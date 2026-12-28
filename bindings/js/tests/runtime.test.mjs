@@ -441,7 +441,12 @@ test('a cleared invoice is matched with the submitted one', () => {
     return true;
   };
   const other = JSON.stringify({ ...JSON.parse(synthetic), clearedInvoice: null });
-  assert.throws(() => decode(other, 208).matchClearedInvoice(submitted), problem('missing'));
+  assert.equal(decode(other, 208).matchClearedInvoice(submitted), null);
+  // Cut off: the invoice may have been in it.
+  const cut = decode(synthetic.trimEnd().slice(0, -1), 208);
+  assert.equal(cut.outcome, sdk.InvoiceOutcome.Duplicate);
+  assert.throws(() => cut.matchClearedInvoice(submitted), problem('unreadable_response'));
+  assert.throws(() => cut.clearedInvoiceXml, problem('unreadable_response'));
   const malformed = JSON.stringify({ ...JSON.parse(synthetic), clearedInvoice: 'PEludm9pY2U+' });
   assert.throws(() => decode(malformed).matchClearedInvoice(submitted), problem('invalid_xml'));
   assert.throws(() => decode(synthetic, 200, sdk.InvoiceOperation.Reporting).matchClearedInvoice(submitted), problem('not_clearance'));
@@ -778,6 +783,15 @@ test('an oversized credential error is decoded from its status', async () => {
       assert.deepEqual(e.details, { type: 'api_credentials_response_lost', http_status: 200, message: 'broken', transient: false, unsent: false, resend_to_confirm: false });
       return true;
     });
+  }
+  // Nor is a complete error answer a reason to use the OTP again.
+  for (const status of [429, 503]) {
+    const refused = new sdk.ZatcaClient(config, { fetch: async () => new Response('later', { status, headers: { 'Retry-After': '9' } }) });
+    const asked = (e) => [e.constructor, e.httpStatus, e.retryAfterMs, e.isTransient, e.shouldResendToConfirm];
+    for (const send of [(c) => c.requestComplianceCsid(csr, '123345'), (c) => c.renewCsid(pcsid(), csr, '123345')]) {
+      await assert.rejects(send(refused), (e) => { assert.deepEqual(asked(e), [sdk.ApiError, status, 9000, false, false]); return true; });
+    }
+    await assert.rejects(refused.requestProductionCsid(ccsid()), (e) => e.httpStatus === status && e.isTransient);
   }
   // The exchange for production credentials has no OTP.
   await assert.rejects(failed.requestProductionCsid(ccsid()), (e) => e.details.type === 'network' && e.shouldResendToConfirm);

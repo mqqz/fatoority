@@ -147,6 +147,12 @@ public class JavaContractsTest {
             assertEquals(submitted.getInvoiceHash(), cleared.getInvoiceHash());
             assertEquals(response.getClearedInvoiceXml(), cleared.getXml());
         }
+        // ZATCA can accept an invoice without returning it.
+        try (SignedInvoice submitted = SignedInvoice.fromXml(xml);
+             ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Clearance, 208, new byte[0]);
+             ClearedInvoice cleared = response.matchClearedInvoice(submitted)) {
+            assertNull(cleared);
+        }
     }
 
     @Test public void javaSignsWithAnExternalKey() throws Exception {

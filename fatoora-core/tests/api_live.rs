@@ -380,7 +380,8 @@ async fn clear_invoice_with_live_pcsid() {
 
     let cleared = clearance_response
         .match_cleared_invoice(&signed_invoice)
-        .expect("the cleared invoice is the submitted one");
+        .expect("the cleared invoice is the submitted one")
+        .expect("the sandbox returns the invoice");
     // The certificate in the sandbox's answer does not belong to its signature.
     assert!(matches!(
         cleared.verify_signature(),

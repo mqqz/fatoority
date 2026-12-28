@@ -45,6 +45,11 @@ The captures are in `fatoora-core/tests/fixtures/renewal`, without credentials. 
   complete answer is `CredentialsResponseLost`, for which `is_transient` and
   `should_resend_to_confirm` are false (issue 177). Whether the old credentials still work
   depends on which answer was lost.
+- **HTTP 429 or 5xx to a request with an OTP.** The staff answers speak of a request that failed, and
+  not of a gateway that refused it before ZATCA read the OTP. The same OTP may still work then. The
+  error does not count on it: `is_transient` and `should_resend_to_confirm` are false for every
+  answer to such a request. Asking for a new OTP is one step in the portal, and trying the old one
+  can give `Invalid-OTP`, which hides the first problem.
 - **Invoices signed before a renewal.** We found no ZATCA statement on whether an invoice that
   was signed with the old certificate can be reported with the new credentials. The client does
   not compare the two.

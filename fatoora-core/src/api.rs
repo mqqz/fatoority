@@ -242,10 +242,11 @@ impl ZatcaError {
     /// The client never retries on its own.
     ///
     /// A request with an OTP is different, for first credentials or for a renewal. ZATCA
-    /// takes an OTP once, also for a request that failed, so the same request cannot work
-    /// later. Without a complete answer it is
-    /// [`CredentialsResponseLost`](Self::CredentialsResponseLost), and this is `false`: get a
-    /// new OTP before you ask again.
+    /// takes an OTP once, also for a request that failed, so do not count on the same request
+    /// working later. This is `false` for every such request that left, also after HTTP 429 or
+    /// 5xx: wait if there is a [`retry_after`](Self::retry_after), and get a new OTP before you
+    /// ask again. Without a complete answer the error is
+    /// [`CredentialsResponseLost`](Self::CredentialsResponseLost).
     ///
     /// After a renewal without a complete answer, the new credentials are lost with it, and
     /// the current ones may be gone too. They are expected to keep working if the lost answer
@@ -253,12 +254,10 @@ impl ZatcaError {
     /// revoked them. The device list of the Fatoora portal shows the state of the device.
     pub fn is_transient(&self) -> bool {
         match self {
-            Self::ConnectFailed(_)
-            | Self::NetworkError(_)
-            | Self::ResponseRead { .. }
-            | Self::ServerError(_) => true,
+            Self::ConnectFailed(_) | Self::NetworkError(_) | Self::ResponseRead { .. } => true,
+            Self::ServerError(response) => !response.had_otp,
             Self::Response(response) => {
-                matches!(response.http_status(), 429 | 500..=599)
+                !response.had_otp && matches!(response.http_status(), 429 | 500..=599)
             }
             _ => false,
         }
@@ -293,8 +292,9 @@ impl ZatcaError {
     ///   that was already reported is [`InvoiceOutcome::Duplicate`] only on that second,
     ///   complete answer.
     ///
-    /// Only ask about the error of a report or a clearance. The error does not know its
-    /// request, so a timeout is `true` for every other request too.
+    /// Only ask about the error of a report or a clearance. A timeout is `true` for a compliance
+    /// check and for the exchange for production credentials too. It is `false` for every
+    /// request with an OTP.
     ///
     /// # Examples
     /// The example is the answer for one error, not a retry policy. A queue also needs a limit
@@ -313,7 +313,10 @@ impl ZatcaError {
     /// ```
     pub fn should_resend_to_confirm(&self) -> bool {
         match self {
-            Self::NetworkError(_) | Self::ResponseDecode { .. } | Self::ResponseEncoding(_) => true,
+            Self::NetworkError(_) => true,
+            Self::ResponseDecode { response, .. } | Self::ResponseEncoding(response) => {
+                !response.had_otp
+            }
             // A refusal is one without its message too.
             Self::ResponseRead { http_status, .. } | Self::ResponseTooLarge { http_status, .. } => {
                 response::leaves_outcome_open(*http_status)
@@ -390,9 +393,16 @@ impl ZatcaError {
         }
     }
 
-    /// The error of a request with an OTP: an answer that did not arrive completely cannot be
-    /// asked for again.
-    pub(crate) fn of_otp_request(self) -> Self {
+    /// The error of a request with an OTP, which cannot be sent again. An answer that did not
+    /// arrive completely is lost.
+    pub(crate) fn of_otp_request(mut self) -> Self {
+        match &mut self {
+            Self::Response(response)
+            | Self::ResponseEncoding(response)
+            | Self::ResponseDecode { response, .. } => response.had_otp = true,
+            Self::ServerError(response) => response.had_otp = true,
+            _ => {}
+        }
         let (http_status, message) = match self {
             Self::NetworkError(message) => (None, message),
             Self::ResponseRead {
@@ -591,6 +601,9 @@ pub struct ValidationResponse {
     operation: Option<InvoiceOperation>,
     #[serde(rename = "clearedInvoice")]
     cleared_invoice: Option<String>,
+    /// A clearance 208 had a body that may have the invoice, but could not be read.
+    #[serde(skip)]
+    cleared_invoice_unreadable: bool,
     #[serde(rename = "validationResults")]
     validation_results: ValidationResults,
     #[serde(rename = "reportingStatus")]
@@ -663,10 +676,14 @@ pub struct ValidationResults {
 }
 
 impl ValidationResults {
-    /// Returns the informational messages (`infoMessages`), which ZATCA may
-    /// send as a single object or a list.
-    pub fn info_messages(&self) -> &MessageList {
-        &self.info_messages
+    /// Returns the informational messages (`infoMessages`). ZATCA may send one of them
+    /// without a list: that is a slice of one here, and serializes as ZATCA sent it.
+    pub fn info_messages(&self) -> &[ValidationMessage] {
+        match &self.info_messages {
+            MessageList::One(message) => std::slice::from_ref(message),
+            MessageList::Many(messages) => messages,
+            MessageList::Empty => &[],
+        }
     }
 
     /// Returns the warning messages (`warningMessages`).
@@ -724,16 +741,13 @@ impl ValidationMessage {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// `infoMessages` in the form in which ZATCA sent it, to serialize it the same way.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(untagged)]
-#[derive(Default)]
-/// Message list returned by the API.
-pub enum MessageList {
-    /// A single message object.
+enum MessageList {
     One(ValidationMessage),
-    /// A list of messages.
     Many(Vec<ValidationMessage>),
-    /// No messages (field absent or `null`).
+    /// The field is absent or `null`.
     #[default]
     Empty,
 }
@@ -777,6 +791,8 @@ pub struct ServerErrorResponse {
     http_status: Option<u16>,
     #[serde(skip)]
     retry_after: Option<std::time::Duration>,
+    #[serde(skip)]
+    had_otp: bool,
     category: Option<String>,
     code: Option<String>,
     message: Option<String>,
@@ -1939,10 +1955,9 @@ mod tests {
         }"#;
 
         let parsed: ValidationResponse = serde_json::from_str(payload).expect("deserialize");
-        match parsed.validation_results.info_messages {
-            MessageList::One(msg) => assert_eq!(msg.code.as_deref(), Some("XSD_ZATCA_VALID")),
-            other => panic!("expected single info message, got {:?}", other),
-        }
+        let info = parsed.validation_results().info_messages();
+        assert_eq!(info.len(), 1);
+        assert_eq!(info[0].code(), Some("XSD_ZATCA_VALID"));
     }
 
     #[test]
@@ -1977,10 +1992,7 @@ mod tests {
         }"#;
 
         let parsed: ValidationResponse = serde_json::from_str(payload).expect("deserialize");
-        match parsed.validation_results.info_messages {
-            MessageList::Many(list) => assert_eq!(list.len(), 1),
-            other => panic!("expected info list, got {:?}", other),
-        }
+        assert_eq!(parsed.validation_results().info_messages().len(), 1);
         assert_eq!(parsed.validation_results.error_messages.len(), 1);
     }
 
@@ -1999,10 +2011,7 @@ mod tests {
         }"#;
 
         let parsed: ValidationResponse = serde_json::from_str(payload).expect("deserialize");
-        assert!(matches!(
-            parsed.validation_results.info_messages,
-            MessageList::Empty
-        ));
+        assert!(parsed.validation_results().info_messages().is_empty());
     }
 
     #[test]
@@ -2063,16 +2072,13 @@ mod tests {
         assert_eq!(warning.status().map(ValidationStatus::as_str), Some("WARN"));
         assert_eq!(results.error_messages().len(), 0);
 
-        match results.info_messages() {
-            MessageList::One(message) => {
-                assert_eq!(message.message_type(), Some(&MessageType::Info));
-                assert_eq!(message.code(), Some("INFO_CODE"));
-                assert_eq!(message.category(), Some("Info"));
-                assert_eq!(message.message(), Some("ok"));
-                assert_eq!(message.status(), Some(&ValidationStatus::Pass));
-            }
-            _ => panic!("expected info message"),
-        }
+        assert_eq!(results.info_messages().len(), 1);
+        let message = &results.info_messages()[0];
+        assert_eq!(message.message_type(), Some(&MessageType::Info));
+        assert_eq!(message.code(), Some("INFO_CODE"));
+        assert_eq!(message.category(), Some("Info"));
+        assert_eq!(message.message(), Some("ok"));
+        assert_eq!(message.status(), Some(&ValidationStatus::Pass));
     }
 
     #[test]
@@ -2091,6 +2097,7 @@ mod tests {
         let server_error = ServerErrorResponse {
             http_status: Some(500),
             retry_after: None,
+            had_otp: false,
             category: Some("Server".into()),
             code: Some("ERR".into()),
             message: Some("boom".into()),

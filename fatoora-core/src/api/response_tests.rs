@@ -287,7 +287,7 @@ fn sending_the_same_xml_again_confirms_only_what_the_resubmission_table_says() {
         (
             ZatcaError::ClearedInvoice {
                 http_status: Some(200),
-                problem: ClearedInvoiceProblem::Missing,
+                problem: ClearedInvoiceProblem::InvalidXml,
             },
             false,
         ),
@@ -623,12 +623,9 @@ async fn unbuildable_requests_are_not_transient() {
 }
 
 fn all_messages(results: &ValidationResults) -> Vec<&ValidationMessage> {
-    let info: Vec<&ValidationMessage> = match results.info_messages() {
-        MessageList::One(message) => vec![message],
-        MessageList::Many(messages) => messages.iter().collect(),
-        MessageList::Empty => Vec::new(),
-    };
-    info.into_iter()
+    results
+        .info_messages()
+        .iter()
         .chain(results.warning_messages())
         .chain(results.error_messages())
         .collect()
@@ -765,7 +762,7 @@ fn status_enums_serde_round_trip_as_plain_strings() {
         results.status(),
         Some(&ValidationStatus::Other("PARTIAL".into()))
     );
-    let MessageList::One(info) = results.info_messages() else {
+    let [info] = results.info_messages() else {
         panic!("expected one info message");
     };
     assert_eq!(

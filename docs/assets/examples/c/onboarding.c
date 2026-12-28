@@ -55,17 +55,12 @@ FatooraStatus clear_invoice(const FatooraZatcaClient *client, const FatooraSigne
     FatooraValidationResponse *response = NULL;
     FatooraStatus status = fatoora_zatca_client_clear_standard_invoice(
         client, invoice, credentials, "en", &response, error);
-    char *encoded = NULL;
     FatooraClearedInvoice *cleared = NULL;
     *xml = NULL;
-    if (status == FATOORA_OK) status = fatoora_validation_response_ensure_accepted(response, error);
     if (status == FATOORA_OK)
-        status = fatoora_validation_response_cleared_invoice_base64(response, &encoded, error);
-    if (status == FATOORA_OK && encoded)
         status = fatoora_validation_response_match_cleared_invoice(response, invoice, &cleared, error);
     if (status == FATOORA_OK && cleared) status = fatoora_cleared_invoice_xml(cleared, xml, error);
     fatoora_cleared_invoice_free(cleared);
-    fatoora_string_free(encoded);
     fatoora_validation_response_free(response);
     return status;
 }

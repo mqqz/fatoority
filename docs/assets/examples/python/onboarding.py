@@ -31,10 +31,8 @@ def clear(client: ZatcaClient, invoice: SignedInvoice, credentials: ProductionCs
     Any other problem raises an error.
     """
     response = client.clear_standard_invoice(invoice, credentials)
-    response.ensure_accepted()
-    if response.cleared_invoice_base64 is None:
-        return None
-    return response.match_cleared_invoice(invoice).xml
+    cleared = response.match_cleared_invoice(invoice)
+    return cleared.xml if cleared else None
 # --8<-- [end:clear]
 
 

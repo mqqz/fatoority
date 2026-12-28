@@ -149,21 +149,24 @@ class ValidationResponse internal constructor (
     }
 
     /**
-     * Get the cleared invoice, after checking that it is the submitted one.
+     * Get the cleared invoice, after checking that ZATCA accepted it and that it is the
+     * submitted one.
      *
-     * Fails unless ZATCA accepted the clearance request and returned an invoice with the
+     * Null means that ZATCA accepted the invoice and did not return it. Look for the cleared
+     * invoice in an earlier response, and do not give the buyer the XML that you submitted.
+     *
+     * Fails unless ZATCA accepted the clearance request, and the returned invoice has the
      * same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
-     * duplicate works too, if ZATCA returned the invoice again. If it did not, the cleared
-     * invoice in Base64 is absent: check that first. An error of the details type
+     * duplicate works too, and fails if its body cannot be read. An error of the details type
      * `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
      */
-    fun matchClearedInvoice(submitted: SignedInvoice): Result<ClearedInvoice> {
+    fun matchClearedInvoice(submitted: SignedInvoice): Result<ClearedInvoice?> {
 
         val returnVal = lib.fatoora_ValidationResponse_match_cleared_invoice(handle, submitted.handle);
         val nativeOkVal = returnVal.getNativeOk();
-        if (nativeOkVal != null) {
+        if (returnVal.isOk == 1.toByte()) {
             val selfEdges: List<Any> = listOf()
-            val handle = nativeOkVal
+            val handle = nativeOkVal ?: return Result.success(null)
             val returnOpaque = ClearedInvoice(handle, selfEdges, true)
             return returnOpaque.ok()
         } else {
@@ -175,7 +178,7 @@ class ValidationResponse internal constructor (
     }
 
     /**
-     * Whether the response carries a cleared invoice.
+     * Whether the response carries a cleared invoice, or one that cannot be read.
      */
     fun clearedInvoiceXmlPresent(): Boolean {
 
@@ -185,7 +188,8 @@ class ValidationResponse internal constructor (
 
     /**
      * The decoded cleared invoice, or null when the response has none.
-     * Fails when the content is not base64-encoded UTF-8 text without NUL.
+     * Fails when the content is not base64-encoded UTF-8 text without NUL, or when the body
+     * of a duplicate cannot be read.
      */
     fun clearedInvoiceXml(): Result<String> {
         val write = DW.lib.diplomat_buffer_write_create(0)

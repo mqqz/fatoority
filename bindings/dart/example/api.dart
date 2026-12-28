@@ -68,13 +68,11 @@ Future<String?> clearInvoice(
   ProductionCsid credentials,
 ) async {
   final response = await client.clearStandardInvoice(invoice, credentials);
-  response.ensureAccepted();
-  if (response.clearedInvoiceBase64 == null) return null;
   final cleared = response.matchClearedInvoice(invoice);
   try {
-    return cleared.xml;
+    return cleared?.xml;
   } finally {
-    cleared.dispose();
+    cleared?.dispose();
   }
 }
 // --8<-- [end:clear]

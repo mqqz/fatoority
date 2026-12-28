@@ -596,8 +596,14 @@ static void cleared_invoice(const char *fixture) {
     assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, 208, NULL, 0,
         &response, &error) == FATOORA_OK);
     assert(fatoora_validation_response_ensure_accepted(response, &error) == FATOORA_OK);
+    assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_OK);
+    assert(!cleared && !error);
+    fatoora_validation_response_free(response);
+    /* One that cannot be read is not one without an invoice. */
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, 208, (const uint8_t *)"{", 1,
+        &response, &error) == FATOORA_OK);
     assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_PARSE);
-    assert(!cleared && error);
+    assert(!cleared && error && strstr(fatoora_error_details_json(error), "unreadable_response"));
     fatoora_error_free(error);
     error = NULL;
     fatoora_validation_response_free(response);

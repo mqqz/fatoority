@@ -45,6 +45,9 @@ The old names still work and are deprecated.
   instead of the text in `message`. The error also covers the new checks below. Its kind
   is always `Parse`.
 
+- `ValidationResults::info_messages` returns `&[ValidationMessage]`, like `warning_messages` and
+  `error_messages`, and `MessageList` is removed. ZATCA sends one message without a list
+  sometimes, and every caller had to match that. The JSON of a response is the same.
 - An identifier that is added before its party fails the build: `seller_identifier` before
   `seller`, or `buyer_identifier` before `buyer`, is `Missing` for `Seller` or `Buyer`. The
   identifier was kept for the party that came later. See
@@ -71,6 +74,9 @@ The old names still work and are deprecated.
   `ResponseTooLarge`. `is_transient()` and `should_resend_to_confirm()` are `false` for it,
   because ZATCA takes an OTP once: get a new one. The kind is still `Network`. The exchange for
   production credentials has no OTP and is unchanged.
+- `is_transient()` and `should_resend_to_confirm()` are `false` for every answer to a request with
+  an OTP, also a complete HTTP 429 or 5xx. They said that the same request may work later.
+  `http_status()` and `retry_after()` are the same as before.
 - Serialized `CsidCredentials` have a `kind`, `"compliance"` or `"production"`, and loading them
   as the other type is an error. Before, compliance credentials loaded as production ones, and
   the client then reported and cleared with them. Credentials saved before 0.9 have no `kind`
@@ -136,7 +142,11 @@ The old names still work and are deprecated.
   `ClientConfigProblem::SandboxOnly`.
 - `ValidationResponse::match_cleared_invoice` checks that the cleared invoice in a
   response is the one you submitted, and returns it as a `ClearedInvoice` with the exact
-  XML, UUID, invoice hash and QR code. `ClearedInvoice::verify_signature` checks the new
+  XML, UUID, invoice hash and QR code. It is `None` if ZATCA accepted the invoice without
+  returning it; a rejection, another kind of response and another invoice are errors. So is a
+  duplicate (HTTP 208) whose body cannot be read: `UnreadableResponse`, also for
+  `cleared_invoice_xml`, which gave `None`. If only another field is wrong, the invoice is kept.
+  `ClearedInvoice::verify_signature` checks the new
   signature with the certificate in the invoice. It does not check whose certificate that
   is, and always fails in the sandbox, which returns a certificate that does not match.
 - `LineItem::gross_amount` gives the amount of a line with VAT (KSA-12), as the XML states it,
@@ -393,6 +403,8 @@ The old names still work and are deprecated.
   again. It is not transient and does not ask to send again, because ZATCA takes an OTP once.
   The clients of JavaScript and Dart cannot tell a failed connection from a lost answer, and
   give this error for both.
+- A complete HTTP 429 or 5xx to such a request is not transient either, and does not ask to send
+  again.
 - A refused request for credentials, such as one with a wrong OTP, is an API error with
   the HTTP status, and HTTP 401 an unauthorized error. Both were parse errors. A successful
   response that is not UTF-8 is a parse error of the type `api_response_encoding`.
@@ -473,7 +485,8 @@ The old names still work and are deprecated.
 - The client setting `disable_sandbox_clearance`, in each language's spelling, as in Rust. For
   simulation and production it is an invalid-input error with the reason `sandbox_only`.
 - `match_cleared_invoice` on a response and the class `ClearedInvoice`, as in Rust and in
-  each language's spelling. Every problem with a cleared invoice is a `ClearedInvoiceError`
+  each language's spelling. The result is null if ZATCA accepted the invoice without
+  returning it, and an error if a duplicate could not be read. Every problem with a cleared invoice is a `ClearedInvoiceError`
   (`ClearedInvoiceException` in C#, Kotlin, Java and Dart) with a `reason`, and a `field` if
   one differs. It extends the parse error that 0.8 gave. In C and C++ the details type
   `api_cleared_invoice` has both.

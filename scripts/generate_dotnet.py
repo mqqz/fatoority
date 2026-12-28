@@ -119,6 +119,10 @@ SUMMARIES = {
         "into it yourself. ZATCA only recognises a duplicate for 24 hours. <c>false</c> for a compliance",
         "check, which neither reports nor clears the invoice. For a request without a response, see",
         '<see cref="FatooraException.ShouldResendToConfirm"/>.'),
+    ("ValidationResponse", "MatchClearedInvoice"): (
+        "The cleared invoice, after checking that ZATCA accepted it and that it is the submitted one.",
+        "<c>null</c> means that ZATCA accepted the invoice and did not return it. A",
+        '<see cref="ClearedInvoiceException"/> does not mean that ZATCA rejected the invoice.'),
 }
 # Wrappers only used by the hand-written code in bindings/dotnet/src: `FatooraException`
 # replaces the first, and `ZatcaClientOptions` the second.

@@ -194,6 +194,8 @@ impl InvoiceOperation {
 #[derive(Clone, PartialEq, Eq)]
 pub struct HttpResponseError {
     pub(super) retry_after: Option<std::time::Duration>,
+    /// Whether the request had an OTP, so that it cannot be sent again.
+    pub(super) had_otp: bool,
     http_status: u16,
     body: String,
     validation_response: Option<ValidationResponse>,
@@ -215,6 +217,7 @@ impl HttpResponseError {
         let validation_response = serde_json::from_str(&body).ok();
         Self {
             retry_after: None,
+            had_otp: false,
             http_status,
             body,
             validation_response,
@@ -315,6 +318,7 @@ impl ValidationResponse {
         let failed = |validation_response| {
             Box::new(HttpResponseError {
                 retry_after: None,
+                had_otp: false,
                 http_status: status,
                 body,
                 validation_response,
@@ -388,6 +392,7 @@ impl ValidationResponse {
             http_status: Some(status),
             operation: Some(operation),
             cleared_invoice: None,
+            cleared_invoice_unreadable: false,
             validation_results: super::ValidationResults::default(),
             reporting_status: None,
             clearance_status: None,
@@ -506,7 +511,8 @@ impl ValidationResponse {
 
     /// Exact base64 field returned by the gateway; presence does not establish authenticity.
     /// Prefer [`match_cleared_invoice`](Self::match_cleared_invoice), which also compares it
-    /// with the submitted invoice.
+    /// with the submitted invoice, and fails for a duplicate that could not be read. This is
+    /// `None` then.
     pub fn cleared_invoice_base64(&self) -> Option<&str> {
         self.cleared_invoice.as_deref()
     }
@@ -517,8 +523,15 @@ impl ValidationResponse {
     ///
     /// # Errors
     /// Returns [`ZatcaError::ClearedInvoice`] if the field is not valid base64 or
-    /// decodes to empty content, content containing NUL, or invalid UTF-8.
+    /// decodes to empty content, content containing NUL, or invalid UTF-8, or if the body of a
+    /// clearance 208 could not be read
+    /// ([`UnreadableResponse`](super::ClearedInvoiceProblem::UnreadableResponse)). A
+    /// deserialized response no longer knows the last one.
     pub fn cleared_invoice_xml(&self) -> Result<Option<String>, ZatcaError> {
+        if self.cleared_invoice_unreadable {
+            let problem = super::ClearedInvoiceProblem::UnreadableResponse;
+            return Err(self.cleared_invoice_error(problem));
+        }
         self.cleared_invoice_base64()
             .map(super::cleared::decode_xml)
             .transpose()
@@ -571,11 +584,23 @@ pub(super) async fn read_validation_response(
 
 /// Keep the usable fields of a partial duplicate body, such as a clearance
 /// 208 that returns `clearedInvoice` without `validationResults`.
+///
+/// If the body may have had an invoice that is lost here, the response says so.
 fn lenient_duplicate(body: &str, status: u16, operation: InvoiceOperation) -> ValidationResponse {
+    let is_clearance = operation == InvoiceOperation::Clearance;
+    let mut empty = ValidationResponse::empty(status, operation);
     let mut value = match serde_json::from_str::<serde_json::Value>(body) {
         Ok(serde_json::Value::Object(map)) => map,
-        _ => return ValidationResponse::empty(status, operation),
+        _ => {
+            empty.cleared_invoice_unreadable = is_clearance && !body.trim().is_empty();
+            return empty;
+        }
     };
+    match value.get("clearedInvoice") {
+        None | Some(serde_json::Value::Null) => {}
+        Some(serde_json::Value::String(invoice)) => empty.cleared_invoice = Some(invoice.clone()),
+        Some(_) => empty.cleared_invoice_unreadable = is_clearance,
+    }
     if !value
         .get("validationResults")
         .is_some_and(serde_json::Value::is_object)
@@ -588,6 +613,6 @@ fn lenient_duplicate(body: &str, status: u16, operation: InvoiceOperation) -> Va
             parsed.operation = Some(operation);
             parsed
         }
-        Err(_) => ValidationResponse::empty(status, operation),
+        Err(_) => empty,
     }
 }

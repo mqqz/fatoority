@@ -556,7 +556,7 @@ compliance.Dispose(); client.Dispose();
     using var submitted = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(clearance, "submitted.xml")));
     var synthetic = File.ReadAllBytes(Path.Combine(clearance, "synthetic-200.json"));
     using var stamped = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 208, synthetic);
-    using var cleared = stamped.MatchClearedInvoice(submitted);
+    using var cleared = stamped.MatchClearedInvoice(submitted)!;
     Check(cleared.Xml == stamped.ClearedInvoiceXml, "Exact cleared XML");
     using var submittedData = submitted.Data();
     Check(cleared.Uuid == submittedData.Uuid && cleared.InvoiceHash == submitted.InvoiceHash, "Cleared invoice identity");
@@ -564,7 +564,7 @@ compliance.Dispose(); client.Dispose();
     cleared.VerifySignature();
     using var sandboxResponse = ValidationResponse.DecodeResponse(
         InvoiceOperation.Clearance, 202, File.ReadAllBytes(Path.Combine(clearance, "sandbox-202.json")));
-    using var sandboxCleared = sandboxResponse.MatchClearedInvoice(submitted);
+    using var sandboxCleared = sandboxResponse.MatchClearedInvoice(submitted)!;
     NotUsable(() => sandboxCleared.VerifySignature(), "invalid_signature");
     using var clearedSigner = cleared.SignerCertificate();
     Check(cleared.Xml.Contains(Convert.ToBase64String(Copy(clearedSigner.ToDer()))), "Signer certificate of a cleared invoice");
@@ -579,7 +579,9 @@ compliance.Dispose(); client.Dispose();
     using var checkedOnly = ValidationResponse.DecodeResponse(InvoiceOperation.Compliance, 200, synthetic);
     NotUsable(() => checkedOnly.MatchClearedInvoice(submitted), "not_clearance", null, 200);
     using var withoutInvoice = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 208, Array.Empty<byte>());
-    NotUsable(() => withoutInvoice.MatchClearedInvoice(submitted), "missing", null, 208);
+    Check(withoutInvoice.MatchClearedInvoice(submitted) is null, "Accepted without a cleared invoice");
+    using var unreadable = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 208, new byte[] { (byte)'{' });
+    NotUsable(() => unreadable.MatchClearedInvoice(submitted), "unreadable_response", null, 208);
 }
 {
     var reported = Encoding.UTF8.GetBytes("{\"operation\":\"Clearance\",\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}");

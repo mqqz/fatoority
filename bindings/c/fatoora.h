@@ -1652,6 +1652,8 @@ FatooraStatus fatoora_validation_response_should_resend_to_confirm(const Fatoora
     FatooraError **error);
 FatooraStatus fatoora_validation_response_ensure_accepted(const FatooraValidationResponse *self,
     FatooraError **error);
+/* The cleared invoice, after checking that ZATCA accepted it and that it is the submitted one.
+ * FATOORA_OK with NULL in *out means that ZATCA accepted the invoice and did not return it. */
 FatooraStatus fatoora_validation_response_match_cleared_invoice(const FatooraValidationResponse *self,
     const FatooraSignedInvoice *submitted,
     FatooraClearedInvoice **out,

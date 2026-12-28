@@ -106,9 +106,9 @@ class FatooraException implements Exception {
   /// [InvoiceOutcome.duplicate]. A copy that you sign again has the same hash,
   /// but it is not the document that ZATCA may have.
   ///
-  /// It is false if a request with an OTP, for first credentials or a renewal,
-  /// got no complete answer (the details type `api_credentials_response_lost`).
-  /// ZATCA takes an OTP once, so get a new one.
+  /// It is false for a request with an OTP that left, for first credentials or a
+  /// renewal, also after HTTP 429 or 5xx. ZATCA takes an OTP once, so get a new
+  /// one before you ask again.
   bool get isTransient => details['transient'] == true;
 
   /// Whether the request certainly never left, because it could not be prepared.
@@ -216,7 +216,7 @@ class ParseException extends FatooraException {
   String get _name => 'ParseException';
 }
 
-/// The cleared invoice in a response is missing, unreadable or not the submitted
+/// The cleared invoice in a response is unreadable or not the submitted
 /// one, or its signature could not be verified.
 ///
 /// It does not mean that ZATCA rejected the invoice, so do not issue the invoice
@@ -226,7 +226,7 @@ class ClearedInvoiceException extends ParseException {
   /// Creates an exception of kind [ErrorKind.parse].
   ClearedInvoiceException(super.message, {super.details});
 
-  /// What is wrong, such as `missing` or `invoice_hash_mismatch`. New reasons can
+  /// What is wrong, such as `invalid_xml` or `invoice_hash_mismatch`. New reasons can
   /// appear in any version.
   String get reason => switch (details['reason']) {
     final String reason => reason,

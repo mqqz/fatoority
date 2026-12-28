@@ -55,9 +55,9 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
      * already have accepted the invoice, so send the same signed XML again. A copy that you
      * sign again has the same hash, but it is not the document that ZATCA may have.
      *
-     * It is false if a request with an OTP, for first credentials or a renewal, got no
-     * complete answer (the details type `api_credentials_response_lost`). ZATCA takes an OTP
-     * once, so get a new one.
+     * It is false for a request with an OTP that left, for first credentials or a renewal,
+     * also after HTTP 429 or 5xx. ZATCA takes an OTP once, so get a new one before you ask
+     * again.
      */
     val isTransient: Boolean get() = topLevelValue(detailsJson, "transient") == "true"
 
@@ -163,7 +163,7 @@ open class ParseException @JvmOverloads constructor(message: String, detailsJson
     FatooraException(ErrorKind.Parse.code, message, detailsJson)
 
 /**
- * The cleared invoice in a response is missing, unreadable or not the submitted one, or its
+ * The cleared invoice in a response is unreadable or not the submitted one, or its
  * signature could not be verified (code 3).
  *
  * It does not mean that ZATCA rejected the invoice, so do not issue the invoice again.
@@ -171,7 +171,7 @@ open class ParseException @JvmOverloads constructor(message: String, detailsJson
  */
 class ClearedInvoiceException @JvmOverloads constructor(message: String, detailsJson: String = "{}") :
     ParseException(message, detailsJson) {
-    /** What is wrong, such as `missing` or `invoice_hash_mismatch`. New reasons can appear in any version. */
+    /** What is wrong, such as `invalid_xml` or `invoice_hash_mismatch`. New reasons can appear in any version. */
     val reason: String get() = topLevelText(detailsJson, "reason").orEmpty()
 
     /** The field that differs, such as `seller`, if [reason] is `field_mismatch`, otherwise `null`. */

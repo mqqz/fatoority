@@ -65,6 +65,7 @@ fn mismatch(xml: &str) -> Problem {
 fn signature_problem(xml: &str) -> Problem {
     let cleared = returning(200, xml)
         .match_cleared_invoice(&submitted())
+        .unwrap()
         .unwrap();
     problem(&cleared.verify_signature().unwrap_err())
 }
@@ -159,7 +160,7 @@ fn the_sandbox_answer_matches_the_submitted_invoice() {
     assert_eq!(response.http_status(), Some(202));
     assert!(!response.validation_results().warning_messages().is_empty());
 
-    let cleared = response.match_cleared_invoice(&submitted).unwrap();
+    let cleared = response.match_cleared_invoice(&submitted).unwrap().unwrap();
     assert_eq!(cleared.uuid(), submitted.uuid());
     assert_eq!(cleared.invoice_hash(), submitted.invoice_hash());
     // ZATCA changed the signature and the QR code, and moved whitespace around them.
@@ -180,6 +181,7 @@ fn the_sandbox_answer_matches_the_submitted_invoice() {
 fn a_platform_signature_verifies() {
     let cleared = returning(200, &stamped())
         .match_cleared_invoice(&submitted())
+        .unwrap()
         .unwrap();
     cleared.verify_signature().unwrap();
 }
@@ -189,7 +191,10 @@ fn a_duplicate_can_have_the_invoice_or_not() {
     let submitted = submitted();
     let duplicate = returning(208, &stamped());
     assert_eq!(duplicate.outcome(), InvoiceOutcome::Duplicate);
-    let cleared = duplicate.match_cleared_invoice(&submitted).unwrap();
+    let cleared = duplicate
+        .match_cleared_invoice(&submitted)
+        .unwrap()
+        .unwrap();
     assert_eq!(cleared.xml(), stamped());
 
     let null =
@@ -197,11 +202,74 @@ fn a_duplicate_can_have_the_invoice_or_not() {
     for (status, body) in [(208, json!({})), (208, null.clone()), (200, null)] {
         let response = decode(status, &body);
         response.ensure_accepted().unwrap();
-        let error = response.match_cleared_invoice(&submitted).unwrap_err();
-        assert_eq!(problem(&error), Problem::Missing);
-        assert_eq!(error.http_status(), Some(status));
-        assert_eq!(error.kind(), ErrorKind::Parse);
-        assert!(!error.is_transient());
+        assert_eq!(response.match_cleared_invoice(&submitted).unwrap(), None);
+    }
+}
+
+/// `None` says that ZATCA did not return the invoice, so it must not hide one that was lost.
+#[test]
+fn a_duplicate_that_cannot_be_read_is_an_error() {
+    let submitted = submitted();
+    let whole = body(&stamped());
+    let text = whole.to_string();
+    let with = |field: &str, value: Value| {
+        let mut changed = whole.clone();
+        changed[field] = value;
+        changed.to_string()
+    };
+    let clearance = InvoiceOperation::Clearance;
+    let duplicate = |body: &str| {
+        let decoded = ValidationResponse::decode_response(clearance, 208, body.as_bytes());
+        let response = decoded.unwrap();
+        assert_eq!(response.outcome(), InvoiceOutcome::Duplicate, "{body}");
+        response
+    };
+    for body in [
+        text[..text.len() - 1].to_owned(),
+        format!("\u{feff}{text}"),
+        "<html>gateway</html>".into(),
+        "[]".into(),
+        with("clearedInvoice", json!(5)),
+    ] {
+        let response = duplicate(&body);
+        for error in [
+            response.match_cleared_invoice(&submitted).unwrap_err(),
+            response.cleared_invoice_xml().unwrap_err(),
+        ] {
+            assert_eq!(problem(&error), Problem::UnreadableResponse, "{body}");
+            assert_eq!(error.http_status(), Some(208));
+        }
+        // Serialized, it has lost its operation too, so it does not turn into `None`.
+        let copy = serde_json::to_string(&response).unwrap();
+        let copy: ValidationResponse = serde_json::from_str(&copy).unwrap();
+        let error = copy.match_cleared_invoice(&submitted).unwrap_err();
+        assert_eq!(problem(&error), Problem::NotClearance);
+    }
+    // The invoice is kept if only another field is wrong.
+    for body in [
+        with("clearanceStatus", json!(7)),
+        with("validationResults", json!({"errorMessages": "x"})),
+    ] {
+        let cleared = duplicate(&body).match_cleared_invoice(&submitted).unwrap();
+        assert_eq!(cleared.unwrap().xml(), stamped());
+    }
+    // Nothing is lost here.
+    for body in [
+        "",
+        " \n",
+        "{}",
+        r#"{"clearedInvoice":null,"clearanceStatus":7}"#,
+    ] {
+        assert_eq!(
+            duplicate(body).match_cleared_invoice(&submitted).unwrap(),
+            None
+        );
+    }
+    // A report never has one.
+    let reporting = InvoiceOperation::Reporting;
+    for body in [&b"<html>"[..], br#"{"clearedInvoice":5}"#] {
+        let response = ValidationResponse::decode_response(reporting, 409, body).unwrap();
+        assert_eq!(response.cleared_invoice_xml().unwrap(), None);
     }
 }
 
@@ -217,6 +285,10 @@ fn only_an_accepted_clearance_has_a_cleared_invoice() {
         assert_eq!(problem(&error), Problem::NotClearance);
         assert_eq!(error.kind(), ErrorKind::Parse);
     }
+    // Without an invoice too: only an accepted clearance gives `None`.
+    let duplicate = ValidationResponse::decode_response(InvoiceOperation::Reporting, 409, b"");
+    let error = duplicate.unwrap().match_cleared_invoice(&submitted);
+    assert_eq!(problem(&error.unwrap_err()), Problem::NotClearance);
     let detached: ValidationResponse = serde_json::from_str(&encoded).unwrap();
     let error = detached.match_cleared_invoice(&submitted).unwrap_err();
     assert_eq!(problem(&error), Problem::NotClearance);
@@ -225,7 +297,9 @@ fn only_an_accepted_clearance_has_a_cleared_invoice() {
     rejected["clearanceStatus"] = json!("NOT_CLEARED");
     let mut contradictory = body(&xml);
     contradictory["validationResults"]["status"] = json!("ERROR");
-    for body in [rejected, contradictory] {
+    let mut without = rejected.clone();
+    without["clearedInvoice"] = json!(null);
+    for body in [rejected, contradictory, without] {
         let response = decode(200, &body);
         match response.match_cleared_invoice(&submitted).unwrap_err() {
             ZatcaError::NotAccepted(kept) => assert_eq!(*kept, response),
@@ -359,6 +433,7 @@ fn a_wrapped_signature_is_the_same_signature() {
     };
     returning(200, &wrap(&stamped()))
         .match_cleared_invoice(&submitted())
+        .unwrap()
         .unwrap()
         .verify_signature()
         .unwrap();
@@ -526,7 +601,7 @@ fn errors_name_the_problem_and_never_show_the_invoice() {
     };
     for (problem, reason) in [
         (Problem::NotClearance, "not_clearance"),
-        (Problem::Missing, "missing"),
+        (Problem::UnreadableResponse, "unreadable_response"),
         (Problem::InvalidBase64, "invalid_base64"),
         (Problem::InvalidText, "invalid_text"),
         (Problem::InvalidXml, "invalid_xml"),
@@ -551,7 +626,10 @@ fn errors_name_the_problem_and_never_show_the_invoice() {
         "Seller differs from the submitted invoice"
     );
 
-    let cleared = sandbox().match_cleared_invoice(&submitted()).unwrap();
+    let cleared = sandbox()
+        .match_cleared_invoice(&submitted())
+        .unwrap()
+        .unwrap();
     let debug = format!("{cleared:?}");
     assert!(debug.contains(cleared.uuid().as_str()));
     assert!(!debug.contains("Invoice-2") && !debug.contains(cleared.qr_code()));
@@ -562,6 +640,7 @@ fn errors_name_the_problem_and_never_show_the_invoice() {
 fn the_signer_certificate_is_the_one_in_the_xml() {
     let cleared = returning(200, &stamped())
         .match_cleared_invoice(&submitted())
+        .unwrap()
         .unwrap();
     cleared.verify_signature().unwrap();
     let certificate = cleared.signer_certificate().unwrap();
@@ -583,7 +662,10 @@ fn the_signer_certificate_is_the_one_in_the_xml() {
 
     // The sandbox has the sample certificate of the SDK, which did not sign: reading it does
     // not check the signature.
-    let sandbox = sandbox().match_cleared_invoice(&submitted()).unwrap();
+    let sandbox = sandbox()
+        .match_cleared_invoice(&submitted())
+        .unwrap()
+        .unwrap();
     let sample = sandbox.signer_certificate().unwrap();
     assert_ne!(
         sample.public_key_spki_der(),
