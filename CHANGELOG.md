@@ -461,6 +461,9 @@ The old names still work and are deprecated.
   base-quantity unit without a base quantity is `missing` instead of `out_of_range`.
 - The VAT category that you read from the data of an invoice is always the one of its first line, as in
   Rust. After building an invoice it was the one from the builder.
+- For an XML invoice without lines, the error details name the field `InvoiceLine` instead of
+  `VatCategory`. For a missing or unknown VAT category on the first line they name `LineVatCategory`,
+  as on the other lines.
 - In Python, two `PublicKey` objects with the same key are equal and have the same hash.
   Before, each object was equal only to itself. A set or a dict now keeps one of them.
 

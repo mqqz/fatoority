@@ -469,7 +469,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `invoiceLevelDiscount` | `string` |
     | `allowanceReason` | `string | null` |
     | `invoiceCounter` | `bigint` |
-    | `vatCategory` | `VatCategory` |
     | `flags` | `number` |
     | `invoiceTypeKind` | `InvoiceTypeKind` |
     | `invoiceSubType` | `InvoiceSubType` |
@@ -542,7 +541,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `InvoiceLevelDiscount` | `decimal` |
     | `AllowanceReason` | `string?` |
     | `InvoiceCounter` | `ulong` |
-    | `VatCategory` | `VatCategory` |
     | `Flags` | `byte` |
     | `InvoiceTypeKind` | `InvoiceTypeKind` |
     | `InvoiceSubType` | `InvoiceSubType` |
@@ -607,7 +605,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `invoiceLevelDiscount` | `BigDecimal` |
     | `allowanceReason` | `String?` |
     | `invoiceCounter` | `java.math.BigInteger` |
-    | `vatCategory` | `VatCategory` |
     | `flags` | `Int` |
     | `invoiceTypeKind` | `InvoiceTypeKind` |
     | `invoiceSubType` | `InvoiceSubType` |
@@ -680,7 +677,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `getInvoiceLevelDiscount()` | `BigDecimal` |
     | `getAllowanceReason()` | `String` |
     | `getInvoiceCounter()` | `BigInteger` |
-    | `getVatCategory()` | `VatCategory` |
     | `getFlags()` | `int` |
     | `getInvoiceTypeKind()` | `InvoiceTypeKind` |
     | `getInvoiceSubType()` | `InvoiceSubType` |
@@ -724,7 +720,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `InvoiceBuilder(kind, subtype, {OriginalInvoiceRef? originalInvoice, String? reason})` | Credit and debit notes need the original invoice and a reason; other kinds reject them |
     | `setId(String)`, `setUuid(String)`, `setCurrency(String)`, `setPreviousInvoiceHash(String)` | |
     | `setIssueDateTime(DateTime)` | Written in Riyadh time; fractions of a second are dropped |
-    | `setInvoiceCounter(int)`, `setVatCategory(VatCategory)`, `setFlags(Set<InvoiceFlag>)` | |
+    | `setInvoiceCounter(int)`, `setFlags(Set<InvoiceFlag>)` | |
     | `setChainPosition(ChainPosition)` | The counter and the previous hash [together](#chain-position) |
     | `setSeller({name, address, vatId, otherId, scheme})` | `otherId` and `scheme` are optional |
     | `setBuyer({name, address, vatId, otherId, scheme})` | Only `name` and `address` are required |

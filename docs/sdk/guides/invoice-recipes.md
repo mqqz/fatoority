@@ -97,18 +97,26 @@ The totals have the taxable amount and the VAT of each category and rate:
 
     ```c
     size_t count = 0;
+    FatooraVatBreakdown *group = NULL;
+    FatooraVatCategory category;
+    char *rate = NULL, *taxable = NULL, *vat = NULL;
     TRY(fatoora_invoice_totals_vat_breakdown_len(totals, &count, &error));
     for (size_t i = 0; i < count; i++) {
-        FatooraVatBreakdown *group = NULL;
-        char *taxable = NULL, *vat = NULL;
         TRY(fatoora_invoice_totals_vat_breakdown(totals, i, &group, &error));
+        TRY(fatoora_vat_breakdown_category(group, &category, &error));
+        TRY(fatoora_vat_breakdown_rate(group, &rate, &error));
         TRY(fatoora_vat_breakdown_taxable_amount(group, &taxable, &error));
         TRY(fatoora_vat_breakdown_tax_amount(group, &vat, &error));
-        printf("%s + %s VAT\n", taxable, vat);
+        printf("%s %s%%: %s + %s VAT\n", category == FATOORA_VAT_STANDARD ? "Standard" : "Other",
+               rate, taxable, vat);
         fatoora_string_free(vat);
         fatoora_string_free(taxable);
+        fatoora_string_free(rate);
         fatoora_vat_breakdown_free(group);
+        group = NULL;
+        rate = taxable = vat = NULL;
     }
+    /* Free these four after `cleanup:` too, for a call that fails. NULL is fine. */
     ```
 
 Zero-rated and exempt items usually need a reason code. The local

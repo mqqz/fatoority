@@ -174,6 +174,7 @@ bool fatoora_error_outcome(const FatooraError *error, FatooraInvoiceOutcome *out
     implementation.extend(f'#include "generated/{p.name}"' for p in headers if not p.name.endswith(".d.h") and p.name != "diplomat_runtime.h")
     implementation.append((ROOT / "scripts/c_facade_runtime.c").read_text())
     count = 0
+    methods = set()
     for path, text in texts.items():
         results = dict(re.findall(r"typedef struct (fatoora_\w+_result) \{union \{(.*?)\}; bool is_ok;\} \1;", text))
         # Tag-only results: a writer method returning Option<()> (optional string).
@@ -341,9 +342,11 @@ bool fatoora_error_outcome(const FatooraError *error, FatooraInvoiceOutcome *out
                 note = f"/* Deprecated: renamed to fatoora_{snake(owner)}_{replacement}. */\n"
             if advice := deprecations.UNREPLACED.get((owner, method)):
                 note = f"/* Deprecated: {advice} */\n"
+            methods.add((owner, method))
             public.append(note + signature.replace(", ", ",\n    ") + ";")
             implementation.append(signature + " {\n" + "\n".join(body) + "\n}")
             count += 1
+    deprecations.require_all(methods, deprecations.DEPRECATED | deprecations.UNREPLACED)
     record_declarations = [f"typedef struct {name} {{\n" + "\n".join(f"    {field};" for field in fields) + f"\n}} {name};\n" for name, fields in records.items()]
     public[records_index:records_index] = record_declarations
     public.append('#ifdef __cplusplus\n}\n#endif\n#endif /* FATOORA_H */')
