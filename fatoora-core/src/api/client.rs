@@ -3,6 +3,8 @@ use super::{ZatcaClient, ZatcaError};
 use crate::config::{Config, Environment};
 use std::time::Duration;
 
+// COMPAT(1.0): setups of 0.8 can still set this variable, and must not send to ZATCA by surprise;
+// remove it with `ClientConfigProblem::EndpointVariable` and the parameter of `build_with`.
 /// Replaced the endpoint of every client until 0.8. It is never followed now.
 const RETIRED_ENDPOINT_VARIABLE: &str = "FATOORA_ZATCA_BASE_URL";
 

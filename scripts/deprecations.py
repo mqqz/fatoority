@@ -5,6 +5,8 @@ marker. Keys are (class, method) in the bridge. Remove an entry together with it
 bridge method.
 """
 
+# COMPAT(1.0): callers of 0.8 use these methods in every binding; remove the entries of both tables
+# and their methods in fatoora-ffi. The tables and the code that reads them can stay, empty.
 # Methods kept under a former name; the values are the methods that replace them.
 
 DEPRECATED = {

@@ -174,6 +174,9 @@ impl SignedInvoice {
     }
 }
 
+// COMPAT(1.0): callers of 0.8 use these four functions, and `ParseError` from this module; remove
+// the functions and make the module private. `ParseError` is also in `invoice`. Keep the checks of
+// `from_file` in `invoices_from_xml_and_the_former_functions_agree`.
 /// The former name of [`FinalizedInvoice::from_xml`].
 ///
 /// # Errors

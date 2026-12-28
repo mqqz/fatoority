@@ -65,6 +65,10 @@ Open `lcov.info` in your editor's coverage view, or run `cargo llvm-cov report -
 
 For longer property-test runs, set `PROPTEST_CASES=10000` when running the relevant test. Keep minimized regression inputs and failure seeds. See [`fuzz/README.md`](https://github.com/mqqz/fatoority/blob/main/fuzz/README.md) for fuzzing instructions.
 
+### Mark code for backward compatibility
+
+Code that exists only for users or saved data of an earlier version is removed before 1.0. Put a plain comment `COMPAT(1.0): <what still depends on it>; <what to remove or change>.` where the removal starts, above the documentation comment and never in it. One comment is enough for a group. `git grep "COMPAT(1.0)"` lists them all, and a test fails for `#[deprecated]` in Rust without one. Nothing checks the other languages, so look there yourself. Code for ZATCA, its SDK or invoices of other software is not backward compatibility.
+
 ## Edit the documentation
 
 The site is one landing page plus one small site per language, all built from the

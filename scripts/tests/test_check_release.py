@@ -1,6 +1,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
@@ -16,6 +17,7 @@ class ReleaseChecks(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         self.write("Cargo.toml", '[workspace]\nmembers = ["core", "derive"]\n')
         self.write("core/Cargo.toml", '''[package]
 name = "fatoora-core"
@@ -46,6 +48,28 @@ version = "0.2.0"
     def test_consistent_candidate_and_tag(self):
         self.assertEqual(release.check_release(self.root), "0.2.0")
         self.assertEqual(release.check_release(self.root, "v0.2.0"), "0.2.0")
+
+    def test_marked_compatibility_code_is_refused_from_1_0(self):
+        marker = "COMPAT" + "(1.0)"
+        self.write("core/src/lib.rs", f"// {marker}: callers of 0.8 use this; remove it.\n")
+        self.write("docs/contributing.md", f"Write `{marker}: ...`.\n")
+        subprocess.run(["git", "add", "."], cwd=self.root, check=True)
+        self.assertEqual(release.check_release(self.root), "0.2.0")
+        for version in ("1.0.0", "1.2.0", "10.0.0"):
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "core/src/lib.rs:1:"):
+                release.check_compat(self.root, version)
+        for path in (*self.root.rglob("*.toml"), *self.root.rglob("*.lock")):
+            path.write_text(path.read_text().replace("0.2.0", "1.0.0"))
+        with self.assertRaisesRegex(ValueError, "core/src/lib.rs:1:"):
+            release.check_release(self.root)
+        self.write("core/src/lib.rs", "")
+        self.assertEqual(release.check_release(self.root), "1.0.0")
+
+    def test_markers_that_cannot_be_searched_are_an_error(self):
+        (self.root / ".git/HEAD").unlink()
+        for version in ("0.9.0", "1.0.0"):
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "Cannot search"):
+                release.check_compat(self.root, version)
 
     def test_javascript_package_and_lock_versions(self):
         self.write("bindings/js/package.json", json.dumps({"version": "0.2.0"}))

@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import subprocess
 import tomllib
 import xml.etree.ElementTree as ET
 
@@ -65,6 +66,7 @@ def check_release(root, tag=None):
     version = versions.pop()
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", version):
         raise ValueError(f"Expected a stable release version, found {version!r}")
+    check_compat(root, version)
 
     names = {manifest["package"]["name"] for manifest in manifests.values()}
     for member, manifest in manifests.items():
@@ -145,6 +147,19 @@ def check_release(root, tag=None):
     if tag is not None and tag != f"v{version}":
         raise ValueError(f"Release tag must be v{version}, found {tag!r}")
     return version
+
+
+def check_compat(root, version):
+    """Version 1.0 has no code left that is marked as backward compatibility."""
+    marker = "COMPAT" + "(1.0)"  # In two parts, so that a search for markers does not find this line.
+    # In a container, the checkout can belong to another user, which Git refuses without the setting.
+    command = ["git", "-c", "safe.directory=*", "grep", "-nF", marker, "--", ".", ":!*.md"]
+    found = subprocess.run(command, cwd=root, capture_output=True, text=True)
+    if found.returncode not in (0, 1):  # 1 means that nothing was found.
+        raise ValueError(f"Cannot search for {marker}: {found.stderr.strip()}")
+    # Earlier versions search too, so that a search that cannot run is noticed before 1.0.
+    if found.stdout and not version.startswith("0."):
+        raise ValueError(f"{version} must not have code marked {marker}:\n{found.stdout.rstrip()}")
 
 
 def main():

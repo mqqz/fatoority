@@ -874,10 +874,13 @@ struct SavedCredentials<S, K> {
     request_id: Option<S>,
     binary_security_token: S,
     secret: S,
+    // COMPAT(1.0): credentials saved before 0.9 have no `kind`; make it required, and remove the
+    // test of credentials without it.
     #[serde(default)]
     kind: Option<K>,
 }
 
+// COMPAT(1.0): bincode of credentials from before 0.9 only loads through this type; remove it.
 /// Credentials as they were serialized before 0.9, without their kind.
 ///
 /// Use it to load old credentials in a format that does not name its fields, such as
