@@ -168,10 +168,12 @@ test('an issue time is a Date or strict text', () => {
   assert.equal(stated(new Date('2026-02-28T21:30:00Z')), '2026-03-01 00:30:00');
   assert.equal(stated('2026-03-01T00:30:00'), '2026-03-01 00:30:00');
   assert.equal(stated('2026-02-28T21:30:00Z'), '2026-02-28 21:30:00Z');
-  assert.equal(issued(new Date('2026-01-01T01:30:59.999+03:00')), '2025-12-31T22:30:59Z');
-  assert.equal(issued(runInNewContext('new Date(0)')), '1970-01-01T00:00:00Z');
+  assert.equal(issued(new Date('2026-01-01T01:30:59.999+03:00')), '2026-01-01T01:30:59+03:00');
+  assert.equal(issued(runInNewContext('new Date(0)')), '1970-01-01T03:00:00+03:00');
   assert.equal(issued('2026-01-01T09:00:00Z'), '2026-01-01T09:00:00Z');
-  for (const text of ['2026-01-01T09:00:00.500Z', '2026-01-01T09:00:00+03:00']) assert.throws(() => issued(text), sdk.FatooraError);
+  for (const text of ['2026-01-01T09:00:00.500Z', '2026-01-01T09:00:00+02:00']) assert.throws(() => issued(text), sdk.FatooraError);
+  // What an invoice gives back states the same date and time on another one.
+  for (const text of ['2026-03-01T00:30:00', '2026-02-28T21:30:00Z']) assert.equal(stated(issued(text)), stated(text));
   assert.throws(() => issued(new Date(NaN)), RangeError);
   assert.throws(() => issued(new Date(8.64e15)), sdk.InvalidInputError);
   assert.equal('setIssueDatetimeRfc3339' in sdk.InvoiceBuilder.prototype, false);
@@ -188,9 +190,8 @@ test('an invoice issued after midnight in Riyadh is not in the future', (t) => {
   b.setIssueDatetime(new Date());
   const { xml } = b.build();
   const future = (options) => sdk.Xml.validateZatca(xml, options).stages.some(({ findings }) => findings.some(({ code }) => code === 'BR-KSA-04'));
-  for (const options of [undefined, null, {}, '{}', { evaluatedAt: now }]) assert.equal(future(options), false);
-  // Explicit text keeps its offset, and in UTC it is still 28 February.
-  assert.equal(future({ evaluatedAt: now.toISOString() }), true);
+  for (const options of [undefined, null, {}, '{}', { evaluatedAt: now }, { evaluatedAt: now.toISOString() }]) assert.equal(future(options), false);
+  assert.equal(future({ evaluatedAt: '2026-02-28T20:59:59Z' }), true);
 });
 
 test('every length and index has a list', () => {
@@ -1231,7 +1232,7 @@ test('validation uses supplied time and the public facade supplies a default', (
   assert.throws(() => raw.Xml.validateZatca(xml, null), e => e instanceof sdk.FatooraError && e.message.includes('evaluated_at'));
   const a = sdk.Xml.validateZatca(xml, JSON.stringify({evaluated_at: '2025-01-01T00:00:00Z'}));
   assert.equal(Object.getPrototypeOf(a), Object.prototype);
-  assert.equal(a.evaluatedAt, '2025-01-01T00:00:00Z');
+  assert.equal(a.evaluatedAt, '2025-01-01T03:00:00+03:00');
   assert.equal(a.stages.length, 6);
   assert.equal(a.stages[0].stage, 'Xsd');
   assert.equal(a.stages[0].status, sdk.ZatcaStageStatus.Completed.value);
@@ -1240,8 +1241,7 @@ test('validation uses supplied time and the public facade supplies a default', (
   assert.ok(sdk.Xml.validateZatca(xml).evaluatedAt);
   for (const options of [{evaluatedAt: '2025-01-01T00:00:00Z'}, {evaluatedAt: new Date('2025-01-01T00:00:00Z')}]) {
     const { evaluatedAt } = sdk.Xml.validateZatca(xml, options);
-    // Text keeps its offset. A Date has none, so it gets that of Riyadh.
-    assert.match(evaluatedAt, typeof options.evaluatedAt === 'string' ? /^2025-01-01T00:00:00Z$/ : /^2025-01-01T03:00:00(\.000)?\+03:00$/);
+    assert.equal(evaluatedAt, '2025-01-01T03:00:00+03:00');
   }
   const unchained = sdk.Xml.validateZatca(xml, {evaluatedAt: '2025-01-01T00:00:00Z'});
   const chained = sdk.Xml.validateZatca(xml, {previousInvoiceHash: 'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==', evaluatedAt: '2025-01-01T00:00:00Z'});

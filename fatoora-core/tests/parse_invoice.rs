@@ -16,7 +16,7 @@ fn parse_sample_simplified_invoice() {
 
     assert_eq!(data.id(), "SME00010");
     assert_eq!(data.uuid().as_str(), "8e6000cf-1a98-4174-b3e7-b5d5954bc10d");
-    assert_eq!(data.issue_datetime().as_str(), "2022-08-17T14:41:08Z");
+    assert_eq!(data.issue_datetime().utc().as_str(), "2022-08-17T14:41:08Z");
     assert_eq!(data.currency().as_str(), "SAR");
     assert_eq!(
         data.previous_invoice_hash().as_str(),

@@ -13,7 +13,7 @@ The supported invoice profile is the ZATCA data dictionary dated 19 May 2023 and
 
 | Area | Representation and API |
 | --- | --- |
-| Issue time | `issue_datetime` takes an `IssueTimestamp` and serializes Riyadh time without `Z`, or UTC with it. Imported dates/times retain their clock representation while `issue_datetime()` represents the corresponding UTC instant. Reference times also preserve `Z`. |
+| Issue time | `issue_datetime` takes an `IssueTimestamp` and serializes Riyadh time without `Z`, or UTC with it. Imported dates/times retain their clock representation. `issue_datetime()` returns the same type, so it rebuilds the same date and time, and its `utc()` is the corresponding UTC instant. Reference times also preserve `Z`. |
 | Invoice kind | `InvoiceType::{Tax, Prepayment, CreditNote, DebitNote}(InvoiceSubType)`; credit/debit constructors no longer embed references or reasons |
 | References and reasons | Append `billing_reference(OriginalInvoiceRef)` and `payment_means(PaymentMeans)`; instructions belong to their payment entry |
 | Notes | `note(InvoiceNote)` appends in order; `notes()` exposes all entries; `note()` reads the first |

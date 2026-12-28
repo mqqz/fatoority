@@ -14,7 +14,7 @@ The package is `fatoority`, and you import it as `fatoora`. It has wheels for CP
 | --- | --- |
 | Amount, quantity or rate, as input | `Decimal`, `str` or `int`. A `float` is an error, because it cannot hold most amounts exactly. |
 | Amount, quantity or rate, as output | `Decimal` |
-| Date and time | `datetime` with a time zone, or `"YYYY-MM-DDTHH:MM:SSZ"`. You get a UTC `datetime` back. |
+| Date and time | `datetime` with a time zone, or `"YYYY-MM-DDTHH:MM:SSZ"`. You get a `datetime` with a time zone back. |
 | Date | `date` or `"YYYY-MM-DD"`. You get a `date` back. |
 | UUID | `uuid.UUID` or `str`. You get a `str` back. |
 | Bytes | `bytes` |

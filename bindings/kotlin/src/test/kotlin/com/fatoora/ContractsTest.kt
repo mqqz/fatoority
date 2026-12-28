@@ -189,7 +189,7 @@ class ContractsTest {
         }
         finalized.use {
             val data = finalized.data()
-            assertEquals("2025-12-31T22:30:59Z", data.issueDatetime)
+            assertEquals("2026-01-01T01:30:59+03:00", data.issueDatetime)
             assertEquals("2026-01-01" to "01:30:59", data.issueDate to data.issueTime)
             val line = data.lineItems.single()
             assertEquals("case" to 0, line.description to line.totalAmount.compareTo(BigDecimal("275")))
@@ -224,13 +224,14 @@ class ContractsTest {
             }
             val (references, payments) = data.billingReferences to data.paymentMeans
             val (notes, adjustments) = data.notes to data.adjustments
+            val issued = data.issueDatetime
             data.close()
             assertEquals(1, line.charges.size)
             // The items of the lists go into another invoice, although the native objects are gone.
             InvoiceBuilder.create(InvoiceTypeKind.CreditNote, InvoiceSubType.Simplified).use { copied ->
                 copied.setId("CN-1")
                 copied.setUuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d")
-                copied.setIssueDatetime("2026-01-01T01:30:59")
+                copied.setIssueDatetime(issued)
                 copied.setCurrency("SAR")
                 copied.setPreviousInvoiceHash("hash")
                 copied.setInvoiceCounter(java.math.BigInteger.ONE)

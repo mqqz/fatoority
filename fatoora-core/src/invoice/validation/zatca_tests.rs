@@ -191,29 +191,36 @@ fn schema_valid_business_rejection_returns_complete_report() {
 /// An invoice issued in Riyadh between midnight and 03:00 is not dated in the future.
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
-fn default_clock_reads_dates_in_riyadh_time() {
+fn any_clock_reads_dates_in_riyadh_time() {
     let mut xml = STANDARD.to_owned();
     let start = xml.find("<cbc:IssueDate>").unwrap() + "<cbc:IssueDate>".len();
     xml.replace_range(start..start + 10, "2026-03-01");
-    let now: chrono::DateTime<chrono::Utc> = "2026-02-28T21:30:00Z".parse().unwrap();
-    let riyadh = super::zatca::riyadh_time(now);
-    assert_eq!(riyadh.to_rfc3339(), "2026-03-01T00:30:00+03:00");
-    let future = |evaluated_at| {
+    let check = |evaluated_at: &str| {
         let options = ZatcaValidationOptions {
-            evaluated_at: Some(evaluated_at),
+            evaluated_at: Some(evaluated_at.parse().unwrap()),
             ..options()
         };
-        let report = Validator::new().validate_zatca(&xml, &options).unwrap();
-        report.stages[2]
-            .findings
-            .iter()
-            .any(|finding| finding.finding.code == "BR-KSA-04")
+        Validator::new().validate_zatca(&xml, &options).unwrap()
     };
-    assert!(!future(riyadh));
-    assert!(future(now.fixed_offset()));
+    let riyadh = check("2026-03-01T00:30:00+03:00");
+    assert_eq!(
+        riyadh.evaluated_at.to_rfc3339(),
+        "2026-03-01T00:30:00+03:00"
+    );
+    for same_time in ["2026-02-28T21:30:00Z", "2026-02-28T16:30:00-05:00"] {
+        let report = check(same_time);
+        assert_eq!(report, riyadh);
+        assert_eq!(report.evaluated_at.offset(), riyadh.evaluated_at.offset());
+    }
+    let future = |report: &ZatcaValidationReport| {
+        let mut findings = report.stages[2].findings.iter();
+        findings.any(|finding| finding.code() == "BR-KSA-04")
+    };
+    assert!(!future(&riyadh));
+    assert!(future(&check("2026-02-28T20:59:59Z")));
 
     let report = Validator::new()
         .validate_zatca(STANDARD, &Default::default())
         .unwrap();
-    assert_eq!(report.evaluated_at.offset(), riyadh.offset());
+    assert_eq!(report.evaluated_at.offset(), riyadh.evaluated_at.offset());
 }

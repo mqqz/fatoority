@@ -1031,8 +1031,8 @@ export declare class InvoiceBuilder {
   setUuid(value: string): void;
   /**
    * Set the time of issue. The invoice states a `Date` in Riyadh time, and its milliseconds
-   * are dropped, not rounded. A string is Riyadh time, such as `2026-03-01T00:30:00`, or UTC,
-   * such as `2026-02-28T21:30:00Z`.
+   * are dropped, not rounded. A string is Riyadh time, such as `2026-03-01T00:30:00`, which
+   * can also end with `+03:00`, or UTC, such as `2026-02-28T21:30:00Z`.
    */
   setIssueDatetime(value: Date | string): void;
   setCurrency(value: string): void;
@@ -1085,6 +1085,12 @@ export declare class InvoiceData {
   get previousInvoiceHash(): string;
   get paymentMeansCode(): string;
   get currency(): string;
+  /**
+   * The issue time on the clock that the invoice states, as RFC 3339 text:
+   * `2026-03-01T00:30:00+03:00` for Riyadh time, or with a final `Z` for UTC. The builder
+   * takes this text, so a new invoice can state the same date and time. An imported time of
+   * 24:00:00 reads as 00:00:00 on the next day.
+   */
   get issueDatetime(): string;
   get invoiceLevelCharge(): string;
   get invoiceLevelDiscount(): string;

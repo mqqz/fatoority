@@ -158,10 +158,10 @@ impl Validator {
     /// `report.is_valid()` requires every applicable stage to complete without
     /// errors; an empty finding list alone never establishes success.
     ///
-    /// The default clock is the current time in Riyadh, captured once. Supply
-    /// `evaluated_at` to reproduce a result. Its offset is the time zone of dates and
-    /// times without one, so use `+03:00` for invoices in Riyadh time: with UTC, an
-    /// invoice issued there between 00:00 and 03:00 is dated in the future.
+    /// The default clock is the current time, captured once. Supply `evaluated_at` to
+    /// reproduce a result. Its offset does not matter: dates and times without a zone are
+    /// read as Riyadh time, as in [`validate_for_issuance`](Self::validate_for_issuance).
+    /// ZATCA's SDK reads them in the time zone of the computer that it runs on.
     /// `previous_invoice_hash`
     /// is required to verify chain continuity; omitting it leaves that stage
     /// `context_required`. The SDK profile omits signature/QR checks for standard

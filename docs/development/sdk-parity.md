@@ -30,6 +30,7 @@ Compatibility tests are evidence for the cases they cover. They do not establish
 | `SDK-QR-003` | Tag 5 uses exact XML-decimal equality. Native validation rejects `NaN`, exponent syntax and distinct values that collapse to the same binary float. Captures also show the SDK accepting `16.0` against invoice VAT `15.00`; native validation rejects that mismatch. |
 | `SDK-QR-004` | Both money tags use bounded exact XML-decimal comparison. The SDK validation profile additionally requires Tag 4's spelling to match XML; the pinned SDK and development API reject `115.0` against `115.00`. Signed import checks monetary integrity separately from this full-profile formatting requirement. |
 | `SDK-QR-005` | Tag 5 selects BT-110 in the document currency. The historical foreign-currency advance-payment sample and SDK QR generator select SAR BT-111 instead; strict import rejects that original payload. Standard SDK-profile reports still skip QR checks. |
+| `LOCAL-TIME-001` | Dates and times without a zone are read as Riyadh time (`BR-KSA-04`, `BR-KSA-98`). The SDK reads them in the time zone of its computer. The recorded cases ran in UTC. |
 | `LOCAL-INTEGRITY-001` | Signature algorithms, references and structure are restricted to the supported profile. Duplicate IDs, unbound references and malformed TLV data are rejected. This is a constrained invoice verifier; arbitrary XMLDSig transforms are unsupported. |
 
 

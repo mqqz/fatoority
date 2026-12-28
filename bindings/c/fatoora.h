@@ -865,6 +865,9 @@ FatooraStatus fatoora_invoice_data_payment_means_code(const FatooraInvoiceData *
 FatooraStatus fatoora_invoice_data_currency(const FatooraInvoiceData *self,
     char **out,
     FatooraError **error);
+/* The issue time on the clock that the invoice states: 2026-03-01T00:30:00+03:00 for Riyadh time,
+ * or with a final Z for UTC. The builder takes this text. An imported time of 24:00:00 reads as
+ * 00:00:00 on the next day. */
 FatooraStatus fatoora_invoice_data_issue_datetime(const FatooraInvoiceData *self,
     char **out,
     FatooraError **error);

@@ -53,6 +53,11 @@ The old names still work and are deprecated.
   (`2026-03-01T00:30:00`) or UTC (with `Z`). With the `chrono` feature, a `DateTime` in any
   time zone is written in Riyadh time; it was written in UTC. Calls with `.parse()?` or
   `.into()` compile as before, and an `InvoiceTimestamp` needs `.into()` and stays in UTC.
+- `InvoiceData::issue_datetime` returns this `IssueTimestamp`, on the clock that the invoice
+  states. It was the moment in UTC, which gave a new invoice that was built from it the date of
+  the day before, for sales between 00:00 and 03:00 in Riyadh. `issue_datetime().utc()` is the
+  `InvoiceTimestamp` from before. As text, an `IssueTimestamp` has its offset, as in
+  `2026-03-01T00:30:00+03:00`.
 - Requests for credentials report HTTP errors like requests for invoices. HTTP 401 is
   `ZatcaError::Unauthorized`, and 400, 403 and other refusals are `ZatcaError::Response`,
   with the kind `Api`. They were `InvalidResponse` with the kind `Parse`. A 2xx response
@@ -280,13 +285,12 @@ The old names still work and are deprecated.
 - Validation errors have the line index, the supplied value and the calculated one in more cases: a
   line total or price that does not add up, a prepaid amount that differs from the prepayment
   lines, and a wrong allowance, charge or VAT breakdown on a line that is read from XML.
-- `Validator::validate_zatca` uses the current time in Riyadh if you do not set
-  `evaluated_at`, and `validate_for_issuance` always reads dates in Riyadh time. With a UTC
+- `Validator::validate_zatca` and `validate_for_issuance` read dates in Riyadh time, whatever
+  the offset of `evaluated_at`. The same moment always gives the same report. With a UTC
   clock, an invoice in Riyadh time was dated in the future (BR-KSA-04) between 00:00 and
   03:00, and the 24 hours for simplified invoices (BR-KSA-98) ended three hours late.
-  `evaluated_at` in the report then has the offset `+03:00`. This applies to every binding
-  and the command line. A `Date` in JavaScript and a `DateTime` in Dart have no offset of their
-  own, so as `evaluatedAt` they get the one of Riyadh. Other values keep theirs.
+  `evaluated_at` in the report always has the offset `+03:00`. This applies to every binding
+  and the command line.
 - The `SigningTime` of a signature is the time when signing began, in UTC. It was the issue
   time of the invoice without its time zone, so it was wrong for an invoice signed later, and
   three hours off for one with an issue time in Riyadh time. XML that already states a signing
@@ -356,6 +360,11 @@ The old names still work and are deprecated.
   `add_buyer_identifier` (in each language's spelling) give an invalid-input error while
   their party is not set. The identifier was kept for the party that came later, and a
   buyer identifier without a buyer only failed when the invoice was built.
+- The issue time that you read back from an invoice has the offset that the invoice uses, such as
+  `2026-03-01T00:30:00+03:00`: as text in JavaScript, C#, Kotlin, Java and C, and as a `datetime`
+  in Python. It was in UTC, so another invoice that got this text was dated the day before, for
+  sales between 00:00 and 03:00 in Riyadh. Invoices in UTC give the same as before, and a
+  `DateTime` in Dart is still in UTC. Text for the issue time can also end with `+03:00`.
 - A `datetime` in Python and a `DateTime` in Dart are written on the invoice in Riyadh time
   instead of UTC. Text with a `Z` stays in UTC.
 - Renewing returns a renewal outcome, with the same fix as Rust. It has the shape

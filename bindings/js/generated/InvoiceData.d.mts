@@ -56,6 +56,12 @@ export class InvoiceData {
 
     currency(): string;
 
+    /**
+     * The issue time on the clock that the invoice states, as RFC 3339 text:
+     * `2026-03-01T00:30:00+03:00` for Riyadh time, or with a final `Z` for UTC. The builder
+     * takes this text, so a new invoice can state the same date and time. An imported time of
+     * 24:00:00 reads as 00:00:00 on the next day.
+     */
     issueDatetime(): string;
 
     invoiceLevelCharge(): string;

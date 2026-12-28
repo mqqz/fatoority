@@ -496,6 +496,38 @@ fn an_invoice_issued_after_midnight_in_riyadh_is_not_in_the_future() {
     );
 }
 
+/// The date in Riyadh does not have to exist, or to have a year of four digits.
+#[test]
+fn a_time_at_the_limits_gives_a_report() {
+    use chrono::Utc;
+    let invoice = signed(InvoiceType::Tax(InvoiceSubType::Simplified));
+    for (time, stated) in [
+        (at("9999-12-31T20:59:59Z"), "9999-12-31T23:59:59+03:00"),
+        (at("9999-12-31T21:00:00Z"), "9999-12-31T21:00:00+00:00"),
+        (at("9999-12-31T23:59:59Z"), "9999-12-31T23:59:59+00:00"),
+        (at("0000-01-01T00:00:00Z"), "0000-01-01T03:00:00+03:00"),
+        (DateTime::<Utc>::MAX_UTC.into(), ""),
+        (DateTime::<Utc>::MIN_UTC.into(), ""),
+    ] {
+        let options = ZatcaValidationOptions {
+            evaluated_at: Some(time),
+            previous_invoice_hash: None,
+        };
+        let report = Validator::new()
+            .validate_zatca(invoice.xml(), &options)
+            .unwrap();
+        assert_eq!(report.evaluated_at, time);
+        if !stated.is_empty() {
+            assert_eq!(report.evaluated_at.to_rfc3339(), stated);
+        }
+        // The certificate is not valid then.
+        let error = Validator::new()
+            .validate_for_issuance(&invoice, &position(), time)
+            .unwrap_err();
+        assert_eq!(error.report().profile_report().evaluated_at, time);
+    }
+}
+
 /// The sandbox accepts an invoice with 500 lines. Validation stopped after 315.
 #[test]
 fn an_invoice_can_have_many_standard_rated_lines() {
