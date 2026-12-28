@@ -239,7 +239,7 @@ Methods that start with `{{ "Set" if slug == "csharp" else "set" }}` replace the
 | Discount on the invoice | {{ b("add_allowance", "allowance") }} | An amount or percentage, with its own VAT category and rate. |
 | Charge on the invoice | {{ b("add_charge", "charge") }} | The same, for delivery fees and other surcharges. |
 | Exemption reason | {{ b("add_tax_exemption", "tax_exemption") }} | Reason code and text for a zero-rated, exempt or out-of-scope group. |
-| Prepaid amount | {{ b("set_prepaid_amount", "prepaid_amount") }} | Subtracted from the amount to pay. |
+| Prepaid amount | {{ b("set_prepaid_amount", "prepaid_amount") }} | Subtracted from the amount to pay. Added up from the [prepayment lines](../guides/invoice-recipes.md#deduct-a-prepayment) if you leave it out. |
 | Payable rounding | {{ b("set_payable_rounding_amount", "payable_rounding_amount") }} | Can be negative. |
 | Billing reference | {{ b("add_billing_reference", "billing_reference") }} | Another invoice this one refers to. |
 | Purchase order, contract | {{ b("set_purchase_order_id", "purchase_order_id") }}, {{ b("set_contract_id", "contract_id") }} | Their IDs. |
@@ -274,8 +274,9 @@ Methods that start with `{{ "Set" if slug == "csharp" else "set" }}` replace the
 | Discount or charge the line | {{ l("add_allowance", "allowance") }}, {{ l("add_charge", "charge") }} |
 | Set the VAT | {{ l("set_vat_category", "vat_category") }}, {{ l("set_vat_rate", "vat_rate") }}, {{ l("set_exemption", "exemption") }} |
 | Add your own, the buyer's or a standard item ID | {{ l("set_item_seller_identifier", "item_seller_identifier") }}, {{ l("set_item_buyer_identifier", "item_buyer_identifier") }}, {{ l("set_item_standard_identifier", "item_standard_identifier") }} |
-| Refer to a prepayment invoice | {{ l("add_document_reference", "document_reference") }}, {{ l("add_tax_subtotal", "tax_subtotal") }} |
 | Supply line amounts yourself | {{ l("set_line_net_amount", "line_net_amount") }}, {{ l("set_line_vat_amount", "line_vat_amount") }}, {{ l("set_line_amount_with_vat", "line_amount_with_vat") }} |
+
+A line for an advance payment has [a constructor of its own](../guides/invoice-recipes.md#deduct-a-prepayment).
 
 [The recipes](../guides/invoice-recipes.md) show these at work. Amounts you supply
 yourself are [checked against the calculation](numbers.md#calculated-and-supplied-values).
@@ -314,7 +315,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
 
     | Value | Create it with |
     | --- | --- |
-    | `LineItem` | `LineItem::new(description, quantity, unit_code, unit_price, vat_rate, vat_category)?`. `from_totals` also takes the line total, and `try_from_parts` the total and the VAT amount; both are checked. |
+    | `LineItem` | `LineItem::new(description, quantity, unit_code, unit_price, vat_rate, vat_category)?`. `from_totals` also takes the line total, and `try_from_parts` the total and the VAT amount; both are checked. For an advance payment, use `LineItem::prepayment(description, reference, paid)?`. |
     | `Address` | `Address::new(country_code, city, street, building_number, postal_code)`, then `with_additional_street`, `with_additional_number`, `with_district`, `with_province` |
     | `Seller` | `Seller::new(name, address, vat_id, other_id)`, with `other_id: Option<OtherId>` |
     | `Buyer` | `Buyer::new(name, address, vat_id, other_id)`; everything except the name can be `None` |
@@ -426,7 +427,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `OriginalInvoiceRef(id, uuid=None, issue_date=None, issue_time=None, document_type_code=None)` | Billing references and line document references. `issue_date` is a `date`. |
     | `PaymentMeans(code, instruction_notes=(), account_identifier=None, payment_terms=None)` | `with_instruction_note(note)` and `with_account(id, terms)` return copies. |
     | `Adjustment(amount, reason=None, reason_code=None, base_amount=None, percentage=None, charge=False, category=None, rate=None, exemption=TaxExemption(), tax_category_count=1, omitted_rate=False)` | `Adjustment.percent_of(base, percent, **fields)` calculates `amount`. Line adjustments read back with their line's category and rate. |
-    | `InvoiceLineItem(description, unit_code, quantity, unit_price, total_amount=None, vat_rate, vat_amount=None, vat_category, ...)` | `vat_rate` and `vat_category` are required; pass them by keyword when you leave out `total_amount`. |
+    | `InvoiceLineItem(description, unit_code, quantity, unit_price, total_amount=None, vat_rate, vat_amount=None, vat_category, ...)` | `vat_rate` and `vat_category` are required; pass them by keyword when you leave out `total_amount`. For an advance payment, use `InvoiceLineItem.prepayment(description, reference, *paid)`. |
 
     `FinalizedInvoice.sign(signer: InvoiceSigner) -> SignedInvoice` consumes the finalized invoice on success or signing failure; the signer remains reusable. See [signing](invoice-signing.md) for metadata and [XML](xml.md) for serialization.
 

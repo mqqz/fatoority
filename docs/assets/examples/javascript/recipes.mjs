@@ -1,8 +1,8 @@
 // Pricing, VAT, credit note and prepayment recipes. Each section adds to creation.mjs.
 import assert from 'node:assert';
 import {
-  Address, Adjustment, InvoiceBuilder, InvoiceSubType, InvoiceTypeKind, LineItemBuilder,
-  OriginalInvoiceRef, PaymentMeans, TaxExemption, VatBreakdown, VatCategory,
+  Address, Adjustment, InvoiceBuilder, InvoiceLineItem, InvoiceSubType, InvoiceTypeKind,
+  LineItemBuilder, OriginalInvoiceRef, PaymentMeans, TaxExemption, VatBreakdown, VatCategory,
 } from 'fatoority';
 
 function setHeader(builder) {
@@ -83,21 +83,13 @@ const recipes = {
     const builder = newInvoice();
     builder.addLineItem('Notebook', '2', 'PCE', '50', '15', VatCategory.Standard);
     // --8<-- [start:prepayment]
-    const advance = LineItemBuilder.create();
-    advance.setItemName('Advance payment');
-    advance.setInvoicedQuantity('0');
-    advance.setInvoicedQuantityUnitCode('PCE');
-    advance.setItemNetPrice('0');
-    advance.setVatCategory(VatCategory.Standard);
-    advance.setVatRate('15');
-    advance.addDocumentReference(OriginalInvoiceRef.create(
-      'PRE-1001', 'b2a43c49-3aab-4e3b-9d67-0da45a5e33cc', '2026-10-25', '09:00:00Z', '386',
-    ));
-    advance.addTaxSubtotal(VatBreakdown.create(
+    const original = OriginalInvoiceRef.create(
+      'PRE-1001', 'b2a43c49-3aab-4e3b-9d67-0da45a5e33cc', '2026-10-25', '09:00:00Z',
+    );
+    const paid = VatBreakdown.create(
       VatCategory.Standard, '15', '20', '3', TaxExemption.create(),
-    ));
-    builder.addItem(advance.build());
-    builder.setPrepaidAmount('23');
+    );
+    builder.addItem(InvoiceLineItem.prepayment('Advance payment', original, paid));
     // --8<-- [end:prepayment]
     return builder;
   },

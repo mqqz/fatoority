@@ -70,22 +70,12 @@ static InvoiceBuilder Prepayment()
     var builder = NewInvoice();
     builder.AddLineItem("Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);
     // --8<-- [start:prepayment]
-    using var line = LineItemBuilder.Create();
-    line.SetItemName("Advance payment");
-    line.SetInvoicedQuantity(0m);
-    line.SetInvoicedQuantityUnitCode("PCE");
-    line.SetItemNetPrice(0m);
-    line.SetVatCategory(VatCategory.Standard);
-    line.SetVatRate(15m);
     using var original = OriginalInvoiceRef.Create(
-        "PRE-1001", "b2a43c49-3aab-4e3b-9d67-0da45a5e33cc", "2026-10-25", "09:00:00Z", "386");
-    line.AddDocumentReference(original);
+        "PRE-1001", "b2a43c49-3aab-4e3b-9d67-0da45a5e33cc", "2026-10-25", "09:00:00Z");
     using var exemption = TaxExemption.Create();
     using var paid = VatBreakdown.Create(VatCategory.Standard, 15m, 20m, 3m, exemption);
-    line.AddTaxSubtotal(paid);
-    using var advance = line.Build();
+    using var advance = InvoiceLineItem.Prepayment("Advance payment", original, paid);
     builder.AddItem(advance);
-    builder.SetPrepaidAmount(23m);
     // --8<-- [end:prepayment]
     return builder;
 }

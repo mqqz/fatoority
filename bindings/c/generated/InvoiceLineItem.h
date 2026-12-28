@@ -52,6 +52,9 @@ fatoora_InvoiceLineItem_item_buyer_identifier_result fatoora_InvoiceLineItem_ite
 typedef struct fatoora_InvoiceLineItem_item_standard_identifier_result {union {OtherId* ok; BindingError* err;}; bool is_ok;} fatoora_InvoiceLineItem_item_standard_identifier_result;
 fatoora_InvoiceLineItem_item_standard_identifier_result fatoora_InvoiceLineItem_item_standard_identifier(const InvoiceLineItem* self);
 
+typedef struct fatoora_InvoiceLineItem_prepayment_result {union {InvoiceLineItem* ok; BindingError* err;}; bool is_ok;} fatoora_InvoiceLineItem_prepayment_result;
+fatoora_InvoiceLineItem_prepayment_result fatoora_InvoiceLineItem_prepayment(DiplomatStringView description, const OriginalInvoiceRef* reference, const VatBreakdown* paid);
+
 typedef struct fatoora_InvoiceLineItem_with_document_reference_result {union {InvoiceLineItem* ok; BindingError* err;}; bool is_ok;} fatoora_InvoiceLineItem_with_document_reference_result;
 fatoora_InvoiceLineItem_with_document_reference_result fatoora_InvoiceLineItem_with_document_reference(const InvoiceLineItem* self, const OriginalInvoiceRef* reference);
 

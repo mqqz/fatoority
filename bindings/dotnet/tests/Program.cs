@@ -942,6 +942,39 @@ using (var anonymous = ComplianceCsid.Create(ZatcaEnvironment.Simulation, null, 
     Check(precise.TaxSubtotals[0] == prepaid.TaxSubtotals[0]
         && precise.TaxSubtotals[0].GetHashCode() == prepaid.TaxSubtotals[0].GetHashCode(), "Equality ignores trailing zeros");
     Check(simple.DocumentReferences.Count == 0 && simple.Allowances.Count == 0, "Empty lists");
+
+    // Two advances, one of them with mixed VAT.
+    using var advanceInvoice = OriginalInvoiceRef.Create("PRE-1001", date: "2026-10-25", time: "09:00:00");
+    using var paidStandard = VatBreakdown.Create(VatCategory.Standard, 15m, 20m, 3m, none);
+    using var paidZero = VatBreakdown.Create(VatCategory.Zero, 0m, 10m, 0m, none);
+    using var firstAdvance = InvoiceLineItem.Prepayment("First advance", advanceInvoice, paidStandard);
+    using var mixedAdvance = firstAdvance.WithTaxSubtotal(paidZero);
+    using var secondAdvance = InvoiceLineItem.Prepayment("Second advance", firstAdvance.DocumentReferences[0], firstAdvance.TaxSubtotals[0]);
+    Check(secondAdvance.DocumentReferences.Single() is { Id: "PRE-1001", DocumentTypeCode: "386" }, "Reference of a prepayment line");
+    FinalizedInvoice WithAdvances(decimal? prepaid)
+    {
+        using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
+        builder.SetId("PREPAID");
+        builder.SetUuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d");
+        builder.SetIssueDatetime("2026-01-01T01:30:59");
+        builder.SetCurrency("SAR");
+        builder.SetPreviousInvoiceHash("hash");
+        builder.SetInvoiceCounter(1);
+        builder.SetSeller("Seller", riyadh, "301121971500003");
+        builder.AddLineItem("Item", 1m, "PCE", 100m, 15m, VatCategory.Standard);
+        builder.AddItem(mixedAdvance);
+        builder.AddItem(secondAdvance);
+        if (prepaid is { } amount) builder.SetPrepaidAmount(amount);
+        return builder.Build();
+    }
+    foreach (var given in new decimal?[] { null, 56m })
+    {
+        using var deducted = WithAdvances(given);
+        using var deductedTotals = deducted.Totals();
+        Check(deductedTotals.PrepaidAmount == 56m && deductedTotals.PayableAmount == 59m, "Prepayment lines are added up");
+    }
+    Throws<ValidationException>(() => WithAdvances(0m));
+    Throws<ValidationException>(() => WithAdvances(55.99m));
 }
 using (var report = Xml.ValidateZatca("<wrong/>", new ZatcaValidationOptions
 {

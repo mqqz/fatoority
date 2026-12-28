@@ -267,6 +267,44 @@ class ContractsTest {
         }
     }
 
+    @Test fun prepaymentLinesAreAddedUp() {
+        val none = TaxExemption.create()
+        val paid = VatBreakdown.create(VatCategory.Standard, BigDecimal("15"), BigDecimal("20"), BigDecimal("3"), none)
+        val zero = VatBreakdown.create(VatCategory.Zero, BigDecimal.ZERO, BigDecimal.TEN, BigDecimal.ZERO, none)
+        val original = OriginalInvoiceRef.create("PRE-1001", date = "2026-10-25", time = "09:00:00")
+        val first = InvoiceLineItem.prepayment("First advance", original, paid)
+        val mixed = first.withTaxSubtotal(zero)
+        // The copies in the lists work too.
+        val second = InvoiceLineItem.prepayment("Second advance", first.documentReferences[0], first.taxSubtotals[0])
+        assertEquals("PRE-1001" to "386", second.documentReferences.single().let { it.id to it.documentTypeCode })
+        fun build(prepaid: BigDecimal?) = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
+            builder.setId("PREPAID")
+            builder.setUuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d")
+            builder.setIssueDatetime("2026-01-01T01:30:59")
+            builder.setCurrency("SAR")
+            builder.setPreviousInvoiceHash("hash")
+            builder.setInvoiceCounter(java.math.BigInteger.ONE)
+            Address.create("SA", "Riyadh", "Street", "1234", "12345").use { builder.setSeller("Seller", it, "301121971500003") }
+            builder.addLineItem("Item", BigDecimal.ONE, "PCE", BigDecimal("100"), BigDecimal("15"), VatCategory.Standard)
+            builder.addItem(mixed)
+            builder.addItem(second)
+            prepaid?.let(builder::setPrepaidAmount)
+            builder.build()
+        }
+        for (given in listOf(null, BigDecimal("56"))) {
+            build(given).use { invoice ->
+                invoice.totals().use {
+                    assertEquals(0, it.prepaidAmount.compareTo(BigDecimal("56")))
+                    assertEquals(0, it.payableAmount.compareTo(BigDecimal("59")))
+                }
+            }
+        }
+        for (wrong in listOf(BigDecimal.ZERO, BigDecimal("55.99"))) {
+            assertTrue("prepaid_amount" in assertFailsWith<ValidationException> { build(wrong) }.detailsJson)
+        }
+        listOf(second, mixed, first, original, zero, paid, none).forEach { it.close() }
+    }
+
     @Test fun binaryListsAreCopied() {
         val properties = File(System.getProperty("fatoora.fixtures"), "../csr-configs/csr-config-example-EN.properties").readText()
         val csr = CsrProperties.fromStr(properties).use { csr -> SigningKey.generate().use { csr.build(it, Environment.NonProduction) } }

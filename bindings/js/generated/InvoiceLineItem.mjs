@@ -24,7 +24,7 @@ export class InvoiceLineItem {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("InvoiceLineItem has no public constructor; use InvoiceLineItem.create");
+            throw new TypeError("InvoiceLineItem has no public constructor; use InvoiceLineItem.create or InvoiceLineItem.prepayment");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
@@ -215,6 +215,39 @@ export class InvoiceLineItem {
 
         finally {
             diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,
+     * issue date and issue time of that invoice; its document type code is set to `386`.
+     * `paid` is the amount before VAT and the VAT that it states. The line itself is zero, and
+     * has the VAT category and rate of `paid`. If the advance invoice has more VAT categories
+     * or rates, start with one that this invoice also sells, and add the others as further tax
+     * subtotals of the line. Building the invoice adds up the prepaid amount.
+     */
+    static prepayment(description, reference, paid) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const descriptionSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, description)));
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_InvoiceLineItem_prepayment(diplomatReceive.buffer, descriptionSlice.ptr, reference instanceof OriginalInvoiceRef ? reference.ffiValue : diplomatRuntime.typeError('reference', 'OriginalInvoiceRef'), paid instanceof VatBreakdown ? paid.ffiValue : diplomatRuntime.typeError('paid', 'VatBreakdown'));
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new InvoiceLineItem(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
             diplomatReceive.free();
         }
     }

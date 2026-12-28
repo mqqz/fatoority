@@ -2362,6 +2362,58 @@ impl LineItem {
             .vat_category(vat_category)
             .build()
     }
+    /// Creates the line that deducts an invoice for an advance payment.
+    ///
+    /// `reference` is that invoice. ZATCA requires its ID, issue date and issue time, and the
+    /// document type code, which this sets to `386`. `paid` is the amount before VAT and the VAT
+    /// that the advance invoice states.
+    ///
+    /// The quantity, price and totals of the line are zero, and its VAT category and rate are
+    /// those of `paid`. If the advance invoice has more than one VAT category or rate, start
+    /// with one that this invoice also sells, or ZATCA's rules give a warning such as `BR-Z-01`,
+    /// and add the others with [`tax_subtotal`](Self::tax_subtotal).
+    ///
+    /// [`InvoiceBuilder::build`] adds up the prepaid amount, so
+    /// [`InvoiceBuilder::prepaid_amount`] is not needed.
+    ///
+    /// # Errors
+    /// Returns [`InvoiceError::Validation`] with an issue on
+    /// [`InvoiceField::LineItemDescription`] ([`ValidationKind::Empty`]) if the description is
+    /// blank, or on [`InvoiceField::LineItemVatRate`] ([`ValidationKind::OutOfRange`]) if `paid`
+    /// has a rate above zero in another category than [`VatCategory::Standard`].
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::invoice::{InvoiceTime, LineItem, OriginalInvoiceRef, VatBreakdown, VatCategory};
+    ///
+    /// let advance = LineItem::prepayment(
+    ///     "Advance payment",
+    ///     OriginalInvoiceRef::new("PRE-1001")
+    ///         .with_issue_date("2026-10-25".parse()?)
+    ///         .with_issue_time(InvoiceTime::parse("09:00:00")?),
+    ///     VatBreakdown::new(VatCategory::Standard, 15.into(), 20.into(), 3.into())?,
+    /// )?;
+    /// assert!(advance.is_prepayment_adjustment());
+    /// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
+    /// ```
+    pub fn prepayment(
+        description: impl Into<String>,
+        reference: OriginalInvoiceRef,
+        paid: VatBreakdown,
+    ) -> Result<Self> {
+        let mut line = Self::new(
+            description,
+            Decimal::ZERO,
+            "PCE",
+            Decimal::ZERO,
+            paid.rate(),
+            paid.category(),
+        )?;
+        line.omitted_vat_rate = !paid.has_vat_rate();
+        Ok(line
+            .document_reference(reference.with_document_type_code("386"))
+            .tax_subtotal(paid))
+    }
     /// Creates a line with a supplied net total, which is checked against the calculated one.
     ///
     /// # Errors

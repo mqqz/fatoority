@@ -169,6 +169,24 @@ final class InvoiceLineItem implements ffi.Finalizable {
     return result.union.ok.address == 0 ? null : OtherId._fromFfi(result.union.ok, []);
   }
 
+  /// Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,
+  /// issue date and issue time of that invoice; its document type code is set to `386`.
+  /// `paid` is the amount before VAT and the VAT that it states. The line itself is zero, and
+  /// has the VAT category and rate of `paid`. If the advance invoice has more VAT categories
+  /// or rates, start with one that this invoice also sells, and add the others as further tax
+  /// subtotals of the line. Building the invoice adds up the prepaid amount.
+  ///
+  /// Throws [BindingError] on failure.
+  static InvoiceLineItem prepayment(String description, OriginalInvoiceRef reference, VatBreakdown paid) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_InvoiceLineItem_prepayment(description._utf8AllocIn(temp.arena), reference._ffi, paid._ffi);
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return InvoiceLineItem._fromFfi(result.union.ok, []);
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -472,6 +490,12 @@ external _ResultOpaqueOpaque _fatoora_InvoiceLineItem_item_buyer_identifier(ffi.
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceLineItem_item_standard_identifier')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_InvoiceLineItem_item_standard_identifier(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(_SliceUtf8, ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceLineItem_prepayment')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_InvoiceLineItem_prepayment(_SliceUtf8 description, ffi.Pointer<ffi.Opaque> reference, ffi.Pointer<ffi.Opaque> paid);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

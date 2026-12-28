@@ -171,7 +171,9 @@ final class InvoiceBuilder implements ffi.Finalizable {
     }
   }
 
-  ///
+  /// Sets the prepaid amount, which reduces the amount to pay. Not needed with prepayment
+  /// lines: building adds up what they state. An amount that is set, also zero, must be
+  /// equal to that sum.
   ///
   /// Throws [BindingError] on failure.
   void setPrepaidAmount(String amount) {

@@ -3094,6 +3094,19 @@ FatooraStatus fatoora_invoice_line_item_item_standard_identifier(const FatooraIn
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_invoice_line_item_prepayment(const char *description, const FatooraOriginalInvoiceRef *reference, const FatooraVatBreakdown *paid, FatooraInvoiceLineItem **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!description || !reference || !paid || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_InvoiceLineItem_prepayment_result result = fatoora_InvoiceLineItem_prepayment(fatoora_private_string(description), reference, paid);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_invoice_line_item_with_document_reference(const FatooraInvoiceLineItem *self, const FatooraOriginalInvoiceRef *reference, FatooraInvoiceLineItem **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;

@@ -81,33 +81,21 @@ InvoiceBuilder prepayment() {
   final builder = newInvoice();
   addNotebooks(builder);
   // --8<-- [start:prepayment]
-  final advance = LineItemBuilder()
-    ..setItemName('Advance payment')
-    ..setInvoicedQuantity(Decimal.zero)
-    ..setInvoicedQuantityUnitCode('PCE')
-    ..setItemNetPrice(Decimal.zero)
-    ..setVatCategory(VatCategory.standard)
-    ..setVatRate(Decimal.fromInt(15))
-    ..addDocumentReference(
-      OriginalInvoiceRef(
-        'PRE-1001',
-        uuid: 'b2a43c49-3aab-4e3b-9d67-0da45a5e33cc',
-        issueDate: '2026-10-25',
-        issueTime: '09:00:00Z',
-        documentTypeCode: '386',
-      ),
-    )
-    ..addTaxSubtotal(
-      VatBreakdown(
-        category: VatCategory.standard,
-        rate: Decimal.fromInt(15),
-        taxableAmount: Decimal.fromInt(20),
-        taxAmount: Decimal.fromInt(3),
-      ),
-    );
-  builder
-    ..addItem(advance.build())
-    ..setPrepaidAmount(Decimal.fromInt(23));
+  final original = OriginalInvoiceRef(
+    'PRE-1001',
+    uuid: 'b2a43c49-3aab-4e3b-9d67-0da45a5e33cc',
+    issueDate: '2026-10-25',
+    issueTime: '09:00:00Z',
+  );
+  final paid = VatBreakdown(
+    category: VatCategory.standard,
+    rate: Decimal.fromInt(15),
+    taxableAmount: Decimal.fromInt(20),
+    taxAmount: Decimal.fromInt(3),
+  );
+  builder.addItem(
+    InvoiceLineItem.prepayment('Advance payment', original, paid),
+  );
   // --8<-- [end:prepayment]
   return builder;
 }

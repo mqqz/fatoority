@@ -136,6 +136,13 @@ The old names still work and are deprecated.
 
 #### Added
 
+- `LineItem::prepayment` makes the line that deducts an invoice for an advance payment from a
+  reference and the VAT breakdown of that invoice. Before, you built a line without a price and
+  set the document type code `386` on the reference yourself. Without the code, the line was an
+  ordinary one.
+- `InvoiceBuilder::build` adds up the prepaid amount from the prepayment lines if
+  `prepaid_amount` is not called. It was zero, which failed. An amount that is set, also zero,
+  must still be equal to the sum, and XML that leaves the amount out still fails.
 - `InvoiceBuilder::adjustment` adds an `AllowanceCharge` that was read from another invoice,
   as `add_adjustment` in the bindings does. It stays a discount or a charge. Converting it with
   `DocumentAdjustment::from` dropped that, so a charge that was passed to `allowance` became a
@@ -481,6 +488,11 @@ The old names still work and are deprecated.
 
 #### Added
 
+- A line for an advance payment: `InvoiceLineItem.prepayment` (`Prepayment` in C#,
+  `fatoora_invoice_line_item_prepayment` in C) takes a description, a reference and the VAT
+  breakdown of the advance invoice. In Python it takes one breakdown for each VAT rate. Building
+  the invoice adds up the prepaid amount if you do not set it. One that you set, also zero, must
+  still be equal to the sum.
 - A response says which limit its body exceeded: `exceeded_limit` in each language's
   spelling, and `fatoora_http_response_exceeded_limit` in C. It is empty for a complete
   body and for one that broke off. A response of your own takes it back: `exceeded_limit=`

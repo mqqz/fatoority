@@ -107,28 +107,18 @@ fn credit_note() -> Result<InvoiceBuilder> {
 fn prepayment() -> Result<InvoiceBuilder> {
     let builder = tax_invoice()?.line_item(notebooks()?);
     // --8<-- [start:prepayment]
-    let advance = LineItem::builder()
-        .item_name("Advance payment")
-        .invoiced_quantity("0".parse()?)
-        .invoiced_quantity_unit_code("PCE")
-        .item_net_price("0".parse()?)
-        .vat_category(VatCategory::Standard)
-        .vat_rate("15".parse()?)
-        .document_reference(
-            OriginalInvoiceRef::new("PRE-1001")
-                .with_uuid("b2a43c49-3aab-4e3b-9d67-0da45a5e33cc".parse()?)
-                .with_issue_date("2026-10-25".parse()?)
-                .with_issue_time(InvoiceTime::parse("09:00:00Z")?)
-                .with_document_type_code("386"),
-        )
-        .tax_subtotal(VatBreakdown::new(
-            VatCategory::Standard,
-            "15".parse()?,
-            "20".parse()?,
-            "3".parse()?,
-        )?)
-        .build()?;
-    let builder = builder.line_item(advance).prepaid_amount("23".parse()?);
+    let original = OriginalInvoiceRef::new("PRE-1001")
+        .with_uuid("b2a43c49-3aab-4e3b-9d67-0da45a5e33cc".parse()?)
+        .with_issue_date("2026-10-25".parse()?)
+        .with_issue_time(InvoiceTime::parse("09:00:00Z")?);
+    let paid = VatBreakdown::new(
+        VatCategory::Standard,
+        "15".parse()?,
+        "20".parse()?,
+        "3".parse()?,
+    )?;
+    let advance = LineItem::prepayment("Advance payment", original, paid)?;
+    let builder = builder.line_item(advance);
     // --8<-- [end:prepayment]
     Ok(builder)
 }

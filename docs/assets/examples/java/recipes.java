@@ -66,25 +66,14 @@ public class Main {
     static void prepayment(InvoiceBuilder builder) {
         addNotebooks(builder);
         // --8<-- [start:prepayment]
-        try (LineItemBuilder line = LineItemBuilder.create();
-             OriginalInvoiceRef original = OriginalInvoiceRef.create("PRE-1001",
-                 "b2a43c49-3aab-4e3b-9d67-0da45a5e33cc", "2026-10-25", "09:00:00Z", "386");
+        try (OriginalInvoiceRef original = OriginalInvoiceRef.create("PRE-1001",
+                 "b2a43c49-3aab-4e3b-9d67-0da45a5e33cc", "2026-10-25", "09:00:00Z");
              TaxExemption none = TaxExemption.create();
              VatBreakdown paid = VatBreakdown.create(VatCategory.Standard, new BigDecimal("15"),
-                 new BigDecimal("20"), new BigDecimal("3"), none)) {
-            line.setItemName("Advance payment");
-            line.setInvoicedQuantity(new BigDecimal("0"));
-            line.setInvoicedQuantityUnitCode("PCE");
-            line.setItemNetPrice(new BigDecimal("0"));
-            line.setVatCategory(VatCategory.Standard);
-            line.setVatRate(new BigDecimal("15"));
-            line.addDocumentReference(original);
-            line.addTaxSubtotal(paid);
-            try (InvoiceLineItem advance = line.build()) {
-                builder.addItem(advance);
-            }
+                 new BigDecimal("20"), new BigDecimal("3"), none);
+             InvoiceLineItem advance = InvoiceLineItem.prepayment("Advance payment", original, paid)) {
+            builder.addItem(advance);
         }
-        builder.setPrepaidAmount(new BigDecimal("23"));
         // --8<-- [end:prepayment]
     }
 

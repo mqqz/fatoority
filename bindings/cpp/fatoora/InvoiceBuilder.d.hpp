@@ -103,6 +103,11 @@ public:
    */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_payment_instruction(std::string_view instruction);
 
+  /**
+   * Sets the prepaid amount, which reduces the amount to pay. Not needed with prepayment
+   * lines: building adds up what they state. An amount that is set, also zero, must be
+   * equal to that sum.
+   */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_prepaid_amount(std::string_view amount);
 
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_payable_rounding_amount(std::string_view amount);

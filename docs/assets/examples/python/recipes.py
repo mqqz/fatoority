@@ -1,8 +1,8 @@
 """Pricing, VAT, credit note and prepayment recipes. Each section adds to creation.py."""
 from decimal import Decimal
-from fatoora import (Address, Adjustment, InvoiceBuilder, InvoiceSubType, InvoiceTypeKind,
-                     LineItemBuilder, OriginalInvoiceRef, Party, PaymentMeans, TaxExemption,
-                     VatBreakdown, VatCategory)
+from fatoora import (Address, Adjustment, InvoiceBuilder, InvoiceLineItem, InvoiceSubType,
+                     InvoiceTypeKind, LineItemBuilder, OriginalInvoiceRef, Party, PaymentMeans,
+                     TaxExemption, VatBreakdown, VatCategory)
 
 HEADER = dict(
     id="INV-1002", uuid="0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11",
@@ -86,23 +86,12 @@ def prepayment() -> InvoiceBuilder:
     builder = new_invoice()
     add_notebooks(builder)
     # --8<-- [start:prepayment]
-    advance = (
-        LineItemBuilder()
-        .set_item_name("Advance payment")
-        .set_invoiced_quantity("0")
-        .set_invoiced_quantity_unit_code("PCE")
-        .set_item_net_price("0")
-        .set_vat_category(VatCategory.STANDARD)
-        .set_vat_rate("15")
-        .add_document_reference(OriginalInvoiceRef(
-            "PRE-1001", uuid="b2a43c49-3aab-4e3b-9d67-0da45a5e33cc",
-            issue_date="2026-10-25", issue_time="09:00:00Z", document_type_code="386",
-        ))
-        .add_tax_subtotal(VatBreakdown(VatCategory.STANDARD, "15", "20", "3", TaxExemption()))
-        .build()
+    original = OriginalInvoiceRef(
+        "PRE-1001", uuid="b2a43c49-3aab-4e3b-9d67-0da45a5e33cc",
+        issue_date="2026-10-25", issue_time="09:00:00Z",
     )
-    builder.add_item(advance)
-    builder.set_prepaid_amount("23")
+    paid = VatBreakdown(VatCategory.STANDARD, "15", "20", "3", TaxExemption())
+    builder.add_item(InvoiceLineItem.prepayment("Advance payment", original, paid))
     # --8<-- [end:prepayment]
     return builder
 

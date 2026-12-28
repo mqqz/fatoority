@@ -120,7 +120,8 @@ pub struct InvoiceBuilder {
     payment_means: Vec<super::PaymentMeans>,
     // Goes onto the payment means in `build`.
     payment_instruction: Option<String>,
-    prepaid_amount: Decimal,
+    // Added up from the prepayment lines in `build` if it is not set.
+    prepaid_amount: Option<Decimal>,
     payable_rounding_amount: Decimal,
     flags: InvoiceFlags,
     adjustments: Vec<(super::AdjustmentKind, super::DocumentAdjustment)>,
@@ -303,11 +304,14 @@ impl InvoiceBuilder {
         self.payment_instruction = Some(instruction.into());
         self
     }
-    /// Set the prepaid amount.
+    /// Set the prepaid amount, which reduces the amount to pay.
+    ///
+    /// Not needed with [prepayment lines](super::LineItem::prepayment): `build` adds up what they
+    /// state. A value that is set, also zero, is checked against that sum. It must be equal.
     ///
     /// Replaces any previously set value.
     pub fn prepaid_amount(mut self, amount: Decimal) -> Self {
-        self.prepaid_amount = amount;
+        self.prepaid_amount = Some(amount);
         self
     }
     /// Set the payable rounding amount.
@@ -372,7 +376,7 @@ impl InvoiceBuilder {
             line_items: Vec::new(),
             payment_means: Vec::new(),
             payment_instruction: None,
-            prepaid_amount: Decimal::ZERO,
+            prepaid_amount: None,
             payable_rounding_amount: Decimal::ZERO,
             flags: InvoiceFlags::empty(),
             adjustments: Vec::new(),
@@ -787,7 +791,7 @@ impl InvoiceBuilder {
         let issues: Vec<_> = [
             (
                 InvoiceField::PrepaidAmount,
-                amount_out_of_range(self.prepaid_amount),
+                self.prepaid_amount.is_some_and(amount_out_of_range),
             ),
             (
                 InvoiceField::PayableRoundingAmount,
@@ -854,31 +858,31 @@ impl InvoiceBuilder {
             invoice.tax_currency_amount = Some(totals.tax_amount);
         }
 
-        if invoice
+        let prepayments: Vec<_> = invoice
             .line_items
             .iter()
-            .any(|l| l.is_prepayment_adjustment())
-        {
-            let expected = invoice
-                .line_items
-                .iter()
-                .filter(|l| l.is_prepayment_adjustment())
-                .flat_map(|l| l.tax_subtotals())
-                .try_fold(Decimal::ZERO, |sum, g| {
-                    sum.add(g.taxable_amount)?.add(g.tax_amount)
-                })?;
+            .filter(|l| l.is_prepayment_adjustment())
+            .collect();
+        let expected = prepayments
+            .iter()
+            .flat_map(|l| l.tax_subtotals())
+            .try_fold(Decimal::ZERO, |sum, g| {
+                sum.add(g.taxable_amount)?.add(g.tax_amount)
+            })?;
+        let prepaid = self.prepaid_amount.unwrap_or(expected);
+        if !prepayments.is_empty() {
             check_supplied(
                 InvoiceField::PrepaidAmount,
-                self.prepaid_amount,
+                prepaid,
                 expected,
                 Decimal::ZERO,
             )?;
         }
-        totals.prepaid_amount = self.prepaid_amount;
+        totals.prepaid_amount = prepaid;
         totals.payable_rounding_amount = self.payable_rounding_amount;
         totals.payable_amount = totals
             .tax_inclusive_amount
-            .sub(self.prepaid_amount)?
+            .sub(prepaid)?
             .add(self.payable_rounding_amount)?;
         let mut assigned = Vec::new();
         for (category, rate, exemption) in self.exemptions {

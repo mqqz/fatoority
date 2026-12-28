@@ -111,6 +111,11 @@ class InvoiceBuilder internal constructor(internal val raw: com.fatoora.raw.Invo
         unwrap(raw.setPaymentInstruction(checkedText(instruction)))
     }
 
+    /**
+     * Sets the prepaid amount, which reduces the amount to pay. Not needed with prepayment
+     * lines: building adds up what they state. An amount that is set, also zero, must be
+     * equal to that sum.
+     */
     fun setPrepaidAmount(amount: java.math.BigDecimal): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.setPrepaidAmount(decimalText(amount)))
     }

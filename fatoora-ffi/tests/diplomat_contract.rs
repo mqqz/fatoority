@@ -1056,6 +1056,66 @@ fn a_wrong_document_adjustment_is_named_by_its_kind_when_it_is_added() {
 }
 
 #[test]
+fn prepayment_lines_are_added_up_and_a_given_total_is_checked() {
+    use fatoora_ffi::invoice::ffi::{
+        InvoiceLineItem, OriginalInvoiceRef, TaxExemption, VatBreakdown,
+    };
+    let none = ok(TaxExemption::new(None, None));
+    let paid = |category, rate: &[u8], taxable: &[u8], tax: &[u8]| {
+        ok(VatBreakdown::new(category, rate, taxable, tax, &none))
+    };
+    let reference = ok(OriginalInvoiceRef::new(
+        b"PRE-1001",
+        None,
+        Some(b"2026-10-25"),
+        Some(b"09:00:00"),
+        None,
+    ));
+    let standard = paid(VatCategory::Standard, b"15", b"20", b"3");
+    let mixed = ok(InvoiceLineItem::prepayment(
+        b"First advance",
+        &reference,
+        &standard,
+    ));
+    let mixed = ok(mixed.with_tax_subtotal(&paid(VatCategory::Zero, b"0", b"10", b"0")));
+    let second = ok(InvoiceLineItem::prepayment(
+        b"Second advance",
+        &reference,
+        &paid(VatCategory::Standard, b"15", b"10", b"1.5"),
+    ));
+    let code = ok(second.document_reference(0));
+    assert_eq!(
+        optional_written(|out| code.document_type_code(out)).as_deref(),
+        Some("386")
+    );
+    for description in [&b" "[..], &[0xff]] {
+        assert!(InvoiceLineItem::prepayment(description, &reference, &standard).is_err());
+    }
+    let invoice = |prepaid: Option<&[u8]>| {
+        let mut b = builder();
+        ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
+        ok(b.add_item(&mixed));
+        ok(b.add_item(&second));
+        if let Some(amount) = prepaid {
+            ok(b.set_prepaid_amount(amount));
+        }
+        b.build()
+    };
+    for prepaid in [None, Some(&b"44.5"[..])] {
+        let totals = ok(ok(invoice(prepaid)).totals());
+        assert_eq!(written(|out| ok(totals.prepaid_amount(out))), "44.5");
+        assert_eq!(written(|out| ok(totals.payable_amount(out))), "70.5");
+    }
+    for wrong in [&b"0"[..], b"44.49"] {
+        let error = invoice(Some(wrong)).err().unwrap();
+        let details: serde_json::Value =
+            serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+        assert_eq!(details["issues"][0]["field"], "prepaid_amount");
+        assert_eq!(details["issues"][0]["kind"], "mismatch");
+    }
+}
+
+#[test]
 fn error_details_name_the_field_and_the_failed_check() {
     let details = |error: Box<BindingError>| -> serde_json::Value {
         serde_json::from_str(&written(|out| error.details_json(out))).unwrap()
