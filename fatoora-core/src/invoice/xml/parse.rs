@@ -270,6 +270,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
 
     let mut builder = InvoiceBuilder::new(invoice_type);
     builder = builder
+        .imported()
         .id(id)
         .uuid(InvoiceUuid::parse(uuid)?)
         .issue_datetime(IssueTimestamp::from_written(

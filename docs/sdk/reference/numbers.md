@@ -89,6 +89,8 @@ kept, and must pass the check in this table. A mismatch is an error that states 
 | Line VAT in a category other than standard, when you build the line | Zero. A line read from XML keeps its amount. |
 | Line total with VAT | Exactly the line total plus the line VAT |
 | Prepaid amount, with prepayment lines | Exactly the sum of what they state |
+| VAT that a prepayment line states, standard rate, in a new invoice | Taxable amount × rate. The advance invoice can have rounded the VAT of each line, so a difference is allowed: up to 1% of the taxable amount, up to 1.00 for amounts below 100, and never more than 100.00. For 330.00 at 15%, 46.20 to 52.80 is accepted. |
+| VAT that a prepayment line states, other category, in a new invoice | Zero |
 | Discount or charge with a percentage | Exactly the rounded result of base × percentage |
 | Invoice VAT per standard rate | Within 0.01 per invoice line of the calculation |
 | Invoice VAT per other category | Zero |

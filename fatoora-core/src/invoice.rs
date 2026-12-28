@@ -2298,6 +2298,10 @@ impl LineItem {
         self
     }
     /// Appends a supplied line-level tax subtotal (used for prepayment adjustment lines).
+    ///
+    /// [`InvoiceBuilder::build`] checks its VAT amount in a
+    /// [prepayment line](Self::prepayment). In another line it is kept as it is, and has no
+    /// effect on the totals.
     pub fn tax_subtotal(mut self, subtotal: VatBreakdown) -> Self {
         self.tax_subtotals.push(subtotal);
         self
@@ -2376,7 +2380,11 @@ impl LineItem {
     /// and add the others with [`tax_subtotal`](Self::tax_subtotal).
     ///
     /// [`InvoiceBuilder::build`] adds up the prepaid amount, so
-    /// [`InvoiceBuilder::prepaid_amount`] is not needed.
+    /// [`InvoiceBuilder::prepaid_amount`] is not needed. It also checks the VAT of every
+    /// breakdown of the line. In the standard category it must be the taxable amount times the
+    /// rate, within 1% of the taxable amount, or within `1.00` if that is more, but never more
+    /// than `100.00`: the advance invoice can have rounded the VAT of each of its lines. In
+    /// another category it must be zero.
     ///
     /// # Errors
     /// Returns [`InvoiceError::Validation`] with an issue on
@@ -3198,7 +3206,37 @@ impl VatBreakdown {
         )
     }
 
+    /// Checks the VAT that an advance invoice states, in the line that deducts it.
+    ///
+    /// The advance invoice can differ from taxable times rate by 0.01 for each of its lines, as in
+    /// [`check_against`](Self::check_against). Their number is not known here, so this allows for
+    /// one line per 1.00 of the taxable amount: at least 100 and at most 10,000 lines.
+    pub(crate) fn check_prepayment(&self) -> Result<()> {
+        let rate = if self.category == VatCategory::Standard {
+            self.rate
+        } else {
+            Decimal::ZERO
+        };
+        // Without a rate or an amount there is nothing to round.
+        let tolerance = if rate == Decimal::ZERO || self.taxable_amount == Decimal::ZERO {
+            Decimal::ZERO
+        } else {
+            self.taxable_amount
+                .clamp(100.into(), 10_000.into())
+                .product_rounded(1.into(), true)?
+        };
+        line_builder::check_supplied(
+            InvoiceField::VatBreakdownTaxAmount,
+            self.tax_amount,
+            self.taxable_amount.product_rounded(rate, true)?,
+            tolerance,
+        )
+    }
+
     /// Supplied line-level tax subtotal (for example a prepayment adjustment).
+    ///
+    /// This does not compare the amounts. [`InvoiceBuilder::build`] compares them in
+    /// [prepayment lines](LineItem::prepayment).
     ///
     /// # Errors
     /// Returns [`InvoiceError::Validation`] with an [`ValidationKind::OutOfRange`] issue for

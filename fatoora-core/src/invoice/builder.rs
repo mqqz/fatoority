@@ -122,6 +122,8 @@ pub struct InvoiceBuilder {
     payment_instruction: Option<String>,
     // Added up from the prepayment lines in `build` if it is not set.
     prepaid_amount: Option<Decimal>,
+    // The lines are those of an invoice that exists: see `imported`.
+    imported: bool,
     payable_rounding_amount: Decimal,
     flags: InvoiceFlags,
     adjustments: Vec<(super::AdjustmentKind, super::DocumentAdjustment)>,
@@ -306,6 +308,12 @@ impl InvoiceBuilder {
         self.payment_instruction = Some(instruction.into());
         self
     }
+    /// Keeps the VAT amounts of prepayment lines as the XML of an existing invoice states them.
+    pub(super) fn imported(mut self) -> Self {
+        self.imported = true;
+        self
+    }
+
     /// Set the prepaid amount, which reduces the amount to pay.
     ///
     /// Not needed with [prepayment lines](super::LineItem::prepayment): `build` adds up what they
@@ -379,6 +387,7 @@ impl InvoiceBuilder {
             payment_means: Vec::new(),
             payment_instruction: None,
             prepaid_amount: None,
+            imported: false,
             payable_rounding_amount: Decimal::ZERO,
             flags: InvoiceFlags::empty(),
             adjustments: Vec::new(),
@@ -562,6 +571,11 @@ impl InvoiceBuilder {
     /// selected amount consistency checks. This does not run XSD validation,
     /// full business rules, or signature verification.
     ///
+    /// The VAT amounts of [prepayment lines](super::LineItem::prepayment) are checked too, also
+    /// in a line that was read from another invoice. A wrong one is a
+    /// [`ValidationKind::Mismatch`] issue for [`InvoiceField::VatBreakdownTaxAmount`], with the
+    /// index of the line.
+    ///
     /// # Errors
     /// Returns [`InvoiceError::Validation`] when required fields are missing or invalid,
     /// or [`InvoiceError::Decimal`] if an amount calculation overflows.
@@ -742,9 +756,16 @@ impl InvoiceBuilder {
                         "0.01".parse()?,
                     )
                 });
-                match net.map_err(|error| error.at_line(idx)) {
-                    Err(InvoiceError::Validation(error)) => issues.extend(error.issues),
-                    result => result?,
+                let paid = item
+                    .tax_subtotals()
+                    .iter()
+                    .filter(|_| item.is_prepayment_adjustment() && !self.imported)
+                    .map(super::VatBreakdown::check_prepayment);
+                for result in std::iter::once(net).chain(paid) {
+                    match result.map_err(|error| error.at_line(idx)) {
+                        Err(InvoiceError::Validation(error)) => issues.extend(error.issues),
+                        result => result?,
+                    }
                 }
                 item.total_amount().add(item.vat_amount())?;
             }
