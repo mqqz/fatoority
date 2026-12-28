@@ -81,19 +81,20 @@ public:
    *
    * Fails unless ZATCA accepted the clearance request, and the returned invoice has the
    * same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
-   * duplicate works too. An error of the details type `api_cleared_invoice` does not mean
-   * that ZATCA rejected the invoice.
+   * duplicate works too, and fails if its body cannot be read. An error of the details type
+   * `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
    */
   inline _native::diplomat::result<_native::diplomat::maybe_null<std::unique_ptr<_native::ClearedInvoice>>, std::unique_ptr<_native::BindingError>> match_cleared_invoice(const _native::SignedInvoice& submitted) const;
 
   /**
-   * Whether the response carries a cleared invoice.
+   * Whether the response carries a cleared invoice, or one that cannot be read.
    */
   inline bool cleared_invoice_xml_present() const;
 
   /**
    * The decoded cleared invoice, or null when the response has none.
-   * Fails when the content is not base64-encoded UTF-8 text without NUL.
+   * Fails when the content is not base64-encoded UTF-8 text without NUL, or when the body
+   * of a duplicate cannot be read.
    */
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> cleared_invoice_xml() const;
   template<typename W>

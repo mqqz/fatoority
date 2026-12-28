@@ -143,7 +143,9 @@ The old names still work and are deprecated.
 - `ValidationResponse::match_cleared_invoice` checks that the cleared invoice in a
   response is the one you submitted, and returns it as a `ClearedInvoice` with the exact
   XML, UUID, invoice hash and QR code. It is `None` if ZATCA accepted the invoice without
-  returning it; a rejection, another kind of response and another invoice are errors.
+  returning it; a rejection, another kind of response and another invoice are errors. So is a
+  duplicate (HTTP 208) whose body cannot be read: `UnreadableResponse`, also for
+  `cleared_invoice_xml`, which gave `None`. If only another field is wrong, the invoice is kept.
   `ClearedInvoice::verify_signature` checks the new
   signature with the certificate in the invoice. It does not check whose certificate that
   is, and always fails in the sandbox, which returns a certificate that does not match.
@@ -484,7 +486,7 @@ The old names still work and are deprecated.
   simulation and production it is an invalid-input error with the reason `sandbox_only`.
 - `match_cleared_invoice` on a response and the class `ClearedInvoice`, as in Rust and in
   each language's spelling. The result is null if ZATCA accepted the invoice without
-  returning it. Every problem with a cleared invoice is a `ClearedInvoiceError`
+  returning it, and an error if a duplicate could not be read. Every problem with a cleared invoice is a `ClearedInvoiceError`
   (`ClearedInvoiceException` in C#, Kotlin, Java and Dart) with a `reason`, and a `field` if
   one differs. It extends the parse error that 0.8 gave. In C and C++ the details type
   `api_cleared_invoice` has both.

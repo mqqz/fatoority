@@ -442,6 +442,11 @@ test('a cleared invoice is matched with the submitted one', () => {
   };
   const other = JSON.stringify({ ...JSON.parse(synthetic), clearedInvoice: null });
   assert.equal(decode(other, 208).matchClearedInvoice(submitted), null);
+  // Cut off: the invoice may have been in it.
+  const cut = decode(synthetic.trimEnd().slice(0, -1), 208);
+  assert.equal(cut.outcome, sdk.InvoiceOutcome.Duplicate);
+  assert.throws(() => cut.matchClearedInvoice(submitted), problem('unreadable_response'));
+  assert.throws(() => cut.clearedInvoiceXml, problem('unreadable_response'));
   const malformed = JSON.stringify({ ...JSON.parse(synthetic), clearedInvoice: 'PEludm9pY2U+' });
   assert.throws(() => decode(malformed).matchClearedInvoice(submitted), problem('invalid_xml'));
   assert.throws(() => decode(synthetic, 200, sdk.InvoiceOperation.Reporting).matchClearedInvoice(submitted), problem('not_clearance'));

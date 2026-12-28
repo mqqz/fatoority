@@ -782,6 +782,8 @@ class ContractsTest {
         assertEquals("not_clearance", other.reason)
         assertTrue(other is ParseException && other.httpStatus == 200)
         assertNull(cleared(208, ByteArray(0)) { true })
+        val unreadable = assertFailsWith<ClearedInvoiceException> { cleared(208, "{".toByteArray()) {} }
+        assertEquals("unreadable_response", unreadable.reason)
         val differs = FatooraException.fromCode(3, "m", "{\"field\": \"seller\", \"type\":\"api_cleared_invoice\"}")
         assertEquals("seller", (differs as ClearedInvoiceException).field)
     }

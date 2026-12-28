@@ -137,6 +137,10 @@ pub enum ClearedInvoiceProblem {
     /// The response does not answer a clearance request, or it was deserialized without its
     /// HTTP status and operation. Use [`ValidationResponse::decode_response`].
     NotClearance,
+    /// ZATCA says that it already has the invoice (HTTP 208), but the body of the response cannot
+    /// be read, so nobody knows whether the invoice was in it. Keep the response, and look for
+    /// the cleared invoice in an earlier one.
+    UnreadableResponse,
     /// The content is not Base64.
     InvalidBase64,
     /// The decoded content is empty, not UTF-8, or has a NUL character.
@@ -164,6 +168,7 @@ impl fmt::Display for ClearedInvoiceProblem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::NotClearance => "the response does not answer a clearance request",
+            Self::UnreadableResponse => "the body of the response cannot be read",
             Self::InvalidBase64 => "it is not valid Base64",
             Self::InvalidText => "it is empty, not UTF-8, or has a NUL character",
             Self::InvalidXml => "it is not readable XML",

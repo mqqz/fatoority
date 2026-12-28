@@ -580,6 +580,8 @@ compliance.Dispose(); client.Dispose();
     NotUsable(() => checkedOnly.MatchClearedInvoice(submitted), "not_clearance", null, 200);
     using var withoutInvoice = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 208, Array.Empty<byte>());
     Check(withoutInvoice.MatchClearedInvoice(submitted) is null, "Accepted without a cleared invoice");
+    using var unreadable = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 208, new byte[] { (byte)'{' });
+    NotUsable(() => unreadable.MatchClearedInvoice(submitted), "unreadable_response", null, 208);
 }
 {
     var reported = Encoding.UTF8.GetBytes("{\"operation\":\"Clearance\",\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}");

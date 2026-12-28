@@ -601,6 +601,9 @@ pub struct ValidationResponse {
     operation: Option<InvoiceOperation>,
     #[serde(rename = "clearedInvoice")]
     cleared_invoice: Option<String>,
+    /// A clearance 208 had a body that may have the invoice, but could not be read.
+    #[serde(skip)]
+    cleared_invoice_unreadable: bool,
     #[serde(rename = "validationResults")]
     validation_results: ValidationResults,
     #[serde(rename = "reportingStatus")]

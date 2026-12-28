@@ -206,6 +206,73 @@ fn a_duplicate_can_have_the_invoice_or_not() {
     }
 }
 
+/// `None` says that ZATCA did not return the invoice, so it must not hide one that was lost.
+#[test]
+fn a_duplicate_that_cannot_be_read_is_an_error() {
+    let submitted = submitted();
+    let whole = body(&stamped());
+    let text = whole.to_string();
+    let with = |field: &str, value: Value| {
+        let mut changed = whole.clone();
+        changed[field] = value;
+        changed.to_string()
+    };
+    let clearance = InvoiceOperation::Clearance;
+    let duplicate = |body: &str| {
+        let decoded = ValidationResponse::decode_response(clearance, 208, body.as_bytes());
+        let response = decoded.unwrap();
+        assert_eq!(response.outcome(), InvoiceOutcome::Duplicate, "{body}");
+        response
+    };
+    for body in [
+        text[..text.len() - 1].to_owned(),
+        format!("\u{feff}{text}"),
+        "<html>gateway</html>".into(),
+        "[]".into(),
+        with("clearedInvoice", json!(5)),
+    ] {
+        let response = duplicate(&body);
+        for error in [
+            response.match_cleared_invoice(&submitted).unwrap_err(),
+            response.cleared_invoice_xml().unwrap_err(),
+        ] {
+            assert_eq!(problem(&error), Problem::UnreadableResponse, "{body}");
+            assert_eq!(error.http_status(), Some(208));
+        }
+        // Serialized, it has lost its operation too, so it does not turn into `None`.
+        let copy = serde_json::to_string(&response).unwrap();
+        let copy: ValidationResponse = serde_json::from_str(&copy).unwrap();
+        let error = copy.match_cleared_invoice(&submitted).unwrap_err();
+        assert_eq!(problem(&error), Problem::NotClearance);
+    }
+    // The invoice is kept if only another field is wrong.
+    for body in [
+        with("clearanceStatus", json!(7)),
+        with("validationResults", json!({"errorMessages": "x"})),
+    ] {
+        let cleared = duplicate(&body).match_cleared_invoice(&submitted).unwrap();
+        assert_eq!(cleared.unwrap().xml(), stamped());
+    }
+    // Nothing is lost here.
+    for body in [
+        "",
+        " \n",
+        "{}",
+        r#"{"clearedInvoice":null,"clearanceStatus":7}"#,
+    ] {
+        assert_eq!(
+            duplicate(body).match_cleared_invoice(&submitted).unwrap(),
+            None
+        );
+    }
+    // A report never has one.
+    let reporting = InvoiceOperation::Reporting;
+    for body in [&b"<html>"[..], br#"{"clearedInvoice":5}"#] {
+        let response = ValidationResponse::decode_response(reporting, 409, body).unwrap();
+        assert_eq!(response.cleared_invoice_xml().unwrap(), None);
+    }
+}
+
 #[test]
 fn only_an_accepted_clearance_has_a_cleared_invoice() {
     let submitted = submitted();
@@ -534,6 +601,7 @@ fn errors_name_the_problem_and_never_show_the_invoice() {
     };
     for (problem, reason) in [
         (Problem::NotClearance, "not_clearance"),
+        (Problem::UnreadableResponse, "unreadable_response"),
         (Problem::InvalidBase64, "invalid_base64"),
         (Problem::InvalidText, "invalid_text"),
         (Problem::InvalidXml, "invalid_xml"),

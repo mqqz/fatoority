@@ -115,7 +115,7 @@ export declare class ParseError extends FatooraError { readonly code: 3; readonl
  */
 export declare class ClearedInvoiceError extends ParseError {
   /** What is wrong. New reasons can appear in any version. */
-  readonly reason: 'not_clearance' | 'invalid_base64' | 'invalid_text' | 'invalid_xml' | 'field_mismatch'
+  readonly reason: 'not_clearance' | 'unreadable_response' | 'invalid_base64' | 'invalid_text' | 'invalid_xml' | 'field_mismatch'
     | 'invoice_hash_mismatch' | 'missing_signature' | 'invalid_signature' | 'unsupported_signature'
     | 'missing_qr_code' | 'invalid_qr_code';
   /** The field that differs, such as `'seller'`, if `reason` is `'field_mismatch'`, otherwise `null`. */

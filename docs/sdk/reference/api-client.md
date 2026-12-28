@@ -380,6 +380,7 @@ If ZATCA did not accept the invoice, the error is the same as from
 | {{ "Problem" if slug == "rust" else "Reason" }} | Meaning | What to do |
 | --- | --- | --- |
 | {{ "`NotClearance`" if slug == "rust" else "`not_clearance`" }} | The response answers a report or a compliance check | Fix your code |
+| {{ "`UnreadableResponse`" if slug == "rust" else "`unreadable_response`" }} | ZATCA says that it already has the invoice (HTTP 208), but the body of the answer cannot be read. The invoice may have been in it. | Keep the answer, and do the same as for an answer without the invoice |
 | {{ "`InvalidBase64`, `InvalidText`, `InvalidXml`" if slug == "rust" else "`invalid_base64`, `invalid_text`, `invalid_xml`" }} | The invoice cannot be read | Keep the response and ask ZATCA |
 | {{ "`FieldMismatch`, `InvoiceHashMismatch`" if slug == "rust" else "`field_mismatch`, `invoice_hash_mismatch`" }} | It is another invoice, or it was changed. {% if slug == "rust" %}`FieldMismatch` has the field.{% else %}For `field_mismatch`, `field` is `uuid`, `id`, `issue_date_time`, `invoice_counter`, `seller` or `buyer`. For `invoice_hash_mismatch` it is null, because the difference is somewhere else.{% endif %} | Check that you passed the invoice that belongs to this response |
 | {{ "`MissingSignature`, `MissingQrCode`, `InvalidQrCode`" if slug == "rust" else "`missing_signature`, `missing_qr_code`, `invalid_qr_code`" }} | The new signature or QR code is missing or wrong | Do not give it to the buyer. Keep the response and ask ZATCA. |

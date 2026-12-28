@@ -1,4 +1,6 @@
-use fatoora_core::api::{ClearedInvoice, ProductionCsid, ValidationResponse, ZatcaClient, ZatcaError};
+use fatoora_core::api::{
+    ClearedInvoice, ProductionCsid, ValidationResponse, ZatcaClient, ZatcaError,
+};
 use fatoora_core::csr::{Csr, SigningKey};
 use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice, sign::InvoiceSigner};
 

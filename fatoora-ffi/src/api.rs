@@ -1279,8 +1279,8 @@ pub mod ffi {
         ///
         /// Fails unless ZATCA accepted the clearance request, and the returned invoice has the
         /// same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
-        /// duplicate works too. An error of the details type `api_cleared_invoice` does not mean
-        /// that ZATCA rejected the invoice.
+        /// duplicate works too, and fails if its body cannot be read. An error of the details type
+        /// `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
         pub fn match_cleared_invoice(
             &self,
             submitted: &SignedInvoice,
@@ -1299,12 +1299,13 @@ pub mod ffi {
         // A fallible optional string is an `x_present`/`x` pair: Diplomat cannot
         // express `Result<Option<()>, E>`. The generated facades merge the pair
         // into one nullable string and hide `x_present`; raw `x` fails when absent.
-        /// Whether the response carries a cleared invoice.
+        /// Whether the response carries a cleared invoice, or one that cannot be read.
         pub fn cleared_invoice_xml_present(&self) -> bool {
-            self.0.cleared_invoice_base64().is_some()
+            self.0.cleared_invoice_base64().is_some() || self.0.cleared_invoice_xml().is_err()
         }
         /// The decoded cleared invoice, or null when the response has none.
-        /// Fails when the content is not base64-encoded UTF-8 text without NUL.
+        /// Fails when the content is not base64-encoded UTF-8 text without NUL, or when the body
+        /// of a duplicate cannot be read.
         pub fn cleared_invoice_xml(
             &self,
             out: &mut DiplomatWrite,

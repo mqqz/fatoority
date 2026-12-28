@@ -450,6 +450,10 @@ void main() {
       problem('invalid_signature'),
     );
     expect(decode(208, const []).matchClearedInvoice(submitted), isNull);
+    final unreadable = decode(208, utf8.encode('{'));
+    final lost = problem('unreadable_response', status: 208);
+    expect(() => unreadable.matchClearedInvoice(submitted), lost);
+    expect(() => unreadable.clearedInvoiceXml, lost);
     expect(
       () =>
           decode(200, syntheticClearance).matchClearedInvoice(signedInvoice()),

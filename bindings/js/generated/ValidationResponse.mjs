@@ -180,8 +180,8 @@ export class ValidationResponse {
      *
      * Fails unless ZATCA accepted the clearance request, and the returned invoice has the
      * same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
-     * duplicate works too. An error of the details type `api_cleared_invoice` does not mean
-     * that ZATCA rejected the invoice.
+     * duplicate works too, and fails if its body cannot be read. An error of the details type
+     * `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
      */
     matchClearedInvoice(submitted) {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
@@ -204,7 +204,7 @@ export class ValidationResponse {
     }
 
     /**
-     * Whether the response carries a cleared invoice.
+     * Whether the response carries a cleared invoice, or one that cannot be read.
      */
     clearedInvoiceXmlPresent() {
 
@@ -221,7 +221,8 @@ export class ValidationResponse {
 
     /**
      * The decoded cleared invoice, or null when the response has none.
-     * Fails when the content is not base64-encoded UTF-8 text without NUL.
+     * Fails when the content is not base64-encoded UTF-8 text without NUL, or when the body
+     * of a duplicate cannot be read.
      */
     clearedInvoiceXml() {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
