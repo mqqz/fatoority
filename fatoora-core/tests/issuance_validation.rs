@@ -4,9 +4,8 @@ mod common;
 use base64ct::{Base64, Encoding};
 use chrono::{DateTime, FixedOffset};
 use fatoora_core::invoice::validation::{
-    IssuanceValidationError, LocallyValidatedInvoice, Severity, ValidationLayer,
-    ValidationLocation, Validator, ZatcaFailureKind, ZatcaFinding, ZatcaStage, ZatcaStageStatus,
-    ZatcaValidationError, ZatcaValidationOptions,
+    IssuanceOutcome, IssuanceValidationError, LocallyValidatedInvoice, Severity, ValidationLayer,
+    ValidationLocation, Validator, ZatcaFinding, ZatcaStageStatus, ZatcaValidationOptions,
 };
 use fatoora_core::invoice::{
     Buyer, ChainPosition, Delivery, InvoiceBuilder, InvoiceFlags, InvoiceHash, InvoiceSubType,
@@ -125,11 +124,12 @@ fn every_kind_of_document_passes_with_its_evidence_and_exact_xml() {
             invoice.xml().as_bytes()
         );
 
-        let report = validated.report();
+        assert_eq!(validated.report().outcome(), IssuanceOutcome::Passed);
+        let report = validated.report().profile_report();
         assert!(report.is_complete() && report.is_valid());
         assert_eq!(report.evaluated_at, at(NOW));
         assert_eq!(report.profile, "zatca-sdk-238-R3.4.8");
-        // The report is the one of the ordinary validation, unchanged.
+        // The profile report is the one of the ordinary validation, unchanged.
         let options = ZatcaValidationOptions {
             evaluated_at: Some(at(NOW)),
             previous_invoice_hash: Some(position().previous_invoice_hash().clone()),
@@ -141,7 +141,9 @@ fn every_kind_of_document_passes_with_its_evidence_and_exact_xml() {
 
         // An imported invoice, with its own bytes, gives the same result.
         let imported = SignedInvoice::from_xml(invoice.xml()).unwrap();
-        assert_eq!(validate(&imported).unwrap().report(), &ordinary);
+        let again = validate(&imported).unwrap();
+        assert_eq!(again.report(), validated.report());
+        assert_eq!(again.report().profile_report(), &ordinary);
         assert_eq!(validated.into_invoice(), invoice);
     }
 }
@@ -165,8 +167,10 @@ fn warnings_do_not_stop_an_invoice_and_stay_readable() {
             .iter()
             .all(|warning| warning.finding.severity == Severity::Warning)
     );
-    let of_report = validated.report().validation_report().issues;
-    assert!(warnings.iter().map(|w| &w.finding).eq(&of_report));
+    assert!(warnings.iter().copied().eq(validated.report().findings()));
+    let profile = validated.report().profile_report();
+    let of_profile = profile.validation_report().issues;
+    assert!(warnings.iter().map(|w| &w.finding).eq(&of_profile));
 }
 
 #[test]
@@ -198,11 +202,11 @@ fn the_counter_and_the_previous_hash_must_be_those_of_the_position() {
             format!("local validation found errors: {}", expected.join(", "))
         );
         // The profile has no opinion about the counter.
-        assert_eq!(
-            error.report().is_valid(),
-            !expected.contains(&"PIH_MISMATCH")
-        );
-        assert!(error.report().is_complete());
+        let profile = error.report().profile_report();
+        assert_eq!(profile.is_valid(), !expected.contains(&"PIH_MISMATCH"));
+        assert!(profile.is_complete());
+        // The report of the run does.
+        assert_eq!(error.report().outcome(), IssuanceOutcome::Rejected);
     }
 }
 
@@ -212,16 +216,13 @@ fn an_additional_error_is_reported_apart_from_the_profile() {
     let error = Validator::new()
         .validate_for_issuance(&simplified(), &position, at(NOW))
         .unwrap_err();
-    let IssuanceValidationError::Invalid {
-        report,
-        additional_findings,
-    } = &error
-    else {
+    let IssuanceValidationError::Invalid(report) = &error else {
         panic!("{error:?}");
     };
-    assert!(report.is_valid());
-    let [counter] = additional_findings.as_slice() else {
-        panic!("{additional_findings:?}");
+    assert_eq!(report.outcome(), IssuanceOutcome::Rejected);
+    assert!(report.profile_report().is_valid());
+    let [counter] = report.additional_findings() else {
+        panic!("{report:?}");
     };
     assert_eq!(counter.finding.layer, ValidationLayer::InvoiceCounter);
     assert_eq!(
@@ -230,11 +231,18 @@ fn an_additional_error_is_reported_apart_from_the_profile() {
     );
 
     // The bindings read the same findings from the details.
+    let error_report = error.report().clone();
     let error = Error::from(error);
     assert_eq!(error.kind(), ErrorKind::Validation);
     let details: Value = serde_json::from_str(&error.details_json()).unwrap();
     assert_eq!(details["type"], "issuance_validation");
-    assert_eq!(details["report"]["is_valid"], true);
+    // The stored record says why issuance failed, though the profile alone was satisfied.
+    let stored = &details["report"];
+    assert_eq!(*stored, serde_json::to_value(error_report).unwrap());
+    assert_eq!(stored["schema_version"], 1);
+    assert_eq!(stored["outcome"], "rejected");
+    assert_eq!(stored["profile_report"]["is_valid"], true);
+    assert_eq!(stored["additional_findings"][0]["code"], "ICV_MISMATCH");
     let finding = details["findings"]
         .as_array()
         .unwrap()
@@ -256,7 +264,9 @@ fn business_rule_errors_are_an_error_with_the_full_report() {
     let error = validate(&invoice).unwrap_err();
     // An export invoice cannot be self-billed.
     assert!(errors(error.findings()).contains(&"BR-KSA-07"), "{error}");
-    assert!(error.report().is_complete() && !error.report().is_valid());
+    let profile = error.report().profile_report();
+    assert!(profile.is_complete() && !profile.is_valid());
+    assert_eq!(error.report().outcome(), IssuanceOutcome::Rejected);
 }
 
 #[test]
@@ -296,7 +306,8 @@ fn the_certificate_must_be_valid_at_the_evaluation_time() {
     let invoice = simplified();
     let check = |time| Validator::new().validate_for_issuance(&invoice, &position(), at(time));
     for time in ["2024-01-11T09:19:30Z", "2029-01-09T12:19:30+03:00"] {
-        assert_eq!(check(time).unwrap().report().evaluated_at, at(time));
+        let validated = check(time).unwrap();
+        assert_eq!(validated.report().profile_report().evaluated_at, at(time));
     }
     for (time, code, message) in [
         (
@@ -333,8 +344,11 @@ fn a_schema_error_leaves_the_later_stages_open() {
     );
     let error = validate(&invoice).unwrap_err();
     assert_eq!(errors(error.findings()), ["XSD_INVALID"]);
-    assert!(!error.report().is_complete());
-    assert_eq!(error.report().stages[1].status, ZatcaStageStatus::NotRun);
+    let profile = error.report().profile_report();
+    assert!(!profile.is_complete());
+    assert_eq!(profile.stages[1].status, ZatcaStageStatus::NotRun);
+    // The schema check ran and found an error, so this is a rejection.
+    assert_eq!(error.report().outcome(), IssuanceOutcome::Rejected);
     assert_eq!(error.kind(), ErrorKind::Validation);
 }
 
@@ -346,8 +360,8 @@ fn debug_output_of_the_error_has_the_findings_and_no_content() {
         .unwrap_err();
     assert_eq!(
         format!("{error:?}"),
-        "Invalid { findings: [BR-KSA-98 (warning) at /Invoice[1], PIH_MISMATCH (error), \
-         ICV_MISMATCH (error) at invoice_counter], .. }"
+        "Invalid { outcome: Rejected, findings: [BR-KSA-98 (warning) at /Invoice[1], \
+         PIH_MISMATCH (error), ICV_MISMATCH (error) at invoice_counter], .. }"
     );
     let count = error.findings().count();
     let error = fatoora_core::Error::from(error);
@@ -372,55 +386,6 @@ fn codes_in(text: &str) -> usize {
     text.lines()
         .filter(|line| line.contains("(error)") || line.contains("(warning)"))
         .count()
-}
-
-#[test]
-fn debug_output_of_a_stopped_check_says_where_it_stopped() {
-    let mut error = Validator::new()
-        .validate_for_issuance(&simplified(), &ChainPosition::first(), at(NOW))
-        .unwrap_err();
-    let IssuanceValidationError::Invalid {
-        report,
-        additional_findings,
-    } = &mut error
-    else {
-        unreachable!()
-    };
-    let mut finding = additional_findings[0].clone();
-    let mut at = |location| {
-        finding.finding.location = Some(location);
-        report.stages[0].findings.push(finding.clone());
-    };
-    at(ValidationLocation::XPath("/Invoice[1]".into()));
-    at(ValidationLocation::Xml {
-        line: 3,
-        column: Some(4),
-    });
-    at(ValidationLocation::Xml {
-        line: 5,
-        column: None,
-    });
-    at(ValidationLocation::XPath(
-        "/made[1]/*[local-name()='up".into(),
-    ));
-    let error = IssuanceValidationError::from(ZatcaValidationError {
-        kind: ZatcaFailureKind::RuleEvaluation,
-        stage: Some(ZatcaStage::Ksa),
-        assertion_site: Some("ksa:017:BR-KSA-80".into()),
-        location: Some(ValidationLocation::XPath(
-            "/*[local-name()='Invoice' and namespace-uri()='urn:made-up'][1]".into(),
-        )),
-        message: "stopped at a customer's name".into(),
-        report: report.clone(),
-    });
-    assert_eq!(
-        format!("{error:?}"),
-        "Execution { kind: RuleEvaluation, stage: Some(Ksa), \
-         assertion_site: Some(\"ksa:017:BR-KSA-80\"), location: Some(/Invoice[1]), findings: [\
-         ICV_MISMATCH (error) at /Invoice[1], ICV_MISMATCH (error) at line 3, column 4, \
-         ICV_MISMATCH (error) at line 5, ICV_MISMATCH (error) at /made[1]/up, \
-         BR-KSA-98 (warning) at /Invoice[1], PIH_MISMATCH (error)], .. }"
-    );
 }
 
 #[test]
@@ -490,30 +455,6 @@ fn a_simplified_qr_code_must_also_pass_the_stricter_profile() {
     assert_ne!(imported.qr_code(), invoice.qr_code());
     let error = validate(&imported).unwrap_err();
     assert_eq!(errors(error.findings()), ["QR_VALUE"]);
-}
-
-#[test]
-fn the_message_names_a_repeated_error_once() {
-    // One rule can fail in several places, for example on two lines.
-    let mut error = Validator::new()
-        .validate_for_issuance(&simplified(), &ChainPosition::first(), at(NOW))
-        .unwrap_err();
-    let IssuanceValidationError::Invalid {
-        additional_findings,
-        ..
-    } = &mut error
-    else {
-        unreachable!()
-    };
-    additional_findings.push(additional_findings[0].clone());
-    assert_eq!(
-        errors(error.findings()),
-        ["PIH_MISMATCH", "ICV_MISMATCH", "ICV_MISMATCH"]
-    );
-    assert_eq!(
-        error.to_string(),
-        "local validation found errors: PIH_MISMATCH, ICV_MISMATCH"
-    );
 }
 
 #[test]

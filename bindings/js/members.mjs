@@ -21,6 +21,7 @@ export const properties = {
   InvoiceNote: ['languageId', 'language', 'text'],
   InvoiceRequest: ['method', 'url', 'headersJson', 'operation'],
   InvoiceTotals: ['vatBreakdownLen', 'taxInclusive', 'taxAmount', 'lineExtension', 'allowanceTotal', 'chargeTotal', 'taxableAmount', 'prepaidAmount', 'payableRoundingAmount', 'payableAmount'],
+  IssuanceReport: ['outcome', 'additionalFindingsLen'],
   OriginalInvoiceRef: ['issueTime', 'documentTypeCode', 'id', 'uuid', 'issueDate'],
   OtherId: ['value', 'scheme'],
   Party: ['identifiersLen', 'name'],
@@ -106,6 +107,9 @@ export const lists = {
   },
   InvoiceTotals: {
     vatBreakdown: ['vatBreakdownLen', 'vatBreakdown'],
+  },
+  IssuanceReport: {
+    additionalFindings: ['additionalFindingsLen', 'additionalFinding'],
   },
   Party: {
     identifiers: ['identifiersLen', 'identifier'],

@@ -4,7 +4,7 @@
 export { codepoint } from './generated/index.mjs';
 export { BindingError } from './generated/index.mjs';
 import type {
-  IssuanceValidationOptions, ZatcaFinding as ZatcaFindingData, ZatcaValidationReport as ZatcaReportData,
+  IssuanceReport as IssuanceReportData, IssuanceValidationOptions, ZatcaFinding as ZatcaFindingData,
 } from './index.mjs';
 
 import type { HttpResponse } from './http.mjs';
@@ -247,6 +247,39 @@ export declare class InvoiceTypeKind {
   static DebitNote : InvoiceTypeKind;
 
   constructor(value: InvoiceTypeKind | string );
+}
+
+/** Variant names of `IssuanceOutcome`, as returned by its `value`. */
+export type IssuanceOutcomeValue = 'Incomplete' | 'Passed' | 'Rejected';
+
+/**
+ * How the checks before issuance ended.
+ */
+export declare class IssuanceOutcome {
+  #private;
+  /** @internal */
+  static fromValue(value: IssuanceOutcome | string): IssuanceOutcome;
+
+  get value(): IssuanceOutcomeValue;
+
+  /** @internal */
+  get ffiValue(): number;
+
+  /**
+   * Validation stopped before every check was complete, so nothing is established: the
+   * invoice is neither passed nor rejected.
+   */
+  static Incomplete : IssuanceOutcome;
+  /**
+   * Every check completed and none found an error.
+   */
+  static Passed : IssuanceOutcome;
+  /**
+   * The checks ran and at least one found an error.
+   */
+  static Rejected : IssuanceOutcome;
+
+  constructor(value: IssuanceOutcome | string );
 }
 
 /** Variant names of `MessageType`, as returned by its `value`. */
@@ -1228,6 +1261,39 @@ export declare class InvoiceTotals {
   get payableAmount(): string;
 }
 
+/**
+ * Everything one run of the checks before issuance established, whether it passed or not.
+ *
+ * This is the record to store. Its outcome is the verdict on the whole run, and its
+ * findings include those about the counter and the certificate, which the profile report
+ * alone does not have.
+ */
+export declare class IssuanceReport {
+  #private;
+  private constructor();
+  /**
+   * The verdict on the whole run.
+   */
+  get outcome(): IssuanceOutcome;
+  /**
+   * The report of the ZATCA profile alone, with the profile, the evaluation time and the
+   * coverage of each stage. It is not the verdict: it can be valid in a rejected run,
+   * when only the counter or the certificate is wrong.
+   */
+  profileReport(): ZatcaValidationReport;
+  /** Findings of the checks that the profile does not have, about the counter and the certificate. */
+  additionalFindings(): ZatcaFinding[];
+  /** @deprecated Use `additionalFindings()`. */
+  get additionalFindingsLen(): number;
+  /** @deprecated Use `additionalFindings()`. */
+  additionalFinding(index: number): ZatcaFinding;
+  /**
+   * The report serialized as JSON: `schema_version`, `outcome`, `profile_report` and
+   * `additional_findings`.
+   */
+  toJson(): string;
+}
+
 export declare class LineItemBuilder {
   #private;
   private constructor();
@@ -1274,11 +1340,10 @@ export declare class LocallyValidatedInvoice {
    */
   invoice(): SignedInvoice;
   /**
-   * The report of the ZATCA profile, which is always valid here. It has the profile and
-   * the evaluation time.
+   * The whole evidence, to store. Its outcome is always `Passed`.
    */
-  report(): ZatcaReportData;
-  /** Every warning: those of the report, then those about the certificate. */
+  report(): IssuanceReportData;
+  /** Every warning: those of the profile report, then those about the certificate. */
   warnings(): readonly ZatcaFindingData[];
 }
 

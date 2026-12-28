@@ -62,15 +62,14 @@ class LocallyValidatedInvoice internal constructor (
     }
 
     /**
-     * The report of the ZATCA profile, which is always valid here. It has the profile and
-     * the evaluation time.
+     * The whole evidence, to store. Its outcome is always `Passed`.
      */
-    fun report(): ZatcaValidationReport {
+    fun report(): IssuanceReport {
 
         val returnVal = lib.fatoora_LocallyValidatedInvoice_report(handle);
         val selfEdges: List<Any> = listOf()
         val handle = returnVal
-        val returnOpaque = ZatcaValidationReport(handle, selfEdges, true)
+        val returnOpaque = IssuanceReport(handle, selfEdges, true)
         return returnOpaque
     }
 
@@ -81,7 +80,7 @@ class LocallyValidatedInvoice internal constructor (
     }
 
     /**
-     * The warning at `index`: those of the report, then those about the certificate.
+     * The warning at `index`: those of the profile report, then those about the certificate.
      */
     fun warning(index: ULong): Result<ZatcaFinding> {
 

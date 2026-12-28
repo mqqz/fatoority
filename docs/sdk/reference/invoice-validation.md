@@ -27,6 +27,12 @@ For a walkthrough, see the [validation guide](../guides/validation.md).
 Signing an invoice does not check it against the business rules. No local check proves that
 ZATCA will accept the invoice, or that the certificate is trusted or still in force.
 
+{% if slug != "cli" %}
+Before you send an invoice, use the [check before issuing](#issuance). It is the only one that fails
+when the invoice does not pass. The ZATCA check returns a report for a rejected invoice too, so you
+have to read it, and the schema check says nothing about the business rules.
+{% endif %}
+
 Give both checks the whole XML, exactly as you will send it. They work offline.
 
 === "Rust"
@@ -334,9 +340,16 @@ invoice must have, from your own records.
 
     validated.invoice() -> &SignedInvoice
     validated.into_invoice() -> SignedInvoice
-    validated.report() -> &ZatcaValidationReport
+    validated.report() -> &IssuanceReport
     validated.warnings() -> impl Iterator<Item = &ZatcaFinding>
+
+    report.outcome() -> IssuanceOutcome // Passed, Rejected or Incomplete
+    report.profile_report() -> &ZatcaValidationReport
+    report.additional_findings() -> &[ZatcaFinding]
+    report.findings() -> impl Iterator<Item = &ZatcaFinding>
     ```
+
+    `IssuanceReport` implements `serde::Serialize`.
 
     `evaluated_at` is the moment to check against, with its time zone. Pass `chrono::Utc::now().into()`
     for now. The other languages use it if you leave the time out.
@@ -354,8 +367,15 @@ invoice must have, from your own records.
     ) -> LocallyValidatedInvoice
 
     validated.invoice: SignedInvoice
-    validated.report: ZatcaReport
+    validated.report: IssuanceReport
     validated.warnings: tuple[ZatcaFinding, ...]
+
+    report.outcome: IssuanceOutcome  # PASSED, REJECTED or INCOMPLETE
+    report.profile_report: ZatcaReport
+    report.additional_findings: tuple[ZatcaFinding, ...]
+    report.findings: tuple[ZatcaFinding, ...]  # also report.errors and report.warnings
+    report.to_json() -> str
+    report.to_dict() -> dict
     ```
 
 === "JavaScript"
@@ -364,9 +384,15 @@ invoice must have, from your own records.
     signed.validateForIssuance(position, { evaluatedAt } = {}) // LocallyValidatedInvoice
 
     validated.invoice()  // SignedInvoice
-    validated.report()   // ZatcaValidationReport
+    validated.report()   // IssuanceReport
     validated.warnings() // ZatcaFinding[]
+
+    report.outcome            // 'Passed', 'Rejected' or 'Incomplete'
+    report.profileReport      // ZatcaValidationReport
+    report.additionalFindings // ZatcaFinding[]
     ```
+
+    The report is a plain object, so `JSON.stringify` stores it.
 
     `evaluatedAt` is a `Date` or a string with a time zone.
 
@@ -376,12 +402,17 @@ invoice must have, from your own records.
     LocallyValidatedInvoice signed.ValidateForIssuance(ChainPosition position, DateTimeOffset? evaluatedAt = null)
 
     SignedInvoice validated.Invoice()
-    ZatcaValidationReport validated.Report()
+    IssuanceReport validated.Report()
     IReadOnlyList<ZatcaFindingData> validated.Warnings
+
+    IssuanceOutcome report.Outcome // Passed, Rejected or Incomplete
+    ZatcaValidationReport report.ProfileReport()
+    IReadOnlyList<ZatcaFindingData> report.AdditionalFindings
+    string report.ToJson()
     ```
 
-    Dispose the result, the invoice and the report. They do not depend on each other. The warnings have
-    nothing to dispose.
+    Dispose the result, the invoice and both reports. They do not depend on each other. The findings
+    have nothing to dispose.
 
 === "Kotlin"
 
@@ -389,12 +420,17 @@ invoice must have, from your own records.
     signed.validateForIssuance(position: ChainPosition, evaluatedAt: OffsetDateTime? = null): LocallyValidatedInvoice
 
     validated.invoice(): SignedInvoice
-    validated.report(): ZatcaValidationReport
+    validated.report(): IssuanceReport
     validated.warnings: List<ZatcaFindingData>
+
+    report.outcome: IssuanceOutcome // Passed, Rejected or Incomplete
+    report.profileReport(): ZatcaValidationReport
+    report.additionalFindings: List<ZatcaFindingData>
+    report.toJson(): String
     ```
 
-    `evaluatedAt` is a `java.time.OffsetDateTime`. Close the result, the invoice and the report.
-    They do not depend on each other. The warnings have nothing to close.
+    `evaluatedAt` is a `java.time.OffsetDateTime`. Close the result, the invoice and both reports.
+    They do not depend on each other. The findings have nothing to close.
 
 === "Java"
 
@@ -403,12 +439,17 @@ invoice must have, from your own records.
     LocallyValidatedInvoice signed.validateForIssuance(ChainPosition position, OffsetDateTime evaluatedAt)
 
     SignedInvoice validated.invoice()
-    ZatcaValidationReport validated.report()
+    IssuanceReport validated.report()
     List<ZatcaFindingData> validated.getWarnings()
+
+    IssuanceOutcome report.getOutcome() // Passed, Rejected or Incomplete
+    ZatcaValidationReport report.profileReport()
+    List<ZatcaFindingData> report.getAdditionalFindings()
+    String report.toJson()
     ```
 
-    `evaluatedAt` is a `java.time.OffsetDateTime`. Close the result, the invoice and the report.
-    They do not depend on each other. The warnings have nothing to close.
+    `evaluatedAt` is a `java.time.OffsetDateTime`. Close the result, the invoice and both reports.
+    They do not depend on each other. The findings have nothing to close.
 
 === "Dart"
 
@@ -416,8 +457,13 @@ invoice must have, from your own records.
     LocallyValidatedInvoice signed.validateForIssuance(ChainPosition position, {DateTime? evaluatedAt})
 
     SignedInvoice validated.invoice()
-    ZatcaValidationReport validated.report
+    IssuanceReport validated.report
     List<ZatcaFinding> validated.warnings
+
+    IssuanceOutcome report.outcome // passed, rejected or incomplete
+    ZatcaValidationReport report.profileReport
+    List<ZatcaFinding> report.additionalFindings
+    Map<String, Object?> report.toJson()
     ```
 
     Dispose the result and the invoice you read from it. They do not depend on each other.
@@ -433,12 +479,25 @@ invoice must have, from your own records.
     FatooraStatus fatoora_locally_validated_invoice_invoice(const FatooraLocallyValidatedInvoice *self,
         FatooraSignedInvoice **out, FatooraError **error);
     FatooraStatus fatoora_locally_validated_invoice_report(const FatooraLocallyValidatedInvoice *self,
-        FatooraZatcaValidationReport **out, FatooraError **error);
+        FatooraIssuanceReport **out, FatooraError **error);
     FatooraStatus fatoora_locally_validated_invoice_warnings_len(const FatooraLocallyValidatedInvoice *self,
         size_t *out, FatooraError **error);
     FatooraStatus fatoora_locally_validated_invoice_warning(const FatooraLocallyValidatedInvoice *self,
         size_t index, FatooraZatcaFinding **out, FatooraError **error);
     void fatoora_locally_validated_invoice_free(FatooraLocallyValidatedInvoice *self);
+
+    /* FATOORA_ISSUANCE_PASSED, FATOORA_ISSUANCE_REJECTED or FATOORA_ISSUANCE_INCOMPLETE */
+    FatooraStatus fatoora_issuance_report_outcome(const FatooraIssuanceReport *self,
+        FatooraIssuanceOutcome *out, FatooraError **error);
+    FatooraStatus fatoora_issuance_report_profile_report(const FatooraIssuanceReport *self,
+        FatooraZatcaValidationReport **out, FatooraError **error);
+    FatooraStatus fatoora_issuance_report_additional_findings_len(const FatooraIssuanceReport *self,
+        size_t *out, FatooraError **error);
+    FatooraStatus fatoora_issuance_report_additional_finding(const FatooraIssuanceReport *self,
+        size_t index, FatooraZatcaFinding **out, FatooraError **error);
+    FatooraStatus fatoora_issuance_report_to_json(const FatooraIssuanceReport *self,
+        char **out, FatooraError **error);
+    void fatoora_issuance_report_free(FatooraIssuanceReport *self);
     ```
 
     `evaluated_at` is text such as `2026-10-15T12:30:00+03:00`, or `NULL` for now. You own the result
@@ -459,24 +518,39 @@ invoice, also for a standard one.
 **It is still only a local check.** ZATCA can reject the invoice, and the check cannot tell whether
 the certificate is trusted or revoked, or whether you used the chain position twice.
 
-The [report](#local-zatca-report) has the rules and the moment that were used. The warnings are those of
-the report and those in the table below.
+### The issuance report { #issuance-report }
+
+The result and the error have the same report of the whole run. Store it as the record of what you
+checked.
+
+| Part | Meaning |
+| --- | --- |
+| Outcome | The verdict: {{ v("passed", "ISSUANCE") }}, {{ v("rejected", "ISSUANCE") }} if a check found an error, or {{ v("incomplete", "ISSUANCE") }} if the check stopped early and says nothing about the invoice |
+| Profile report | The [report of the ZATCA check](#local-zatca-report), with the rules and the moment that were used |
+| Additional findings | The findings about the counter and the certificate, [which ZATCA's SDK does not check](#when-it-fails) |
+
+Only the outcome says whether the invoice passed. The profile report does not cover the counter or
+the certificate, so it is valid for an invoice that was rejected because of them.
+
+The JSON has `schema_version`, `outcome` (`passed`, `rejected` or `incomplete`), `profile_report` and
+`additional_findings`.
 
 You cannot get a locally validated invoice from a stored report: read the signed XML and check it again.
 
 ### When it fails
 
 {% if slug == "rust" %}
-`IssuanceValidationError::Invalid` has the report and the `additional_findings` of the checks below.
-`error.findings()` goes through all of them. `IssuanceValidationError::Execution` means that the check
-[could not finish](#when-a-check-could-not-finish).
+`error.report()` is the [issuance report](#issuance-report), and `error.findings()` goes through all its
+findings. `IssuanceValidationError::Invalid` is a rejected invoice. `IssuanceValidationError::Execution`
+means that the check [could not finish](#when-a-check-could-not-finish): its report has the outcome
+`Incomplete` and what was found until then, and its `source` says what stopped it.
 {% else %}
 {% if slug == "c" %}
 The status is `FATOORA_VALIDATION`, and the [details](errors.md#issuance-validation) have every finding,
-warnings too, and the report.
+warnings too, and the [issuance report](#issuance-report).
 {% else %}
 You get an `IssuanceValidation{{ "Error" if slug in ("python", "javascript") else "Exception" }}`. `{{ "Findings" if slug == "csharp" else "getFindings()" if slug == "java" else "findings" }}`
-has every finding, warnings too, and `{{ "Report" if slug == "csharp" else "getReport()" if slug == "java" else "report" }}` is the ZATCA report.
+has every finding, warnings too, and `{{ "Report" if slug == "csharp" else "getReport()" if slug == "java" else "report" }}` is the [issuance report](#issuance-report), with the outcome *rejected*.
 {% endif %}
 If the check [could not finish](#when-a-check-could-not-finish), you get the same error as from the
 ordinary ZATCA check.

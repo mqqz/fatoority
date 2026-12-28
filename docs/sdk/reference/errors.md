@@ -333,7 +333,7 @@ A missing or wrong invoice field looks like this:
 | --- | --- |
 | `invoice_validation` | `issues`: field, kind, item index, and the supplied and expected amount or invoice counter |
 | `schema_parse`, `schema_validation` | `diagnostics`: message, optional file, line, column, severity |
-| `issuance_validation` | `findings`: every finding of the [check before issuing](#issuance-validation), with its `code`, `severity`, `layer`, `message` and `location`; `report` |
+| `issuance_validation` | `findings`: every finding of the [check before issuing](#issuance-validation), with its `code`, `severity`, `layer`, `message` and `location`; `report`: the [issuance report](invoice-validation.md#issuance-report) |
 | `zatca_validation_execution` | `kind`, optional `stage`, `assertion_site`, `location`, `diagnostics`, and partial `report` |
 | `xml_serialize`, `signing_xml`, `signing_input` | `diagnostics` |
 | `invoice_too_large` | `limit`: `nodes`, `bytes`, `elements` or `depth`; `max`: the largest value that the library takes; `diagnostics`. The invoice is [too large to write or sign](invoice-signing.md#size-limits). |
@@ -418,13 +418,18 @@ findings and the report as [objects](invoice-validation.md#findings), so you do 
       "location": {"field": "invoice_counter"}
     }
   ],
-  "report": {"is_valid": true, "is_complete": true, "stages": []}
+  "report": {
+    "schema_version": 1,
+    "outcome": "rejected",
+    "profile_report": {"is_valid": true, "is_complete": true, "stages": []},
+    "additional_findings": [{"code": "ICV_MISMATCH"}]
+  }
 }
 ```
 
 `findings` also has the warnings, so look at `severity`. `report` is the whole
-[ZATCA report](invoice-validation.md#local-zatca-report), shortened here. It can be valid, as in this
-example, because it does not cover the counter and the certificate.
+[issuance report](invoice-validation.md#issuance-report), shortened here. Its `profile_report` can be
+valid, as in this example, because it does not cover the counter and the certificate.
 
 If the check cannot finish, the error is the one below.
 

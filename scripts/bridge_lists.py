@@ -36,6 +36,7 @@ LISTS = (
     BridgeList("InvoiceLineItem", "adjustments_len", "adjustment", "charges", ("adjustment_kind", "Charge")),
     BridgeList("InvoiceLineItem", "document_references_len", "document_reference", "document_references"),
     BridgeList("InvoiceLineItem", "tax_subtotals_len", "tax_subtotal", "tax_subtotals"),
+    BridgeList("IssuanceReport", "additional_findings_len", "additional_finding", "additional_findings"),
     BridgeList("InvoiceTotals", "vat_breakdown_len", "vat_breakdown", "vat_breakdown"),
     BridgeList("LocallyValidatedInvoice", "warnings_len", "warning", "warnings"),
     BridgeList("Party", "identifiers_len", "identifier", "identifiers"),
@@ -52,7 +53,10 @@ LISTS = (
 BYTES_LIST = ("BytesList", "len", "get")
 # Lists that were there from the first release of their class. C# and Kotlin do not show their
 # length and item, which nobody can have used. JavaScript never had them.
-LIST_ONLY = {("LocallyValidatedInvoice", "warnings_len"), ("LocallyValidatedInvoice", "warning")}
+LIST_ONLY = {
+    ("IssuanceReport", "additional_findings_len"), ("IssuanceReport", "additional_finding"),
+    ("LocallyValidatedInvoice", "warnings_len"), ("LocallyValidatedInvoice", "warning"),
+}
 # Lengths that only the error conversion of each binding reads.
 INTERNAL = {("BindingError", "issuance_findings_len")}
 
@@ -65,7 +69,10 @@ DATA = (
 DOCS = {
     ("InvoiceLineItem", "allowances"): "The discounts on this line.",
     ("InvoiceLineItem", "charges"): "The charges on this line.",
-    ("LocallyValidatedInvoice", "warnings"): "Every warning: those of the report, then those about the certificate.",
+    ("IssuanceReport", "additional_findings"):
+        "Findings of the checks that the profile does not have, about the counter and the certificate.",
+    ("LocallyValidatedInvoice", "warnings"):
+        "Every warning: those of the profile report, then those about the certificate.",
     ("PaymentMeans", "instruction_note"): "The first of the notes, or null when there is none.",
     ("ZatcaStageReport", "evaluated_assertions"): "Rules whose selected contexts were all evaluated.",
     ("ZatcaValidationReport", "stages"): "The report of each stage, in order.",

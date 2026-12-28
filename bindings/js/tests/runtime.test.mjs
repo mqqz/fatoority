@@ -34,8 +34,12 @@ test('artifact imports only supported host functions and generates real keys', (
 test('new fails on every class without a public constructor and names its factory', () => {
   // The handwritten classes, and those of the root that replace a generated one.
   const constructible = new Set([sdk.ZatcaClient, sdk.HttpResponse]);
-  // No method returns these: one only has static methods, the other is the `cause` of an error.
-  const messages = { Xml: /^Xml has only static methods$/, BindingError: /^BindingError has no public constructor$/ };
+  // No method returns these: one only has static methods, one is the `cause` of an error, and
+  // `LocallyValidatedInvoice.report()` gives the last as plain data.
+  const messages = {
+    Xml: /^Xml has only static methods$/, BindingError: /^BindingError has no public constructor$/,
+    IssuanceReport: /^IssuanceReport has no public constructor$/,
+  };
   const isClass = (value) => typeof value === 'function' && /^class\b/.test(Function.prototype.toString.call(value));
   const checked = new Set();
   const logged = [];
@@ -210,7 +214,12 @@ test('validateForIssuance returns evidence or throws every finding', () => {
   const validated = signed.validateForIssuance(first, { evaluatedAt });
   assert.ok(validated instanceof sdk.LocallyValidatedInvoice);
   assert.equal(validated.invoice().xml, xml);
-  const report = validated.report();
+  const whole = validated.report();
+  assert.deepEqual(Object.keys(whole), ['outcome', 'profileReport', 'additionalFindings']);
+  assert.deepEqual([whole.outcome, whole.additionalFindings], ['Passed', []]);
+  // One plain record to store.
+  assert.equal(JSON.parse(JSON.stringify(whole)).outcome, sdk.IssuanceOutcome.Passed.value);
+  const report = whole.profileReport;
   assert.deepEqual(report, sdk.Xml.validateZatca(xml, { previousInvoiceHash: first.previousInvoiceHash, evaluatedAt }));
   assert.ok(report.isValid);
   assert.equal(report.evaluatedAt, evaluatedAt);
@@ -220,9 +229,10 @@ test('validateForIssuance returns evidence or throws every finding', () => {
 
   // A `Date`, or the host clock: WASM has none.
   const date = new Date('2026-09-23T09:00:00Z');
-  assert.equal(Date.parse(signed.validateForIssuance(first, { evaluatedAt: date }).report().evaluatedAt), date.getTime());
+  const evaluated = (...args) => Date.parse(signed.validateForIssuance(...args).report().profileReport.evaluatedAt);
+  assert.equal(evaluated(first, { evaluatedAt: date }), date.getTime());
   for (const options of [undefined, null, {}, { evaluatedAt: null }]) {
-    const now = Date.parse(signed.validateForIssuance(first, options).report().evaluatedAt);
+    const now = evaluated(first, options);
     assert.ok(Math.abs(Date.now() - now) < 60_000);
   }
 
@@ -232,8 +242,11 @@ test('validateForIssuance returns evidence or throws every finding', () => {
     const errors = e.findings.filter(finding => finding.severity === 'Error');
     assert.deepEqual(errors.map(({ layer, code }) => `${layer} ${code}`),
       ['PreviousInvoiceHash PIH_MISMATCH', 'InvoiceCounter ICV_MISMATCH']);
-    assert.deepEqual(e.findings.slice(0, -1), e.report.stages.flatMap(stage => stage.findings));
-    assert.equal(e.report.isValid, false);
+    assert.equal(e.report.outcome, 'Rejected');
+    assert.deepEqual(e.findings.slice(0, -1), e.report.profileReport.stages.flatMap(stage => stage.findings));
+    assert.deepEqual(e.findings.slice(-1), e.report.additionalFindings);
+    assert.equal(e.report.profileReport.isValid, false);
+    assert.equal(e.details.report.outcome, 'rejected');
     assert.equal(e.details.type, 'issuance_validation');
     assert.deepEqual(e.details.findings.map(finding => finding.code), e.findings.map(finding => finding.code));
     const copy = new sdk.IssuanceValidationError('m', { findings: e.findings, report: e.report });
@@ -248,12 +261,18 @@ test('validateForIssuance returns evidence or throws every finding', () => {
     assert.throws(() => signed.validateForIssuance(first, time), /^TypeError: options must be an object/);
   }
   for (const time of [date, foreign, [evaluatedAt]]) assert.throws(() => sdk.Xml.validateZatca(xml, time), TypeError);
-  assert.equal(Date.parse(signed.validateForIssuance(first, { evaluatedAt: foreign }).report().evaluatedAt), date.getTime());
+  assert.equal(evaluated(first, { evaluatedAt: foreign }), date.getTime());
   for (const time of [date.getTime(), {}]) {
     assert.throws(() => signed.validateForIssuance(first, { evaluatedAt: time }), /^TypeError: evaluatedAt must be a Date/);
   }
   assert.throws(() => new sdk.LocallyValidatedInvoice(), TypeError);
-  assert.throws(() => new sdk.LocallyValidatedInvoice(report), /validateForIssuance/);
+  assert.throws(() => new sdk.LocallyValidatedInvoice(whole), /validateForIssuance/);
+  // A valid profile is not a pass: the certificate of the sample expires in 2029.
+  assert.throws(() => signed.validateForIssuance(first, { evaluatedAt: '2036-09-23T12:00:00+03:00' }), e => {
+    assert.deepEqual([e.report.outcome, e.report.profileReport.isValid], ['Rejected', true]);
+    assert.deepEqual(e.report.additionalFindings.map(finding => finding.code), ['CERTIFICATE_EXPIRED']);
+    return true;
+  });
 });
 
 test('a chain position holds the invoice counter and the previous hash', () => {
@@ -1544,7 +1563,7 @@ test('create replaces new_ and the package root exports a deliberate API', () =>
   }
   assert.ok(sdk.Config.create(sdk.Environment.Simulation) instanceof sdk.Config);
   assert.equal(sdk.Config.create('Production').env, sdk.Environment.Production);
-  const replaced = ['Xml', 'HttpResponse', 'ZatcaClient', 'ZatcaValidationReport', 'ZatcaStageReport', 'ZatcaFinding', 'ZatcaRuleSource'];
+  const replaced = ['Xml', 'HttpResponse', 'ZatcaClient', 'IssuanceReport', 'ZatcaValidationReport', 'ZatcaStageReport', 'ZatcaFinding', 'ZatcaRuleSource'];
   // Without a runtime value in the root: a union of plain objects, and the options of ZatcaClient.
   const typesOnly = ['RenewalOutcome', 'ZatcaClientBuilder'];
   for (const [name, value] of Object.entries(generated)) {

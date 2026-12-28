@@ -196,7 +196,7 @@ public class ValidationException : FatooraException
 public class IssuanceValidationException : ValidationException
 {
     internal IssuanceValidationException(
-        string message, string detailsJson, IReadOnlyList<ZatcaFindingData> findings, ZatcaValidationReport report)
+        string message, string detailsJson, IReadOnlyList<ZatcaFindingData> findings, IssuanceReport report)
         : base(message, detailsJson)
     {
         Findings = findings;
@@ -204,14 +204,15 @@ public class IssuanceValidationException : ValidationException
     }
 
     /// <summary>
-    /// Every finding, errors and warnings: those of the report, then those of the checks that it does not cover.
+    /// Every finding, errors and warnings: those of the profile report, then those of the checks that it does not cover.
     /// </summary>
     public IReadOnlyList<ZatcaFindingData> Findings { get; }
 
     /// <summary>
-    /// The report of the ZATCA profile. It can be valid, if only one of the other checks found an error.
+    /// The report of the whole run, with the outcome <see cref="IssuanceOutcome.Rejected"/>. Store this one:
+    /// its <see cref="IssuanceReport.ProfileReport"/> alone can be valid, if only the counter or the certificate is wrong.
     /// </summary>
-    public ZatcaValidationReport Report { get; }
+    public IssuanceReport Report { get; }
 }
 
 /// <summary>Structured input could not be parsed (code 3).</summary>

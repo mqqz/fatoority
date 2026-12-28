@@ -187,6 +187,10 @@ The old names still work and are deprecated.
   step before you issue and send it. It returns a `LocallyValidatedInvoice` with the exact
   invoice, its report and its warnings, or an `IssuanceValidationError` with every finding.
   It takes the `ChainPosition` and the time to check against, so neither can be forgotten.
+  Both results have the same `report()`, an `IssuanceReport` that serializes as JSON. Its
+  `outcome()` is the verdict on the whole run: `Passed`, `Rejected` or `Incomplete`. It has
+  the findings about the counter and the certificate, which its `profile_report()`, the
+  report of `validate_zatca`, does not: that one can be valid in a rejected run.
   Besides the ZATCA profile it checks the invoice counter, and that the signing certificate
   has the right VAT number, permits the type of invoice and has not expired. These
   findings have the new layers `ValidationLayer::InvoiceCounter` and `Certificate`. It is a
@@ -491,7 +495,9 @@ The old names still work and are deprecated.
   is an `IssuanceValidationError` (`IssuanceValidationException` in C#, Kotlin, Java and Dart),
   a validation error with the typed `findings` and `report`. In C it has the details type
   `issuance_validation`. Findings have two new layers, for the invoice counter and the
-  certificate.
+  certificate. The result and the error have the same `report`, an `IssuanceReport` to store,
+  with the outcome of the whole run, the report of the ZATCA profile and the findings that
+  the profile does not have.
 - `InvoiceOperation`, and a decoder for a stored response on `ValidationResponse`,
   `ComplianceCsid` and `ProductionCsid`, such as `ValidationResponse.decodeResponse`.
   The one for a renewal is on `RenewalOutcome`, and is `decode_renewal_response` in

@@ -18,7 +18,7 @@ class LocallyValidatedInvoice internal constructor(internal val raw: com.fatoora
     }
 
     /**
-     * Every warning: those of the report, then those about the certificate.
+     * Every warning: those of the profile report, then those about the certificate.
      *
      * The items are copies: they stay valid after [close], and have nothing to close.
      */
@@ -36,10 +36,9 @@ class LocallyValidatedInvoice internal constructor(internal val raw: com.fatoora
     }
 
     /**
-     * The report of the ZATCA profile, which is always valid here. It has the profile and
-     * the evaluation time.
+     * The whole evidence, to store. Its outcome is always `Passed`.
      */
-    fun report(): ZatcaValidationReport = nativeCall(listOfNotNull(this)) {
-        ZatcaValidationReport(raw.report())
+    fun report(): IssuanceReport = nativeCall(listOfNotNull(this)) {
+        IssuanceReport(raw.report())
     }
 }

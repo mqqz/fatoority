@@ -85,17 +85,18 @@ fn stopped_journey(change: impl FnOnce(&mut Value)) -> Result<(String, Option<Va
 }
 
 #[test]
-fn the_walkthrough_saves_the_findings_that_are_not_in_the_report() -> Result<()> {
+fn the_walkthrough_saves_a_report_with_the_findings_outside_the_profile() -> Result<()> {
     let (errors, saved) = stopped_journey(|input| {
         input["seller"]["vat_id"] = "310122393500003".into();
     })?;
     assert!(errors.contains("inspect validation.json"), "{errors}");
     let saved = saved.ok_or("no validation.json")?;
-    assert!(
-        saved["findings"]
-            .to_string()
-            .contains("CERTIFICATE_VAT_MISMATCH"),
-        "{saved}"
+    // The profile has no rule about the certificate, so on its own it is satisfied.
+    assert_eq!(saved["outcome"], "rejected", "{saved}");
+    assert_eq!(saved["profile_report"]["is_valid"], true, "{saved}");
+    assert_eq!(
+        saved["additional_findings"][0]["code"],
+        "CERTIFICATE_VAT_MISMATCH"
     );
     Ok(())
 }

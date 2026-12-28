@@ -108,7 +108,7 @@ fn chain_position_flows_into_and_checks_invoices() {
 
 #[test]
 fn validation_for_issuance_gives_evidence_or_every_finding() {
-    use fatoora_ffi::validation::ffi::{Severity, ValidationLayer};
+    use fatoora_ffi::validation::ffi::{IssuanceOutcome, Severity, ValidationLayer};
     const FIRST: &[u8] =
         include_bytes!("../../fatoora-core/tests/fixtures/issuance/first-invoice.xml");
     let mut signed = ok(SignedInvoice::from_xml(FIRST));
@@ -121,10 +121,20 @@ fn validation_for_issuance_gives_evidence_or_every_finding() {
         FIRST
     );
     let report = validated.report();
-    assert!(report.is_valid());
+    assert_eq!(report.outcome(), IssuanceOutcome::Passed);
+    let profile = report.profile_report();
+    assert!(profile.is_valid());
     assert_eq!(
-        written(|out| ok(report.evaluated_at(out))),
+        written(|out| ok(profile.evaluated_at(out))),
         "2026-09-23T12:00:00+03:00"
+    );
+    let stored: serde_json::Value =
+        serde_json::from_str(&written(|out| ok(report.to_json(out)))).unwrap();
+    assert_eq!(stored["outcome"], "passed");
+    assert_eq!(
+        stored["profile_report"],
+        serde_json::from_str::<serde_json::Value>(&written(|out| ok(profile.to_json(out))))
+            .unwrap()
     );
     assert!(validated.warnings_len() > 0);
     for index in 0..validated.warnings_len() {
@@ -134,7 +144,7 @@ fn validation_for_issuance_gives_evidence_or_every_finding() {
     assert_eq!(missing.err().unwrap().code(), 1);
     // The certificate of the sample is valid until 2029, so the clock is good enough here.
     let now = ok(signed.validate_for_issuance(&first, None));
-    assert!(now.report().is_valid());
+    assert_eq!(now.report().outcome(), IssuanceOutcome::Passed);
 
     let next = ok(ChainPosition::after_invoice(&signed));
     let error = signed.validate_for_issuance(&next, time).err().unwrap();
@@ -156,7 +166,8 @@ fn validation_for_issuance_gives_evidence_or_every_finding() {
             ["invoice_counter", "ICV_MISMATCH"]
         ])
     );
-    assert_eq!(details["report"]["is_complete"], true);
+    assert_eq!(details["report"]["outcome"], "rejected");
+    assert_eq!(details["report"]["profile_report"]["is_complete"], true);
     // The same findings and report as typed values.
     let codes: Vec<_> = (0..error.issuance_findings_len())
         .map(|index| error.issuance_finding(index).unwrap())
@@ -170,6 +181,14 @@ fn validation_for_issuance_gives_evidence_or_every_finding() {
     );
     assert!(error.issuance_finding(codes.len()).is_none());
     let report = error.issuance_report().unwrap();
+    assert_eq!(report.outcome(), IssuanceOutcome::Rejected);
+    assert!(!report.profile_report().is_valid());
+    // The counter is no rule of the profile, so only the report of the run has it.
+    assert_eq!(report.additional_findings_len(), 1);
+    let counter = ok(report.additional_finding(0));
+    assert_eq!(written(|out| ok(counter.code(out))), "ICV_MISMATCH");
+    assert_eq!(report.additional_finding(1).err().unwrap().code(), 1);
+    assert_eq!(IssuanceOutcome::Incomplete as i32, 0);
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&written(|out| ok(report.to_json(out)))).unwrap(),
         details["report"]

@@ -104,7 +104,7 @@ def run(input_path, submit):
                     try:
                         report = signed.validate_for_issuance(position).report
                     except IssuanceValidationError as error:
-                        save_json(output / "validation.json", error.details)  # Every finding, and the report.
+                        save_json(output / "validation.json", error.report.to_dict())  # The same shape as below.
                         raise ValueError(f"{error.message}; inspect validation.json. Nothing was submitted.") from error
                     save_json(output / "validation.json", report.to_dict())
                     print("Local validation passed; inspect validation.json for warnings")

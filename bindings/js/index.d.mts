@@ -8,7 +8,7 @@ export {
   Address, Adjustment, AdjustmentKind, AllowanceCharge, BindingError, Bytes, BytesList,
   Certificate, ChainPosition, ClearanceStatus, ClearedInvoice, ComplianceCsid, ComplianceRequest, Config, Csr,
   CsrProperties, Environment, FinalizedInvoice, InvoiceBuilder, InvoiceData, InvoiceFlag,
-  InvoiceLineItem, InvoiceNote, InvoiceOperation, InvoiceOutcome, InvoiceRequest, InvoiceSigner,
+  InvoiceLineItem, InvoiceNote, InvoiceOperation, InvoiceOutcome, InvoiceRequest, InvoiceSigner, IssuanceOutcome,
   InvoiceSubType, InvoiceTotals, InvoiceTypeKind, LineItemBuilder, LocallyValidatedInvoice, MessageType, OriginalInvoiceRef, OtherId,
   Party, PaymentMeans, PendingCsrSignature, PendingInvoiceSignature, PendingXmlSignature,
   ProductionCsid, ProductionRequest, PublicKey, RenewalRequest, ReportingStatus, Severity,
@@ -19,6 +19,7 @@ export {
 export type {
   codepoint, AdjustmentKindValue, ClearanceStatusValue, EnvironmentValue,
   InvoiceFlagValue, InvoiceOperationValue, InvoiceOutcomeValue, InvoiceSubTypeValue, InvoiceTypeKindValue,
+  IssuanceOutcomeValue,
   MessageTypeValue, ReportingStatusValue, SeverityValue, ValidationLayerValue,
   ValidationLocationKindValue, ValidationStatusValue, VatCategoryValue, ZatcaStageStatusValue,
   ZatcaStageValue,
@@ -27,7 +28,7 @@ export * from './errors.mjs';
 export { HttpResponse, type RenewalOutcome } from './http.mjs';
 import type { HttpResponse, RenewalOutcome } from './http.mjs';
 import type {
-  Certificate, ComplianceCsid, ComplianceRequest, Config, Csr, Environment, InvoiceRequest,
+  Certificate, ComplianceCsid, ComplianceRequest, Config, Csr, Environment, InvoiceRequest, IssuanceOutcomeValue,
   PendingXmlSignature, ProductionCsid, ProductionRequest, RenewalRequest, SeverityValue, SignedInvoice,
   ValidationLayerValue, ValidationResponse, ZatcaStageStatusValue, ZatcaStageValue,
 } from './raw.mjs';
@@ -95,6 +96,22 @@ export interface ZatcaValidationReport {
   readonly isValid: boolean;
   /** Stage reports, in stage order. */
   readonly stages: readonly ZatcaStageReport[];
+}
+
+/**
+ * Everything one run of `SignedInvoice.validateForIssuance` established, whether it passed
+ * or not. This is the record to store.
+ */
+export interface IssuanceReport {
+  /** The verdict on the whole run. */
+  readonly outcome: IssuanceOutcomeValue;
+  /**
+   * The report of the ZATCA profile alone, as from `Xml.validateZatca`. It is not the
+   * verdict: it can be valid in a rejected run, when only the counter or the certificate is wrong.
+   */
+  readonly profileReport: ZatcaValidationReport;
+  /** Findings of the checks that the profile does not have, about the counter and the certificate. */
+  readonly additionalFindings: readonly ZatcaFinding[];
 }
 
 export interface ZatcaValidationOptions {

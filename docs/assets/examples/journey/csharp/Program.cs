@@ -13,7 +13,7 @@ public static class Program
         File.WriteAllText(path, JsonSerializer.Serialize(value, JsonOptions) + "\n");
     private static object[] Messages(IReadOnlyList<ValidationMessageData> messages) =>
         messages.Select(message => new { code = message.Code, message = message.Message }).ToArray();
-    // Check the invoice strictly and keep the report, or every finding if a check fails.
+    // Check the invoice strictly and keep its report, whether it passed or not.
     private static void Validate(SignedInvoice signed, ChainPosition position, string output)
     {
         string path = Path.Combine(output, "validation.json");
@@ -25,7 +25,7 @@ public static class Program
         }
         catch (IssuanceValidationException error)
         {
-            File.WriteAllText(path, error.DetailsJson);
+            File.WriteAllText(path, error.Report.ToJson());
             throw;
         }
     }

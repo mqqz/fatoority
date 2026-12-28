@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import copy
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pickle
 
 import pytest
 
-from fatoora import (ChainPosition, ErrorKind, InvalidInputError, IssuanceValidationError, LocallyValidatedInvoice,
-                     Severity, SignedInvoice, ValidationError, ValidationLayer, validate_zatca)
+from fatoora import (ChainPosition, ErrorKind, InvalidInputError, IssuanceOutcome, IssuanceReport,
+                     IssuanceValidationError, LocallyValidatedInvoice, Severity, SignedInvoice, ValidationError,
+                     ValidationLayer, validate_zatca)
 
 FIXTURE = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures/issuance/first-invoice.xml"
 XML = FIXTURE.read_bytes().decode()
@@ -22,14 +24,20 @@ def test_success_keeps_the_exact_invoice_and_its_evidence():
     with signed.validate_for_issuance(first, evaluated_at=TIME) as validated:
         invoice, report, warnings = validated.invoice, validated.report, validated.warnings
     assert invoice.xml == XML
-    assert report == validate_zatca(XML, previous_invoice_hash=first.previous_invoice_hash, evaluated_at=TIME)
-    assert report.is_valid and report.evaluated_at == TIME and report.profile
-    assert warnings and warnings == report.warnings
+    assert isinstance(report, IssuanceReport) and report.outcome is IssuanceOutcome.PASSED
+    profile = report.profile_report
+    assert profile == validate_zatca(XML, previous_invoice_hash=first.previous_invoice_hash, evaluated_at=TIME)
+    assert profile.is_valid and profile.evaluated_at == TIME and profile.profile
+    assert warnings and warnings == report.warnings == report.findings and not report.errors
+    # One record to store, with the verdict on the whole run.
+    assert report.to_dict() == {"schema_version": 1, "outcome": "passed", "profile_report": profile.to_dict(),
+                                "additional_findings": []}
+    assert json.loads(report.to_json()) == report.to_dict()
     with pytest.raises(InvalidInputError, match="closed"):
         validated.report
     # Text works as well, and the current time is the default.
     assert signed.validate_for_issuance(first, evaluated_at=TIME.isoformat()).report == report
-    assert signed.validate_for_issuance(first).report.is_valid
+    assert signed.validate_for_issuance(first).report.outcome is IssuanceOutcome.PASSED
 
 
 def test_any_error_raises_with_every_finding():
@@ -40,8 +48,12 @@ def test_any_error_raises_with_every_finding():
     assert isinstance(error, ValidationError) and error.kind is ErrorKind.VALIDATION
     assert [(f.layer, f.code) for f in error.findings if f.severity is Severity.ERROR] == [
         (ValidationLayer.PREVIOUS_INVOICE_HASH, "PIH_MISMATCH"), (ValidationLayer.INVOICE_COUNTER, "ICV_MISMATCH")]
-    assert error.findings[:-1] == error.report.findings
-    assert error.report.is_complete and not error.report.is_valid
+    report = error.report
+    assert report.outcome is IssuanceOutcome.REJECTED and report.findings == error.findings
+    assert [f.code for f in report.errors] == ["PIH_MISMATCH", "ICV_MISMATCH"]
+    assert report.profile_report.findings == error.findings[:-1]
+    assert [f.code for f in report.additional_findings] == ["ICV_MISMATCH"]
+    assert report.profile_report.is_complete and not report.profile_report.is_valid
     # The details of every other binding, as data.
     assert error.details["type"] == "issuance_validation"
     assert [f["code"] for f in error.details["findings"]] == [f.code for f in error.findings]
@@ -56,7 +68,11 @@ def test_any_error_raises_with_every_finding():
         signed.validate_for_issuance(ChainPosition.first(), evaluated_at=expired)
     last = caught.value.findings[-1]
     assert (last.layer, last.code) == (ValidationLayer.CERTIFICATE, "CERTIFICATE_EXPIRED")
-    assert caught.value.report.is_valid
+    # The profile is satisfied, so only the report of the run says why issuance failed.
+    report = caught.value.report
+    assert report.profile_report.is_valid and report.outcome is IssuanceOutcome.REJECTED
+    assert report.to_dict()["outcome"] == "rejected"
+    assert [f["code"] for f in report.to_dict()["additional_findings"]] == ["CERTIFICATE_EXPIRED"]
 
 
 def test_arguments_are_checked():

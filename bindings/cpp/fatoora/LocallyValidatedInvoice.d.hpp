@@ -14,12 +14,12 @@
 namespace fatoora {
 namespace capi { struct BindingError; }
 class BindingError;
+namespace capi { struct IssuanceReport; }
+class IssuanceReport;
 namespace capi { struct SignedInvoice; }
 class SignedInvoice;
 namespace capi { struct ZatcaFinding; }
 class ZatcaFinding;
-namespace capi { struct ZatcaValidationReport; }
-class ZatcaValidationReport;
 } // namespace fatoora
 
 
@@ -48,15 +48,14 @@ public:
   inline std::unique_ptr<fatoora::SignedInvoice> invoice() const;
 
   /**
-   * The report of the ZATCA profile, which is always valid here. It has the profile and
-   * the evaluation time.
+   * The whole evidence, to store. Its outcome is always `Passed`.
    */
-  inline std::unique_ptr<fatoora::ZatcaValidationReport> report() const;
+  inline std::unique_ptr<fatoora::IssuanceReport> report() const;
 
   inline size_t warnings_len() const;
 
   /**
-   * The warning at `index`: those of the report, then those about the certificate.
+   * The warning at `index`: those of the profile report, then those about the certificate.
    */
   inline diplomat::result<std::unique_ptr<fatoora::ZatcaFinding>, std::unique_ptr<fatoora::BindingError>> warning(size_t index) const;
 

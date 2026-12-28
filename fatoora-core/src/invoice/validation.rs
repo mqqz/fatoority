@@ -14,7 +14,9 @@ mod zatca;
 mod zatca_report;
 #[cfg(test)]
 mod zatca_tests;
-pub use issuance::{IssuanceValidationError, LocallyValidatedInvoice};
+pub use issuance::{
+    IssuanceOutcome, IssuanceReport, IssuanceValidationError, LocallyValidatedInvoice,
+};
 pub use zatca_report::{
     ZatcaFailureKind, ZatcaFinding, ZatcaRuleSource, ZatcaStage, ZatcaStageReport,
     ZatcaStageStatus, ZatcaValidationError, ZatcaValidationOptions, ZatcaValidationReport,
@@ -83,12 +85,16 @@ impl XmlValidationError {
 /// the first real invoice, validate any small invoice on the thread beforehand. Doing so
 /// on one thread does not prepare the others.
 ///
-/// | Method | Checks |
-/// | --- | --- |
-/// | [`validate_xml`](Self::validate_xml) | UBL XSD only, pass/fail |
-/// | [`validate_xml_report`](Self::validate_xml_report) | UBL XSD only, as a [`ValidationReport`] |
-/// | [`validate_zatca`](Self::validate_zatca) | full local ZATCA profile (XSD, CEN, KSA, signature, QR, PIH) |
-/// | [`validate_for_issuance`](Self::validate_for_issuance) | the full profile, the chain position and the signing certificate, pass/fail |
+/// Before you send an invoice, use [`validate_for_issuance`](Self::validate_for_issuance): it is
+/// the only method whose `Ok` means that the invoice passed. The others are for inspection, and
+/// return what they found for you to read.
+///
+/// | Method | Use | `Ok` means |
+/// | --- | --- | --- |
+/// | [`validate_for_issuance`](Self::validate_for_issuance) | An invoice you are about to send | It passed the full profile, the chain position and the certificate checks |
+/// | [`validate_zatca`](Self::validate_zatca) | Inspect any XML against the full local ZATCA profile (XSD, CEN, KSA, signature, QR, PIH) | The run finished; read [`is_valid`](ZatcaValidationReport::is_valid) |
+/// | [`validate_xml_report`](Self::validate_xml_report) | UBL XSD only, as a [`ValidationReport`] | The schema check ran; read [`has_errors`](ValidationReport::has_errors) |
+/// | [`validate_xml`](Self::validate_xml) | UBL XSD only | The XML conforms to the schema, and nothing more |
 ///
 /// # Examples
 /// ```rust
@@ -201,6 +207,11 @@ impl Validator {
     ///
     /// The result keeps a copy of the invoice, so `invoice` stays usable after an error.
     ///
+    /// Both results have a [`report`](LocallyValidatedInvoice::report), an [`IssuanceReport`],
+    /// with the [outcome](IssuanceOutcome) of the whole run and every finding. Store that one as
+    /// evidence. Its [`profile_report`](IssuanceReport::profile_report) is the narrower report
+    /// of `validate_zatca`, which knows nothing about the counter or the certificate.
+    ///
     /// # Errors
     /// Returns [`IssuanceValidationError::Invalid`] with all findings if a check found an
     /// error, and [`IssuanceValidationError::Execution`] if validation could not be completed.
@@ -217,9 +228,11 @@ impl Validator {
     ///         for warning in validated.warnings() {
     ///             println!("{}: {}", warning.code(), warning.message());
     ///         }
-    ///         // Store validated.invoice().xml(), then send validated.invoice().
+    ///         // Store validated.invoice().xml() and validated.report(), then send
+    ///         // validated.invoice().
     ///     }
     ///     Err(error) => {
+    ///         // error.report() has the same shape, with the outcome `rejected` or `incomplete`.
     ///         for finding in error.findings() {
     ///             println!("{}: {}", finding.code(), finding.message());
     ///         }

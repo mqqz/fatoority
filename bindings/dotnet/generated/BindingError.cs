@@ -136,9 +136,9 @@ internal partial class BindingError: IDisposable
     }
 
     /// <returns>
-    /// A <c>ZatcaValidationReport</c> allocated on Rust side.
+    /// A <c>IssuanceReport</c> allocated on Rust side.
     /// </returns>
-    public ZatcaValidationReport? IssuanceReport()
+    public IssuanceReport? IssuanceReport()
     {
         unsafe
         {
@@ -146,8 +146,8 @@ internal partial class BindingError: IDisposable
             try
             {
                 selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
-                Raw.ZatcaValidationReport* result = Raw.BindingError.IssuanceReport(selfLease!.Ptr);
-                return result == null ? null : new ZatcaValidationReport(result);
+                Raw.IssuanceReport* result = Raw.BindingError.IssuanceReport(selfLease!.Ptr);
+                return result == null ? null : new IssuanceReport(result);
             }
             finally
             {

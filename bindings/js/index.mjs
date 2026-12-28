@@ -15,7 +15,7 @@ export {
   Address, Adjustment, AdjustmentKind, AllowanceCharge, BindingError, Bytes, BytesList,
   Certificate, ChainPosition, ClearanceStatus, ClearedInvoice, ComplianceCsid, ComplianceRequest, Config, Csr, CsrProperties,
   Environment, FinalizedInvoice, InvoiceBuilder, InvoiceData, InvoiceFlag, InvoiceLineItem,
-  InvoiceNote, InvoiceOperation, InvoiceOutcome, InvoiceRequest, InvoiceSigner, InvoiceSubType, InvoiceTotals,
+  InvoiceNote, InvoiceOperation, InvoiceOutcome, InvoiceRequest, InvoiceSigner, InvoiceSubType, InvoiceTotals, IssuanceOutcome,
   InvoiceTypeKind, LineItemBuilder, LocallyValidatedInvoice, MessageType, OriginalInvoiceRef, OtherId, Party, PaymentMeans,
   PendingCsrSignature, PendingInvoiceSignature, PendingXmlSignature, ProductionCsid,
   ProductionRequest, PublicKey, RenewalRequest, ReportingStatus, Severity, SignedInvoice, SigningKey,

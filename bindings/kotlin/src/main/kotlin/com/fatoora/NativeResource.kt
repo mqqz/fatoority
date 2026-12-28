@@ -91,7 +91,7 @@ private fun exception(error: com.fatoora.raw.BindingError): FatooraException {
         ?: return FatooraException.fromCode(error.code(), error.message(), error.detailsJson())
     val findings = plainList(error.issuanceFindingsLen()) { ZatcaFinding(error.issuanceFinding(it)!!).use(::ZatcaFindingData) }
     return IssuanceValidationException(
-        error.message(), error.detailsJson(), findings, ZatcaValidationReport(report),
+        error.message(), error.detailsJson(), findings, IssuanceReport(report),
     )
 }
 

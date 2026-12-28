@@ -319,8 +319,11 @@ void main() {
       final invoice = validated.invoice();
       expect(invoice.xml, issuedXml);
       final report = validated.report;
-      expect(report.isValid, isTrue);
-      expect(report.evaluatedAt, time);
+      expect(report.outcome, IssuanceOutcome.passed);
+      expect(report.profileReport.isValid, isTrue);
+      expect(report.profileReport.evaluatedAt, time);
+      expect(report.toJson()['outcome'], 'passed');
+      expect(report.toJson()['profile_report'], report.profileReport.toJson());
       expect(validated.warnings, isNotEmpty);
       expect(validated.warnings.map((warning) => warning.severity).toSet(), {
         Severity.warning,
@@ -329,7 +332,7 @@ void main() {
       invoice.dispose();
       final now = signed.validateForIssuance(first);
       expect(
-        now.report.evaluatedAt.difference(DateTime.now()).abs(),
+        now.report.profileReport.evaluatedAt.difference(DateTime.now()).abs(),
         lessThan(const Duration(minutes: 1)),
       );
       now.dispose();
@@ -340,7 +343,18 @@ void main() {
             .having((e) => e, 'base class', isA<ValidationException>())
             .having((e) => '$e', 'text', startsWith('IssuanceValidation'))
             .having((e) => e.details['type'], 'type', 'issuance_validation')
-            .having((e) => e.report.isValid, 'report is valid', isFalse)
+            .having((e) => e.report.outcome, 'outcome', IssuanceOutcome.rejected)
+            .having((e) => e.report.toJson()['outcome'], 'stored', 'rejected')
+            .having(
+              (e) => (e.details['report'] as Map)['outcome'],
+              'outcome in the details',
+              'rejected',
+            )
+            .having(
+              (e) => e.report.additionalFindings.map((f) => f.code),
+              'additional findings',
+              ['ICV_MISMATCH'],
+            )
             .having(
               (e) => [
                 for (final finding in e.findings)

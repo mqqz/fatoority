@@ -157,8 +157,9 @@ Local run complete. No reporting request sent. Use --submit with sandbox credent
 
 The invoice is in `runs/<uuid>/signed.xml`.
 
-If a check fails, for example because the VAT number is not the one in the certificate, the program stops. The
-`findings` in `runs/<uuid>/validation.json` say what is wrong.
+If a check fails, for example because the VAT number is not the one in the certificate, the program stops
+and names the code of each error. `runs/<uuid>/validation.json` has
+{{ "the details of the error, with every finding and the report" if slug == "c" else "the same report as for an invoice that passed, now with the `outcome` `rejected`" }}.
 
 ## 3. Get sandbox credentials
 

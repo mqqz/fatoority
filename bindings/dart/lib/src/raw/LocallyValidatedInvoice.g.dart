@@ -54,11 +54,10 @@ final class LocallyValidatedInvoice implements ffi.Finalizable {
     return SignedInvoice._fromFfi(result, []);
   }
 
-  /// The report of the ZATCA profile, which is always valid here. It has the profile and
-  /// the evaluation time.
-  ZatcaValidationReport report() {
+  /// The whole evidence, to store. Its outcome is always `Passed`.
+  IssuanceReport report() {
     final result = _fatoora_LocallyValidatedInvoice_report(_ffi);
-    return ZatcaValidationReport._fromFfi(result, []);
+    return IssuanceReport._fromFfi(result, []);
   }
 
   int warningsLen() {
@@ -66,7 +65,7 @@ final class LocallyValidatedInvoice implements ffi.Finalizable {
     return result;
   }
 
-  /// The warning at `index`: those of the report, then those about the certificate.
+  /// The warning at `index`: those of the profile report, then those about the certificate.
   ///
   /// Throws [BindingError] on failure.
   ZatcaFinding warning(int index) {

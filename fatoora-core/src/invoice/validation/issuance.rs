@@ -6,6 +6,81 @@ use super::{
 use crate::invoice::{ChainPosition, SignedInvoice};
 use chrono::{DateTime, FixedOffset};
 
+/// How a run of [`Validator::validate_for_issuance`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IssuanceOutcome {
+    /// Every check completed and none found an error. Only this outcome gives a
+    /// [`LocallyValidatedInvoice`].
+    Passed,
+    /// The checks ran and at least one found an error.
+    Rejected,
+    /// Validation stopped before every check was complete, so nothing is established: the
+    /// invoice is neither passed nor rejected.
+    Incomplete,
+}
+
+/// Everything one run of [`Validator::validate_for_issuance`] established, whether it passed
+/// or not.
+///
+/// This is the record to store: [`outcome`](Self::outcome) is the verdict on the whole run, and
+/// the findings include those of the counter and certificate checks, which the
+/// [profile report](Self::profile_report) alone does not have. It serializes as JSON and is not
+/// read back, so a stored report never stands in for a run.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct IssuanceReport {
+    schema_version: u32,
+    outcome: IssuanceOutcome,
+    profile_report: ZatcaValidationReport,
+    additional_findings: Vec<ZatcaFinding>,
+}
+
+impl IssuanceReport {
+    fn new(
+        outcome: IssuanceOutcome,
+        profile_report: ZatcaValidationReport,
+        additional_findings: Vec<ZatcaFinding>,
+    ) -> Self {
+        Self {
+            schema_version: 1,
+            outcome,
+            profile_report,
+            additional_findings,
+        }
+    }
+
+    /// The verdict on the whole run.
+    pub fn outcome(&self) -> IssuanceOutcome {
+        self.outcome
+    }
+
+    /// The report of [`Validator::validate_zatca`] alone, with the profile, the evaluation time
+    /// and the coverage of each stage; a partial one if the run is
+    /// [incomplete](IssuanceOutcome::Incomplete).
+    ///
+    /// It is not the verdict: it can be valid in a rejected run, when only the counter or the
+    /// certificate is wrong.
+    pub fn profile_report(&self) -> &ZatcaValidationReport {
+        &self.profile_report
+    }
+
+    /// Findings of the checks that the profile does not have, errors and warnings. Their layer
+    /// is [`ValidationLayer::InvoiceCounter`] or [`ValidationLayer::Certificate`]. A check
+    /// without a finding passed, unless the run is incomplete.
+    pub fn additional_findings(&self) -> &[ZatcaFinding] {
+        &self.additional_findings
+    }
+
+    /// Every finding, errors and warnings: those of the profile report, then the additional ones.
+    pub fn findings(&self) -> impl Iterator<Item = &ZatcaFinding> {
+        self.profile_report
+            .stages
+            .iter()
+            .flat_map(|stage| &stage.findings)
+            .chain(&self.additional_findings)
+    }
+}
+
 /// A signed invoice that passed [`Validator::validate_for_issuance`].
 ///
 /// Holds the invoice, whose [`xml`](SignedInvoice::xml) is exactly the text that was
@@ -26,18 +101,18 @@ use chrono::{DateTime, FixedOffset};
 #[derive(Clone, PartialEq)]
 pub struct LocallyValidatedInvoice {
     invoice: SignedInvoice,
-    report: ZatcaValidationReport,
-    additional_findings: Vec<ZatcaFinding>,
+    report: IssuanceReport,
 }
 
 // The invoice itself stays out of logs.
 impl std::fmt::Debug for LocallyValidatedInvoice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let profile = &self.report.profile_report;
         f.debug_struct("LocallyValidatedInvoice")
             .field("uuid", self.invoice.uuid())
             .field("invoice_hash", self.invoice.invoice_hash())
-            .field("profile", &self.report.profile)
-            .field("evaluated_at", &self.report.evaluated_at)
+            .field("profile", &profile.profile)
+            .field("evaluated_at", &profile.evaluated_at)
             .field("warnings", &self.warnings().count())
             .finish_non_exhaustive()
     }
@@ -54,27 +129,24 @@ impl LocallyValidatedInvoice {
         self.invoice
     }
 
-    /// The report of [`Validator::validate_zatca`], with the profile, the evaluation time and
-    /// the coverage of each stage.
-    ///
-    /// It is always valid, and does not cover the checks that this profile does not have. Their
-    /// warnings, about the counter and the certificate, are only in
-    /// [`warnings`](Self::warnings): if you store the report as evidence, store those too.
-    pub fn report(&self) -> &ZatcaValidationReport {
+    /// The whole evidence, to store. Its outcome is always [`IssuanceOutcome::Passed`].
+    pub fn report(&self) -> &IssuanceReport {
         &self.report
     }
 
-    /// Every warning: those of the report, then those of the additional checks.
+    /// Every warning: those of the profile report, then those of the additional checks.
     ///
     /// The additional checks have the layers [`ValidationLayer::InvoiceCounter`] and
     /// [`ValidationLayer::Certificate`]. One that has no warning passed.
     pub fn warnings(&self) -> impl Iterator<Item = &ZatcaFinding> {
         // Errors never get here, so every finding is a warning.
-        all_findings(&self.report, &self.additional_findings)
+        self.report.findings()
     }
 }
 
 /// Why a signed invoice did not pass [`Validator::validate_for_issuance`].
+///
+/// [`report`](Self::report) has the same shape as on success, so one record serves both.
 ///
 /// `Debug` lists the code, severity and location of each finding, and where validation stopped
 /// if it did. It leaves out the messages, which can quote the invoice, and the coverage of the
@@ -83,38 +155,56 @@ impl LocallyValidatedInvoice {
 #[derive(thiserror::Error)]
 #[non_exhaustive]
 pub enum IssuanceValidationError {
-    /// The checks ran and at least one of them found an error.
-    #[error("{}", summary(report, additional_findings))]
-    Invalid {
-        /// The report of [`Validator::validate_zatca`]. It can be valid, if only an additional
-        /// check found an error.
-        report: Box<ZatcaValidationReport>,
-        /// Findings of the checks that the report does not cover, including warnings. Their
-        /// layer is [`ValidationLayer::InvoiceCounter`] or [`ValidationLayer::Certificate`].
-        additional_findings: Vec<ZatcaFinding>,
+    /// The checks ran and the invoice did not pass. The outcome of the report is
+    /// [`IssuanceOutcome::Rejected`]: at least one check found an error.
+    #[error("{}", summary(.0))]
+    Invalid(Box<IssuanceReport>),
+    /// Validation stopped before every stage was complete, so nothing is established: the
+    /// outcome is [`IssuanceOutcome::Incomplete`].
+    #[error("{source}")]
+    #[non_exhaustive]
+    Execution {
+        /// What stopped the validation.
+        source: ZatcaValidationError,
+        /// What was found until then.
+        report: Box<IssuanceReport>,
     },
-    /// Validation stopped before every stage was complete, so nothing is established.
-    #[error("{0}")]
-    Execution(#[from] ZatcaValidationError),
+}
+
+impl From<ZatcaValidationError> for IssuanceValidationError {
+    fn from(source: ZatcaValidationError) -> Self {
+        let report = IssuanceReport::new(
+            IssuanceOutcome::Incomplete,
+            (*source.report).clone(),
+            Vec::new(),
+        );
+        Self::Execution {
+            source,
+            report: Box::new(report),
+        }
+    }
 }
 
 // Manual impl: the report lists more than a hundred assertions, and `?` in `main` prints this.
 impl std::fmt::Debug for IssuanceValidationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut output = match self {
-            Self::Invalid { .. } => f.debug_struct("Invalid"),
-            Self::Execution(error) => {
+            Self::Invalid(_) => f.debug_struct("Invalid"),
+            Self::Execution { source, .. } => {
                 let mut output = f.debug_struct("Execution");
                 output
-                    .field("kind", &error.kind)
-                    .field("stage", &error.stage)
-                    .field("assertion_site", &error.assertion_site)
-                    .field("location", &error.location.as_ref().map(BriefLocation));
+                    .field("kind", &source.kind)
+                    .field("stage", &source.stage)
+                    .field("assertion_site", &source.assertion_site)
+                    .field("location", &source.location.as_ref().map(BriefLocation));
                 output
             }
         };
         let findings: Vec<_> = self.findings().map(Brief).collect();
-        output.field("findings", &findings).finish_non_exhaustive()
+        output
+            .field("outcome", &self.report().outcome)
+            .field("findings", &findings)
+            .finish_non_exhaustive()
     }
 }
 
@@ -162,54 +252,36 @@ impl std::fmt::Debug for BriefLocation<'_> {
 }
 
 impl IssuanceValidationError {
-    /// The report of [`Validator::validate_zatca`]; a partial one if validation stopped.
-    pub fn report(&self) -> &ZatcaValidationReport {
+    /// The whole evidence, to store: the outcome, the profile report (a partial one if
+    /// validation stopped) and the additional findings.
+    pub fn report(&self) -> &IssuanceReport {
         match self {
-            Self::Invalid { report, .. } => report,
-            Self::Execution(error) => &error.report,
+            Self::Invalid(report) | Self::Execution { report, .. } => report,
         }
     }
 
-    /// Every finding, errors and warnings: those of the report, then those of the additional
-    /// checks.
+    /// Every finding, errors and warnings: those of the profile report, then those of the
+    /// additional checks.
     pub fn findings(&self) -> impl Iterator<Item = &ZatcaFinding> {
-        let additional: &[ZatcaFinding] = match self {
-            Self::Invalid {
-                additional_findings,
-                ..
-            } => additional_findings,
-            Self::Execution(_) => &[],
-        };
-        all_findings(self.report(), additional)
+        self.report().findings()
     }
 
     /// Shared classification used by bindings.
     pub fn kind(&self) -> crate::ErrorKind {
         match self {
-            Self::Invalid { .. } => crate::ErrorKind::Validation,
-            Self::Execution(error) => error.kind(),
+            Self::Invalid(_) => crate::ErrorKind::Validation,
+            Self::Execution { source, .. } => source.kind(),
         }
     }
-}
-
-fn all_findings<'a>(
-    report: &'a ZatcaValidationReport,
-    additional: &'a [ZatcaFinding],
-) -> impl Iterator<Item = &'a ZatcaFinding> {
-    report
-        .stages
-        .iter()
-        .flat_map(|stage| &stage.findings)
-        .chain(additional)
 }
 
 fn is_error(finding: &&ZatcaFinding) -> bool {
     finding.severity() == Severity::Error
 }
 
-fn summary(report: &ZatcaValidationReport, additional: &[ZatcaFinding]) -> String {
+fn summary(report: &IssuanceReport) -> String {
     let mut codes: Vec<&str> = Vec::new();
-    for finding in all_findings(report, additional).filter(is_error) {
+    for finding in report.findings().filter(is_error) {
         if !codes.contains(&finding.code()) {
             codes.push(finding.code());
         }
@@ -241,19 +313,26 @@ pub(super) fn validate(
 /// The only place that creates a [`LocallyValidatedInvoice`].
 fn conclude(
     invoice: &SignedInvoice,
-    report: ZatcaValidationReport,
+    profile_report: ZatcaValidationReport,
     additional_findings: Vec<ZatcaFinding>,
 ) -> Result<LocallyValidatedInvoice, IssuanceValidationError> {
-    if !report.is_valid() || additional_findings.iter().any(|f| is_error(&f)) {
-        return Err(IssuanceValidationError::Invalid {
-            report: Box::new(report),
-            additional_findings,
-        });
+    // Every run of `validate` that gets here is complete. The last case keeps a report that is
+    // not, and has no error either, from ever counting as a pass.
+    let rejected = profile_report.has_errors() || additional_findings.iter().any(|f| is_error(&f));
+    let outcome = if rejected {
+        IssuanceOutcome::Rejected
+    } else if profile_report.is_complete() {
+        IssuanceOutcome::Passed
+    } else {
+        IssuanceOutcome::Incomplete
+    };
+    let report = IssuanceReport::new(outcome, profile_report, additional_findings);
+    if outcome != IssuanceOutcome::Passed {
+        return Err(IssuanceValidationError::Invalid(Box::new(report)));
     }
     Ok(LocallyValidatedInvoice {
         invoice: invoice.clone(),
         report,
-        additional_findings,
     })
 }
 

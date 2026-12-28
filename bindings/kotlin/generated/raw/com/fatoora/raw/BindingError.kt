@@ -68,14 +68,15 @@ class BindingError internal constructor (
     }
 
     /**
-     * The report of a failed check before issuance, or null for every other error.
+     * The report of a failed check before issuance, with its outcome and every finding, or
+     * null for every other error.
      */
-    fun issuanceReport(): ZatcaValidationReport? {
+    fun issuanceReport(): IssuanceReport? {
 
         val returnVal = lib.fatoora_BindingError_issuance_report(handle);
         val selfEdges: List<Any> = listOf()
         val handle = returnVal ?: return null
-        val returnOpaque = ZatcaValidationReport(handle, selfEdges, true)
+        val returnOpaque = IssuanceReport(handle, selfEdges, true)
         return returnOpaque
     }
 
@@ -90,8 +91,8 @@ class BindingError internal constructor (
     }
 
     /**
-     * The finding at `index`: those of the report, then those of the checks that it does
-     * not cover. Null if there is none.
+     * The finding at `index`: those of the profile report, then those of the checks that
+     * it does not cover. Null if there is none.
      */
     fun issuanceFinding(index: ULong): ZatcaFinding? {
 

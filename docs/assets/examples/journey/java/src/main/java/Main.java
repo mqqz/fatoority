@@ -68,13 +68,13 @@ public class Main {
         return ChainPosition.after(new BigInteger(text(invoice, "counter")), text(invoice, "hash"));
     }
 
-    /** Check the invoice strictly and keep the report, or every finding if a check fails. */
+    /** Check the invoice strictly and keep its report, whether it passed or not. */
     static void validate(SignedInvoice signed, ChainPosition position, Path file) throws java.io.IOException {
         try (LocallyValidatedInvoice validated = signed.validateForIssuance(position);
-             ZatcaValidationReport report = validated.report()) {
+             IssuanceReport report = validated.report()) {
             write(file, report.toJson());
         } catch (IssuanceValidationException error) {
-            write(file, error.getDetailsJson());
+            write(file, error.getReport().toJson());
             throw error;
         }
     }

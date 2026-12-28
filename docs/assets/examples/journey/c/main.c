@@ -189,7 +189,7 @@ cleanup:
 static FatooraStatus validate(const FatooraSignedInvoice *invoice, const FatooraChainPosition *position,
                               FatooraError **error) {
     FatooraLocallyValidatedInvoice *validated = NULL;
-    FatooraZatcaValidationReport *report = NULL;
+    FatooraIssuanceReport *report = NULL;
     char *json = NULL;
     FatooraStatus status = fatoora_signed_invoice_validate_for_issuance(invoice, position, NULL, &validated, error);
     if (status != FATOORA_OK) {
@@ -197,11 +197,11 @@ static FatooraStatus validate(const FatooraSignedInvoice *invoice, const Fatoora
         return status;
     }
     TRY(fatoora_locally_validated_invoice_report(validated, &report, error));
-    TRY(fatoora_zatca_validation_report_to_json(report, &json, error));
+    TRY(fatoora_issuance_report_to_json(report, &json, error));
     save("validation.json", json);
 cleanup:
     fatoora_string_free(json);
-    fatoora_zatca_validation_report_free(report);
+    fatoora_issuance_report_free(report);
     fatoora_locally_validated_invoice_free(validated);
     return status;
 }
