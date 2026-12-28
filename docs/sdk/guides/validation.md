@@ -1,14 +1,17 @@
 ---
 title: "Validate a ZATCA Invoice{{ in_language }}"
-description: Check an invoice against ZATCA's schema and business rules in {{ language }}, offline, and read the report.
+description: Check an invoice against ZATCA's business rules in {{ language }}, offline. Read the report, and run the strict check before you send.
 ---
 
 # Validate an invoice
 
-Find mistakes before ZATCA does. There are two checks, and both work offline:
+Find mistakes before ZATCA does. Every check works offline. Which one you run depends on what you want to know:
 
-- The **schema check** is quick and tells you the XML has the right structure.
-- The **ZATCA check** runs the business rules and checks the signature, the QR code and the hash chain.
+| You want to | Use |
+| --- | --- |
+| Send an invoice | {{ "[Two commands](#before-you-send-an-invoice) that must both succeed" if slug == "cli" else "[The strict check](#before-you-send-an-invoice), which fails unless the invoice passes" }} |
+| See what is wrong with an invoice | [The ZATCA check](#run-the-zatca-check), which gives you a report |
+| Know only that the XML has the right structure | [The schema check](#check-only-the-schema) |
 
 You need [{{ "the command line installed" if slug == "cli" else "a project with the package installed" }}](../index.md#set-up-a-project) and
 a sample invoice:
@@ -27,25 +30,9 @@ a sample invoice:
     cargo add serde_json
     ```
 
-## Check the schema
-
-=== "CLI"
-
-    ```sh
-    fatoora validate --invoice invoice.xml
-    ```
-
-    It prints `OK`.
-
-=== "C"
-
-    {{ example("validation", output="XSD valid: true") }}
-
-=== "Other languages"
-
-    {{ example("validation", output="XSD valid") }}
-
 ## Run the ZATCA check
+
+It runs the business rules and checks the signature, the QR code and the hash chain.
 
 === "CLI"
 
@@ -65,17 +52,11 @@ a sample invoice:
 
 === "C"
 
-    ```sh
-    ./validation invoice.xml previous-hash.txt
-    ```
+    {{ example("validation", "previous-hash.txt") }}
 
 === "Other languages"
 
-    Run the same program with `--zatca`:
-
-    ```sh
-    {{ run("validation", "--zatca") }}
-    ```
+    {{ example("validation", "--zatca") }}
 
 This sample is **not signed**, so the report lists signature and QR errors. That is
 expected here. Run it on [an invoice you signed](invoice-signing.md) to see it pass.
@@ -121,8 +102,9 @@ The exit code says it all: `0` valid, `2` rejected, `3` the check failed to run,
 {% if slug == "cli" %}
 Send a signed invoice only if both of these commands end with exit code 0:
 {% else %}
-The report is for finding mistakes. As the last step before you store and send a signed invoice, use the
-strict check instead:
+The report is for finding mistakes, and it is easy to forget to read it. As the last step before you
+store and send a signed invoice, use the strict check instead. It takes the signed invoice and its
+[place in the chain](../reference/invoice-model.md#chain-position), and fails unless the invoice passes:
 {% endif %}
 
 === "CLI"
@@ -274,12 +256,44 @@ strict check instead:
     ```
 
 {% if slug != "cli" %}
-It fails unless the invoice passes the ZATCA check, has the right
-[place in the chain](../reference/invoice-model.md#chain-position), and its certificate fits it.
+Besides the ZATCA check, it compares the invoice counter and the certificate with the invoice.
 To keep a record of the check, store the [issuance report](../reference/invoice-validation.md#issuance-report).
 The result and the error both have it.
 See [check before issuing](../reference/invoice-validation.md#issuance) for the details.
 {% endif %}
+
+## Check only the schema
+
+The schema check is quick, and tells you that the XML has the structure of UBL 2.1. It does not run the
+business rules, so an invoice that passes can still be rejected.
+
+=== "CLI"
+
+    ```sh
+    fatoora validate --invoice invoice.xml
+    ```
+
+    It prints `OK`.
+
+=== "C"
+
+    Run the same program without the previous hash:
+
+    ```sh
+    {{ run("validation") }}
+    ```
+
+    It prints `XSD valid: true`.
+
+=== "Other languages"
+
+    Run the same program without `--zatca`:
+
+    ```sh
+    {{ run("validation") }}
+    ```
+
+    It prints `XSD valid`.
 
 ## Next
 
