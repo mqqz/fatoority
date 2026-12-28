@@ -1227,6 +1227,20 @@ fn line_reference_ids_and_times_are_validated_through_bindings() {
 }
 
 #[test]
+fn blank_ids_are_refused_with_their_field() {
+    let mut b = builder();
+    ok(b.add_line_item(b"Item", b"1", b"PCE", b"1", b"15", VatCategory::Standard));
+    ok(b.set_purchase_order_id(b"  "));
+    ok(b.set_contract_id(b""));
+    ok(b.add_seller_identifier(b"1010010000", Some(b" ")));
+    let error = b.build().err().unwrap();
+    let details = written(|out| error.details_json(out));
+    for field in ["purchase_order_id", "contract_id", "seller_identifier"] {
+        assert!(details.contains(&format!("\"{field}\"")), "{details}");
+    }
+}
+
+#[test]
 fn full_billing_references_and_language_less_notes_are_constructible() {
     use fatoora_ffi::invoice::ffi::OriginalInvoiceRef;
     let reference = ok(OriginalInvoiceRef::new(

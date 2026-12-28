@@ -249,13 +249,13 @@ Methods that start with `{{ "Set" if slug == "csharp" else "set" }}` replace the
 | Flags | {{ b("set_flags", "flags") }} | Third party, nominal, export, summary and self-billed. |
 
 {% if slug == "c" %}
-`NULL` means "not given". An empty string is still a value.
+`NULL` means "not given". An empty string is still a value. The IDs of the invoice, a line, an order, a contract, a referenced invoice, a party or an item must not be blank.
 {% elif slug == "rust" %}
-`None` means "not given". An empty string is still a value.
+`None` means "not given". An empty string is still a value. The IDs of the invoice, a line, an order, a contract, a referenced invoice, a party or an item must not be blank.
 {% elif slug == "python" %}
-`None` means "not given". An empty string is still a value.
+`None` means "not given". An empty string is still a value. The IDs of the invoice, a line, an order, a contract, a referenced invoice, a party or an item must not be blank.
 {% else %}
-`null` means "not given". An empty string is still a value.
+`null` means "not given". An empty string is still a value. The IDs of the invoice, a line, an order, a contract, a referenced invoice, a party or an item must not be blank.
 {% endif %}
 
 ## Build an item in steps

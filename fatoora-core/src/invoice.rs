@@ -262,7 +262,8 @@ pub enum InvoiceField {
     Seller,
     /// Buyer party.
     Buyer,
-    /// The invoice's line items as a whole (for example, none were supplied).
+    /// The invoice's line items as a whole. `Missing` means that there are none, or that every line
+    /// deducts an advance payment and none sells something.
     LineItems,
     /// Payment means code.
     PaymentMeansCode,
@@ -270,6 +271,14 @@ pub enum InvoiceField {
     PaymentInstruction,
     /// ID of the original invoice referenced by a credit or debit note.
     OriginalInvoiceId,
+    /// Purchase order ID.
+    PurchaseOrderId,
+    /// Contract ID.
+    ContractId,
+    /// Identifier of the seller besides the VAT number, or its scheme.
+    SellerIdentifier,
+    /// Identifier of the buyer besides the VAT number, or its scheme.
+    BuyerIdentifier,
     /// VAT category of a line, allowance/charge or VAT breakdown.
     VatCategory,
     /// VAT exemption reason of a VAT category and rate.
@@ -292,6 +301,12 @@ pub enum InvoiceField {
     LineItemDocumentReferenceId,
     /// Line item description (item name).
     LineItemDescription,
+    /// Seller's identifier for the item, or its scheme.
+    LineItemSellerIdentifier,
+    /// Buyer's identifier for the item, or its scheme.
+    LineItemBuyerIdentifier,
+    /// Standard identifier for the item, or its scheme.
+    LineItemStandardIdentifier,
     /// Line item unit of measure code.
     LineItemUnitCode,
     /// Line item quantity.
@@ -1307,6 +1322,11 @@ impl OtherId {
     /// Returns the scheme ID, if one was given.
     pub fn scheme_id(&self) -> Option<&str> {
         self.scheme_id.as_deref()
+    }
+
+    /// Whether the value, or a scheme that is set, is blank.
+    pub(crate) fn is_blank(&self) -> bool {
+        self.value.trim().is_empty() || self.scheme_id().is_some_and(|id| id.trim().is_empty())
     }
 }
 impl AsRef<str> for OtherId {

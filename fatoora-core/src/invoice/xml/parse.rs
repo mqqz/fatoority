@@ -106,6 +106,9 @@ impl FinalizedInvoice {
     /// XSD, run full business rules, or verify signatures. For an invoice that is signed, use
     /// [`SignedInvoice::from_xml`].
     ///
+    /// Notes, the buyer's name and the parts of an address can be blank, as in
+    /// [`InvoiceBuilder::build`]. Identifiers cannot.
+    ///
     /// # Examples
     /// ```rust,no_run
     /// use fatoora_core::invoice::FinalizedInvoice;
@@ -140,6 +143,10 @@ impl SignedInvoice {
     /// Verifies local signature, digest and QR consistency using the embedded certificate.
     /// Does not establish certificate trust, clearance, XSD, or full business-rule compliance.
     /// Success must not be treated as proof of issuer trust or ZATCA acceptance.
+    ///
+    /// Every invoice that [`FinalizedInvoice::sign`] of the same version signs can be read again.
+    /// [`data`](Self::data) has identifiers and codes without the spaces around them, and
+    /// [`xml`](Self::xml) is always the text that was signed.
     ///
     /// # Examples
     /// ```rust,no_run
@@ -314,7 +321,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         builder = builder.line_item(item);
     }
     for note_node in ctx.children(super::constants::CBC_NS, "Note") {
-        let note = content_required(note_node.content(), "Note")?;
+        let note = note_node.content().unwrap_or_default();
         let note = match note_node.attribute("languageID") {
             Some(language) => crate::invoice::InvoiceNote::new(language, note),
             None => crate::invoice::InvoiceNote::without_language(note),
@@ -1160,7 +1167,7 @@ fn parse_seller(ctx: &Element<'_, '_>) -> Result<Party<SellerRole>, ParseError> 
             .content(),
         "SellerVAT",
     )?;
-    let address = parse_address(seller, false)?;
+    let address = parse_address(seller, "SellerCountry")?;
     let mut result = Party::<SellerRole>::new(name, address, VatId::parse(vat)?, None);
     for id in parse_party_identifiers(seller, "SellerID")? {
         result = result.identifier(id);
@@ -1183,13 +1190,11 @@ fn parse_buyer(ctx: Element<'_, '_>) -> Result<Option<crate::invoice::Buyer>, Pa
     }) {
         return Ok(None);
     }
-    let name = content_required(
-        party
-            .aggregate("PartyLegalEntity")
-            .basic("RegistrationName")
-            .content(),
-        "BuyerName",
-    )?;
+    let name = party
+        .aggregate("PartyLegalEntity")
+        .basic("RegistrationName")
+        .content()
+        .ok_or(ParseError::MissingField("BuyerName"))?;
     let tax = party.aggregate("PartyTaxScheme");
     let vat = if tax.0.is_some() {
         // Let VatId validate present values; distinguish blank from missing input.
@@ -1204,7 +1209,7 @@ fn parse_buyer(ctx: Element<'_, '_>) -> Result<Option<crate::invoice::Buyer>, Pa
     let mut result = crate::invoice::Buyer::new(
         name,
         if party.aggregate("PostalAddress").0.is_some() {
-            Some(parse_address(party, true)?)
+            Some(parse_address(party, "BuyerCountry")?)
         } else {
             None
         },
@@ -1243,59 +1248,16 @@ fn parse_exemption(category: Element<'_, '_>) -> crate::invoice::TaxExemption {
     }
 }
 
-fn parse_address(seller: Element<'_, '_>, buyer: bool) -> Result<Address, ParseError> {
-    let required = |value: Option<String>, label| {
-        if buyer {
-            value
-                .map(|v| content_required(Some(v), label))
-                .transpose()
-                .map(Option::unwrap_or_default)
-        } else {
-            content_required(value, label)
-        }
-    };
-    let street = required(
-        seller
-            .aggregate("PostalAddress")
-            .basic("StreetName")
-            .content(),
-        "SellerStreet",
-    )?;
-    let building_number = required(
-        seller
-            .aggregate("PostalAddress")
-            .basic("BuildingNumber")
-            .content(),
-        "SellerBuildingNumber",
-    )?;
-    let district = content_optional(
-        seller
-            .aggregate("PostalAddress")
-            .basic("CitySubdivisionName")
-            .content(),
-    )?;
-    let city = required(
-        seller
-            .aggregate("PostalAddress")
-            .basic("CityName")
-            .content(),
-        "SellerCity",
-    )?;
-    let postal_code = required(
-        seller
-            .aggregate("PostalAddress")
-            .basic("PostalZone")
-            .content(),
-        "SellerPostalCode",
-    )?;
-    let country_field = if buyer {
-        "BuyerCountry"
-    } else {
-        "SellerCountry"
-    };
+fn parse_address(
+    party: Element<'_, '_>,
+    country_field: &'static str,
+) -> Result<Address, ParseError> {
+    let address = party.aggregate("PostalAddress");
+    let part = |name| address.basic(name).content();
+    // ZATCA's rules decide about blank parts. The writer leaves out an empty one.
+    let text = |name| part(name).unwrap_or_default();
     let country = text_required(
-        seller
-            .aggregate("PostalAddress")
+        address
             .aggregate("Country")
             .basic("IdentificationCode")
             .content(),
@@ -1307,28 +1269,15 @@ fn parse_address(seller: Element<'_, '_>, buyer: bool) -> Result<Address, ParseE
     })?;
 
     Ok(Address {
-        province: seller
-            .aggregate("PostalAddress")
-            .basic("CountrySubentity")
-            .content(),
+        province: part("CountrySubentity"),
         country_code,
-        city,
-        street,
-        additional_street: content_optional(
-            seller
-                .aggregate("PostalAddress")
-                .basic("AdditionalStreetName")
-                .content(),
-        )?,
-        building_number,
-        additional_number: text_optional(
-            seller
-                .aggregate("PostalAddress")
-                .basic("PlotIdentification")
-                .content(),
-        )?,
-        postal_code,
-        district,
+        city: text("CityName"),
+        street: text("StreetName"),
+        additional_street: part("AdditionalStreetName"),
+        building_number: text("BuildingNumber"),
+        additional_number: text_optional(part("PlotIdentification"))?,
+        postal_code: text("PostalZone"),
+        district: part("CitySubdivisionName"),
     })
 }
 
@@ -1578,7 +1527,10 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
             }
             let value = text_required(node.basic("ID").content(), "ItemIdentifier")?;
             Ok(Some(match node.basic("ID").attribute("schemeID") {
-                Some(scheme) => OtherId::with_scheme(value, scheme),
+                Some(scheme) => OtherId::with_scheme(
+                    value,
+                    text_required(Some(scheme), "ItemIdentifier@schemeID")?,
+                ),
                 None => OtherId::new(value),
             }))
         };

@@ -634,7 +634,7 @@ impl LineItemBuilder {
     /// - the item name, quantity, VAT category, unit price (net, or gross plus discount) or VAT rate
     ///   (unless the category is out of scope) is missing, or a gross price has no discount or a
     ///   base-quantity unit no base quantity ([`ValidationKind::Missing`]);
-    /// - the item name, line ID or a unit code is blank ([`ValidationKind::Empty`]);
+    /// - the item name, line ID, an item identifier or a unit code is blank ([`ValidationKind::Empty`]);
     /// - gross price minus discount does not equal the net price ([`ValidationKind::Mismatch`]);
     /// - a quantity, price, discount or rate is negative, the base quantity is not above zero, the
     ///   discount exceeds the gross price, the rate exceeds 100 or has more than two decimals, a
@@ -774,10 +774,26 @@ impl LineItemBuilder {
         if let Some(field) = line.tax_presence_error() {
             return Err(invalid(field, ValidationKind::OutOfRange));
         }
+        if let Some(field) = line.blank_identifiers().next() {
+            return Err(invalid(field, ValidationKind::Empty));
+        }
         Ok(line)
     }
 }
 impl LineItem {
+    pub(super) fn blank_identifiers(&self) -> impl Iterator<Item = InvoiceField> + '_ {
+        [
+            (InvoiceField::LineItemSellerIdentifier, &self.seller_item_id),
+            (InvoiceField::LineItemBuyerIdentifier, &self.buyer_item_id),
+            (
+                InvoiceField::LineItemStandardIdentifier,
+                &self.standard_item_id,
+            ),
+        ]
+        .into_iter()
+        .filter(|(_, id)| id.as_ref().is_some_and(OtherId::is_blank))
+        .map(|(field, _)| field)
+    }
     pub(super) fn tax_presence_error(&self) -> Option<InvoiceField> {
         if self.omitted_vat_rate
             && (self.vat_category != VatCategory::OutOfScope || self.vat_rate != Decimal::ZERO)

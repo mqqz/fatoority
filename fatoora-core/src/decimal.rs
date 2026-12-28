@@ -184,6 +184,12 @@ impl FromStr for Decimal {
         {
             return Err(DecimalError::InvalidSyntax);
         }
+        // Zeros at the end of the fraction have no meaning here and are never kept, but they can
+        // need more than 96 bits: XML has at least two decimals, also for the largest amounts.
+        let value = match fraction {
+            Some(_) => value.trim_end_matches('0').trim_end_matches('.'),
+            None => value,
+        };
         rust_decimal::Decimal::from_str_exact(value)
             .map(|v| Self(v.normalize()))
             .map_err(|_| DecimalError::OutOfRange)
