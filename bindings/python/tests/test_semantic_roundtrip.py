@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from fatoora import (Adjustment, TaxExemption, VatCategory,
+from fatoora import (Address, Adjustment, TaxExemption, VatCategory,
                      FinalizedInvoice, SignedInvoice,
                      compute_invoice_hash)
 from test_numeric_contract import builder
@@ -33,6 +33,20 @@ def test_new_metadata_crosses_native_binding_and_xml():
     assert parsed.vat_breakdown == invoice.vat_breakdown
     assert parsed.payment_instruction == "تحويل"
     assert parsed.totals == invoice.totals
+
+
+def test_an_address_without_a_street_and_a_padded_id_can_be_read():
+    from test_numeric_contract import builder
+
+    b = builder().set_id(" INV-1 ")
+    b.set_seller("Acme", vat_id="399999999900003", address=Address("SA", "Riyadh", "", "1234", "12222"))
+    b.add_line_item("item", 1, "PCE", 100, 15, VatCategory.STANDARD)
+    built = b.build()
+    read = FinalizedInvoice.from_xml(built.xml)
+    assert built.id == read.id == "INV-1"
+    assert built.seller == read.seller
+    assert read.seller.address.street == ""
+    assert read.xml == built.xml
 
 
 def test_signed_import_retains_source_and_raw_hash():

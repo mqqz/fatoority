@@ -1319,8 +1319,11 @@ impl FinalizedInvoice {
     /// No serialization trait import is needed. Signed invoices instead expose
     /// their exact stored XML through `SignedInvoice::xml()` and `into_xml()`.
     ///
+    /// [`from_xml`](Self::from_xml) reads the text as an equal invoice.
+    ///
     /// # Errors
-    /// Returns [`InvoiceXmlError`] if XML serialization fails.
+    /// Returns [`InvoiceXmlError::TooLarge`] if the XML would be too large to read again, and
+    /// another [`InvoiceXmlError`] if XML serialization fails.
     ///
     /// # Examples
     /// ```rust,no_run
@@ -1373,17 +1376,35 @@ fn to_xml_with_format<T: InvoiceView + ?Sized>(
             })?;
     }
 
-    // XML normalizes literal CR and CRLF before parsing text. Character
-    // references preserve the caller's value (including CR followed by LF).
-    if buffer.contains('\r') {
-        buffer = buffer.replace('\r', "&#13;");
+    let buffer = keep_white_space(buffer);
+    // `<` is always escaped in text. The declaration at the start is not an element.
+    let elements = buffer.matches('<').count() - buffer.matches("</").count() - 1;
+    let limit = if buffer.len() > XmlLimit::Bytes.max() {
+        XmlLimit::Bytes
+    } else if elements > XmlLimit::Elements.max() {
+        XmlLimit::Elements
+    } else {
+        return Ok(buffer);
+    };
+    Err(InvoiceXmlError::TooLarge { limit })
+}
+
+/// Writes references for the white space that reading XML would change: CR becomes LF, and in an
+/// attribute a line break or tab becomes a space.
+fn keep_white_space(xml: String) -> String {
+    let mut kept = String::with_capacity(xml.len());
+    // `<` and `>` are always escaped in text and attributes.
+    for part in xml.split_inclusive(['<', '>']) {
+        if part.ends_with('>') && part.contains(['\n', '\t']) {
+            kept.push_str(&part.replace('\n', "&#10;").replace('\t', "&#9;"));
+        } else {
+            kept.push_str(part);
+        }
     }
-    if buffer.len() > constants::MAX_XML_DOCUMENT_BYTES {
-        return Err(InvoiceXmlError::TooLarge {
-            limit: XmlLimit::Bytes,
-        });
+    if kept.contains('\r') {
+        kept = kept.replace('\r', "&#13;");
     }
-    Ok(buffer)
+    kept
 }
 
 impl<'a, T: InvoiceView + ?Sized> Serialize for InvoiceXml<'a, T> {

@@ -114,6 +114,18 @@ def test_blank_ids_are_named():
     assert (issue["field"], issue["kind"]) == ("line_item_seller_identifier", "empty")
 
 
+def test_a_character_that_xml_cannot_have_is_named():
+    from test_numeric_contract import builder
+    from fatoora import VatCategory
+
+    b = builder().add_note("Thank\x1dyou")
+    b.add_line_item("Pen\x1d", 1, "PCE", 1, 15, VatCategory.STANDARD)
+    with pytest.raises(ValidationError) as caught:
+        b.build()
+    assert [(i["field"], i["kind"], i["line_item_index"]) for i in caught.value.details["issues"]] == [
+        ("note", "invalid_format", None), ("line_item_description", "invalid_format", 0)]
+
+
 def test_a_changed_signed_invoice_names_the_failed_check():
     from pathlib import Path
     from fatoora import SignedInvoice

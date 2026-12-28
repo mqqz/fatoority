@@ -1241,6 +1241,32 @@ fn blank_ids_are_refused_with_their_field() {
 }
 
 #[test]
+fn a_character_that_xml_cannot_have_is_refused_with_its_field() {
+    let mut b = builder();
+    ok(b.add_line_item(
+        b"It\x1dem",
+        b"1",
+        b"PCE",
+        b"1",
+        b"15",
+        VatCategory::Standard,
+    ));
+    ok(b.add_note(None, b"Thank\x1dyou"));
+    let error = b.build().err().unwrap();
+    let details: serde_json::Value =
+        serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+    let issues = details["issues"].as_array().unwrap();
+    for (field, line) in [
+        ("note", serde_json::Value::Null),
+        ("line_item_description", 0.into()),
+    ] {
+        let issue = issues.iter().find(|issue| issue["field"] == field).unwrap();
+        assert_eq!(issue["kind"], "invalid_format");
+        assert_eq!(issue["line_item_index"], line);
+    }
+}
+
+#[test]
 fn full_billing_references_and_language_less_notes_are_constructible() {
     use fatoora_ffi::invoice::ffi::OriginalInvoiceRef;
     let reference = ok(OriginalInvoiceRef::new(

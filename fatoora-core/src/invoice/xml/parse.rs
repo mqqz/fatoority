@@ -107,7 +107,9 @@ impl FinalizedInvoice {
     /// [`SignedInvoice::from_xml`].
     ///
     /// Notes, the buyer's name and the parts of an address can be blank, as in
-    /// [`InvoiceBuilder::build`]. Identifiers cannot.
+    /// [`InvoiceBuilder::build`]. Identifiers cannot, and are read without the white space around
+    /// them. The text of [`to_xml`](Self::to_xml) gives an invoice that is equal to the one that
+    /// wrote it.
     ///
     /// # Examples
     /// ```rust,no_run
@@ -145,7 +147,6 @@ impl SignedInvoice {
     /// Success must not be treated as proof of issuer trust or ZATCA acceptance.
     ///
     /// Every invoice that [`FinalizedInvoice::sign`] of the same version signs can be read again.
-    /// [`data`](Self::data) has identifiers and codes without the spaces around them, and
     /// [`xml`](Self::xml) is always the text that was signed.
     ///
     /// # Examples
@@ -1278,7 +1279,7 @@ fn parse_address(
         street: text("StreetName"),
         additional_street: part("AdditionalStreetName"),
         building_number: text("BuildingNumber"),
-        additional_number: text_optional(part("PlotIdentification"))?,
+        additional_number: part("PlotIdentification"),
         postal_code: text("PostalZone"),
         district: part("CitySubdivisionName"),
     })

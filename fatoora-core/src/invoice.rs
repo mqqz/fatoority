@@ -258,9 +258,9 @@ pub enum InvoiceField {
     PreviousInvoiceHash,
     /// Invoice counter value (ICV).
     InvoiceCounter,
-    /// Seller party.
+    /// Seller party: its name, VAT number or address.
     Seller,
-    /// Buyer party.
+    /// Buyer party: its name, VAT number or address.
     Buyer,
     /// The invoice's line items as a whole. `Missing` means that there are none, or that every line
     /// deducts an advance payment and none sells something.
@@ -269,6 +269,10 @@ pub enum InvoiceField {
     PaymentMeansCode,
     /// Payment instruction note.
     PaymentInstruction,
+    /// Payee account or payment terms of a payment means.
+    PaymentAccount,
+    /// Invoice note or its language.
+    Note,
     /// ID of the original invoice referenced by a credit or debit note.
     OriginalInvoiceId,
     /// Purchase order ID.
@@ -347,7 +351,8 @@ pub enum ValidationKind {
     Missing,
     /// A value was supplied but is empty or blank.
     Empty,
-    /// A value does not have the expected format.
+    /// A value does not have the expected format, or has a character that XML cannot have, such as
+    /// U+001D.
     InvalidFormat,
     /// A numeric value is outside its allowed range (for example, negative).
     OutOfRange,
@@ -1115,8 +1120,12 @@ impl Address {
     /// Set the optional parts with [`with_province`](Self::with_province),
     /// [`with_additional_street`](Self::with_additional_street),
     /// [`with_additional_number`](Self::with_additional_number) and
-    /// [`with_district`](Self::with_district). Content is checked when the
-    /// invoice is built, not here.
+    /// [`with_district`](Self::with_district).
+    ///
+    /// The parts are not checked here, and [`InvoiceBuilder::build`] only refuses characters that
+    /// XML cannot have. A part that you do not have can be empty. What ZATCA expects of an
+    /// address, such as the building number of a seller (BR-KSA-09), is checked by
+    /// [`Validator::validate_zatca`](validation::Validator::validate_zatca).
     ///
     /// # Examples
     /// ```rust
@@ -2942,13 +2951,8 @@ impl VatBreakdown {
     /// [`ValidationKind::OutOfRange`] issue unless the category is
     /// [`VatCategory::OutOfScope`] and the rate is zero.
     pub fn omit_vat_rate(mut self) -> Result<Self> {
-        if self.category != VatCategory::OutOfScope || self.rate != Decimal::ZERO {
-            return Err(line_builder::invalid(
-                InvoiceField::VatBreakdownRate,
-                ValidationKind::OutOfRange,
-            ));
-        }
         self.omitted_rate = true;
+        self.check()?;
         Ok(self)
     }
     pub(crate) fn check_against(&self, expected: &Self, line_count: usize) -> Result<()> {
@@ -3020,32 +3024,43 @@ impl VatBreakdown {
         taxable_amount: Decimal,
         tax_amount: Decimal,
     ) -> Result<Self> {
-        for (field, out_of_range) in [
-            (
-                InvoiceField::VatBreakdownRate,
-                line_builder::rate_out_of_range(rate),
-            ),
-            (
-                InvoiceField::VatBreakdownTaxableAmount,
-                line_builder::amount_out_of_range(taxable_amount),
-            ),
-            (
-                InvoiceField::VatBreakdownTaxAmount,
-                line_builder::amount_out_of_range(tax_amount),
-            ),
-        ] {
-            if out_of_range {
-                return Err(line_builder::invalid(field, ValidationKind::OutOfRange));
-            }
-        }
-        Ok(Self {
+        let breakdown = Self {
             omitted_rate: false,
             category,
             rate,
             taxable_amount,
             tax_amount,
             exemption: TaxExemption::default(),
-        })
+        };
+        breakdown.check()?;
+        Ok(breakdown)
+    }
+    /// The checks of [`new`](Self::new), also for a breakdown that was loaded from saved data.
+    fn check(&self) -> Result<()> {
+        for (field, out_of_range) in [
+            (
+                InvoiceField::VatBreakdownRate,
+                line_builder::rate_out_of_range(self.rate) || self.omits_a_needed_rate(),
+            ),
+            (
+                InvoiceField::VatBreakdownTaxableAmount,
+                line_builder::amount_out_of_range(self.taxable_amount),
+            ),
+            (
+                InvoiceField::VatBreakdownTaxAmount,
+                line_builder::amount_out_of_range(self.tax_amount),
+            ),
+        ] {
+            if out_of_range {
+                return Err(line_builder::invalid(field, ValidationKind::OutOfRange));
+            }
+        }
+        Ok(())
+    }
+    /// Only an out-of-scope breakdown with a zero rate can leave its rate out of the XML.
+    fn omits_a_needed_rate(&self) -> bool {
+        self.omitted_rate
+            && (self.category != VatCategory::OutOfScope || self.rate != Decimal::ZERO)
     }
     /// Replaces the subtotal's VAT exemption code and reason.
     pub fn with_exemption(mut self, exemption: TaxExemption) -> Self {

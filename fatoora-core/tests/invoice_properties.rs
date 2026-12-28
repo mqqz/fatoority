@@ -2,8 +2,8 @@
 mod common;
 use fatoora_core::Decimal;
 use fatoora_core::invoice::{
-    Adjustment, DocumentAdjustment, FinalizedInvoice, InvoiceBuilder, InvoiceFlags, InvoiceNote,
-    InvoiceSubType, InvoiceType, LineItem, OriginalInvoiceRef, VatCategory,
+    Adjustment, DocumentAdjustment, FinalizedInvoice, InvoiceBuilder, InvoiceNote, InvoiceSubType,
+    InvoiceType, LineItem, OriginalInvoiceRef, VatCategory,
 };
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -57,24 +57,6 @@ fn lines() -> impl Strategy<Value = Vec<Line>> {
         1..9,
     )
 }
-fn text() -> impl Strategy<Value = String> {
-    (
-        prop::sample::select(vec!["", " ", "\n", "\r\n", "\t"]),
-        prop::collection::vec(
-            prop::sample::select(vec![
-                'a', 'ش', '中', '&', '<', '>', '\'', '"', ' ', '\n', '\r', '\t',
-            ]),
-            0..24,
-        ),
-        prop::sample::select(vec!["", " ", "\n", "\r\n", "\t"]),
-    )
-        .prop_map(|(prefix, chars, suffix)| {
-            format!(
-                "{prefix}X{}X{suffix}",
-                chars.into_iter().collect::<String>()
-            )
-        })
-}
 fn groups(lines: &[Line]) -> BTreeMap<u8, i128> {
     let mut groups = BTreeMap::new();
     for line in lines {
@@ -99,9 +81,7 @@ fn build(
     discount: i128,
     charge: i128,
     selected: u8,
-    kind: InvoiceType,
     text: &str,
-    flags: u8,
 ) -> FinalizedInvoice {
     let template = common::dummy_finalized_invoice();
     let original = template.data().seller().address().unwrap();
@@ -126,7 +106,7 @@ fn build(
         "399999999900003".parse().unwrap(),
         None,
     );
-    let mut builder = InvoiceBuilder::new(kind)
+    let mut builder = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .id("PROPERTY-1")
         .uuid("property-uuid".parse().unwrap())
         .issue_datetime("2024-01-01T12:30:00Z".parse().unwrap())
@@ -137,7 +117,6 @@ fn build(
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
         .payment_instruction(text)
         .billing_reference(OriginalInvoiceRef::new("ORIGINAL"))
-        .flags(InvoiceFlags::from_bits(flags).unwrap())
         .note(InvoiceNote::new("ar", text));
     let vat_rate = Decimal::from(rate(selected) as i64);
     let entry = |amount| {
@@ -169,26 +148,12 @@ fn build(
     }
     builder.build().unwrap()
 }
-fn kind(code: u8, standard: bool) -> InvoiceType {
-    let subtype = if standard {
-        InvoiceSubType::Standard
-    } else {
-        InvoiceSubType::Simplified
-    };
-    match code {
-        0 => InvoiceType::Tax(subtype),
-        1 => InvoiceType::Prepayment(subtype),
-        2 => InvoiceType::CreditNote(subtype),
-        _ => InvoiceType::DebitNote(subtype),
-    }
-}
-
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: Some(Box::new(proptest::test_runner::FileFailurePersistence::WithSource("proptest-regressions"))), ..ProptestConfig::default() })]
     #[test]
     fn property_invoice_totals_match_grouped_integer_oracle(lines in lines(), percent in 0u8..=100, charge in 0i128..=10_000) {
         let (discount, charge) = adjustments(&lines, percent, charge);
-        let invoice = build(&lines, discount, charge, lines[0].group, kind(0, false), "Item", 0);
+        let invoice = build(&lines, discount, charge, lines[0].group, "Item");
         let mut expected_groups = groups(&lines);
         *expected_groups.get_mut(&lines[0].group).unwrap() += charge - discount;
         let line_extension: i128 = lines.iter().map(net).sum();
@@ -208,36 +173,9 @@ proptest! {
             prop_assert_eq!(actual.vat_amount(), decimal((net(source) * rate(source.group) + 50) / 100, 2));
         }
         let reversed: Vec<_> = lines.iter().rev().cloned().collect();
-        let reordered = build(&reversed, discount, charge, lines[0].group, kind(0, false), "Item", 0);
+        let reordered = build(&reversed, discount, charge, lines[0].group, "Item");
         prop_assert_eq!(reordered.totals().payable_amount(), invoice.totals().payable_amount());
         prop_assert_eq!(reordered.totals().tax_amount(), invoice.totals().tax_amount());
-    }
-
-    #[test]
-    fn property_xml_preserves_modeled_fields(lines in lines(), percent in 0u8..=100, charge in 0i128..=10_000, text in text(), flags in 0u8..32, code in 0u8..4, standard in any::<bool>()) {
-        let (discount, charge) = adjustments(&lines, percent, charge);
-        let invoice = build(&lines, discount, charge, lines[0].group, kind(code, standard), &text, flags);
-        let xml = invoice.to_xml().unwrap();
-        let parsed = FinalizedInvoice::from_xml(&xml).unwrap();
-        let (a, b) = (invoice.data(), parsed.data());
-        // Supported model projection. Signed XML byte identity has a separate contract.
-        prop_assert_eq!(a.id(), b.id());
-        prop_assert_eq!(a.uuid(), b.uuid());
-        prop_assert_eq!(a.issue_datetime(), b.issue_datetime());
-        prop_assert_eq!(a.currency(), b.currency());
-        prop_assert_eq!(a.invoice_type(), b.invoice_type());
-        prop_assert_eq!(a.flags(), b.flags());
-        prop_assert_eq!(a.seller(), b.seller());
-        prop_assert_eq!(a.buyer(), b.buyer());
-        prop_assert_eq!(a.notes(), b.notes());
-        prop_assert_eq!(a.allowance_reason(), b.allowance_reason());
-        prop_assert_eq!(a.line_items(), b.line_items());
-        prop_assert_eq!(a.previous_invoice_hash(), b.previous_invoice_hash());
-        prop_assert_eq!(a.invoice_counter(), b.invoice_counter());
-        prop_assert_eq!(a.payment_means_code(), b.payment_means_code());
-        prop_assert_eq!(a.invoice_level_discount(), b.invoice_level_discount());
-        prop_assert_eq!(a.invoice_level_charge(), b.invoice_level_charge());
-        prop_assert_eq!(invoice.totals(), parsed.totals());
     }
 }
 
@@ -272,7 +210,7 @@ proptest! {
     #[test]
     fn property_imported_payable_equation_rejects_one_cent_tampering(price in 0i128..=1_000_000, paid_percent in 0i128..=100, rounding in -99i128..=99) {
         let lines = [Line { quantity: 1000, price, group: 0 }];
-        let invoice = build(&lines, 0, 0, 0, kind(0, false), "Item", 0);
+        let invoice = build(&lines, 0, 0, 0, "Item");
         let net = net(&lines[0]);
         let inclusive = net + (net * 15 + 50) / 100;
         let prepaid = inclusive * paid_percent / 100;
@@ -318,9 +256,7 @@ fn free_text_survives_xml_serialization_and_signing() {
             0,
             0,
             0,
-            kind(0, false),
             text,
-            0,
         );
         for format in [
             XmlFormat::Compact,

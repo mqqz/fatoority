@@ -1,4 +1,5 @@
 //! Invoice builder and view types.
+mod text;
 use super::{
     Buyer, ChainPosition, CurrencyCode, InvoiceData, InvoiceError, InvoiceField, InvoiceFlags,
     InvoiceHash, InvoiceNote, InvoiceTotals, InvoiceType, InvoiceUuid, IssueTimestamp, LineItem,
@@ -568,8 +569,8 @@ impl InvoiceBuilder {
     /// Run the implemented field checks and compute totals.
     ///
     /// Checks include required fields, supported formats, numeric ranges, and
-    /// selected amount consistency checks. An identifier that is set must not be blank, and at
-    /// least one line or document-level charge must be for something else than a
+    /// selected amount consistency checks. An identifier that is set must not be blank, and loses
+    /// the white space around it. At least one line or document-level charge must be for something else than a
     /// [prepayment](super::LineItem::prepayment). This does not run XSD validation,
     /// full business rules, or signature verification.
     ///
@@ -577,6 +578,13 @@ impl InvoiceBuilder {
     /// in a line that was read from another invoice. A wrong one is a
     /// [`ValidationKind::Mismatch`] issue for [`InvoiceField::VatBreakdownTaxAmount`], with the
     /// index of the line.
+    ///
+    /// The XML of every invoice that this returns can be read again:
+    /// [`FinalizedInvoice::from_xml`] gives an equal invoice for the text of
+    /// [`FinalizedInvoice::to_xml`]. So a character that XML cannot have, such as U+001D, is a
+    /// [`ValidationKind::InvalidFormat`] issue for its field. Only the size is not checked here:
+    /// `to_xml` refuses an invoice above [`XmlLimit::Bytes`](super::xml::XmlLimit::Bytes) or
+    /// [`XmlLimit::Elements`](super::xml::XmlLimit::Elements).
     ///
     /// # Errors
     /// Returns [`InvoiceError::Validation`] when required fields are missing or invalid,
@@ -589,13 +597,6 @@ impl InvoiceBuilder {
     ///
     /// Consumes the builder.
     pub fn build(mut self) -> Result<FinalizedInvoice, InvoiceError> {
-        // Conversion errors are reported with the other adjustment checks below,
-        // after the field checks.
-        let entries: Vec<_> = std::mem::take(&mut self.adjustments)
-            .into_iter()
-            .map(|(kind, adjustment)| adjustment.into_entry(kind))
-            .collect();
-
         for (index, line) in self.line_items.iter_mut().enumerate() {
             if line.id.is_none() {
                 line.id = Some((index + 1).to_string());
@@ -608,44 +609,19 @@ impl InvoiceBuilder {
             self.invoice_counter = Some(position.invoice_counter());
             self.previous_invoice_hash = Some(position.previous_invoice_hash().clone());
         }
+        self.check_texts(&mut issues);
+        // Conversion errors are reported with the other adjustment checks below,
+        // after the field checks.
+        let entries: Vec<_> = std::mem::take(&mut self.adjustments)
+            .into_iter()
+            .map(|(kind, adjustment)| adjustment.into_entry(kind))
+            .collect();
         let mut push_issue = |field: InvoiceField, kind: ValidationKind, line_item_index| {
             issues.push(ValidationIssue::new(field, kind, line_item_index));
         };
 
-        for reference in &self.billing_references {
-            if reference.id().trim().is_empty() {
-                push_issue(InvoiceField::OriginalInvoiceId, ValidationKind::Empty, None);
-            }
-        }
-        match self.id.as_deref() {
-            None => push_issue(InvoiceField::Id, ValidationKind::Missing, None),
-            Some(value) if value.trim().is_empty() => {
-                push_issue(InvoiceField::Id, ValidationKind::Empty, None)
-            }
-            _ => {}
-        }
-        let blank = |id: &Option<String>| id.as_ref().is_some_and(|id| id.trim().is_empty());
-        let blank_id = |ids: Option<&[super::OtherId]>| {
-            ids.is_some_and(|ids| ids.iter().any(super::OtherId::is_blank))
-        };
-        for (field, blank) in [
-            (
-                InvoiceField::PurchaseOrderId,
-                blank(&self.purchase_order_id),
-            ),
-            (InvoiceField::ContractId, blank(&self.contract_id)),
-            (
-                InvoiceField::SellerIdentifier,
-                blank_id(self.seller.as_ref().map(super::Party::identifiers)),
-            ),
-            (
-                InvoiceField::BuyerIdentifier,
-                blank_id(self.buyer.as_ref().map(super::Party::identifiers)),
-            ),
-        ] {
-            if blank {
-                push_issue(field, ValidationKind::Empty, None);
-            }
+        if self.id.is_none() {
+            push_issue(InvoiceField::Id, ValidationKind::Missing, None);
         }
         if self.uuid.is_none() {
             push_issue(InvoiceField::Uuid, ValidationKind::Missing, None);
@@ -666,13 +642,13 @@ impl InvoiceBuilder {
         if self.invoice_counter.is_none() {
             push_issue(InvoiceField::InvoiceCounter, ValidationKind::Missing, None);
         }
-        if self.seller.is_none() {
+        // A seller that was loaded from saved data can lack its address or VAT number.
+        if self
+            .seller
+            .as_ref()
+            .is_none_or(|seller| seller.address.is_none() || seller.vat_id.is_none())
+        {
             push_issue(InvoiceField::Seller, ValidationKind::Missing, None);
-        }
-        for payment in &self.payment_means {
-            if payment.payment_means_type_code.trim().is_empty() {
-                push_issue(InvoiceField::PaymentMeansCode, ValidationKind::Empty, None);
-            }
         }
         if let Some(note) = self.payment_instruction.take() {
             if self.payment_means.is_empty() {
@@ -700,23 +676,6 @@ impl InvoiceBuilder {
                 let mut push_issue = |field: InvoiceField, kind: ValidationKind| {
                     issues.push(ValidationIssue::new(field, kind, Some(idx)));
                 };
-                if item.id().is_some_and(|id| id.trim().is_empty()) {
-                    push_issue(InvoiceField::LineItemId, ValidationKind::Empty);
-                }
-                for field in item.blank_identifiers() {
-                    push_issue(field, ValidationKind::Empty);
-                }
-                for reference in item.document_references() {
-                    if reference.id().trim().is_empty() {
-                        push_issue(
-                            InvoiceField::LineItemDocumentReferenceId,
-                            ValidationKind::Empty,
-                        );
-                    }
-                }
-                if item.description().trim().is_empty() {
-                    push_issue(InvoiceField::LineItemDescription, ValidationKind::Empty);
-                }
                 if item.quantity() < Decimal::ZERO {
                     push_issue(InvoiceField::LineItemQuantity, ValidationKind::OutOfRange);
                 }
@@ -789,7 +748,8 @@ impl InvoiceBuilder {
                     .iter()
                     .filter(|_| item.is_prepayment_adjustment() && !self.imported)
                     .map(super::VatBreakdown::check_prepayment);
-                for result in std::iter::once(net).chain(paid) {
+                let subtotals = item.tax_subtotals().iter().map(super::VatBreakdown::check);
+                for result in std::iter::once(net).chain(subtotals).chain(paid) {
                     match result.map_err(|error| error.at_line(idx)) {
                         Err(InvoiceError::Validation(error)) => issues.extend(error.issues),
                         result => result?,
@@ -872,6 +832,7 @@ impl InvoiceBuilder {
         }
         let mut seen_groups = Vec::new();
         for supplied in self.supplied_breakdowns {
+            supplied.check()?;
             let key = (supplied.category, supplied.rate);
             if seen_groups.contains(&key) {
                 return Err(ValidationError::new(vec![ValidationIssue::new(

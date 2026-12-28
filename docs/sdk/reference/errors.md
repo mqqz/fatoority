@@ -329,12 +329,14 @@ A missing or wrong invoice field looks like this:
 `kind` is `missing`, `empty`, `invalid_format`, `out_of_range` or `mismatch`.
 `line_item_index` starts at zero, and is null for a field of the invoice itself. Amounts are text, or null.
 `missing` for `line_items` means that there are no lines, or that every line deducts an advance payment and none sells something.
+`invalid_format` can mean that a text has a character that XML cannot have, such as the separator U+001D that a barcode scanner can send.
+`seller` and `buyer` also stand for the name, the VAT number and every part of the address: `empty` for `seller` is a blank name.
 
 `field` is one of these:
 
 | Part of the invoice | `field` |
 | --- | --- |
-| Document | `id`, `uuid`, `issue_date_time`, `currency`, `previous_invoice_hash`, `invoice_counter`, `original_invoice_id`, `purchase_order_id`, `contract_id`, `payment_means_code`, `payment_instruction`, `line_items` |
+| Document | `id`, `uuid`, `issue_date_time`, `currency`, `previous_invoice_hash`, `invoice_counter`, `original_invoice_id`, `purchase_order_id`, `contract_id`, `payment_means_code`, `payment_instruction`, `payment_account`, `note`, `line_items` |
 | Parties | `seller`, `buyer`, `seller_identifier`, `buyer_identifier` |
 | Document allowance or charge | `invoice_level_discount`, `invoice_level_charge` |
 | Amounts of the document | `prepaid_amount`, `payable_rounding_amount`, `tax_currency_amount` |
