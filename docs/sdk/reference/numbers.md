@@ -84,13 +84,13 @@ kept, and must pass the check in this table. A mismatch is an error that states 
 | Supplied value | Must be |
 | --- | --- |
 | Unit price | Exactly the gross price minus the price discount, when you give both |
-| Line total | Within 0.01 of the calculation |
+| Line total | Within 0.01 of the calculation, with at most two decimals |
 | Line VAT | Not negative, with at most two decimals. It is not compared with the calculation, because another system can round differently. The invoice VAT does not use it. |
 | Line total with VAT | Exactly the line total plus the line VAT |
 | Prepaid amount, with prepayment lines | Exactly the sum of what they state |
 | Discount or charge with a percentage | Exactly the rounded result of base × percentage |
-| VAT per standard rate | Within 0.01 per invoice line of the calculation |
-| VAT for other categories | Zero |
+| Invoice VAT per standard rate | Within 0.01 per invoice line of the calculation |
+| Invoice VAT per other category | Zero |
 | Invoice VAT and totals | Consistent with the values above |
 
 ??? note "Half-even rounding in the supplied VAT check"

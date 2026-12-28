@@ -396,7 +396,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `set_buyer(name: str, *, address: Address | None = None, vat_id=None, other_id=None, other_id_scheme=None, ...address fields...)` | As `set_seller`; `vat_id` is optional. |
     | `set_buyer_without_address(name: str, vat_id=None, other_id=None, scheme=None)` | |
     | `add_line_item(description: str, quantity, unit_code: str, unit_price, vat_rate, vat_category: VatCategory, *, id=None, exemption=TaxExemption(), document_references=(), tax_subtotals=())` | `document_references` holds `OriginalInvoiceRef` values. |
-    | `add_item(item: InvoiceLineItem)` | `total_amount` and `vat_amount` are calculated when `None` and checked when given. |
+    | `add_item(item: InvoiceLineItem)` | `total_amount` and `vat_amount` are calculated when `None`. A given `total_amount` must be within 0.01 of the calculation; a given `vat_amount` is kept and not compared. |
     | `add_note(text: str, *, language: str | None = None)` | Appends a note. |
     | `add_payment_means(value: PaymentMeans)` | Appends a payment means. |
     | `add_allowance(value: Adjustment, category: VatCategory | None = None, rate=None, exemption=None)` | Document-level allowance (discount). Omitted arguments come from the `Adjustment`. |
@@ -446,7 +446,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `OriginalInvoiceRef(id, uuid=None, issue_date=None, issue_time=None, document_type_code=None)` | Billing references and line document references. `issue_date` is a `date`. |
     | `PaymentMeans(code, instruction_notes=(), account_identifier=None, payment_terms=None)` | `with_instruction_note(note)` and `with_account(id, terms)` return copies. |
     | `Adjustment(amount, reason=None, reason_code=None, base_amount=None, percentage=None, charge=False, category=None, rate=None, exemption=TaxExemption(), tax_category_count=1, omitted_rate=False)` | `Adjustment.percent_of(base, percent, **fields)` calculates `amount`. Line adjustments read back with their line's category and rate. |
-    | `InvoiceLineItem(description, unit_code, quantity, unit_price, total_amount=None, vat_rate, vat_amount=None, vat_category, ...)` | `vat_rate` and `vat_category` are required; pass them by keyword when you leave out `total_amount`. For an advance payment, use `InvoiceLineItem.prepayment(description, reference, *paid)`. |
+    | `InvoiceLineItem(description, unit_code, quantity, unit_price, total_amount=None, vat_rate, vat_amount=None, vat_category, ...)` | `vat_rate` and `vat_category` are required. Pass the amounts and the rate by keyword: a VAT rate and a VAT amount in the wrong order are not noticed. For an advance payment, use `InvoiceLineItem.prepayment(description, reference, *paid)`. |
 
     `FinalizedInvoice.sign(signer: InvoiceSigner) -> SignedInvoice` consumes the finalized invoice on success or signing failure; the signer remains reusable. See [signing](invoice-signing.md) for metadata and [XML](xml.md) for serialization.
 
