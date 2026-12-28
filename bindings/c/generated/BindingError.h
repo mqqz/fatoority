@@ -8,8 +8,8 @@
 #include "diplomat_runtime.h"
 
 #include "InvoiceOutcome.d.h"
+#include "IssuanceReport.d.h"
 #include "ZatcaFinding.d.h"
-#include "ZatcaValidationReport.d.h"
 
 #include "BindingError.d.h"
 
@@ -24,7 +24,7 @@ void fatoora_BindingError_message(const BindingError* self, DiplomatWrite* write
 
 void fatoora_BindingError_details_json(const BindingError* self, DiplomatWrite* write);
 
-ZatcaValidationReport* fatoora_BindingError_issuance_report(const BindingError* self);
+IssuanceReport* fatoora_BindingError_issuance_report(const BindingError* self);
 
 size_t fatoora_BindingError_issuance_findings_len(const BindingError* self);
 

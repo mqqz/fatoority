@@ -13,7 +13,7 @@ internal partial struct LocallyValidatedInvoice
     internal static unsafe extern SignedInvoice* Invoice(LocallyValidatedInvoice* handle);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_LocallyValidatedInvoice_report", CallingConvention = CallingConvention.Cdecl)]
-    internal static unsafe extern ZatcaValidationReport* Report(LocallyValidatedInvoice* handle);
+    internal static unsafe extern IssuanceReport* Report(LocallyValidatedInvoice* handle);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_LocallyValidatedInvoice_warnings_len", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern nuint WarningsLen(LocallyValidatedInvoice* handle);

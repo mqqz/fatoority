@@ -60,10 +60,11 @@ final class BindingError implements ffi.Finalizable {
     return write.finalize();
   }
 
-  /// The report of a failed check before issuance, or null for every other error.
-  ZatcaValidationReport? issuanceReport() {
+  /// The report of a failed check before issuance, with its outcome and every finding, or
+  /// null for every other error.
+  IssuanceReport? issuanceReport() {
     final result = _fatoora_BindingError_issuance_report(_ffi);
-    return result.address == 0 ? null : ZatcaValidationReport._fromFfi(result, []);
+    return result.address == 0 ? null : IssuanceReport._fromFfi(result, []);
   }
 
   /// How many findings a failed check before issuance has, warnings too; 0 for every
@@ -73,8 +74,8 @@ final class BindingError implements ffi.Finalizable {
     return result;
   }
 
-  /// The finding at `index`: those of the report, then those of the checks that it does
-  /// not cover. Null if there is none.
+  /// The finding at `index`: those of the profile report, then those of the checks that
+  /// it does not cover. Null if there is none.
   ZatcaFinding? issuanceFinding(int index) {
     final result = _fatoora_BindingError_issuance_finding(_ffi, index);
     return result.address == 0 ? null : ZatcaFinding._fromFfi(result, []);

@@ -727,6 +727,27 @@
     "DEBIT_NOTE": "member"
   },
   "IoError": {},
+  "IssuanceOutcome": {
+    "PASSED": "member",
+    "REJECTED": "member",
+    "INCOMPLETE": "member"
+  },
+  "IssuanceReport": {
+    "__init__": [
+      "outcome",
+      "profile_report",
+      "additional_findings",
+      "_json"
+    ],
+    "additional_findings": "field",
+    "errors": "property",
+    "findings": "property",
+    "outcome": "field",
+    "profile_report": "field",
+    "to_dict": [],
+    "to_json": [],
+    "warnings": "property"
+  },
   "IssuanceValidationError": {},
   "LineItemBuilder": {
     "__init__": [],

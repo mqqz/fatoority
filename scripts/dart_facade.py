@@ -26,7 +26,7 @@ VALUES = {
 }
 # Results copied into plain Dart objects.
 SNAPSHOTS = {
-    "InvoiceData", "InvoiceNote", "InvoiceTotals", "OtherId", "Party", "ValidationMessage",
+    "InvoiceData", "InvoiceNote", "InvoiceTotals", "IssuanceReport", "OtherId", "Party", "ValidationMessage",
     "ValidationResults", "ZatcaFinding", "ZatcaRuleSource", "ZatcaStageReport",
     "ZatcaValidationReport",
 }
@@ -216,6 +216,12 @@ final String _json;
 /// The report in the library's stable JSON form.
 Map<String, Object?> toJson() => jsonDecode(_json) as Map<String, Object?>;""",
         "_json = native.toJson()", ()),
+    ("IssuanceReport", "toJson"): ("""\
+final String _json;
+
+/// The report in the library's stable JSON form, to store.
+Map<String, Object?> toJson() => jsonDecode(_json) as Map<String, Object?>;""",
+        "_json = native.toJson()", ()),
 }
 # Replacements for documentation written for the raw API.
 DOCS = {
@@ -259,7 +265,9 @@ invoice, which states it in UTC and whole seconds.""",
     ("PendingInvoiceSignature", None): "An invoice prepared for an external signer. Sign [prehash] as it is, then finish.",
     ("PendingXmlSignature", None): "Invoice XML prepared for an external signer. Sign [prehash] as it is, then finish.",
     ("PendingCsrSignature", None): "A CSR prepared for an external signer. Sign [prehash] as it is, then finish.",
-    ("LocallyValidatedInvoice", "warnings"): "Every warning: those of the report, then those about the certificate.",
+    ("LocallyValidatedInvoice", "warnings"): "Every warning: those of the profile report, then those about the certificate.",
+    ("IssuanceReport", "additionalFindings"):
+        "Findings of the checks that the profile does not have, about the counter and the certificate.",
     ("SignedInvoice", "validateForIssuance"): """\
 Checks the invoice strictly, as the last step before you issue and send it.
 

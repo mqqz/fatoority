@@ -13,8 +13,8 @@
 #include <cstdlib>
 #include "../diplomat_runtime.hpp"
 #include "InvoiceOutcome.hpp"
+#include "IssuanceReport.hpp"
 #include "ZatcaFinding.hpp"
-#include "ZatcaValidationReport.hpp"
 
 
 namespace fatoora {
@@ -27,7 +27,7 @@ namespace capi {
 
     void fatoora_BindingError_details_json(const fatoora::capi::BindingError* self, diplomat::capi::DiplomatWrite* write);
 
-    fatoora::capi::ZatcaValidationReport* fatoora_BindingError_issuance_report(const fatoora::capi::BindingError* self);
+    fatoora::capi::IssuanceReport* fatoora_BindingError_issuance_report(const fatoora::capi::BindingError* self);
 
     size_t fatoora_BindingError_issuance_findings_len(const fatoora::capi::BindingError* self);
 
@@ -89,9 +89,9 @@ inline void fatoora::BindingError::details_json_write(W& writeable) const {
         &write);
 }
 
-inline diplomat::maybe_null<std::unique_ptr<fatoora::ZatcaValidationReport>> fatoora::BindingError::issuance_report() const {
+inline diplomat::maybe_null<std::unique_ptr<fatoora::IssuanceReport>> fatoora::BindingError::issuance_report() const {
     auto result = fatoora::capi::fatoora_BindingError_issuance_report(this->AsFFI());
-    return std::unique_ptr<fatoora::ZatcaValidationReport>(fatoora::ZatcaValidationReport::FromFFI(result));
+    return std::unique_ptr<fatoora::IssuanceReport>(fatoora::IssuanceReport::FromFFI(result));
 }
 
 inline size_t fatoora::BindingError::issuance_findings_len() const {

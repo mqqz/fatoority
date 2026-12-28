@@ -54,7 +54,7 @@ fun positionAfter(last: JsonElement?): ChainPosition =
         else -> last.jsonObject.let { ChainPosition.after(BigInteger(it.text("counter")), it.text("hash")) }
     }
 
-/** Check the invoice strictly and keep the report, or every finding if a check fails. */
+/** Check the invoice strictly and keep its report, whether it passed or not. */
 fun validate(signed: SignedInvoice, position: ChainPosition, output: File) {
     val file = File(output, "validation.json")
     try {
@@ -62,7 +62,7 @@ fun validate(signed: SignedInvoice, position: ChainPosition, output: File) {
             validated.report().use { file.writeText(it.toJson()) }
         }
     } catch (error: IssuanceValidationException) {
-        file.writeText(error.detailsJson)
+        file.writeText(error.report.toJson())
         throw error
     }
 }

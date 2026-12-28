@@ -277,7 +277,7 @@ def _library_error(error) -> FatooraError:
     if report is None:
         return FatooraError.from_code(error.code(), message, details)
     findings = tuple(_finding_value(error.issuance_finding(i)) for i in range(error.issuance_findings_len()))
-    return IssuanceValidationError(message, findings=findings, report=ZatcaReport._from_native(report), details=details)
+    return IssuanceValidationError(message, findings=findings, report=IssuanceReport._from_native(report), details=details)
 
 
 def _native_enum_member(value):
@@ -2323,7 +2323,8 @@ class SignedInvoice(_Invoice):
         ``datetime`` or RFC 3339 text, now by default.
 
         Raises ``IssuanceValidationError`` if a check finds an error, with every finding in
-        ``findings`` and the report in ``report``. Success does not mean that ZATCA accepts the
+        ``findings``. Its ``report`` has the same shape as the one of the result, so you can
+        store either as the record of the run. Success does not mean that ZATCA accepts the
         invoice.
         """
         return LocallyValidatedInvoice._wrap(
@@ -2345,16 +2346,13 @@ class LocallyValidatedInvoice(_Owned):
         return SignedInvoice._wrap(self._invoke("invoice"))
 
     @property
-    def report(self) -> 'ZatcaReport':
-        """The report of the ZATCA profile, which is always valid here.
-
-        It has the profile and the evaluation time.
-        """
-        return ZatcaReport._from_native(self._invoke("report"))
+    def report(self) -> 'IssuanceReport':
+        """The whole evidence, to store. Its outcome is always ``IssuanceOutcome.PASSED``."""
+        return IssuanceReport._from_native(self._invoke("report"))
 
     @property
     def warnings(self) -> 'tuple[ZatcaFinding, ...]':
-        """Every warning: those of the report, then those about the certificate."""
+        """Every warning: those of the profile report, then those about the certificate."""
         return tuple(_finding_value(self._invoke("warning", i)) for i in range(self._invoke("warnings_len")))
 
 
@@ -2989,6 +2987,60 @@ class ZatcaReport:
         return cls(_call(report.is_valid), _call(report.is_complete), _call(report.has_errors), tuple(stages),
                    _parse_timestamp(_call(report.evaluated_at)), _call(report.profile),
                    _call(report.schema_version), _call(report.to_json))
+
+
+class IssuanceOutcome(str, Enum):
+    """How ``SignedInvoice.validate_for_issuance`` ended."""
+    #: Every check completed and none found an error.
+    PASSED = "passed"
+    #: The checks ran and at least one found an error.
+    REJECTED = "rejected"
+    #: Validation stopped before every check was complete, so nothing is established.
+    INCOMPLETE = "incomplete"
+
+
+@dataclass(frozen=True)
+class IssuanceReport:
+    """Everything one run of ``SignedInvoice.validate_for_issuance`` established.
+
+    This is the record to store, whether the invoice passed or not. ``outcome`` is the
+    verdict on the whole run. ``profile_report`` is the report of the ZATCA profile alone, as
+    from ``validate_zatca``: it can be valid in a rejected run, when only the counter or the
+    certificate is wrong. Those checks are not part of the profile, and their findings are in
+    ``additional_findings``.
+    """
+    outcome: IssuanceOutcome
+    profile_report: ZatcaReport
+    additional_findings: tuple[ZatcaFinding, ...] = ()
+    _json: str = field(default="", repr=False, compare=False)
+
+    @property
+    def findings(self) -> tuple[ZatcaFinding, ...]:
+        """Every finding: those of the profile report, then the additional ones."""
+        return self.profile_report.findings + self.additional_findings
+
+    @property
+    def errors(self) -> tuple[ZatcaFinding, ...]:
+        return tuple(f for f in self.findings if f.severity is Severity.ERROR)
+
+    @property
+    def warnings(self) -> tuple[ZatcaFinding, ...]:
+        return tuple(f for f in self.findings if f.severity is Severity.WARNING)
+
+    def to_json(self) -> str:
+        """The report as JSON (the cross-language report schema)."""
+        return self._json
+
+    def to_dict(self) -> dict[str, Any]:
+        """The report as plain JSON-compatible data."""
+        return json.loads(self._json)
+
+    @classmethod
+    def _from_native(cls, report) -> "IssuanceReport":
+        additional = tuple(_finding_value(_call(report.additional_finding, i))
+                           for i in range(_call(report.additional_findings_len)))
+        return cls(IssuanceOutcome(_native_enum_wire(_call(report.outcome))),
+                   ZatcaReport._from_native(_call(report.profile_report)), additional, _call(report.to_json))
 
 
 def _validated_text(name: str, value: Optional[str]) -> Optional[str]:

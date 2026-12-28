@@ -138,6 +138,19 @@ pub mod ffi {
         Error = 1,
     }
 
+    /// How the checks before issuance ended.
+    #[diplomat::enum_convert(zv::IssuanceOutcome)]
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum IssuanceOutcome {
+        /// Validation stopped before every check was complete, so nothing is established: the
+        /// invoice is neither passed nor rejected.
+        Incomplete = 0,
+        /// Every check completed and none found an error.
+        Passed = 1,
+        /// The checks ran and at least one found an error.
+        Rejected = 2,
+    }
+
     /// Which kind of location a finding carries.
     ///
     /// `Unknown` marks a location kind this binding version does not recognize.
@@ -224,6 +237,51 @@ pub mod ffi {
         }
     }
 
+    /// Everything one run of the checks before issuance established, whether it passed or not.
+    ///
+    /// This is the record to store. Its outcome is the verdict on the whole run, and its
+    /// findings include those about the counter and the certificate, which the profile report
+    /// alone does not have.
+    #[diplomat::opaque]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct IssuanceReport(pub(crate) zv::IssuanceReport);
+
+    impl IssuanceReport {
+        /// The verdict on the whole run.
+        pub fn outcome(&self) -> IssuanceOutcome {
+            self.0.outcome().into()
+        }
+        /// The report of the ZATCA profile alone, with the profile, the evaluation time and the
+        /// coverage of each stage. It is not the verdict: it can be valid in a rejected run,
+        /// when only the counter or the certificate is wrong.
+        pub fn profile_report(&self) -> Box<ZatcaValidationReport> {
+            Box::new(ZatcaValidationReport(self.0.profile_report().clone()))
+        }
+        pub fn additional_findings_len(&self) -> usize {
+            self.0.additional_findings().len()
+        }
+        /// The finding at `index` of the checks that the profile does not have, about the
+        /// counter and the certificate; errors and warnings.
+        pub fn additional_finding(
+            &self,
+            index: usize,
+        ) -> Result<Box<ZatcaFinding>, Box<BindingError>> {
+            boundary(|| {
+                self.0
+                    .additional_findings()
+                    .get(index)
+                    .cloned()
+                    .map(|v| Box::new(ZatcaFinding(v)))
+                    .ok_or_else(|| index_error("finding"))
+            })
+        }
+        /// The report serialized as JSON: `schema_version`, `outcome`, `profile_report` and
+        /// `additional_findings`.
+        pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(serde_json::to_string(&self.0).map_err(json_error)?, out))
+        }
+    }
+
     /// A signed invoice that passed the local checks before issuance, with its evidence.
     ///
     /// Only that validation creates one; it cannot be built from a report. It does not mean
@@ -238,15 +296,14 @@ pub mod ffi {
         pub fn invoice(&self) -> Box<SignedInvoice> {
             Box::new(SignedInvoice(Some(self.0.invoice().clone())))
         }
-        /// The report of the ZATCA profile, which is always valid here. It has the profile and
-        /// the evaluation time.
-        pub fn report(&self) -> Box<ZatcaValidationReport> {
-            Box::new(ZatcaValidationReport(self.0.report().clone()))
+        /// The whole evidence, to store. Its outcome is always `Passed`.
+        pub fn report(&self) -> Box<IssuanceReport> {
+            Box::new(IssuanceReport(self.0.report().clone()))
         }
         pub fn warnings_len(&self) -> usize {
             self.0.warnings().count()
         }
-        /// The warning at `index`: those of the report, then those about the certificate.
+        /// The warning at `index`: those of the profile report, then those about the certificate.
         pub fn warning(&self, index: usize) -> Result<Box<ZatcaFinding>, Box<BindingError>> {
             boundary(|| {
                 self.0

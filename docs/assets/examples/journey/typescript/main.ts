@@ -43,7 +43,7 @@ export function handleResponse(response: ValidationResponse, output: string): vo
   console.log('Sandbox reporting accepted. Keep any warnings in response.json.');
 }
 
-/** Check the invoice strictly and keep the report, or every finding if a check fails. */
+/** Check the invoice strictly and keep its report, whether it passed or not. */
 function validate(signed: SignedInvoice, position: ChainPosition, output: string): void {
   try {
     const validated = signed.validateForIssuance(position);
@@ -51,7 +51,7 @@ function validate(signed: SignedInvoice, position: ChainPosition, output: string
     for (const warning of validated.warnings()) console.log(`Warning ${warning.code}: ${warning.message}`);
   } catch (error) {
     if (error instanceof IssuanceValidationError) {
-      saveJson(`${output}/validation.json`, error.details);
+      saveJson(`${output}/validation.json`, error.report);
       for (const finding of error.findings) console.log(`${finding.severity} ${finding.code}: ${finding.message}`);
     }
     throw error;

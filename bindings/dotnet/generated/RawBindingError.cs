@@ -19,7 +19,7 @@ internal partial struct BindingError
     internal static unsafe extern void DetailsJson(BindingError* handle, DiplomatWrite* writeable);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_BindingError_issuance_report", CallingConvention = CallingConvention.Cdecl)]
-    internal static unsafe extern ZatcaValidationReport* IssuanceReport(BindingError* handle);
+    internal static unsafe extern IssuanceReport* IssuanceReport(BindingError* handle);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_BindingError_issuance_findings_len", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern nuint IssuanceFindingsLen(BindingError* handle);

@@ -29,7 +29,9 @@ deserialization. A stored report cannot become one: read the signed XML and chec
 ## Checks outside the SDK profile
 
 The profile `zatca-sdk-238-R3.4.8` and its report are unchanged. The findings of the additional checks
-are apart from it, and have their own layers:
+are apart from it, and have their own layers. So the profile report can be valid for an invoice that
+the strict check rejects. The verdict is the outcome of the `IssuanceReport`, which has the profile
+report and these findings, and is the same on the result and on the error:
 
 | Layer | Code | Severity |
 | --- | --- | --- |

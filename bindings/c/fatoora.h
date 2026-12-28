@@ -60,6 +60,11 @@ typedef enum FatooraInvoiceTypeKind {
     FATOORA_CREDIT_NOTE = 2,
     FATOORA_DEBIT_NOTE = 3
 } FatooraInvoiceTypeKind;
+typedef enum FatooraIssuanceOutcome {
+    FATOORA_ISSUANCE_INCOMPLETE = 0,
+    FATOORA_ISSUANCE_PASSED = 1,
+    FATOORA_ISSUANCE_REJECTED = 2
+} FatooraIssuanceOutcome;
 typedef enum FatooraMessageType {
     FATOORA_MESSAGE_TYPE_UNKNOWN = 0,
     FATOORA_MESSAGE_TYPE_INFO = 1,
@@ -197,6 +202,7 @@ typedef struct InvoiceNote FatooraInvoiceNote;
 typedef struct InvoiceRequest FatooraInvoiceRequest;
 typedef struct InvoiceSigner FatooraInvoiceSigner;
 typedef struct InvoiceTotals FatooraInvoiceTotals;
+typedef struct IssuanceReport FatooraIssuanceReport;
 typedef struct LineItemBuilder FatooraLineItemBuilder;
 typedef struct LocallyValidatedInvoice FatooraLocallyValidatedInvoice;
 typedef struct OriginalInvoiceRef FatooraOriginalInvoiceRef;
@@ -1140,6 +1146,23 @@ FatooraStatus fatoora_invoice_totals_payable_amount(const FatooraInvoiceTotals *
     char **out,
     FatooraError **error);
 void fatoora_invoice_totals_free(FatooraInvoiceTotals *self);
+FatooraStatus fatoora_issuance_report_outcome(const FatooraIssuanceReport *self,
+    FatooraIssuanceOutcome *out,
+    FatooraError **error);
+FatooraStatus fatoora_issuance_report_profile_report(const FatooraIssuanceReport *self,
+    FatooraZatcaValidationReport **out,
+    FatooraError **error);
+FatooraStatus fatoora_issuance_report_additional_findings_len(const FatooraIssuanceReport *self,
+    size_t *out,
+    FatooraError **error);
+FatooraStatus fatoora_issuance_report_additional_finding(const FatooraIssuanceReport *self,
+    size_t index,
+    FatooraZatcaFinding **out,
+    FatooraError **error);
+FatooraStatus fatoora_issuance_report_to_json(const FatooraIssuanceReport *self,
+    char **out,
+    FatooraError **error);
+void fatoora_issuance_report_free(FatooraIssuanceReport *self);
 FatooraStatus fatoora_line_item_builder_set_tax_total_present(FatooraLineItemBuilder *self,
     bool present,
     FatooraError **error);
@@ -1225,7 +1248,7 @@ FatooraStatus fatoora_locally_validated_invoice_invoice(const FatooraLocallyVali
     FatooraSignedInvoice **out,
     FatooraError **error);
 FatooraStatus fatoora_locally_validated_invoice_report(const FatooraLocallyValidatedInvoice *self,
-    FatooraZatcaValidationReport **out,
+    FatooraIssuanceReport **out,
     FatooraError **error);
 FatooraStatus fatoora_locally_validated_invoice_warnings_len(const FatooraLocallyValidatedInvoice *self,
     size_t *out,

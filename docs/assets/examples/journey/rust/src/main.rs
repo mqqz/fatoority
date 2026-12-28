@@ -139,14 +139,12 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
     state["stage"] = "validate".into();
     let now = Utc::now().into();
     let checked = Validator::new().validate_for_issuance(&signed, &position, now);
-    let result = match &checked {
-        Ok(validated) => json!(validated.report()),
-        Err(error) => json!({
-            "findings": error.findings().collect::<Vec<_>>(),
-            "report": error.report(),
-        }),
+    // One report, whether the invoice passed or not.
+    let report = match &checked {
+        Ok(validated) => validated.report(),
+        Err(error) => error.report(),
     };
-    save_json(output.join("validation.json"), &result)?;
+    save_json(output.join("validation.json"), &json!(report))?;
     if let Err(error) = checked {
         return Err(format!("{error}; inspect validation.json. Nothing was submitted.").into());
     }

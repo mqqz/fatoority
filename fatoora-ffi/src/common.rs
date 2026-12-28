@@ -52,7 +52,7 @@ pub(crate) fn core_error(error: impl Into<fatoora_core::Error>) -> Box<ffi::Bind
         request: RequestError::from(&error),
         issuance: match error {
             fatoora_core::Error::IssuanceValidation(
-                error @ IssuanceValidationError::Invalid { .. },
+                error @ IssuanceValidationError::Invalid(_),
             ) => Some(error),
             _ => None,
         },
@@ -323,7 +323,7 @@ mod tests {
 pub mod ffi {
     use super::ErrorData;
     use crate::api::ffi::InvoiceOutcome;
-    use crate::validation::ffi::{ZatcaFinding, ZatcaValidationReport};
+    use crate::validation::ffi::{IssuanceReport, ZatcaFinding};
     use std::fmt::Write;
     #[diplomat::opaque]
     #[diplomat::attr(dotnet, manually_disposable)]
@@ -339,10 +339,11 @@ pub mod ffi {
         pub fn details_json(&self, out: &mut diplomat_runtime::DiplomatWrite) {
             let _ = out.write_str(&self.0.details);
         }
-        /// The report of a failed check before issuance, or null for every other error.
-        pub fn issuance_report(&self) -> Option<Box<ZatcaValidationReport>> {
+        /// The report of a failed check before issuance, with its outcome and every finding, or
+        /// null for every other error.
+        pub fn issuance_report(&self) -> Option<Box<IssuanceReport>> {
             let error = self.0.issuance.as_ref()?;
-            Some(Box::new(ZatcaValidationReport(error.report().clone())))
+            Some(Box::new(IssuanceReport(error.report().clone())))
         }
         /// How many findings a failed check before issuance has, warnings too; 0 for every
         /// other error.
@@ -350,8 +351,8 @@ pub mod ffi {
             let error = self.0.issuance.as_ref();
             error.map_or(0, |error| error.findings().count())
         }
-        /// The finding at `index`: those of the report, then those of the checks that it does
-        /// not cover. Null if there is none.
+        /// The finding at `index`: those of the profile report, then those of the checks that
+        /// it does not cover. Null if there is none.
         pub fn issuance_finding(&self, index: usize) -> Option<Box<ZatcaFinding>> {
             let finding = self.0.issuance.as_ref()?.findings().nth(index)?;
             Some(Box::new(ZatcaFinding(finding.clone())))

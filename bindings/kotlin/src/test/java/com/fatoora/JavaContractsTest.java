@@ -71,8 +71,10 @@ public class JavaContractsTest {
              LocallyValidatedInvoice validated = signed.validateForIssuance(first);
              LocallyValidatedInvoice again = signed.validateForIssuance(first, OffsetDateTime.parse("2026-09-23T12:00+03:00"));
              SignedInvoice invoice = validated.invoice();
-             ZatcaValidationReport report = again.report()) {
+             IssuanceReport whole = again.report();
+             ZatcaValidationReport report = whole.profileReport()) {
             assertEquals(xml, invoice.getXml());
+            assertEquals(IssuanceOutcome.Passed, whole.getOutcome());
             assertTrue(report.isValid());
             java.util.List<ZatcaFindingData> warnings = again.getWarnings();
             assertFalse(warnings.isEmpty());
@@ -88,7 +90,8 @@ public class JavaContractsTest {
                 signed.validateForIssuance(next).close();
                 fail("The invoice has another chain position");
             } catch (IssuanceValidationException error) {
-                assertFalse(error.getReport().isValid());
+                assertEquals(IssuanceOutcome.Rejected, error.getReport().getOutcome());
+                assertEquals("ICV_MISMATCH", error.getReport().getAdditionalFindings().get(0).getCode());
                 assertTrue(error.getFindings().stream().anyMatch(finding -> finding.getCode().equals("ICV_MISMATCH")));
             }
         }

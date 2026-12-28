@@ -7,7 +7,7 @@
 // share one prototype.
 import * as generated from './generated/index.mjs';
 import { FatooraError, fromBindingError } from './errors.mjs';
-import { checkedOptions, evaluatedAtText, finding, isDate, report } from './report.mjs';
+import { checkedOptions, evaluatedAtText, finding, isDate, issuanceReport } from './report.mjs';
 import { installDecodeHttpResponse, installDecodeResponse, installRenewalOutcome } from './http.mjs';
 import { byteResults, checkedArguments, hostTimeMethods, lists, optionalResults, properties } from './members.mjs';
 
@@ -236,7 +236,7 @@ replaceMethods(SignedInvoice.prototype, {
 delete LocallyValidatedInvoice.prototype.warningsLen;
 delete LocallyValidatedInvoice.prototype.warning;
 replaceMethods(LocallyValidatedInvoice.prototype, {
-  report() { return report(nativeReport.call(this)); },
+  report() { return issuanceReport(nativeReport.call(this)); },
   warnings() {
     return Array.from({ length: warningsLen.call(this) }, (_, index) => finding(warning.call(this, index)));
   },

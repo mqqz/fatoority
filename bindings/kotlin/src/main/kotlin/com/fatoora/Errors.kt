@@ -149,10 +149,13 @@ open class ValidationException @JvmOverloads constructor(message: String, detail
 class IssuanceValidationException internal constructor(
     message: String,
     detailsJson: String,
-    /** Every finding, errors and warnings: those of the report, then those of the checks that it does not cover. */
+    /** Every finding, errors and warnings: those of the profile report, then those of the checks that it does not cover. */
     val findings: List<ZatcaFindingData>,
-    /** The report of the ZATCA profile. It can be valid, if only one of the other checks found an error. */
-    val report: ZatcaValidationReport,
+    /**
+     * The report of the whole run, with the outcome [IssuanceOutcome.Rejected]. Store this one: its
+     * [IssuanceReport.profileReport] alone can be valid, if only the counter or the certificate is wrong.
+     */
+    val report: IssuanceReport,
 ) : ValidationException(message, detailsJson)
 
 /** Structured input, such as a properties file or an API response body, could not be parsed (code 3). */

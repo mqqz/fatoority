@@ -1,4 +1,6 @@
 from .api import (
+    IssuanceOutcome,
+    IssuanceReport,
     LocallyValidatedInvoice,
     Severity,
     ValidationLayer,
@@ -17,6 +19,8 @@ from .api import (
 )
 
 __all__ = [
+    "IssuanceOutcome",
+    "IssuanceReport",
     "LocallyValidatedInvoice",
     "Severity",
     "ValidationLayer",

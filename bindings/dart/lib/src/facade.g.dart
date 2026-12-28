@@ -1073,6 +1073,43 @@ final class InvoiceTotals with _Value {
   Map<String, Object?> get _fields => {'vatBreakdown': vatBreakdown, 'taxInclusive': taxInclusive, 'taxAmount': taxAmount, 'lineExtension': lineExtension, 'allowanceTotal': allowanceTotal, 'chargeTotal': chargeTotal, 'taxableAmount': taxableAmount, 'prepaidAmount': prepaidAmount, 'payableRoundingAmount': payableRoundingAmount, 'payableAmount': payableAmount};
 }
 
+/// Everything one run of the checks before issuance established, whether it passed or not.
+///
+/// This is the record to store. Its outcome is the verdict on the whole run, and its
+/// findings include those about the counter and the certificate, which the profile report
+/// alone does not have.
+final class IssuanceReport with _Value {
+  IssuanceReport._(raw.IssuanceReport native)
+    : outcome = IssuanceOutcome.values[native.outcome().index],
+      profileReport = ZatcaValidationReport._from(native.profileReport()),
+      additionalFindings = _list(native.additionalFindingsLen(), (i) => ZatcaFinding._from(native.additionalFinding(i))),
+      _json = native.toJson();
+
+  static IssuanceReport _from(raw.IssuanceReport native) => _copy(native, native.dispose, IssuanceReport._);
+
+  /// The verdict on the whole run.
+  final IssuanceOutcome outcome;
+
+  /// The report of the ZATCA profile alone, with the profile, the evaluation time and the
+  /// coverage of each stage. It is not the verdict: it can be valid in a rejected run,
+  /// when only the counter or the certificate is wrong.
+  final ZatcaValidationReport profileReport;
+
+  /// Findings of the checks that the profile does not have, about the counter and the certificate.
+  final List<ZatcaFinding> additionalFindings;
+
+  final String _json;
+
+  /// The report in the library's stable JSON form, to store.
+  Map<String, Object?> toJson() => jsonDecode(_json) as Map<String, Object?>;
+
+  @override
+  String get _name => 'IssuanceReport';
+
+  @override
+  Map<String, Object?> get _fields => {'outcome': outcome, 'profileReport': profileReport, 'additionalFindings': additionalFindings};
+}
+
 /// Builds a line item from explicit values, for amounts [InvoiceLineItem.new] would calculate.
 ///
 /// [build] consumes the builder, even when it fails.
@@ -1195,11 +1232,10 @@ final class LocallyValidatedInvoice {
   /// The invoice that was checked, with exactly the same XML.
   SignedInvoice invoice() => _native(() => SignedInvoice._(_raw.invoice()));
 
-  /// The report of the ZATCA profile, which is always valid here. It has the profile and
-  /// the evaluation time.
-  late final ZatcaValidationReport report = _native(() => ZatcaValidationReport._from(_raw.report()));
+  /// The whole evidence, to store. Its outcome is always `Passed`.
+  late final IssuanceReport report = _native(() => IssuanceReport._from(_raw.report()));
 
-  /// Every warning: those of the report, then those about the certificate.
+  /// Every warning: those of the profile report, then those about the certificate.
   late final List<ZatcaFinding> warnings = _native(() => _list(_raw.warningsLen(), (i) => ZatcaFinding._from(_raw.warning(i))));
 
   /// Releases the native object. Calling this again does nothing; any other
@@ -2090,6 +2126,17 @@ enum InvoiceTypeKind {
   creditNote,
   /// Debit note (`383`).
   debitNote
+}
+
+/// How the checks before issuance ended.
+enum IssuanceOutcome {
+  /// Validation stopped before every check was complete, so nothing is established: the
+  /// invoice is neither passed nor rejected.
+  incomplete,
+  /// Every check completed and none found an error.
+  passed,
+  /// The checks ran and at least one found an error.
+  rejected
 }
 
 /// The type of one validation message of a ZATCA response.

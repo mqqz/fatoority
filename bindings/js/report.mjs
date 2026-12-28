@@ -48,6 +48,15 @@ function stage(native) {
   };
 }
 
+/** Copy the native report of a run before issuance into plain data. */
+export function issuanceReport(native) {
+  return {
+    outcome: native.outcome.value,
+    profileReport: report(native.profileReport()),
+    additionalFindings: native.additionalFindings().map(finding),
+  };
+}
+
 /** Copy a native report into plain data once, so no WASM handle outlives the call. */
 export function report(native) {
   return {

@@ -147,9 +147,16 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
     using var second = ChainPosition.AfterInvoice(issued);
     using (var validated = issued.ValidateForIssuance(first, time))
     using (var checkedInvoice = validated.Invoice())
-    using (var report = validated.Report())
+    using (var whole = validated.Report())
+    using (var report = whole.ProfileReport())
     {
         Check(checkedInvoice.Xml == issuedXml, "Validated invoice keeps its exact XML");
+        Check(whole.Outcome == IssuanceOutcome.Passed && whole.AdditionalFindings.Count == 0, "Issuance outcome");
+        using (var stored = JsonDocument.Parse(whole.ToJson()))
+            Check(stored.RootElement.GetProperty("outcome").GetString() == "passed"
+                && stored.RootElement.GetProperty("profile_report").GetProperty("is_valid").GetBoolean(), "Issuance report as JSON");
+        Check(!typeof(IssuanceReport).GetMembers().Any(member => member.Name is "AdditionalFinding" or "AdditionalFindingsLen"),
+            "Additional findings are only a list");
         Check(report.IsValid && DateTimeOffset.Parse(report.EvaluatedAt) == time, "Issuance report");
         Check(validated.Warnings.Count > 0 && validated.Warnings.All(w => w.Severity == Severity.Warning), "Issuance warnings");
         Check(validated.Warnings.SequenceEqual(report.Stages.SelectMany(stage => stage.Findings)), "Issuance warnings are those of the report");
@@ -157,23 +164,30 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
             "Issuance warnings are only a list");
     }
     using (var now = issued.ValidateForIssuance(first))
-    using (var report = now.Report())
+    using (var whole = now.Report())
+    using (var report = whole.ProfileReport())
         Check((DateTimeOffset.UtcNow - DateTimeOffset.Parse(report.EvaluatedAt)).Duration() < TimeSpan.FromMinutes(1), "Current time is the default");
-    (string[] Codes, bool ReportIsValid) Refused(ChainPosition position, DateTimeOffset at)
+    (string[] Codes, bool ProfileIsValid, string[] Additional) Refused(ChainPosition position, DateTimeOffset at)
     {
         try { issued.ValidateForIssuance(position, at).Dispose(); }
         catch (IssuanceValidationException error)
         {
             Check(error is ValidationException && error.Kind == ErrorKind.Validation, "Issuance exception kind");
             Check(error.DetailsJson.Contains("issuance_validation"), "Issuance exception details");
-            return (error.Findings.Where(f => f.Severity == Severity.Error).Select(f => f.Code).ToArray(), error.Report.IsValid);
+            Check(error.Report.Outcome == IssuanceOutcome.Rejected, "Issuance exception outcome");
+            using var profile = error.Report.ProfileReport();
+            return (error.Findings.Where(f => f.Severity == Severity.Error).Select(f => f.Code).ToArray(), profile.IsValid,
+                error.Report.AdditionalFindings.Select(f => f.Code).ToArray());
         }
         throw new Exception("Expected an IssuanceValidationException");
     }
     var chain = Refused(second, time);
-    Check(chain.Codes.SequenceEqual(new[] { "PIH_MISMATCH", "ICV_MISMATCH" }) && !chain.ReportIsValid, "Issuance chain findings");
+    Check(chain.Codes.SequenceEqual(new[] { "PIH_MISMATCH", "ICV_MISMATCH" }) && !chain.ProfileIsValid, "Issuance chain findings");
+    Check(chain.Additional.SequenceEqual(new[] { "ICV_MISMATCH" }), "Issuance counter finding is additional");
     var expired = Refused(first, time.AddYears(10));
-    Check(expired.Codes.SequenceEqual(new[] { "CERTIFICATE_EXPIRED" }) && expired.ReportIsValid, "Issuance certificate finding");
+    // The profile is satisfied here, so only the report of the run says why it failed.
+    Check(expired.Codes.SequenceEqual(new[] { "CERTIFICATE_EXPIRED" }) && expired.ProfileIsValid, "Issuance certificate finding");
+    Check(expired.Additional.SequenceEqual(new[] { "CERTIFICATE_EXPIRED" }), "Issuance certificate finding is additional");
 }
 {
     var submissionJson = File.ReadAllText(Path.Combine(root, "fatoora-core/tests/fixtures/submissions/standard-credit-0.8.0.json"));

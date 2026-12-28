@@ -55,14 +55,18 @@ fn the_certificate_must_permit_the_type_of_the_invoice() {
         let san = format!("UID=399999999900003,title={types}");
         let result = validate_now(&signed(xml, &san));
         if permitted {
-            assert!(certificate_codes(result.unwrap().warnings()).is_empty());
+            let validated = result.unwrap();
+            assert_eq!(validated.report().outcome(), IssuanceOutcome::Passed);
+            assert!(certificate_codes(validated.warnings()).is_empty());
         } else {
             let error = result.unwrap_err();
             assert_eq!(
                 certificate_codes(error.findings()),
                 [("CERTIFICATE_INVOICE_TYPE_MISMATCH", Severity::Error)]
             );
-            assert!(error.report().is_valid());
+            // Only the report of the run says so: the profile has no such rule.
+            assert_eq!(error.report().outcome(), IssuanceOutcome::Rejected);
+            assert!(error.report().profile_report().is_valid());
         }
     }
 }
@@ -80,6 +84,8 @@ fn missing_certificate_metadata_is_a_warning_and_not_a_mismatch() {
     ] {
         let validated = validate_now(&signed(SIMPLIFIED, san)).unwrap();
         assert_eq!(certificate_codes(validated.warnings()), expected, "{san}");
+        let additional = validated.report().additional_findings();
+        assert_eq!(certificate_codes(additional.iter()), expected, "{san}");
     }
     // Next to a real mismatch, the warning stays a warning.
     let error = validate_now(&signed(SIMPLIFIED, "UID=310122393500003")).unwrap_err();
@@ -108,6 +114,10 @@ fn an_incomplete_report_without_errors_is_not_enough() {
     let error = conclude(&invoice, report, Vec::new()).unwrap_err();
     assert_eq!(error.to_string(), "local validation is incomplete");
     assert_eq!(error.kind(), crate::ErrorKind::Validation);
+    assert_eq!(error.report().outcome(), IssuanceOutcome::Incomplete);
+    let stored = serde_json::to_value(error.report()).unwrap();
+    assert_eq!(stored["outcome"], "incomplete");
+    assert_eq!(stored["profile_report"]["is_complete"], false);
 }
 
 #[test]
@@ -127,12 +137,96 @@ fn an_interrupted_validation_keeps_its_error_and_partial_report() {
     let source = interrupted();
     assert_eq!(error.to_string(), source.to_string());
     assert_eq!(error.kind(), source.kind());
-    assert_eq!(error.report(), source.report.as_ref());
-    assert!(!error.report().is_complete());
+    assert_eq!(error.report().outcome(), IssuanceOutcome::Incomplete);
+    assert_eq!(error.report().profile_report(), source.report.as_ref());
+    assert!(!error.report().profile_report().is_complete());
     assert_eq!(error.findings().count(), 0);
+    assert_eq!(
+        std::error::Error::source(&error).unwrap().to_string(),
+        source.to_string()
+    );
     // The bindings get the details of the ordinary validation.
     assert_eq!(
         crate::Error::from(error).details_json(),
         crate::Error::from(source).details_json()
+    );
+}
+
+/// A rejected run, with the wrong counter and previous hash.
+fn rejected() -> Box<IssuanceReport> {
+    let invoice = signed(SIMPLIFIED, "UID=399999999900003,title=0100");
+    let now = chrono::Utc::now().fixed_offset();
+    let position = ChainPosition::after_invoice(&invoice).unwrap();
+    match Validator::new().validate_for_issuance(&invoice, &position, now) {
+        Err(IssuanceValidationError::Invalid(report)) => report,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn debug_output_of_a_stopped_check_says_where_it_stopped() {
+    let mut report = rejected();
+    let mut finding = report.additional_findings[0].clone();
+    for location in [
+        ValidationLocation::XPath("/Invoice[1]".into()),
+        ValidationLocation::Xml {
+            line: 3,
+            column: Some(4),
+        },
+        ValidationLocation::Xml {
+            line: 5,
+            column: None,
+        },
+        ValidationLocation::XPath("/made[1]/*[local-name()='up".into()),
+    ] {
+        finding.finding.location = Some(location);
+        report.profile_report.stages[0]
+            .findings
+            .push(finding.clone());
+    }
+    let error = IssuanceValidationError::from(ZatcaValidationError {
+        kind: crate::invoice::validation::ZatcaFailureKind::RuleEvaluation,
+        stage: Some(crate::invoice::validation::ZatcaStage::Ksa),
+        assertion_site: Some("ksa:017:BR-KSA-80".into()),
+        location: Some(ValidationLocation::XPath(
+            "/*[local-name()='Invoice' and namespace-uri()='urn:made-up'][1]".into(),
+        )),
+        message: "stopped at a customer's name".into(),
+        report: Box::new(report.profile_report.clone()),
+    });
+    let text = format!("{error:?}");
+    assert!(
+        text.starts_with(
+            "Execution { kind: RuleEvaluation, stage: Some(Ksa), \
+             assertion_site: Some(\"ksa:017:BR-KSA-80\"), location: Some(/Invoice[1]), \
+             outcome: Incomplete, findings: [\
+             ICV_MISMATCH (error) at /Invoice[1], ICV_MISMATCH (error) at line 3, column 4, \
+             ICV_MISMATCH (error) at line 5, ICV_MISMATCH (error) at /made[1]/up, "
+        ),
+        "{text}"
+    );
+    assert!(text.ends_with("PIH_MISMATCH (error)], .. }"), "{text}");
+    assert!(!text.contains("customer"), "{text}");
+    // The findings before the stop are no verdict.
+    assert_eq!(error.report().outcome(), IssuanceOutcome::Incomplete);
+    assert!(error.report().additional_findings().is_empty());
+}
+
+#[test]
+fn the_message_names_a_repeated_error_once() {
+    // One rule can fail in several places, for example on two lines.
+    let mut report = rejected();
+    let counter = report.additional_findings[0].clone();
+    report.additional_findings.push(counter);
+    let error = IssuanceValidationError::Invalid(report);
+    let errors: Vec<_> = error
+        .findings()
+        .filter(is_error)
+        .map(|f| f.code())
+        .collect();
+    assert_eq!(errors, ["PIH_MISMATCH", "ICV_MISMATCH", "ICV_MISMATCH"]);
+    assert_eq!(
+        error.to_string(),
+        "local validation found errors: PIH_MISMATCH, ICV_MISMATCH"
     );
 }

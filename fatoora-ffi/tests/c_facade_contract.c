@@ -959,6 +959,7 @@ static void issuance(const char *fixture) {
     assert(status == FATOORA_VALIDATION && !validated);
     assert(strstr(fatoora_error_details_json(error), "issuance_validation"));
     assert(strstr(fatoora_error_details_json(error), "ICV_MISMATCH"));
+    assert(strstr(fatoora_error_details_json(error), "\"outcome\":\"rejected\""));
     failure(status, &error);
     failure(fatoora_signed_invoice_validate_for_issuance(invoice, first, "today", &validated, &error), &error);
 
@@ -983,7 +984,19 @@ static void issuance(const char *fixture) {
     fatoora_string_free(text);
     text = NULL;
     assert(fatoora_locally_validated_invoice_invoice(validated, &checked, NULL) == FATOORA_OK);
-    assert(fatoora_locally_validated_invoice_report(validated, &report, NULL) == FATOORA_OK);
+    FatooraIssuanceReport *whole = NULL;
+    FatooraIssuanceOutcome outcome = FATOORA_ISSUANCE_INCOMPLETE;
+    size_t additional = 1;
+    assert(fatoora_locally_validated_invoice_report(validated, &whole, NULL) == FATOORA_OK);
+    assert(fatoora_issuance_report_outcome(whole, &outcome, NULL) == FATOORA_OK && outcome == FATOORA_ISSUANCE_PASSED);
+    assert(fatoora_issuance_report_additional_findings_len(whole, &additional, NULL) == FATOORA_OK && additional == 0);
+    failure(fatoora_issuance_report_additional_finding(whole, 0, &warning, &error), &error);
+    assert(fatoora_issuance_report_to_json(whole, &text, NULL) == FATOORA_OK);
+    assert(strstr(text, "\"outcome\":\"passed\"") && strstr(text, "\"profile_report\""));
+    fatoora_string_free(text);
+    text = NULL;
+    assert(fatoora_issuance_report_profile_report(whole, &report, NULL) == FATOORA_OK);
+    fatoora_issuance_report_free(whole);
     assert(fatoora_locally_validated_invoice_warnings_len(validated, &warnings, NULL) == FATOORA_OK && warnings > 0);
     assert(fatoora_locally_validated_invoice_warning(validated, 0, &warning, NULL) == FATOORA_OK);
     failure(fatoora_locally_validated_invoice_warning(validated, warnings, &warning, &error), &error);

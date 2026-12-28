@@ -68,6 +68,10 @@
 
 #include "generated/InvoiceTypeKind.h"
 
+#include "generated/IssuanceOutcome.h"
+
+#include "generated/IssuanceReport.h"
+
 #include "generated/LineItemBuilder.h"
 
 #include "generated/LocallyValidatedInvoice.h"
@@ -3827,6 +3831,69 @@ void fatoora_invoice_totals_free(FatooraInvoiceTotals *self) {
     if (self) fatoora_InvoiceTotals_destroy(self);
 }
 
+FatooraStatus fatoora_issuance_report_outcome(const FatooraIssuanceReport *self, FatooraIssuanceOutcome *out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    IssuanceOutcome value = fatoora_IssuanceReport_outcome(self);
+    *out = (FatooraIssuanceOutcome)value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_issuance_report_profile_report(const FatooraIssuanceReport *self, FatooraZatcaValidationReport **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    ZatcaValidationReport* value = fatoora_IssuanceReport_profile_report(self);
+    *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_issuance_report_additional_findings_len(const FatooraIssuanceReport *self, size_t *out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    size_t value = fatoora_IssuanceReport_additional_findings_len(self);
+    *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_issuance_report_additional_finding(const FatooraIssuanceReport *self, size_t index, FatooraZatcaFinding **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_IssuanceReport_additional_finding_result result = fatoora_IssuanceReport_additional_finding(self, index);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    *out = result.ok;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_issuance_report_to_json(const FatooraIssuanceReport *self, char **out, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (!self || !out)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    DiplomatWrite write = fatoora_private_writer();
+    if (write.grow_failed)
+        return fatoora_private_fail(FATOORA_INTERNAL, "output allocation failed", error);
+    fatoora_IssuanceReport_to_json_result result = fatoora_IssuanceReport_to_json(self, &write);
+    if (!result.is_ok) {
+        free(write.buf);
+        return fatoora_private_error(result.err, error);
+    }
+    return fatoora_private_finish(&write, out, error);
+}
+
+void fatoora_issuance_report_free(FatooraIssuanceReport *self) {
+    if (self) fatoora_IssuanceReport_destroy(self);
+}
+
 FatooraStatus fatoora_line_item_builder_set_tax_total_present(FatooraLineItemBuilder *self, bool present, FatooraError **error) {
     if (error) *error = NULL;
     if (!self)
@@ -4128,12 +4195,12 @@ FatooraStatus fatoora_locally_validated_invoice_invoice(const FatooraLocallyVali
     return FATOORA_OK;
 }
 
-FatooraStatus fatoora_locally_validated_invoice_report(const FatooraLocallyValidatedInvoice *self, FatooraZatcaValidationReport **out, FatooraError **error) {
+FatooraStatus fatoora_locally_validated_invoice_report(const FatooraLocallyValidatedInvoice *self, FatooraIssuanceReport **out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
     if (!self || !out)
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
-    ZatcaValidationReport* value = fatoora_LocallyValidatedInvoice_report(self);
+    IssuanceReport* value = fatoora_LocallyValidatedInvoice_report(self);
     *out = value;
     return FATOORA_OK;
 }

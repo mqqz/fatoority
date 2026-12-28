@@ -80,9 +80,9 @@ public partial class LocallyValidatedInvoice: IDisposable
     }
 
     /// <returns>
-    /// A <c>ZatcaValidationReport</c> allocated on Rust side.
+    /// A <c>IssuanceReport</c> allocated on Rust side.
     /// </returns>
-    public ZatcaValidationReport Report()
+    public IssuanceReport Report()
     {
         unsafe
         {
@@ -90,8 +90,8 @@ public partial class LocallyValidatedInvoice: IDisposable
             try
             {
                 selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
-                Raw.ZatcaValidationReport* result = Raw.LocallyValidatedInvoice.Report(selfLease!.Ptr);
-                return new ZatcaValidationReport(result);
+                Raw.IssuanceReport* result = Raw.LocallyValidatedInvoice.Report(selfLease!.Ptr);
+                return new IssuanceReport(result);
             }
             finally
             {
@@ -103,7 +103,7 @@ public partial class LocallyValidatedInvoice: IDisposable
     private IReadOnlyList<ZatcaFindingData>? _warnings;
 
     /// <summary>
-    /// Every warning: those of the report, then those about the certificate.
+    /// Every warning: those of the profile report, then those about the certificate.
     /// </summary>
     /// <remarks>The items are copies: they stay valid after <see cref="Dispose"/>, and have nothing to dispose.</remarks>
     /// <exception cref="FatooraException"></exception>

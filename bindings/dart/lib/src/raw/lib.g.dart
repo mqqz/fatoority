@@ -42,6 +42,8 @@ part 'InvoiceSigner.g.dart';
 part 'InvoiceSubType.g.dart';
 part 'InvoiceTotals.g.dart';
 part 'InvoiceTypeKind.g.dart';
+part 'IssuanceOutcome.g.dart';
+part 'IssuanceReport.g.dart';
 part 'LineItemBuilder.g.dart';
 part 'LocallyValidatedInvoice.g.dart';
 part 'MessageType.g.dart';

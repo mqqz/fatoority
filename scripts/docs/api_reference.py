@@ -587,7 +587,7 @@ GROUPS = {
     "Invoice codes": "InvoiceTypeKind InvoiceSubType InvoiceFlag VatCategory AdjustmentKind",
     "Keys, certificates and CSRs": "SigningKey PublicKey Certificate CsrProperties CsrOptions Csr PendingCsrSignature",
     "Signing": "InvoiceSigner PendingInvoiceSignature PendingXmlSignature begin_signing_xml begin_signing_xml_at",
-    "XML and validation": "Xml fatoora_xml validate_xml validate_zatca LocallyValidatedInvoice IssuanceValidationOptions compute_invoice_hash hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
+    "XML and validation": "Xml fatoora_xml validate_xml validate_zatca LocallyValidatedInvoice IssuanceReport IssuanceOutcome IssuanceValidationOptions compute_invoice_hash hash_xml ZatcaReport ZatcaValidationReport ZatcaValidationOptions ZatcaStageReport "
                           "ZatcaFinding ZatcaRuleSource ZatcaFindingLocation ValidationLocation ZatcaStage ZatcaStageStatus Severity ValidationLayer ValidationLocationKind",
     "ZATCA API": "ZatcaClient ZatcaClientBuilder ZatcaClientOptions AsyncZatcaClient Config Environment ZatcaEnvironment ComplianceCsid ProductionCsid RenewalOutcome ComplianceRequired Renewed decode_renewal_response decodeRenewalResponse ValidationResponse ClearedInvoice "
                  "ValidationResults ValidationMessage InvoiceOperation InvoiceOutcome ReportingStatus ClearanceStatus ValidationStatus MessageType ComplianceRequest "
@@ -624,6 +624,7 @@ SUMMARIES = {
     "SigningKey": "A secp256k1 private key.",
     "PublicKey": "A secp256k1 public key, from a certificate or for a key held in an HSM or KMS.",
     "LocallyValidatedInvoice": "A signed invoice that passed the strict local check before issuance.",
+    "IssuanceOutcome": "How the strict local check before issuance ended: passed, rejected or incomplete.",
     "ChainPosition": "The invoice counter and previous invoice hash that an invoice must have.",
     "Certificate": "An X.509 certificate, such as the one ZATCA issues to a device.",
     "CsrProperties": "The device and organization details that go into a certificate request.",

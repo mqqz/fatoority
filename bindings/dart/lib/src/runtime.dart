@@ -102,7 +102,7 @@ FatooraException _exception(raw.BindingError error) {
           error.issuanceFindingsLen(),
           (i) => ZatcaFinding._from(error.issuanceFinding(i)!),
         ),
-        report: ZatcaValidationReport._from(report),
+        report: IssuanceReport._from(report),
         details: details,
       );
     }

@@ -102,12 +102,12 @@ impl ZatcaValidationError {
 impl IssuanceValidationError {
     fn details(&self) -> Value {
         match self {
-            Self::Invalid { report, .. } => json!({
+            Self::Invalid(report) => json!({
                 "type": "issuance_validation",
                 "findings": self.findings().collect::<Vec<_>>(),
                 "report": report,
             }),
-            Self::Execution(error) => error.details(),
+            Self::Execution { source, .. } => source.details(),
         }
     }
 }

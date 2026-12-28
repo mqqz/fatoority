@@ -48,14 +48,14 @@ ChainPosition positionAfter(Map<String, dynamic>? last) => last == null
         last['hash'] as String,
       );
 
-/// Checks the invoice strictly and keeps the report, or every finding if a check fails.
+/// Checks the invoice strictly and keeps its report, whether it passed or not.
 void validate(SignedInvoice signed, ChainPosition position, String path) {
   try {
     final validated = signed.validateForIssuance(position);
     saveJson(path, validated.report.toJson());
     validated.dispose();
   } on IssuanceValidationException catch (error) {
-    saveJson(path, error.details);
+    saveJson(path, error.report.toJson());
     rethrow;
   }
 }

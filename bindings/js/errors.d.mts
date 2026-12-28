@@ -1,4 +1,4 @@
-import type { InvoiceOutcome, ZatcaFinding, ZatcaValidationReport } from './index.mjs';
+import type { InvoiceOutcome, IssuanceReport, ZatcaFinding } from './index.mjs';
 
 /** Category of a library failure, mirroring Rust `ErrorKind`; each value is its own name. */
 export declare const ErrorKind: Readonly<{
@@ -99,10 +99,10 @@ export declare class ValidationError extends FatooraError { readonly code: 2; re
 /** Thrown by `SignedInvoice.validateForIssuance` when a check found an error. */
 export declare class IssuanceValidationError extends ValidationError {
   constructor(message: string, options: FatooraErrorOptions & Pick<IssuanceValidationError, 'findings' | 'report'>);
-  /** Every finding, errors and warnings: those of the report, then those of the checks that it does not cover. */
+  /** Every finding, errors and warnings: those of the profile report, then those of the checks that it does not cover. */
   readonly findings: readonly ZatcaFinding[];
-  /** The report of the ZATCA profile. It can be valid, if only one of the other checks found an error. */
-  readonly report: ZatcaValidationReport;
+  /** The report of the whole run, with the outcome `Rejected`. Store this one. */
+  readonly report: IssuanceReport;
 }
 /** Code 3: structured input, such as a ZATCA API response body, could not be parsed. */
 export declare class ParseError extends FatooraError { readonly code: 3; readonly kind: 'Parse'; }

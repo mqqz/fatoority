@@ -4,7 +4,7 @@ import {
   InvoiceSubType, InvoiceTypeKind, IssuanceValidationError, LineItemBuilder, LocallyValidatedInvoice, VatCategory, CsrProperties, PaymentMeans, ReportingStatus, Severity, NetworkError, ErrorKind,
   ZatcaClient, ComplianceCsid, SigningKey, Xml, sendPrepared, InvoiceOperation, ValidationResponse, decodeRenewalResponse,
   HttpResponse, type Csr, type EnvironmentValue, type ProductionCsid, type RenewalOutcome, type SeverityValue, type SignedInvoice,
-  type ZatcaFinding, type ZatcaStageReport, type ZatcaValidationReport,
+  type IssuanceOutcomeValue, type IssuanceReport, type ZatcaFinding, type ZatcaStageReport, type ZatcaValidationReport,
 } from 'fatoority';
 // @ts-expect-error only in `fatoority/raw`: this module takes options instead
 import type { ZatcaClientBuilder } from 'fatoority';
@@ -87,13 +87,18 @@ builder.setChainPosition(ChainPosition.afterInvoice(invoice));
 invoice.ensureChainPosition(position);
 const validated: LocallyValidatedInvoice = invoice.validateForIssuance(position, { evaluatedAt: new Date() });
 client.reportSimplifiedInvoice(validated.invoice(), renewal.credentials as ProductionCsid);
-const validatedReport: ZatcaValidationReport = validated.report();
+const validatedReport: IssuanceReport = validated.report();
+const validatedOutcome: IssuanceOutcomeValue = validatedReport.outcome;
+const validatedProfile: ZatcaValidationReport = validatedReport.profileReport;
+// @ts-expect-error the verdict is the outcome: validity belongs to the profile report
+validatedReport.isValid;
 const warningCodes: string[] = validated.warnings().map(warning => warning.code);
 try { invoice.validateForIssuance(position); } catch (error) {
   if (error instanceof IssuanceValidationError) {
     const findings: readonly ZatcaFinding[] = error.findings;
     const problems: string[] = findings.filter(finding => finding.severity === 'Error').map(finding => finding.code);
-    const failedReport: ZatcaValidationReport = error.report;
+    const failedReport: IssuanceReport = error.report;
+    const additional: readonly ZatcaFinding[] = failedReport.additionalFindings;
   }
 }
 // @ts-expect-error the position is required
@@ -128,7 +133,7 @@ type Constructible<Module> = {
 }[keyof Module];
 type Same<A, B> = [A, B] extends [B, A] ? true : false;
 type Enums = 'AdjustmentKind' | 'ClearanceStatus' | 'Environment' | 'InvoiceFlag' | 'InvoiceOperation' | 'InvoiceOutcome'
-  | 'InvoiceSubType' | 'InvoiceTypeKind' | 'MessageType' | 'ReportingStatus' | 'Severity' | 'ValidationLayer'
+  | 'InvoiceSubType' | 'InvoiceTypeKind' | 'IssuanceOutcome' | 'MessageType' | 'ReportingStatus' | 'Severity' | 'ValidationLayer'
   | 'ValidationLocationKind' | 'ValidationStatus' | 'VatCategory' | 'ZatcaStage' | 'ZatcaStageStatus';
 type Errors = 'ApiError' | 'ClearanceDisabledError' | 'ClearedInvoiceError' | 'CryptoError' | 'FatooraError' | 'InternalError'
   | 'InvalidInputError' | 'IoError' | 'IssuanceValidationError' | 'NetworkError' | 'ParseError' | 'UnauthorizedError'

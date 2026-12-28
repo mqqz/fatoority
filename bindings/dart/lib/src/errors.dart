@@ -193,13 +193,14 @@ class IssuanceValidationException extends ValidationException {
     super.details,
   });
 
-  /// Every finding, errors and warnings: those of the report, then those of the
-  /// checks that it does not cover.
+  /// Every finding, errors and warnings: those of the profile report, then those
+  /// of the checks that it does not cover.
   final List<ZatcaFinding> findings;
 
-  /// The report of the ZATCA profile. It can be valid, if only one of the other
-  /// checks found an error.
-  final ZatcaValidationReport report;
+  /// The report of the whole run, with the outcome [IssuanceOutcome.rejected].
+  /// Store this one: [IssuanceReport.profileReport] alone can be valid, if only
+  /// the counter or the certificate is wrong.
+  final IssuanceReport report;
 
   @override
   String get _name => 'IssuanceValidationException';

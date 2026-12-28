@@ -23,7 +23,7 @@ export class ZatcaFinding {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            throw new TypeError("ZatcaFinding has no public constructor; it is returned by ZatcaStageReport.findings()");
+            throw new TypeError("ZatcaFinding has no public constructor; it is returned by IssuanceReport.additionalFindings() and ZatcaStageReport.findings()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

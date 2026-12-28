@@ -1,7 +1,7 @@
 //! Workflow 5: what to do when something goes wrong depends on what went wrong.
 use crate::support::*;
 use fatoora_core::api::{InvoiceOutcome, ValidationResponse, ZatcaError};
-use fatoora_core::invoice::validation::{IssuanceValidationError, Validator};
+use fatoora_core::invoice::validation::{IssuanceOutcome, IssuanceValidationError, Validator};
 use fatoora_core::invoice::{ChainPosition, InvoiceSubType, InvoiceType, SignedInvoice};
 use serde_json::json;
 use std::time::Duration;
@@ -67,9 +67,10 @@ fn a_local_failure_uses_no_place_in_the_chain() -> Result<()> {
     let error = Validator::new()
         .validate_for_issuance(&signed, &taken, now)
         .unwrap_err();
-    let IssuanceValidationError::Invalid { .. } = &error else {
+    let IssuanceValidationError::Invalid(report) = &error else {
         panic!("{error}")
     };
+    assert_eq!(report.outcome(), IssuanceOutcome::Rejected);
     let codes: Vec<_> = error.findings().map(|f| f.code()).collect();
     assert_eq!(codes, ["PIH_MISMATCH", "ICV_MISMATCH"]);
 

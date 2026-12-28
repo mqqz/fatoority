@@ -96,6 +96,8 @@ export { VatId } from "./VatId.mjs"
 
 export { Xml } from "./Xml.mjs"
 
+export { IssuanceReport } from "./IssuanceReport.mjs"
+
 export { LocallyValidatedInvoice } from "./LocallyValidatedInvoice.mjs"
 
 export { ZatcaFinding } from "./ZatcaFinding.mjs"
@@ -129,6 +131,8 @@ export { InvoiceSubType } from "./InvoiceSubType.mjs"
 export { InvoiceTypeKind } from "./InvoiceTypeKind.mjs"
 
 export { VatCategory } from "./VatCategory.mjs"
+
+export { IssuanceOutcome } from "./IssuanceOutcome.mjs"
 
 export { Severity } from "./Severity.mjs"
 

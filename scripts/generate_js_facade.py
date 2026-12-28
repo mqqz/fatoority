@@ -107,7 +107,7 @@ REPLACED = {
     ("InvoiceBuilder", "setIssueDatetimeRfc3339"): None,
     ("SignedInvoice", "validateForIssuance"):
         "validateForIssuance(position: ChainPosition, options?: IssuanceValidationOptions | null): LocallyValidatedInvoice;",
-    ("LocallyValidatedInvoice", "report"): "report(): ZatcaReportData;",
+    ("LocallyValidatedInvoice", "report"): "report(): IssuanceReportData;",
     ("LocallyValidatedInvoice", "warningsLen"): None,
     ("LocallyValidatedInvoice", "warning"): "warnings(): readonly ZatcaFindingData[];",
 }
@@ -134,7 +134,7 @@ REPLACED_DOCS = {
    */
 """,
     ("LocallyValidatedInvoice", "warning"): """\
-  /** Every warning: those of the report, then those about the certificate. */
+  /** Every warning: those of the profile report, then those about the certificate. */
 """,
 }
 MEMBER = re.compile(r"^    (?P<static>static )?(?P<name>\w+)\((?P<params>[^)]*)\): (?P<ret>[^;]+);$")
@@ -419,8 +419,8 @@ def facade():
         + "// optional strings are `string | null` and failures throw the classes from errors.mjs.\n"
         + "export { codepoint } from './generated/index.mjs';\n"
         + "export { " + ", ".join(sorted(UNCHANGED)) + " } from './generated/index.mjs';\n"
-        + "import type {\n  IssuanceValidationOptions, ZatcaFinding as ZatcaFindingData,"
-        + " ZatcaValidationReport as ZatcaReportData,\n} from './index.mjs';\n\n"
+        + "import type {\n  IssuanceReport as IssuanceReportData, IssuanceValidationOptions,"
+        + " ZatcaFinding as ZatcaFindingData,\n} from './index.mjs';\n\n"
         + f"import type {{ {', '.join(sorted(REPLACED_CLASSES))} }} from './http.mjs';\n"
         + f"export {{ {', '.join(sorted(REPLACED_CLASSES))} }} from './http.mjs';\n\n"
         + "\n\n".join(enum_declarations + declarations) + "\n"

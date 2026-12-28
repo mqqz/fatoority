@@ -12,9 +12,9 @@
 #include <optional>
 #include <cstdlib>
 #include "BindingError.hpp"
+#include "IssuanceReport.hpp"
 #include "SignedInvoice.hpp"
 #include "ZatcaFinding.hpp"
-#include "ZatcaValidationReport.hpp"
 #include "diplomat_runtime.hpp"
 
 
@@ -24,7 +24,7 @@ namespace capi {
 
     _native::capi::SignedInvoice* fatoora_LocallyValidatedInvoice_invoice(const _native::capi::LocallyValidatedInvoice* self);
 
-    _native::capi::ZatcaValidationReport* fatoora_LocallyValidatedInvoice_report(const _native::capi::LocallyValidatedInvoice* self);
+    _native::capi::IssuanceReport* fatoora_LocallyValidatedInvoice_report(const _native::capi::LocallyValidatedInvoice* self);
 
     size_t fatoora_LocallyValidatedInvoice_warnings_len(const _native::capi::LocallyValidatedInvoice* self);
 
@@ -42,9 +42,9 @@ inline std::unique_ptr<_native::SignedInvoice> _native::LocallyValidatedInvoice:
     return std::unique_ptr<_native::SignedInvoice>(_native::SignedInvoice::FromFFI(result));
 }
 
-inline std::unique_ptr<_native::ZatcaValidationReport> _native::LocallyValidatedInvoice::report() const {
+inline std::unique_ptr<_native::IssuanceReport> _native::LocallyValidatedInvoice::report() const {
     auto result = _native::capi::fatoora_LocallyValidatedInvoice_report(this->AsFFI());
-    return std::unique_ptr<_native::ZatcaValidationReport>(_native::ZatcaValidationReport::FromFFI(result));
+    return std::unique_ptr<_native::IssuanceReport>(_native::IssuanceReport::FromFFI(result));
 }
 
 inline size_t _native::LocallyValidatedInvoice::warnings_len() const {

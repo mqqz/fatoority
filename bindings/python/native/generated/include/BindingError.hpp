@@ -11,8 +11,8 @@
 #include <functional>
 #include <optional>
 #include <cstdlib>
+#include "IssuanceReport.hpp"
 #include "ZatcaFinding.hpp"
-#include "ZatcaValidationReport.hpp"
 #include "diplomat_runtime.hpp"
 
 
@@ -26,7 +26,7 @@ namespace capi {
 
     void fatoora_BindingError_details_json(const _native::capi::BindingError* self, _native::diplomat::capi::DiplomatWrite* write);
 
-    _native::capi::ZatcaValidationReport* fatoora_BindingError_issuance_report(const _native::capi::BindingError* self);
+    _native::capi::IssuanceReport* fatoora_BindingError_issuance_report(const _native::capi::BindingError* self);
 
     size_t fatoora_BindingError_issuance_findings_len(const _native::capi::BindingError* self);
 
@@ -71,9 +71,9 @@ inline void _native::BindingError::details_json_write(W& writeable) const {
         &write);
 }
 
-inline _native::diplomat::maybe_null<std::unique_ptr<_native::ZatcaValidationReport>> _native::BindingError::issuance_report() const {
+inline _native::diplomat::maybe_null<std::unique_ptr<_native::IssuanceReport>> _native::BindingError::issuance_report() const {
     auto result = _native::capi::fatoora_BindingError_issuance_report(this->AsFFI());
-    return std::unique_ptr<_native::ZatcaValidationReport>(_native::ZatcaValidationReport::FromFFI(result));
+    return std::unique_ptr<_native::IssuanceReport>(_native::IssuanceReport::FromFFI(result));
 }
 
 inline size_t _native::BindingError::issuance_findings_len() const {

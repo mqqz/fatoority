@@ -13,7 +13,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar
 
 if TYPE_CHECKING:
-    from .api import InvoiceOutcome, ZatcaFinding, ZatcaReport
+    from .api import InvoiceOutcome, IssuanceReport, ZatcaFinding
 
 
 class ErrorKind(IntEnum):
@@ -166,15 +166,16 @@ class ValidationError(FatooraError):
 class IssuanceValidationError(ValidationError):
     """A signed invoice did not pass ``SignedInvoice.validate_for_issuance`` (code 2).
 
-    ``findings`` has every finding, errors and warnings: those of the report, then those of
-    the checks that it does not cover. ``report`` is the report of the ZATCA profile. It can
-    be valid, if only one of the other checks found an error.
+    ``findings`` has every finding, errors and warnings: those of the profile report, then
+    those of the checks that it does not cover. ``report`` is the report of the whole run, with
+    the outcome ``IssuanceOutcome.REJECTED``. Store that one: its ``profile_report`` alone can
+    be valid, if only the counter or the certificate is wrong.
     """
 
     findings: tuple[ZatcaFinding, ...]
-    report: ZatcaReport
+    report: IssuanceReport
 
-    def __init__(self, message: str, *, findings: tuple[ZatcaFinding, ...], report: ZatcaReport,
+    def __init__(self, message: str, *, findings: tuple[ZatcaFinding, ...], report: IssuanceReport,
                  code: int | None = None, details: dict[str, Any] | None = None) -> None:
         super().__init__(message, code=code, details=details)
         self.findings = findings

@@ -82,15 +82,23 @@ class ContractsTest {
             ChainPosition.first().use { first ->
                 signed.validateForIssuance(first, evaluatedAt = time).use { validated ->
                     validated.invoice().use { assertEquals(xml, it.xml) }
-                    validated.report().use {
-                        assertTrue(it.isValid)
-                        assertEquals("2026-09-23T12:00:00+03:00", it.evaluatedAt)
+                    validated.report().use { whole ->
+                        assertEquals(IssuanceOutcome.Passed, whole.outcome)
+                        assertTrue(whole.additionalFindings.isEmpty())
+                        assertTrue(whole.toJson().contains("\"outcome\":\"passed\""))
+                        whole.profileReport().use {
+                            assertTrue(it.isValid)
+                            assertEquals("2026-09-23T12:00:00+03:00", it.evaluatedAt)
+                        }
                     }
                     assertTrue(validated.warnings.isNotEmpty() && validated.warnings.all { it.severity == Severity.Warning })
-                    validated.report().use { report -> assertEquals(report.stages.flatMap { it.findings }, validated.warnings) }
+                    validated.report().use { whole ->
+                        whole.profileReport().use { report -> assertEquals(report.stages.flatMap { it.findings }, validated.warnings) }
+                    }
+                    assertTrue(IssuanceReport::class.java.methods.none { it.name == "additionalFinding" || it.name == "getAdditionalFindingsLen" })
                     assertTrue(LocallyValidatedInvoice::class.java.methods.none { it.name == "warning" || it.name == "getWarningsLen" })
                 }
-                signed.validateForIssuance(first).use { now -> now.report().use { assertTrue(it.isValid) } }
+                signed.validateForIssuance(first).use { now -> now.report().use { assertEquals(IssuanceOutcome.Passed, it.outcome) } }
             }
             ChainPosition.afterInvoice(signed).use { next ->
                 val error = assertFailsWith<IssuanceValidationException> { signed.validateForIssuance(next, time) }
@@ -99,7 +107,9 @@ class ContractsTest {
                     listOf("PIH_MISMATCH", "ICV_MISMATCH"),
                     error.findings.filter { it.severity == Severity.Error }.map { it.code },
                 )
-                assertFalse(error.report.isValid)
+                assertEquals(IssuanceOutcome.Rejected, error.report.outcome)
+                assertEquals(listOf("ICV_MISMATCH"), error.report.additionalFindings.map { it.code })
+                error.report.profileReport().use { assertFalse(it.isValid) }
                 assertTrue(error.detailsJson.contains("issuance_validation"))
             }
         }

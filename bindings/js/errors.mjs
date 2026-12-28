@@ -1,4 +1,4 @@
-import { finding, report } from './report.mjs';
+import { finding, issuanceReport } from './report.mjs';
 import { InvoiceOutcome } from './generated/InvoiceOutcome.mjs';
 
 /** Category of a library failure, mirroring Rust `ErrorKind`; each value is its own name. */
@@ -79,7 +79,7 @@ export class IssuanceValidationError extends ValidationError {
     super(message, options);
     /** Every finding, errors and warnings, as from `LocallyValidatedInvoice.warnings()`. */
     this.findings = findings;
-    /** The report of the ZATCA profile, as from `Xml.validateZatca`. */
+    /** The report of the whole run, as from `LocallyValidatedInvoice.report()`: store this one. */
     this.report = report;
   }
 }
@@ -129,7 +129,7 @@ export function fromBindingError(binding) {
   if (native !== null) {
     return new IssuanceValidationError(binding.message(), {
       findings: Array.from({ length: binding.issuanceFindingsLen() }, (_, i) => finding(binding.issuanceFinding(i))),
-      report: report(native), details, cause: binding,
+      report: issuanceReport(native), details, cause: binding,
     });
   }
   return FatooraError.fromCode(binding.code(), binding.message(), { details, cause: binding });
