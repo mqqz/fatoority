@@ -119,7 +119,8 @@ pub struct InvoiceBuilder {
     delivery: Option<super::Delivery>,
     line_items: Vec<LineItem>,
     payment_means: Vec<super::PaymentMeans>,
-    payment_instruction_placeholder: bool,
+    // Goes onto the first payment means in `build`.
+    payment_instruction: Option<String>,
     prepaid_amount: Decimal,
     payable_rounding_amount: Decimal,
     vat_category: Option<VatCategory>,
@@ -261,33 +262,25 @@ impl InvoiceBuilder {
             .push((super::AdjustmentKind::Charge, adjustment));
         self
     }
-    /// Append payment means, or fill the placeholder created by `payment_instruction`.
-    /// The existing instruction precedes any notes supplied on the payment means.
+    /// Append payment means.
     ///
-    /// Appends, except that the first call after `payment_instruction` on an
-    /// empty builder replaces the placeholder it created.
-    pub fn payment_means(mut self, mut value: super::PaymentMeans) -> Self {
-        if self.payment_instruction_placeholder {
-            let mut notes = std::mem::take(&mut self.payment_means[0].instruction_notes);
-            notes.append(&mut value.instruction_notes);
-            value.instruction_notes = notes;
-            self.payment_means[0] = value;
-            self.payment_instruction_placeholder = false;
-        } else {
-            self.payment_means.push(value);
-        }
+    /// Appends; earlier payment means are kept in call order.
+    pub fn payment_means(mut self, value: super::PaymentMeans) -> Self {
+        self.payment_means.push(value);
         self
     }
-    /// Set the instruction note on the first payment means, creating a placeholder
-    /// payment means if none exists.
+    /// Set the first instruction note of the first payment means, such as the reason for a
+    /// credit or debit note.
     ///
-    /// Replaces the first payment means' existing instruction notes.
+    /// The payment means can be added before or after this call, and its own notes follow this
+    /// one. If they start with the same text, it is not repeated. `build` fails if there is no
+    /// payment means. Each further payment means of a credit or debit note needs a note of its
+    /// own (BR-KSA-17): add it with
+    /// [`PaymentMeans::with_instruction_note`](super::PaymentMeans::with_instruction_note).
+    ///
+    /// Replaces the note of an earlier call, but no note of the payment means.
     pub fn payment_instruction(mut self, instruction: impl Into<String>) -> Self {
-        if self.payment_means.is_empty() {
-            self.payment_means.push(super::PaymentMeans::new(""));
-            self.payment_instruction_placeholder = true;
-        }
-        self.payment_means[0].instruction_notes = vec![instruction.into()];
+        self.payment_instruction = Some(instruction.into());
         self
     }
     /// Set the prepaid amount.
@@ -358,7 +351,7 @@ impl InvoiceBuilder {
             delivery: None,
             line_items: Vec::new(),
             payment_means: Vec::new(),
-            payment_instruction_placeholder: false,
+            payment_instruction: None,
             prepaid_amount: Decimal::ZERO,
             payable_rounding_amount: Decimal::ZERO,
             vat_category: None,
@@ -611,6 +604,18 @@ impl InvoiceBuilder {
         for payment in &self.payment_means {
             if payment.payment_means_type_code.trim().is_empty() {
                 push_issue(InvoiceField::PaymentMeansCode, ValidationKind::Empty, None);
+            }
+        }
+        if let Some(note) = self.payment_instruction.take() {
+            match self.payment_means.first_mut() {
+                // Payment means copied from another invoice can start with this note already.
+                Some(payment) if payment.instruction_notes.first() == Some(&note) => {}
+                Some(payment) => payment.instruction_notes.insert(0, note),
+                None => push_issue(
+                    InvoiceField::PaymentMeansCode,
+                    ValidationKind::Missing,
+                    None,
+                ),
             }
         }
         if self.vat_category.is_none() {

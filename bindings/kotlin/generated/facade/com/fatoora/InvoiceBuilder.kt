@@ -99,6 +99,14 @@ class InvoiceBuilder internal constructor(internal val raw: com.fatoora.raw.Invo
         unwrap(raw.setBuyerWithoutAddress(checkedText(name), vatId?.let(::checkedText), otherId?.let(::checkedText), scheme?.let(::checkedText)))
     }
 
+    /**
+     * Sets the first note of the first payment means, such as the reason for a credit or
+     * debit note. The payment means can be added before or after this call, and its own
+     * notes follow. If they start with the same text, it is not repeated. Replaces the
+     * note of an earlier call and the reason given to the constructor, but no note of the
+     * payment means. Each further payment means of a credit or debit note needs a note of
+     * its own (BR-KSA-17).
+     */
     fun setPaymentInstruction(instruction: String): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.setPaymentInstruction(checkedText(instruction)))
     }

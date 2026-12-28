@@ -672,49 +672,119 @@ fn vat_midpoint_tolerance_uses_the_pinned_rule_policy() {
 }
 
 #[test]
-fn payment_instruction_placeholder_retains_notes_and_payment_metadata() {
+fn payment_instruction_does_not_depend_on_the_order_of_calls() {
+    let account = PaymentAccount::default()
+        .with_payment_account_identifier("bank")
+        .with_payment_terms("net 30");
     let payment = PaymentMeans::new("30")
         .with_instruction_note("transfer")
-        .with_payee_financial_account(
-            PaymentAccount::default()
-                .with_payment_account_identifier("bank")
-                .with_payment_terms("net 30"),
-        );
-    let invoice = builder()
-        .line_item(line().build().unwrap())
-        .payment_instruction("reason")
-        .payment_means(payment.clone())
-        .payment_means(PaymentMeans::new("10"))
-        .build()
-        .unwrap();
-    let expected = PaymentMeans::new("30")
-        .with_instruction_note("reason")
-        .with_instruction_note("transfer")
-        .with_payee_financial_account(
-            PaymentAccount::default()
-                .with_payment_account_identifier("bank")
-                .with_payment_terms("net 30"),
-        );
-    assert_eq!(
-        invoice.data().payment_means(),
-        &[expected, PaymentMeans::new("10")]
-    );
-    let xml = invoice.to_xml().unwrap();
-    assert_eq!(
-        leaves(&xml),
-        leaves(&FinalizedInvoice::from_xml(&xml).unwrap().to_xml().unwrap())
-    );
+        .with_payee_financial_account(account.clone());
+    let cash = PaymentMeans::new("10");
+    let builder = || builder().line_item(line().build().unwrap());
+    let expected = [
+        PaymentMeans::new("30")
+            .with_instruction_note("reason")
+            .with_instruction_note("transfer")
+            .with_payee_financial_account(account),
+        cash.clone(),
+    ];
     for b in [
-        builder().payment_instruction("reason"),
-        builder()
-            .payment_means(PaymentMeans::new(""))
-            .payment_means(PaymentMeans::new("30")),
         builder()
             .payment_instruction("reason")
-            .payment_means(fatoora_core::invoice::PaymentMeans::new(""))
-            .payment_means(PaymentMeans::new("30")),
+            .payment_means(payment.clone())
+            .payment_means(cash.clone()),
+        builder()
+            .payment_means(payment.clone())
+            .payment_instruction("reason")
+            .payment_means(cash.clone()),
+        builder()
+            .payment_means(payment.clone())
+            .payment_means(cash.clone())
+            .payment_instruction("reason"),
+        // A second call replaces the first one and nothing else.
+        builder()
+            .payment_instruction("replaced")
+            .payment_means(payment.clone())
+            .payment_instruction("reason")
+            .payment_means(cash.clone()),
     ] {
-        assert!(b.line_item(line().build().unwrap()).build().is_err());
+        let invoice = b.build().unwrap();
+        assert_eq!(invoice.data().payment_means(), &expected);
+        assert_eq!(invoice.data().payment_instruction(), Some("reason"));
+        let xml = invoice.to_xml().unwrap();
+        assert_eq!(
+            leaves(&xml),
+            leaves(&FinalizedInvoice::from_xml(&xml).unwrap().to_xml().unwrap())
+        );
+    }
+}
+
+#[test]
+fn copied_payment_means_do_not_repeat_the_reason() {
+    let build = |b: InvoiceBuilder| {
+        let invoice = b.line_item(line().build().unwrap()).build().unwrap();
+        invoice.data().payment_means()[0].clone()
+    };
+    let payment = PaymentMeans::new("30").with_instruction_note("transfer");
+    let mut copied = build(
+        builder()
+            .payment_means(payment)
+            .payment_instruction("reason"),
+    );
+    for _ in 0..2 {
+        let early = builder()
+            .payment_instruction("reason")
+            .payment_means(copied.clone());
+        let late = builder()
+            .payment_means(copied)
+            .payment_instruction("reason");
+        copied = build(early);
+        assert_eq!(copied, build(late));
+        assert_eq!(copied.instruction_notes(), ["reason", "transfer"]);
+    }
+    // Only the first note counts: the reason comes first, and no other note is dropped.
+    let other = build(
+        builder()
+            .payment_means(copied)
+            .payment_instruction("transfer"),
+    );
+    assert_eq!(
+        other.instruction_notes(),
+        ["transfer", "reason", "transfer"]
+    );
+}
+
+#[test]
+fn a_payment_code_is_required() {
+    let blank = || PaymentMeans::new("");
+    let payment = || PaymentMeans::new("30");
+    for (b, kind) in [
+        (
+            builder().payment_instruction("reason"),
+            ValidationKind::Missing,
+        ),
+        (
+            builder().payment_means(blank()).payment_means(payment()),
+            ValidationKind::Empty,
+        ),
+        (
+            builder()
+                .payment_instruction("reason")
+                .payment_means(blank())
+                .payment_means(payment()),
+            ValidationKind::Empty,
+        ),
+    ] {
+        let Err(InvoiceError::Validation(error)) = b.line_item(line().build().unwrap()).build()
+        else {
+            panic!("expected a validation error");
+        };
+        let issues: Vec<_> = error
+            .issues()
+            .iter()
+            .map(|i| (i.field(), i.kind()))
+            .collect();
+        assert_eq!(issues, [(InvoiceField::PaymentMeansCode, kind)]);
     }
 }
 

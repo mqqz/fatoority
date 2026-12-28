@@ -2644,6 +2644,13 @@ class InvoiceBuilder(_Owned):
         return self._set("set_tax_currency", currency, _decimal(amount))
 
     def set_payment_instruction(self, instruction: str) -> "InvoiceBuilder":
+        """Set the first note of the first payment means, such as the reason for a credit note.
+
+        The payment means can be added before or after this call, and its own notes follow.
+        If they start with the same text, it is not repeated. Replaces the note of an earlier
+        call and ``original_invoice_reason``, but no note of the payment means. Each further
+        payment means of a credit or debit note needs a note of its own (BR-KSA-17).
+        """
         return self._set("set_payment_instruction", instruction)
 
     def set_prepaid_amount(self, amount: _DecimalIn) -> "InvoiceBuilder":

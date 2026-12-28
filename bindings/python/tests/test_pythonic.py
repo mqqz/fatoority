@@ -51,6 +51,25 @@ def test_constructor_keywords_and_chained_setters_build_an_invoice():
     assert invoice.totals.payable_amount == Decimal("115.00")
 
 
+def test_the_reason_and_the_payment_notes_do_not_depend_on_the_order_of_calls():
+    def credit_note(**reason):
+        return (InvoiceBuilder(InvoiceTypeKind.CREDIT_NOTE, InvoiceSubType.SIMPLIFIED, id="CN-1",
+                               uuid=UUID, issue_datetime=ISSUED, currency="SAR",
+                               previous_invoice_hash="hash", invoice_counter=7,
+                               vat_category=VatCategory.STANDARD, **reason)
+                .set_seller("Acme", vat_id="399999999900003", **SELLER_ADDRESS)
+                .add_line_item("item", 2, "PCE", 50, 15, VatCategory.STANDARD))
+
+    payment = PaymentMeans("30", ("transfer",))
+    original = dict(original_invoice=OriginalInvoiceRef("INV-1"), original_invoice_reason="first")
+    for b in (credit_note().set_payment_instruction("reason").add_payment_means(payment),
+              credit_note().add_payment_means(payment).set_payment_instruction("reason"),
+              credit_note(**original).add_payment_means(payment).set_payment_instruction("reason")):
+        invoice = b.build()
+        assert [p.instruction_notes for p in invoice.payment_means] == [("reason", "transfer")]
+        assert invoice.payment_instruction == "reason"
+
+
 def test_every_builder_setter_returns_the_builder():
     b = InvoiceBuilder(InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED)
     chained = (b.set_id("x").set_uuid(UUID).set_issue_datetime(ISSUED).set_currency("SAR")

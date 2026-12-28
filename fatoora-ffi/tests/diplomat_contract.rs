@@ -1294,6 +1294,33 @@ fn referenced_notes_accept_payment_means_without_legacy_code_setter() {
 }
 
 #[test]
+fn a_late_payment_instruction_replaces_the_reason_and_no_payment_note() {
+    use fatoora_ffi::invoice::ffi::{OriginalInvoiceRef, PaymentMeans};
+    let reference = ok(OriginalInvoiceRef::new(b"ORIGINAL", None, None, None, None));
+    let mut b = configured_without_payment_code(ok(InvoiceBuilder::new_with_reference(
+        InvoiceTypeKind::CreditNote,
+        InvoiceSubType::Simplified,
+        &reference,
+        b"first reason",
+    )));
+    ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
+    let transfer = ok(PaymentMeans::new(b"30", Some(b"transfer")));
+    ok(b.add_payment_means(&transfer));
+    ok(b.set_payment_instruction(b"reason"));
+    let data = ok(ok(b.build()).data());
+    let payment = ok(data.payment_means(0));
+    assert_eq!(payment.instruction_notes_len(), 2);
+    assert_eq!(
+        written(|out| ok(payment.instruction_note_at(0, out))),
+        "reason"
+    );
+    assert_eq!(
+        written(|out| ok(payment.instruction_note_at(1, out))),
+        "transfer"
+    );
+}
+
+#[test]
 fn repeated_adjustment_counts_preserve_owned_metadata_and_totals() {
     use fatoora_ffi::invoice::ffi::{AllowanceCharge, TaxExemption};
     for kind in [AdjustmentKind::Allowance, AdjustmentKind::Charge] {
