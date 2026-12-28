@@ -2072,9 +2072,8 @@ mod tests {
         assert_eq!(warning.status().map(ValidationStatus::as_str), Some("WARN"));
         assert_eq!(results.error_messages().len(), 0);
 
-        let [message] = results.info_messages() else {
-            panic!("expected one info message");
-        };
+        assert_eq!(results.info_messages().len(), 1);
+        let message = &results.info_messages()[0];
         assert_eq!(message.message_type(), Some(&MessageType::Info));
         assert_eq!(message.code(), Some("INFO_CODE"));
         assert_eq!(message.category(), Some("Info"));
