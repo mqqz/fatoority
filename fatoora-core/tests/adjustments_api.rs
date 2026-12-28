@@ -137,7 +137,7 @@ fn omitted_rate_and_tax_category_count_are_checked_in_build() {
 }
 
 #[test]
-fn document_adjustment_from_entry_round_trips_through_the_builder() {
+fn a_new_entry_is_added_unchanged() {
     let original = AllowanceCharge::new(
         AdjustmentKind::Charge,
         d("5.00"),
@@ -149,12 +149,7 @@ fn document_adjustment_from_entry_round_trips_through_the_builder() {
     .with_reason("Freight")
     .with_reason_code("FC")
     .with_tax_category_count(3);
-    let converted = DocumentAdjustment::from(original.clone());
-    assert_eq!(converted.tax_category_count(), 3);
-    assert!(converted.has_vat_rate());
-    assert_eq!(converted.adjustment().base_amount(), Some(d("100")));
-    assert_eq!(converted.adjustment().percentage(), Some(d("5")));
-    let invoice = standard().charge(converted).build().unwrap();
+    let invoice = standard().adjustment(original.clone()).build().unwrap();
     assert_eq!(invoice.data().adjustments(), [original]);
 }
 

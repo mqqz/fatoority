@@ -280,7 +280,9 @@ impl InvoiceBuilder {
     /// }
     /// ```
     pub fn adjustment(mut self, entry: super::AllowanceCharge) -> Self {
-        self.adjustments.push((entry.kind(), entry.into()));
+        let kind = entry.kind();
+        self.adjustments
+            .push((kind, super::DocumentAdjustment::from_entry(entry)));
         self
     }
     /// Append payment means.

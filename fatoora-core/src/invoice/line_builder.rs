@@ -331,6 +331,23 @@ impl DocumentAdjustment {
             exemption: self.exemption,
         })
     }
+    /// The values of an entry without its kind, which the caller must keep.
+    pub(super) fn from_entry(entry: AllowanceCharge) -> Self {
+        Self {
+            adjustment: Adjustment {
+                amount: Some(entry.amount),
+                base_amount: entry.base_amount,
+                percentage: entry.percentage,
+                reason: entry.reason,
+                reason_code: entry.reason_code,
+            },
+            category: entry.category,
+            rate: entry.rate,
+            exemption: entry.exemption,
+            omitted_rate: entry.omitted_rate,
+            tax_category_count: entry.tax_category_count,
+        }
+    }
     /// Creates a document adjustment with the given VAT category and rate and no exemption reason.
     pub fn new(adjustment: Adjustment, category: VatCategory, rate: Decimal) -> Self {
         Self {
@@ -407,31 +424,6 @@ impl DocumentAdjustment {
     /// Returns how many identical `cac:TaxCategory` elements are emitted.
     pub fn tax_category_count(&self) -> usize {
         self.tax_category_count
-    }
-}
-
-/// Converts a finalized entry back into a document adjustment, without its [`AdjustmentKind`].
-///
-/// To add the entry to another invoice, use
-/// [`InvoiceBuilder::adjustment`](super::InvoiceBuilder::adjustment), which keeps the kind.
-/// After this conversion, a charge that is passed to
-/// [`InvoiceBuilder::allowance`](super::InvoiceBuilder::allowance) becomes a discount.
-impl From<AllowanceCharge> for DocumentAdjustment {
-    fn from(entry: AllowanceCharge) -> Self {
-        Self {
-            adjustment: Adjustment {
-                amount: Some(entry.amount),
-                base_amount: entry.base_amount,
-                percentage: entry.percentage,
-                reason: entry.reason,
-                reason_code: entry.reason_code,
-            },
-            category: entry.category,
-            rate: entry.rate,
-            exemption: entry.exemption,
-            omitted_rate: entry.omitted_rate,
-            tax_category_count: entry.tax_category_count,
-        }
     }
 }
 

@@ -1712,7 +1712,7 @@ mod tests {
             .payment_means(crate::invoice::PaymentMeans::new("10"))
             .line_item(line)
             .delivery(delivery)
-            .charge(adjustment.into())
+            .adjustment(adjustment)
             .build()
             .unwrap();
         fn fails(value: impl Serialize, field: &'static str) {
