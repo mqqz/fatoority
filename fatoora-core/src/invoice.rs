@@ -14,7 +14,7 @@ pub mod xml;
 use builder::InvoiceView;
 pub use builder::{FinalizedInvoice, InvoiceBuilder, SignedInvoice};
 pub use chain::ChainPosition;
-pub use qr::{QrCodeError, QrPayload, QrResult};
+pub use qr::{QrCodeError, QrResult};
 pub use submission::SubmissionJsonProblem;
 pub use xml::parse::ParseError;
 

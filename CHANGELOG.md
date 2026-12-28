@@ -118,6 +118,8 @@ The old names still work and are deprecated.
   such as `SIGNATURE_DIGEST`, and the layer. It was `ParseError::Qr` with the code in the text.
   The kind is still `InvalidInput`. If the check cannot run, for example because a namespace is
   relative, the error is `ParseError::XmlParse` with the kind `Xml`, instead of `ParseError::Qr`.
+- `invoice::QrPayload` is no longer public. No function returned or took one, so it could only be
+  named. `SignedInvoice::qr_code` gives the QR code, as before.
 - A price base quantity that is zero or negative is `OutOfRange` for `LineItemPriceBaseQuantity`
   instead of `InvoiceError::Decimal`. A base-quantity unit without a base quantity is `Missing`
   instead of `OutOfRange`.
