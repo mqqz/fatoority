@@ -3,28 +3,36 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
 public class Main {
     static final Path BODY = Paths.get("response.body"), DETAILS = Paths.get("response.txt");
 
     // --8<-- [start:store]
-    /** Keeps an answer, also one that broke off. A database row with four columns works as well. */
+    /** Keeps an answer, also one that broke off or is too large. A database row with six columns works as well. */
     static void store(InvoiceOperation operation, ZatcaHttpResponse response) throws IOException {
         try (Bytes body = response.body()) {
             Files.write(BODY, body.toByteArray());
         }
-        String details = operation + " " + response.getStatus() + " " + response.isComplete();
+        java.time.Duration wait = response.getRetryAfter();
+        String details = operation + " " + response.getStatus() + " " + response.isComplete()
+            + " " + response.getExceededLimit() + " " + (wait == null ? null : wait.getSeconds());
         Files.write(DETAILS, details.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
-     * Reads the answer again. This needs no client, invoice or credentials. An answer that broke
-     * off throws an exception, and never gives the outcome of the part that arrived.
+     * Reads the answer again. This needs no client, invoice or credentials. An incomplete answer
+     * throws the same exception as before, and never gives the outcome of the part that arrived.
      */
     static ValidationResponse load() throws IOException {
         String[] details = new String(Files.readAllBytes(DETAILS), StandardCharsets.UTF_8).split(" ");
+        // An exception keeps how long the server asked you to wait. A missing value was written as "null".
+        Map<String, List<String>> headers = details[4].equals("null")
+            ? Collections.emptyMap() : Collections.singletonMap("Retry-After", Collections.singletonList(details[4]));
+        Long exceededLimit = details[3].equals("null") ? null : Long.valueOf(details[3]);
         try (ZatcaHttpResponse response = ZatcaHttpResponse.create(
-                 Integer.parseInt(details[1]), Collections.emptyMap(), Files.readAllBytes(BODY), Boolean.parseBoolean(details[2]))) {
+                 Integer.parseInt(details[1]), headers, Files.readAllBytes(BODY), Boolean.parseBoolean(details[2]), exceededLimit)) {
             return ValidationResponse.decodeResponse(InvoiceOperation.valueOf(details[0]), response);
         }
     }

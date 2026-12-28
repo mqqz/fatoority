@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from fatoora import HttpResponse, InvoiceOperation, ValidationResponse
@@ -7,18 +8,25 @@ BODY, DETAILS = Path("response.body"), Path("response.txt")
 
 # --8<-- [start:store]
 def store(operation: InvoiceOperation, response: HttpResponse) -> None:
-    """Keep an answer, also one that broke off. A database row with four columns works as well."""
+    """Keep an answer, also one that broke off or is too large. A database row with six columns works as well."""
     BODY.write_bytes(response.body)
-    DETAILS.write_text(f"{operation.name} {response.status} {response.is_complete}")
+    wait = response.retry_after
+    DETAILS.write_text(json.dumps([
+        operation.name, response.status, response.is_complete, response.exceeded_limit,
+        None if wait is None else int(wait.total_seconds())]))
 
 
 def load() -> ValidationResponse:
     """Read the answer again. This needs no client, invoice or credentials.
 
-    An answer that broke off raises an error, and never gives the outcome of the part that arrived.
+    An incomplete answer raises the same error as before, and never gives the outcome of the
+    part that arrived.
     """
-    operation, status, is_complete = DETAILS.read_text().split()
-    response = HttpResponse(int(status), {}, BODY.read_bytes(), is_complete=is_complete == "True")
+    operation, status, is_complete, exceeded_limit, wait = json.loads(DETAILS.read_text())
+    # An error keeps how long the server asked you to wait.
+    headers = {} if wait is None else {"Retry-After": str(wait)}
+    response = HttpResponse(status, headers, BODY.read_bytes(),
+                            is_complete=is_complete, exceeded_limit=exceeded_limit)
     return ValidationResponse.decode_http_response(InvoiceOperation[operation], response)
 # --8<-- [end:store]
 

@@ -353,6 +353,18 @@ pub mod ffi {
                 Ok(())
             })
         }
+        /// Say that the body of a response that you made yourself was not read to the end,
+        /// because it is larger than `limit` bytes. The response is then not complete, and
+        /// decoding it gives the error for a response that is too large, which the same
+        /// request gets again until the limit is raised.
+        #[diplomat::attr(any(nanobind, dart, js), disable)]
+        pub fn mark_too_large(&mut self, limit: u32) -> Result<(), Box<BindingError>> {
+            boundary(|| {
+                let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+                self.0 = self.0.clone().too_large(limit);
+                Ok(())
+            })
+        }
         // For the languages that send the requests themselves.
         #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
         pub fn received(
@@ -408,6 +420,13 @@ pub mod ffi {
         /// store that it is incomplete too.
         pub fn is_complete(&self) -> bool {
             self.0.is_complete()
+        }
+        /// The limit in bytes, if the body was not read to the end because it is larger than
+        /// that, or null: for a complete body and for one that broke off. Store it with an
+        /// incomplete response, because the two give different errors.
+        pub fn exceeded_limit(&self) -> Option<u32> {
+            let limit = self.0.exceeded_limit()?;
+            Some(u32::try_from(limit).unwrap_or(u32::MAX))
         }
         /// How many seconds the server asks you to wait, from the `Retry-After` header, or
         /// null when it does not say.

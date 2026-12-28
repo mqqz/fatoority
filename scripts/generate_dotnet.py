@@ -74,6 +74,8 @@ PRIVATE_METHODS = {
     ("ValidationResponse", "DecodeHttpResponse"): "DecodeHttpResponse",
     ("ZatcaHttpResponse", "AddHeader"): "AddHeader",
     ("ZatcaHttpResponse", "MarkIncomplete"): "MarkIncomplete",
+    ("ZatcaHttpResponse", "MarkTooLarge"): "MarkTooLarge",
+    ("ZatcaHttpResponse", "ExceededLimit"): "ExceededLimitBytes",
     ("ZatcaHttpResponse", "New"): "CreateWithoutHeaders",
     ("ZatcaHttpResponse", "RetryAfterSeconds"): "RetryAfterSeconds",
 } | {("ZatcaClient", f"Send{kind}Request"): f"Send{kind}Request"

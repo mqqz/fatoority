@@ -76,6 +76,13 @@ public:
   inline bool is_complete() const;
 
   /**
+   * The limit in bytes, if the body was not read to the end because it is larger than
+   * that, or null: for a complete body and for one that broke off. Store it with an
+   * incomplete response, because the two give different errors.
+   */
+  inline std::optional<uint32_t> exceeded_limit() const;
+
+  /**
    * How many seconds the server asks you to wait, from the `Retry-After` header, or
    * null when it does not say.
    */

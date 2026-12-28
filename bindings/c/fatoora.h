@@ -653,6 +653,9 @@ FatooraStatus fatoora_http_response_add_header(FatooraHttpResponse *self,
     FatooraError **error);
 FatooraStatus fatoora_http_response_mark_incomplete(FatooraHttpResponse *self,
     FatooraError **error);
+FatooraStatus fatoora_http_response_mark_too_large(FatooraHttpResponse *self,
+    uint32_t limit,
+    FatooraError **error);
 FatooraStatus fatoora_http_response_status(const FatooraHttpResponse *self,
     uint16_t *out,
     FatooraError **error);
@@ -668,6 +671,10 @@ FatooraStatus fatoora_http_response_body(const FatooraHttpResponse *self,
     FatooraError **error);
 FatooraStatus fatoora_http_response_is_complete(const FatooraHttpResponse *self,
     bool *out,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_exceeded_limit(const FatooraHttpResponse *self,
+    uint32_t *out,
+    bool *has_value,
     FatooraError **error);
 FatooraStatus fatoora_http_response_retry_after_seconds(const FatooraHttpResponse *self,
     uint32_t *out,

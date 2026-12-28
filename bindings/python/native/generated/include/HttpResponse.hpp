@@ -42,6 +42,9 @@ namespace capi {
 
     bool fatoora_HttpResponse_is_complete(const _native::capi::HttpResponse* self);
 
+    typedef struct fatoora_HttpResponse_exceeded_limit_result {union {uint32_t ok; }; bool is_ok;} fatoora_HttpResponse_exceeded_limit_result;
+    fatoora_HttpResponse_exceeded_limit_result fatoora_HttpResponse_exceeded_limit(const _native::capi::HttpResponse* self);
+
     typedef struct fatoora_HttpResponse_retry_after_seconds_result {union {uint32_t ok; }; bool is_ok;} fatoora_HttpResponse_retry_after_seconds_result;
     fatoora_HttpResponse_retry_after_seconds_result fatoora_HttpResponse_retry_after_seconds(const _native::capi::HttpResponse* self);
 
@@ -119,6 +122,11 @@ inline _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_pt
 inline bool _native::HttpResponse::is_complete() const {
     auto result = _native::capi::fatoora_HttpResponse_is_complete(this->AsFFI());
     return result;
+}
+
+inline std::optional<uint32_t> _native::HttpResponse::exceeded_limit() const {
+    auto result = _native::capi::fatoora_HttpResponse_exceeded_limit(this->AsFFI());
+    return result.is_ok ? std::optional<uint32_t>(result.ok) : std::nullopt;
 }
 
 inline std::optional<uint32_t> _native::HttpResponse::retry_after_seconds() const {

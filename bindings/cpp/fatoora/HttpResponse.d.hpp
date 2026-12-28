@@ -60,6 +60,14 @@ public:
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> mark_incomplete();
 
   /**
+   * Say that the body of a response that you made yourself was not read to the end,
+   * because it is larger than `limit` bytes. The response is then not complete, and
+   * decoding it gives the error for a response that is too large, which the same
+   * request gets again until the limit is raised.
+   */
+  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> mark_too_large(uint32_t limit);
+
+  /**
    * The HTTP status.
    */
   inline uint16_t status() const;
@@ -89,6 +97,13 @@ public:
    * store that it is incomplete too.
    */
   inline bool is_complete() const;
+
+  /**
+   * The limit in bytes, if the body was not read to the end because it is larger than
+   * that, or null: for a complete body and for one that broke off. Store it with an
+   * incomplete response, because the two give different errors.
+   */
+  inline std::optional<uint32_t> exceeded_limit() const;
 
   /**
    * How many seconds the server asks you to wait, from the `Retry-After` header, or

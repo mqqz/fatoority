@@ -132,6 +132,29 @@ public partial class ZatcaHttpResponse: IDisposable
         }
     }
 
+    /// <exception cref="FatooraException"></exception>
+    private void MarkTooLarge(uint limit)
+    {
+        unsafe
+        {
+            BorrowLease<Raw.ZatcaHttpResponse>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Exclusive);
+                var result = Raw.ZatcaHttpResponse.MarkTooLarge(selfLease!.Ptr, limit);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return;
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
     public ushort Status
     {
         get
@@ -258,6 +281,27 @@ public partial class ZatcaHttpResponse: IDisposable
                 {
                     selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
                     return Raw.ZatcaHttpResponse.IsComplete(selfLease!.Ptr);
+                }
+                finally
+                {
+                    selfLease?.Release();
+                }
+            }
+        }
+    }
+
+    private uint? ExceededLimitBytes
+    {
+        get
+        {
+            unsafe
+            {
+                BorrowLease<Raw.ZatcaHttpResponse>? selfLease = null;
+                try
+                {
+                    selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                    var result = Raw.ZatcaHttpResponse.ExceededLimit(selfLease!.Ptr);
+                    return result.IsSome ? result.Value : (uint?)null;
                 }
                 finally
                 {

@@ -994,6 +994,37 @@ test('a stored incomplete response is decoded without its request', () => {
   assert.throws(() => sdk.ValidationResponse.decodeHttpResponse(Clearance, { status: 200, body: accepted }), TypeError);
 });
 
+test('a stored response keeps why it is incomplete', () => {
+  const accepted = Buffer.from('{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}');
+  // What an application stores, and the response that it makes of it later.
+  const restart = (response) => {
+    const row = JSON.stringify([response.status, response.isComplete, response.exceededLimit, response.retryAfterMs]);
+    const [status, isComplete, exceededLimit, retryAfterMs] = JSON.parse(row);
+    const headers = retryAfterMs === null ? {} : { 'retry-after': String(retryAfterMs / 1000) };
+    return new sdk.HttpResponse(status, headers, response.body, { isComplete, exceededLimit });
+  };
+  const facts = (response) => {
+    try { return sdk.ValidationResponse.decodeHttpResponse(sdk.InvoiceOperation.Reporting, response).outcome; }
+    catch (e) { return [e.constructor.name, e.details.type, e.details.limit ?? null, e.isTransient, e.shouldResendToConfirm, e.retryAfterMs]; }
+  };
+  const tooLarge = new sdk.HttpResponse(200, {}, accepted, { exceededLimit: 16 });
+  assert.deepEqual([tooLarge.isComplete, tooLarge.exceededLimit], [false, 16]);
+  assert.deepEqual(facts(tooLarge), ['NetworkError', 'api_response_too_large', 16, false, true, null]);
+  const cut = new sdk.HttpResponse(208, {}, Buffer.from('{'), { isComplete: false });
+  assert.deepEqual([cut.isComplete, cut.exceededLimit], [false, null]);
+  assert.deepEqual(facts(cut).slice(1, 4), ['api_response_read', null, true]);
+  const slow = new sdk.HttpResponse(429, { Date: 'Mon, 28 Dec 2026 10:00:00 GMT', 'Retry-After': 'Mon, 28 Dec 2026 10:01:30 GMT' }, new Uint8Array());
+  assert.deepEqual(facts(slow).slice(3), [true, true, 90_000]);
+  const duplicate = new sdk.HttpResponse(409, {}, new Uint8Array());
+  assert.equal(duplicate.exceededLimit, null);
+  assert.equal(facts(duplicate), sdk.InvoiceOutcome.Duplicate);
+  const refused = new sdk.HttpResponse(409, {}, Buffer.from('{'), { exceededLimit: 16 });
+  for (const response of [tooLarge, cut, slow, duplicate, refused]) assert.deepEqual(facts(restart(response)), facts(response));
+  for (const exceededLimit of [-1, 1.5, 2 ** 32, '16', true]) {
+    assert.throws(() => new sdk.HttpResponse(200, {}, accepted, { exceededLimit }), /^TypeError: exceededLimit must be null or a whole number of bytes/);
+  }
+});
+
 test('a response from another HTTP client keeps its headers', () => {
   const client = new sdk.ZatcaClient(config);
   const request = client.prepareRequestProductionCsid(ccsid());

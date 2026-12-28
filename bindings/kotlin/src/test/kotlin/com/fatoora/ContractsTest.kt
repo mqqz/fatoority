@@ -893,8 +893,24 @@ class ContractsTest {
             assertEquals(503 to java.time.Duration.ofSeconds(7), error.httpStatus to error.retryAfter)
         }
         ZatcaHttpResponse.create(208, emptyMap(), ByteArray(0), isComplete = false).use { cut ->
-            assertFailsWith<NetworkException> { ValidationResponse.decodeResponse(InvoiceOperation.Clearance, cut) }
+            assertNull(cut.exceededLimit)
+            val error = assertFailsWith<NetworkException> { ValidationResponse.decodeResponse(InvoiceOperation.Clearance, cut) }
+            assertTrue(error.isTransient)
         }
+        // A stored answer keeps why it is incomplete: too large is another error than broken off.
+        ZatcaHttpResponse.create(208, emptyMap(), ByteArray(0), exceededLimit = 16).use { tooLarge ->
+            assertFalse(tooLarge.isComplete)
+            assertEquals(16L, tooLarge.exceededLimit)
+            ZatcaHttpResponse.create(tooLarge.status, emptyMap(), ByteArray(0), tooLarge.isComplete, tooLarge.exceededLimit).use { restored ->
+                assertEquals(16L, restored.exceededLimit)
+                for (stored in listOf(tooLarge, restored)) {
+                    val error = assertFailsWith<NetworkException> { ValidationResponse.decodeResponse(InvoiceOperation.Clearance, stored) }
+                    assertFalse(error.isTransient)
+                    assertTrue(error.shouldResendToConfirm)
+                }
+            }
+        }
+        assertFailsWith<IllegalArgumentException> { ZatcaHttpResponse.create(208, emptyMap(), ByteArray(0), exceededLimit = -1) }
         assertFailsWith<ParseException> { ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, ByteArray(0)) }
 
         fun answer(disposition: String) =

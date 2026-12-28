@@ -250,8 +250,14 @@ public class JavaContractsTest {
         }
         // Not the whole answer, even if it looks like one.
         for (int status : new int[] {200, 208}) {
+            try (ZatcaHttpResponse tooLarge = ZatcaHttpResponse.create(status, none, accepted, false, 16L)) {
+                assertEquals(Long.valueOf(16), tooLarge.getExceededLimit());
+                try { ValidationResponse.decodeResponse(InvoiceOperation.Clearance, tooLarge).close(); fail("Expected NetworkException"); }
+                catch (NetworkException e) { assertFalse(e.isTransient()); }
+            }
             try (ZatcaHttpResponse stored = ZatcaHttpResponse.create(status, none, accepted, false)) {
                 assertFalse(stored.isComplete());
+                assertNull(stored.getExceededLimit());
                 try { ValidationResponse.decodeResponse(InvoiceOperation.Clearance, stored).close(); fail("Expected NetworkException"); }
                 catch (NetworkException e) { assertEquals(Integer.valueOf(status), e.getHttpStatus()); assertTrue(e.shouldResendToConfirm()); }
             }

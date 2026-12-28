@@ -2,20 +2,25 @@ import com.fatoora.*
 import java.io.File
 
 // --8<-- [start:store]
-/** Keeps an answer, also one that broke off. A database row with four columns works as well. */
+/** Keeps an answer, also one that broke off or is too large. A database row with six columns works as well. */
 fun store(operation: InvoiceOperation, response: ZatcaHttpResponse) {
     File("response.body").writeBytes(response.body().use { it.toByteArray() })
-    File("response.txt").writeText("$operation ${response.status} ${response.isComplete}")
+    File("response.txt").writeText(
+        "$operation ${response.status} ${response.isComplete} ${response.exceededLimit} ${response.retryAfter?.seconds}")
 }
 
 /**
- * Reads the answer again. This needs no client, invoice or credentials. An answer that broke
- * off throws an exception, and never gives the outcome of the part that arrived.
+ * Reads the answer again. This needs no client, invoice or credentials. An incomplete answer
+ * throws the same exception as before, and never gives the outcome of the part that arrived.
  */
 fun load(): ValidationResponse {
-    val (operation, status, isComplete) = File("response.txt").readText().split(" ")
+    val (operation, status, isComplete, exceededLimit, wait) = File("response.txt").readText().split(" ")
     val body = File("response.body").readBytes()
-    return ZatcaHttpResponse.create(status.toInt(), emptyMap(), body, isComplete.toBooleanStrict()).use {
+    // An exception keeps how long the server asked you to wait. A missing value was written as "null".
+    val headers = if (wait == "null") emptyMap() else mapOf("Retry-After" to listOf(wait))
+    return ZatcaHttpResponse.create(
+        status.toInt(), headers, body, isComplete.toBooleanStrict(), exceededLimit.toLongOrNull(),
+    ).use {
         ValidationResponse.decodeResponse(InvoiceOperation.valueOf(operation), it)
     }
 }

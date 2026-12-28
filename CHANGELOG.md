@@ -96,6 +96,14 @@ The old names still work and are deprecated.
 
 #### Added
 
+- `HttpResponse::exceeded_limit` gives the limit of a response whose body is larger than
+  it, and `None` for a complete body and for one that broke off. Store it with an
+  incomplete response and give it back with `too_large`. `is_complete` alone could not
+  tell the two apart, so a stored response that was too large came back as one that broke
+  off: `ResponseRead` instead of `ResponseTooLarge`, with `is_transient()` true, although
+  the same request gets the same error until the limit is raised. The example for stored
+  responses now keeps the limit and the time to wait, so an HTTP 429 also keeps its
+  `retry_after`.
 - `ZatcaError::outcome` gives what ZATCA decided about the invoice, if the error is its
   answer: the same `InvoiceOutcome` as `ValidationResponse::outcome`. A rejection with
   HTTP 400 is an error and one with HTTP 200 is a response, and both are now asked in the
@@ -380,6 +388,15 @@ The old names still work and are deprecated.
 
 #### Added
 
+- A response says which limit its body exceeded: `exceeded_limit` in each language's
+  spelling, and `fatoora_http_response_exceeded_limit` in C. It is empty for a complete
+  body and for one that broke off. A response of your own takes it back: `exceeded_limit=`
+  in Python, `{ exceededLimit }` in JavaScript, `exceededLimit:` in Dart, a last argument
+  of `ZatcaHttpResponse.Create` and `create` in C#, Kotlin and Java, and
+  `fatoora_http_response_mark_too_large` in C. Store it with an incomplete response. With
+  only `is_complete`, a stored response that was too large was read again as one that broke
+  off, which is transient, although the same request gets the same error until the limit
+  is raised. The examples for stored responses now keep the limit and the time to wait.
 - An error says what ZATCA decided about the invoice, if it is ZATCA's answer: `outcome`
   in each language's spelling, and `fatoora_error_outcome` in C. A rejection with HTTP 400
   has the outcome rejected, like a response with HTTP 200. The details have it as

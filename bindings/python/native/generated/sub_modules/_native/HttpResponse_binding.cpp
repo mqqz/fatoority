@@ -13,6 +13,7 @@ void add_HttpResponse_binding(nb::module_ mod) {
     nb::class_<_native::HttpResponse> opaque(mod, "HttpResponse", nb::type_slots(_native_HttpResponse_slots), "An HTTP response as it arrived, before it is decoded. Store its status and body, with\nthe operation or environment of the request, to decode it again later.\n\nThe body can have an invoice, or the token and secret of new credentials, so protect\nit and keep it out of your logs.");
     opaque
         .def("body", std::move(maybe_op_unwrap(&_native::HttpResponse::body)), "The exact bytes of the body, or those that arrived if it is not complete.")
+        .def("exceeded_limit", &_native::HttpResponse::exceeded_limit, "The limit in bytes, if the body was not read to the end because it is larger than\nthat, or null: for a complete body and for one that broke off. Store it with an\nincomplete response, because the two give different errors.")
         .def("header", &_native::HttpResponse::header, "name"_a, "The first header with this name, in any case, or null when there is none.")
         .def("headers_json", std::move(maybe_op_unwrap(&_native::HttpResponse::headers_json)), "Every header, as a JSON list of name and value pairs.")
         .def_static("interrupted", std::move(maybe_op_unwrap(&_native::HttpResponse::interrupted)), "status"_a, "headers_json"_a, "body"_a, "message"_a)

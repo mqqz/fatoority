@@ -4,9 +4,10 @@ use std::time::Duration;
 
 /// An HTTP response as it arrived, from [`ZatcaClient::send`](super::ZatcaClient::send).
 ///
-/// Store the [status](Self::status), the [body](Self::body) and whether it is
-/// [complete](Self::is_complete) before you decode the response. With the operation of the
-/// request, they give the same result again later: see
+/// Store the [status](Self::status), the [body](Self::body), whether it is
+/// [complete](Self::is_complete), the [limit that it exceeded](Self::exceeded_limit) and the
+/// time to [wait](Self::retry_after) before you decode the response. With the operation of
+/// the request, they give the same result again later: see
 /// [`ValidationResponse::decode_http_response`](super::ValidationResponse::decode_http_response).
 /// For credentials, store the environment instead of the operation.
 ///
@@ -49,6 +50,7 @@ impl std::fmt::Debug for HttpResponse {
             .field("status", &self.status)
             .field("body_bytes", &self.body.len())
             .field("is_complete", &self.is_complete())
+            .field("exceeded_limit", &self.exceeded_limit())
             .finish_non_exhaustive()
     }
 }
@@ -104,7 +106,8 @@ impl HttpResponse {
     /// `limit` bytes. It is not [complete](Self::is_complete) then.
     ///
     /// Like [`interrupted`](Self::interrupted), but the result is
-    /// [`ZatcaError::ResponseTooLarge`].
+    /// [`ZatcaError::ResponseTooLarge`]. [`exceeded_limit`](Self::exceeded_limit) gives the
+    /// limit again.
     pub fn too_large(mut self, limit: usize) -> Self {
         self.unread = Some(Unread::TooLarge(limit));
         self
@@ -139,11 +142,37 @@ impl HttpResponse {
     /// Whether the whole body was read. It is not if the connection broke, the request
     /// timed out or the body is larger than the limit of the client.
     ///
-    /// If you store an incomplete response, store that it is incomplete too. It is not ZATCA's
-    /// whole answer: read it later with [`interrupted`](Self::interrupted) and
+    /// If you store an incomplete response, store that it is incomplete too, and the
+    /// [limit that it exceeded](Self::exceeded_limit). It is not ZATCA's whole answer: read it
+    /// later with [`too_large`](Self::too_large) or [`interrupted`](Self::interrupted), and
     /// [`ValidationResponse::decode_http_response`](super::ValidationResponse::decode_http_response).
     pub fn is_complete(&self) -> bool {
         self.unread.is_none()
+    }
+
+    /// The limit in bytes, if the body was not read to the end because it is larger than
+    /// that. `None` for a complete body and for one that broke off.
+    ///
+    /// The two give different errors. A body that broke off is
+    /// [`ZatcaError::ResponseRead`], and the same request can get the whole answer. One
+    /// above the limit is [`ZatcaError::ResponseTooLarge`], and the same request gets the
+    /// same error until you raise the limit. So store this with an incomplete response, and
+    /// give it back with [`too_large`](Self::too_large).
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::api::HttpResponse;
+    ///
+    /// let stored = HttpResponse::new(200, [], "{").too_large(16);
+    /// assert_eq!((stored.is_complete(), stored.exceeded_limit()), (false, Some(16)));
+    /// let cut = HttpResponse::new(200, [], "{").interrupted("the connection was lost");
+    /// assert_eq!((cut.is_complete(), cut.exceeded_limit()), (false, None));
+    /// ```
+    pub fn exceeded_limit(&self) -> Option<usize> {
+        match self.unread {
+            Some(Unread::TooLarge(limit)) => Some(limit),
+            _ => None,
+        }
     }
 
     /// How long the server asks you to wait, from the `Retry-After` header: a number of

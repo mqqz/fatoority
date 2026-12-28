@@ -18,6 +18,9 @@ internal partial struct ZatcaHttpResponse
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_HttpResponse_mark_incomplete", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError MarkIncomplete(ZatcaHttpResponse* handle);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_HttpResponse_mark_too_large", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError MarkTooLarge(ZatcaHttpResponse* handle, uint limit);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_HttpResponse_status", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern ushort Status(ZatcaHttpResponse* handle);
 
@@ -33,6 +36,9 @@ internal partial struct ZatcaHttpResponse
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_HttpResponse_is_complete", CallingConvention = CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.U1)]
     internal static unsafe extern bool IsComplete(ZatcaHttpResponse* handle);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_HttpResponse_exceeded_limit", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatOptionUInt ExceededLimit(ZatcaHttpResponse* handle);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_HttpResponse_retry_after_seconds", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatOptionUInt RetryAfterSeconds(ZatcaHttpResponse* handle);

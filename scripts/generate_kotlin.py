@@ -240,6 +240,7 @@ PRIVATE_METHODS = {
     ("Xml", "validateZatcaWithPreviousInvoiceHash"): "validateZatcaWithPreviousInvoiceHash",
     ("ZatcaHttpResponse", "addHeader"): "addHeader",
     ("ZatcaHttpResponse", "markIncomplete"): "markIncomplete",
+    ("ZatcaHttpResponse", "markTooLarge"): "markTooLarge",
     ("ZatcaHttpResponse", "new_"): "createWithoutHeaders",
 }
 # The exact value of an object as text, with which its plain copy becomes the object again.
@@ -270,18 +271,22 @@ fun validateZatca(xml: String, options: ZatcaValidationOptions? = null): ZatcaVa
  *   `HttpURLConnection` has for the status line is left out.
  * @param isComplete Set this to `false` if part of the body is missing, because the connection
  *   broke, for example.
+ * @param exceededLimit The limit in bytes, if the body was not read to the end because it is
+ *   larger: the [exceededLimit] of a response that you stored. The response is not complete then.
  */
 @JvmStatic
 @JvmOverloads
 fun create(
     status: Int, headers: Map<out String?, List<String>>, body: ByteArray, isComplete: Boolean = true,
+    exceededLimit: Long? = null,
 ): ZatcaHttpResponse {
     val response = createWithoutHeaders(status, body)
     try {
         for ((name, values) in headers) {
             if (name != null) values.forEach { response.addHeader(name, it) }
         }
-        if (!isComplete) response.markIncomplete()
+        if (exceededLimit != null) response.markTooLarge(exceededLimit)
+        else if (!isComplete) response.markIncomplete()
         return response
     } catch (error: Throwable) {
         response.close()

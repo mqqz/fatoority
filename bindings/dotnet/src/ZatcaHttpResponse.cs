@@ -13,7 +13,8 @@ namespace Fatoora;
 /// <remarks>
 /// The body can have an invoice, or the token and secret of new credentials, so protect it and
 /// keep it out of your logs. Store <see cref="IsComplete"/> too. It is false if the connection
-/// broke, the request timed out or the body is larger than the limit.
+/// broke, the request timed out or the body is larger than the limit. In that last case
+/// <see cref="ExceededLimit"/> has the limit: store it as well, because the error is another one.
 /// </remarks>
 public partial class ZatcaHttpResponse
 {
@@ -30,11 +31,17 @@ public partial class ZatcaHttpResponse
     /// Pass <see langword="false"/> if part of the body is missing, because the connection broke, for
     /// example.
     /// </param>
+    /// <param name="exceededLimit">
+    /// The limit in bytes, if the body was not read to the end because it is larger: the
+    /// <see cref="ExceededLimit"/> of a response that you stored. The response is not complete then.
+    /// </param>
     public static ZatcaHttpResponse Create(
         ushort status, IEnumerable<KeyValuePair<string, IEnumerable<string>>> headers, byte[] body,
-        bool isComplete = true)
+        bool isComplete = true, long? exceededLimit = null)
     {
         ArgumentNullException.ThrowIfNull(headers);
+        if (exceededLimit is < 0 or > uint.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(exceededLimit));
         var response = CreateWithoutHeaders(status, body);
         try
         {
@@ -45,7 +52,9 @@ public partial class ZatcaHttpResponse
                     response.AddHeader(name, value);
                 }
             }
-            if (!isComplete)
+            if (exceededLimit is { } limit)
+                response.MarkTooLarge((uint)limit);
+            else if (!isComplete)
                 response.MarkIncomplete();
             return response;
         }
@@ -55,6 +64,17 @@ public partial class ZatcaHttpResponse
             throw;
         }
     }
+
+    /// <summary>
+    /// The limit in bytes, if the body was not read to the end because it is larger, or
+    /// <see langword="null"/>: for a complete body and for one that broke off.
+    /// </summary>
+    /// <remarks>
+    /// The two give different exceptions. A body that broke off can be asked for again, and one
+    /// above the limit comes again until you raise
+    /// <see cref="ZatcaClientOptions.MaxResponseBytes"/>. So store this with an incomplete response.
+    /// </remarks>
+    public long? ExceededLimit => ExceededLimitBytes;
 
     /// <summary>
     /// How long the server asks you to wait, from the <c>Retry-After</c> header, or

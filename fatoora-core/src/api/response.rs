@@ -341,7 +341,9 @@ impl ValidationResponse {
     /// For a complete response this is [`decode_response`](Self::decode_response), and an
     /// error also has the time to [wait](super::HttpResponse::retry_after) from the headers.
     /// Use it for a stored response of which part of the body is missing: `decode_response`
-    /// would take those bytes for the whole answer.
+    /// would take those bytes for the whole answer. Give a body that was above the limit its
+    /// [limit](super::HttpResponse::exceeded_limit) again with
+    /// [`too_large`](super::HttpResponse::too_large), so that the error is the same as before.
     ///
     /// An error status is read from the status alone if the body is not complete, except
     /// HTTP 400 and 409, and HTTP 303 for a clearance: their body says more, and the same

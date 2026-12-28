@@ -383,10 +383,12 @@
       "headers",
       "body",
       "*",
-      "is_complete"
+      "is_complete",
+      "exceeded_limit"
     ],
     "body": "property",
     "close": [],
+    "exceeded_limit": "property",
     "header": [
       "name"
     ],

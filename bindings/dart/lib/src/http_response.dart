@@ -14,12 +14,15 @@ final class ZatcaHttpResponse {
   /// [ValidationResponse.decodeHttpResponse]. With its [headers], an exception has
   /// [FatooraException.retryAfter], which [PreparedRequest.decode] cannot know.
   /// Set [isComplete] to false if part of the body is missing, because the
-  /// connection broke, for example.
+  /// connection broke, for example. Set [exceededLimit], in bytes, if the body was
+  /// not read to the end because it is larger: the [exceededLimit] of a response
+  /// that you stored. The response is not complete then.
   factory ZatcaHttpResponse({
     required int status,
     required Map<String, String> headers,
     required List<int> body,
     bool isComplete = true,
+    int? exceededLimit,
   }) => ZatcaHttpResponse._(
     _unsigned(status, 0xFFFF, 'status'),
     Map.unmodifiable({
@@ -28,6 +31,10 @@ final class ZatcaHttpResponse {
     }),
     body is Uint8List ? body : Uint8List.fromList(_bytes(body)),
     isCut: !isComplete,
+    exceededLimit: switch (exceededLimit) {
+      final limit? => _unsigned(limit, 0xFFFFFFFF, 'exceededLimit'),
+      null => null,
+    },
   );
 
   ZatcaHttpResponse._(
@@ -38,7 +45,7 @@ final class ZatcaHttpResponse {
     int? exceededLimit,
     bool isCut = false,
   }) : _failure = failure,
-       _exceededLimit = exceededLimit,
+       exceededLimit = exceededLimit,
        isComplete = !isCut && failure == null && exceededLimit == null;
 
   /// The HTTP status.
@@ -54,13 +61,19 @@ final class ZatcaHttpResponse {
   /// Why the rest of the body is missing, if reading it failed.
   final NetworkException? _failure;
 
-  /// The limit, if the body is larger.
-  final int? _exceededLimit;
+  /// The limit in bytes, if the body was not read to the end because it is
+  /// larger, or null: for a complete body and for one that broke off.
+  ///
+  /// The two give different exceptions. A body that broke off can be asked for
+  /// again, and one above the limit comes again until you raise the limit. So
+  /// store this with an incomplete response.
+  final int? exceededLimit;
 
   /// Whether the whole body was read.
   ///
   /// It is not if the connection broke, the request timed out or the body is
-  /// larger than the limit. If you store an incomplete response, store this too.
+  /// larger than the limit. If you store an incomplete response, store this and
+  /// [exceededLimit] too.
   final bool isComplete;
 
   /// How long the server asks you to wait, from the `Retry-After` header, or null
@@ -79,7 +92,7 @@ final class ZatcaHttpResponse {
     final headers = jsonEncode([
       for (final MapEntry(:key, :value) in this.headers.entries) [key, value],
     ]);
-    final native = switch (_exceededLimit) {
+    final native = switch (exceededLimit) {
       final limit? => raw.HttpResponse.tooLarge(status, headers, body, limit),
       null when !isComplete => raw.HttpResponse.interrupted(
         status,
