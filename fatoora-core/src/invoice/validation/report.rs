@@ -6,7 +6,19 @@ use serde::{Deserialize, Serialize};
 ///
 /// An absent layer makes no claim. An empty issue list only means that the listed
 /// layers found no issues; it does not establish complete invoice compliance.
+///
+/// A report that is dropped can have errors, so that is a warning:
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// use fatoora_core::invoice::validation::{Validator, XmlValidationError};
+///
+/// fn main() -> Result<(), XmlValidationError> {
+///     Validator::new().validate_xml_report("<Invoice/>")?;
+///     Ok(())
+/// }
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[must_use = "a report can have errors: check has_errors()"]
 pub struct ValidationReport {
     /// Layers whose checks completed; only these are covered by `issues`.
     pub layers_checked: Vec<ValidationLayer>,

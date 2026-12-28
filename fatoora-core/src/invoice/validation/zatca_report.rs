@@ -122,7 +122,19 @@ pub struct ZatcaStageReport {
 ///
 /// Completion and validity describe only this local profile. They do not
 /// establish acceptance by a remote service or certificate issuer trust.
+///
+/// A report that is dropped can be of an invalid invoice, so that is a warning:
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// use fatoora_core::invoice::validation::{Validator, ZatcaValidationError};
+///
+/// fn main() -> Result<(), ZatcaValidationError> {
+///     Validator::new().validate_zatca("<Invoice/>", &Default::default())?;
+///     Ok(())
+/// }
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[must_use = "a report can be of an invalid invoice: check is_valid()"]
 pub struct ZatcaValidationReport {
     /// Version of this report's serialized format.
     pub schema_version: u32,
