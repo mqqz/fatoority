@@ -721,6 +721,22 @@ compliance.Dispose(); client.Dispose();
         try { ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, unavailable).Dispose(); throw new Exception("Expected an error"); }
         catch (ApiException error) { Check(error.HttpStatus == 503 && error.RetryAfter == TimeSpan.FromSeconds(7), "The status says enough"); }
     }
+    // A stored answer keeps why it is incomplete: too large is another error than broken off.
+    using (var limitExceeded = ZatcaHttpResponse.Create(200, [], acceptedBody, exceededLimit: 16))
+    using (var limitRestored = ZatcaHttpResponse.Create(limitExceeded.Status, [], Copy(limitExceeded.Body()), limitExceeded.IsComplete, limitExceeded.ExceededLimit))
+    using (var limitBroken = ZatcaHttpResponse.Create(200, [], acceptedBody, isComplete: false))
+    using (var limitWhole = ZatcaHttpResponse.Create(200, [], acceptedBody))
+    {
+        Check(!limitExceeded.IsComplete && limitExceeded.ExceededLimit == 16 && limitRestored.ExceededLimit == 16, "The limit of a stored response");
+        Check(limitBroken.ExceededLimit is null && limitWhole.ExceededLimit is null, "No limit without a response that is too large");
+        foreach (var (stored, transient) in new[] { (limitExceeded, false), (limitRestored, false), (limitBroken, true) })
+        {
+            try { ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, stored).Dispose(); throw new Exception("Expected an error"); }
+            catch (NetworkException error) { Check(error.IsTransient == transient && error.ShouldResendToConfirm, "Too large is not transient"); }
+        }
+        Throws<ArgumentOutOfRangeException>(() => ZatcaHttpResponse.Create(200, [], acceptedBody, exceededLimit: -1));
+        Throws<ArgumentOutOfRangeException>(() => ZatcaHttpResponse.Create(200, [], acceptedBody, exceededLimit: 1L << 32));
+    }
     using (var savedCsr = Csr.FromPem(otpCsr.ToPem()))
     {
         Check(savedCsr.ToPem() == otpCsr.ToPem(), "Saved CSR");

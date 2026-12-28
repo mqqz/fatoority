@@ -26,6 +26,9 @@ fatoora_HttpResponse_add_header_result fatoora_HttpResponse_add_header(HttpRespo
 typedef struct fatoora_HttpResponse_mark_incomplete_result {union { BindingError* err;}; bool is_ok;} fatoora_HttpResponse_mark_incomplete_result;
 fatoora_HttpResponse_mark_incomplete_result fatoora_HttpResponse_mark_incomplete(HttpResponse* self);
 
+typedef struct fatoora_HttpResponse_mark_too_large_result {union { BindingError* err;}; bool is_ok;} fatoora_HttpResponse_mark_too_large_result;
+fatoora_HttpResponse_mark_too_large_result fatoora_HttpResponse_mark_too_large(HttpResponse* self, uint32_t limit);
+
 uint16_t fatoora_HttpResponse_status(const HttpResponse* self);
 
 typedef struct fatoora_HttpResponse_headers_json_result {union { BindingError* err;}; bool is_ok;} fatoora_HttpResponse_headers_json_result;
@@ -38,6 +41,9 @@ typedef struct fatoora_HttpResponse_body_result {union {Bytes* ok; BindingError*
 fatoora_HttpResponse_body_result fatoora_HttpResponse_body(const HttpResponse* self);
 
 bool fatoora_HttpResponse_is_complete(const HttpResponse* self);
+
+typedef struct fatoora_HttpResponse_exceeded_limit_result {union {uint32_t ok; }; bool is_ok;} fatoora_HttpResponse_exceeded_limit_result;
+fatoora_HttpResponse_exceeded_limit_result fatoora_HttpResponse_exceeded_limit(const HttpResponse* self);
 
 typedef struct fatoora_HttpResponse_retry_after_seconds_result {union {uint32_t ok; }; bool is_ok;} fatoora_HttpResponse_retry_after_seconds_result;
 fatoora_HttpResponse_retry_after_seconds_result fatoora_HttpResponse_retry_after_seconds(const HttpResponse* self);

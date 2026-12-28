@@ -1039,6 +1039,19 @@ static void own_response(void) {
     assert(fatoora_http_response_is_complete(response, &complete, &error) == FATOORA_OK && !complete);
     assert(fatoora_validation_response_decode_http_response(FATOORA_OPERATION_CLEARANCE, response, &validation, &error) == FATOORA_NETWORK && !validation);
     assert(fatoora_error_http_status(error) == 208 && fatoora_error_should_resend_to_confirm(error));
+    /* Broken off: the same request can get the whole answer. Too large is another error. */
+    uint32_t limit = 7;
+    bool too_large = true;
+    assert(fatoora_http_response_exceeded_limit(response, &limit, &too_large, NULL) == FATOORA_OK && !too_large);
+    assert(fatoora_error_is_transient(error));
+    fatoora_error_free(error);
+    error = NULL;
+    assert(fatoora_http_response_mark_too_large(response, 16, &error) == FATOORA_OK);
+    assert(fatoora_http_response_is_complete(response, &complete, &error) == FATOORA_OK && !complete);
+    assert(fatoora_http_response_exceeded_limit(response, &limit, &too_large, &error) == FATOORA_OK && too_large && limit == 16);
+    assert(fatoora_validation_response_decode_http_response(FATOORA_OPERATION_CLEARANCE, response, &validation, &error) == FATOORA_NETWORK && !validation);
+    assert(!fatoora_error_is_transient(error) && fatoora_error_should_resend_to_confirm(error));
+    assert(strstr(fatoora_error_details_json(error), "api_response_too_large"));
     fatoora_error_free(error);
     error = NULL;
     fatoora_http_response_free(response);

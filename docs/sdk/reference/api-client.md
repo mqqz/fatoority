@@ -503,6 +503,8 @@ result. Store the answer, and read it again whenever you need it:
 | The HTTP status | A duplicate, for example, only shows in the status. Its body can be empty. |
 | The body, byte for byte | It has everything else |
 | Whether the body is complete | The connection can break in the middle. What arrived is not ZATCA's answer, but it shows that ZATCA answered. |
+| The limit that the body exceeded, if it did | An answer that is too large is another error than one that broke off: the same request gets it again until you raise the limit. |
+| How long the server asks you to wait, if it says | An error such as HTTP 429 has it from the headers, which the body does not have. |
 
 Reading needs no client, no credentials and no invoice, and sends nothing. You get the same
 response as the first time, or the same error. If the body claims to have another status or operation, that is
@@ -620,33 +622,38 @@ Sending gives you a response for **every** HTTP status, so you can also store a 
 you decode it.
 
 {% set names = {
-  "rust": ["status()", "body()", "is_complete()", "headers()` and `header(name)", "retry_after()"],
-  "python": ["status", "body", "is_complete", "headers` and `header(name)", "retry_after"],
-  "javascript": ["status", "body", "isComplete", "headers", "retryAfterMs"],
-  "csharp": ["Status", "Body()", "IsComplete", "HeadersJson` and `Header(name)", "RetryAfter"],
-  "kotlin": ["status", "body()", "isComplete", "headersJson` and `header(name)", "retryAfter"],
-  "java": ["getStatus()", "body()", "isComplete()", "getHeadersJson()` and `header(name)", "getRetryAfter()"],
-  "dart": ["status", "body", "isComplete", "headers", "retryAfter"],
-  "c": ["fatoora_http_response_status", "fatoora_http_response_body", "fatoora_http_response_is_complete", "fatoora_http_response_headers_json` and `fatoora_http_response_header", "fatoora_http_response_retry_after_seconds"],
+  "rust": ["status()", "body()", "is_complete()", "headers()` and `header(name)", "retry_after()", "exceeded_limit()"],
+  "python": ["status", "body", "is_complete", "headers` and `header(name)", "retry_after", "exceeded_limit"],
+  "javascript": ["status", "body", "isComplete", "headers", "retryAfterMs", "exceededLimit"],
+  "csharp": ["Status", "Body()", "IsComplete", "HeadersJson` and `Header(name)", "RetryAfter", "ExceededLimit"],
+  "kotlin": ["status", "body()", "isComplete", "headersJson` and `header(name)", "retryAfter", "exceededLimit"],
+  "java": ["getStatus()", "body()", "isComplete()", "getHeadersJson()` and `header(name)", "getRetryAfter()", "getExceededLimit()"],
+  "dart": ["status", "body", "isComplete", "headers", "retryAfter", "exceededLimit"],
+  "c": ["fatoora_http_response_status", "fatoora_http_response_body", "fatoora_http_response_is_complete", "fatoora_http_response_headers_json` and `fatoora_http_response_header", "fatoora_http_response_retry_after_seconds", "fatoora_http_response_exceeded_limit"],
 }[slug] %}
 | {{ "Function" if slug == "c" else "On the response" }} | Content |
 | --- | --- |
 | `{{ names[0] }}` | The HTTP status |
 | `{{ names[1] }}` | The bytes of the body, unchanged. If the body is not complete, the part that arrived. |
 | `{{ names[2] }}` | Whether the whole body arrived. If you store an answer that broke off, [store this too](#incomplete-responses). |
+| `{{ names[5] }}` | The limit in bytes, if the body was not read to the end because it is larger. Nothing for a complete body and for one that broke off. [Store this too](#incomplete-responses). |
 | `{{ names[3] }}` | All headers. If the gateway sends a request ID, it is here, and it helps when you ask ZATCA for support. |
 | `{{ names[4] }}` | How long the server asks you to wait, from the `Retry-After` header, if it is there |
 
 #### An answer that broke off { #incomplete-responses }
 
 An answer without its whole body still has a status, and that can tell you what to do next. So store it too, with
-the fact that it is not complete, and say so when you decode it:
+the fact that it is not complete and the limit that it exceeded, and give both back when you decode it. A body
+that broke off and one above the limit are different errors: the same request can get the whole body of the
+first, and gets the second again until you [raise the limit](#client-settings).
 
 === "Rust"
 
     ```rust
     let mut response = HttpResponse::new(status, [], body);
-    if !is_complete {
+    if let Some(limit) = exceeded_limit {
+        response = response.too_large(limit);
+    } else if !is_complete {
         response = response.interrupted("the stored body is incomplete");
     }
     let result = ValidationResponse::decode_http_response(operation, &response);
@@ -655,28 +662,28 @@ the fact that it is not complete, and say so when you decode it:
 === "Python"
 
     ```python
-    response = HttpResponse(status, {}, body, is_complete=is_complete)
+    response = HttpResponse(status, {}, body, is_complete=is_complete, exceeded_limit=exceeded_limit)
     result = ValidationResponse.decode_http_response(operation, response)
     ```
 
 === "JavaScript"
 
     ```javascript
-    const response = new HttpResponse(status, {}, body, { isComplete });
+    const response = new HttpResponse(status, {}, body, { isComplete, exceededLimit });
     const result = ValidationResponse.decodeHttpResponse(operation, response);
     ```
 
 === "C#"
 
     ```csharp
-    using var response = ZatcaHttpResponse.Create(status, [], body, isComplete);
+    using var response = ZatcaHttpResponse.Create(status, [], body, isComplete, exceededLimit);
     using var result = ValidationResponse.DecodeResponse(operation, response);
     ```
 
 === "Kotlin"
 
     ```kotlin
-    ZatcaHttpResponse.create(status, emptyMap(), body, isComplete).use { response ->
+    ZatcaHttpResponse.create(status, emptyMap(), body, isComplete, exceededLimit).use { response ->
         val result = ValidationResponse.decodeResponse(operation, response)
     }
     ```
@@ -684,7 +691,7 @@ the fact that it is not complete, and say so when you decode it:
 === "Java"
 
     ```java
-    try (ZatcaHttpResponse response = ZatcaHttpResponse.create(status, Collections.emptyMap(), body, isComplete);
+    try (ZatcaHttpResponse response = ZatcaHttpResponse.create(status, Collections.emptyMap(), body, isComplete, exceededLimit);
          ValidationResponse result = ValidationResponse.decodeResponse(operation, response)) {
         // Use the result.
     }
@@ -698,6 +705,7 @@ the fact that it is not complete, and say so when you decode it:
       headers: {},
       body: body,
       isComplete: isComplete,
+      exceededLimit: exceededLimit,
     );
     final result = ValidationResponse.decodeHttpResponse(operation, response);
     ```
@@ -707,8 +715,10 @@ the fact that it is not complete, and say so when you decode it:
     ```c
     FatooraHttpResponse *response = NULL;
     FatooraValidationResponse *result = NULL;
+    /* has_limit and limit are what fatoora_http_response_exceeded_limit gave. */
     if (fatoora_http_response_new(status, body, body_len, &response, &error) == FATOORA_OK &&
-        (is_complete || fatoora_http_response_mark_incomplete(response, &error) == FATOORA_OK)) {
+        (has_limit ? fatoora_http_response_mark_too_large(response, limit, &error) == FATOORA_OK
+                   : is_complete || fatoora_http_response_mark_incomplete(response, &error) == FATOORA_OK)) {
         fatoora_validation_response_decode_http_response(operation, response, &result, &error);
     }
     fatoora_validation_response_free(result);
@@ -716,7 +726,7 @@ the fact that it is not complete, and say so when you decode it:
     ```
 
 This follows the same rules as decoding with the prepared request. An incomplete answer is never accepted and
-never a duplicate. If the body matters, you get {% if slug == "rust" %}`ZatcaError::ResponseRead`{% elif slug == "c" %}`FATOORA_NETWORK`{% else %}a `Network{{ "Error" if slug in ("python", "javascript") else "Exception" }}`{% endif %}. If it does not, such as for HTTP 503,
+never a duplicate. If the body matters, you get {% if slug == "rust" %}`ZatcaError::ResponseRead`, or `ResponseTooLarge` with the limit{% elif slug == "c" %}`FATOORA_NETWORK`{% else %}a `Network{{ "Error" if slug in ("python", "javascript") else "Exception" }}`{% endif %}{% if slug != "rust" %}, of the type `api_response_read` or `api_response_too_large`{% endif %}. If it does not, such as for HTTP 503,
 you get the error of the status. The error [says whether to send the same signed XML again](#resubmission). Decoding from only
 the status and the body cannot know that a part is missing, so only do that with a complete body.
 
@@ -1362,7 +1372,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | --- | --- |
     | `client.send(request)` | `HttpResponse`: [the answer as it came](#send) |
     | `request.decode_response(response)` | What the HTTP method returns, from an `HttpResponse` |
-    | `HttpResponse(status: int, headers, body: bytes, *, is_complete: bool = True)` | An answer to [your own HTTP client](#http-failures-and-custom-transport). `headers` has `items()`, like those of most HTTP libraries, or is pairs of a name and a value. |
+    | `HttpResponse(status: int, headers, body: bytes, *, is_complete: bool = True, exceeded_limit: int | None = None)` | An answer to [your own HTTP client](#http-failures-and-custom-transport). `headers` has `items()`, like those of most HTTP libraries, or is pairs of a name and a value. |
     | `request.decode(status: int, body: bytes)` | What the HTTP method returns, without the headers |
     | `request.method` / `url` / `body` | `str` / `str` / `bytes` |
     | `request.headers` | `list[tuple[str, str]]`. They contain your credentials, so do not log them. |
@@ -1465,7 +1475,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
 
     `await client.send(request, options = {})` gives you [the answer as it came](#send), an `HttpResponse`.
     `request.decodeResponse(response)` returns what the method above returns.
-    `new HttpResponse(status, headers, body, { isComplete: true })` makes one from [your own HTTP code](#http-failures-and-custom-transport). You can leave out the options.
+    `new HttpResponse(status, headers, body, { isComplete: true, exceededLimit: null })` makes one from [your own HTTP code](#http-failures-and-custom-transport). You can leave out the options.
 
     `request.method`, `url`, and `headersJson` are strings; `body()` returns
     `Bytes`; `toUint8Array()` copies it. `request.operation` is the `InvoiceOperation` of an
@@ -1572,7 +1582,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     `byte[]` response body, and returns what the HTTP counterpart returns.
     `client.Send(request)` returns a `ZatcaHttpResponse`, [the answer as it came](#send), and
     `request.DecodeResponse(response)` decodes it. Dispose both.
-    `ZatcaHttpResponse.Create(status, headers, body, isComplete = true)` makes one from
+    `ZatcaHttpResponse.Create(status, headers, body, isComplete = true, exceededLimit = null)` makes one from
     [your own HTTP client](#http-failures-and-custom-transport), with
     `IEnumerable<KeyValuePair<string, IEnumerable<string>>>` for the headers.
     A prepared request owns its data, so you can dispose the inputs first.
@@ -1673,7 +1683,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     `ByteArray` response body, and returns what the HTTP counterpart returns.
     `client.send(request)`, or `client.sendAsync(request)` in a coroutine, returns a `ZatcaHttpResponse`,
     [the answer as it came](#send), and `request.decodeResponse(response)` decodes it. Close both.
-    `ZatcaHttpResponse.create(status, headers, body)` makes one, complete unless you add `false`, from
+    `ZatcaHttpResponse.create(status, headers, body)` makes one, complete unless you add `false` or the limit that it exceeded, from
     [your own HTTP client](#http-failures-and-custom-transport), with a `Map<String, List<String>>` for the headers.
     A prepared request owns its data, so you can close the client and inputs first.
 
@@ -1770,7 +1780,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     `byte[]` response body, and returns what the HTTP counterpart returns.
     `client.send(request)` returns a `ZatcaHttpResponse`, [the answer as it came](#send), and
     `request.decodeResponse(response)` decodes it. Close both.
-    `ZatcaHttpResponse.create(status, headers, body)` makes one, complete unless you add `false`, from
+    `ZatcaHttpResponse.create(status, headers, body)` makes one, complete unless you add `false` or the limit that it exceeded, from
     [your own HTTP client](#http-failures-and-custom-transport), with a `Map<String, List<String>>` for the headers.
     A prepared request owns its data, so you can close the client and inputs first.
 
@@ -2019,7 +2029,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     `const FatooraHttpResponse *response`, the output pointer of the HTTP function, and `error`.
     `fatoora_http_response_new` and `fatoora_http_response_add_header` make a response from
     [your own HTTP code](#http-failures-and-custom-transport), and `fatoora_http_response_mark_incomplete` says that
-    [its body broke off](#incomplete-responses). `fatoora_validation_response_decode_http_response` decodes it with
+    [its body broke off](#incomplete-responses), or `fatoora_http_response_mark_too_large` that it is above a limit. `fatoora_validation_response_decode_http_response` decodes it with
     a `FatooraInvoiceOperation` instead of the request.
     `fatoora_http_response_retry_after_seconds` writes `uint32_t *out` and `bool *has_value`.
     The request owns its data, so you can free the client and inputs first.

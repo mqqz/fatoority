@@ -1335,6 +1335,59 @@ void main() {
         ),
       );
     }
+    // A stored answer keeps why it is incomplete: too large is another exception
+    // than broken off, and the same request gets it again.
+    final tooLarge = ZatcaHttpResponse(
+      status: 200,
+      headers: const {},
+      body: accepted,
+      exceededLimit: 16,
+    );
+    expect((tooLarge.isComplete, tooLarge.exceededLimit), (false, 16));
+    final cut = ZatcaHttpResponse(
+      status: 200,
+      headers: const {},
+      body: accepted,
+      isComplete: false,
+    );
+    expect((cut.isComplete, cut.exceededLimit), (false, null));
+    ZatcaHttpResponse restart(ZatcaHttpResponse response) => ZatcaHttpResponse(
+      status: response.status,
+      headers: {
+        if (response.retryAfter case final wait?)
+          'retry-after': '${wait.inSeconds}',
+      },
+      body: response.body,
+      isComplete: response.isComplete,
+      exceededLimit: response.exceededLimit,
+    );
+    for (final (response, transient) in [
+      (tooLarge, false),
+      (restart(tooLarge), false),
+      (cut, true),
+      (restart(cut), true),
+    ]) {
+      expect(
+        () => ValidationResponse.decodeHttpResponse(
+          InvoiceOperation.clearance,
+          response,
+        ),
+        throwsA(
+          isA<NetworkException>()
+              .having((e) => e.isTransient, 'transient', transient)
+              .having((e) => e.shouldResendToConfirm, 'resend', isTrue),
+        ),
+      );
+    }
+    expect(
+      () => ZatcaHttpResponse(
+        status: 200,
+        headers: const {},
+        body: accepted,
+        exceededLimit: -1,
+      ),
+      throwsA(isA<Error>()),
+    );
     // This status says enough, and the headers say how long to wait.
     expect(
       () => decode(

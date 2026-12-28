@@ -625,6 +625,27 @@ fn a_stored_incomplete_response_is_decoded_without_its_request() {
         .unwrap();
     assert_eq!((error.code(), error.http_status()), (7, Some(208)));
     assert!(error.should_resend_to_confirm());
+    // Broken off: the same request can get the whole answer.
+    assert!(error.is_transient() && response.exceeded_limit().is_none());
+
+    // Too large is another error, which a stored response has to keep.
+    let mut too_large = ok(HttpResponse::new(208, b""));
+    assert!(too_large.exceeded_limit().is_none());
+    ok(too_large.mark_too_large(16));
+    assert!(!too_large.is_complete());
+    assert_eq!(too_large.exceeded_limit(), Some(16));
+    let received = ok(HttpResponse::too_large(208, b"[]", b"", 16));
+    assert_eq!(received.exceeded_limit(), Some(16));
+    for stored in [&too_large, &received] {
+        let error = decode(InvoiceOperation::Clearance, stored).err().unwrap();
+        assert_eq!(error.http_status(), Some(208));
+        assert!(!error.is_transient() && error.should_resend_to_confirm());
+        let details = written(|out| error.details_json(out));
+        assert!(
+            details.contains(r#""type":"api_response_too_large""#)
+                && details.contains(r#""limit":16"#)
+        );
+    }
 }
 
 #[test]

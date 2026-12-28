@@ -31,6 +31,9 @@ def test_recovery_example_reads_a_stored_response_after_a_restart(tmp_path) -> N
 def test_recovery_example_gives_no_outcome_for_an_answer_that_broke_off(tmp_path) -> None:
     command = [sys.executable, str(RECOVERY)]
     subprocess.run(command, cwd=tmp_path, capture_output=True, check=True)
-    (tmp_path / "response.txt").write_text("REPORTING 200 False")
-    second = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True)
-    assert second.returncode == 1 and "Outcome" not in second.stdout and "NetworkError" in second.stderr
+    for details, problem in [('["REPORTING", 200, false, null, null]', "the body is incomplete"),
+                             ('["REPORTING", 200, false, 16, null]', "is larger than 16 bytes")]:
+        (tmp_path / "response.txt").write_text(details)
+        second = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True)
+        assert second.returncode == 1 and "Outcome" not in second.stdout and "NetworkError" in second.stderr
+        assert problem in second.stderr

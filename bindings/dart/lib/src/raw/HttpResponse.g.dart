@@ -138,6 +138,17 @@ final class HttpResponse implements ffi.Finalizable {
     return result;
   }
 
+  /// The limit in bytes, if the body was not read to the end because it is larger than
+  /// that, or null: for a complete body and for one that broke off. Store it with an
+  /// incomplete response, because the two give different errors.
+  int? exceededLimit() {
+    final result = _fatoora_HttpResponse_exceeded_limit(_ffi);
+    if (!result.isOk) {
+      return null;
+    }
+    return result.union.ok;
+  }
+
   /// How many seconds the server asks you to wait, from the `Retry-After` header, or
   /// null when it does not say.
   int? retryAfterSeconds() {
@@ -203,6 +214,12 @@ external _ResultOpaqueOpaque _fatoora_HttpResponse_body(ffi.Pointer<ffi.Opaque> 
 @ffi.Native<ffi.Bool Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_HttpResponse_is_complete')
 // ignore: non_constant_identifier_names
 external bool _fatoora_HttpResponse_is_complete(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultUint32Void Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_HttpResponse_exceeded_limit')
+// ignore: non_constant_identifier_names
+external _ResultUint32Void _fatoora_HttpResponse_exceeded_limit(ffi.Pointer<ffi.Opaque> self);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

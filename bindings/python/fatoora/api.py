@@ -1077,15 +1077,16 @@ class HttpResponse(_Owned):
     """An HTTP response before it is decoded: as it arrived from ``ZatcaClient.send``, or your own.
 
     Store its ``status`` and ``body``, with the ``operation`` or ``env`` of the request, to
-    decode it again later. The body can have an invoice, or the token and secret of new
-    credentials, so protect it and keep it out of your logs.
+    decode it again later. If it is not complete, store ``is_complete`` and ``exceeded_limit``
+    too. The body can have an invoice, or the token and secret of new credentials, so protect
+    it and keep it out of your logs.
     """
-    _repr_fields = ("status", "is_complete")
+    _repr_fields = ("status", "is_complete", "exceeded_limit")
     # The error for a body that broke off, from a client that sends through httpx.
     _failure: Optional[FatooraError] = None
 
     def __init__(self, status: int, headers: Union[_HasItems, Iterable[tuple[str, str]]], body: bytes,
-                 *, is_complete: bool = True):
+                 *, is_complete: bool = True, exceeded_limit: Optional[int] = None):
         """A response that you received with your own HTTP client or stored, or for a test.
 
         Pass it to ``decode_response`` of the request, or to
@@ -1094,11 +1095,17 @@ class HttpResponse(_Owned):
         like the ``headers`` of most HTTP libraries, or is pairs of a name and a value.
 
         Pass ``is_complete=False`` if part of the body is missing, because the connection
-        broke, for example.
+        broke, for example. Pass ``exceeded_limit``, in bytes, if the body was not read to the
+        end because it is larger: the ``exceeded_limit`` of a response that you stored. The
+        response is not complete then.
         """
         pairs = headers.items() if hasattr(headers, "items") else headers
         encoded = json.dumps([[name, value] for name, value in pairs])
-        if is_complete:
+        if exceeded_limit is not None:
+            if isinstance(exceeded_limit, bool) or not isinstance(exceeded_limit, int):
+                raise TypeError("exceeded_limit must be an int or None")
+            self._attach(_call(_native.HttpResponse.too_large, status, encoded, body, exceeded_limit))
+        elif is_complete:
             self._attach(_call(_native.HttpResponse.received, status, encoded, body))
         else:
             self._attach(_call(_native.HttpResponse.interrupted, status, encoded, body, "the body is incomplete"))
@@ -1142,9 +1149,19 @@ class HttpResponse(_Owned):
         """Whether the whole body was read.
 
         It is not if the connection broke, the request timed out or the body is larger than
-        the limit. If you store an incomplete response, store this too.
+        the limit. If you store an incomplete response, store this and ``exceeded_limit`` too.
         """
         return self._invoke("is_complete")
+
+    @property
+    def exceeded_limit(self) -> Optional[int]:
+        """The limit in bytes, if the body was not read to the end because it is larger.
+
+        ``None`` for a complete body and for one that broke off. The two give different
+        errors: a body that broke off can be asked for again, and one above the limit comes
+        again until you raise the limit. So store this with an incomplete response.
+        """
+        return self._invoke("exceeded_limit")
 
     @property
     def retry_after(self) -> Optional[timedelta]:

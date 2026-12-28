@@ -14,7 +14,7 @@ export const properties = {
   Config: ['env'],
   Csr: ['subjectString'],
   FinalizedInvoice: ['hash', 'xml'],
-  HttpResponse: ['status', 'headersJson', 'isComplete', 'retryAfterSeconds'],
+  HttpResponse: ['status', 'headersJson', 'isComplete', 'exceededLimit', 'retryAfterSeconds'],
   InvoiceData: ['issueTime', 'issueDate', 'paymentMeansLen', 'purchaseOrderId', 'contractId', 'paymentInstruction', 'actualDeliveryDate', 'latestDeliveryDate', 'taxCurrency', 'taxCurrencyAmount', 'adjustmentsLen', 'id', 'uuid', 'previousInvoiceHash', 'paymentMeansCode', 'currency', 'issueDatetime', 'invoiceLevelCharge', 'invoiceLevelDiscount', 'allowanceReason', 'invoiceCounter', 'vatCategory', 'flags', 'invoiceTypeKind', 'invoiceSubType', 'lineItemsLen', 'originalInvoiceReason', 'notesLen', 'billingReferencesLen'],
   InvoiceFlag: ['bit'],
   InvoiceLineItem: ['itemGrossPrice', 'itemPriceDiscount', 'itemPriceBaseQuantity', 'itemPriceBaseQuantityUnitCode', 'adjustmentsLen', 'documentReferencesLen', 'taxSubtotalsLen', 'id', 'description', 'unitCode', 'quantity', 'unitPrice', 'totalAmount', 'vatRate', 'vatAmount', 'hasVatRate', 'hasTaxTotal', 'hasGrossAmount', 'grossAmount', 'vatCategory'],

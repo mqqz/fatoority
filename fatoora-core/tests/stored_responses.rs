@@ -8,6 +8,15 @@ mod recovery {
         main()?;
         stored.then(load).transpose()
     }
+
+    /// What the example reads after it stored `response`.
+    pub fn restart(
+        operation: InvoiceOperation,
+        response: &HttpResponse,
+    ) -> Result<ValidationResponse, Box<dyn Error>> {
+        store(operation, response)?;
+        load()
+    }
 }
 
 use fatoora_core::ErrorKind;
@@ -77,9 +86,74 @@ fn the_documented_example_reads_its_response_in_a_second_run() {
     assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
     // The same body, but it is not known to be the whole answer.
     let details = std::fs::read_to_string("response.json").unwrap();
-    assert_eq!(details, r#"["Reporting",200,true]"#);
+    assert_eq!(details, r#"["Reporting",200,true,null,null]"#);
     std::fs::write("response.json", details.replace("true", "false")).unwrap();
     assert!(recovery::run().unwrap_err().to_string().contains("200"));
+
+    // What the application does with an error, before and after it stored the response.
+    let facts = |result: Result<ValidationResponse, ZatcaError>| match result {
+        Ok(response) => format!("{:?}", response.outcome()),
+        Err(error) => {
+            let limit = match &error {
+                ZatcaError::ResponseTooLarge { limit, .. } => Some(*limit),
+                _ => None,
+            };
+            format!(
+                "{} {limit:?} {:?} {} {} {:?}",
+                error.code(),
+                error.outcome(),
+                error.is_transient(),
+                error.should_resend_to_confirm(),
+                error.retry_after(),
+            )
+        }
+    };
+    let wait = || [("Retry-After".to_owned(), "120".to_owned())];
+    let dated = [
+        ("Date", "Mon, 28 Dec 2026 10:00:00 GMT"),
+        ("Retry-After", "Mon, 28 Dec 2026 10:01:30 GMT"),
+    ]
+    .map(|(name, value)| (name.to_owned(), value.to_owned()));
+    let accepted = r#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#;
+    use InvoiceOperation::{Clearance, Reporting};
+    for (operation, response, expected) in [
+        (
+            Reporting,
+            HttpResponse::new(200, [], accepted).too_large(16),
+            "api_response_too_large Some(16) None false true None",
+        ),
+        (
+            Clearance,
+            HttpResponse::new(208, [], "{").interrupted("the connection was lost"),
+            "api_response_read None None true true None",
+        ),
+        (
+            Reporting,
+            HttpResponse::new(429, wait(), "slow down"),
+            "api_response None None true true Some(120s)",
+        ),
+        (
+            Reporting,
+            HttpResponse::new(429, dated, "").too_large(16),
+            "api_response None None true true Some(90s)",
+        ),
+        (
+            Reporting,
+            HttpResponse::new(409, wait(), "{").too_large(16),
+            "api_response_too_large Some(16) None false false None",
+        ),
+        (Reporting, HttpResponse::new(409, [], ""), "Duplicate"),
+    ] {
+        let before = facts(ValidationResponse::decode_http_response(
+            operation, &response,
+        ));
+        assert_eq!(before, expected, "{response:?}");
+        let after = facts(
+            recovery::restart(operation, &response)
+                .map_err(|error| *error.downcast::<ZatcaError>().unwrap()),
+        );
+        assert_eq!(after, before, "{response:?}");
+    }
     std::env::set_current_dir(std::env::temp_dir()).unwrap();
     std::fs::remove_dir_all(folder).unwrap();
 }

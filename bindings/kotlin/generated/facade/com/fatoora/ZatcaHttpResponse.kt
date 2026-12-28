@@ -31,18 +31,22 @@ class ZatcaHttpResponse internal constructor(internal val raw: com.fatoora.raw.Z
          *   `HttpURLConnection` has for the status line is left out.
          * @param isComplete Set this to `false` if part of the body is missing, because the connection
          *   broke, for example.
+         * @param exceededLimit The limit in bytes, if the body was not read to the end because it is
+         *   larger: the [exceededLimit] of a response that you stored. The response is not complete then.
          */
         @JvmStatic
         @JvmOverloads
         fun create(
             status: Int, headers: Map<out String?, List<String>>, body: ByteArray, isComplete: Boolean = true,
+            exceededLimit: Long? = null,
         ): ZatcaHttpResponse {
             val response = createWithoutHeaders(status, body)
             try {
                 for ((name, values) in headers) {
                     if (name != null) values.forEach { response.addHeader(name, it) }
                 }
-                if (!isComplete) response.markIncomplete()
+                if (exceededLimit != null) response.markTooLarge(exceededLimit)
+                else if (!isComplete) response.markIncomplete()
                 return response
             } catch (error: Throwable) {
                 response.close()
@@ -78,6 +82,16 @@ class ZatcaHttpResponse internal constructor(internal val raw: com.fatoora.raw.Z
         }
 
     /**
+     * The limit in bytes, if the body was not read to the end because it is larger than
+     * that, or null: for a complete body and for one that broke off. Store it with an
+     * incomplete response, because the two give different errors.
+     */
+    val exceededLimit: Long?
+        get() = nativeCall(listOfNotNull(this)) {
+            raw.exceededLimit()?.let { value -> value.toLong() }
+        }
+
+    /**
      * How long the server asks you to wait, from the `Retry-After` header, or `null` when it
      * does not say.
      */
@@ -92,6 +106,10 @@ class ZatcaHttpResponse internal constructor(internal val raw: com.fatoora.raw.Z
 
     private fun markIncomplete(): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.markIncomplete())
+    }
+
+    private fun markTooLarge(limit: Long): Unit = nativeCall(listOfNotNull(this)) {
+        unwrap(raw.markTooLarge(checkedUnsigned(limit, 4294967295L).toUInt()))
     }
 
     /**

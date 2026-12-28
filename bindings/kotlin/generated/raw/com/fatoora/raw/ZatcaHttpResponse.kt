@@ -10,11 +10,13 @@ internal interface ZatcaHttpResponseLib: Library {
     fun fatoora_HttpResponse_new(status: FFIUint16, body: Slice): ResultPointerPointer
     fun fatoora_HttpResponse_add_header(handle: Pointer, name: Slice, value: Slice): ResultUnitPointer
     fun fatoora_HttpResponse_mark_incomplete(handle: Pointer): ResultUnitPointer
+    fun fatoora_HttpResponse_mark_too_large(handle: Pointer, limit: FFIUint32): ResultUnitPointer
     fun fatoora_HttpResponse_status(handle: Pointer): FFIUint16
     fun fatoora_HttpResponse_headers_json(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_HttpResponse_header(handle: Pointer, name: Slice, write: Pointer): OptionUnit
     fun fatoora_HttpResponse_body(handle: Pointer): ResultPointerPointer
     fun fatoora_HttpResponse_is_complete(handle: Pointer): Byte
+    fun fatoora_HttpResponse_exceeded_limit(handle: Pointer): OptionFFIUint32
     fun fatoora_HttpResponse_retry_after_seconds(handle: Pointer): OptionFFIUint32
 }
 /**
@@ -126,6 +128,26 @@ class ZatcaHttpResponse internal constructor (
     }
 
     /**
+     * Say that the body of a response that you made yourself was not read to the end,
+     * because it is larger than `limit` bytes. The response is then not complete, and
+     * decoding it gives the error for a response that is too large, which the same
+     * request gets again until the limit is raised.
+     */
+    fun markTooLarge(limit: UInt): Result<Unit> {
+
+        val returnVal = lib.fatoora_HttpResponse_mark_too_large(handle, FFIUint32(limit));
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            return Unit.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
      * The HTTP status.
      */
     fun status(): UShort {
@@ -205,6 +227,17 @@ class ZatcaHttpResponse internal constructor (
 
         val returnVal = lib.fatoora_HttpResponse_is_complete(handle);
         return (returnVal > 0)
+    }
+
+    /**
+     * The limit in bytes, if the body was not read to the end because it is larger than
+     * that, or null: for a complete body and for one that broke off. Store it with an
+     * incomplete response, because the two give different errors.
+     */
+    fun exceededLimit(): UInt? {
+
+        val returnVal = lib.fatoora_HttpResponse_exceeded_limit(handle);
+        return returnVal.option()?.toUInt()
     }
 
     /**

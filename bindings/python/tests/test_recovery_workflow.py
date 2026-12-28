@@ -26,7 +26,8 @@ def issue(folder):
 
 def store(folder, request, response):
     (folder / "answer.body").write_bytes(response.body)
-    (folder / "answer.json").write_text(json.dumps([request.operation.name, response.status, response.is_complete]))
+    (folder / "answer.json").write_text(json.dumps(
+        [request.operation.name, response.status, response.is_complete, response.exceeded_limit]))
 
 
 def submit(folder):
@@ -46,8 +47,9 @@ def submit_async(folder):
 
 
 def stored_answer(folder):
-    operation, status, is_complete = json.loads((folder / "answer.json").read_text())
-    response = HttpResponse(status, {}, (folder / "answer.body").read_bytes(), is_complete=is_complete)
+    operation, status, is_complete, exceeded_limit = json.loads((folder / "answer.json").read_text())
+    response = HttpResponse(status, {}, (folder / "answer.body").read_bytes(),
+                            is_complete=is_complete, exceeded_limit=exceeded_limit)
     return ValidationResponse.decode_http_response(InvoiceOperation[operation], response)
 
 
@@ -98,7 +100,7 @@ def test_an_answer_that_broke_off_is_kept_but_is_no_outcome(monkeypatch, tmp_pat
     issue(tmp_path)
     with server(monkeypatch, handler):
         submit(tmp_path)
-    assert json.loads((tmp_path / "answer.json").read_text()) == ["REPORTING", 200, False]
+    assert json.loads((tmp_path / "answer.json").read_text()) == ["REPORTING", 200, False, None]
     assert (tmp_path / "answer.body").read_bytes() == accepted
     with pytest.raises(NetworkError) as caught:
         stored_answer(tmp_path)

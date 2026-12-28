@@ -1,4 +1,5 @@
 """``send``, ``HttpResponse`` and what the errors say about a request, in both clients."""
+import json
 import asyncio
 from datetime import timedelta
 from email.message import Message
@@ -63,7 +64,7 @@ def test_a_response_is_kept_as_it_arrived(monkeypatch, client):
                                 ("content-length", "6")]
     assert (response.header("X-REQUEST-ID"), response.header("missing")) == ("abc-1", None)
     assert response.retry_after == timedelta(seconds=30)
-    assert repr(response) == "HttpResponse(status=503, is_complete=True)"
+    assert repr(response) == "HttpResponse(status=503, is_complete=True, exceeded_limit=None)"
     with pytest.raises(ApiError) as caught:
         request.decode_response(response)
     error = caught.value
@@ -146,6 +147,45 @@ def test_a_stored_incomplete_response_is_decoded_without_its_request():
         HttpResponse(200, {}, b"", False)  # Named, so that a call says what it means.
 
 
+def test_a_stored_response_keeps_why_it_is_incomplete():
+    accepted = b'{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}'
+    decode, reporting = ValidationResponse.decode_http_response, InvoiceOperation.REPORTING
+
+    def restart(response: HttpResponse) -> HttpResponse:
+        """What an application stores, and the response that it makes of it later."""
+        wait = response.retry_after
+        row = json.dumps([response.status, response.is_complete, response.exceeded_limit,
+                          None if wait is None else int(wait.total_seconds())])
+        status, is_complete, exceeded_limit, wait = json.loads(row)
+        headers = {} if wait is None else {"Retry-After": str(wait)}
+        return HttpResponse(status, headers, response.body, is_complete=is_complete, exceeded_limit=exceeded_limit)
+
+    def facts(response: HttpResponse):
+        try:
+            return decode(reporting, response).outcome
+        except FatooraError as error:
+            return (type(error), error.details["type"], error.details.get("limit"), error.is_transient,
+                    error.should_resend_to_confirm, error.retry_after)
+
+    too_large = HttpResponse(200, {}, accepted, exceeded_limit=16)
+    assert (too_large.is_complete, too_large.exceeded_limit) == (False, 16)
+    assert repr(too_large) == "HttpResponse(status=200, is_complete=False, exceeded_limit=16)"
+    assert facts(too_large) == (NetworkError, "api_response_too_large", 16, False, True, None)
+    cut = HttpResponse(208, {}, b"{", is_complete=False)
+    assert (cut.is_complete, cut.exceeded_limit) == (False, None)
+    assert facts(cut)[1:4] == ("api_response_read", None, True)
+    dated = {"Date": "Mon, 28 Dec 2026 10:00:00 GMT", "Retry-After": "Mon, 28 Dec 2026 10:01:30 GMT"}
+    slow = HttpResponse(429, dated, b"")
+    assert facts(slow)[3:] == (True, True, timedelta(seconds=90))
+    duplicate = HttpResponse(409, {}, b"")
+    assert (duplicate.exceeded_limit, facts(duplicate)) == (None, InvoiceOutcome.DUPLICATE)
+    for response in (too_large, cut, slow, duplicate, HttpResponse(409, {}, b"{", exceeded_limit=16)):
+        assert facts(restart(response)) == facts(response)
+    for limit in (True, "16", 1.5):
+        with pytest.raises(TypeError):
+            HttpResponse(200, {}, b"", exceeded_limit=limit)
+
+
 @pytest.mark.parametrize("status, headers, body", [(-1, {}, b""), (70000, {}, b""), (200, {"a": 1}, b""), (200, {}, "text")])
 def test_a_response_needs_a_status_text_headers_and_bytes(status, headers, body):
     with pytest.raises((TypeError, InvalidInputError)):
@@ -210,6 +250,7 @@ def test_an_incomplete_body_is_kept_but_not_decoded(monkeypatch, client, cut):
     with server(monkeypatch, handler):
         request, response = client(**options).call("report_simplified_invoice", prepare=True)
     assert not response.is_complete
+    assert response.exceeded_limit == (10 if cut == "limit" else None)
     assert body.startswith(response.body) and (response.body == body) == (cut != "limit")
     with pytest.raises(NetworkError) as caught:
         request.decode_response(response)

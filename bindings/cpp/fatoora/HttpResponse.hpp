@@ -29,6 +29,9 @@ namespace capi {
     typedef struct fatoora_HttpResponse_mark_incomplete_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_HttpResponse_mark_incomplete_result;
     fatoora_HttpResponse_mark_incomplete_result fatoora_HttpResponse_mark_incomplete(fatoora::capi::HttpResponse* self);
 
+    typedef struct fatoora_HttpResponse_mark_too_large_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_HttpResponse_mark_too_large_result;
+    fatoora_HttpResponse_mark_too_large_result fatoora_HttpResponse_mark_too_large(fatoora::capi::HttpResponse* self, uint32_t limit);
+
     uint16_t fatoora_HttpResponse_status(const fatoora::capi::HttpResponse* self);
 
     typedef struct fatoora_HttpResponse_headers_json_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_HttpResponse_headers_json_result;
@@ -41,6 +44,9 @@ namespace capi {
     fatoora_HttpResponse_body_result fatoora_HttpResponse_body(const fatoora::capi::HttpResponse* self);
 
     bool fatoora_HttpResponse_is_complete(const fatoora::capi::HttpResponse* self);
+
+    typedef struct fatoora_HttpResponse_exceeded_limit_result {union {uint32_t ok; }; bool is_ok;} fatoora_HttpResponse_exceeded_limit_result;
+    fatoora_HttpResponse_exceeded_limit_result fatoora_HttpResponse_exceeded_limit(const fatoora::capi::HttpResponse* self);
 
     typedef struct fatoora_HttpResponse_retry_after_seconds_result {union {uint32_t ok; }; bool is_ok;} fatoora_HttpResponse_retry_after_seconds_result;
     fatoora_HttpResponse_retry_after_seconds_result fatoora_HttpResponse_retry_after_seconds(const fatoora::capi::HttpResponse* self);
@@ -66,6 +72,12 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
 
 inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::HttpResponse::mark_incomplete() {
     auto result = fatoora::capi::fatoora_HttpResponse_mark_incomplete(this->AsFFI());
+    return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::HttpResponse::mark_too_large(uint32_t limit) {
+    auto result = fatoora::capi::fatoora_HttpResponse_mark_too_large(this->AsFFI(),
+        limit);
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
@@ -114,6 +126,11 @@ inline diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora
 inline bool fatoora::HttpResponse::is_complete() const {
     auto result = fatoora::capi::fatoora_HttpResponse_is_complete(this->AsFFI());
     return result;
+}
+
+inline std::optional<uint32_t> fatoora::HttpResponse::exceeded_limit() const {
+    auto result = fatoora::capi::fatoora_HttpResponse_exceeded_limit(this->AsFFI());
+    return result.is_ok ? std::optional<uint32_t>(result.ok) : std::nullopt;
 }
 
 inline std::optional<uint32_t> fatoora::HttpResponse::retry_after_seconds() const {

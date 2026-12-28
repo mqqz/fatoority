@@ -1908,6 +1908,17 @@ FatooraStatus fatoora_http_response_mark_incomplete(FatooraHttpResponse *self, F
     return FATOORA_OK;
 }
 
+FatooraStatus fatoora_http_response_mark_too_large(FatooraHttpResponse *self, uint32_t limit, FatooraError **error) {
+    if (error) *error = NULL;
+    if (!self)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_HttpResponse_mark_too_large_result result = fatoora_HttpResponse_mark_too_large(self, limit);
+    if (!result.is_ok) {
+        return fatoora_private_error(result.err, error);
+    }
+    return FATOORA_OK;
+}
+
 FatooraStatus fatoora_http_response_status(const FatooraHttpResponse *self, uint16_t *out, FatooraError **error) {
     if (error) *error = NULL;
     if (out) *out = 0;
@@ -1970,6 +1981,18 @@ FatooraStatus fatoora_http_response_is_complete(const FatooraHttpResponse *self,
         return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
     bool value = fatoora_HttpResponse_is_complete(self);
     *out = value;
+    return FATOORA_OK;
+}
+
+FatooraStatus fatoora_http_response_exceeded_limit(const FatooraHttpResponse *self, uint32_t *out, bool *has_value, FatooraError **error) {
+    if (error) *error = NULL;
+    if (out) *out = 0;
+    if (has_value) *has_value = false;
+    if (!self || !out || !has_value)
+        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);
+    fatoora_HttpResponse_exceeded_limit_result result = fatoora_HttpResponse_exceeded_limit(self);
+    *has_value = result.is_ok;
+    if (result.is_ok) *out = result.ok;
     return FATOORA_OK;
 }
 

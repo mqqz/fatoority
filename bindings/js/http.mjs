@@ -24,7 +24,7 @@ export class HttpResponse {
   #headers;
   #body;
   #unread = null;
-  constructor(status, headers, body, { isComplete = true } = {}) {
+  constructor(status, headers, body, { isComplete = true, exceededLimit = null } = {}) {
     // By tag: a `Uint8Array` of another realm is not an instance of this one's.
     if (Object.prototype.toString.call(body) !== '[object Uint8Array]') throw new TypeError('body must be a Uint8Array');
     // A database can give 0 or 1. Do not guess: a wrong answer would pass for ZATCA's.
@@ -32,13 +32,19 @@ export class HttpResponse {
     this.#status = status;
     this.#headers = toHeaders(headers);
     this.#body = body;
-    if (!isComplete) this.#unread = {};
+    // A limit above 32 bits is not one that the library gave.
+    if (exceededLimit !== null && !(Number.isInteger(exceededLimit) && exceededLimit >= 0 && exceededLimit <= 0xFFFFFFFF)) {
+      throw new TypeError('exceededLimit must be null or a whole number of bytes');
+    }
+    if (exceededLimit !== null) this.#unread = { limit: exceededLimit };
+    else if (!isComplete) this.#unread = {};
     this.#native([]); // Checks the status.
   }
   get status() { return this.#status; }
   get headers() { return this.#headers; }
   get body() { return this.#body; }
   get isComplete() { return this.#unread === null; }
+  get exceededLimit() { return this.#unread?.limit ?? null; }
   get retryAfterMs() {
     const seconds = this.#native([]).retryAfterSeconds;
     return seconds === null ? null : seconds * 1000;

@@ -230,6 +230,30 @@ export class HttpResponse {
     }
 
     /**
+     * The limit in bytes, if the body was not read to the end because it is larger than
+     * that, or null: for a complete body and for one that broke off. Store it with an
+     * incomplete response, because the two give different errors.
+     */
+    exceededLimit() {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_HttpResponse_exceeded_limit(diplomatReceive.buffer, this.ffiValue);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                return null;
+            }
+            return (new Uint32Array(wasm.memory.buffer, diplomatReceive.buffer, 1))[0];
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+        }
+    }
+
+    /**
      * How many seconds the server asks you to wait, from the `Retry-After` header, or
      * null when it does not say.
      */
