@@ -698,7 +698,7 @@ final class InvoiceData with _Value {
       invoiceLevelDiscount = Decimal.parse(native.invoiceLevelDiscount()),
       allowanceReason = native.allowanceReason(),
       _invoiceCounter = native.invoiceCounter(),
-      vatCategory = VatCategory.values[native.vatCategory().index],
+      _vatCategory = VatCategory.values[native.vatCategory().index],
       flags = _flagsFromBits(native.flags()),
       invoiceTypeKind = InvoiceTypeKind.values[native.invoiceTypeKind().index],
       invoiceSubType = InvoiceSubType.values[native.invoiceSubType().index],
@@ -710,6 +710,10 @@ final class InvoiceData with _Value {
       billingReferences = _list(native.billingReferencesLen(), (i) => OriginalInvoiceRef._from(native.billingReference(i)));
 
   static InvoiceData _from(raw.InvoiceData native) => _copy(native, native.dispose, InvoiceData._);
+
+  /// Deprecated: Read the VAT breakdown of the totals. This is only the category of the first line.
+  @Deprecated('Read the VAT breakdown of the totals. This is only the category of the first line.')
+  VatCategory get vatCategory => _vatCategory;
 
   /// The issue time of day exactly as in the XML.
   final String issueTime;
@@ -781,9 +785,7 @@ final class InvoiceData with _Value {
       ? _invoiceCounter
       : throw StateError('The invoice counter does not fit a Dart int');
 
-  /// Deprecated: Read the VAT breakdown of the totals. This is only the category of the first line.
-  @Deprecated('Read the VAT breakdown of the totals. This is only the category of the first line.')
-  final VatCategory vatCategory;
+  final VatCategory _vatCategory;
 
   /// The invoice's characteristics.
   final Set<InvoiceFlag> flags;
@@ -816,7 +818,7 @@ final class InvoiceData with _Value {
   String get _name => 'InvoiceData';
 
   @override
-  Map<String, Object?> get _fields => {'issueTime': issueTime, 'issueDate': issueDate, 'paymentMeans': paymentMeans, 'purchaseOrderId': purchaseOrderId, 'contractId': contractId, 'paymentInstruction': paymentInstruction, 'actualDeliveryDate': actualDeliveryDate, 'latestDeliveryDate': latestDeliveryDate, 'taxCurrency': taxCurrency, 'taxCurrencyAmount': taxCurrencyAmount, 'adjustments': adjustments, 'id': id, 'uuid': uuid, 'previousInvoiceHash': previousInvoiceHash, 'paymentMeansCode': paymentMeansCode, 'currency': currency, 'issueDateTime': issueDateTime, 'invoiceLevelCharge': invoiceLevelCharge, 'invoiceLevelDiscount': invoiceLevelDiscount, 'allowanceReason': allowanceReason, 'invoiceCounter': _invoiceCounter, 'vatCategory': vatCategory, 'flags': flags, 'invoiceTypeKind': invoiceTypeKind, 'invoiceSubType': invoiceSubType, 'seller': seller, 'buyer': buyer, 'lineItems': lineItems, 'originalInvoiceReason': originalInvoiceReason, 'notes': notes, 'billingReferences': billingReferences};
+  Map<String, Object?> get _fields => {'issueTime': issueTime, 'issueDate': issueDate, 'paymentMeans': paymentMeans, 'purchaseOrderId': purchaseOrderId, 'contractId': contractId, 'paymentInstruction': paymentInstruction, 'actualDeliveryDate': actualDeliveryDate, 'latestDeliveryDate': latestDeliveryDate, 'taxCurrency': taxCurrency, 'taxCurrencyAmount': taxCurrencyAmount, 'adjustments': adjustments, 'id': id, 'uuid': uuid, 'previousInvoiceHash': previousInvoiceHash, 'paymentMeansCode': paymentMeansCode, 'currency': currency, 'issueDateTime': issueDateTime, 'invoiceLevelCharge': invoiceLevelCharge, 'invoiceLevelDiscount': invoiceLevelDiscount, 'allowanceReason': allowanceReason, 'invoiceCounter': _invoiceCounter, 'vatCategory': _vatCategory, 'flags': flags, 'invoiceTypeKind': invoiceTypeKind, 'invoiceSubType': invoiceSubType, 'seller': seller, 'buyer': buyer, 'lineItems': lineItems, 'originalInvoiceReason': originalInvoiceReason, 'notes': notes, 'billingReferences': billingReferences};
 }
 
 /// One line of an invoice.

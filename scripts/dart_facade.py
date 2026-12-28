@@ -636,6 +636,10 @@ T _consume<T>(T Function(raw.{owner} native) action) {{
             if m[1] or m[4]:
                 fail(f"{owner}.{method} is not a plain getter")
             name, kind, value, doc = self.read(owner, m, items, optional, "native")
+            if "@Deprecated" in doc:  # A use of the member here would be reported too.
+                members.append(f"{doc}{kind} get {name} => _{name};")
+                name = f"_{name}"
+                doc = ""
             fields.append(f"{doc}final {kind} {name};")
             values.append(f"{name} = {value}")
             compared.append(name)
