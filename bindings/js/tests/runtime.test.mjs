@@ -263,8 +263,19 @@ test('validateForIssuance returns evidence or throws every finding', () => {
   }
   for (const time of [date, foreign, [evaluatedAt]]) assert.throws(() => sdk.Xml.validateZatca(xml, time), TypeError);
   assert.equal(evaluated(first, { evaluatedAt: foreign }), date.getTime());
-  for (const time of [date.getTime(), {}]) {
+  assert.equal(Date.parse(sdk.Xml.validateZatca(xml, { evaluatedAt: foreign }).evaluatedAt), date.getTime());
+  // An invalid `Date` of any realm must not be taken for now.
+  for (const invalid of [new Date(NaN), runInNewContext('new Date(NaN)')]) {
+    assert.throws(() => sdk.Xml.validateZatca(xml, { evaluatedAt: invalid }), RangeError);
+    assert.throws(() => signed.validateForIssuance(first, { evaluatedAt: invalid }), RangeError);
+  }
+  // `JSON.stringify` makes `null`, which stands for now, of the last two.
+  for (const time of [date.getTime(), true, {}, NaN, { toJSON: () => null }]) {
     assert.throws(() => signed.validateForIssuance(first, { evaluatedAt: time }), /^TypeError: evaluatedAt must be a Date/);
+    assert.throws(() => sdk.Xml.validateZatca(xml, { evaluatedAt: time }), /^TypeError: evaluatedAt must be a Date/);
+  }
+  for (const evaluatedAt of [null, undefined]) {
+    assert.ok(Math.abs(Date.now() - Date.parse(sdk.Xml.validateZatca(xml, { evaluatedAt }).evaluatedAt)) < 60_000);
   }
   assert.throws(() => new sdk.LocallyValidatedInvoice(), TypeError);
   assert.throws(() => new sdk.LocallyValidatedInvoice(whole), /validateForIssuance/);

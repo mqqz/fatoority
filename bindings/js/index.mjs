@@ -4,7 +4,7 @@ import {
   ZatcaClientBuilder as NativeClientBuilder, Xml as NativeXml,
 } from './generated/index.mjs';
 import { NetworkError } from './errors.mjs';
-import { checkedOptions, report } from './report.mjs';
+import { checkedOptions, evaluatedAtText, report } from './report.mjs';
 import { httpResponse, renewalOutcome } from './http.mjs';
 
 // Generated classes re-exported unchanged (after patch.mjs). The native
@@ -276,7 +276,7 @@ function optionsJson(options) {
   const { previousInvoiceHash = null, evaluatedAt = null } = checkedOptions(options, 'an object, a JSON string or null');
   return JSON.stringify({
     previous_invoice_hash: previousInvoiceHash,
-    evaluated_at: evaluatedAt instanceof Date ? evaluatedAt.toISOString() : evaluatedAt,
+    evaluated_at: evaluatedAt === null ? null : evaluatedAtText(evaluatedAt),
   });
 }
 

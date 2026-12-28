@@ -715,6 +715,10 @@ The old names still work and are deprecated.
   names the argument. It used to throw `ReferenceError: typeError is not defined`.
 - `Xml.validateZatca` throws a `TypeError` if you pass a `Date` in place of the options. It
   used to ignore it and check against the current time.
+- `Xml.validateZatca` throws a `TypeError` if `evaluatedAt` is not a `Date`, a string, `null` or
+  `undefined`, and a `RangeError` for an invalid `Date` from another realm, such as an iframe. For
+  `NaN` and such a `Date` it used to check against the current time. Other numbers, booleans and
+  objects were an `InvalidInputError`.
 
 #### Changed
 
