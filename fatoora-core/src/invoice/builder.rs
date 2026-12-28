@@ -82,7 +82,7 @@ impl std::fmt::Debug for SignedInvoice {
 ///     .chain_position(ChainPosition::first())
 ///     .seller(seller)
 ///     .payment_means(PaymentMeans::new("10"))
-///     .line_item(LineItem::new("Item", fatoora_core::Decimal::parse("1.0").unwrap(), "PCE", fatoora_core::Decimal::parse("100.0").unwrap(), fatoora_core::Decimal::parse("15.0").unwrap(), VatCategory::Standard).unwrap())
+///     .line_item(LineItem::new("Item", 1.into(), "PCE", 100.into(), 15.into(), VatCategory::Standard)?)
 ///     .build()?;
 /// # let _ = invoice;
 /// use fatoora_core::invoice::InvoiceError;
@@ -218,30 +218,25 @@ impl InvoiceBuilder {
     ///
     /// # Examples
     /// ```rust
-    /// use fatoora_core::Decimal;
     /// use fatoora_core::invoice::{
     ///     Adjustment, DocumentAdjustment, InvoiceBuilder, InvoiceSubType, InvoiceType,
     ///     VatCategory,
     /// };
     ///
-    /// let rate = Decimal::parse("15").unwrap();
     /// let builder = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
     ///     .allowance(
     ///         DocumentAdjustment::new(
-    ///             Adjustment::amount(Decimal::parse("10").unwrap()),
+    ///             Adjustment::amount(10.into()),
     ///             VatCategory::Standard,
-    ///             rate,
+    ///             15.into(),
     ///         )
     ///         .with_reason("Loyalty discount"),
     ///     )
     ///     .charge(
     ///         DocumentAdjustment::new(
-    ///             Adjustment::percent_of(
-    ///                 Decimal::parse("100").unwrap(),
-    ///                 Decimal::parse("5").unwrap(),
-    ///             ),
+    ///             Adjustment::percent_of(100.into(), 5.into()),
     ///             VatCategory::Standard,
-    ///             rate,
+    ///             15.into(),
     ///         )
     ///         .with_reason_code("FC"),
     ///     );

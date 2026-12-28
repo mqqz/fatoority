@@ -396,6 +396,9 @@ The old names still work and are deprecated.
   UBL content models are kept instead of rebuilt for every document. A new
   thread reuses the compiled schemas of a thread that has exited. Every binding
   benefits.
+- The documentation of the crate starts with an invoice and its payable amount. The examples use
+  `Seller::new`, `ProductionCsid::new`, `ZatcaClient::new(environment)` and `50.into()`. In every
+  language they take the counter and previous hash from `ChainPosition`.
 
 - The message of a `NetworkError` has the cause, such as "connection refused".
 - `Debug` of an `IssuanceValidationError`, which `?` in `main` prints, has the code, severity

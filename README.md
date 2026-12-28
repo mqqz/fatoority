@@ -253,7 +253,7 @@ invoice = (
         uuid=UUID("8e6000cf-1a98-4174-b3e7-b5d5954bc10d"),
         issue_datetime=datetime(2026, 10, 26, 9, 0, tzinfo=timezone.utc),
         currency="SAR",
-        # The device's first invoice. For the next one: ChainPosition.after(counter, hash).
+        # The device's first invoice. For the next one, use ChainPosition.after(counter, hash).
         chain_position=ChainPosition.first(),
     )
     .set_seller("Example Store", address=seller_address, vat_id="399999999900003",
@@ -336,7 +336,7 @@ use fatoora_core::invoice::sign::InvoiceSigner;
 
 let cert_pem = std::fs::read_to_string("cert.pem")?;
 let key_pem = std::fs::read_to_string("key.pem")?;
-let signer = InvoiceSigner::from_pem(cert_pem.trim(), key_pem.trim())?;
+let signer = InvoiceSigner::from_pem(&cert_pem, &key_pem)?;
 let xml = std::fs::read_to_string("invoice.xml")?;
 let signed_xml = signer.sign_xml(&xml)?;
 ```

@@ -269,13 +269,12 @@ impl LineAdjustment {
 ///
 /// # Examples
 /// ```rust
-/// use fatoora_core::Decimal;
 /// use fatoora_core::invoice::{Adjustment, DocumentAdjustment, VatCategory};
 ///
 /// let discount = DocumentAdjustment::new(
-///     Adjustment::amount(Decimal::parse("5.00")?),
+///     Adjustment::amount(5.into()),
 ///     VatCategory::Standard,
-///     Decimal::parse("15")?,
+///     15.into(),
 /// )
 /// .with_reason("Loyalty discount")
 /// .with_reason_code("95");
@@ -451,7 +450,6 @@ pub(super) fn check_supplied(
 /// # Examples
 /// Two notebooks for 60.00 each, with 10.00 off each:
 /// ```rust
-/// use fatoora_core::Decimal;
 /// use fatoora_core::invoice::{LineItem, VatCategory};
 ///
 /// let line = LineItem::builder()
@@ -463,10 +461,10 @@ pub(super) fn check_supplied(
 ///     .vat_category(VatCategory::Standard)
 ///     .vat_rate(15.into())
 ///     .build()?;
-/// assert_eq!(line.unit_price(), Decimal::from(50)); // After the discount, without VAT.
-/// assert_eq!(line.total_amount(), Decimal::from(100)); // Line net: 2 * 50, without VAT.
-/// assert_eq!(line.vat_amount(), Decimal::from(15));
-/// assert_eq!(line.gross_amount(), Some(Decimal::from(115))); // Line total with VAT.
+/// assert_eq!(line.unit_price(), 50.into()); // After the discount, without VAT.
+/// assert_eq!(line.total_amount(), 100.into()); // Line net: 2 * 50, without VAT.
+/// assert_eq!(line.vat_amount(), 15.into());
+/// assert_eq!(line.gross_amount(), Some(115.into())); // Line total with VAT.
 /// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
 /// ```
 ///

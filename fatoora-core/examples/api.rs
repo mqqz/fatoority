@@ -3,8 +3,8 @@ const EXAMPLE_BST: &str = "TUlJRDNqQ0NBNFNnQXdJQkFnSVRFUUFBT0FQRjkwQWpzL3hjWHdBQ
 const EXAMPLE_SECRET: &str = "CkYsEXfV8c1gFHAtFWoZv73pGMvh/Qyo4LzKM2h/8Hg=";
 
 // --8<-- [start:example]
-use fatoora_core::api::{CsidCredentials, Production, ZatcaClient};
-use fatoora_core::config::{Config, Environment};
+use fatoora_core::api::{ProductionCsid, ZatcaClient};
+use fatoora_core::config::Environment;
 use fatoora_core::invoice::SignedInvoice;
 
 #[tokio::main]
@@ -16,12 +16,11 @@ pub async fn main() {
     let signed = SignedInvoice::from_xml(&xml).unwrap();
 
     // initialize the API client and credentials
-    let config = Config::new(Environment::NonProduction);
-    let client = ZatcaClient::new(config).unwrap();
+    let client = ZatcaClient::new(Environment::NonProduction).unwrap();
 
     // you can get the sandbox credentials from the ZATCA developer portal:
     // at https://sandbox.zatca.gov.sa/IntegrationSandbox/reporting-api
-    let pcsid = CsidCredentials::<Production>::new(
+    let pcsid = ProductionCsid::new(
         Environment::NonProduction,
         None,
         EXAMPLE_BST,

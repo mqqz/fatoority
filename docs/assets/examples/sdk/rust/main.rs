@@ -3,8 +3,8 @@ use chrono::Utc;
 use fatoora_core::invoice::sign::InvoiceSigner;
 use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{
-    Address, ChainPosition, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem,
-    OtherId, Party, PaymentMeans, SellerRole, VatCategory, VatId,
+    Address, ChainPosition, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, OtherId,
+    PaymentMeans, Seller, VatCategory,
 };
 use uuid::Uuid;
 
@@ -14,27 +14,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let position = ChainPosition::first();
 
     // 1. Build the invoice. Totals and VAT are calculated for you.
-    let address = Address::new(
-        CountryCode::parse("SA")?,
-        "Riyadh",
-        "King Fahd Road",
-        "1234",
-        "12222",
-    )
-    .with_additional_number("5678")
-    .with_district("Olaya");
-    let seller = Party::<SellerRole>::new(
+    let address = Address::new("SA".parse()?, "Riyadh", "King Fahd Road", "1234", "12222")
+        .with_additional_number("5678")
+        .with_district("Olaya");
+    let seller = Seller::new(
         "Example Store",
         address,
-        VatId::parse("399999999900003")?,
+        "399999999900003".parse()?, // VAT number
         Some(OtherId::with_scheme("7003339333", "CRN")),
     );
     let item = LineItem::new(
         "Notebook",
-        "2".parse()?,
+        2.into(),
         "PCE",
-        "50".parse()?,
-        "15".parse()?,
+        50.into(),
+        15.into(),
         VatCategory::Standard,
     )?;
     let invoice = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))

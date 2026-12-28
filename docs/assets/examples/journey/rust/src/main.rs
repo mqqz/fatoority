@@ -1,14 +1,12 @@
 //! One simplified invoice: create, sign, validate, report, inspect the result.
 use chrono::Utc;
-use fatoora_core::api::{
-    CsidCredentials, Production, ValidationMessage, ValidationResponse, ZatcaClient,
-};
-use fatoora_core::config::{Config, Environment};
+use fatoora_core::api::{ProductionCsid, ValidationMessage, ValidationResponse, ZatcaClient};
+use fatoora_core::config::Environment;
 use fatoora_core::invoice::sign::InvoiceSigner;
 use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{
-    Address, ChainPosition, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem,
-    OtherId, Party, PaymentMeans, SellerRole, VatCategory, VatId,
+    Address, ChainPosition, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, OtherId,
+    PaymentMeans, Seller, VatCategory,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -77,7 +75,7 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
     let certificate = std::fs::read_to_string(required("ZATCA_CERT_PATH")?)?;
     let key = std::fs::read_to_string(required("ZATCA_KEY_PATH")?)?;
     let credentials = if submit {
-        Some(CsidCredentials::<Production>::new(
+        Some(ProductionCsid::new(
             ENVIRONMENT,
             None,
             required("ZATCA_TOKEN")?,
@@ -89,7 +87,7 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
 
     let seller = &data["seller"];
     let address = Address::new(
-        CountryCode::parse("SA")?,
+        "SA".parse()?,
         field(seller, "city")?,
         field(seller, "street")?,
         field(seller, "building_number")?,
@@ -106,19 +104,19 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
         .issue_datetime(Utc::now().into())
         .currency("SAR".parse()?)
         .chain_position(position.clone())
-        .seller(Party::<SellerRole>::new(
+        .seller(Seller::new(
             field(seller, "name")?,
             address,
-            VatId::parse(field(seller, "vat_id")?)?,
+            field(seller, "vat_id")?.parse()?,
             Some(OtherId::with_scheme(field(seller, "crn")?, "CRN")),
         ))
         .payment_means(PaymentMeans::new("10"))
         .line_item(LineItem::new(
             "دفتر",
-            "2".parse()?,
+            2.into(),
             "PCE",
-            "50".parse()?,
-            "15".parse()?,
+            50.into(),
+            15.into(),
             VatCategory::Standard,
         )?)
         .build()?;
@@ -154,7 +152,7 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
     state["stage"] = "report".into();
     state["submitted"] = true.into(); // Attempted; outcome may be unknown if the connection fails.
     save_json(output.join("state.json"), state)?;
-    let client = ZatcaClient::new(Config::new(ENVIRONMENT))?;
+    let client = ZatcaClient::new(ENVIRONMENT)?;
     let response = client
         .report_simplified_invoice(&signed, &credentials, Some("en"))
         .await?;

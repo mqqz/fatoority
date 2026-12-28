@@ -22,14 +22,15 @@ Validation and signing do not depend on the environment.
 === "Rust"
 
     ```rust
-    use fatoora_core::config::{Config, Environment};
+    use fatoora_core::api::ZatcaClient;
+    use fatoora_core::config::Environment;
 
-    let config = Config::new(Environment::Simulation);
+    let client = ZatcaClient::new(Environment::Simulation)?;
     ```
 
     | Call | Returns |
     | --- | --- |
-    | `Config::new(env)` | A `Config`. `Config::default()` is non-production. |
+    | `Config::new(env)` | A `Config`, which the client also takes. `Config::default()` is non-production. |
     | `config.env()` | The `Environment` |
     | `"simulation".parse::<Environment>()` | `Result<Environment, EnvironmentParseError>`. Accepts `non_production`, `simulation` and `production` in any case. |
     | `env.as_str()` | The same text, in lower case |

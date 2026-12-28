@@ -5,8 +5,7 @@ pub fn main() {
 
     let csr_props_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/csr-configs/csr-config-example-EN.properties");
-    let csr_props = std::fs::read_to_string(&csr_props_path).expect("read csr props");
-    let props = csr_props.parse::<CsrProperties>().expect("parse csr props");
+    let props = CsrProperties::from_file(&csr_props_path).expect("read csr props");
     let key = SigningKey::generate();
     let csr = props
         .build(&key, Environment::NonProduction)

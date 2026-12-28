@@ -1401,14 +1401,13 @@ impl PartyRole for BuyerRole {}
 ///
 /// # Examples
 /// ```rust
-/// use fatoora_core::invoice::{Party, SellerRole, Address, OtherId, VatId};
-/// use fatoora_core::invoice::CountryCode;
+/// use fatoora_core::invoice::{Address, OtherId, Seller, VatId};
 ///
-/// let seller = Party::<SellerRole>::new(
+/// let seller = Seller::new(
 ///     "Acme Inc",
-///     Address::new(CountryCode::parse("SAU")?, "Riyadh", "King Fahd", "1234", "12222")
+///     Address::new("SA".parse()?, "Riyadh", "King Fahd", "1234", "12222")
 ///         .with_additional_number("5678"),
-///     VatId::parse("399999999900003")?,
+///     "399999999900003".parse()?,
 ///     Some(OtherId::with_scheme("7003339333", "CRN")),
 /// );
 /// assert_eq!(seller.vat_id().map(VatId::as_str), Some("399999999900003"));
@@ -1926,14 +1925,13 @@ where
 ///
 /// # Examples
 /// ```rust
-/// use fatoora_core::Decimal;
 /// use fatoora_core::invoice::{AdjustmentKind, AllowanceCharge, VatCategory};
 ///
 /// let entry = AllowanceCharge::new(
 ///     AdjustmentKind::Charge,
-///     Decimal::parse("10.00")?,
+///     10.into(),
 ///     VatCategory::Standard,
-///     Decimal::parse("15")?,
+///     15.into(),
 /// )
 /// .with_reason("Freight")
 /// .with_reason_code("FC");
@@ -2211,8 +2209,9 @@ impl AllowanceCharge {
 /// ```rust
 /// use fatoora_core::invoice::{LineItem, VatCategory};
 ///
-/// let item = LineItem::new("Item", fatoora_core::Decimal::parse("2.0").unwrap(), "PCE", fatoora_core::Decimal::parse("50.0").unwrap(), fatoora_core::Decimal::parse("15.0").unwrap(), VatCategory::Standard).unwrap();
-/// assert_eq!(item.total_amount(), fatoora_core::Decimal::parse("100.0").unwrap());
+/// let item = LineItem::new("Item", 2.into(), "PCE", 50.into(), 15.into(), VatCategory::Standard)?;
+/// assert_eq!(item.total_amount(), 100.into());
+/// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LineItem {
@@ -2394,13 +2393,13 @@ impl LineItem {
     ///
     /// # Examples
     /// ```rust
-    /// use fatoora_core::invoice::{InvoiceTime, LineItem, OriginalInvoiceRef, VatBreakdown, VatCategory};
+    /// use fatoora_core::invoice::{LineItem, OriginalInvoiceRef, VatBreakdown, VatCategory};
     ///
     /// let advance = LineItem::prepayment(
     ///     "Advance payment",
     ///     OriginalInvoiceRef::new("PRE-1001")
     ///         .with_issue_date("2026-10-25".parse()?)
-    ///         .with_issue_time(InvoiceTime::parse("09:00:00")?),
+    ///         .with_issue_time("09:00:00".parse()?),
     ///     VatBreakdown::new(VatCategory::Standard, 15.into(), 20.into(), 3.into())?,
     /// )?;
     /// assert!(advance.is_prepayment_adjustment());
@@ -2530,18 +2529,17 @@ impl LineItem {
     /// [`has_gross_amount`](Self::has_gross_amount).
     ///
     /// ```
-    /// use fatoora_core::Decimal;
     /// use fatoora_core::invoice::{LineItem, VatCategory};
     ///
     /// let line = LineItem::new(
     ///     "Item",
-    ///     Decimal::parse("2")?,
+    ///     2.into(),
     ///     "PCE",
-    ///     Decimal::parse("50.00")?,
-    ///     Decimal::parse("15")?,
+    ///     50.into(),
+    ///     15.into(),
     ///     VatCategory::Standard,
     /// )?;
-    /// assert_eq!(line.gross_amount(), Some(Decimal::parse("115")?));
+    /// assert_eq!(line.gross_amount(), Some(115.into()));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn gross_amount(&self) -> Option<Decimal> {
