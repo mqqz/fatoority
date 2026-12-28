@@ -145,18 +145,18 @@ fn build_reports_invalid_line_items() {
 }
 
 #[test]
-fn line_item_try_from_parts_reports_mismatch() {
-    let err = LineItem::try_from_parts(
-        "Item",
-        fatoora_core::Decimal::parse("1.0").unwrap(),
-        "PCE",
-        fatoora_core::Decimal::parse("100.0").unwrap(),
-        fatoora_core::Decimal::parse("99.0").unwrap(),
-        fatoora_core::Decimal::parse("15.0").unwrap(),
-        fatoora_core::Decimal::parse("10.0").unwrap(),
-        VatCategory::Standard,
-    )
-    .expect_err("expected mismatch error");
+fn line_item_builder_reports_a_supplied_net_mismatch() {
+    let err = LineItem::builder()
+        .item_name("Item")
+        .invoiced_quantity(fatoora_core::Decimal::parse("1.0").unwrap())
+        .invoiced_quantity_unit_code("PCE")
+        .item_net_price(fatoora_core::Decimal::parse("100.0").unwrap())
+        .line_net_amount(fatoora_core::Decimal::parse("99.0").unwrap())
+        .vat_rate(fatoora_core::Decimal::parse("15.0").unwrap())
+        .line_vat_amount(fatoora_core::Decimal::parse("10.0").unwrap())
+        .vat_category(VatCategory::Standard)
+        .build()
+        .expect_err("expected mismatch error");
 
     let InvoiceError::Validation(err) = err else {
         panic!("expected validation error")

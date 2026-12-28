@@ -443,7 +443,55 @@ pub(super) fn check_supplied(
     Ok(())
 }
 
-/// Named line construction. Build calculates absent amounts and checks supplied amounts.
+/// Builds a [`LineItem`] with a name for every value, for example with a discount or with amounts
+/// that you calculated yourself. For a quantity and a price, [`LineItem::new`] is shorter.
+///
+/// [`build`](Self::build) calculates the amounts that you leave out.
+///
+/// # Examples
+/// Two notebooks for 60.00 each, with 10.00 off each:
+/// ```rust
+/// use fatoora_core::Decimal;
+/// use fatoora_core::invoice::{LineItem, VatCategory};
+///
+/// let line = LineItem::builder()
+///     .item_name("Notebook")
+///     .invoiced_quantity(2.into())
+///     .invoiced_quantity_unit_code("PCE")
+///     .item_gross_price(60.into()) // Unit price before the discount.
+///     .item_price_discount(10.into())
+///     .vat_category(VatCategory::Standard)
+///     .vat_rate(15.into())
+///     .build()?;
+/// assert_eq!(line.unit_price(), Decimal::from(50)); // After the discount, without VAT.
+/// assert_eq!(line.total_amount(), Decimal::from(100)); // Line net: 2 * 50, without VAT.
+/// assert_eq!(line.vat_amount(), Decimal::from(15));
+/// assert_eq!(line.gross_amount(), Some(Decimal::from(115))); // Line total with VAT.
+/// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
+/// ```
+///
+/// To keep amounts from another system, supply them. The net amount is checked, and the VAT
+/// amount is kept as it is:
+/// ```rust
+/// # use fatoora_core::Decimal;
+/// # use fatoora_core::invoice::{LineItem, VatCategory};
+/// let unit_price: Decimal = "0.3333".parse()?;
+/// let net: Decimal = "1.00".parse()?;
+/// let vat: Decimal = "0.15".parse()?;
+/// let line = LineItem::builder()
+///     .item_name("Sticker")
+///     .invoiced_quantity(3.into())
+///     .invoiced_quantity_unit_code("PCE")
+///     .item_net_price(unit_price)
+///     .vat_category(VatCategory::Standard)
+///     .vat_rate(15.into())
+///     .line_net_amount(net)
+///     .line_vat_amount(vat)
+///     .build()?;
+/// assert_eq!(line.total_amount(), net);
+/// assert_eq!(line.vat_amount(), vat);
+/// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
+/// ```
 #[derive(Debug, Clone, Default)]
 #[must_use]
 pub struct LineItemBuilder {
@@ -518,7 +566,8 @@ impl LineItemBuilder {
         item_price_base_quantity => basis,
         /// Supplies the line net amount; checked against the calculated amount within `0.01`.
         line_net_amount => net,
-        /// Supplies the line VAT amount instead of calculating `net * rate / 100`.
+        /// Supplies the line VAT amount instead of calculating `net * rate / 100`. It is kept and not
+        /// compared with that calculation; it must not be negative or have more than two decimals.
         line_vat_amount => vat,
         /// Supplies the line amount including VAT; must equal net plus VAT exactly.
         line_amount_with_vat => gross,
@@ -572,12 +621,14 @@ impl LineItemBuilder {
         self.standard_id = Some(value);
         self
     }
-    /// Builds the line, calculating any amounts not supplied and checking supplied ones.
+    /// Builds the line and calculates the amounts that are not supplied.
     ///
     /// The net amount defaults to `quantity * net_price / base_quantity` plus charges minus allowances,
     /// and the VAT amount to `net * rate / 100`, each rounded to two decimals. A missing net price is
     /// derived from gross price minus discount, and a supplied net amount may differ from the
-    /// calculated one by at most `0.01`.
+    /// calculated one by at most `0.01`. A supplied VAT amount is kept without comparing it, because
+    /// the rounding of another system can differ. The VAT of the invoice comes from the net
+    /// amounts and not from the VAT of its lines.
     ///
     /// # Errors
     /// Returns [`InvoiceError::Validation`] with the first of these problems, on the field to fix:
@@ -588,8 +639,8 @@ impl LineItemBuilder {
     /// - gross price minus discount does not equal the net price ([`ValidationKind::Mismatch`]);
     /// - a quantity, price, discount or rate is negative, the base quantity is not above zero, the
     ///   discount exceeds the gross price, the rate exceeds 100 or has more than two decimals, a
-    ///   non-standard category has a non-zero rate, or the net or VAT amount is negative
-    ///   ([`ValidationKind::OutOfRange`]);
+    ///   non-standard category has a non-zero rate, the net amount is negative, or the VAT amount
+    ///   is negative or has more than two decimals ([`ValidationKind::OutOfRange`]);
     /// - a supplied net, VAT-inclusive or adjustment amount disagrees with its calculated value;
     /// - an omitted tax total is combined with a non-zero VAT amount or tax subtotals.
     ///
