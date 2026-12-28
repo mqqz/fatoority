@@ -8,29 +8,33 @@ final bodyFile = File('response.body');
 final detailsFile = File('response.txt');
 
 // --8<-- [start:store]
-/// Keeps an answer, also one that broke off. A database row with four columns
-/// works as well.
+/// Keeps an answer, also one that broke off or is too large. A database row with
+/// six columns works as well.
 void store(InvoiceOperation operation, ZatcaHttpResponse response) {
   bodyFile.writeAsBytesSync(response.body);
   detailsFile.writeAsStringSync(
-    '${operation.name} ${response.status} ${response.isComplete}',
+    '${operation.name} ${response.status} ${response.isComplete} '
+    '${response.exceededLimit} ${response.retryAfter?.inSeconds}',
   );
 }
 
 /// Reads the answer again. This needs no client, invoice or credentials. An
-/// answer that broke off throws an exception, and never gives the outcome of the
-/// part that arrived.
+/// incomplete answer throws the same exception as before, and never gives the
+/// outcome of the part that arrived.
 ValidationResponse load() {
-  final [operation, status, isComplete] = detailsFile.readAsStringSync().split(
-    ' ',
-  );
+  final [operation, status, isComplete, exceededLimit, wait] = detailsFile
+      .readAsStringSync()
+      .split(' ');
   return ValidationResponse.decodeHttpResponse(
     InvoiceOperation.values.byName(operation),
     ZatcaHttpResponse(
       status: int.parse(status),
-      headers: {},
+      // An exception keeps how long the server asked you to wait. A missing
+      // value was written as "null".
+      headers: {if (wait != 'null') 'Retry-After': wait},
       body: bodyFile.readAsBytesSync(),
       isComplete: bool.parse(isComplete),
+      exceededLimit: int.tryParse(exceededLimit),
     ),
   );
 }
