@@ -254,15 +254,10 @@ pub struct DocumentAdjustment {
     exemption: TaxExemption,
     /// Omit the VAT rate (`cbc:Percent`) from XML; only valid for an out-of-scope
     /// adjustment with a zero rate.
-    #[serde(default)]
     omitted_rate: bool,
     /// Number of identical `cac:TaxCategory` elements to emit, as used by the bundled SDK
     /// fixtures. Must be in `1..=AllowanceCharge::MAX_TAX_CATEGORY_COUNT`; checked in `build`.
-    #[serde(default = "one_tax_category")]
     tax_category_count: usize,
-}
-fn one_tax_category() -> usize {
-    1
 }
 impl DocumentAdjustment {
     /// Checks the adjustment and converts it into the entry of an invoice.

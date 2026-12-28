@@ -1089,7 +1089,6 @@ pub fn hash_xml(xml: &str) -> std::result::Result<InvoiceHash, sign::SigningErro
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Address {
     /// Province or region, serialized as UBL `cbc:CountrySubentity`.
-    #[serde(default)]
     province: Option<String>,
     /// Country; serialized as its ISO alpha-2 code in `cac:Country/cbc:IdentificationCode`.
     country_code: CountryCode,
@@ -1355,7 +1354,6 @@ impl std::fmt::Display for OtherId {
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct InvoiceNote {
-    #[serde(default)]
     language_omitted: bool,
     language: String,
     text: String,
@@ -1442,7 +1440,6 @@ pub struct Party<R: PartyRole> {
     name: String,
     address: Option<Address>,
     vat_id: Option<VatId>,
-    #[serde(default)]
     identifiers: Vec<OtherId>,
 }
 
@@ -1559,9 +1556,7 @@ pub struct OriginalInvoiceRef {
     id: String,
     uuid: Option<InvoiceUuid>,
     issue_date: Option<InvoiceDate>,
-    #[serde(default)]
     issue_time: Option<InvoiceTime>,
-    #[serde(default)]
     document_type_code: Option<String>,
 }
 
@@ -1856,10 +1851,6 @@ impl Delivery {
     }
 }
 
-fn one_tax_category() -> usize {
-    1
-}
-
 /// Whether an adjustment is an allowance (discount) or a charge (surcharge).
 ///
 /// Maps to the UBL `cbc:ChargeIndicator` element: `false` for
@@ -1935,17 +1926,13 @@ impl AdjustmentKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AllowanceCharge {
     /// Preserve an absent VAT rate for an out-of-scope adjustment.
-    #[serde(default)]
     omitted_rate: bool,
     /// Base amount the percentage applies to (`cbc:BaseAmount`).
-    #[serde(default)]
     base_amount: Option<Decimal>,
     /// Percentage applied to the base amount (`cbc:MultiplierFactorNumeric`).
-    #[serde(default)]
     percentage: Option<Decimal>,
     /// Identical repeated VAT classifications, as used by the bundled SDK fixtures.
     /// Must be in `1..=Self::MAX_TAX_CATEGORY_COUNT` (an implementation resource limit).
-    #[serde(default = "one_tax_category")]
     tax_category_count: usize,
     /// Whether this is an allowance or a charge (`cbc:ChargeIndicator`).
     kind: AdjustmentKind,
@@ -1960,7 +1947,6 @@ pub struct AllowanceCharge {
     /// VAT rate percentage for the category.
     rate: Decimal,
     /// Exemption code and reason for exempt, zero-rated or out-of-scope categories.
-    #[serde(default)]
     exemption: TaxExemption,
 }
 
@@ -2113,36 +2099,21 @@ impl AllowanceCharge {
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LineItem {
-    #[serde(default)]
     omitted_tax_amount: bool,
-    #[serde(default)]
     omitted_gross_amount: bool,
-    #[serde(default)]
     omitted_vat_rate: bool,
-    #[serde(default)]
     price_base_quantity: Option<Decimal>,
-    #[serde(default)]
     price_base_unit: Option<String>,
-    #[serde(default)]
     price_discount: Option<Decimal>,
-    #[serde(default)]
     gross_price: Option<Decimal>,
-    #[serde(default)]
     adjustments: Vec<LineAdjustment>,
-    #[serde(default)]
     seller_item_id: Option<OtherId>,
-    #[serde(default)]
     buyer_item_id: Option<OtherId>,
-    #[serde(default)]
     standard_item_id: Option<OtherId>,
 
-    #[serde(default)]
     document_references: Vec<OriginalInvoiceRef>,
-    #[serde(default)]
     tax_subtotals: Vec<VatBreakdown>,
-    #[serde(default)]
     id: Option<String>,
-    #[serde(default)]
     exemption: TaxExemption,
     description: String,
     quantity: Decimal,
@@ -2625,32 +2596,24 @@ impl Serialize for InvoiceData {
 #[derive(Deserialize)]
 #[serde(rename = "InvoiceData")]
 struct InvoiceDataRepr {
-    #[serde(default)]
     issue_date_override: Option<InvoiceDate>,
-    #[serde(default)]
     issue_time_override: Option<InvoiceTime>,
-    #[serde(default)]
     document_tax_first: bool,
     invoice_type: InvoiceType,
     id: String,
     uuid: InvoiceUuid,
     issue_datetime: InvoiceTimestamp,
     currency: CurrencyCode,
-    #[serde(default)]
     tax_currency: Option<CurrencyCode>,
-    #[serde(default)]
     tax_currency_amount: Option<Decimal>,
     previous_invoice_hash: InvoiceHash,
     invoice_counter: u64,
     notes: Vec<InvoiceNote>,
     billing_references: Vec<OriginalInvoiceRef>,
-    #[serde(default)]
     purchase_order_id: Option<String>,
-    #[serde(default)]
     contract_id: Option<String>,
     seller: Seller,
     buyer: Option<Buyer>,
-    #[serde(default)]
     delivery: Option<Delivery>,
     line_items: Vec<LineItem>,
     payment_means: Vec<PaymentMeans>,
@@ -2665,11 +2628,9 @@ struct InvoiceDataRepr {
     invoice_level_charge: Decimal,
     #[serde(default)]
     invoice_level_discount: Decimal,
-    #[serde(default, rename = "adjustment_vat_rate")]
+    #[serde(rename = "adjustment_vat_rate")]
     _adjustment_vat_rate: Option<Decimal>,
-    #[serde(default)]
     allowance_reason: Option<String>,
-    #[serde(default)]
     adjustments: Vec<AllowanceCharge>,
 }
 
@@ -2947,7 +2908,6 @@ impl InvoiceData {
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InvoiceTotals {
-    #[serde(default)]
     pub(crate) omitted_optional_amounts: [bool; 4],
     line_extension: Decimal,
     tax_amount: Decimal,
@@ -2963,9 +2923,7 @@ pub struct InvoiceTotals {
 /// Finalized document-level VAT calculation for one category and rate.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VatBreakdown {
-    #[serde(default)]
     pub(crate) exemption: TaxExemption,
-    #[serde(default)]
     pub(crate) omitted_rate: bool,
     pub(crate) category: VatCategory,
     pub(crate) rate: Decimal,

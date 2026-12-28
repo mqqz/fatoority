@@ -22,6 +22,31 @@ fn dummy_seller() -> Party<SellerRole> {
     )
 }
 
+/// A line that `LineItem::new` refuses, as another program could have stored it.
+fn invalid_line_item() -> LineItem {
+    let line = LineItem::new(
+        "Item",
+        1.into(),
+        "PCE",
+        1.into(),
+        15.into(),
+        VatCategory::Standard,
+    )
+    .unwrap();
+    let mut line = serde_json::to_value(line).unwrap();
+    for (name, value) in [
+        ("description", ""),
+        ("quantity", "-1"),
+        ("unit_code", ""),
+        ("unit_price", "-1"),
+        ("total_amount", "-1"),
+        ("vat_amount", "-0.15"),
+    ] {
+        line[name] = value.into();
+    }
+    serde_json::from_value(line).unwrap()
+}
+
 #[test]
 fn build_reports_missing_required_fields() {
     let mut builder = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified));
@@ -80,11 +105,7 @@ fn typed_builder_inputs_reject_invalid_strings_at_parse_time() {
 #[test]
 fn build_reports_invalid_line_items() {
     let issue_datetime = "2024-01-01T12:30:00Z";
-    let line_item: LineItem = serde_json::from_value(serde_json::json!({
-        "description":"", "quantity":"-1", "unit_code":"", "unit_price":"-1",
-        "total_amount":"-1", "vat_rate":"15", "vat_amount":"-0.15", "vat_category":"Standard"
-    }))
-    .unwrap();
+    let line_item = invalid_line_item();
     let mut builder = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified));
     builder = builder
         .id("INV-1")
@@ -196,11 +217,7 @@ fn credit_note_missing_required_fields_reports_issues() {
 #[test]
 fn credit_note_invalid_line_item_reports_issues() {
     let issue_datetime = "2024-01-01T12:30:00Z";
-    let line_item: LineItem = serde_json::from_value(serde_json::json!({
-        "description":"", "quantity":"-1", "unit_code":"", "unit_price":"-1",
-        "total_amount":"-1", "vat_rate":"15", "vat_amount":"-0.15", "vat_category":"Standard"
-    }))
-    .unwrap();
+    let line_item = invalid_line_item();
 
     let mut builder = InvoiceBuilder::new(InvoiceType::CreditNote(InvoiceSubType::Simplified))
         .billing_reference(fatoora_core::invoice::OriginalInvoiceRef::new("INV-ORIG"))

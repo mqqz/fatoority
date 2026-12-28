@@ -135,6 +135,9 @@ The old names still work and are deprecated.
   `allowance_reason`, or with `charge` instead of `kind`, as in 0.5. Load it with 0.8 and save it
   again, or read the XML. Data of 0.7 and 0.8 still loads. See
   [saved invoice data](https://docs.fatoority.com/guides/migrate-0.9/#saved-invoice-data).
+- JSON of the invoice types, such as `InvoiceData`, `LineItem` and `InvoiceTotals`, needs every
+  field that is not optional, such as `adjustments` and `tax_category_count`. Every version since
+  0.6 writes them all, so this only concerns older data and JSON written by hand.
 - An invoice in XML without lines fails with `ParseError::MissingField("InvoiceLine")` instead of
   `"VatCategory"`. A missing or unknown VAT category on the first line names `LineVatCategory`, as
   on the other lines.

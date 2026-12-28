@@ -194,11 +194,19 @@ fn invalid_imported_line_reports_zero_based_locations_and_numeric_ranges() {
         VatCategory::Standard,
     )
     .unwrap();
-    let bad: LineItem = serde_json::from_value(json!({
-        "description":"", "quantity":"-1", "unit_code":"", "unit_price":"-1",
-        "total_amount":"-1", "vat_rate":"101", "vat_amount":"-0.15", "vat_category":"Standard"
-    }))
-    .unwrap();
+    let mut bad = serde_json::to_value(&good).unwrap();
+    for (name, value) in [
+        ("description", ""),
+        ("quantity", "-1"),
+        ("unit_code", ""),
+        ("unit_price", "-1"),
+        ("total_amount", "-1"),
+        ("vat_rate", "101"),
+        ("vat_amount", "-0.15"),
+    ] {
+        bad[name] = json!(value);
+    }
+    let bad: LineItem = serde_json::from_value(bad).unwrap();
     let original = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .line_item(good)
         .line_item(bad)

@@ -174,6 +174,20 @@ fn an_adjustment_without_a_kind_is_refused() {
 }
 
 #[test]
+fn data_without_its_adjustments_is_refused() {
+    let current = serde_json::to_value(current_invoice()).unwrap();
+    for path in ["", "/line_items/0"] {
+        let mut value = current.clone();
+        let object = value.pointer_mut(path).unwrap().as_object_mut().unwrap();
+        object.remove("adjustments").unwrap();
+        let error = serde_json::from_value::<InvoiceData>(value)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("missing field `adjustments`"), "{error}");
+    }
+}
+
+#[test]
 fn option_aware_formats_round_trip_adjustments() {
     let data = current_invoice();
     let ron_text = ron::to_string(&data).unwrap();
