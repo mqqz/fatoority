@@ -285,13 +285,12 @@ The old names still work and are deprecated.
 - Validation errors have the line index, the supplied value and the calculated one in more cases: a
   line total or price that does not add up, a prepaid amount that differs from the prepayment
   lines, and a wrong allowance, charge or VAT breakdown on a line that is read from XML.
-- `Validator::validate_zatca` uses the current time in Riyadh if you do not set
-  `evaluated_at`, and `validate_for_issuance` always reads dates in Riyadh time. With a UTC
+- `Validator::validate_zatca` and `validate_for_issuance` read dates in Riyadh time, whatever
+  the offset of `evaluated_at`. The same moment always gives the same report. With a UTC
   clock, an invoice in Riyadh time was dated in the future (BR-KSA-04) between 00:00 and
   03:00, and the 24 hours for simplified invoices (BR-KSA-98) ended three hours late.
-  `evaluated_at` in the report then has the offset `+03:00`. This applies to every binding
-  and the command line. A `Date` in JavaScript and a `DateTime` in Dart have no offset of their
-  own, so as `evaluatedAt` they get the one of Riyadh. Other values keep theirs.
+  `evaluated_at` in the report always has the offset `+03:00`. This applies to every binding
+  and the command line.
 - The `SigningTime` of a signature is the time when signing began, in UTC. It was the issue
   time of the invoice without its time zone, so it was wrong for an invoice signed later, and
   three hours off for one with an issue time in Riyadh time. XML that already states a signing

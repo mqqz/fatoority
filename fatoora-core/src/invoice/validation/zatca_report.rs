@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ZatcaValidationOptions {
-    /// Evaluation instant and implicit timezone; omitted values use the native validator clock.
-    /// Required on WASM, where the host supplies time.
+    /// The time for the time-dependent rules; the current time if `None`. Its offset does not
+    /// matter: dates and times without a zone are read as Riyadh time. Required on WASM, which
+    /// has no clock.
     pub evaluated_at: Option<DateTime<FixedOffset>>,
     /// Expected predecessor invoice hash, when chain context is available.
     pub previous_invoice_hash: Option<InvoiceHash>,
@@ -140,7 +141,7 @@ pub struct ZatcaValidationReport {
     pub schema_version: u32,
     /// Identifier of the validation profile (the ZATCA SDK release it mirrors).
     pub profile: String,
-    /// Instant used for time-dependent rules.
+    /// Instant used for time-dependent rules, with the offset of Riyadh.
     pub evaluated_at: DateTime<FixedOffset>,
     /// One report per [`ZatcaStage`], in stage order.
     pub stages: Vec<ZatcaStageReport>,

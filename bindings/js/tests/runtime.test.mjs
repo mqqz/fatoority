@@ -190,9 +190,8 @@ test('an invoice issued after midnight in Riyadh is not in the future', (t) => {
   b.setIssueDatetime(new Date());
   const { xml } = b.build();
   const future = (options) => sdk.Xml.validateZatca(xml, options).stages.some(({ findings }) => findings.some(({ code }) => code === 'BR-KSA-04'));
-  for (const options of [undefined, null, {}, '{}', { evaluatedAt: now }]) assert.equal(future(options), false);
-  // Explicit text keeps its offset, and in UTC it is still 28 February.
-  assert.equal(future({ evaluatedAt: now.toISOString() }), true);
+  for (const options of [undefined, null, {}, '{}', { evaluatedAt: now }, { evaluatedAt: now.toISOString() }]) assert.equal(future(options), false);
+  assert.equal(future({ evaluatedAt: '2026-02-28T20:59:59Z' }), true);
 });
 
 test('every length and index has a list', () => {
@@ -1233,7 +1232,7 @@ test('validation uses supplied time and the public facade supplies a default', (
   assert.throws(() => raw.Xml.validateZatca(xml, null), e => e instanceof sdk.FatooraError && e.message.includes('evaluated_at'));
   const a = sdk.Xml.validateZatca(xml, JSON.stringify({evaluated_at: '2025-01-01T00:00:00Z'}));
   assert.equal(Object.getPrototypeOf(a), Object.prototype);
-  assert.equal(a.evaluatedAt, '2025-01-01T00:00:00Z');
+  assert.equal(a.evaluatedAt, '2025-01-01T03:00:00+03:00');
   assert.equal(a.stages.length, 6);
   assert.equal(a.stages[0].stage, 'Xsd');
   assert.equal(a.stages[0].status, sdk.ZatcaStageStatus.Completed.value);
@@ -1242,8 +1241,7 @@ test('validation uses supplied time and the public facade supplies a default', (
   assert.ok(sdk.Xml.validateZatca(xml).evaluatedAt);
   for (const options of [{evaluatedAt: '2025-01-01T00:00:00Z'}, {evaluatedAt: new Date('2025-01-01T00:00:00Z')}]) {
     const { evaluatedAt } = sdk.Xml.validateZatca(xml, options);
-    // Text keeps its offset. A Date has none, so it gets that of Riyadh.
-    assert.match(evaluatedAt, typeof options.evaluatedAt === 'string' ? /^2025-01-01T00:00:00Z$/ : /^2025-01-01T03:00:00(\.000)?\+03:00$/);
+    assert.equal(evaluatedAt, '2025-01-01T03:00:00+03:00');
   }
   const unchained = sdk.Xml.validateZatca(xml, {evaluatedAt: '2025-01-01T00:00:00Z'});
   const chained = sdk.Xml.validateZatca(xml, {previousInvoiceHash: 'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==', evaluatedAt: '2025-01-01T00:00:00Z'});

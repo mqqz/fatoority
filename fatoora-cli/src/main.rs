@@ -144,7 +144,7 @@ enum Commands {
         previous_invoice_hash: Option<String>,
         #[arg(
             long,
-            help = "Evaluation instant and timezone in RFC3339 format (ZATCA profile)"
+            help = "Evaluation instant in RFC3339 format; dates are read in Riyadh time (ZATCA profile)"
         )]
         evaluated_at: Option<String>,
     },

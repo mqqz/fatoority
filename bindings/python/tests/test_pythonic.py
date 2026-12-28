@@ -125,6 +125,19 @@ def test_the_issue_time_read_back_is_still_in_the_same_month():
     assert (copy.issue_date, copy.issue_time) == (date(2026, 3, 1), "00:30:00")
 
 
+def test_the_time_zone_of_the_validation_time_does_not_matter():
+    from fatoora import validate_zatca
+
+    xml = complete(header(issue_datetime="2026-03-01T00:30:00")).build().xml
+    now = datetime(2026, 2, 28, 21, 30, tzinfo=timezone.utc)
+
+    def future(evaluated_at):
+        return "BR-KSA-04" in [f.code for f in validate_zatca(xml, evaluated_at=evaluated_at).findings]
+
+    assert not future(now) and not future("2026-02-28T21:30:00Z")
+    assert future(now - timedelta(hours=1))
+
+
 def test_naive_and_wrongly_typed_values_are_rejected():
     with pytest.raises(ValueError, match="timezone-aware"):
         header(issue_datetime=datetime(2024, 1, 1, 12, 30))

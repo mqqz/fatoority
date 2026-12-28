@@ -3089,8 +3089,8 @@ def validate_zatca(xml: str, *, previous_invoice_hash: Optional[str] = None,
 
     The report covers rejection and incomplete coverage too: check ``is_valid``.
     Missing predecessor context (``previous_invoice_hash``) makes ``is_complete``
-    false. ``evaluated_at`` takes an aware ``datetime`` or RFC 3339 text; the
-    default is one UTC clock snapshot. Execution failures raise ``FatooraError``
+    false. ``evaluated_at`` takes an aware ``datetime`` or RFC 3339 text, in any
+    time zone; the default is now. Execution failures raise ``FatooraError``
     with the partial report (as a ``dict``) in ``error.details['report']``. Local
     integrity does not establish certificate issuer trust or remote acceptance.
     """

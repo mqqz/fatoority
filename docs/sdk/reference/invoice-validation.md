@@ -228,6 +228,8 @@ Both options belong to the ZATCA check.
 
 The library cannot know your earlier invoices, so take the hash from your own records.
 
+The time zone of the moment does not matter. Dates on an invoice are in Riyadh time, and are read that way.
+
 ## The report { #local-zatca-report }
 
 {% if slug == "cli" %}
@@ -351,7 +353,7 @@ invoice must have, from your own records.
 
     `IssuanceReport` implements `serde::Serialize`.
 
-    `evaluated_at` is the moment to check against, with its time zone. Pass `chrono::Utc::now().into()`
+    `evaluated_at` is the moment to check against, in any time zone. Pass `chrono::Utc::now().into()`
     for now. The other languages use it if you leave the time out.
 
     `Debug` of the error lists the code, severity and location of each finding, without the messages, because a

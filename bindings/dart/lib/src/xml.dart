@@ -100,7 +100,7 @@ ZatcaValidationReport _validateZatca(_ZatcaInput input) {
     if (input.previousInvoiceHash case final hash?)
       'previous_invoice_hash': _text(hash),
     if (input.evaluatedAt case final time?)
-      'evaluated_at': _riyadhInstant(time),
+      'evaluated_at': time.toUtc().toIso8601String(),
   });
   return ZatcaValidationReport._from(
     _native(() => raw.Xml.validateZatca(_text(input.xml), options)),
