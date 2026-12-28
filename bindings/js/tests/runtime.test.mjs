@@ -1362,6 +1362,10 @@ test('documented examples and signing work in the optimized artifact', async () 
     assert.deepEqual(invoice.beginSigningAt(signer.certificate(), at).prehash(), prehash);
     assert.deepEqual(sdk.Xml.beginSigningAt(invoice.xml, signer.certificate(), at).prehash(), prehash);
     assert.equal(signer.signAt(invoice, at).signingTime, '2026-12-23T09:00:00');
+    // The invoice states whole seconds, but the certificate is checked at the exact time.
+    assert.equal(signer.signXmlAt(input, new Date(at.getTime() + 999)), fixed);
+    signer.signXmlAt(input, new Date('2029-01-09T09:19:30Z'));
+    assert.throws(() => signer.signXmlAt(input, new Date('2029-01-09T09:19:30.001Z')), sdk.InvalidInputError);
     // The certificate is not valid then.
     assert.throws(() => signer.signXmlAt(input, '1999-01-01T00:00:00Z'), e => e instanceof sdk.FatooraError);
     assert.throws(() => signer.signXmlAt(input, 'yesterday'), e => e instanceof sdk.FatooraError);

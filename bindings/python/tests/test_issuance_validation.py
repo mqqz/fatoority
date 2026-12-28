@@ -68,6 +68,12 @@ def test_any_error_raises_with_every_finding():
         signed.validate_for_issuance(ChainPosition.first(), evaluated_at=expired)
     last = caught.value.findings[-1]
     assert (last.layer, last.code) == (ValidationLayer.CERTIFICATE, "CERTIFICATE_EXPIRED")
+    # A certificate is not valid half a second after its end.
+    late = datetime(2029, 1, 9, 9, 19, 30, 500_000, tzinfo=timezone.utc)
+    with pytest.raises(IssuanceValidationError) as fraction:
+        signed.validate_for_issuance(ChainPosition.first(), evaluated_at=late)
+    assert fraction.value.report.profile_report.evaluated_at == late
+    assert validate_zatca(XML, evaluated_at=late).evaluated_at == late
     # The profile is satisfied, so only the report of the run says why issuance failed.
     report = caught.value.report
     assert report.profile_report.is_valid and report.outcome is IssuanceOutcome.REJECTED

@@ -165,17 +165,16 @@ Decimal? _optionalDecimal(String? value) =>
 int _unsigned(int value, int? max, String name) =>
     RangeError.checkValueInInterval(value, 0, max ?? 0x7FFFFFFFFFFFFFFF, name);
 
-/// `YYYY-MM-DDTHH:MM:SSZ`, dropping fractions of a second.
-String _timestamp(DateTime value) => '${_seconds(value.toUtc())}Z';
+/// The exact time in UTC. Rust drops the fraction of a second where XML has none.
+String _timestamp(DateTime value) {
+  final utc = value.toUtc();
+  RangeError.checkValueInInterval(utc.year, 0, 9999, 'year');
+  return utc.toIso8601String();
+}
 
 /// Riyadh time as `YYYY-MM-DDTHH:MM:SS`, dropping fractions of a second.
 String _riyadhTime(DateTime value) =>
-    _seconds(value.toUtc().add(const Duration(hours: 3)));
-
-String _seconds(DateTime utc) {
-  RangeError.checkValueInInterval(utc.year, 0, 9999, 'year');
-  return utc.toIso8601String().substring(0, 19);
-}
+    _timestamp(value.toUtc().add(const Duration(hours: 3))).substring(0, 19);
 
 String? _optionalTimestamp(DateTime? value) =>
     value == null ? null : _timestamp(value);

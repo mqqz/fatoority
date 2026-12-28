@@ -576,7 +576,8 @@ The old names still work and are deprecated.
   in each language's spelling, and `begin_signing_xml_at` in Python. The time is an aware
   `datetime` or RFC 3339 text in Python, a `Date` or RFC 3339 text in JavaScript, a
   `DateTimeOffset` in C#, an `OffsetDateTime` in Kotlin and Java, a `DateTime` in Dart, and
-  RFC 3339 text in C and C++.
+  RFC 3339 text in C and C++. The certificate is checked at the exact time, and the invoice
+  states whole seconds.
 - `report_standard_invoice` and `prepare_report_standard_invoice`, as in Rust and in each
   language's spelling, for when ZATCA has disabled clearance. The clearance then fails with a
   `ClearanceDisabledError` (`ClearanceDisabledException` in C#, Kotlin, Java and Dart), which

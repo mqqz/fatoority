@@ -255,6 +255,18 @@ def test_signing_at_a_time_uses_that_time():
     with pytest.raises(Exception):
         invoice.sign_at(signer, at)
 
+    # The invoice states whole seconds, but the certificate is checked at the exact time.
+    assert signer.sign_xml_at(XML, at + timedelta(microseconds=999_999)) == signed
+    end = signer.certificate.not_after
+    late = end + timedelta(microseconds=1)
+    assert SignedInvoice.from_xml(signer.sign_xml_at(XML, end)).signing_time == end
+    for sign in (lambda: signer.sign_xml_at(XML, late),
+                 lambda: FinalizedInvoice.from_xml(XML).sign_at(signer, late),
+                 lambda: FinalizedInvoice.from_xml(XML).begin_signing_at(signer.certificate, late),
+                 lambda: begin_signing_xml_at(XML, signer.certificate, late)):
+        with pytest.raises(InvalidInputError, match="expired"):
+            sign()
+
     # The certificate is not valid then.
     with pytest.raises(InvalidInputError):
         signer.sign_xml_at(XML, "1999-01-01T00:00:00Z")

@@ -257,6 +257,11 @@ using (var stored = ChainPosition.After(7, invoice.InvoiceHash))
         using var atSigned = signer.SignAt(atInvoice, at);
         Check(atSigned.SigningTime == "2026-12-23T09:00:00", "SignAt uses the given time");
         NativeError(() => signer.SignXmlAt(unsigned, new DateTimeOffset(1999, 1, 1, 0, 0, 0, TimeSpan.Zero)), 1);
+        // The invoice states whole seconds, but the certificate is checked at the exact time.
+        Check(signer.SignXmlAt(unsigned, at.AddTicks(9_999_999)) == fixedXml, "A fraction of a second is not in the invoice");
+        var end = new DateTimeOffset(2029, 1, 9, 9, 19, 30, TimeSpan.Zero);
+        signer.SignXmlAt(unsigned, end);
+        NativeError(() => signer.SignXmlAt(unsigned, end.AddTicks(1)), 1, "expired");
     }
 
     // Two signings differ only in the time. The QR code has the hash, signature and key.

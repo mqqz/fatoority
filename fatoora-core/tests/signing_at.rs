@@ -41,6 +41,11 @@ fn the_given_time_is_the_signing_time() {
         .sign_at(&signer, time)
         .unwrap();
     assert_eq!(again.xml(), signed.xml());
+    // The invoice states whole seconds.
+    let fraction = common::dummy_finalized_invoice()
+        .sign_at(&signer, at("2025-06-01T12:00:00.999999999+03:00"))
+        .unwrap();
+    assert_eq!(fraction.xml(), signed.xml());
     let later = common::dummy_finalized_invoice()
         .sign_at(&signer, at("2025-06-01T12:00:01+03:00"))
         .unwrap();
@@ -55,6 +60,8 @@ fn the_certificate_is_checked_at_the_given_time() {
     for (time, reason) in [
         ("2023-12-31T23:59:59Z", "not valid before"),
         ("2029-06-01T00:00:00Z", "expired at"),
+        // The certificate ends half a second before.
+        ("2029-01-09T09:19:30.500Z", "expired at"),
     ] {
         let time = at(time);
         let invoice = common::dummy_finalized_invoice();
