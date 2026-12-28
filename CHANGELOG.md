@@ -18,6 +18,11 @@ The old names still work and are deprecated.
 
 #### Changed (breaking)
 
+- The schema check refuses a few rare mistakes that it accepted, in every binding: a no-break
+  space or other character that is not XML white space between two elements, the time
+  `24:00:00` with a tiny fraction, `xmlns:p=""`, and a processing instruction whose name has a
+  colon or is `xml` with capital letters. The last two are XML errors. See
+  [the schema check](https://docs.fatoority.com/guides/migrate-0.9/#schema-check).
 - `ZatcaClient::renew_csid` returns a `RenewalOutcome` instead of production
   credentials: `ComplianceRequired(ComplianceCsid)` or `Renewed(ProductionCsid)`.
   `prepare_renew_csid` returns a `RenewalRequest`, which decodes to the same
@@ -361,6 +366,9 @@ The old names still work and are deprecated.
 
 #### Fixed
 
+- The schema check accepts Base64 values with spaces or line breaks, such as a certificate that is
+  wrapped in lines, and a time with more than 28 digits in its fraction, in every binding. The XML
+  Schema standard allows both.
 - `SignedInvoice::from_xml` and `from_submission_json` read every invoice that this version signs.
   They refused one with a blank note, buyer name or part of an address, and a seller address
   without its street, building number, city or postal code, so a stored invoice could not be sent
@@ -452,10 +460,12 @@ The old names still work and are deprecated.
 - A plain `http` endpoint never uses the proxy of the system, which would see the
   credentials.
 - Schema validation is much faster. A thread's repeat validations of a sample
-  simplified invoice take about 0.25 ms instead of 4.8 ms, because the prepared
+  simplified invoice take about 0.13 ms instead of 4.8 ms, because the prepared
   UBL content models are kept instead of rebuilt for every document. A new
-  thread reuses the compiled schemas of a thread that has exited. Every binding
-  benefits.
+  thread reuses the compiled schemas of a thread that has exited. The first check
+  takes about 45 ms instead of 105 ms. Every binding benefits.
+- A schema message for an amount that is not a number has the value, its place in the document and
+  a severity: `[cvc-datatype-valid] Invalid decimal value '1,5': … (/Invoice/…/PayableAmount)`.
 - The documentation of the crate starts with an invoice and its payable amount. The examples use
   `Seller::new`, `ProductionCsid::new`, `ZatcaClient::new(environment)` and `50.into()`. In every
   language they take the counter and previous hash from `ChainPosition`.
@@ -475,7 +485,7 @@ The old names still work and are deprecated.
 - Errors from the credential endpoints no longer contain the token and secret of
   an unexpected response, such as an HTTP 428 or a cut-off body. If you logged
   such errors, treat those credentials as leaked.
-- `quick-xml` is updated to 0.41, which fixes excessive CPU and memory use on a
+- `quick-xml` is updated to 0.42, which fixes excessive CPU and memory use on a
   crafted XML tag with a huge number of attributes or namespace declarations
   (RUSTSEC-2026-0194, RUSTSEC-2026-0195). The other dependencies built into the
   packages are updated past their known advisories.
@@ -793,6 +803,8 @@ The old names still work and are deprecated.
 
 #### Changed
 
+- The first schema check takes about 0.17 seconds instead of 0.4. The WASM file is
+  larger: 4.17 MB instead of 3.89 MB, or 1.77 MB instead of 1.65 MB with gzip.
 - The `license` field is `MIT OR Apache-2.0`, which covers the project's own
   code. The rules derived from ZATCA's SDK keep their own terms, as before; see
   `THIRD_PARTY_NOTICES.md` in the package.

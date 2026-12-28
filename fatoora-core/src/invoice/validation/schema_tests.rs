@@ -161,6 +161,50 @@ fn streaming_validator_rejects_parse_errors_and_missing_roots() {
 }
 
 #[test]
+fn base64_values_may_be_wrapped_in_lines() {
+    let (before, rest) = INVOICE.split_once("<ds:X509Certificate>").unwrap();
+    let (certificate, after) = rest.split_once('<').unwrap();
+    let with = |value: &str| format!("{before}<ds:X509Certificate>{value}<{after}");
+    validate(&with(&certificate.replace("MII", "MII\r\n  "))).unwrap();
+    for invalid in [format!("{certificate}*"), format!("\u{a0}{certificate}")] {
+        assert!(matches!(
+            validate(&with(&invalid)),
+            Err(XmlValidationError::SchemaValidation { .. })
+        ));
+    }
+}
+
+#[test]
+fn only_xml_white_space_may_separate_elements() {
+    let between = |text: &str| INVOICE.replacen("<cbc:UUID>", &format!("{text}<cbc:UUID>"), 1);
+    validate(&between(" \t\r\n&#x20;")).unwrap();
+    for text in ["\u{a0}", "&#xA0;", "\u{85}", "\u{2028}"] {
+        assert!(
+            matches!(
+                validate(&between(text)),
+                Err(XmlValidationError::SchemaValidation { .. })
+            ),
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn xml_that_only_the_schema_reader_refuses_is_a_parse_error() {
+    for xml in [
+        INVOICE.replacen("<Invoice ", "<Invoice xmlns:p=\"\" ", 1),
+        INVOICE.replacen("<cbc:UUID>", "<?a:b?><cbc:UUID>", 1),
+        INVOICE.replacen("<cbc:UUID>", "<?XML a?><cbc:UUID>", 1),
+    ] {
+        assert_ne!(xml, INVOICE);
+        let Err(XmlValidationError::XmlParse { message }) = validate(&xml) else {
+            panic!("namespace and name rules belong to the XML syntax");
+        };
+        assert!(message.contains("not well-formed"), "{message}");
+    }
+}
+
+#[test]
 fn a_root_without_a_verdict_is_refused() {
     for validity in [None, Some(SchemaValidity::NotKnown)] {
         let Err(XmlValidationError::SchemaValidation { errors }) =
