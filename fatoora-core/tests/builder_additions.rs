@@ -144,6 +144,7 @@ fn billing_references_equals_repeated_billing_reference() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn seller_identifiers_equals_repeated_seller_identifier() {
     let singular = ids()
         .into_iter()
@@ -169,6 +170,7 @@ fn seller_identifiers_equals_repeated_seller_identifier() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn buyer_identifiers_equals_repeated_buyer_identifier() {
     let singular = ids()
         .into_iter()
@@ -209,6 +211,7 @@ fn buyer(name: &str, own_id: &str) -> Party<BuyerRole> {
 }
 
 #[test]
+#[allow(deprecated)]
 fn replacing_a_party_discards_the_identifiers_added_to_the_old_one() {
     let invoice = base()
         .line_items(lines())
@@ -228,6 +231,7 @@ fn replacing_a_party_discards_the_identifiers_added_to_the_old_one() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn setting_the_same_party_twice_does_not_repeat_its_identifiers() {
     let set = |b: InvoiceBuilder| {
         b.seller(seller("A", "A1"))
@@ -242,8 +246,20 @@ fn setting_the_same_party_twice_does_not_repeat_its_identifiers() {
 }
 
 #[test]
-fn identifiers_given_before_a_party_go_to_the_first_party_only() {
-    let invoice = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Standard))
+fn a_party_is_set_with_all_its_identifiers() {
+    let invoice = base()
+        .line_items(lines())
+        .seller(seller("A", "A1").identifier(id("A2")))
+        .buyer(buyer("C", "C1").identifier(id("C2")))
+        .build()
+        .unwrap();
+    let data = invoice.data();
+    assert_eq!(data.seller().identifiers(), [id("A1"), id("A2")]);
+    assert_eq!(data.buyer().unwrap().identifiers(), [id("C1"), id("C2")]);
+}
+
+fn without_parties() -> InvoiceBuilder {
+    InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Standard))
         .id("INV-1")
         .uuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d".parse().unwrap())
         .issue_datetime("2024-01-01T12:30:00Z".parse().unwrap())
@@ -253,50 +269,41 @@ fn identifiers_given_before_a_party_go_to_the_first_party_only() {
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
         .vat_category(VatCategory::Standard)
         .line_items(lines())
-        .seller_identifier(id("early-seller"))
-        .buyer_identifier(id("early-buyer"))
-        .seller(seller("A", "A1"))
-        .buyer(buyer("C", "C1"));
-    let first = invoice.clone().build().unwrap();
-    assert_eq!(
-        first.data().seller().identifiers(),
-        [id("A1"), id("early-seller")]
-    );
-    assert_eq!(
-        first.data().buyer().unwrap().identifiers(),
-        [id("C1"), id("early-buyer")]
-    );
+}
 
-    let replaced = invoice
-        .seller(seller("B", "B1"))
-        .buyer(buyer("D", "D1"))
-        .build()
-        .unwrap();
-    assert_eq!(replaced.data().seller().identifiers(), [id("B1")]);
-    assert_eq!(replaced.data().buyer().unwrap().identifiers(), [id("D1")]);
+fn assert_missing(builder: InvoiceBuilder, party: InvoiceField) {
+    let InvoiceError::Validation(validation) = builder.build().unwrap_err() else {
+        panic!("expected validation error");
+    };
+    assert_eq!(validation.issues().len(), 1);
+    assert_eq!(validation.issues()[0].field(), party);
+    assert_eq!(validation.issues()[0].kind(), ValidationKind::Missing);
 }
 
 #[test]
-fn a_buyer_identifier_without_a_buyer_fails_the_build() {
-    let err = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
-        .id("INV-1")
-        .uuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d".parse().unwrap())
-        .issue_datetime("2024-01-01T12:30:00Z".parse().unwrap())
-        .currency("SAR".parse().unwrap())
-        .previous_invoice_hash("hash".parse().unwrap())
-        .invoice_counter(1)
-        .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
-        .line_items(lines())
-        .seller(seller("A", "A1"))
-        .buyer_identifier(id("orphan"))
-        .build()
-        .unwrap_err();
-    let InvoiceError::Validation(validation) = err else {
-        panic!("expected validation error");
-    };
-    assert_eq!(validation.issues()[0].field(), InvoiceField::Buyer);
-    assert_eq!(validation.issues()[0].kind(), ValidationKind::Missing);
+#[allow(deprecated)]
+fn an_identifier_before_its_party_fails_the_build() {
+    // Also when the party is set afterwards: the identifier has no party to belong to.
+    assert_missing(
+        without_parties()
+            .seller_identifier(id("early"))
+            .seller(seller("A", "A1"))
+            .buyer(buyer("C", "C1")),
+        InvoiceField::Seller,
+    );
+    assert_missing(
+        without_parties()
+            .seller(seller("A", "A1"))
+            .buyer_identifier(id("early"))
+            .buyer(buyer("C", "C1")),
+        InvoiceField::Buyer,
+    );
+    assert_missing(
+        without_parties()
+            .seller(seller("A", "A1"))
+            .buyer_identifiers([id("orphan")]),
+        InvoiceField::Buyer,
+    );
 }
 
 fn assert_empty_issue(err: InvoiceError, field: InvoiceField) {

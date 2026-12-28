@@ -154,26 +154,13 @@ def _party_ids(builder: InvoiceBuilder, role: str) -> list[str]:
 @pytest.mark.parametrize("role", ["seller", "buyer"])
 def test_setting_a_party_replaces_it_with_its_identifiers(role):
     a, b = _two_ids("A", role), _two_ids("B", role)
-    setter, add = f"set_{role}", f"add_{role}_identifier"
+    setter = f"set_{role}"
     replaced = getattr(getattr(header(), setter)(a), setter)(b)
     assert _party_ids(replaced, role) == ["B", "B1", "B2"]
     twice = getattr(getattr(header(), setter)(a), setter)(a)
     assert _party_ids(twice, role) == ["A", "A1", "A2"]
     in_constructor = getattr(header(**{role: a}), setter)(b)
     assert _party_ids(in_constructor, role) == ["B", "B1", "B2"]
-    added = getattr(getattr(getattr(header(), setter)(a), add)("A3", "OTH"), setter)(b)
-    assert _party_ids(added, role) == ["B", "B1", "B2"]
-
-
-@pytest.mark.parametrize("role", ["seller", "buyer"])
-def test_an_identifier_added_before_a_party_goes_to_the_first_one(role):
-    a, b = _two_ids("A", role), _two_ids("B", role)
-    setter, add = f"set_{role}", f"add_{role}_identifier"
-    early = getattr(getattr(header(), add)("early", "OTH"), setter)(a)
-    name, *ids = _party_ids(early, role)
-    assert name == "A" and ids[0] == "A1" and sorted(ids) == ["A1", "A2", "early"]
-    replaced = getattr(getattr(getattr(header(), add)("early", "OTH"), setter)(a), setter)(b)
-    assert _party_ids(replaced, role) == ["B", "B1", "B2"]
 
 
 def test_document_adjustment_category_from_the_value():

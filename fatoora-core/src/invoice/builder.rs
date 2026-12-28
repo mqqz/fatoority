@@ -125,9 +125,8 @@ pub struct InvoiceBuilder {
     adjustments: Vec<(super::AdjustmentKind, super::DocumentAdjustment)>,
     exemptions: Vec<(VatCategory, Decimal, super::TaxExemption)>,
     supplied_breakdowns: Vec<super::VatBreakdown>,
-    // Identifiers given before their party; the first party set takes them.
-    pending_seller_identifiers: Vec<super::OtherId>,
-    pending_buyer_identifiers: Vec<super::OtherId>,
+    // The party of an identifier that was added before the party was set.
+    identifier_without_party: Option<InvoiceField>,
 }
 
 // Manual impl: the derived one would print the whole invoice into a log.
@@ -140,45 +139,59 @@ impl std::fmt::Debug for InvoiceBuilder {
 }
 
 impl InvoiceBuilder {
-    /// Append an additional identifier to the seller.
+    /// Append an additional identifier to the seller that is set.
     ///
-    /// Appends; earlier identifiers are kept in call order. The identifier belongs
-    /// to the seller that is set now, so [`seller`](Self::seller) with another
-    /// seller discards it. Before any seller is set, it is kept for the first one.
+    /// The identifier belongs to that seller, so [`seller`](Self::seller) replaces
+    /// it too. `build` fails if no seller was set before this call.
+    #[deprecated(
+        since = "0.9.0",
+        note = "add the identifier to the seller with `Party::identifier` before `seller`"
+    )]
     pub fn seller_identifier(mut self, value: super::OtherId) -> Self {
         match self.seller.take() {
             Some(seller) => self.seller = Some(seller.identifier(value)),
-            None => self.pending_seller_identifiers.push(value),
+            None => {
+                self.identifier_without_party
+                    .get_or_insert(InvoiceField::Seller);
+            }
         }
         self
     }
-    /// Append an additional identifier to the buyer.
+    /// Append an additional identifier to the buyer that is set.
     ///
-    /// Appends; earlier identifiers are kept in call order. The identifier belongs
-    /// to the buyer that is set now, so [`buyer`](Self::buyer) with another buyer
-    /// discards it. Before any buyer is set, it is kept for the first one, and
-    /// `build` fails if none is set.
+    /// The identifier belongs to that buyer, so [`buyer`](Self::buyer) replaces it
+    /// too. `build` fails if no buyer was set before this call.
+    #[deprecated(
+        since = "0.9.0",
+        note = "add the identifier to the buyer with `Party::identifier` before `buyer`"
+    )]
     pub fn buyer_identifier(mut self, value: super::OtherId) -> Self {
         match self.buyer.take() {
             Some(buyer) => self.buyer = Some(buyer.identifier(value)),
-            None => self.pending_buyer_identifiers.push(value),
+            None => {
+                self.identifier_without_party
+                    .get_or_insert(InvoiceField::Buyer);
+            }
         }
         self
     }
 
-    /// Append several seller identifiers, preserving iteration order.
-    ///
-    /// Appends; equivalent to calling [`seller_identifier`](Self::seller_identifier)
-    /// for each identifier.
+    /// Append several identifiers to the seller that is set, in iteration order.
+    #[deprecated(
+        since = "0.9.0",
+        note = "add the identifiers to the seller with `Party::identifier` before `seller`"
+    )]
+    #[allow(deprecated)]
     pub fn seller_identifiers(self, values: impl IntoIterator<Item = super::OtherId>) -> Self {
         values.into_iter().fold(self, Self::seller_identifier)
     }
 
-    /// Append several buyer identifiers, preserving iteration order.
-    ///
-    /// Appends; equivalent to calling [`buyer_identifier`](Self::buyer_identifier)
-    /// for each identifier. `build` fails if no buyer is set and any identifier
-    /// was supplied.
+    /// Append several identifiers to the buyer that is set, in iteration order.
+    #[deprecated(
+        since = "0.9.0",
+        note = "add the identifiers to the buyer with `Party::identifier` before `buyer`"
+    )]
+    #[allow(deprecated)]
     pub fn buyer_identifiers(self, values: impl IntoIterator<Item = super::OtherId>) -> Self {
         values.into_iter().fold(self, Self::buyer_identifier)
     }
@@ -351,8 +364,7 @@ impl InvoiceBuilder {
             adjustments: Vec::new(),
             exemptions: Vec::new(),
             supplied_breakdowns: Vec::new(),
-            pending_seller_identifiers: Vec::new(),
-            pending_buyer_identifiers: Vec::new(),
+            identifier_without_party: None,
         }
     }
 
@@ -426,11 +438,10 @@ impl InvoiceBuilder {
 
     /// Set the seller.
     ///
-    /// Replaces any previously set seller as a whole, with the identifiers added
-    /// to it by [`seller_identifier`](Self::seller_identifier).
+    /// Replaces any previously set seller as a whole, with its identifiers. Give
+    /// the seller more identifiers with [`Party::identifier`](super::Party::identifier).
     pub fn seller(mut self, seller: Seller) -> Self {
-        let pending = std::mem::take(&mut self.pending_seller_identifiers);
-        self.seller = Some(pending.into_iter().fold(seller, Seller::identifier));
+        self.seller = Some(seller);
         self
     }
 
@@ -483,11 +494,10 @@ impl InvoiceBuilder {
 
     /// Set the buyer.
     ///
-    /// Replaces any previously set buyer as a whole, with the identifiers added
-    /// to it by [`buyer_identifier`](Self::buyer_identifier).
+    /// Replaces any previously set buyer as a whole, with its identifiers. Give
+    /// the buyer more identifiers with [`Party::identifier`](super::Party::identifier).
     pub fn buyer(mut self, buyer: Buyer) -> Self {
-        let pending = std::mem::take(&mut self.pending_buyer_identifiers);
-        self.buyer = Some(pending.into_iter().fold(buyer, Buyer::identifier));
+        self.buyer = Some(buyer);
         self
     }
 
@@ -750,10 +760,10 @@ impl InvoiceBuilder {
             }
             adjustments.push(adjustment);
         }
-        // Buyer identifiers still pending have no buyer to belong to.
-        if !self.pending_buyer_identifiers.is_empty() {
+        // An identifier was added while its party was not set.
+        if let Some(party) = self.identifier_without_party {
             return Err(ValidationError::new(vec![ValidationIssue::new(
-                InvoiceField::Buyer,
+                party,
                 ValidationKind::Missing,
                 None,
             )])

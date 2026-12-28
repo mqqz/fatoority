@@ -129,6 +129,12 @@ class InvoiceBuilder internal constructor (
         }
     }
 
+    /**
+     * Add another identifier to the seller that is set.
+     *
+     * It belongs to that seller: setting the seller again replaces it too.
+     * Fails if no seller is set yet.
+     */
     fun addSellerIdentifier(value: String, scheme: String?): Result<Unit> {
         val valueSliceMemory = PrimitiveArrayTools.borrowUtf8(value)
         val schemeSliceMemory = scheme?.let { PrimitiveArrayTools.borrowUtf8(it) }
@@ -150,6 +156,12 @@ class InvoiceBuilder internal constructor (
         }
     }
 
+    /**
+     * Add another identifier to the buyer that is set.
+     *
+     * It belongs to that buyer: setting the buyer again replaces it too.
+     * Fails if no buyer is set yet.
+     */
     fun addBuyerIdentifier(value: String, scheme: String?): Result<Unit> {
         val valueSliceMemory = PrimitiveArrayTools.borrowUtf8(value)
         val schemeSliceMemory = scheme?.let { PrimitiveArrayTools.borrowUtf8(it) }

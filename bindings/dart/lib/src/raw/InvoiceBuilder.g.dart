@@ -43,7 +43,10 @@ final class InvoiceBuilder implements ffi.Finalizable {
 
   static final _finalizer = ffi.NativeFinalizer(ffi.Native.addressOf(_internal_fatoora_InvoiceBuilder_destroy));
 
+  /// Add another identifier to the seller that is set.
   ///
+  /// It belongs to that seller: setting the seller again replaces it too.
+  /// Fails if no seller is set yet.
   ///
   /// Throws [BindingError] on failure.
   void addSellerIdentifier(String value, [String? scheme]) {
@@ -55,7 +58,10 @@ final class InvoiceBuilder implements ffi.Finalizable {
     }
   }
 
+  /// Add another identifier to the buyer that is set.
   ///
+  /// It belongs to that buyer: setting the buyer again replaces it too.
+  /// Fails if no buyer is set yet.
   ///
   /// Throws [BindingError] on failure.
   void addBuyerIdentifier(String value, [String? scheme]) {

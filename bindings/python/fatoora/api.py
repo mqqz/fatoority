@@ -105,6 +105,12 @@ def _renamed(old: str, new: str) -> None:
     warnings.warn(f"{old} is renamed to {new}", DeprecationWarning, stacklevel=3)
 
 
+def _party_identifier(old: str) -> None:
+    """Warn the caller of a setter that adds an identifier to a party after it is set."""
+    warnings.warn(f"{old}() is deprecated: pass the identifiers with the party, "
+                  "Party(..., identifiers=(...))", DeprecationWarning, stacklevel=3)
+
+
 def _wire_status(cls, text: Optional[str]):
     return None if text is None else cls(text)
 
@@ -2704,9 +2710,17 @@ class InvoiceBuilder(_Owned):
         return self._set("set_buyer_without_address", name, vat_id, other_id, scheme)
 
     def add_seller_identifier(self, value: Union[str, Identifier], scheme: Optional[str] = None) -> "InvoiceBuilder":
+        """Deprecated: give the seller its identifiers, ``Party(..., identifiers=(...))``.
+
+        Adds an identifier to the seller that is set, and fails if none is."""
+        _party_identifier("add_seller_identifier")
         return self._set("add_seller_identifier", *_identifier_args(value, scheme))
 
     def add_buyer_identifier(self, value: Union[str, Identifier], scheme: Optional[str] = None) -> "InvoiceBuilder":
+        """Deprecated: give the buyer its identifiers, ``Party(..., identifiers=(...))``.
+
+        Adds an identifier to the buyer that is set, and fails if none is."""
+        _party_identifier("add_buyer_identifier")
         return self._set("add_buyer_identifier", *_identifier_args(value, scheme))
 
     # --- lines ------------------------------------------------------------------------

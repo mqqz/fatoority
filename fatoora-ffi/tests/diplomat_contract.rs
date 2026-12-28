@@ -371,6 +371,57 @@ fn configured_without_payment_code(mut b: Box<InvoiceBuilder>) -> Box<InvoiceBui
 }
 
 #[test]
+fn an_identifier_belongs_to_the_party_that_is_set() {
+    let address = ok(Address::new(
+        b"SA",
+        b"Riyadh",
+        b"King Fahd",
+        b"1234",
+        b"12222",
+        None,
+        None,
+        None,
+    ));
+    let ids = |party: Box<fatoora_ffi::invoice::ffi::Party>| -> Vec<String> {
+        (0..party.identifiers_len())
+            .map(|i| written(|out| ok(ok(party.identifier(i)).value(out))))
+            .collect()
+    };
+
+    // Before its party, an identifier is refused, and the builder stays usable.
+    let mut b = ok(InvoiceBuilder::new(
+        InvoiceTypeKind::Tax,
+        InvoiceSubType::Standard,
+        None,
+        None,
+        None,
+        None,
+    ));
+    for error in [
+        b.add_seller_identifier(b"early", None).unwrap_err(),
+        b.add_buyer_identifier(b"early", None).unwrap_err(),
+    ] {
+        assert_eq!(error.code(), 1);
+        assert!(written(|out| error.message(out)).contains("before adding an identifier"));
+    }
+
+    // Setting a party again replaces it with the identifiers that were added to it.
+    let mut b = builder();
+    ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
+    ok(b.add_seller_identifier(b"A2", None));
+    ok(b.set_seller(b"B", &address, b"399999999900003", Some(b"B1"), None));
+    ok(b.add_seller_identifier(b"B2", None));
+    ok(b.set_buyer(b"C", &address, None, Some(b"C1"), None));
+    ok(b.add_buyer_identifier(b"C2", None));
+    ok(b.set_buyer_without_address(b"D", None, Some(b"D1"), None));
+    ok(b.add_buyer_identifier(b"D2", None));
+    let invoice = ok(b.build());
+    let data = ok(invoice.data());
+    assert_eq!(ids(ok(data.seller())), ["B1", "B2"]);
+    assert_eq!(ids(ok(data.buyer()).unwrap()), ["D1", "D2"]);
+}
+
+#[test]
 fn an_issue_time_with_an_offset_and_a_fraction_becomes_utc_seconds() {
     for (value, expected) in [
         (

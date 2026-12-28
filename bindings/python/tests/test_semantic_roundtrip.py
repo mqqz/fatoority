@@ -102,7 +102,7 @@ def test_repeated_adjustment_classifications_can_be_rebuilt():
 
 
 def test_optional_line_builder_and_repeated_metadata():
-    from fatoora import Identifier, LineItemBuilder, PaymentMeans, OriginalInvoiceRef
+    from fatoora import Address, Identifier, LineItemBuilder, Party, PaymentMeans, OriginalInvoiceRef
     line = LineItemBuilder()
     line.set_item_name("case of items")
     line.set_invoiced_quantity("30")
@@ -124,12 +124,12 @@ def test_optional_line_builder_and_repeated_metadata():
     b.add_note("one", language="en")
     b.add_note("اثنان")
     b.add_payment_means(PaymentMeans("30", ("first",)).with_instruction_note("second").with_account("account", "net 30"))
-    b.add_seller_identifier("secondary", "OTH")
+    b.set_seller(Party("Acme", Address("SA", "Riyadh", "King Fahd", "1234", "12222"), vat_id="399999999900003",
+                       identifiers=(Identifier("7003339333", "CRN"), Identifier("secondary", "OTH"))))
     b.add_billing_reference(OriginalInvoiceRef("original"))
     b.set_purchase_order_id("PO")
     b.set_contract_id("CON")
-    b.set_buyer_without_address("buyer")
-    b.add_buyer_identifier("buyer-id", "NAT")
+    b.set_buyer(Party("buyer", identifiers=(Identifier("buyer-id", "NAT"),)))
     b.add_allowance(Adjustment.percent_of("230", "10"), VatCategory.STANDARD, "15")
     invoice = b.build()
     restored = FinalizedInvoice.from_xml(invoice.xml)

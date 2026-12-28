@@ -48,6 +48,12 @@ export class InvoiceBuilder {
     }
 
 
+    /**
+     * Add another identifier to the seller that is set.
+     *
+     * It belongs to that seller: setting the seller again replaces it too.
+     * Fails if no seller is set yet.
+     */
     addSellerIdentifier(value, scheme) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
@@ -72,6 +78,12 @@ export class InvoiceBuilder {
         }
     }
 
+    /**
+     * Add another identifier to the buyer that is set.
+     *
+     * It belongs to that buyer: setting the buyer again replaces it too.
+     * Fails if no buyer is set yet.
+     */
     addBuyerIdentifier(value, scheme) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 

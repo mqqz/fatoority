@@ -157,7 +157,12 @@ class ContractsTest {
             builder.setPreviousInvoiceHash("hash")
             builder.setInvoiceCounter(java.math.BigInteger.ONE)
             builder.setVatCategory(VatCategory.Standard)
+            // An identifier needs its party first.
+            assertFailsWith<InvalidInputException> { builder.addSellerIdentifier("early") }
+            assertFailsWith<InvalidInputException> { builder.addBuyerIdentifier("early") }
             Address.create("SA", "Riyadh", "Street", "1234", "12345").use {
+                builder.setSeller("Seller", it, "301121971500003", "first", "CRN")
+                builder.addSellerIdentifier("replaced") // Setting the seller again replaces this one too.
                 builder.setSeller("Seller", it, "301121971500003", "first", "CRN")
             }
             builder.addSellerIdentifier("second")

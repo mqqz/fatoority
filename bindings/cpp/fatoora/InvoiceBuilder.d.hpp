@@ -54,8 +54,20 @@ namespace fatoora {
 class InvoiceBuilder {
 public:
 
+  /**
+   * Add another identifier to the seller that is set.
+   *
+   * It belongs to that seller: setting the seller again replaces it too.
+   * Fails if no seller is set yet.
+   */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> add_seller_identifier(std::string_view value, std::optional<std::string_view> scheme);
 
+  /**
+   * Add another identifier to the buyer that is set.
+   *
+   * It belongs to that buyer: setting the buyer again replaces it too.
+   * Fails if no buyer is set yet.
+   */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> add_buyer_identifier(std::string_view value, std::optional<std::string_view> scheme);
 
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> add_vat_breakdown(const fatoora::VatBreakdown& value);

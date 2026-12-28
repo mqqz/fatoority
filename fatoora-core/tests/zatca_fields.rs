@@ -474,6 +474,7 @@ fn prepayment_adjustments_are_not_sales_lines() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn repeated_identifiers_and_payment_instructions_keep_order() {
     let buyer = Buyer::new(
         "Buyer",
@@ -983,6 +984,7 @@ fn optional_line_inputs_reject_incomplete_and_inconsistent_prices() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn supplied_breakdowns_reject_ambiguous_ownership_and_invalid_amounts() {
     let group = VatBreakdown::new(VatCategory::Standard, d("15"), d("3000"), d("450")).unwrap();
     assert!(

@@ -30,6 +30,13 @@ struct PartyData {
     vat_id: Option<inv_core::VatId>,
     identifiers: Vec<inv_core::OtherId>,
 }
+/// Which parties an [`ffi::InvoiceBuilder`] has, so that an identifier is only
+/// added to a party that is set.
+#[derive(Default)]
+pub(crate) struct PartiesSet {
+    seller: bool,
+    buyer: bool,
+}
 fn party<R: inv_core::PartyRole>(p: &inv_core::Party<R>) -> ffi::Party {
     ffi::Party(PartyData {
         name: p.name().into(),
@@ -983,8 +990,15 @@ pub mod ffi {
     }
     #[diplomat::opaque_mut]
     #[diplomat::attr(dotnet, manually_disposable)]
-    pub struct InvoiceBuilder(pub(crate) Option<inv_core::InvoiceBuilder>);
+    pub struct InvoiceBuilder(
+        pub(crate) Option<inv_core::InvoiceBuilder>,
+        pub(crate) super::PartiesSet,
+    );
     impl InvoiceBuilder {
+        /// Add another identifier to the seller that is set.
+        ///
+        /// It belongs to that seller: setting the seller again replaces it too.
+        /// Fails if no seller is set yet.
         pub fn add_seller_identifier(
             &mut self,
             value: &DiplomatStr,
@@ -992,9 +1006,20 @@ pub mod ffi {
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
                 let value = Self::other(Some(value), scheme)?.unwrap();
+                if !self.1.seller {
+                    return Err(local_error(
+                        1,
+                        "set the seller before adding an identifier to it",
+                    ));
+                }
+                #[allow(deprecated)] // The flat setters of the bridge have no party value.
                 self.update(|b| b.seller_identifier(value))
             })
         }
+        /// Add another identifier to the buyer that is set.
+        ///
+        /// It belongs to that buyer: setting the buyer again replaces it too.
+        /// Fails if no buyer is set yet.
         pub fn add_buyer_identifier(
             &mut self,
             value: &DiplomatStr,
@@ -1002,6 +1027,13 @@ pub mod ffi {
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
                 let value = Self::other(Some(value), scheme)?.unwrap();
+                if !self.1.buyer {
+                    return Err(local_error(
+                        1,
+                        "set the buyer before adding an identifier to it",
+                    ));
+                }
+                #[allow(deprecated)] // The flat setters of the bridge have no party value.
                 self.update(|b| b.buyer_identifier(value))
             })
         }
@@ -1069,7 +1101,9 @@ pub mod ffi {
                     .transpose()
                     .map_err(core_error)?;
                 let buyer = inv_core::Buyer::new(name, None, vat_id, other);
-                self.update(|b| b.buyer(buyer))
+                self.update(|b| b.buyer(buyer))?;
+                self.1.buyer = true;
+                Ok(())
             })
         }
 
@@ -1093,11 +1127,14 @@ pub mod ffi {
                         ));
                     }
                 };
-                Ok(Box::new(Self(Some(
-                    inv_core::InvoiceBuilder::new(invoice_type)
-                        .billing_reference(reference.0.clone())
-                        .payment_instruction(reason),
-                ))))
+                Ok(Box::new(Self(
+                    Some(
+                        inv_core::InvoiceBuilder::new(invoice_type)
+                            .billing_reference(reference.0.clone())
+                            .payment_instruction(reason),
+                    ),
+                    Default::default(),
+                )))
             })
         }
 
@@ -1246,7 +1283,7 @@ pub mod ffi {
                 if let Some(reason) = instruction {
                     builder = builder.payment_instruction(reason);
                 }
-                Ok(Box::new(InvoiceBuilder(Some(builder))))
+                Ok(Box::new(InvoiceBuilder(Some(builder), Default::default())))
             })
         }
         pub fn add_billing_reference(
@@ -1372,7 +1409,9 @@ pub mod ffi {
                     vat_id,
                     other,
                 );
-                self.update(|b| b.seller(seller))
+                self.update(|b| b.seller(seller))?;
+                self.1.seller = true;
+                Ok(())
             })
         }
         pub fn set_buyer(
@@ -1396,7 +1435,9 @@ pub mod ffi {
                     vat_id,
                     other,
                 );
-                self.update(|b| b.buyer(buyer))
+                self.update(|b| b.buyer(buyer))?;
+                self.1.buyer = true;
+                Ok(())
             })
         }
         pub fn add_line_item(

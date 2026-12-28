@@ -1399,7 +1399,12 @@ test('stored and computed invoice hashes agree, and former names still work', ()
 test('optional line fields and repeated identifiers survive WASM import', () => {
   const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified, null, null, null, null);
   b.setId('JS-fields'); b.setUuid('uuid'); b.setIssueDatetime('2024-01-01T12:30:00Z');
+  // An identifier needs its party first.
+  assert.throws(() => b.addSellerIdentifier('early', null), sdk.FatooraError);
+  assert.throws(() => b.addBuyerIdentifier('early', null), sdk.FatooraError);
   b.setCurrency('SAR'); b.setPreviousInvoiceHash('hash'); b.setInvoiceCounter(1n); b.setVatCategory(sdk.VatCategory.Standard);
+  b.setSeller('Seller', sdk.Address.create('SA', 'Riyadh', 'Street', '1234', '12222', null, null, null), '301121971500003', 'first', 'CRN');
+  b.addSellerIdentifier('replaced', 'OTH'); // Setting the seller again replaces this one too.
   b.setSeller('Seller', sdk.Address.create('SA', 'Riyadh', 'Street', '1234', '12222', null, null, null), '301121971500003', 'first', 'CRN');
   b.addSellerIdentifier('second', 'OTH');
   const line = sdk.LineItemBuilder.create();

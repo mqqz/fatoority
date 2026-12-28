@@ -30,11 +30,23 @@ class InvoiceBuilder internal constructor(internal val raw: com.fatoora.raw.Invo
         }
     }
 
+    /**
+     * Add another identifier to the seller that is set.
+     *
+     * It belongs to that seller: setting the seller again replaces it too.
+     * Fails if no seller is set yet.
+     */
     @JvmOverloads
     fun addSellerIdentifier(value: String, scheme: String? = null): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.addSellerIdentifier(checkedText(value), scheme?.let(::checkedText)))
     }
 
+    /**
+     * Add another identifier to the buyer that is set.
+     *
+     * It belongs to that buyer: setting the buyer again replaces it too.
+     * Fails if no buyer is set yet.
+     */
     @JvmOverloads
     fun addBuyerIdentifier(value: String, scheme: String? = null): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.addBuyerIdentifier(checkedText(value), scheme?.let(::checkedText)))
