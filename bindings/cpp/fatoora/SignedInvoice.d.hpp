@@ -44,7 +44,7 @@ public:
   inline static diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>> from_file(std::string_view value);
 
   /**
-   * Read a signed invoice from its submission JSON, as version 0.5.0 or later wrote it,
+   * Read a signed invoice from its submission JSON, as written
    * here or with `fatoora invoice-request`. The invoice keeps the exact XML and passes the
    * same checks as signed XML. The UUID and the hash in the JSON must be those of the XML.
    * Changes that the invoice hash leaves out, such as other line endings or comments, are

@@ -298,6 +298,7 @@ export class Xml {
   constructor() { throw new TypeError('Xml has only static methods'); }
   static validate(xml) { return NativeXml.validate(xml); }
   static computeInvoiceHash(xml) { return NativeXml.computeInvoiceHash(xml); }
+  // COMPAT(1.0): callers of 0.8 use `Xml.hash`; remove it here and in index.d.mts.
   static hash(xml) { return Xml.computeInvoiceHash(xml); }
   static validateZatca(xml, options = null) {
     return report(NativeXml.validateZatca(xml, withClock(optionsJson(options))));

@@ -100,6 +100,8 @@ class MessageType(_WireStatus):
     ERROR = "ERROR"
 
 
+# COMPAT(1.0): callers of 0.8 use the members that call the next three functions; remove the
+# functions, these members and the argument vat_category= of InvoiceBuilder.
 def _renamed(old: str, new: str) -> None:
     """Warn the caller of a member that is kept under its former name."""
     warnings.warn(f"{old} is renamed to {new}", DeprecationWarning, stacklevel=3)
@@ -2020,6 +2022,7 @@ class _Invoice(_Owned):
     def payment_means_code(self) -> str:
         return self._get("payment_means_code")
 
+    # COMPAT(1.0): callers of 0.8 read vat_category from an invoice; remove it.
     @property
     def vat_category(self) -> VatCategory:
         """Deprecated: only the category of the first line. ``vat_breakdown`` has all of them."""
@@ -2288,7 +2291,7 @@ class SignedInvoice(_Invoice):
     @classmethod
     def from_submission_json(cls, json: str) -> 'SignedInvoice':
         """Read a signed invoice from the JSON that ``to_submission_json`` or the
-        ``fatoora invoice-request`` command wrote, in version 0.5.0 or later.
+        ``fatoora invoice-request`` command wrote.
 
         The invoice keeps the exact XML and passes the same checks as in ``from_xml``. The UUID
         and the hash in the JSON must be those of the XML. Changes that the invoice hash leaves

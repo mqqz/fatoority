@@ -124,6 +124,10 @@ def documentation():
     return text
 
 
+# COMPAT(1.0): callers of 0.8 use the length and the item at an index in C#, Kotlin, Java and
+# JavaScript; leave them out there, also those of BYTES_LIST. The C# generator can treat them as
+# LIST_ONLY. The Kotlin generator then still needs the types of the items for its plain copies, and
+# the JavaScript generator does not read LIST_ONLY yet.
 def deprecated():
     """{(class, method): name of the list that replaces it}; a pair can have two lists."""
     result = {}

@@ -11,6 +11,7 @@ abstract final class Xml {
   static String computeInvoiceHash(String xml) =>
       _native(() => raw.Xml.computeInvoiceHash(_text(xml)));
 
+  // COMPAT(1.0): callers of 0.8 use `Xml.hash`; remove it.
   /// The former name of [computeInvoiceHash].
   @Deprecated('Renamed to computeInvoiceHash')
   static String hash(String xml) => computeInvoiceHash(xml);

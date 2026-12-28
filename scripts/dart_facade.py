@@ -66,6 +66,7 @@ RENAMED = {
     ("ValidationResults", "info"): "infos",
     ("ValidationResults", "warning"): "warnings",
 }
+# COMPAT(1.0): callers of 0.8 use `signedHash` in Dart; remove this table and the code for it.
 # Former public names that only Dart had, kept as deprecated aliases.
 FORMER = {("SignedInvoice", "invoiceHash"): "signedHash"}
 RENAMED_ARGUMENTS = {

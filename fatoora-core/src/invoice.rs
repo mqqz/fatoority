@@ -1075,6 +1075,7 @@ pub fn compute_invoice_hash(xml: &str) -> std::result::Result<InvoiceHash, sign:
     sign::invoice_hash_base64_from_xml(xml).map(InvoiceHash)
 }
 
+// COMPAT(1.0): callers of 0.8 use `hash_xml`; remove it and `former_names_return_the_same_values`.
 /// The former name of [`compute_invoice_hash`].
 ///
 /// # Errors
@@ -1907,6 +1908,9 @@ impl AdjustmentKind {
         matches!(self, Self::Allowance)
     }
 
+    // COMPAT(1.0): JSON saved by 0.5 has `charge` instead of `kind`; remove this function and the
+    // `Repr` and `Compact` structs of `AllowanceCharge` and `LineAdjustment`, which can then derive
+    // `Deserialize`, and the tests of `charge` in `tests/legacy_serde.rs`.
     /// Resolves a serialized adjustment's kind from the 0.6 `kind` field and/or
     /// the 0.5 `charge` boolean, which must agree when both are present.
     pub(crate) fn from_serialized(
@@ -2443,6 +2447,8 @@ impl LineItem {
             .document_reference(reference.with_document_type_code("386"))
             .tax_subtotal(paid))
     }
+    // COMPAT(1.0): callers of 0.8 use `from_totals` and `try_from_parts`; remove both and
+    // `deprecated_line_constructors_make_the_line_of_the_builder`.
     /// Creates a line with a supplied net total, which is checked against the calculated one.
     ///
     /// # Errors
@@ -2628,6 +2634,9 @@ impl std::fmt::Debug for InvoiceData {
     }
 }
 
+// COMPAT(1.0): 0.8 cannot load data without `vat_category`, and 0.6 cannot load bincode without the
+// aggregate fields; stop writing these five fields and remove `serialize_present`. This changes the
+// binary layout, so change `InvoiceDataRepr` at the same time.
 /// Serialized shape of [`InvoiceData`]. The legacy aggregate fields are
 /// skipped in human-readable formats and written (as the entry totals and
 /// `None`) in compact formats, which read fields by position. `vat_category` is
@@ -2740,6 +2749,11 @@ impl Serialize for InvoiceData {
     }
 }
 
+// COMPAT(1.0): data saved by 0.5 and 0.6 has aggregate discounts and charges; stop converting them
+// (`legacy_adjustments`), but refuse data that has them: serde ignores unknown fields, so the
+// invoice would load without its discount. Then remove `vat_category` and `deserialize_present`, and
+// the tests of old data in `legacy_serde.rs`, `legacy_serde_tests.rs` and
+// `document_vat_category.rs`; keep those of round trips and getters.
 /// Deserialization shape of [`InvoiceData`]: the current fields plus the 0.5/0.6
 /// aggregate fields, which are converted into [`AllowanceCharge`] entries when
 /// `adjustments` is empty. `vat_category` is only read for that: these fields have
@@ -3048,6 +3062,8 @@ impl InvoiceData {
             .map_or("", |p| p.payment_means_type_code.as_str())
     }
 
+    // COMPAT(1.0): callers of 0.8 use `InvoiceData::vat_category`; remove it. `first_line_category`
+    // goes with the `vat_category` field of `InvoiceDataSer`.
     /// Returns the VAT category of the first line, which says nothing about the others.
     ///
     /// An invoice has no VAT category of its own. Read [`InvoiceTotals::vat_breakdown`]

@@ -133,6 +133,7 @@ export function renewalOutcome(native) {
   const outcome = compliance === null
     ? { kind: 'Renewed', credentials: native.productionCsid() }
     : { kind: 'ComplianceRequired', credentials: compliance };
+  // COMPAT(1.0): code for 0.8 reads the credentials from the outcome itself; remove this loop.
   // Until 0.8 a renewal returned credentials. Code that still reads them must not
   // store `undefined`: the renewal cannot be repeated with the same OTP.
   for (const name of ['env', 'requestId', 'binarySecurityToken', 'secret']) {

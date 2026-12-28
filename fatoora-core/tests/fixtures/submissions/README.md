@@ -8,6 +8,6 @@ fatoora sign --invoice CASE/input.xml --cert credentials/certificate.der --cert-
 fatoora invoice-request --invoice signed.xml --api-request CASE-VERSION.json
 ```
 
-They were never sent to ZATCA. Do not regenerate them: later versions have to keep reading these files.
+They were never sent to ZATCA. Do not regenerate them: they show that this version reads what those releases wrote. That is no promise for later versions.
 
-0.5.0 is the oldest version that is supported. The 0.4 releases wrote a QR code with a ninth field on standard invoices and notes, and signed XML with such a QR code is refused.
+The 0.4 releases wrote a QR code with a ninth field on standard invoices and notes, and signed XML with such a QR code is refused.

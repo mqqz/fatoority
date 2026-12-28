@@ -143,6 +143,10 @@ impl std::fmt::Debug for InvoiceBuilder {
 }
 
 impl InvoiceBuilder {
+    // COMPAT(1.0): callers of 0.8 use these four identifier methods; remove them and
+    // `identifier_without_party`. `add_seller_identifier` and `add_buyer_identifier` of the bridge
+    // stay, so they must then change the party themselves. Tests: `builder_additions.rs` and
+    // `zatca_fields.rs`.
     /// Append an additional identifier to the seller that is set.
     ///
     /// The identifier belongs to that seller, so [`seller`](Self::seller) replaces
@@ -525,6 +529,7 @@ impl InvoiceBuilder {
         self
     }
 
+    // COMPAT(1.0): callers of 0.8 use `InvoiceBuilder::vat_category`; remove it.
     /// Does nothing: an invoice has no VAT category of its own.
     ///
     /// Every line and document-level allowance or charge has one, and
@@ -1053,6 +1058,7 @@ impl FinalizedInvoice {
         super::compute_invoice_hash(&xml)
     }
 
+    // COMPAT(1.0): callers of 0.8 use `FinalizedInvoice::hash`; remove it.
     /// The former name of [`compute_invoice_hash`](Self::compute_invoice_hash).
     ///
     /// # Errors
@@ -1225,6 +1231,7 @@ impl SignedInvoice {
         super::compute_invoice_hash(self.xml())
     }
 
+    // COMPAT(1.0): callers of 0.8 use `SignedInvoice::hash`; remove it.
     /// The former name of [`compute_invoice_hash`](Self::compute_invoice_hash).
     ///
     /// # Errors

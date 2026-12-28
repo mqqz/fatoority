@@ -200,7 +200,7 @@ JSON, and the [API client](api-client.md) writes it for you:
 it. The JSON has no credentials in it, but it does have the whole invoice, so do not log it.
 
 `{{ from_json }}` reads it back into a signed invoice. It takes the
-file of `fatoora invoice-request` too, and both can be from version 0.5.0 or later. The signed invoice keeps the
+file of `fatoora invoice-request` too. The signed invoice keeps the
 XML in the JSON byte for byte. You get an error if the signature, the hash or the QR code does not match the
 content of the invoice, or if the UUID or the hash in the JSON belongs to another invoice. Changes that the hash leaves
 out, such as comments, are [not noticed](api-client.md#stored-file):
