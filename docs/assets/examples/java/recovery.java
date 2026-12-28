@@ -23,7 +23,7 @@ public class Main {
 
     /**
      * Reads the answer again. This needs no client, invoice or credentials. An incomplete answer
-     * throws the same exception as before, and never gives the outcome of the part that arrived.
+     * throws the same kind of exception as before, and never gives the outcome of the part that arrived.
      */
     static ValidationResponse load() throws IOException {
         String[] details = new String(Files.readAllBytes(DETAILS), StandardCharsets.UTF_8).split(" ");

@@ -25,10 +25,7 @@
 
 
 typedef struct fatoora_ValidationResponse_decode_response_result {union {ValidationResponse* ok; BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_decode_response_result;
-fatoora_ValidationResponse_decode_response_result fatoora_ValidationResponse_decode_response(InvoiceOperation operation, uint16_t status, DiplomatU8View body);
-
-typedef struct fatoora_ValidationResponse_decode_http_response_result {union {ValidationResponse* ok; BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_decode_http_response_result;
-fatoora_ValidationResponse_decode_http_response_result fatoora_ValidationResponse_decode_http_response(InvoiceOperation operation, const HttpResponse* response);
+fatoora_ValidationResponse_decode_response_result fatoora_ValidationResponse_decode_response(InvoiceOperation operation, const HttpResponse* response);
 
 typedef struct fatoora_ValidationResponse_http_status_result {union {uint16_t ok; }; bool is_ok;} fatoora_ValidationResponse_http_status_result;
 fatoora_ValidationResponse_http_status_result fatoora_ValidationResponse_http_status(const ValidationResponse* self);

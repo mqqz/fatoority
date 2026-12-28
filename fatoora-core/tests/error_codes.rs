@@ -16,21 +16,27 @@ fn checked(error: ZatcaError, code: &str) {
 fn the_code_is_the_type_of_the_details() {
     let operation = InvoiceOperation::Reporting;
     let decode = |status: u16, body: &[u8]| {
-        ValidationResponse::decode_response(operation, status, body).unwrap_err()
+        ValidationResponse::decode_response(operation, &HttpResponse::new(status, [], body))
+            .unwrap_err()
     };
     checked(decode(400, b"{}"), "api_response");
     checked(decode(200, b"<html>"), "api_response_decode");
     checked(decode(200, &[0xff]), "api_response_encoding");
     let cut = HttpResponse::new(200, [], "{").interrupted("lost");
     checked(
-        ValidationResponse::decode_http_response(operation, &cut).unwrap_err(),
+        ValidationResponse::decode_response(operation, &cut).unwrap_err(),
         "api_response_read",
     );
     let unclear = br#"{"validationResults":{}}"#;
-    let unclear = ValidationResponse::decode_response(operation, 200, unclear).unwrap();
+    let unclear =
+        ValidationResponse::decode_response(operation, &HttpResponse::new(200, [], unclear))
+            .unwrap();
     checked(unclear.ensure_accepted().unwrap_err(), "api_not_accepted");
     let disabled = include_bytes!("fixtures/clearance/specification-303.json");
-    let disabled = ValidationResponse::decode_response(InvoiceOperation::Clearance, 303, disabled);
+    let disabled = ValidationResponse::decode_response(
+        InvoiceOperation::Clearance,
+        &HttpResponse::new(303, [], disabled),
+    );
     checked(disabled.unwrap_err(), "api_clearance_disabled");
 
     checked(ZatcaError::NetworkError("timed out".into()), "network");

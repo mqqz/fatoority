@@ -10,6 +10,7 @@
 #include "BindingError.d.h"
 #include "Certificate.d.h"
 #include "Environment.d.h"
+#include "HttpResponse.d.h"
 
 #include "ComplianceCsid.d.h"
 
@@ -22,7 +23,7 @@ typedef struct fatoora_ComplianceCsid_new_result {union {ComplianceCsid* ok; Bin
 fatoora_ComplianceCsid_new_result fatoora_ComplianceCsid_new(Environment environment, OptionStringView request_id, DiplomatStringView token, DiplomatStringView secret);
 
 typedef struct fatoora_ComplianceCsid_decode_response_result {union {ComplianceCsid* ok; BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_decode_response_result;
-fatoora_ComplianceCsid_decode_response_result fatoora_ComplianceCsid_decode_response(Environment environment, uint16_t status, DiplomatU8View body);
+fatoora_ComplianceCsid_decode_response_result fatoora_ComplianceCsid_decode_response(Environment environment, const HttpResponse* response);
 
 typedef struct fatoora_ComplianceCsid_env_result {union {Environment ok; BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_env_result;
 fatoora_ComplianceCsid_env_result fatoora_ComplianceCsid_env(const ComplianceCsid* self);

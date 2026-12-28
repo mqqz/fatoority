@@ -51,6 +51,10 @@ Future<void> _checkBeforeIssuing(
   invoice.dispose();
 });
 
+/// An answer that the application stored: its status and its whole body.
+ZatcaHttpResponse answered(int status, List<int> body) =>
+    ZatcaHttpResponse(status: status, headers: const {}, body: body);
+
 void main() {
   group('text', () {
     test('keeps Arabic, empty and missing values apart', () {
@@ -103,8 +107,7 @@ void main() {
       try {
         final response = ValidationResponse.decodeResponse(
           operation,
-          status,
-          utf8.encode(body),
+          answered(status, utf8.encode(body)),
         );
         expect(response.shouldResendToConfirm, expected, reason: reason);
         response.ensureAccepted();
@@ -391,7 +394,11 @@ void main() {
             .having((e) => e, 'base class', isA<ValidationException>())
             .having((e) => '$e', 'text', startsWith('IssuanceValidation'))
             .having((e) => e.details['type'], 'type', 'issuance_validation')
-            .having((e) => e.report.outcome, 'outcome', IssuanceOutcome.rejected)
+            .having(
+              (e) => e.report.outcome,
+              'outcome',
+              IssuanceOutcome.rejected,
+            )
             .having((e) => e.report.toJson()['outcome'], 'stored', 'rejected')
             .having(
               (e) => (e.details['report'] as Map)['outcome'],
@@ -585,10 +592,7 @@ void main() {
       final invoice = FinalizedInvoice.fromXml(invoiceXml);
       final certificate = signer.certificate();
       final prehash = invoice.beginSigningAt(certificate, at).prehash;
-      expect(
-        Xml.beginSigningAt(invoice.xml, certificate, at).prehash,
-        prehash,
-      );
+      expect(Xml.beginSigningAt(invoice.xml, certificate, at).prehash, prehash);
       expect(signer.signAt(invoice, at).signingTime, '2026-12-23T09:00:00');
       // It used up the invoice, like sign.
       expect(() => signer.signAt(invoice, at), throwsStateError);

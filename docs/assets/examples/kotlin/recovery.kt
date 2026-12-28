@@ -11,7 +11,7 @@ fun store(operation: InvoiceOperation, response: ZatcaHttpResponse) {
 
 /**
  * Reads the answer again. This needs no client, invoice or credentials. An incomplete answer
- * throws the same exception as before, and never gives the outcome of the part that arrived.
+ * throws the same kind of exception as before, and never gives the outcome of the part that arrived.
  */
 fun load(): ValidationResponse {
     val (operation, status, isComplete, exceededLimit, wait) = File("response.txt").readText().split(" ")

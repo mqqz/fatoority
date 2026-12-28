@@ -8,8 +8,11 @@ use std::time::Duration;
 /// [complete](Self::is_complete), the [limit that it exceeded](Self::exceeded_limit) and the
 /// time to [wait](Self::retry_after) before you decode the response. With the operation of
 /// the request, they give the same result again later: see
-/// [`ValidationResponse::decode_http_response`](super::ValidationResponse::decode_http_response).
-/// For credentials, store the environment instead of the operation.
+/// [`ValidationResponse::decode_response`](super::ValidationResponse::decode_response).
+/// For credentials, store the environment instead of the operation, and which credentials you
+/// asked for: [`ComplianceCsid`](super::ComplianceCsid::decode_response),
+/// [`ProductionCsid`](super::ProductionCsid::decode_response) and
+/// [`RenewalOutcome`](super::RenewalOutcome::decode_response) can read the same body.
 ///
 /// The body of a response with credentials has the token and secret, and the body of a
 /// clearance has the invoice. `Debug` shows neither the body nor the headers.
@@ -94,7 +97,7 @@ impl HttpResponse {
     /// lost. It is not [complete](Self::is_complete) then.
     ///
     /// Use this for a response that you received or stored yourself, before you decode it with
-    /// [`ValidationResponse::decode_http_response`](super::ValidationResponse::decode_http_response)
+    /// [`ValidationResponse::decode_response`](super::ValidationResponse::decode_response)
     /// or `decode_response` of the request. If the body matters, the result is
     /// [`ZatcaError::ResponseRead`] with `message`, which says why the body is missing.
     pub fn interrupted(mut self, message: impl Into<String>) -> Self {
@@ -145,7 +148,7 @@ impl HttpResponse {
     /// If you store an incomplete response, store that it is incomplete too, and the
     /// [limit that it exceeded](Self::exceeded_limit). It is not ZATCA's whole answer: read it
     /// later with [`too_large`](Self::too_large) or [`interrupted`](Self::interrupted), and
-    /// [`ValidationResponse::decode_http_response`](super::ValidationResponse::decode_http_response).
+    /// [`ValidationResponse::decode_response`](super::ValidationResponse::decode_response).
     pub fn is_complete(&self) -> bool {
         self.unread.is_none()
     }

@@ -511,7 +511,7 @@ result. Store the answer, and read it again whenever you need it:
 | How long the server asks you to wait, if it says | An error such as HTTP 429 has it from the headers, which the body does not have. |
 
 Reading needs no client, no credentials and no invoice, and sends nothing. You get the same
-response as the first time, or the same error. If the body claims to have another status or operation, that is
+response as the first time, or the same kind of error. If the body claims to have another status or operation, that is
 ignored: only the values you stored count.
 
 {% if slug == "rust" %}
@@ -654,40 +654,46 @@ first, and gets the second again until you [raise the limit](#client-settings).
 === "Rust"
 
     ```rust
-    let mut response = HttpResponse::new(status, [], body);
+    let headers = retry_after.map(|seconds| ("retry-after".to_owned(), seconds.to_string()));
+    let mut response = HttpResponse::new(status, headers, body);
     if let Some(limit) = exceeded_limit {
         response = response.too_large(limit);
     } else if !is_complete {
         response = response.interrupted("the stored body is incomplete");
     }
-    let result = ValidationResponse::decode_http_response(operation, &response);
+    let result = ValidationResponse::decode_response(operation, &response);
     ```
 
 === "Python"
 
     ```python
-    response = HttpResponse(status, {}, body, is_complete=is_complete, exceeded_limit=exceeded_limit)
-    result = ValidationResponse.decode_http_response(operation, response)
+    headers = {} if retry_after is None else {"Retry-After": str(retry_after)}  # seconds
+    response = HttpResponse(status, headers, body, is_complete=is_complete, exceeded_limit=exceeded_limit)
+    result = ValidationResponse.decode_response(operation, response)
     ```
 
 === "JavaScript"
 
     ```javascript
-    const response = new HttpResponse(status, {}, body, { isComplete, exceededLimit });
-    const result = ValidationResponse.decodeHttpResponse(operation, response);
+    const headers = retryAfterMs === null ? {} : { 'retry-after': String(retryAfterMs / 1000) };
+    const response = new HttpResponse(status, headers, body, { isComplete, exceededLimit });
+    const result = ValidationResponse.decodeResponse(operation, response);
     ```
 
 === "C#"
 
     ```csharp
-    using var response = ZatcaHttpResponse.Create(status, [], body, isComplete, exceededLimit);
+    var headers = new Dictionary<string, IEnumerable<string>>();
+    if (retryAfterSeconds is { } seconds) headers["Retry-After"] = [seconds.ToString()];
+    using var response = ZatcaHttpResponse.Create(status, headers, body, isComplete, exceededLimit);
     using var result = ValidationResponse.DecodeResponse(operation, response);
     ```
 
 === "Kotlin"
 
     ```kotlin
-    ZatcaHttpResponse.create(status, emptyMap(), body, isComplete, exceededLimit).use { response ->
+    val headers = if (retryAfterSeconds == null) emptyMap() else mapOf("Retry-After" to listOf("$retryAfterSeconds"))
+    ZatcaHttpResponse.create(status, headers, body, isComplete, exceededLimit).use { response ->
         val result = ValidationResponse.decodeResponse(operation, response)
     }
     ```
@@ -695,7 +701,9 @@ first, and gets the second again until you [raise the limit](#client-settings).
 === "Java"
 
     ```java
-    try (ZatcaHttpResponse response = ZatcaHttpResponse.create(status, Collections.emptyMap(), body, isComplete, exceededLimit);
+    Map<String, List<String>> headers = retryAfterSeconds == null ? Collections.emptyMap()
+        : Collections.singletonMap("Retry-After", Collections.singletonList(retryAfterSeconds.toString()));
+    try (ZatcaHttpResponse response = ZatcaHttpResponse.create(status, headers, body, isComplete, exceededLimit);
          ValidationResponse result = ValidationResponse.decodeResponse(operation, response)) {
         // Use the result.
     }
@@ -706,12 +714,12 @@ first, and gets the second again until you [raise the limit](#client-settings).
     ```dart
     final response = ZatcaHttpResponse(
       status: status,
-      headers: {},
+      headers: {if (retryAfterSeconds != null) 'Retry-After': '$retryAfterSeconds'},
       body: body,
       isComplete: isComplete,
       exceededLimit: exceededLimit,
     );
-    final result = ValidationResponse.decodeHttpResponse(operation, response);
+    final result = ValidationResponse.decodeResponse(operation, response);
     ```
 
 === "C"
@@ -719,11 +727,14 @@ first, and gets the second again until you [raise the limit](#client-settings).
     ```c
     FatooraHttpResponse *response = NULL;
     FatooraValidationResponse *result = NULL;
-    /* has_limit and limit are what fatoora_http_response_exceeded_limit gave. */
+    /* has_limit and limit are what fatoora_http_response_exceeded_limit gave. retry_after is the
+       number of seconds as text, or NULL. */
     if (fatoora_http_response_new(status, body, body_len, &response, &error) == FATOORA_OK &&
+        (!retry_after ||
+         fatoora_http_response_add_header(response, "Retry-After", retry_after, &error) == FATOORA_OK) &&
         (has_limit ? fatoora_http_response_mark_too_large(response, limit, &error) == FATOORA_OK
                    : is_complete || fatoora_http_response_mark_incomplete(response, &error) == FATOORA_OK)) {
-        fatoora_validation_response_decode_http_response(operation, response, &result, &error);
+        fatoora_validation_response_decode_response(operation, response, &result, &error);
     }
     fatoora_validation_response_free(result);
     fatoora_http_response_free(response);
@@ -731,8 +742,7 @@ first, and gets the second again until you [raise the limit](#client-settings).
 
 This follows the same rules as decoding with the prepared request. An incomplete answer is never accepted and
 never a duplicate. If the body matters, you get {% if slug == "rust" %}`ZatcaError::ResponseRead`, or `ResponseTooLarge` with the limit{% elif slug == "c" %}`FATOORA_NETWORK`{% else %}a `Network{{ "Error" if slug in ("python", "javascript") else "Exception" }}`{% endif %}{% if slug != "rust" %}, of the type `api_response_read` or `api_response_too_large`{% endif %}. If it does not, such as for HTTP 503,
-you get the error of the status. The error [says whether to send the same signed XML again](#resubmission). Decoding from only
-the status and the body cannot know that a part is missing, so only do that with a complete body.
+you get the error of the status. The error [says whether to send the same signed XML again](#resubmission).
 
 A request only goes to the address it was prepared for. A client with another endpoint refuses it.
 
@@ -748,7 +758,65 @@ answer does not say:
 | What you asked for: compliance credentials, production credentials or a renewal | Each has [its own function](#stored-response-functions) to read the answer, and **more than one can read the same successful body**. The wrong one can give you compliance credentials as production ones, without an error. |
 | The [environment](configuration.md) | The credentials only work there. The prepared request has it. |
 
-The body has the token and the secret, so **store it as carefully as a password**.
+The other values are the same: the status, the body, whether it is complete, the limit that it exceeded and how
+long to wait. Make the response from them [as above](#incomplete-responses), then use the function of the request.
+Here for production credentials:
+
+=== "Rust"
+
+    ```rust
+    let credentials = ProductionCsid::decode_response(env, &response)?;
+    ```
+
+=== "Python"
+
+    ```python
+    credentials = ProductionCsid.decode_response(env, response)
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    const credentials = ProductionCsid.decodeResponse(environment, response);
+    ```
+
+=== "C#"
+
+    ```csharp
+    using var credentials = ProductionCsid.DecodeResponse(environment, response);
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    val credentials = ProductionCsid.decodeResponse(environment, response)
+    ```
+
+=== "Java"
+
+    ```java
+    ProductionCsid credentials = ProductionCsid.decodeResponse(environment, response);
+    ```
+
+=== "Dart"
+
+    ```dart
+    final credentials = ProductionCsid.decodeResponse(environment, response);
+    ```
+
+=== "C"
+
+    ```c
+    FatooraProductionCsid *credentials = NULL;
+    fatoora_production_csid_decode_response(environment, response, &credentials, &error);
+    ```
+
+You get the same credentials or the same kind of error as from the prepared request. If part of a body with
+credentials is missing, you get an error. For a request with an OTP the credentials are lost:
+[ask again with a new OTP](#unclear-renewal). The exchange for production credentials has no OTP, so send the same
+request again. If the body was above the limit, [raise the limit](#client-settings) first.
+
+The body has the token and the secret, so **store it as carefully as a password**, also if it broke off.
 
 Reading a stored answer does not prove that it came from ZATCA. Protect your storage from changes.
 
@@ -785,7 +853,7 @@ and the key of the new CSR. Send the same documents as when you
 Keep the old credentials and use them until you have the new production credentials. Then store
 the new key, certificate and secret together, and stop using the old ones: ZATCA revokes them.
 
-### When the answer is not clear
+### When the answer is not clear { #unclear-renewal }
 
 If the status and ZATCA's `dispositionMessage` do not match, or the request ID, token or secret is
 missing, you get an error of the type
@@ -1271,14 +1339,13 @@ If the answer broke off, say so when you make the response: see [an answer that 
 
     | Function | Returns |
     | --- | --- |
-    | `ValidationResponse::decode_response(operation: InvoiceOperation, status: u16, body: &[u8])` | `Result<ValidationResponse, ZatcaError>` |
-    | `ValidationResponse::decode_http_response(operation: InvoiceOperation, response: &HttpResponse)` | The same, also if [the body broke off](#incomplete-responses) |
-    | `ComplianceCsid::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<ComplianceCsid, ZatcaError>` |
-    | `ProductionCsid::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<ProductionCsid, ZatcaError>` |
-    | `RenewalOutcome::decode_response(env: Environment, status: u16, body: &[u8])` | `Result<RenewalOutcome, ZatcaError>` |
+    | `ValidationResponse::decode_response(operation: InvoiceOperation, response: &HttpResponse)` | `Result<ValidationResponse, ZatcaError>` |
+    | `ComplianceCsid::decode_response(env: Environment, response: &HttpResponse)` | `Result<ComplianceCsid, ZatcaError>` |
+    | `ProductionCsid::decode_response(env: Environment, response: &HttpResponse)` | `Result<ProductionCsid, ZatcaError>` |
+    | `RenewalOutcome::decode_response(env: Environment, response: &HttpResponse)` | `Result<RenewalOutcome, ZatcaError>` |
 
     `InvoiceOperation` is `Reporting`, `Clearance`, `Compliance` or `StandardReporting`. It implements `Serialize` and
-    `Deserialize`, and more operations can be added. These functions also work on `wasm32` targets. See [Reading a stored response](#stored-responses).
+    `Deserialize`, and more operations can be added. Make the `HttpResponse` [from what you stored](#incomplete-responses). These functions also work on `wasm32` targets. See [Reading a stored response](#stored-responses).
 
     ### Prepared requests
 
@@ -1364,15 +1431,14 @@ If the answer broke off, say so when you make the response: see [an answer that 
 
     | Function | Returns |
     | --- | --- |
-    | `ValidationResponse.decode_response(operation: InvoiceOperation, status: int, body: bytes)` | `ValidationResponse` |
-    | `ValidationResponse.decode_http_response(operation: InvoiceOperation, response: HttpResponse)` | The same, also if [the body broke off](#incomplete-responses) |
-    | `ComplianceCsid.decode_response(env: Environment, status: int, body: bytes)` | `ComplianceCsid` |
-    | `ProductionCsid.decode_response(env: Environment, status: int, body: bytes)` | `ProductionCsid` |
-    | `decode_renewal_response(env: Environment, status: int, body: bytes)` | `RenewalOutcome` |
+    | `ValidationResponse.decode_response(operation: InvoiceOperation, response: HttpResponse)` | `ValidationResponse` |
+    | `ComplianceCsid.decode_response(env: Environment, response: HttpResponse)` | `ComplianceCsid` |
+    | `ProductionCsid.decode_response(env: Environment, response: HttpResponse)` | `ProductionCsid` |
+    | `decode_renewal_response(env: Environment, response: HttpResponse)` | `RenewalOutcome` |
 
     `InvoiceOperation` is `REPORTING`, `CLEARANCE`, `COMPLIANCE` or `STANDARD_REPORTING`. The functions raise the same errors
     as the client, a `ValueError` for a number that is not in the enum, and a `TypeError` for a member
-    of another enum. See [Reading a stored response](#stored-responses).
+    of another enum. Make the `HttpResponse` [from what you stored](#incomplete-responses). See [Reading a stored response](#stored-responses).
 
     ### Prepared requests
 
@@ -1465,15 +1531,14 @@ If the answer broke off, say so when you make the response: see [an answer that 
 
     | Function | Returns |
     | --- | --- |
-    | `ValidationResponse.decodeResponse(operation, status, body)` | `ValidationResponse` |
-    | `ValidationResponse.decodeHttpResponse(operation, response)` | The same, also if [the body broke off](#incomplete-responses) |
-    | `ComplianceCsid.decodeResponse(environment, status, body)` | `ComplianceCsid` |
-    | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
-    | `decodeRenewalResponse(environment, status, body)` | `RenewalOutcome` |
+    | `ValidationResponse.decodeResponse(operation, response)` | `ValidationResponse` |
+    | `ComplianceCsid.decodeResponse(environment, response)` | `ComplianceCsid` |
+    | `ProductionCsid.decodeResponse(environment, response)` | `ProductionCsid` |
+    | `decodeRenewalResponse(environment, response)` | `RenewalOutcome` |
 
-    `operation` is `InvoiceOperation.Reporting`, `.Clearance`, `.Compliance` or `.StandardReporting`, `status` is a number
-    and `body` is a `Uint8Array`. The functions throw the same errors as the client, a `RangeError`
-    for a number that cannot be a status, and a `TypeError` for another type such as an `ArrayBuffer`. See
+    `operation` is `InvoiceOperation.Reporting`, `.Clearance`, `.Compliance` or `.StandardReporting`, and `response` is
+    an `HttpResponse` that you make [from what you stored](#incomplete-responses). The functions throw the same errors as
+    the client, and a `TypeError` for another type of response. See
     [Reading a stored response](#stored-responses).
 
     ### Prepared requests
@@ -1567,14 +1632,13 @@ If the answer broke off, say so when you make the response: see [an answer that 
 
     | Method | Returns |
     | --- | --- |
-    | `ValidationResponse.DecodeResponse(operation, status, body)` | `ValidationResponse` |
-    | `ValidationResponse.DecodeResponse(operation, response)` | The same, also if [the body broke off](#incomplete-responses) |
-    | `ComplianceCsid.DecodeResponse(environment, status, body)` | `ComplianceCsid` |
-    | `ProductionCsid.DecodeResponse(environment, status, body)` | `ProductionCsid` |
-    | `RenewalOutcome.DecodeResponse(environment, status, body)` | `RenewalOutcome` |
+    | `ValidationResponse.DecodeResponse(operation, response)` | `ValidationResponse` |
+    | `ComplianceCsid.DecodeResponse(environment, response)` | `ComplianceCsid` |
+    | `ProductionCsid.DecodeResponse(environment, response)` | `ProductionCsid` |
+    | `RenewalOutcome.DecodeResponse(environment, response)` | `RenewalOutcome` |
 
     `operation` is `InvoiceOperation.Reporting`, `Clearance`, `Compliance` or `StandardReporting`, `environment` is a
-    `ZatcaEnvironment`, `status` is a `ushort` and `body` is a `byte[]`. The methods throw the same
+    `ZatcaEnvironment`, and `response` is a `ZatcaHttpResponse` that you make [from what you stored](#incomplete-responses). The methods throw the same
     exceptions as the client, and an `ArgumentOutOfRangeException` for a number that is not in the enum. See [Reading a stored response](#stored-responses).
 
     ### Prepared requests
@@ -1668,14 +1732,13 @@ If the answer broke off, say so when you make the response: see [an answer that 
 
     | Method | Returns |
     | --- | --- |
-    | `ValidationResponse.decodeResponse(operation, status, body)` | `ValidationResponse` |
-    | `ValidationResponse.decodeResponse(operation, response)` | The same, also if [the body broke off](#incomplete-responses) |
-    | `ComplianceCsid.decodeResponse(environment, status, body)` | `ComplianceCsid` |
-    | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
-    | `RenewalOutcome.decodeResponse(environment, status, body)` | `RenewalOutcome` |
+    | `ValidationResponse.decodeResponse(operation, response)` | `ValidationResponse` |
+    | `ComplianceCsid.decodeResponse(environment, response)` | `ComplianceCsid` |
+    | `ProductionCsid.decodeResponse(environment, response)` | `ProductionCsid` |
+    | `RenewalOutcome.decodeResponse(environment, response)` | `RenewalOutcome` |
 
     `operation` is `InvoiceOperation.Reporting`, `Clearance`, `Compliance` or `StandardReporting`, `environment` is an
-    `Environment`, `status` is an `Int` and `body` is a `ByteArray`. The methods throw the same exceptions as
+    `Environment`, and `response` is a `ZatcaHttpResponse` that you make [from what you stored](#incomplete-responses). The methods throw the same exceptions as
     the client. See [Reading a stored response](#stored-responses).
 
     ### Prepared requests
@@ -1765,14 +1828,13 @@ If the answer broke off, say so when you make the response: see [an answer that 
 
     | Method | Returns |
     | --- | --- |
-    | `ValidationResponse.decodeResponse(operation, status, body)` | `ValidationResponse` |
-    | `ValidationResponse.decodeResponse(operation, response)` | The same, also if [the body broke off](#incomplete-responses) |
-    | `ComplianceCsid.decodeResponse(environment, status, body)` | `ComplianceCsid` |
-    | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
-    | `RenewalOutcome.decodeResponse(environment, status, body)` | `RenewalOutcome` |
+    | `ValidationResponse.decodeResponse(operation, response)` | `ValidationResponse` |
+    | `ComplianceCsid.decodeResponse(environment, response)` | `ComplianceCsid` |
+    | `ProductionCsid.decodeResponse(environment, response)` | `ProductionCsid` |
+    | `RenewalOutcome.decodeResponse(environment, response)` | `RenewalOutcome` |
 
     `operation` is `InvoiceOperation.Reporting`, `Clearance`, `Compliance` or `StandardReporting`, `environment` is an
-    `Environment`, `status` is an `int` and `body` is a `byte[]`. The methods throw the same exceptions as
+    `Environment`, and `response` is a `ZatcaHttpResponse` that you make [from what you stored](#incomplete-responses). The methods throw the same exceptions as
     the client. See [Reading a stored response](#stored-responses).
 
     ### Prepared requests
@@ -1862,14 +1924,13 @@ If the answer broke off, say so when you make the response: see [an answer that 
 
     | Constructor | Creates |
     | --- | --- |
-    | `ValidationResponse.decodeResponse(operation, status, body)` | `ValidationResponse` |
-    | `ValidationResponse.decodeHttpResponse(operation, response)` | The same, also if [the body broke off](#incomplete-responses) |
-    | `ComplianceCsid.decodeResponse(environment, status, body)` | `ComplianceCsid` |
-    | `ProductionCsid.decodeResponse(environment, status, body)` | `ProductionCsid` |
-    | `RenewalOutcome.decodeResponse(environment, status, body)` | `RenewalOutcome` |
+    | `ValidationResponse.decodeResponse(operation, response)` | `ValidationResponse` |
+    | `ComplianceCsid.decodeResponse(environment, response)` | `ComplianceCsid` |
+    | `ProductionCsid.decodeResponse(environment, response)` | `ProductionCsid` |
+    | `RenewalOutcome.decodeResponse(environment, response)` | `RenewalOutcome` |
 
     `operation` is `InvoiceOperation.reporting`, `clearance`, `compliance` or `standardReporting`, `environment` is an
-    `Environment`, `status` is an `int` and `body` is a `List<int>`. They throw the same exceptions as
+    `Environment`, and `response` is a `ZatcaHttpResponse` that you make [from what you stored](#incomplete-responses). They throw the same exceptions as
     the client. See [Reading a stored response](#stored-responses).
 
     ### Prepared requests
@@ -2003,21 +2064,22 @@ If the answer broke off, say so when you make the response: see [an answer that 
 
     ```c
     FatooraStatus fatoora_validation_response_decode_response(
-        FatooraInvoiceOperation operation, uint16_t status, const uint8_t *body, size_t body_len,
+        FatooraInvoiceOperation operation, const FatooraHttpResponse *response,
         FatooraValidationResponse **out, FatooraError **error);
     FatooraStatus fatoora_compliance_csid_decode_response(
-        FatooraEnvironment environment, uint16_t status, const uint8_t *body, size_t body_len,
+        FatooraEnvironment environment, const FatooraHttpResponse *response,
         FatooraComplianceCsid **out, FatooraError **error);
     FatooraStatus fatoora_production_csid_decode_response(
-        FatooraEnvironment environment, uint16_t status, const uint8_t *body, size_t body_len,
+        FatooraEnvironment environment, const FatooraHttpResponse *response,
         FatooraProductionCsid **out, FatooraError **error);
     FatooraStatus fatoora_renewal_outcome_decode_response(
-        FatooraEnvironment environment, uint16_t status, const uint8_t *body, size_t body_len,
+        FatooraEnvironment environment, const FatooraHttpResponse *response,
         FatooraRenewalOutcome **out, FatooraError **error);
     ```
 
     `operation` is `FATOORA_OPERATION_REPORTING`, `FATOORA_OPERATION_CLEARANCE`, `FATOORA_OPERATION_COMPLIANCE` or
-    `FATOORA_OPERATION_STANDARD_REPORTING`. For an empty body, `body` can be `NULL`. The functions return the
+    `FATOORA_OPERATION_STANDARD_REPORTING`. Make the response
+    [from what you stored](#incomplete-responses). It stays yours: you can free it before the result. The functions return the
     same status codes as the client. See [Reading a stored response](#stored-responses).
 
     ### Prepared requests
@@ -2041,8 +2103,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     `const FatooraHttpResponse *response`, the output pointer of the HTTP function, and `error`.
     `fatoora_http_response_new` and `fatoora_http_response_add_header` make a response from
     [your own HTTP code](#http-failures-and-custom-transport), and `fatoora_http_response_mark_incomplete` says that
-    [its body broke off](#incomplete-responses), or `fatoora_http_response_mark_too_large` that it is above a limit. `fatoora_validation_response_decode_http_response` decodes it with
-    a `FatooraInvoiceOperation` instead of the request.
+    [its body broke off](#incomplete-responses), or `fatoora_http_response_mark_too_large` that it is above a limit. The [functions for stored responses](#stored-response-functions) decode it without the request.
     `fatoora_http_response_retry_after_seconds` writes `uint32_t *out` and `bool *has_value`.
     The request owns its data, so you can free the client and inputs first.
 

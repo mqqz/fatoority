@@ -56,16 +56,15 @@ final class ComplianceCsid implements ffi.Finalizable {
     return ComplianceCsid._fromFfi(result.union.ok, []);
   }
 
-  /// Decode the response to a compliance credential request from its HTTP status and
-  /// body, for example one stored before a restart. `environment` is the one the
-  /// request went to: the response does not say it. The body has the token and
-  /// secret, so protect it like the credentials.
+  /// Decode the response to a compliance credential request, for example one stored before
+  /// a restart.
+  /// `environment` is the one the request went to: the response does not say it. An error
+  /// status is read from the status alone if the body is not complete. The body has the
+  /// token and secret, so protect it like the credentials.
   ///
   /// Throws [BindingError] on failure.
-  static ComplianceCsid decodeResponse(Environment environment, int status, core.List<int> body) {
-    final temp = _FinalizedArena();
-    final result = _fatoora_ComplianceCsid_decode_response(environment.index, status, body._uint8AllocIn(temp.arena));
-    temp.release();
+  static ComplianceCsid decodeResponse(Environment environment, HttpResponse response) {
+    final result = _fatoora_ComplianceCsid_decode_response(environment.index, response._ffi);
     if (!result.isOk) {
       throw BindingError._fromFfi(result.union.err, []);
     }
@@ -146,9 +145,9 @@ external _ResultOpaqueOpaque _fatoora_ComplianceCsid_new(int environment, _Resul
 
 // ignore: experimental_member_use
 @meta.RecordUse()
-@ffi.Native<_ResultOpaqueOpaque Function(ffi.Int32, ffi.Uint16, _SliceUint8)>(isLeaf: false, symbol: 'fatoora_ComplianceCsid_decode_response')
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Int32, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ComplianceCsid_decode_response')
 // ignore: non_constant_identifier_names
-external _ResultOpaqueOpaque _fatoora_ComplianceCsid_decode_response(int environment, int status, _SliceUint8 body);
+external _ResultOpaqueOpaque _fatoora_ComplianceCsid_decode_response(int environment, ffi.Pointer<ffi.Opaque> response);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

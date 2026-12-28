@@ -20,8 +20,9 @@ public partial class ZatcaHttpResponse
 {
     /// <summary>
     /// A response that you received with your own HTTP client or stored, or for a test. Pass it to
-    /// <c>DecodeResponse</c> of the request or of <see cref="ValidationResponse"/>. With its headers, an
-    /// exception has <see cref="FatooraException.RetryAfter"/>, which <c>Decode(status, body)</c> cannot
+    /// <c>DecodeResponse</c> of the request, or of <see cref="ValidationResponse"/>,
+    /// <see cref="ComplianceCsid"/>, <see cref="ProductionCsid"/> or <see cref="RenewalOutcome"/>. With
+    /// its headers, an exception has <see cref="FatooraException.RetryAfter"/>, which <c>Decode(status, body)</c> cannot
     /// know.
     /// </summary>
     /// <param name="status">The HTTP status.</param>
@@ -82,18 +83,4 @@ public partial class ZatcaHttpResponse
     /// </summary>
     public TimeSpan? RetryAfter =>
         RetryAfterSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
-}
-
-public partial class ValidationResponse
-{
-    /// <summary>
-    /// Decode the response to <paramref name="operation"/>, also if its body is not complete, by the
-    /// same rules as the prepared request. Use it for a stored response, with
-    /// <see cref="ZatcaHttpResponse.Create"/>.
-    /// </summary>
-    /// <remarks>An incomplete response is never accepted and never a duplicate.</remarks>
-    /// <exception cref="NetworkException">The body matters, and it is not complete.</exception>
-    /// <exception cref="FatooraException">The response is an error.</exception>
-    public static ValidationResponse DecodeResponse(InvoiceOperation operation, ZatcaHttpResponse response) =>
-        DecodeHttpResponse(operation, response);
 }

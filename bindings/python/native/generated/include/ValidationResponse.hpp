@@ -28,10 +28,7 @@ namespace capi {
     extern "C" {
 
     typedef struct fatoora_ValidationResponse_decode_response_result {union {_native::capi::ValidationResponse* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_decode_response_result;
-    fatoora_ValidationResponse_decode_response_result fatoora_ValidationResponse_decode_response(_native::capi::InvoiceOperation operation, uint16_t status, _native::diplomat::capi::DiplomatU8View body);
-
-    typedef struct fatoora_ValidationResponse_decode_http_response_result {union {_native::capi::ValidationResponse* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_decode_http_response_result;
-    fatoora_ValidationResponse_decode_http_response_result fatoora_ValidationResponse_decode_http_response(_native::capi::InvoiceOperation operation, const _native::capi::HttpResponse* response);
+    fatoora_ValidationResponse_decode_response_result fatoora_ValidationResponse_decode_response(_native::capi::InvoiceOperation operation, const _native::capi::HttpResponse* response);
 
     typedef struct fatoora_ValidationResponse_http_status_result {union {uint16_t ok; }; bool is_ok;} fatoora_ValidationResponse_http_status_result;
     fatoora_ValidationResponse_http_status_result fatoora_ValidationResponse_http_status(const _native::capi::ValidationResponse* self);
@@ -81,15 +78,8 @@ namespace capi {
 } // namespace capi
 } // namespace
 
-inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> _native::ValidationResponse::decode_response(_native::InvoiceOperation operation, uint16_t status, _native::diplomat::span<const uint8_t> body) {
+inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> _native::ValidationResponse::decode_response(_native::InvoiceOperation operation, const _native::HttpResponse& response) {
     auto result = _native::capi::fatoora_ValidationResponse_decode_response(operation.AsFFI(),
-        status,
-        {body.data(), body.size()});
-    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ValidationResponse>>(std::unique_ptr<_native::ValidationResponse>(_native::ValidationResponse::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
-}
-
-inline _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>> _native::ValidationResponse::decode_http_response(_native::InvoiceOperation operation, const _native::HttpResponse& response) {
-    auto result = _native::capi::fatoora_ValidationResponse_decode_http_response(operation.AsFFI(),
         response.AsFFI());
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::ValidationResponse>>(std::unique_ptr<_native::ValidationResponse>(_native::ValidationResponse::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::ValidationResponse>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }

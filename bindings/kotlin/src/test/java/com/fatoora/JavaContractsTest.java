@@ -10,6 +10,11 @@ import java.time.OffsetDateTime;
 import static org.junit.Assert.*;
 
 public class JavaContractsTest {
+    /** An answer that the application stored: its status and its whole body. */
+    private static ZatcaHttpResponse answered(int status, byte[] body) {
+        return ZatcaHttpResponse.create(status, java.util.Collections.emptyMap(), body);
+    }
+
     @Test public void importedSignedHashMatchesXml() throws Exception {
         Path fixtures = Paths.get(System.getProperty("fatoora.fixtures"));
         for (String kind : new String[]{"standard", "simplified"}) {
@@ -108,12 +113,12 @@ public class JavaContractsTest {
 
     @Test public void storedResponsesAreJavaCallable() {
         byte[] body = "{\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}".getBytes(StandardCharsets.UTF_8);
-        try (ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.valueOf("Reporting"), 200, body)) {
+        try (ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.valueOf("Reporting"), answered(200, body))) {
             assertEquals(InvoiceOutcome.Accepted, response.getOutcome());
         }
         byte[] answer = ("{\"requestID\":88,\"dispositionMessage\":\"ISSUED\",\"binarySecurityToken\":\"token\","
             + "\"secret\":\"secret\"}").getBytes(StandardCharsets.UTF_8);
-        RenewalOutcome outcome = RenewalOutcome.decodeResponse(Environment.Simulation, 200, answer);
+        RenewalOutcome outcome = RenewalOutcome.decodeResponse(Environment.Simulation, answered(200, answer));
         try (ProductionCsid credentials = ((RenewalOutcome.Renewed) outcome).getCredentials()) {
             assertEquals(Environment.Simulation, credentials.getEnv());
         }
@@ -132,7 +137,7 @@ public class JavaContractsTest {
             assertThrows(ApiException.class, () -> report.decode(303, disabled));
         }
         ApiException error = assertThrows(ClearanceDisabledException.class,
-            () -> ValidationResponse.decodeResponse(InvoiceOperation.Clearance, 303, disabled));
+            () -> ValidationResponse.decodeResponse(InvoiceOperation.Clearance, answered(303, disabled)));
         assertEquals(Integer.valueOf(303), error.getHttpStatus());
     }
 
@@ -141,7 +146,7 @@ public class JavaContractsTest {
         String xml = new String(Files.readAllBytes(clearance.resolve("submitted.xml")), StandardCharsets.UTF_8);
         byte[] body = Files.readAllBytes(clearance.resolve("synthetic-200.json"));
         try (SignedInvoice submitted = SignedInvoice.fromXml(xml);
-             ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Clearance, 200, body);
+             ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Clearance, answered(200, body));
              ClearedInvoice cleared = response.matchClearedInvoice(submitted)) {
             cleared.verifySignature();
             assertEquals(submitted.getInvoiceHash(), cleared.getInvoiceHash());
@@ -149,7 +154,7 @@ public class JavaContractsTest {
         }
         // ZATCA can accept an invoice without returning it.
         try (SignedInvoice submitted = SignedInvoice.fromXml(xml);
-             ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Clearance, 208, new byte[0]);
+             ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Clearance, answered(208, new byte[0]));
              ClearedInvoice cleared = response.matchClearedInvoice(submitted)) {
             assertNull(cleared);
         }
@@ -323,7 +328,7 @@ public class JavaContractsTest {
 
     @Test public void anUnclearAnswerSaysToSendTheInvoiceAgain() {
         byte[] unclear = "{\"validationResults\":{}}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, unclear)) {
+        try (ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, answered(200, unclear))) {
             assertTrue(response.shouldResendToConfirm());
             response.ensureAccepted();
             fail("Expected ApiException");
@@ -332,7 +337,7 @@ public class JavaContractsTest {
             assertEquals(InvoiceOutcome.Unknown, e.getOutcome());
         }
         byte[] rejected = "{\"validationResults\":{\"status\":\"ERROR\"},\"reportingStatus\":\"NOT_REPORTED\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 400, rejected)) {
+        try (ValidationResponse response = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, answered(400, rejected))) {
             fail("Expected ApiException");
         } catch (ApiException e) {
             assertEquals(InvoiceOutcome.Rejected, e.getOutcome());

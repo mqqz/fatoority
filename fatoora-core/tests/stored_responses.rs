@@ -21,10 +21,11 @@ mod recovery {
 
 use fatoora_core::ErrorKind;
 use fatoora_core::api::{
-    CsidCredentials, HttpResponse, InvoiceOperation, InvoiceOutcome, ProductionCsid,
-    RenewalOutcome, ReportingStatus, ValidationResponse, ZatcaClient, ZatcaError,
+    ComplianceCsid, CsidCredentials, HttpResponse, InvoiceOperation, InvoiceOutcome,
+    ProductionCsid, RenewalOutcome, ReportingStatus, ValidationResponse, ZatcaClient, ZatcaError,
 };
 use fatoora_core::config::{Config, Environment};
+use fatoora_core::csr::{CsrProperties, SigningKey};
 use serde::{Deserialize, Serialize};
 
 /// A row of an application's own storage.
@@ -70,7 +71,10 @@ fn a_stored_response_decodes_the_same_after_a_restart() {
     ] {
         let (row, before) = before_the_restart(status, body);
         let row: StoredResponse = serde_json::from_slice(&row).unwrap();
-        let after = ValidationResponse::decode_response(row.operation, row.status, &row.body);
+        let after = ValidationResponse::decode_response(
+            row.operation,
+            &HttpResponse::new(row.status, [], row.body.clone()),
+        );
         assert_eq!(format!("{after:?}"), before);
         assert_eq!(after.ok().map(|response| response.outcome()), outcome);
     }
@@ -144,9 +148,7 @@ fn the_documented_example_reads_its_response_in_a_second_run() {
         ),
         (Reporting, HttpResponse::new(409, [], ""), "Duplicate"),
     ] {
-        let before = facts(ValidationResponse::decode_http_response(
-            operation, &response,
-        ));
+        let before = facts(ValidationResponse::decode_response(operation, &response));
         assert_eq!(before, expected, "{response:?}");
         let after = facts(
             recovery::restart(operation, &response)
@@ -162,8 +164,11 @@ fn the_documented_example_reads_its_response_in_a_second_run() {
 fn a_response_cannot_choose_its_own_context() {
     // A clearance answer that claims to be an accepted report.
     let forged = br#"{"http_status":409,"operation":"Reporting","validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#;
-    let response =
-        ValidationResponse::decode_response(InvoiceOperation::Clearance, 200, forged).unwrap();
+    let response = ValidationResponse::decode_response(
+        InvoiceOperation::Clearance,
+        &HttpResponse::new(200, [], forged),
+    )
+    .unwrap();
     assert_eq!(response.http_status(), Some(200));
     assert_eq!(response.outcome(), InvoiceOutcome::Unknown);
     assert_eq!(
@@ -172,11 +177,16 @@ fn a_response_cannot_choose_its_own_context() {
     );
 
     let forged = br#"{"env":"Production","requestID":1,"dispositionMessage":"ISSUED","binarySecurityToken":"token","secret":"secret"}"#;
-    let credentials = ProductionCsid::decode_response(Environment::Simulation, 200, forged);
+    let credentials = ProductionCsid::decode_response(
+        Environment::Simulation,
+        &HttpResponse::new(200, [], forged),
+    );
     assert_eq!(credentials.unwrap().env(), Environment::Simulation);
-    let RenewalOutcome::Renewed(credentials) =
-        RenewalOutcome::decode_response(Environment::Simulation, 200, forged).unwrap()
-    else {
+    let RenewalOutcome::Renewed(credentials) = RenewalOutcome::decode_response(
+        Environment::Simulation,
+        &HttpResponse::new(200, [], forged),
+    )
+    .unwrap() else {
         panic!("expected production credentials");
     };
     assert_eq!(credentials.env(), Environment::Simulation);
@@ -186,8 +196,11 @@ fn a_response_cannot_choose_its_own_context() {
 fn an_impossible_status_is_an_error() {
     let body = br#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#;
     for status in [0, 99, 1000, u16::MAX] {
-        let error = ValidationResponse::decode_response(InvoiceOperation::Reporting, status, body)
-            .unwrap_err();
+        let error = ValidationResponse::decode_response(
+            InvoiceOperation::Reporting,
+            &HttpResponse::new(status, [], body),
+        )
+        .unwrap_err();
         assert!(matches!(error, ZatcaError::InvalidResponse(_)));
         assert_eq!(error.kind(), ErrorKind::Parse);
     }
@@ -234,9 +247,9 @@ fn a_stored_incomplete_response_never_gives_an_outcome() {
 
                 let cut = stored().interrupted("lost");
                 assert!(!cut.is_complete());
-                let error = ValidationResponse::decode_http_response(operation, &cut).unwrap_err();
+                let error = ValidationResponse::decode_response(operation, &cut).unwrap_err();
                 let too_large =
-                    ValidationResponse::decode_http_response(operation, &stored().too_large(5))
+                    ValidationResponse::decode_response(operation, &stored().too_large(5))
                         .unwrap_err();
                 if body_matters {
                     assert!(
@@ -258,14 +271,6 @@ fn a_stored_incomplete_response_never_gives_an_outcome() {
                     assert_eq!(error.retry_after(), Some(std::time::Duration::from_secs(7)));
                     assert_eq!(format!("{error:?}"), format!("{too_large:?}"));
                 }
-
-                // A complete response gives the same as its status and body.
-                let whole = ValidationResponse::decode_http_response(operation, &stored());
-                let plain = ValidationResponse::decode_response(operation, status, body.as_bytes());
-                assert_eq!(whole.is_ok(), plain.is_ok(), "{context}");
-                if let (Ok(whole), Ok(plain)) = (whole, plain) {
-                    assert_eq!(format!("{whole:?}"), format!("{plain:?}"));
-                }
             }
         }
     }
@@ -276,7 +281,7 @@ fn a_stored_incomplete_response_never_gives_an_outcome() {
 fn a_report_409_that_broke_off_asks_for_the_same_request_once_more() {
     let operation = InvoiceOperation::Reporting;
     let cut = HttpResponse::new(409, [], "{").interrupted("lost");
-    let error = ValidationResponse::decode_http_response(operation, &cut).unwrap_err();
+    let error = ValidationResponse::decode_response(operation, &cut).unwrap_err();
     assert!(matches!(
         error,
         ZatcaError::ResponseRead {
@@ -288,7 +293,303 @@ fn a_report_409_that_broke_off_asks_for_the_same_request_once_more() {
     assert!(!error.should_resend_to_confirm());
     assert!(error.is_transient());
 
-    let complete =
-        ValidationResponse::decode_http_response(operation, &HttpResponse::new(409, [], ""));
+    let complete = ValidationResponse::decode_response(operation, &HttpResponse::new(409, [], ""));
     assert_eq!(complete.unwrap().outcome(), InvoiceOutcome::Duplicate);
+}
+
+/// Everything that an application stores about a response, next to its environment and which
+/// credentials it asked for.
+struct Answer {
+    status: u16,
+    body: Vec<u8>,
+    is_complete: bool,
+    exceeded_limit: Option<usize>,
+    wait: Option<u64>,
+}
+
+impl Answer {
+    fn store(response: &HttpResponse) -> Self {
+        Self {
+            status: response.status(),
+            body: response.body().to_vec(),
+            is_complete: response.is_complete(),
+            exceeded_limit: response.exceeded_limit(),
+            wait: response.retry_after().map(|wait| wait.as_secs()),
+        }
+    }
+
+    fn load(self) -> HttpResponse {
+        let wait = self
+            .wait
+            .map(|seconds| ("Retry-After".to_owned(), seconds.to_string()));
+        let response = HttpResponse::new(self.status, wait, self.body);
+        match self.exceeded_limit {
+            Some(limit) => response.too_large(limit),
+            None if !self.is_complete => response.interrupted("lost"),
+            None => response,
+        }
+    }
+}
+
+/// All that a caller can learn from a decoded response, and a short form to compare by eye.
+fn learned<T: std::fmt::Debug>(
+    result: Result<T, ZatcaError>,
+    read: impl Fn(&T) -> (String, Environment),
+) -> (String, String) {
+    let error = match result {
+        Ok(value) => {
+            return (
+                format!("{value:?} {:?}", read(&value)),
+                "credentials".into(),
+            );
+        }
+        Err(error) => error,
+    };
+    let short = format!(
+        "{} {}{}{:?}",
+        error.code(),
+        if error.is_transient() {
+            "transient "
+        } else {
+            ""
+        },
+        if error.should_resend_to_confirm() {
+            "resend "
+        } else {
+            ""
+        },
+        error.retry_after().map(|wait| wait.as_secs()),
+    );
+    let facts = format!(
+        "{short} {:?} {:?} {} {:?} {error} {error:?}",
+        error.kind(),
+        error.http_status(),
+        error.is_unsent(),
+        error.outcome(),
+    );
+    let details = fatoora_core::Error::from(error).details_json();
+    (format!("{facts} {details}"), short)
+}
+
+/// Reads one answer in every way there is: with the prepared request and without it, and both
+/// after the application stored it.
+#[test]
+fn a_stored_response_with_credentials_decodes_the_same_without_its_request() {
+    let env = Environment::Simulation;
+    let client = ZatcaClient::new(Config::new(env)).unwrap();
+    let csr = include_str!("fixtures/csr-configs/csr-config-example-AR-VAT-Group.properties")
+        .parse::<CsrProperties>()
+        .unwrap()
+        .build(&SigningKey::generate(), env)
+        .unwrap();
+    let ccsid = ComplianceCsid::new(env, Some("1".into()), "old-token", "old-secret");
+    let pcsid = ProductionCsid::new(env, None, "old-token", "old-secret");
+    let compliance = client
+        .prepare_request_compliance_csid(&csr, "123456")
+        .unwrap();
+    let production = client.prepare_request_production_csid(&ccsid).unwrap();
+    let renewal = client
+        .prepare_renew_csid(&pcsid, &csr, "123456", None)
+        .unwrap();
+
+    let decode = |response: &HttpResponse| {
+        fn of<T>(csid: &CsidCredentials<T>) -> (String, Environment) {
+            let values = [csid.binary_security_token(), csid.secret()].join(" ");
+            (values, csid.env())
+        }
+        let of_renewal = |outcome: &RenewalOutcome| match outcome {
+            RenewalOutcome::ComplianceRequired(csid) => of(csid),
+            RenewalOutcome::Renewed(csid) => of(csid),
+        };
+        let prepared = [
+            learned(compliance.decode_response(response), of),
+            learned(production.decode_response(response), of),
+            learned(renewal.decode_response(response), of_renewal),
+        ];
+        let alone = [
+            learned(ComplianceCsid::decode_response(env, response), of),
+            learned(ProductionCsid::decode_response(env, response), of),
+            learned(RenewalOutcome::decode_response(env, response), of_renewal),
+        ];
+        assert_eq!(prepared, alone, "{response:?}");
+        alone
+    };
+
+    let body = |disposition: &str| {
+        format!(
+            r#"{{"requestID":7,"dispositionMessage":"{disposition}","binarySecurityToken":"token","secret":"secret"}}"#
+        )
+    };
+    let (issued, not_compliant) = (&body("ISSUED"), &body("NOT_COMPLIANT"));
+    let headers = |headers: &[(&str, &str)]| {
+        let owned = |(name, value): &(&str, &str)| (name.to_string(), value.to_string());
+        headers.iter().map(owned).collect::<Vec<_>>()
+    };
+    let seconds = &headers(&[("Retry-After", "120")]);
+    let date = &headers(&[
+        ("Date", "Mon, 28 Dec 2026 10:00:00 GMT"),
+        ("Retry-After", "Mon, 28 Dec 2026 10:01:30 GMT"),
+    ]);
+    let answer =
+        |status, headers: &[_], body: &str| HttpResponse::new(status, headers.to_vec(), body);
+
+    // The columns are first compliance credentials, first production credentials and a renewal.
+    // The first and the last need an OTP, so those requests cannot be sent again.
+    const OK: &str = "credentials";
+    let rows = [
+        (answer(200, &[], issued), [OK, OK, OK]),
+        (
+            answer(200, seconds, not_compliant),
+            [
+                OK,
+                "api_response_decode resend None",
+                "api_renewal_response None",
+            ],
+        ),
+        (
+            answer(200, seconds, "{broken"),
+            [
+                "api_response_decode None",
+                "api_response_decode resend None",
+                "api_renewal_response None",
+            ],
+        ),
+        (
+            HttpResponse::new(200, [], b"\xff"),
+            [
+                "api_response_encoding None",
+                "api_response_encoding resend None",
+                "api_response_encoding None",
+            ],
+        ),
+        (
+            answer(428, seconds, not_compliant),
+            ["api_response Some(120)", "api_response Some(120)", OK],
+        ),
+        (
+            answer(428, &[], issued),
+            [
+                "api_response None",
+                "api_response None",
+                "api_renewal_response None",
+            ],
+        ),
+        (answer(400, &[], "bad"), ["api_response None"; 3]),
+        (answer(401, seconds, "{}"), ["api_unauthorized None"; 3]),
+        (answer(403, &[], "no"), ["api_response None"; 3]),
+        (
+            answer(429, seconds, "slow down"),
+            [
+                "api_response Some(120)",
+                "api_response transient resend Some(120)",
+                "api_response Some(120)",
+            ],
+        ),
+        (
+            answer(429, date, ""),
+            [
+                "api_response Some(90)",
+                "api_response transient resend Some(90)",
+                "api_response Some(90)",
+            ],
+        ),
+        (
+            answer(503, date, r#"{"code":"down"}"#),
+            [
+                "api_server Some(90)",
+                "api_server transient Some(90)",
+                "api_server Some(90)",
+            ],
+        ),
+        (answer(0, seconds, issued), ["invalid_response None"; 3]),
+    ];
+    for (response, expected) in rows {
+        let before = decode(&response);
+        assert_eq!(
+            before.each_ref().map(|(_, short)| short),
+            expected.each_ref(),
+            "{response:?}"
+        );
+        assert_eq!(
+            decode(&Answer::store(&response).load()),
+            before,
+            "{response:?}"
+        );
+    }
+
+    // The part that arrived looks like a whole answer, and is never taken for one.
+    let lost = "api_credentials_response_lost None";
+    for (status, cut, too_large) in [
+        (
+            200,
+            [lost, "api_response_read transient resend None", lost],
+            [lost, "api_response_too_large resend None", lost],
+        ),
+        (
+            428,
+            ["api_response Some(120)", "api_response Some(120)", lost],
+            ["api_response Some(120)", "api_response Some(120)", lost],
+        ),
+        (
+            400,
+            ["api_response Some(120)"; 3],
+            ["api_response Some(120)"; 3],
+        ),
+        (
+            401,
+            ["api_unauthorized None"; 3],
+            ["api_unauthorized None"; 3],
+        ),
+        (
+            403,
+            ["api_response Some(120)"; 3],
+            ["api_response Some(120)"; 3],
+        ),
+        (
+            429,
+            [
+                "api_response Some(120)",
+                "api_response transient resend Some(120)",
+                "api_response Some(120)",
+            ],
+            [
+                "api_response Some(120)",
+                "api_response transient resend Some(120)",
+                "api_response Some(120)",
+            ],
+        ),
+        (
+            503,
+            [
+                "api_server Some(120)",
+                "api_server transient Some(120)",
+                "api_server Some(120)",
+            ],
+            [
+                "api_server Some(120)",
+                "api_server transient Some(120)",
+                "api_server Some(120)",
+            ],
+        ),
+    ] {
+        for body in [issued, not_compliant] {
+            let response = answer(status, seconds, body);
+            for (response, expected) in [
+                (response.clone().interrupted("lost"), cut),
+                (response.too_large(16), too_large),
+            ] {
+                let before = decode(&response);
+                assert_eq!(
+                    before.each_ref().map(|(_, short)| short),
+                    expected.each_ref(),
+                    "{response:?}"
+                );
+                assert_eq!(
+                    decode(&Answer::store(&response).load()),
+                    before,
+                    "{response:?}"
+                );
+            }
+        }
+    }
 }

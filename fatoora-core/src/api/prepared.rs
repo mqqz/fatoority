@@ -141,20 +141,20 @@ impl InvoiceRequest {
     /// # Errors
     /// The same as [`ValidationResponse::decode_response`].
     pub fn decode(&self, status: u16, body: &[u8]) -> Result<ValidationResponse, ZatcaError> {
-        ValidationResponse::decode_response(self.operation, status, body)
+        self.decode_response(&HttpResponse::new(status, [], body))
     }
     /// Decodes a response from [`ZatcaClient::send`].
     ///
     /// To decode a stored response without the request, use
-    /// [`ValidationResponse::decode_http_response`].
+    /// [`ValidationResponse::decode_response`], which this calls.
     ///
     /// # Errors
-    /// The same as [`ValidationResponse::decode_http_response`].
+    /// The same as [`ValidationResponse::decode_response`].
     pub fn decode_response(
         &self,
         response: &HttpResponse,
     ) -> Result<ValidationResponse, ZatcaError> {
-        ValidationResponse::decode_http_response(self.operation, response)
+        ValidationResponse::decode_response(self.operation, response)
     }
 }
 
@@ -186,22 +186,17 @@ impl ComplianceRequest {
         status: u16,
         body: &[u8],
     ) -> Result<CsidCredentials<Compliance>, ZatcaError> {
-        ComplianceCsid::decode_response(self.env, status, body)
+        self.decode_response(&HttpResponse::new(status, [], body))
     }
     /// Decodes a response from [`ZatcaClient::send`].
     ///
-    /// An error status is read from the status alone if its body is not complete.
+    /// To decode a stored response without the request, use
+    /// [`ComplianceCsid::decode_response`], which this calls.
     ///
     /// # Errors
-    /// The same as [`ComplianceCsid::decode_response`], and
-    /// [`ZatcaError::CredentialsResponseLost`] if the body of a successful response is not
-    /// [complete](HttpResponse::is_complete).
+    /// The same as [`ComplianceCsid::decode_response`].
     pub fn decode_response(&self, response: &HttpResponse) -> Result<ComplianceCsid, ZatcaError> {
-        let decoded = response.decode_with(
-            |status| !is_success(status),
-            |status, body| self.decode(status, body),
-        );
-        decoded.map_err(ZatcaError::of_otp_request)
+        ComplianceCsid::decode_response(self.env, response)
     }
 }
 
@@ -233,21 +228,17 @@ impl ProductionRequest {
         status: u16,
         body: &[u8],
     ) -> Result<CsidCredentials<Production>, ZatcaError> {
-        ProductionCsid::decode_response(self.env, status, body)
+        self.decode_response(&HttpResponse::new(status, [], body))
     }
     /// Decodes a response from [`ZatcaClient::send`].
     ///
-    /// An error status is read from the status alone if its body is not complete.
+    /// To decode a stored response without the request, use
+    /// [`ProductionCsid::decode_response`], which this calls.
     ///
     /// # Errors
-    /// The same as [`ProductionCsid::decode_response`], and [`ZatcaError::ResponseRead`] or
-    /// [`ZatcaError::ResponseTooLarge`] if the body is not
-    /// [complete](HttpResponse::is_complete).
+    /// The same as [`ProductionCsid::decode_response`].
     pub fn decode_response(&self, response: &HttpResponse) -> Result<ProductionCsid, ZatcaError> {
-        response.decode_with(
-            |status| !is_success(status),
-            |status, body| self.decode(status, body),
-        )
+        ProductionCsid::decode_response(self.env, response)
     }
 }
 
@@ -275,32 +266,30 @@ impl RenewalRequest {
     /// # Errors
     /// The same as [`RenewalOutcome::decode_response`].
     pub fn decode(&self, status: u16, body: &[u8]) -> Result<RenewalOutcome, ZatcaError> {
-        RenewalOutcome::decode_response(self.env, status, body)
+        self.decode_response(&HttpResponse::new(status, [], body))
     }
     /// Decodes a response from [`ZatcaClient::send`].
     ///
-    /// An error status is read from the status alone if its body is not complete.
+    /// To decode a stored response without the request, use
+    /// [`RenewalOutcome::decode_response`], which this calls.
     ///
     /// # Errors
-    /// The same as [`RenewalOutcome::decode_response`], and
-    /// [`ZatcaError::CredentialsResponseLost`] if the body of a successful response or of an
-    /// HTTP 428 is not [complete](HttpResponse::is_complete).
+    /// The same as [`RenewalOutcome::decode_response`].
     pub fn decode_response(&self, response: &HttpResponse) -> Result<RenewalOutcome, ZatcaError> {
-        let decoded = response.decode_with(
-            |status| !is_success(status) && status != 428,
-            |status, body| self.decode(status, body),
-        );
-        decoded.map_err(ZatcaError::of_otp_request)
+        RenewalOutcome::decode_response(self.env, response)
     }
 }
 
 impl CsidCredentials<Compliance> {
-    /// Decodes the response to a compliance credential request from its HTTP status
-    /// and body, for example one stored before a restart.
+    /// Decodes the response to a compliance credential request, for example one stored
+    /// before a restart.
     ///
-    /// `env` is the environment the request went to. The response does not say it,
-    /// so store it too. The body has the token and secret: protect it like the
-    /// credentials.
+    /// `env` is the environment the request went to. The response does not say it, so store it
+    /// with the [response](HttpResponse). The body has the token and secret: protect it like
+    /// the credentials.
+    ///
+    /// An error status is read from the status alone if the body is not
+    /// [complete](HttpResponse::is_complete).
     ///
     /// # Errors
     /// - [`ZatcaError::Unauthorized`] for HTTP 401.
@@ -308,23 +297,45 @@ impl CsidCredentials<Compliance> {
     /// - [`ZatcaError::Response`] for any other status that is not 2xx.
     /// - [`ZatcaError::ResponseEncoding`] or [`ZatcaError::ResponseDecode`] if the body
     ///   is not a valid CSID response.
-    /// - [`ZatcaError::InvalidResponse`] if `status` is not a valid HTTP status code.
-    pub fn decode_response(env: Environment, status: u16, body: &[u8]) -> Result<Self, ZatcaError> {
-        let (_, credentials) = decode_issuance(status, body).map_err(ZatcaError::of_otp_request)?;
+    /// - [`ZatcaError::CredentialsResponseLost`] if the body of a successful response is not
+    ///   complete.
+    /// - [`ZatcaError::InvalidResponse`] if the status is not a valid HTTP status code.
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::api::{ComplianceCsid, HttpResponse, ZatcaError};
+    /// use fatoora_core::config::Environment;
+    ///
+    /// // Loaded from your database. The connection broke before the end of the body.
+    /// let (env, status, body, is_complete) = (Environment::Simulation, 200, "{", false);
+    ///
+    /// let mut response = HttpResponse::new(status, [], body);
+    /// if !is_complete {
+    ///     response = response.interrupted("the stored body is incomplete");
+    /// }
+    /// let error = ComplianceCsid::decode_response(env, &response).unwrap_err();
+    /// assert!(matches!(error, ZatcaError::CredentialsResponseLost { http_status: Some(200), .. }));
+    /// ```
+    pub fn decode_response(env: Environment, response: &HttpResponse) -> Result<Self, ZatcaError> {
+        let decoded = response.decode_with(|status| !is_success(status), decode_issuance);
+        let (_, credentials) = decoded.map_err(ZatcaError::of_otp_request)?;
         Ok(credentials.for_environment(env))
     }
 }
 
 impl CsidCredentials<Production> {
-    /// Decodes the response to a first production credential request from its HTTP
-    /// status and body, for example one stored before a restart.
+    /// Decodes the response to a first production credential request, for example one
+    /// stored before a restart.
     ///
     /// Decode the response to a renewal with [`RenewalOutcome::decode_response`]
     /// instead: it is not always production credentials.
     ///
-    /// `env` is the environment the request went to. The response does not say it,
-    /// so store it too. The body has the token and secret: protect it like the
-    /// credentials.
+    /// `env` is the environment the request went to. The response does not say it, so store it
+    /// with the [response](HttpResponse). The body has the token and secret: protect it like
+    /// the credentials.
+    ///
+    /// An error status is read from the status alone if the body is not
+    /// [complete](HttpResponse::is_complete).
     ///
     /// # Errors
     /// - [`ZatcaError::Unauthorized`] for HTTP 401.
@@ -332,24 +343,29 @@ impl CsidCredentials<Production> {
     /// - [`ZatcaError::Response`] for any other status that is not 2xx.
     /// - [`ZatcaError::ResponseEncoding`] or [`ZatcaError::ResponseDecode`] if the body
     ///   is not a valid CSID response or says `NOT_COMPLIANT`.
-    /// - [`ZatcaError::InvalidResponse`] if `status` is not a valid HTTP status code.
-    pub fn decode_response(env: Environment, status: u16, body: &[u8]) -> Result<Self, ZatcaError> {
-        let (json, credentials) = decode_issuance(status, body)?;
+    /// - [`ZatcaError::ResponseRead`] or [`ZatcaError::ResponseTooLarge`] if the body of a
+    ///   successful response is not complete.
+    /// - [`ZatcaError::InvalidResponse`] if the status is not a valid HTTP status code.
+    pub fn decode_response(env: Environment, response: &HttpResponse) -> Result<Self, ZatcaError> {
+        let (json, credentials) =
+            response.decode_with(|status| !is_success(status), decode_issuance)?;
         if text(&json, DISPOSITION) == Some("NOT_COMPLIANT") {
             let problem = RenewalResponseProblem::UnexpectedDisposition;
-            return Err(undecodable(status, problem.to_string()));
+            return Err(undecodable(response.status(), problem.to_string()));
         }
         Ok(credentials.for_environment(env))
     }
 }
 
 impl RenewalOutcome {
-    /// Decodes the response to a renewal from its HTTP status and body, for example
-    /// one stored before a restart.
+    /// Decodes the response to a renewal, for example one stored before a restart.
     ///
-    /// `env` is the environment the request went to. The response does not say it,
-    /// so store it too. The body has the token and secret: protect it like the
-    /// credentials.
+    /// `env` is the environment the request went to. The response does not say it, so store it
+    /// with the [response](HttpResponse). The body has the token and secret: protect it like
+    /// the credentials.
+    ///
+    /// An error status is read from the status alone if the body is not
+    /// [complete](HttpResponse::is_complete).
     ///
     /// The status and `dispositionMessage` must agree. HTTP 428 with
     /// `NOT_COMPLIANT` is [`RenewalOutcome::ComplianceRequired`], and HTTP 200
@@ -363,17 +379,28 @@ impl RenewalOutcome {
     /// - [`ZatcaError::ResponseEncoding`] if the body is not text.
     /// - [`ZatcaError::RenewalResponse`] for any other 2xx or 428 response,
     ///   including one without a request ID, token or secret.
-    /// - [`ZatcaError::InvalidResponse`] if `status` is not a valid HTTP status code.
-    pub fn decode_response(env: Environment, status: u16, body: &[u8]) -> Result<Self, ZatcaError> {
-        check_status(status)?;
-        if !is_success(status) && status != 428 {
-            return Err(credential_error(status, body).of_otp_request());
-        }
-        let body = credential_text(status, body).map_err(ZatcaError::of_otp_request)?;
-        Self::decode_credentials(env, status, body).map_err(|problem| ZatcaError::RenewalResponse {
-            http_status: status,
-            problem,
-        })
+    /// - [`ZatcaError::CredentialsResponseLost`] if the body of a successful response or of an
+    ///   HTTP 428 is not complete.
+    /// - [`ZatcaError::InvalidResponse`] if the status is not a valid HTTP status code.
+    pub fn decode_response(env: Environment, response: &HttpResponse) -> Result<Self, ZatcaError> {
+        let has_credentials = |status| is_success(status) || status == 428;
+        let decoded = response.decode_with(
+            |status| !has_credentials(status),
+            |status, body| {
+                check_status(status)?;
+                if !has_credentials(status) {
+                    return Err(credential_error(status, body));
+                }
+                let body = credential_text(status, body)?;
+                Self::decode_credentials(env, status, body).map_err(|problem| {
+                    ZatcaError::RenewalResponse {
+                        http_status: status,
+                        problem,
+                    }
+                })
+            },
+        );
+        decoded.map_err(ZatcaError::of_otp_request)
     }
 
     fn decode_credentials(

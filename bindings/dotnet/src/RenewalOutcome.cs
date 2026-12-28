@@ -22,15 +22,18 @@ public abstract record RenewalOutcome
     public sealed record Renewed(ProductionCsid Credentials) : RenewalOutcome;
 
     /// <summary>
-    /// Decode the response to a renewal from its HTTP status and body, for example one stored
-    /// before a restart. The result is the same as from the client or the prepared request.
+    /// Decode the response to a renewal, for example one stored before a restart, with
+    /// <see cref="ZatcaHttpResponse.Create"/>. The result is the same as from the client or the
+    /// prepared request.
     /// </summary>
     /// <param name="environment">The environment the request went to: the response does not say it.</param>
-    /// <param name="status">The HTTP status of the response.</param>
-    /// <param name="body">The exact body. It has the token and secret, so protect it like the credentials.</param>
+    /// <param name="response">
+    /// The response. Its body has the token and secret, so protect it like the credentials.
+    /// </param>
+    /// <exception cref="NetworkException">The body has the credentials, and it is not complete.</exception>
     /// <exception cref="FatooraException">The response has no usable credentials.</exception>
-    public static RenewalOutcome DecodeResponse(ZatcaEnvironment environment, ushort status, byte[] body) =>
-        FromNative(NativeRenewalOutcome.DecodeResponse(environment, status, body));
+    public static RenewalOutcome DecodeResponse(ZatcaEnvironment environment, ZatcaHttpResponse response) =>
+        FromNative(NativeRenewalOutcome.DecodeResponse(environment, response));
 
     /// <summary>Move the credentials out of the native outcome and free it.</summary>
     internal static RenewalOutcome FromNative(NativeRenewalOutcome native)

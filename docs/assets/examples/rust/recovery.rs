@@ -21,7 +21,7 @@ fn store(operation: InvoiceOperation, response: &HttpResponse) -> Result<(), Box
 }
 
 /// Reads the answer again. This needs no client, invoice or credentials. An incomplete answer
-/// gives the same error as before, and never the outcome of the part that arrived.
+/// gives the same kind of error as before, and never the outcome of the part that arrived.
 fn load() -> Result<ValidationResponse, Box<dyn Error>> {
     let (operation, status, is_complete, exceeded_limit, retry_after): Details =
         serde_json::from_str(&fs::read_to_string("response.json")?)?;
@@ -33,7 +33,7 @@ fn load() -> Result<ValidationResponse, Box<dyn Error>> {
     } else if !is_complete {
         response = response.interrupted("the stored answer broke off");
     }
-    Ok(ValidationResponse::decode_http_response(operation, &response)?)
+    Ok(ValidationResponse::decode_response(operation, &response)?)
 }
 // --8<-- [end:store]
 

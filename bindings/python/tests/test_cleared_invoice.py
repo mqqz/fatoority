@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
-from fatoora import ClearedInvoice, InvoiceOperation, SignedInvoice, ValidationResponse
+from fatoora import ClearedInvoice, HttpResponse, InvoiceOperation, SignedInvoice, ValidationResponse
 from fatoora.errors import ApiError, ClearedInvoiceError, ErrorKind, FatooraError, InvalidInputError, ParseError
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures/clearance"
@@ -14,7 +14,7 @@ SYNTHETIC = (FIXTURES / "synthetic-200.json").read_bytes()
 
 
 def decode(body, status=200, operation=InvoiceOperation.CLEARANCE):
-    return ValidationResponse.decode_response(operation, status, body)
+    return ValidationResponse.decode_response(operation, HttpResponse(status, {}, body))
 
 
 @pytest.mark.parametrize("status, body", [(202, SANDBOX), (200, SYNTHETIC), (208, SYNTHETIC)])

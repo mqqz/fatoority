@@ -57,10 +57,9 @@ class ZatcaHttpResponse internal constructor (
         @JvmStatic
 
         /**
-         * A response that you received with your own HTTP client or stored, for
-         * `decode_response` of the request or `ValidationResponse::decode_http_response`. Then
-         * add its headers: they say how long to wait. If part of the body is missing, call
-         * `mark_incomplete`.
+         * A response that you received with your own HTTP client or stored, for any
+         * `decode_response`. Then add its headers: they say how long to wait. If part of the
+         * body is missing, call `mark_incomplete`.
          */
         fun new_(status: UShort, body: UByteArray): Result<ZatcaHttpResponse> {
             val bodySliceMemory = PrimitiveArrayTools.borrow(body)

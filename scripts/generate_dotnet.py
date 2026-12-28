@@ -71,7 +71,6 @@ PRIVATE_METHODS = {
     ("Xml", "BeginSigningAt"): "BeginSigningAtText",
     ("Xml", "ValidateZatcaWithPreviousInvoiceHash"): "ValidateZatcaWithPreviousInvoiceHash",
     ("ZatcaClient", "WithTimeout"): "WithTimeoutMilliseconds",
-    ("ValidationResponse", "DecodeHttpResponse"): "DecodeHttpResponse",
     ("ZatcaHttpResponse", "AddHeader"): "AddHeader",
     ("ZatcaHttpResponse", "MarkIncomplete"): "MarkIncomplete",
     ("ZatcaHttpResponse", "MarkTooLarge"): "MarkTooLarge",
@@ -84,6 +83,10 @@ PRIVATE_METHODS = {
 LANGUAGE = (
     '<paramref name="acceptLanguage"/> is the language of ZATCA\'s messages: <c>en</c>, the default, or',
     '<c>ar</c>, with or without a region. Another value throws an <see cref="InvalidInputException"/>.')
+STORED = (
+    'a restart, with <see cref="ZatcaHttpResponse.Create"/>. <paramref name="environment"/> is the one the',
+    "request went to: the response does not say it. The body has the token and secret, so protect it like",
+    'the credentials. If the part with them is missing, this throws a <see cref="NetworkException"/>.')
 SUMMARIES = {
     ("ZatcaClient", "RenewCsid"): (
         "Renew production credentials with a new CSR and one-time password.", *LANGUAGE),
@@ -113,6 +116,16 @@ SUMMARIES = {
     ("InvoiceOperation", "StandardReporting"): (
         "Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a simplified",
         "invoice, HTTP 409 is an error."),
+    ("ComplianceCsid", "DecodeResponse"): (
+        "Decode the response to a request for compliance credentials, for example one stored before", *STORED),
+    ("ProductionCsid", "DecodeResponse"): (
+        "Decode the response to a first request for production credentials, for example one stored before",
+        *STORED, 'Decode a renewal with <see cref="RenewalOutcome.DecodeResponse"/> instead.'),
+    ("ValidationResponse", "DecodeResponse"): (
+        'Decode the response to <paramref name="operation"/>, for example one stored before a restart, with',
+        '<see cref="ZatcaHttpResponse.Create"/>. The result is the same as from the client or the prepared',
+        "request. A status or operation inside the body is ignored. An incomplete response is never",
+        'accepted and never a duplicate: it is a <see cref="NetworkException"/> if the body matters.'),
     ("ValidationResponse", "ShouldResendToConfirm"): (
         "Whether ZATCA may have the reported or cleared invoice, and sending the same signed XML again is",
         'the way to find out: the <see cref="Outcome"/> is unknown. If the second answer is the same, look',

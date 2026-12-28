@@ -91,8 +91,7 @@ async fn sending_and_decoding_is_the_same_as_the_call() {
     // What the caller stores gives the same again. A field nobody knows yet stays there.
     let stored = ValidationResponse::decode_response(
         request.operation(),
-        response.status(),
-        response.body(),
+        &HttpResponse::new(response.status(), [], response.body()),
     );
     assert_eq!(decoded, stored.unwrap());
     assert_eq!(response.body(), body.as_bytes());
@@ -339,15 +338,20 @@ fn no_answer_to_a_request_with_an_otp_asks_to_send_it_again() {
     let env = Environment::Simulation;
     // 200 with `{}` has no credentials, so they are lost.
     for status in [200, 400, 401, 403, 429, 500, 503] {
-        let compliance = ComplianceCsid::decode_response(env, status, b"{}").unwrap_err();
-        let renewal = RenewalOutcome::decode_response(env, status, b"{}").unwrap_err();
+        let compliance =
+            ComplianceCsid::decode_response(env, &HttpResponse::new(status, [], b"{}"))
+                .unwrap_err();
+        let renewal = RenewalOutcome::decode_response(env, &HttpResponse::new(status, [], b"{}"))
+            .unwrap_err();
         for error in [compliance, renewal] {
             assert_eq!(error.http_status(), Some(status));
             assert!(!error.is_transient(), "{error:?}");
             assert!(!error.should_resend_to_confirm(), "{error:?}");
         }
         // The exchange for production credentials has no OTP.
-        let production = ProductionCsid::decode_response(env, status, b"{}").unwrap_err();
+        let production =
+            ProductionCsid::decode_response(env, &HttpResponse::new(status, [], b"{}"))
+                .unwrap_err();
         assert_eq!(production.is_transient(), status >= 429, "{production:?}");
     }
 }
@@ -365,23 +369,29 @@ fn text_that_is_not_utf8_is_never_repaired() {
     accepted.insert(2, 0xff);
     for (error, credentials, has_otp) in [
         (
-            ComplianceCsid::decode_response(env, 200, &body).unwrap_err(),
+            ComplianceCsid::decode_response(env, &HttpResponse::new(200, [], body.clone()))
+                .unwrap_err(),
             true,
             true,
         ),
         (
-            ProductionCsid::decode_response(env, 200, &body).unwrap_err(),
+            ProductionCsid::decode_response(env, &HttpResponse::new(200, [], body.clone()))
+                .unwrap_err(),
             true,
             false,
         ),
         (
-            RenewalOutcome::decode_response(env, 200, &body).unwrap_err(),
+            RenewalOutcome::decode_response(env, &HttpResponse::new(200, [], body.clone()))
+                .unwrap_err(),
             true,
             true,
         ),
         (
-            ValidationResponse::decode_response(InvoiceOperation::Clearance, 200, &accepted)
-                .unwrap_err(),
+            ValidationResponse::decode_response(
+                InvoiceOperation::Clearance,
+                &HttpResponse::new(200, [], accepted),
+            )
+            .unwrap_err(),
             false,
             false,
         ),
@@ -406,7 +416,9 @@ fn text_that_is_not_utf8_is_never_repaired() {
         (InvoiceOperation::Reporting, 409),
         (InvoiceOperation::Clearance, 208),
     ] {
-        let duplicate = ValidationResponse::decode_response(operation, status, b"\xff").unwrap();
+        let duplicate =
+            ValidationResponse::decode_response(operation, &HttpResponse::new(status, [], b"\xff"))
+                .unwrap();
         assert_eq!(duplicate.outcome(), InvoiceOutcome::Duplicate);
     }
 }
@@ -467,8 +479,9 @@ fn nothing_that_reaches_a_log_has_the_invoice_or_credentials() {
     );
 
     let clearance = InvoiceOperation::Clearance;
-    let decode =
-        |status, body: &str| ValidationResponse::decode_response(clearance, status, body.as_ref());
+    let decode = |status, body: &str| {
+        ValidationResponse::decode_response(clearance, &HttpResponse::new(status, [], body))
+    };
     let decoded = decode(200, &body).unwrap();
     let shown = format!("{decoded:?}");
     assert!(
@@ -551,8 +564,7 @@ fn a_wrapped_invoice_or_credential_stays_out_of_the_details() {
         for status in [200, 400, 401, 500] {
             let decoded = ValidationResponse::decode_response(
                 InvoiceOperation::Clearance,
-                status,
-                body.as_bytes(),
+                &HttpResponse::new(status, [], body.as_bytes()),
             );
             let error = decoded.unwrap_err();
             assert!(!is_leaked(&format!("{error} {error:?}")), "{error:?}");
@@ -565,9 +577,21 @@ fn a_wrapped_invoice_or_credential_stays_out_of_the_details() {
         let env = Environment::Simulation;
         for status in [200, 400, 401, 428, 500] {
             for error in [
-                ComplianceCsid::decode_response(env, status, body.as_bytes()).err(),
-                ProductionCsid::decode_response(env, status, body.as_bytes()).err(),
-                RenewalOutcome::decode_response(env, status, body.as_bytes()).err(),
+                ComplianceCsid::decode_response(
+                    env,
+                    &HttpResponse::new(status, [], body.as_bytes()),
+                )
+                .err(),
+                ProductionCsid::decode_response(
+                    env,
+                    &HttpResponse::new(status, [], body.as_bytes()),
+                )
+                .err(),
+                RenewalOutcome::decode_response(
+                    env,
+                    &HttpResponse::new(status, [], body.as_bytes()),
+                )
+                .err(),
             ] {
                 let error = error.unwrap();
                 if let ZatcaError::Response(response)
@@ -589,8 +613,7 @@ fn a_wrapped_invoice_or_credential_stays_out_of_the_details() {
     });
     let decoded = ValidationResponse::decode_response(
         InvoiceOperation::Clearance,
-        200,
-        body.to_string().as_bytes(),
+        &HttpResponse::new(200, [], body.to_string().as_bytes()),
     );
     let error = decoded.unwrap().ensure_accepted().unwrap_err();
     assert!(!is_leaked(&details(error).to_string()));
@@ -602,9 +625,12 @@ fn a_successful_answer_for_credentials_is_never_in_the_error() {
     let body = format!(r#"{{"token":"{TOKEN}","key":["{SECRET}"]}}"#);
     let env = Environment::Simulation;
     for error in [
-        ComplianceCsid::decode_response(env, 200, body.as_bytes()).unwrap_err(),
-        ProductionCsid::decode_response(env, 200, body.as_bytes()).unwrap_err(),
-        ProductionCsid::decode_response(env, 428, body.as_bytes()).unwrap_err(),
+        ComplianceCsid::decode_response(env, &HttpResponse::new(200, [], body.as_bytes()))
+            .unwrap_err(),
+        ProductionCsid::decode_response(env, &HttpResponse::new(200, [], body.as_bytes()))
+            .unwrap_err(),
+        ProductionCsid::decode_response(env, &HttpResponse::new(428, [], body.as_bytes()))
+            .unwrap_err(),
     ] {
         assert_eq!(details(error)["body"], "<redacted>");
     }

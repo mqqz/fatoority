@@ -57,33 +57,17 @@ public partial class ValidationResponse: IDisposable
         }
     }
 
+    /// <summary>
+    /// Decode the response to <paramref name="operation"/>, for example one stored before a restart, with
+    /// <see cref="ZatcaHttpResponse.Create"/>. The result is the same as from the client or the prepared
+    /// request. A status or operation inside the body is ignored. An incomplete response is never
+    /// accepted and never a duplicate: it is a <see cref="NetworkException"/> if the body matters.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ValidationResponse</c> allocated on Rust side.
     /// </returns>
-    public static ValidationResponse DecodeResponse(InvoiceOperation operation, ushort status, byte[] body)
-    {
-        if (!Enum.IsDefined(operation)) throw new ArgumentOutOfRangeException(nameof(operation));
-        unsafe
-        {
-            if (body == null) throw new ArgumentNullException(nameof(body));
-            fixed (byte* bodyPtr = body)
-            {
-                var result = Raw.ValidationResponse.DecodeResponse(operation, status, new DiplomatSliceU8 { Ptr = bodyPtr, Len = (nuint)body.Length });
-                if (!result.IsOk)
-                {
-                    throw FatooraException.FromNative(new BindingError(result.Err));
-                }
-                return new ValidationResponse(result.Ok);
-            }
-        }
-    }
-
-    /// <exception cref="FatooraException"></exception>
-    /// <returns>
-    /// A <c>ValidationResponse</c> allocated on Rust side.
-    /// </returns>
-    private static ValidationResponse DecodeHttpResponse(InvoiceOperation operation, ZatcaHttpResponse response)
+    public static ValidationResponse DecodeResponse(InvoiceOperation operation, ZatcaHttpResponse response)
     {
         if (!Enum.IsDefined(operation)) throw new ArgumentOutOfRangeException(nameof(operation));
         unsafe
@@ -93,7 +77,7 @@ public partial class ValidationResponse: IDisposable
             try
             {
                 responseLease = response._diplomatHandle.Lease(BorrowKind.Shared);
-                var result = Raw.ValidationResponse.DecodeHttpResponse(operation, responseLease!.Ptr);
+                var result = Raw.ValidationResponse.DecodeResponse(operation, responseLease!.Ptr);
                 if (!result.IsOk)
                 {
                     throw FatooraException.FromNative(new BindingError(result.Err));

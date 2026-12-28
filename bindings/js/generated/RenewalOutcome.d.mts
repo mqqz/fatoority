@@ -2,6 +2,7 @@
 import type { BindingError } from "./BindingError.mjs"
 import type { ComplianceCsid } from "./ComplianceCsid.mjs"
 import type { Environment } from "./Environment.mjs"
+import type { HttpResponse } from "./HttpResponse.mjs"
 import type { ProductionCsid } from "./ProductionCsid.mjs"
 import type { pointer, codepoint } from "./diplomat-runtime.mjs";
 
@@ -21,12 +22,12 @@ export class RenewalOutcome {
 
 
     /**
-     * Decode the response to a renewal from its HTTP status and body, for example
-     * one stored before a restart. `environment` is the one the request went to:
-     * the response does not say it. The body has the token and secret, so protect
-     * it like the credentials.
+     * Decode the response to a renewal, for example one stored before a restart.
+     * `environment` is the one the request went to: the response does not say it. An error
+     * status is read from the status alone if the body is not complete. The body has the
+     * token and secret, so protect it like the credentials.
      */
-    static decodeResponse(environment: Environment, status: number, body: Array<number>): RenewalOutcome;
+    static decodeResponse(environment: Environment, response: HttpResponse): RenewalOutcome;
 
     /**
      * The credentials for the compliance checks, to exchange for production

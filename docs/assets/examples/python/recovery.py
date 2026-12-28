@@ -19,7 +19,7 @@ def store(operation: InvoiceOperation, response: HttpResponse) -> None:
 def load() -> ValidationResponse:
     """Read the answer again. This needs no client, invoice or credentials.
 
-    An incomplete answer raises the same error as before, and never gives the outcome of the
+    An incomplete answer raises the same kind of error as before, and never gives the outcome of the
     part that arrived.
     """
     operation, status, is_complete, exceeded_limit, wait = json.loads(DETAILS.read_text())
@@ -27,7 +27,7 @@ def load() -> ValidationResponse:
     headers = {} if wait is None else {"Retry-After": str(wait)}
     response = HttpResponse(status, headers, BODY.read_bytes(),
                             is_complete=is_complete, exceeded_limit=exceeded_limit)
-    return ValidationResponse.decode_http_response(InvoiceOperation[operation], response)
+    return ValidationResponse.decode_response(InvoiceOperation[operation], response)
 # --8<-- [end:store]
 
 

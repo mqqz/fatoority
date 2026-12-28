@@ -48,7 +48,7 @@ declare const nodeHeaders: IncomingHeaders;
 declare const http2Headers: IncomingHeaders & { ':status'?: number };
 new HttpResponse(429, nodeHeaders, new Uint8Array());
 new HttpResponse(429, http2Headers, new Uint8Array());
-const storedAnswer: ValidationResponse = ValidationResponse.decodeHttpResponse(
+const storedAnswer: ValidationResponse = ValidationResponse.decodeResponse(
   InvoiceOperation.Reporting, new HttpResponse(200, {}, new Uint8Array(), { isComplete: false }));
 // @ts-expect-error SQLite has 0 and 1, which are no booleans
 new HttpResponse(200, {}, new Uint8Array(), { isComplete: 0 });
@@ -62,15 +62,18 @@ const sentRenewal: Promise<RenewalOutcome> = sendPrepared(RawClient.create(rawCo
 client.reportSimplifiedInvoice(invoice, renewal.credentials);
 if (renewal.kind === 'Renewed') client.reportSimplifiedInvoice(invoice, renewal.credentials);
 else client.checkInvoiceCompliance(invoice, renewal.credentials);
-const storedRenewal: RenewalOutcome = decodeRenewalResponse(Environment.Simulation, 200, new Uint8Array());
-const stored: ValidationResponse = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, new Uint8Array());
+const storedRenewal: RenewalOutcome = decodeRenewalResponse(Environment.Simulation, evidence);
+const storedCredentials: ComplianceCsid = ComplianceCsid.decodeResponse(Environment.Simulation, evidence);
+// @ts-expect-error a status and body do not say if the body is complete
+decodeRenewalResponse(Environment.Simulation, 200, new Uint8Array());
+const stored: ValidationResponse = ValidationResponse.decodeResponse(InvoiceOperation.Reporting, evidence);
 // @ts-expect-error ZATCA can accept an invoice without returning it
 stored.matchClearedInvoice(invoice).xml;
 const clearedXml: string = stored.matchClearedInvoice(invoice)?.xml ?? '';
 // @ts-expect-error the submitted invoice, not its XML
 stored.matchClearedInvoice(clearedXml);
 // @ts-expect-error an environment is not an operation
-ValidationResponse.decodeResponse(Environment.Simulation, 200, new Uint8Array());
+ValidationResponse.decodeResponse(Environment.Simulation, evidence);
 // @ts-expect-error enums are not interchangeable
 Config.create(VatCategory.Standard);
 // @ts-expect-error a class without public members accepts only its instances

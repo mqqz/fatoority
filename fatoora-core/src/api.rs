@@ -349,7 +349,7 @@ impl ZatcaError {
     /// clearance or a compliance check.
     ///
     /// ```rust
-    /// use fatoora_core::api::{InvoiceOperation, InvoiceOutcome, ValidationResponse};
+    /// use fatoora_core::api::{HttpResponse, InvoiceOperation, InvoiceOutcome, ValidationResponse};
     ///
     /// /// The verdict on an invoice, from a response or from an error.
     /// fn verdict(result: &Result<ValidationResponse, fatoora_core::api::ZatcaError>) -> Option<InvoiceOutcome> {
@@ -362,7 +362,7 @@ impl ZatcaError {
     /// let operation = InvoiceOperation::Reporting;
     /// let body = br#"{"reportingStatus":"NOT_REPORTED","validationResults":{"status":"ERROR"}}"#;
     /// for status in [200, 400] {
-    ///     let result = ValidationResponse::decode_response(operation, status, body);
+    ///     let result = ValidationResponse::decode_response(operation, &HttpResponse::new(status, [], body));
     ///     assert_eq!(verdict(&result), Some(InvoiceOutcome::Rejected));
     /// }
     /// ```
@@ -576,7 +576,7 @@ impl std::fmt::Debug for ZatcaClient {
 ///
 /// Serialized, it has only ZATCA's fields: not the HTTP status or the operation, so
 /// a deserialized one always has the outcome [`InvoiceOutcome::Unknown`]. To keep a
-/// response, store its status and body and decode them with
+/// response, store the [`HttpResponse`] that it came from and decode that with
 /// [`ValidationResponse::decode_response`].
 ///
 /// `Debug` leaves out the cleared invoice.
@@ -584,10 +584,10 @@ impl std::fmt::Debug for ZatcaClient {
 /// A response that is dropped can be a rejection, so that is a warning:
 /// ```compile_fail
 /// #![deny(unused_must_use)]
-/// use fatoora_core::api::{InvoiceOperation, ValidationResponse, ZatcaError};
+/// use fatoora_core::api::{HttpResponse, InvoiceOperation, ValidationResponse, ZatcaError};
 ///
 /// fn main() -> Result<(), ZatcaError> {
-///     ValidationResponse::decode_response(InvoiceOperation::Reporting, 200, b"{}")?;
+///     ValidationResponse::decode_response(InvoiceOperation::Reporting, &HttpResponse::new(200, [], b"{}"))?;
 ///     Ok(())
 /// }
 /// ```

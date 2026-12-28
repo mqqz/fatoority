@@ -2,7 +2,7 @@
 //! guide shows.
 use crate::support::*;
 use fatoora_core::Timestamp;
-use fatoora_core::api::{ProductionCsid, RenewalOutcome, ZatcaError};
+use fatoora_core::api::{HttpResponse, ProductionCsid, RenewalOutcome, ZatcaError};
 use fatoora_core::csr::SigningKey;
 use fatoora_core::invoice::ChainPosition;
 use fatoora_core::invoice::sign::InvoiceSigner;
@@ -81,7 +81,8 @@ async fn a_renewal_ends_with_credentials_for_the_new_key() -> Result<()> {
 fn a_renewal_can_go_on_after_a_restart() -> Result<()> {
     let csr = new_device(&SigningKey::generate())?.to_der()?;
     let stored = credentials_for(&csr, 21, "NOT_COMPLIANT").to_string();
-    let outcome = RenewalOutcome::decode_response(ENV, 428, stored.as_bytes())?;
+    let outcome =
+        RenewalOutcome::decode_response(ENV, &HttpResponse::new(428, [], stored.as_bytes()))?;
     let RenewalOutcome::ComplianceRequired(compliance) = outcome else {
         panic!("the credentials are provisional")
     };

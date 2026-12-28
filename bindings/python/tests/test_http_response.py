@@ -83,7 +83,7 @@ def test_send_and_decode_is_the_same_as_the_call(monkeypatch, client, name):
     decoded = request.decode_response(response)
     again = request.decode(response.status, response.body)
     if body == INVOICE_BODY.encode():
-        stored = ValidationResponse.decode_response(request.operation, response.status, response.body)
+        stored = ValidationResponse.decode_response(request.operation, HttpResponse(response.status, {}, response.body))
         assert {r.outcome for r in (decoded, again, direct, stored)} == {InvoiceOutcome.ACCEPTED}
         return
     assert request.env is ENV
@@ -129,7 +129,7 @@ def test_a_response_from_another_http_client_keeps_its_headers(headers):
 
 def test_a_stored_incomplete_response_is_decoded_without_its_request():
     accepted = b'{"validationResults":{"status":"PASS"},"clearanceStatus":"CLEARED"}'
-    decode, clearance = ValidationResponse.decode_http_response, InvoiceOperation.CLEARANCE
+    decode, clearance = ValidationResponse.decode_response, InvoiceOperation.CLEARANCE
     assert decode(clearance, HttpResponse(200, {}, accepted)).outcome is InvoiceOutcome.ACCEPTED
     assert decode(clearance, HttpResponse(208, {}, b"")).outcome is InvoiceOutcome.DUPLICATE
     # Not the whole answer, even if it looks like one.
@@ -149,7 +149,7 @@ def test_a_stored_incomplete_response_is_decoded_without_its_request():
 
 def test_a_stored_response_keeps_why_it_is_incomplete():
     accepted = b'{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}'
-    decode, reporting = ValidationResponse.decode_http_response, InvoiceOperation.REPORTING
+    decode, reporting = ValidationResponse.decode_response, InvoiceOperation.REPORTING
 
     def restart(response: HttpResponse) -> HttpResponse:
         """What an application stores, and the response that it makes of it later."""
@@ -349,7 +349,7 @@ def test_a_refused_connection_is_unsent(monkeypatch, client):
 ])
 def test_when_to_send_the_same_invoice_again(operation, status, body, expected):
     try:
-        response = ValidationResponse.decode_response(InvoiceOperation[operation], status, body.encode())
+        response = ValidationResponse.decode_response(InvoiceOperation[operation], HttpResponse(status, {}, body.encode()))
     except FatooraError as error:
         assert error.should_resend_to_confirm is expected
         return
@@ -418,7 +418,7 @@ def test_wrong_environment_and_encoding_are_told_apart():
     assert caught.value.details["reason"] == "environment_mismatch" and caught.value.is_unsent
     broken = CSID_BODY.encode().replace(b"issued-secret", b"issued-\xff-secret")
     with pytest.raises(ParseError) as caught:
-        ProductionCsid.decode_response(ENV, 200, broken)
+        ProductionCsid.decode_response(ENV, HttpResponse(200, {}, broken))
     assert caught.value.details["type"] == "api_response_encoding"
     assert "secret" not in str(caught.value)
 
@@ -455,7 +455,7 @@ def test_a_wrong_input_of_a_request_is_unsent(client):
 
 
 def test_reading_an_answer_says_nothing_about_the_request():
-    response = ValidationResponse.decode_response(InvoiceOperation.REPORTING, 200, INVOICE_BODY.encode())
+    response = ValidationResponse.decode_response(InvoiceOperation.REPORTING, HttpResponse(200, {}, INVOICE_BODY.encode()))
     response.close()
     for use in (lambda: response.outcome, lambda: SignedInvoice.from_xml("<nope/>")):
         with pytest.raises(FatooraError) as caught:
@@ -506,5 +506,5 @@ def test_the_documented_example_stores_the_answer(monkeypatch, client):
         loop.close()
     [(operation, response)] = kept
     assert (operation, response.status, response.body) == (InvoiceOperation.REPORTING, 200, body)
-    stored = ValidationResponse.decode_response(operation, response.status, response.body)
+    stored = ValidationResponse.decode_response(operation, HttpResponse(response.status, {}, response.body))
     assert stored.outcome is InvoiceOutcome.ACCEPTED

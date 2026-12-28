@@ -69,6 +69,10 @@ final class TrackingClient extends http.BaseClient {
   void close() => closed = true;
 }
 
+/// An answer that the application stored: its status and its whole body.
+ZatcaHttpResponse answered(int status, List<int> body) =>
+    ZatcaHttpResponse(status: status, headers: const {}, body: body);
+
 void main() {
   final received = <Received>[];
   late HttpServer server;
@@ -289,8 +293,7 @@ void main() {
     ]) {
       final response = ValidationResponse.decodeResponse(
         operation,
-        status,
-        body,
+        answered(status, body),
       );
       expect(response.httpStatus, status);
       expect(response.outcome, outcome);
@@ -298,8 +301,7 @@ void main() {
     expect(
       () => ValidationResponse.decodeResponse(
         InvoiceOperation.clearance,
-        409,
-        const [],
+        answered(409, const []),
       ),
       throwsA(isA<ApiException>()),
     );
@@ -316,29 +318,89 @@ void main() {
     final issued = stored('ISSUED');
     final provisional = stored('NOT_COMPLIANT');
     expect(
-      ComplianceCsid.decodeResponse(environment, 200, issued).environment,
+      ComplianceCsid.decodeResponse(
+        environment,
+        answered(200, issued),
+      ).environment,
       environment,
     );
     expect(
-      ProductionCsid.decodeResponse(environment, 200, issued).environment,
+      ProductionCsid.decodeResponse(
+        environment,
+        answered(200, issued),
+      ).environment,
       environment,
     );
     expect(
-      RenewalOutcome.decodeResponse(environment, 200, issued),
+      RenewalOutcome.decodeResponse(environment, answered(200, issued)),
       isA<Renewed>(),
     );
     expect(
-      RenewalOutcome.decodeResponse(environment, 428, provisional),
+      RenewalOutcome.decodeResponse(environment, answered(428, provisional)),
       isA<ComplianceRequired>(),
     );
     expect(
-      () => ProductionCsid.decodeResponse(environment, 428, provisional),
+      () => ProductionCsid.decodeResponse(
+        environment,
+        answered(428, provisional),
+      ),
       throwsA(isA<ApiException>()),
     );
     expect(
-      () => ProductionCsid.decodeResponse(environment, -1, issued),
+      () => ProductionCsid.decodeResponse(environment, answered(-1, issued)),
       throwsArgumentError,
     );
+  });
+
+  test('stored credentials keep the headers and what is missing', () {
+    const environment = Environment.simulation;
+    final slow = ZatcaHttpResponse(
+      status: 429,
+      headers: {'Retry-After': '120'},
+      body: utf8.encode('later'),
+    );
+    // It looks like a whole answer, and the credentials in it are not used.
+    final cut = ZatcaHttpResponse(
+      status: 200,
+      headers: const {},
+      body: utf8.encode(
+        '{"requestID":88,"dispositionMessage":"ISSUED",'
+        '"binarySecurityToken":"new-token","secret":"new-secret"}',
+      ),
+      isComplete: false,
+    );
+    for (final (decode, transient)
+        in <(Object Function(ZatcaHttpResponse), bool)>[
+          (
+            (response) => ComplianceCsid.decodeResponse(environment, response),
+            false,
+          ),
+          (
+            (response) => ProductionCsid.decodeResponse(environment, response),
+            true,
+          ),
+          (
+            (response) => RenewalOutcome.decodeResponse(environment, response),
+            false,
+          ),
+        ]) {
+      expect(
+        () => decode(slow),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.retryAfter, 'wait', const Duration(minutes: 2))
+              .having((e) => e.isTransient, 'transient', transient),
+        ),
+      );
+      expect(
+        () => decode(cut),
+        throwsA(
+          isA<NetworkException>()
+              .having((e) => e.httpStatus, 'status', 200)
+              .having((e) => e.isTransient, 'transient', transient),
+        ),
+      );
+    }
   });
 
   test('compressed responses are decoded', () async {
@@ -405,8 +467,7 @@ void main() {
     ValidationResponse decode(int status, List<int> body) =>
         ValidationResponse.decodeResponse(
           InvoiceOperation.clearance,
-          status,
-          body,
+          answered(status, body),
         );
     Matcher problem(String reason, {String? field, int? status}) => throwsA(
       isA<ClearedInvoiceException>()
@@ -433,13 +494,19 @@ void main() {
       200,
       syntheticClearance,
     ).matchClearedInvoice(submitted)!.verifySignature();
-    final stamped = decode(200, syntheticClearance).matchClearedInvoice(submitted)!;
+    final stamped = decode(
+      200,
+      syntheticClearance,
+    ).matchClearedInvoice(submitted)!;
     final signer = stamped.signerCertificate();
     expect(stamped.xml, contains(base64.encode(signer.toDer())));
     expect(signer.publicKeySpkiDer().first, 0x30);
     // A P-256 key, like that of the simulation: bytes to compare, but no key to sign with.
     expect(signer.publicKey, throwsA(isA<FatooraException>()));
-    final sample = decode(202, sandboxClearance).matchClearedInvoice(submitted)!.signerCertificate();
+    final sample = decode(
+      202,
+      sandboxClearance,
+    ).matchClearedInvoice(submitted)!.signerCertificate();
     expect(sample.publicKey().toSpkiDer(), sample.publicKeySpkiDer());
     expect(sample.publicKeySpkiDer(), isNot(signer.publicKeySpkiDer()));
     expect(
@@ -463,8 +530,7 @@ void main() {
     final moved = await Isolate.run(
       () => ValidationResponse.decodeResponse(
         InvoiceOperation.clearance,
-        200,
-        syntheticClearance,
+        answered(200, syntheticClearance),
       ),
     );
     moved.matchClearedInvoice(submitted)!.verifySignature();
@@ -480,16 +546,23 @@ void main() {
     expect(rejected.validationResults.errors.single.code, 'X');
     expect(rejected.validationResults.errors.single.status, isNull);
     expect(rejected.outcome, InvoiceOutcome.rejected);
-    final outcome = isA<ApiException>().having((e) => e.outcome, 'outcome', InvoiceOutcome.rejected);
+    final outcome = isA<ApiException>().having(
+      (e) => e.outcome,
+      'outcome',
+      InvoiceOutcome.rejected,
+    );
     expect(rejected.ensureAccepted, throwsA(outcome));
     // A rejection with HTTP 400 has the same outcome, and one with HTTP 503 has none.
-    const refusal = '{"validationResults":{"status":"ERROR"},"reportingStatus":"NOT_REPORTED"}';
+    const refusal =
+        '{"validationResults":{"status":"ERROR"},"reportingStatus":"NOT_REPORTED"}';
     answer(400, refusal);
     await expectLater(withClient(report), throwsA(outcome));
     answer(503, refusal);
     await expectLater(
       withClient(report),
-      throwsA(isA<FatooraException>().having((e) => e.outcome, 'outcome', isNull)),
+      throwsA(
+        isA<FatooraException>().having((e) => e.outcome, 'outcome', isNull),
+      ),
     );
     answer(200, '{"validationResults":{},"clearedInvoice":"PEludm9pY2UvPg=="}');
     expect((await withClient(report)).clearedInvoiceXml, '<Invoice/>');
@@ -1302,7 +1375,7 @@ void main() {
       List<int> body, {
       Map<String, String> headers = const {},
       bool isComplete = true,
-    }) => ValidationResponse.decodeHttpResponse(
+    }) => ValidationResponse.decodeResponse(
       operation,
       ZatcaHttpResponse(
         status: status,
@@ -1369,7 +1442,7 @@ void main() {
       (restart(cut), true),
     ]) {
       expect(
-        () => ValidationResponse.decodeHttpResponse(
+        () => ValidationResponse.decodeResponse(
           InvoiceOperation.clearance,
           response,
         ),
@@ -1515,8 +1588,7 @@ void main() {
     );
     final answer = ValidationResponse.decodeResponse(
       InvoiceOperation.values.byName(operation),
-      status,
-      body,
+      answered(status, body),
     );
     expect(answer.outcome, InvoiceOutcome.duplicate);
     expect(answer.httpStatus, 409);

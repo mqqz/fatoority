@@ -50,6 +50,8 @@ static string QrCodeOf(string signedXml)
     return signed.QrCode;
 }
 
+// An answer that the application stored: its status and its whole body.
+static ZatcaHttpResponse Answered(ushort status, byte[] body) => ZatcaHttpResponse.Create(status, [], body);
 static byte[] Copy(Bytes bytes)
 {
     using (bytes) return bytes.ToArray();
@@ -560,15 +562,14 @@ compliance.Dispose(); client.Dispose();
     var clearance = Path.Combine(root, "fatoora-core/tests/fixtures/clearance");
     using var submitted = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(clearance, "submitted.xml")));
     var synthetic = File.ReadAllBytes(Path.Combine(clearance, "synthetic-200.json"));
-    using var stamped = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 208, synthetic);
+    using var stamped = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, Answered(208, synthetic));
     using var cleared = stamped.MatchClearedInvoice(submitted)!;
     Check(cleared.Xml == stamped.ClearedInvoiceXml, "Exact cleared XML");
     using var submittedData = submitted.Data();
     Check(cleared.Uuid == submittedData.Uuid && cleared.InvoiceHash == submitted.InvoiceHash, "Cleared invoice identity");
     Check(cleared.QrCode != submitted.QrCode, "Cleared QR code");
     cleared.VerifySignature();
-    using var sandboxResponse = ValidationResponse.DecodeResponse(
-        InvoiceOperation.Clearance, 202, File.ReadAllBytes(Path.Combine(clearance, "sandbox-202.json")));
+    using var sandboxResponse = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, Answered(202, File.ReadAllBytes(Path.Combine(clearance, "sandbox-202.json"))));
     using var sandboxCleared = sandboxResponse.MatchClearedInvoice(submitted)!;
     NotUsable(() => sandboxCleared.VerifySignature(), "invalid_signature");
     using var clearedSigner = cleared.SignerCertificate();
@@ -581,39 +582,57 @@ compliance.Dispose(); client.Dispose();
     Check(Copy(sandboxSignerPublicKey.ToSpkiDer()).SequenceEqual(sandboxSignerKey), "SPKI of a secp256k1 certificate");
     using var another = SignedInvoice.FromXml(File.ReadAllText(Path.Combine(corpus, "cases/standard-invoice/sdk-signed.xml")));
     NotUsable(() => stamped.MatchClearedInvoice(another), "field_mismatch", "uuid", 208);
-    using var checkedOnly = ValidationResponse.DecodeResponse(InvoiceOperation.Compliance, 200, synthetic);
+    using var checkedOnly = ValidationResponse.DecodeResponse(InvoiceOperation.Compliance, Answered(200, synthetic));
     NotUsable(() => checkedOnly.MatchClearedInvoice(submitted), "not_clearance", null, 200);
-    using var withoutInvoice = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 208, Array.Empty<byte>());
+    using var withoutInvoice = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, Answered(208, Array.Empty<byte>()));
     Check(withoutInvoice.MatchClearedInvoice(submitted) is null, "Accepted without a cleared invoice");
-    using var unreadable = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 208, new byte[] { (byte)'{' });
+    using var unreadable = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, Answered(208, new byte[] { (byte)'{' }));
     NotUsable(() => unreadable.MatchClearedInvoice(submitted), "unreadable_response", null, 208);
 }
 {
     var reported = Encoding.UTF8.GetBytes("{\"operation\":\"Clearance\",\"validationResults\":{\"status\":\"PASS\"},\"reportingStatus\":\"REPORTED\"}");
-    using var accepted = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, 200, reported);
+    using var accepted = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, Answered(200, reported));
     Check(accepted.Outcome == InvoiceOutcome.Accepted && accepted.HttpStatus == 200, "Stored report");
-    using var mismatched = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 200, reported);
+    using var mismatched = ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, Answered(200, reported));
     Check(mismatched.Outcome == InvoiceOutcome.Unknown, "Stored response of another operation");
-    using var repeated = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, 409, Array.Empty<byte>());
+    using var repeated = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, Answered(409, Array.Empty<byte>()));
     Check(repeated.Outcome == InvoiceOutcome.Duplicate, "Stored duplicate");
-    NativeError(() => ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, 409, Array.Empty<byte>()), 10);
+    NativeError(() => ValidationResponse.DecodeResponse(InvoiceOperation.Clearance, Answered(409, Array.Empty<byte>())), 10);
     byte[] Stored(string disposition) => Encoding.UTF8.GetBytes(
         $"{{\"requestID\":88,\"dispositionMessage\":\"{disposition}\",\"binarySecurityToken\":\"new-token\",\"secret\":\"new-secret\"}}");
-    using var storedCompliance = ComplianceCsid.DecodeResponse(ZatcaEnvironment.Simulation, 200, Stored("ISSUED"));
-    using var storedProduction = ProductionCsid.DecodeResponse(ZatcaEnvironment.Simulation, 200, Stored("ISSUED"));
+    using var storedCompliance = ComplianceCsid.DecodeResponse(ZatcaEnvironment.Simulation, Answered(200, Stored("ISSUED")));
+    using var storedProduction = ProductionCsid.DecodeResponse(ZatcaEnvironment.Simulation, Answered(200, Stored("ISSUED")));
     Check(storedCompliance.Env == ZatcaEnvironment.Simulation && storedProduction.Env == ZatcaEnvironment.Simulation, "Stored credentials");
-    var storedRenewal = RenewalOutcome.DecodeResponse(ZatcaEnvironment.Simulation, 428, Stored("NOT_COMPLIANT"));
+    var storedRenewal = RenewalOutcome.DecodeResponse(ZatcaEnvironment.Simulation, Answered(428, Stored("NOT_COMPLIANT")));
     using var storedRequired = ((RenewalOutcome.ComplianceRequired)storedRenewal).Credentials;
     Check(storedRequired.Env == ZatcaEnvironment.Simulation, "Stored renewal");
-    NativeError(() => ProductionCsid.DecodeResponse(ZatcaEnvironment.Simulation, 428, Stored("NOT_COMPLIANT")), 10);
+    NativeError(() => ProductionCsid.DecodeResponse(ZatcaEnvironment.Simulation, Answered(428, Stored("NOT_COMPLIANT"))), 10);
+    // A stored answer keeps its headers and what is missing. The whole body arrived here, and is not used.
+    var simulation = ZatcaEnvironment.Simulation;
+    using var slow = ZatcaHttpResponse.Create(
+        429, new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IEnumerable<string>> { ["Retry-After"] = ["120"] }, []);
+    using var cutCredentials = ZatcaHttpResponse.Create(200, [], Stored("ISSUED"), isComplete: false);
+    foreach (var (decode, transient) in new (Action<ZatcaHttpResponse>, bool)[]
+    {
+        (response => ComplianceCsid.DecodeResponse(simulation, response), false),
+        (response => ProductionCsid.DecodeResponse(simulation, response), true),
+        (response => RenewalOutcome.DecodeResponse(simulation, response), false),
+    })
+    {
+        try { decode(slow); throw new Exception("Expected an error"); }
+        catch (ApiException error) { Check(error.RetryAfter == TimeSpan.FromSeconds(120) && error.IsTransient == transient, "Stored credentials: wait"); }
+        try { decode(cutCredentials); throw new Exception("Expected an error"); }
+        catch (NetworkException error) { Check(error.HttpStatus == 200 && error.IsTransient == transient, "Stored credentials: broken off"); }
+        Throws<ArgumentNullException>(() => decode(null!));
+    }
     // C# casts any integer to an enum. Rust must never see one it does not know.
     foreach (var undefined in new[] { -1, 4, 9, 256 })
-        Throws<ArgumentOutOfRangeException>(() => ValidationResponse.DecodeResponse((InvoiceOperation)undefined, 200, reported));
+        Throws<ArgumentOutOfRangeException>(() => ValidationResponse.DecodeResponse((InvoiceOperation)undefined, Answered(200, reported)));
     foreach (var undefined in new[] { -1, 3, 9, 256 })
     {
-        Throws<ArgumentOutOfRangeException>(() => ComplianceCsid.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
-        Throws<ArgumentOutOfRangeException>(() => ProductionCsid.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
-        Throws<ArgumentOutOfRangeException>(() => RenewalOutcome.DecodeResponse((ZatcaEnvironment)undefined, 200, Stored("ISSUED")));
+        Throws<ArgumentOutOfRangeException>(() => ComplianceCsid.DecodeResponse((ZatcaEnvironment)undefined, Answered(200, Stored("ISSUED"))));
+        Throws<ArgumentOutOfRangeException>(() => ProductionCsid.DecodeResponse((ZatcaEnvironment)undefined, Answered(200, Stored("ISSUED"))));
+        Throws<ArgumentOutOfRangeException>(() => RenewalOutcome.DecodeResponse((ZatcaEnvironment)undefined, Answered(200, Stored("ISSUED"))));
         Throws<ArgumentOutOfRangeException>(() => Config.Create((ZatcaEnvironment)undefined));
     }
 }
@@ -808,7 +827,7 @@ compliance.Dispose(); client.Dispose();
     {
         try
         {
-            using var decoded = ValidationResponse.DecodeResponse(operation, (ushort)status, Encoding.UTF8.GetBytes(body));
+            using var decoded = ValidationResponse.DecodeResponse(operation, Answered((ushort)status, Encoding.UTF8.GetBytes(body)));
             Check(decoded.ShouldResendToConfirm == expected, $"Resend after {operation} {status} {body}");
             decoded.EnsureAccepted();
             Check(!expected, "An unknown response is not accepted");
@@ -819,7 +838,7 @@ compliance.Dispose(); client.Dispose();
     NativeError(() => elsewhere.Send(prepared), 1, "another endpoint");
     // A rejection has the same outcome with HTTP 400 as with HTTP 200.
     var rejectedBody = Encoding.UTF8.GetBytes("{\"validationResults\":{\"status\":\"ERROR\"},\"reportingStatus\":\"NOT_REPORTED\"}");
-    using (var rejectedAnswer = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, 200, rejectedBody))
+    using (var rejectedAnswer = ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, Answered(200, rejectedBody)))
     {
         Check(rejectedAnswer.Outcome == InvoiceOutcome.Rejected, "A rejected response");
         try { rejectedAnswer.EnsureAccepted(); Check(false, "A rejected response is not accepted"); }
@@ -827,7 +846,7 @@ compliance.Dispose(); client.Dispose();
     }
     foreach (var (status, expected) in new (int, InvoiceOutcome?)[] { (400, InvoiceOutcome.Rejected), (503, null) })
     {
-        try { ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, (ushort)status, rejectedBody).Dispose(); Check(false, $"HTTP {status} is an error"); }
+        try { ValidationResponse.DecodeResponse(InvoiceOperation.Reporting, Answered((ushort)status, rejectedBody)).Dispose(); Check(false, $"HTTP {status} is an error"); }
         catch (FatooraException error) { Check(error.Outcome == expected, $"The outcome of the error of HTTP {status}"); }
     }
     var manual = FatooraException.FromCode(10, "m", "not json");

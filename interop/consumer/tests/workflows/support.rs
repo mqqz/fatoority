@@ -1,7 +1,7 @@
 //! What surrounds the application: ZATCA's gateway and certificate authority, and a till.
 use base64ct::{Base64, Encoding};
 use fatoora_core::Timestamp;
-use fatoora_core::api::{ProductionCsid, ZatcaClient};
+use fatoora_core::api::{HttpResponse, ProductionCsid, ZatcaClient};
 use fatoora_core::config::Environment;
 use fatoora_core::csr::{Csr, CsrProperties, SigningKey};
 use fatoora_core::invoice::sign::InvoiceSigner;
@@ -251,7 +251,8 @@ pub fn device() -> Device {
     let key = SigningKey::generate();
     let csr = new_device(&key).unwrap().to_der().unwrap();
     let body = credentials_for(&csr, 1, "ISSUED").to_string();
-    let credentials = ProductionCsid::decode_response(ENV, 200, body.as_bytes()).unwrap();
+    let credentials =
+        ProductionCsid::decode_response(ENV, &HttpResponse::new(200, [], body.as_bytes())).unwrap();
     let signer = InvoiceSigner::new(credentials.certificate().unwrap(), key).unwrap();
     Device {
         signer,

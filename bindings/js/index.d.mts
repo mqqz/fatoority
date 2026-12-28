@@ -163,12 +163,12 @@ export declare class Xml {
 // Async API client.
 
 /**
- * Decode the response to a renewal from its HTTP status and body, for example one
- * stored before a restart. `environment` is the one the request went to: the
+ * Decode the response to a renewal, for example one stored before a restart. The result
+ * is the same as from the prepared request. `environment` is the one the request went to: the
  * response does not say it. The body has the token and secret, so protect it like
  * the credentials.
  */
-export function decodeRenewalResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
+export function decodeRenewalResponse(environment: Environment, response: HttpResponse): RenewalOutcome;
 
 export interface RequestOptions { signal?: AbortSignal; }
 export interface TransportOptions extends RequestOptions {

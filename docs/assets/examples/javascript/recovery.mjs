@@ -11,14 +11,14 @@ function store(operation, response) {
 
 /**
  * Read the answer again. This needs no client, invoice or credentials. An incomplete answer
- * throws the same error as before, and never gives the outcome of the part that arrived.
+ * throws the same kind of error as before, and never gives the outcome of the part that arrived.
  */
 function load() {
   const [operation, status, isComplete, exceededLimit, retryAfterMs] = JSON.parse(readFileSync('response.txt', 'utf8'));
   // An error keeps how long the server asked you to wait.
   const headers = retryAfterMs === null ? {} : { 'retry-after': String(retryAfterMs / 1000) };
   const response = new HttpResponse(status, headers, readFileSync('response.body'), { isComplete, exceededLimit });
-  return ValidationResponse.decodeHttpResponse(InvoiceOperation[operation], response);
+  return ValidationResponse.decodeResponse(InvoiceOperation[operation], response);
 }
 // --8<-- [end:store]
 

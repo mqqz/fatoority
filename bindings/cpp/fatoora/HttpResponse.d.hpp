@@ -41,10 +41,9 @@ class HttpResponse {
 public:
 
   /**
-   * A response that you received with your own HTTP client or stored, for
-   * `decode_response` of the request or `ValidationResponse::decode_http_response`. Then
-   * add its headers: they say how long to wait. If part of the body is missing, call
-   * `mark_incomplete`.
+   * A response that you received with your own HTTP client or stored, for any
+   * `decode_response`. Then add its headers: they say how long to wait. If part of the
+   * body is missing, call `mark_incomplete`.
    */
   inline static diplomat::result<std::unique_ptr<fatoora::HttpResponse>, std::unique_ptr<fatoora::BindingError>> new_(uint16_t status, diplomat::span<const uint8_t> body);
 

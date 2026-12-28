@@ -50,7 +50,7 @@ def stored_answer(folder):
     operation, status, is_complete, exceeded_limit = json.loads((folder / "answer.json").read_text())
     response = HttpResponse(status, {}, (folder / "answer.body").read_bytes(),
                             is_complete=is_complete, exceeded_limit=exceeded_limit)
-    return ValidationResponse.decode_http_response(InvoiceOperation[operation], response)
+    return ValidationResponse.decode_response(InvoiceOperation[operation], response)
 
 
 @pytest.mark.parametrize("submit", [submit, submit_async])

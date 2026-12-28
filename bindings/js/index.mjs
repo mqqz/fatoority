@@ -197,8 +197,8 @@ export async function sendPrepared(request, options) {
 }
 
 /** Decode the response to a renewal, for example one stored before a restart. */
-export function decodeRenewalResponse(environment, status, body) {
-  return renewalOutcome(NativeRenewalOutcome.decodeResponse(environment, status, body));
+export function decodeRenewalResponse(environment, response) {
+  return renewalOutcome(NativeRenewalOutcome.decodeResponse(environment, response));
 }
 
 /** Async convenience API. Preparation and decoding remain in Rust. */

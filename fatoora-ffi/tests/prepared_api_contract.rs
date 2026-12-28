@@ -43,6 +43,11 @@ fn header(values: &[(String, String)], name: &str, expected: &str) {
     );
 }
 
+/// An answer that the application stored: its status and its whole body.
+fn answered(status: u16, body: &[u8]) -> Box<HttpResponse> {
+    ok(HttpResponse::new(status, body))
+}
+
 #[test]
 fn prepared_invoices_own_wire_data_and_decode_operation_specific_outcomes() {
     let config = ok(Config::new(Environment::NonProduction));
@@ -417,7 +422,10 @@ fn stored_responses_decode_without_the_request() {
         (InvoiceOperation::Clearance, 208, b"", 3),
         (InvoiceOperation::StandardReporting, 200, &reported[..], 1),
     ] {
-        let response = ok(ValidationResponse::decode_response(operation, status, body));
+        let response = ok(ValidationResponse::decode_response(
+            operation,
+            &answered(status, body),
+        ));
         assert_eq!(response.http_status(), Some(status));
         assert_eq!(response.outcome() as u8, outcome);
     }
@@ -427,7 +435,7 @@ fn stored_responses_decode_without_the_request() {
         (InvoiceOperation::Reporting, 200, b"", 3),
         (InvoiceOperation::Reporting, 0, reported, 3),
     ] {
-        let error = ValidationResponse::decode_response(operation, status, body)
+        let error = ValidationResponse::decode_response(operation, &answered(status, body))
             .err()
             .unwrap();
         assert_eq!(error.code(), code);
@@ -436,20 +444,17 @@ fn stored_responses_decode_without_the_request() {
     let environment = Environment::Simulation;
     let compliance = ok(ComplianceCsid::decode_response(
         environment,
-        200,
-        CREDENTIALS,
+        &answered(200, CREDENTIALS),
     ));
     assert_eq!(ok(compliance.env()), environment);
     let production = ok(ProductionCsid::decode_response(
         environment,
-        200,
-        CREDENTIALS,
+        &answered(200, CREDENTIALS),
     ));
     assert_eq!(ok(production.env()), environment);
     let outcome = ok(RenewalOutcome::decode_response(
         environment,
-        200,
-        CREDENTIALS,
+        &answered(200, CREDENTIALS),
     ));
     assert!(ok(outcome.compliance_csid()).is_none());
     let renewed = ok(outcome.production_csid()).unwrap();
@@ -458,21 +463,64 @@ fn stored_responses_decode_without_the_request() {
     // HTTP 428 only has credentials for a renewal.
     for (error, code) in [
         (
-            ComplianceCsid::decode_response(environment, 428, CREDENTIALS).err(),
+            ComplianceCsid::decode_response(environment, &answered(428, CREDENTIALS)).err(),
             10,
         ),
         (
-            ProductionCsid::decode_response(environment, 428, CREDENTIALS).err(),
+            ProductionCsid::decode_response(environment, &answered(428, CREDENTIALS)).err(),
             10,
         ),
         (
-            RenewalOutcome::decode_response(environment, 428, CREDENTIALS).err(),
+            RenewalOutcome::decode_response(environment, &answered(428, CREDENTIALS)).err(),
             3,
         ),
     ] {
         let error = error.unwrap();
         assert_eq!(error.code(), code);
         assert!(!written(|out| error.message(out)).contains("new-secret"));
+    }
+}
+
+#[test]
+fn a_stored_response_with_credentials_keeps_its_headers_and_what_is_missing() {
+    let environment = Environment::Simulation;
+    let errors = |response: &HttpResponse| {
+        [
+            ComplianceCsid::decode_response(environment, response).err(),
+            ProductionCsid::decode_response(environment, response).err(),
+            RenewalOutcome::decode_response(environment, response).err(),
+        ]
+        .map(Option::unwrap)
+    };
+    let mut slow = answered(429, b"later");
+    ok(slow.add_header(b"Retry-After", b"120"));
+    for error in errors(&slow) {
+        assert_eq!((error.code(), error.retry_after_seconds()), (10, Some(120)));
+    }
+    // It looks like a whole answer, and the credentials in it are not used.
+    let mut cut = answered(200, CREDENTIALS);
+    ok(cut.mark_incomplete());
+    let mut too_large = answered(200, CREDENTIALS);
+    ok(too_large.mark_too_large(16));
+    let lost = "api_credentials_response_lost";
+    for (response, production, transient) in [
+        (&cut, "api_response_read", true),
+        (&too_large, "api_response_too_large", false),
+    ] {
+        let errors = errors(response);
+        // Only the request for production credentials has no OTP, and can be sent again.
+        assert_eq!(
+            errors.each_ref().map(|error| error.is_transient()),
+            [false, transient, false]
+        );
+        for (error, kind) in errors.iter().zip([lost, production, lost]) {
+            assert_eq!((error.code(), error.http_status()), (7, Some(200)));
+            let details = written(|out| error.details_json(out));
+            assert!(
+                details.contains(&format!(r#""type":"{kind}""#)),
+                "{details}"
+            );
+        }
     }
 }
 
@@ -486,8 +534,7 @@ fn a_cleared_invoice_is_matched_with_the_submitted_one() {
     let decode = |status, body| {
         ok(ValidationResponse::decode_response(
             InvoiceOperation::Clearance,
-            status,
-            body,
+            &answered(status, body),
         ))
     };
     let response = decode(208, synthetic);
@@ -610,7 +657,7 @@ fn a_response_from_another_http_client_keeps_its_headers() {
 
 #[test]
 fn a_stored_incomplete_response_is_decoded_without_its_request() {
-    let decode = ValidationResponse::decode_http_response;
+    let decode = ValidationResponse::decode_response;
     let mut response = ok(HttpResponse::new(208, b""));
     let whole = ok(decode(InvoiceOperation::Clearance, &response));
     assert!(matches!(whole.outcome(), InvoiceOutcome::Duplicate));

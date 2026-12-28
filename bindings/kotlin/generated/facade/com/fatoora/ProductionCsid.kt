@@ -16,15 +16,19 @@ class ProductionCsid internal constructor(internal val raw: com.fatoora.raw.Prod
         }
 
         /**
-         * Decode the response to a first production credential request from its HTTP
-         * status and body, for example one stored before a restart. Decode a renewal
-         * with `RenewalOutcome` instead. `environment` is the one the request went to:
-         * the response does not say it. The body has the token and secret, so protect
-         * it like the credentials.
+         * Decode the response to a first request for production credentials, for example one stored
+         * before a restart, with [ZatcaHttpResponse.create]. Decode a renewal with
+         * [RenewalOutcome.decodeResponse] instead.
+         *
+         * The result is the same as from the client or the prepared request. [environment] is the one
+         * the request went to: the response does not say it. The body has the token and secret, so
+         * protect it like the credentials.
+         *
+         * @throws NetworkException if the body has the credentials and is not complete.
          */
         @JvmStatic
-        fun decodeResponse(environment: Environment, status: Int, body: ByteArray): ProductionCsid = nativeCall(listOfNotNull()) {
-            ProductionCsid(unwrap(com.fatoora.raw.ProductionCsid.decodeResponse(com.fatoora.raw.Environment.valueOf(environment.name), checkedUnsigned(status.toLong(), 65535).toUShort(), body.asUByteArray())))
+        fun decodeResponse(environment: Environment, response: ZatcaHttpResponse): ProductionCsid = nativeCall(listOfNotNull(response)) {
+            ProductionCsid(unwrap(com.fatoora.raw.ProductionCsid.decodeResponse(com.fatoora.raw.Environment.valueOf(environment.name), response.raw)))
         }
     }
 

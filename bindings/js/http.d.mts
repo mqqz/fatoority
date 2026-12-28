@@ -11,7 +11,7 @@ export declare class HttpResponse {
   #private;
   /**
    * A response that you received with your own HTTP client or stored, or for a test. Pass it to
-   * `decodeResponse` of the request or `ValidationResponse.decodeHttpResponse`. Set `isComplete`
+   * any `decodeResponse`, or to `decodeRenewalResponse`. Set `isComplete`
    * to `false` if part of the body is missing, because the connection broke, for example. Set
    * `exceededLimit`, in bytes, if the body was not read to the end because it is larger: the
    * `exceededLimit` of a response that you stored. The response is not complete then. With its

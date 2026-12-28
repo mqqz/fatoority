@@ -65,9 +65,7 @@ fn stored_answer(folder: &Path) -> Result<ValidationResponse> {
     if !is_complete {
         response = response.interrupted("the stored answer broke off");
     }
-    Ok(ValidationResponse::decode_http_response(
-        operation, &response,
-    )?)
+    Ok(ValidationResponse::decode_response(operation, &response)?)
 }
 
 #[tokio::test]

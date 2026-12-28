@@ -17,6 +17,8 @@ namespace capi { struct Certificate; }
 class Certificate;
 namespace capi { struct ComplianceCsid; }
 class ComplianceCsid;
+namespace capi { struct HttpResponse; }
+class HttpResponse;
 class Environment;
 } // namespace _native
 
@@ -35,12 +37,13 @@ public:
   inline static _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>> new_(_native::Environment environment, std::optional<std::string_view> request_id, std::string_view token, std::string_view secret);
 
   /**
-   * Decode the response to a compliance credential request from its HTTP status and
-   * body, for example one stored before a restart. `environment` is the one the
-   * request went to: the response does not say it. The body has the token and
-   * secret, so protect it like the credentials.
+   * Decode the response to a compliance credential request, for example one stored before
+   * a restart.
+   * `environment` is the one the request went to: the response does not say it. An error
+   * status is read from the status alone if the body is not complete. The body has the
+   * token and secret, so protect it like the credentials.
    */
-  inline static _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>> decode_response(_native::Environment environment, uint16_t status, _native::diplomat::span<const uint8_t> body);
+  inline static _native::diplomat::result<std::unique_ptr<_native::ComplianceCsid>, std::unique_ptr<_native::BindingError>> decode_response(_native::Environment environment, const _native::HttpResponse& response);
 
   inline _native::diplomat::result<_native::Environment, std::unique_ptr<_native::BindingError>> env() const;
 
