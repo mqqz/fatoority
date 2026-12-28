@@ -1,0 +1,40 @@
+error: unused `ValidationResponse` that must be used
+ --> tests/ui/public_api/unused_verdict.rs:7:5
+  |
+7 |     ValidationResponse::decode_response(InvoiceOperation::Reporting, 200, b"{}")?;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: a response can be a rejection: call ensure_accepted() or check outcome()
+note: the lint level is defined here
+ --> tests/ui/public_api/unused_verdict.rs:1:9
+  |
+1 | #![deny(unused_must_use)]
+  |         ^^^^^^^^^^^^^^^
+help: use `let _ = ...` to ignore the resulting value
+  |
+7 |     let _ = ValidationResponse::decode_response(InvoiceOperation::Reporting, 200, b"{}")?;
+  |     +++++++
+
+error: unused `ValidationReport` that must be used
+ --> tests/ui/public_api/unused_verdict.rs:8:5
+  |
+8 |     validator.validate_xml_report("<Invoice/>")?;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: a report can have errors: check has_errors()
+help: use `let _ = ...` to ignore the resulting value
+  |
+8 |     let _ = validator.validate_xml_report("<Invoice/>")?;
+  |     +++++++
+
+error: unused `ZatcaValidationReport` that must be used
+ --> tests/ui/public_api/unused_verdict.rs:9:5
+  |
+9 |     validator.validate_zatca("<Invoice/>", &Default::default())?;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: a report can be of an invalid invoice: check is_valid()
+help: use `let _ = ...` to ignore the resulting value
+  |
+9 |     let _ = validator.validate_zatca("<Invoice/>", &Default::default())?;
+  |     +++++++

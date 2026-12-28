@@ -367,12 +367,7 @@ impl ZatcaError {
         match self {
             // Another status is about the request, such as the credentials of an HTTP 401.
             Self::Response(response) if response.http_status() == 400 => {
-                let outcome = response.validation_response()?.outcome();
-                // A refusal whose body says that the invoice is accepted contradicts itself.
-                Some(match outcome {
-                    InvoiceOutcome::Rejected => InvoiceOutcome::Rejected,
-                    _ => InvoiceOutcome::Unknown,
-                })
+                Some(response.validation_response()?.outcome())
             }
             Self::NotAccepted(response) => Some(response.outcome()),
             _ => None,
@@ -576,6 +571,7 @@ impl std::fmt::Debug for ZatcaClient {
 ///
 /// `Debug` leaves out the cleared invoice.
 #[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[must_use = "a response can be a rejection: call ensure_accepted() or check outcome()"]
 pub struct ValidationResponse {
     // HTTP metadata is supplied by the client, never trusted from gateway JSON.
     #[serde(skip)]

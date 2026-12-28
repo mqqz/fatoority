@@ -134,12 +134,13 @@ wire_enum! {
 #[non_exhaustive]
 pub enum InvoiceOutcome {
     /// The endpoint confirmed acceptance (`REPORTED`, `CLEARED`, or a
-    /// compliance `PASS`/`WARNING`) with no error messages.
+    /// compliance `PASS`/`WARNING`) with a 2xx status and no error messages.
     Accepted,
     /// The endpoint explicitly rejected the invoice (`NOT_REPORTED`,
-    /// `NOT_CLEARED`, or a compliance `ERROR`).
+    /// `NOT_CLEARED`, or a compliance `ERROR`) with a 2xx status or HTTP 400.
     Rejected,
-    /// Missing, unrecognized, contradictory, or detached response context.
+    /// Missing, unrecognized, contradictory, or detached response context, such as an error
+    /// status with a body that says that the invoice is accepted.
     Unknown,
     /// ZATCA already accepted an invoice with the same hash: HTTP 208 from
     /// clearance or HTTP 409 from reporting a simplified invoice. Classified from the HTTP status
@@ -398,8 +399,22 @@ impl ValidationResponse {
         self.http_status
     }
 
-    /// Classify only the invoked operation; unfamiliar or contradictory evidence is unknown.
-    /// Warnings alone do not prevent acceptance. A compliance pass is not production acceptance.
+    /// The one decision about the invoice, from the operation, the HTTP status and the body
+    /// together. Unfamiliar or contradictory evidence is unknown. Warnings alone do not prevent
+    /// acceptance. A compliance pass is not production acceptance.
+    ///
+    /// The body counts only as far as the status allows:
+    ///
+    /// - The duplicate status of the operation is [`InvoiceOutcome::Duplicate`], whatever the
+    ///   body says.
+    /// - A 2xx status is what the body says.
+    /// - HTTP 400 is [`InvoiceOutcome::Rejected`] if the body says so too, and otherwise unknown.
+    /// - Any other status is unknown: HTTP 401 is about the credentials, and after HTTP 429 or
+    ///   5xx ZATCA may have the invoice.
+    ///
+    /// So the [response of an error](HttpResponseError::validation_response) is never accepted,
+    /// and agrees with [`ZatcaError::outcome`], which is `None` where this is unknown because
+    /// the status says nothing about the invoice.
     pub fn outcome(&self) -> InvoiceOutcome {
         if self
             .operation
@@ -408,38 +423,36 @@ impl ValidationResponse {
         {
             return InvoiceOutcome::Duplicate;
         }
-        let verdict = match self.operation {
-            Some(InvoiceOperation::Reporting | InvoiceOperation::StandardReporting) => {
-                match self.reporting_status() {
-                    Some(ReportingStatus::Reported) => Some(true),
-                    Some(ReportingStatus::NotReported) => Some(false),
-                    _ => None,
+        let says_error = self.validation_results().status() == Some(&ValidationStatus::Error)
+            || !self.validation_results().error_messages().is_empty();
+        match (self.http_status, self.body_verdict()) {
+            (Some(200..=299), Some(true)) if !says_error => InvoiceOutcome::Accepted,
+            (Some(200..=299 | 400), Some(false)) => InvoiceOutcome::Rejected,
+            _ => InvoiceOutcome::Unknown,
+        }
+    }
+
+    /// What the body alone says about the invoked operation: accepted, rejected or nothing.
+    fn body_verdict(&self) -> Option<bool> {
+        match self.operation? {
+            InvoiceOperation::Reporting | InvoiceOperation::StandardReporting => {
+                match self.reporting_status()? {
+                    ReportingStatus::Reported => Some(true),
+                    ReportingStatus::NotReported => Some(false),
+                    ReportingStatus::Other(_) => None,
                 }
             }
-            Some(InvoiceOperation::Clearance) => match self.clearance_status() {
-                Some(ClearanceStatus::Cleared) => Some(true),
-                Some(ClearanceStatus::NotCleared) => Some(false),
-                _ => None,
+            InvoiceOperation::Clearance => match self.clearance_status()? {
+                ClearanceStatus::Cleared => Some(true),
+                ClearanceStatus::NotCleared => Some(false),
+                ClearanceStatus::Other(_) => None,
             },
-            Some(InvoiceOperation::Compliance) => match self.validation_results().status() {
-                Some(ValidationStatus::Pass | ValidationStatus::Warning) => Some(true),
-                Some(ValidationStatus::Error) => Some(false),
-                _ => None,
+            InvoiceOperation::Compliance => match self.validation_results().status()? {
+                ValidationStatus::Pass | ValidationStatus::Warning => Some(true),
+                ValidationStatus::Error => Some(false),
+                ValidationStatus::Other(_) => None,
             },
-            None => None,
-        };
-        if verdict == Some(false) {
-            return InvoiceOutcome::Rejected;
         }
-        if verdict == Some(true) {
-            if self.validation_results().status() == Some(&ValidationStatus::Error)
-                || !self.validation_results().error_messages().is_empty()
-            {
-                return InvoiceOutcome::Unknown;
-            }
-            return InvoiceOutcome::Accepted;
-        }
-        InvoiceOutcome::Unknown
     }
 
     /// Whether ZATCA may have the reported or cleared invoice, and sending the same signed XML
@@ -453,7 +466,8 @@ impl ValidationResponse {
     ///
     /// It is `false` for a compliance check, which neither reports nor clears the invoice, and for
     /// the [response of a refusal](HttpResponseError::validation_response), such as HTTP 400, or
-    /// HTTP 409 for a reported standard invoice. It is
+    /// HTTP 409 for a reported standard invoice. For the response of an HTTP 429 or 5xx it is
+    /// `true`, whatever the body says. It is
     /// also `false` for a deserialized response, which has lost its HTTP status and operation:
     /// use [`decode_response`](Self::decode_response) for a stored one.
     pub fn should_resend_to_confirm(&self) -> bool {
@@ -471,7 +485,8 @@ impl ValidationResponse {
     }
 
     /// Fail for rejected or unknown outcomes, retaining the response for inspection.
-    /// A [`InvoiceOutcome::Duplicate`] counts as accepted.
+    /// A [`InvoiceOutcome::Duplicate`] counts as accepted. The
+    /// [response of an error](HttpResponseError::validation_response) always fails.
     ///
     /// # Errors
     /// Returns [`ZatcaError::NotAccepted`] unless [`ValidationResponse::outcome`]

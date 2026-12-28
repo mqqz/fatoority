@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 /// An absent layer makes no claim. An empty issue list only means that the listed
 /// layers found no issues; it does not establish complete invoice compliance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[must_use = "a report can have errors: check has_errors()"]
 pub struct ValidationReport {
     /// Layers whose checks completed; only these are covered by `issues`.
     pub layers_checked: Vec<ValidationLayer>,

@@ -220,6 +220,15 @@ The old names still work and are deprecated.
 
 #### Fixed
 
+- The response that an error keeps, `HttpResponseError::validation_response()`, is never
+  accepted. For an HTTP 400 with a body that says `REPORTED` or `CLEARED`, its `outcome()`
+  was `Accepted` and `ensure_accepted()` passed, while `ZatcaError::outcome()` said
+  `Unknown`. `ValidationResponse::outcome()` now reads the status with the body: only a 2xx
+  status can be `Accepted`, only a 2xx status or HTTP 400 can be `Rejected`, and any other
+  error status is `Unknown`, whatever the body says. So the response of an HTTP 401 or 503
+  with `NOT_REPORTED` is `Unknown` instead of `Rejected`, and for a 429 or 5xx its
+  `should_resend_to_confirm()` is true, like that of the error. Duplicates (clearance 208,
+  simplified reporting 409) and the outcome of a decoded 2xx response are the same.
 - An invoice that is too large to sign fails with the new `SigningError::TooLarge`, which
   names the limit as an `XmlLimit`, and has the kind `InvalidInput`. Above about 2,000 lines
   it was `SigningError::Xml` with "nodes limit reached" and the kind `Xml`. An invoice of
@@ -258,6 +267,11 @@ The old names still work and are deprecated.
 
 #### Changed
 
+- `ValidationResponse`, `ZatcaValidationReport` and `ValidationReport` are `#[must_use]`.
+  `client.report_simplified_invoice(..).await?;` drops a rejection and
+  `validator.validate_zatca(..)?;` drops an invalid report, so both now give a warning
+  that names `ensure_accepted()`, `is_valid()` or `has_errors()`. Write `let _ =` if you
+  mean it.
 - The client no longer lets reqwest send a request again when an HTTP/2 server
   refuses it. One call is one request.
 - A plain `http` endpoint never uses the proxy of the system, which would see the
