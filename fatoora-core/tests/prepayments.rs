@@ -272,3 +272,153 @@ fn imported_xml_must_state_the_prepaid_amount() {
         assert!(FinalizedInvoice::from_xml(&xml.replace(element, replacement)).is_err());
     }
 }
+
+fn standard(rate: &str, taxable: &str, tax: &str) -> VatBreakdown {
+    VatBreakdown::new(VatCategory::Standard, d(rate), d(taxable), d(tax)).unwrap()
+}
+
+/// Builds an invoice whose second line states `paid`, and returns the issues.
+fn refused(line: LineItem) -> Vec<(Option<usize>, Option<Decimal>, Option<Decimal>)> {
+    let error = builder(&[VatCategory::Standard])
+        .line_item(line)
+        .build()
+        .unwrap_err();
+    let InvoiceError::Validation(error) = error else {
+        panic!("expected a validation error, got {error}");
+    };
+    error
+        .issues()
+        .iter()
+        .map(|issue| {
+            assert_eq!(issue.field(), InvoiceField::VatBreakdownTaxAmount);
+            assert_eq!(issue.kind(), ValidationKind::Mismatch);
+            (issue.line_item_index(), issue.supplied(), issue.expected())
+        })
+        .collect()
+}
+
+#[test]
+fn a_wrong_vat_amount_of_an_advance_is_refused() {
+    let wrong = |tax, expected| (Some(1), Some(d(tax)), Some(d(expected)));
+    let line = advance("PRE-1001", standard("15", "50", "1"));
+    assert_eq!(refused(line), [wrong("1", "7.5")]);
+
+    // A category without VAT has none, also if the breakdown states a rate.
+    for category in [
+        VatCategory::Zero,
+        VatCategory::Exempt,
+        VatCategory::OutOfScope,
+    ] {
+        for tax in ["5", "0.01"] {
+            let line = advance("PRE-1001", paid(category, "50", tax));
+            assert_eq!(refused(line), [wrong(tax, "0")]);
+        }
+    }
+    let zero_with_rate = VatBreakdown::new(VatCategory::Zero, d("15"), d("20"), d("3")).unwrap();
+    // Every breakdown is checked, also one that is added to the finished line.
+    let line = advance("PRE-1001", standard("15", "20", "3"))
+        .tax_subtotal(standard("15", "100", "5"))
+        .tax_subtotal(zero_with_rate);
+    assert_eq!(refused(line), [wrong("5", "15"), wrong("3", "0")]);
+
+    // The reference makes it a prepayment line, however and whenever it is added.
+    let line = sale(VatCategory::Standard).tax_subtotal(standard("15", "50", "1"));
+    assert!(builder(&[]).line_item(line).build().is_ok());
+    let line = LineItem::new(
+        "Advance",
+        d("0"),
+        "PCE",
+        d("0"),
+        d("15"),
+        VatCategory::Standard,
+    )
+    .unwrap()
+    .tax_subtotal(standard("15", "50", "1"))
+    .document_reference(reference("PRE-1001").with_document_type_code("386"));
+    assert_eq!(refused(line), [wrong("1", "7.5")]);
+}
+
+#[test]
+fn the_vat_of_an_advance_can_differ_by_rounding() {
+    // 1% of the taxable amount, at least 1 and at most 100.
+    for (rate, taxable, allowed, wrong) in [
+        ("15", "20", ["2", "4"], ["1.99", "4.01"]),
+        ("15", "100", ["14", "16"], ["13.99", "16.01"]),
+        ("15", "330", ["46.2", "52.8"], ["46.19", "52.81"]),
+        ("5", "10000", ["400", "600"], ["399.99", "600.01"]),
+        (
+            "15",
+            "1000000",
+            ["149900", "150100"],
+            ["149899.99", "150100.01"],
+        ),
+        // Without a rate or an amount there is nothing to round.
+        ("15", "0", ["0", "0.00"], ["0.01", "0.99"]),
+        ("0", "1000", ["0", "0.00"], ["0.01", "1"]),
+    ] {
+        let build = |tax| {
+            builder(&[VatCategory::Standard])
+                .line_item(advance("PRE-1001", standard(rate, taxable, tax)))
+                .build()
+        };
+        for tax in allowed {
+            assert!(build(tax).is_ok(), "{rate} {taxable} {tax}");
+        }
+        for tax in wrong {
+            assert!(build(tax).is_err(), "{rate} {taxable} {tax}");
+        }
+    }
+}
+
+/// Another system can round the VAT of each line and add that up: 300 lines of 1.10 have 0.165 VAT each, rounded to 0.17.
+#[test]
+fn an_advance_invoice_with_vat_rounded_per_line_can_be_deducted() {
+    let line = LineItem::new(
+        "Item",
+        d("1"),
+        "PCE",
+        d("1.10"),
+        d("15"),
+        VatCategory::Standard,
+    );
+    let vat = standard("15", "330", "51");
+    let advance_invoice = builder(&[])
+        .line_items(vec![line.unwrap(); 300])
+        .vat_breakdown(vat)
+        .build()
+        .unwrap();
+    let paid = advance_invoice.totals().vat_breakdown()[0].clone();
+    let invoice = builder(&[VatCategory::Standard])
+        .line_item(advance("PRE-1001", paid))
+        .build()
+        .unwrap();
+    assert_eq!(invoice.totals().prepaid_amount(), d("381"));
+}
+
+#[test]
+fn xml_with_a_wrong_vat_amount_loads_but_its_line_is_refused_in_a_new_invoice() {
+    let invoice = builder(&[VatCategory::Standard])
+        .line_item(advance("PRE-1001", standard("15", "50", "7.50")))
+        .build()
+        .unwrap();
+    let mut xml = invoice.to_xml().unwrap();
+    for (name, before, after) in [
+        ("TaxAmount", "7.50", "1.00"),
+        ("PrepaidAmount", "57.50", "51.00"),
+        ("PayableAmount", "57.50", "64.00"),
+    ] {
+        let element = |value| format!("<cbc:{name} currencyID=\"SAR\">{value}</cbc:{name}>");
+        assert_eq!(xml.matches(&element(before)).count(), 1);
+        xml = xml.replace(&element(before), &element(after));
+    }
+    let read = FinalizedInvoice::from_xml(&xml).unwrap();
+    assert_eq!(amounts(&read), (d("51"), d("64")));
+    assert_eq!(
+        FinalizedInvoice::from_xml(&read.to_xml().unwrap()).unwrap(),
+        read
+    );
+
+    let copy = read.data().line_items()[1].clone();
+    let expected = [(Some(1), Some(d("1")), Some(d("7.5")))];
+    assert_eq!(refused(copy), expected);
+}

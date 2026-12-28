@@ -141,6 +141,11 @@ The old names still work and are deprecated.
   expected `0`. The line was built with that VAT, but the invoice had none. XML and saved lines
   with such an amount still load, and `InvoiceBuilder::line_item` still takes them. See
   [the VAT amount of a line without VAT](https://docs.fatoority.com/guides/migrate-0.9/#line-without-vat).
+- `InvoiceBuilder::build` refuses a prepayment line whose VAT amount does not fit its rate: a
+  `Mismatch` for `VatBreakdownTaxAmount`, with the line, the supplied and the expected amount. The
+  wrong VAT went into the amount to pay. Rounding differences are allowed, and XML with such a line
+  still loads. See
+  [the VAT amount of an advance payment](https://docs.fatoority.com/guides/migrate-0.9/#prepayment-vat).
 
 #### Added
 
@@ -500,6 +505,10 @@ The old names still work and are deprecated.
   still be added to another invoice, except in Python: `add_item` builds the line again, so it
   raises this error. Pass `dataclasses.replace(item, vat_amount=None)` there. See
   [the VAT amount of a line without VAT](https://docs.fatoority.com/guides/migrate-0.9/#line-without-vat).
+- Building an invoice fails if the VAT amount of a prepayment line does not fit its rate, as in
+  Rust: a `mismatch` for `vat_breakdown_tax_amount`. This includes a line that was read from
+  another invoice. See
+  [the VAT amount of an advance payment](https://docs.fatoority.com/guides/migrate-0.9/#prepayment-vat).
 - In Python, two `PublicKey` objects with the same key are equal and have the same hash.
   Before, each object was equal only to itself. A set or a dict now keeps one of them.
 

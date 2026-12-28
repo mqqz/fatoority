@@ -59,6 +59,7 @@ def test_prepayment_reference_and_tax_breakdown_are_exposed():
 
 
 def test_prepayment_lines_are_added_up_and_a_given_total_is_checked():
+    from dataclasses import replace
     import pytest
     from fatoora import InvoiceLineItem, OriginalInvoiceRef, ValidationError, VatBreakdown
 
@@ -95,6 +96,20 @@ def test_prepayment_lines_are_added_up_and_a_given_total_is_checked():
             invoice(wrong)
         issue = error.value.details["issues"][0]
         assert (issue["field"], issue["kind"]) == ("prepaid_amount", "mismatch")
+
+    # Also a line that was read is checked, and every breakdown of it.
+    xml = invoice().xml
+    for before, after in ((">3.00<", ">1.00<"), (">56.00<", ">54.00<"), (">59.00<", ">61.00<")):
+        assert before in xml
+        xml = xml.replace(before, after, 1)
+    read = FinalizedInvoice.from_xml(xml).line_item(1)
+    assert read.tax_subtotals[0].tax_amount == 1
+    for line in (InvoiceLineItem.prepayment("Advance", original, zero, replace(paid, tax_amount=0)), read):
+        with pytest.raises(ValidationError) as error:
+            builder().add_item(line).build()
+        issue = error.value.details["issues"][0]
+        assert (issue["field"], issue["kind"]) == ("vat_breakdown_tax_amount", "mismatch")
+        assert (issue["line_item_index"], issue["expected"]) == (0, "3")
 
     with pytest.raises(ValidationError):
         InvoiceLineItem.prepayment(" ", original, paid)

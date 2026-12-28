@@ -148,6 +148,9 @@ ID, issue date and issue time of that invoice.
 - **An advance with more than one VAT rate:** {% if slug == "python" %}pass one `VatBreakdown` for each rate{% else %}add the others to the line with `{{ {"csharp": "WithTaxSubtotal", "c": "fatoora_invoice_line_item_with_tax_subtotal", "rust": "tax_subtotal"}.get(slug, "withTaxSubtotal") }}`{% endif %}.
   Start with a VAT category that this invoice also sells, or the ZATCA check gives a warning
   such as `BR-Z-01`.
+- **The VAT amount:** state it as the advance invoice does. A [small rounding difference](../reference/numbers.md#calculated-and-supplied-values)
+  is allowed. An amount that does not fit the rate, or VAT in a category other than standard, fails
+  when you build the invoice.
 
 ## Next
 

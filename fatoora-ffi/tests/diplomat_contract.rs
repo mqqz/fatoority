@@ -1927,3 +1927,60 @@ fn a_line_without_vat_refuses_a_vat_amount_but_a_read_one_can_be_added() {
     assert_eq!(written(|out| ok(item.vat_amount(out))), "5");
     assert_eq!(written(|out| ok(ok(copy.totals()).tax_amount(out))), "0");
 }
+
+#[test]
+fn a_prepayment_line_with_wrong_vat_loads_but_is_refused_in_a_new_invoice() {
+    use fatoora_ffi::invoice::ffi::{
+        InvoiceLineItem, OriginalInvoiceRef, TaxExemption, VatBreakdown,
+    };
+    let none = ok(TaxExemption::new(None, None));
+    let reference = ok(OriginalInvoiceRef::new(b"PRE-1001", None, None, None, None));
+    let paid = |tax: &[u8]| {
+        ok(VatBreakdown::new(
+            VatCategory::Standard,
+            b"15",
+            b"50",
+            tax,
+            &none,
+        ))
+    };
+    let build = |line: &InvoiceLineItem| {
+        let mut b = builder();
+        ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
+        ok(b.add_item(line));
+        b.build()
+    };
+    let refused = |line: &InvoiceLineItem| {
+        let error = build(line).err().unwrap();
+        let details: serde_json::Value =
+            serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+        let issue = serde_json::json!({
+            "field": "vat_breakdown_tax_amount", "kind": "mismatch", "line_item_index": 1,
+            "supplied": "1", "expected": "7.5",
+        });
+        assert_eq!(details["issues"], serde_json::json!([issue]));
+    };
+    let line = |tax| {
+        ok(InvoiceLineItem::prepayment(
+            b"Advance",
+            &reference,
+            &paid(tax),
+        ))
+    };
+    refused(&line(b"1"));
+
+    let mut xml = written(|out| ok(ok(build(&line(b"7.5"))).xml(out)));
+    for (before, after) in [(">7.50<", ">1.00<"), (">57.50<", ">51.00<")] {
+        assert!(xml.contains(before));
+        xml = xml.replacen(before, after, 1);
+    }
+    let payable = |value| format!("<cbc:PayableAmount currencyID=\"SAR\">{value}<");
+    xml = xml.replace(&payable("57.50"), &payable("64.00"));
+    let read = ok(FinalizedInvoice::from_xml(xml.as_bytes()));
+    let line = ok(ok(read.data()).line_item(1));
+    refused(&line);
+    // The copies of C#, Kotlin, Java and Dart come back through this JSON.
+    let json = written(|out| ok(line.to_json(out)));
+    let stored = ok(InvoiceLineItem::from_json(json.as_bytes()));
+    refused(&stored);
+}
