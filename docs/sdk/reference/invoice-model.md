@@ -301,9 +301,12 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
 
     Discounts and charges are `DocumentAdjustment` values: an amount or percentage, a VAT
     category and rate, and optionally `with_reason`, `with_reason_code`, `with_exemption`
-    and `omit_vat_rate()` for out-of-scope entries. `DocumentAdjustment::from` converts an
-    `AllowanceCharge` read from another invoice. `has_vat_rate()` tells you whether a
+    and `omit_vat_rate()` for out-of-scope entries. `has_vat_rate()` tells you whether a
     `LineItem`, `VatBreakdown`, `AllowanceCharge` or `DocumentAdjustment` states a rate.
+
+    To copy a discount or charge from another invoice, pass the `AllowanceCharge` from
+    `data().adjustments()` to `.adjustment(entry)`. It stays a discount or a charge, with
+    all its values.
 
     `build` uses the builder up, even when it fails. `VatCategory` variants are `Standard`, `Zero`, `Exempt`, and `OutOfScope`. Combine `InvoiceFlags::THIRD_PARTY`, `NOMINAL`, `EXPORT`, `SUMMARY`, and `SELF_BILLED` with `|`.
 

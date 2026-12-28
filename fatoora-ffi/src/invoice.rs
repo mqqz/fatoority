@@ -1228,14 +1228,7 @@ pub mod ffi {
             &mut self,
             adjustment: &AllowanceCharge,
         ) -> Result<(), Box<BindingError>> {
-            boundary(|| {
-                let kind = adjustment.0.kind();
-                let value = inv_core::DocumentAdjustment::from(adjustment.0.clone());
-                self.update(|b| match kind {
-                    inv_core::AdjustmentKind::Allowance => b.allowance(value),
-                    inv_core::AdjustmentKind::Charge => b.charge(value),
-                })
-            })
+            boundary(|| self.update(|b| b.adjustment(adjustment.0.clone())))
         }
         pub fn add_item(&mut self, item: &InvoiceLineItem) -> Result<(), Box<BindingError>> {
             boundary(|| self.update(|b| b.line_item(item.0.clone())))

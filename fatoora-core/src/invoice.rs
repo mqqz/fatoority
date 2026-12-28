@@ -1919,10 +1919,10 @@ where
 
 /// One document allowance or charge, retaining its own VAT category and reason.
 ///
-/// Entries are read back from [`InvoiceData::adjustments`]. To add one to
-/// an invoice, pass a [`DocumentAdjustment`] to
-/// [`InvoiceBuilder::allowance`] or [`InvoiceBuilder::charge`]
-/// (`DocumentAdjustment::from(entry)` converts an existing entry).
+/// Entries are read back from [`InvoiceData::adjustments`], and
+/// [`InvoiceBuilder::adjustment`] adds one to another invoice. For a new discount or
+/// charge, pass a [`DocumentAdjustment`] to [`InvoiceBuilder::allowance`] or
+/// [`InvoiceBuilder::charge`].
 ///
 /// # Examples
 /// ```rust
@@ -2129,6 +2129,9 @@ impl AllowanceCharge {
     }
 
     /// Sets how many identical `cac:TaxCategory` elements are emitted (default `1`).
+    ///
+    /// Only for XML that repeats the element, such as some samples of ZATCA. Leave it out for a
+    /// new invoice.
     ///
     /// [`InvoiceBuilder::build`] rejects a count outside
     /// `1..=`[`MAX_TAX_CATEGORY_COUNT`](Self::MAX_TAX_CATEGORY_COUNT).

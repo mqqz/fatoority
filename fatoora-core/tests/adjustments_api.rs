@@ -2,9 +2,9 @@
 mod common;
 use fatoora_core::Decimal;
 use fatoora_core::invoice::{
-    Adjustment, AdjustmentKind, AllowanceCharge, DocumentAdjustment, InvoiceBuilder, InvoiceError,
-    InvoiceField, InvoiceSubType, InvoiceType, LineItem, PaymentMeans, TaxExemption,
-    ValidationKind, VatBreakdown, VatCategory,
+    Adjustment, AdjustmentKind, AllowanceCharge, DocumentAdjustment, FinalizedInvoice,
+    InvoiceBuilder, InvoiceError, InvoiceField, InvoiceSubType, InvoiceType, LineItem,
+    PaymentMeans, TaxExemption, ValidationKind, VatBreakdown, VatCategory,
 };
 
 fn d(value: &str) -> Decimal {
@@ -156,6 +156,77 @@ fn document_adjustment_from_entry_round_trips_through_the_builder() {
     assert_eq!(converted.adjustment().percentage(), Some(d("5")));
     let invoice = standard().charge(converted).build().unwrap();
     assert_eq!(invoice.data().adjustments(), [original]);
+}
+
+#[test]
+fn entries_of_an_invoice_are_added_again_unchanged() {
+    let exemption = TaxExemption::default()
+        .with_reason_code("VATEX-SA-OOS")
+        .with_reason("Outside scope");
+    let source = standard()
+        .line_item(out_of_scope_line())
+        .charge(entry("5").with_reason("Freight").with_reason_code("FC"))
+        .allowance(
+            DocumentAdjustment::new(
+                Adjustment::percent_of(d("33.33"), d("10")),
+                VatCategory::Standard,
+                d("15"),
+            )
+            .with_reason("Loyalty"),
+        )
+        .charge(
+            DocumentAdjustment::new(Adjustment::amount(d("2")), VatCategory::OutOfScope, d("0"))
+                .with_exemption(exemption.clone())
+                .omit_vat_rate()
+                .with_tax_category_count(3),
+        )
+        .allowance(
+            DocumentAdjustment::new(Adjustment::amount(d("1")), VatCategory::OutOfScope, d("0"))
+                .with_exemption(exemption),
+        )
+        .build()
+        .unwrap();
+    let imported = FinalizedInvoice::from_xml(&source.to_xml().unwrap()).unwrap();
+    assert_eq!(
+        imported
+            .data()
+            .adjustments()
+            .iter()
+            .map(|a| a.has_vat_rate())
+            .collect::<Vec<_>>(),
+        [true, true, false, true]
+    );
+    for entries in [source.data().adjustments(), imported.data().adjustments()] {
+        let copy = entries
+            .iter()
+            .cloned()
+            .fold(
+                standard().line_item(out_of_scope_line()),
+                InvoiceBuilder::adjustment,
+            )
+            .build()
+            .unwrap();
+        assert_eq!(copy.data().adjustments(), source.data().adjustments());
+        assert_eq!(copy.totals(), source.totals());
+        assert_eq!(copy.to_xml().unwrap(), source.to_xml().unwrap());
+    }
+}
+
+#[test]
+fn a_new_entry_is_checked_like_any_adjustment() {
+    for (kind, field) in [
+        (
+            AdjustmentKind::Allowance,
+            InvoiceField::InvoiceLevelDiscount,
+        ),
+        (AdjustmentKind::Charge, InvoiceField::InvoiceLevelCharge),
+    ] {
+        let entry = AllowanceCharge::new(kind, d("-1"), VatCategory::Standard, d("15"));
+        assert_eq!(
+            validation_issue(standard().adjustment(entry).build().unwrap_err()),
+            (field, ValidationKind::OutOfRange)
+        );
+    }
 }
 
 #[test]

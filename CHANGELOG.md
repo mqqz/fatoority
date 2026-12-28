@@ -136,6 +136,10 @@ The old names still work and are deprecated.
 
 #### Added
 
+- `InvoiceBuilder::adjustment` adds an `AllowanceCharge` that was read from another invoice,
+  as `add_adjustment` in the bindings does. It stays a discount or a charge. Converting it with
+  `DocumentAdjustment::from` dropped that, so a charge that was passed to `allowance` became a
+  discount without an error. The method of this name was removed in 0.7.
 - `HttpResponse::exceeded_limit` gives the limit of a response whose body is larger than
   it, and `None` for a complete body and for one that broke off. Store it with an
   incomplete response and give it back with `too_large`. `is_complete` alone could not

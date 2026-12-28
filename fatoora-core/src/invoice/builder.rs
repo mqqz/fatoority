@@ -260,6 +260,28 @@ impl InvoiceBuilder {
             .push((super::AdjustmentKind::Charge, adjustment));
         self
     }
+    /// Append a document-level allowance or charge that was read from an invoice with
+    /// [`InvoiceData::adjustments`], or made with [`AllowanceCharge::new`](super::AllowanceCharge::new).
+    ///
+    /// The entry says itself whether it is an allowance or a charge. All its other values are
+    /// kept too, and `build` checks them again.
+    ///
+    /// Appends; allowances and charges keep their relative call order.
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::invoice::{FinalizedInvoice, InvoiceBuilder};
+    ///
+    /// /// Copies the discounts and charges of an invoice.
+    /// fn copy_adjustments(builder: InvoiceBuilder, source: &FinalizedInvoice) -> InvoiceBuilder {
+    ///     let entries = source.data().adjustments().iter().cloned();
+    ///     entries.fold(builder, InvoiceBuilder::adjustment)
+    /// }
+    /// ```
+    pub fn adjustment(mut self, entry: super::AllowanceCharge) -> Self {
+        self.adjustments.push((entry.kind(), entry.into()));
+        self
+    }
     /// Append payment means.
     ///
     /// Appends; earlier payment means are kept in call order.

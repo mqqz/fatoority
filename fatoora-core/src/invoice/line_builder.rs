@@ -356,6 +356,9 @@ impl DocumentAdjustment {
     }
     /// Sets how many identical `cac:TaxCategory` elements are emitted (default `1`).
     ///
+    /// Only for XML that repeats the element, such as some samples of ZATCA. Leave it out for a
+    /// new invoice.
+    ///
     /// [`InvoiceBuilder::build`](super::InvoiceBuilder::build) rejects a count outside
     /// `1..=`[`AllowanceCharge::MAX_TAX_CATEGORY_COUNT`].
     pub fn with_tax_category_count(mut self, count: usize) -> Self {
@@ -407,12 +410,12 @@ impl DocumentAdjustment {
     }
 }
 
-/// Converts a finalized entry back into a document adjustment.
+/// Converts a finalized entry back into a document adjustment, without its [`AdjustmentKind`].
 ///
-/// The amount, base amount, percentage, reasons, VAT category and rate, exemption,
-/// omitted rate and tax category count are kept. The [`AdjustmentKind`] is not: pass the
-/// result to [`InvoiceBuilder::allowance`](super::InvoiceBuilder::allowance) or
-/// [`InvoiceBuilder::charge`](super::InvoiceBuilder::charge) according to `entry.kind()`.
+/// To add the entry to another invoice, use
+/// [`InvoiceBuilder::adjustment`](super::InvoiceBuilder::adjustment), which keeps the kind.
+/// After this conversion, a charge that is passed to
+/// [`InvoiceBuilder::allowance`](super::InvoiceBuilder::allowance) becomes a discount.
 impl From<AllowanceCharge> for DocumentAdjustment {
     fn from(entry: AllowanceCharge) -> Self {
         Self {

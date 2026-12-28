@@ -456,10 +456,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
             rate,
             exemption: parse_exemption(adjustment.aggregate("TaxCategory")),
         };
-        builder = match entry.kind {
-            crate::invoice::AdjustmentKind::Allowance => builder.allowance(entry.into()),
-            crate::invoice::AdjustmentKind::Charge => builder.charge(entry.into()),
-        };
+        builder = builder.adjustment(entry);
     }
     if let Some(code) = ctx.basic("TaxCurrencyCode").content() {
         let tax_currency = CurrencyCode::parse(code)?;
