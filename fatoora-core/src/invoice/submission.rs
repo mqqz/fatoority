@@ -78,7 +78,7 @@ impl SignedInvoice {
 
     /// Read a signed invoice from the JSON that
     /// [`to_submission_json`](Self::to_submission_json) or the `fatoora invoice-request`
-    /// command wrote, in version 0.5.0 or later.
+    /// command wrote.
     ///
     /// The invoice keeps the exact XML in the JSON. It passes the same checks as in
     /// [`SignedInvoice::from_xml`], and the UUID and the hash in the JSON must be those
