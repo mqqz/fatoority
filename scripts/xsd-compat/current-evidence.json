@@ -270,7 +270,7 @@
   "upstream_version": "0.4.1",
   "verified_artifacts": 3380,
   "date": "2026-12-29",
-  "base_revision": "9cb3ebf2dc5a3b1fcf3b36ff9452b070898acbf1",
+  "base_revision": "0c02c5b236d74ad1b507637da2ba974b90335780",
   "working_tree": "chore/xsd-schema-0.4; the source hashes identify the tested tree",
   "system_libxml_version": "2.13.8",
   "fixture_cases": 634,
@@ -358,12 +358,12 @@
     "fatoora-core/assets/schemas/UBL2.1/xsd/maindoc/UBL-Invoice-2.1.xsd": "40fae8cb436f3a9506d7acce65ba162caef3b0bed4d5cbc0992b2153ded4edf4"
   },
   "source_sha256": {
-    "Cargo.lock": "eee1c4953a62c4dfd2e931f50800b68a9beec40c0225be8b045cb6e3c5326a93",
-    "fatoora-core/Cargo.toml": "3113222841b2264d7e2614cd242ed8ed0ab348ffe5a8958a1a0975b3560b62bf",
+    "Cargo.lock": "9404f37646b6e862b0e6232effb2b1b14edd5ed9e57a94ac2a02b8cc5ff1c411",
+    "fatoora-core/Cargo.toml": "3ac0e478c8cb0743993ba73fe1883f7972ebccffc0d530dd91a80f964e760916",
     "fatoora-core/build.rs": "7a23f3cb012ebafc25e9cdd3d16f6d8fbab5a7dade14a7a7b22806ae032cfad7",
-    "fatoora-core/src/invoice/validation.rs": "a493f8419160f475082d66c4167018487c0fd7de8f70f6ac978d83d517beba2a",
+    "fatoora-core/src/invoice/validation.rs": "f05794b42b5fb010707f3ba4cf023b0b6e05bf4d5182e75b3cccb250526f087b",
     "fatoora-core/src/invoice/validation/schemas.rs": "5484e2d4e8b56fb0fbc490a987e8920846877c6c04290f4a281095c6fba0394f",
     "scripts/xsd-compat/src/main.rs": "076edf2279c70dcd21faab017b047ae70845f007c50dc06ba5c529114fcebf6a",
-    "scripts/xsd-compat/Cargo.lock": "2e345d22bb24974c949cdb34ba52274016185ba9a405c2fe527bef8871176266"
+    "scripts/xsd-compat/Cargo.lock": "3518764f8e4c369f76d4b9a6009164580115a6d9d9c3c7c5617984a75ce3b8d1"
   }
 }
