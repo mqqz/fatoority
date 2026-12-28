@@ -58,7 +58,7 @@ fn check_price(
 
 impl AdjustmentKind {
     /// The field of a document-level allowance or charge.
-    fn document_field(self) -> InvoiceField {
+    pub(super) fn document_field(self) -> InvoiceField {
         match self {
             Self::Allowance => InvoiceField::InvoiceLevelDiscount,
             Self::Charge => InvoiceField::InvoiceLevelCharge,
@@ -651,9 +651,6 @@ impl LineItemBuilder {
             // The price was calculated: the discount is larger than the gross price.
             return Err(out_of_range(InvoiceField::LineItemPriceDiscount));
         }
-        if self.basis_unit.is_some() && self.basis.is_none() {
-            return Err(missing(InvoiceField::LineItemPriceBaseQuantity));
-        }
         if rate_out_of_range(rate) || (category != VatCategory::Standard && rate != Decimal::ZERO) {
             return Err(out_of_range(InvoiceField::LineItemVatRate));
         }
@@ -736,7 +733,7 @@ impl LineItemBuilder {
     }
 }
 impl LineItem {
-    pub(super) fn blank_identifiers(&self) -> impl Iterator<Item = InvoiceField> + '_ {
+    fn blank_identifiers(&self) -> impl Iterator<Item = InvoiceField> + '_ {
         [
             (InvoiceField::LineItemSellerIdentifier, &self.seller_item_id),
             (InvoiceField::LineItemBuyerIdentifier, &self.buyer_item_id),
@@ -808,8 +805,21 @@ impl LineItem {
     pub fn item_standard_identifier(&self) -> Option<&OtherId> {
         self.standard_item_id.as_ref()
     }
+    /// Stores the amounts that a line from saved data leaves to be calculated. An adjustment
+    /// without a valid amount is reported by [`expected_net`](Self::expected_net).
+    pub(super) fn calculate_adjustments(&mut self) {
+        for entry in &mut self.adjustments {
+            entry.adjustment.amount = entry.value().ok().or(entry.adjustment.amount);
+        }
+    }
     pub(super) fn expected_net(&self) -> Result<Decimal> {
         check_price(self.unit_price, self.gross_price, self.price_discount)?;
+        if self.price_base_unit.is_some() && self.price_base_quantity.is_none() {
+            return Err(invalid(
+                InvoiceField::LineItemPriceBaseQuantity,
+                ValidationKind::Missing,
+            ));
+        }
         if self.price_base_quantity.is_some_and(|v| v <= Decimal::ZERO) {
             return Err(invalid(
                 InvoiceField::LineItemPriceBaseQuantity,

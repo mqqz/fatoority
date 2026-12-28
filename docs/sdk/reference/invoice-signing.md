@@ -117,7 +117,7 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
 | --- | --- | --- |
 | `nodes` | 100,000 nodes: the elements, texts and comments of the invoice, without its signature and QR code | About 2,075 lines of an invoice that the library builds. A line with more fields uses more nodes. |
 | `bytes` | 8 MiB of XML | Far more lines than the node limit allows, or very long texts |
-| `elements` | 100,000 elements | Never before the node limit in an invoice that the library builds |
+| `elements` | 100,000 elements | Only when you write the XML without signing it: signing reaches the node limit first |
 | `depth` | 128 nested elements | Only XML that you pass in yourself |
 
 {% if slug == "rust" %}`fatoora_core::invoice::xml::XmlLimit` names the limits, and `XmlLimit::Nodes.max()` gives the value.{% else %}The details give the limit as `limit` and its value as `max`.{% endif %}

@@ -1343,8 +1343,9 @@ def _address_fields(native) -> dict[str, Any]:
 class Address:
     """A postal address.
 
-    The constructor validates the address and normalizes the country code to
-    its ISO 3166-1 alpha-3 form (``"SA"`` becomes ``"SAU"``).
+    The constructor checks the country code and normalizes it to its ISO 3166-1
+    alpha-3 form (``"SA"`` becomes ``"SAU"``). Another part can be empty text if
+    you do not have it.
     """
     country_code: str
     city: str

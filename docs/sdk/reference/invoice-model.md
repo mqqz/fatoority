@@ -38,8 +38,13 @@ An invoice has no VAT category of its own. After you build or read one, its tota
 amount and the VAT [for each category and rate](../guides/invoice-recipes.md#vat-breakdown).
 
 An address needs a country (`SA` or `SAU`), city, street, building number and postal
-code. It can also have an additional street, additional number and district. A VAT
-number is only checked for blank text here; validation checks its format.
+code. It can also have an additional street, additional number and district. If you do not have
+a part, such as a building number, pass empty text: the invoice builds, and
+[validation](invoice-validation.md) tells you what ZATCA expects. A VAT number is only checked for
+blank text here; validation checks its format.
+
+Text cannot have a character that XML does not allow, such as the separator U+001D that a barcode scanner can send. Building then fails and names
+[the field](errors.md#details).
 
 ## Time of issue { #issue-time }
 
@@ -249,13 +254,13 @@ Methods that start with `{{ "Set" if slug == "csharp" else "set" }}` replace the
 | Flags | {{ b("set_flags", "flags") }} | Third party, nominal, export, summary and self-billed. |
 
 {% if slug == "c" %}
-`NULL` means "not given". An empty string is still a value. The IDs of the invoice, a line, an order, a contract, a referenced invoice, a party or an item must not be blank.
+`NULL` means "not given". An empty string is still a value. The IDs of the invoice, a line, an order, a contract, a referenced invoice, a party or an item must not be blank, and lose the spaces around them. The name of the seller must not be blank either.
 {% elif slug == "rust" %}
-`None` means "not given". An empty string is still a value. The IDs of the invoice, a line, an order, a contract, a referenced invoice, a party or an item must not be blank.
+`None` means "not given". An empty string is still a value. The IDs of the invoice, a line, an order, a contract, a referenced invoice, a party or an item must not be blank, and lose the spaces around them. The name of the seller must not be blank either.
 {% elif slug == "python" %}
-`None` means "not given". An empty string is still a value. The IDs of the invoice, a line, an order, a contract, a referenced invoice, a party or an item must not be blank.
+`None` means "not given". An empty string is still a value. The IDs of the invoice, a line, an order, a contract, a referenced invoice, a party or an item must not be blank, and lose the spaces around them. The name of the seller must not be blank either.
 {% else %}
-`null` means "not given". An empty string is still a value. The IDs of the invoice, a line, an order, a contract, a referenced invoice, a party or an item must not be blank.
+`null` means "not given". An empty string is still a value. The IDs of the invoice, a line, an order, a contract, a referenced invoice, a party or an item must not be blank, and lose the spaces around them. The name of the seller must not be blank either.
 {% endif %}
 
 ## Build an item in steps

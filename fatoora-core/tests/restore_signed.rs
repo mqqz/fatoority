@@ -1,8 +1,10 @@
-//! Every invoice that `build` and `sign` accept can be restored, with the same XML.
+//! Every invoice that `build` returns can be written, and reading its XML gives an equal invoice,
+//! before signing and after it. Text and numbers that make this impossible are refused by `build`.
 mod common;
 use base64ct::{Base64, Encoding};
 use fatoora_core::Decimal;
-use fatoora_core::invoice::{InvoiceField as F, *};
+use fatoora_core::invoice::xml::{InvoiceXmlError, XmlFormat, XmlLimit};
+use fatoora_core::invoice::{InvoiceField as F, ValidationKind as K, *};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
 
@@ -46,7 +48,7 @@ const FREE_TEXT: &[&str] = &[
     "subtotal_exemption",
     "subtotal_exemption_code",
 ];
-/// Text that `build` refuses if it is blank. Signing refuses the name of the seller.
+/// Text that `build` refuses if it is blank.
 const NOT_BLANK: &[&str] = &[
     "id",
     "uuid",
@@ -130,8 +132,22 @@ struct Shape {
     advances: Vec<(usize, i64)>,
     /// Allowance and charge, in cents.
     adjustments: Option<(i64, i64)>,
+    /// Category and rate of the allowance and charge.
+    adjusted: usize,
+    /// Whether they are a percentage of the amounts above.
+    percent: bool,
+    /// Whether the VAT breakdown is supplied.
+    supplied: bool,
+    /// Leaves out what is optional: reasons, the rate without VAT, and all of a second payment.
+    bare: bool,
     /// VAT in another tax currency, in cents.
     tax_currency: Option<i64>,
+    flags: u8,
+    /// Whether the lines state their amount with VAT.
+    gross: bool,
+    /// Quantity and price of a line, which can be too large to calculate with.
+    extreme: Option<(Decimal, Decimal)>,
+    time: &'static str,
 }
 const VAT: [(VatCategory, i64); 5] = [
     (VatCategory::Standard, 15),
@@ -160,7 +176,15 @@ fn full(kind: InvoiceType) -> Shape {
         sales: (0..VAT.len()).map(|vat| (vat, 333)).collect(),
         advances: vec![(0, 2_000), (4, 100)],
         adjustments: Some((101, 250)),
+        adjusted: 2,
+        percent: false,
+        supplied: false,
+        bare: false,
         tax_currency: Some(40),
+        flags: 0b11111,
+        gross: true,
+        extreme: None,
+        time: "2024-01-01T00:30:00",
     }
 }
 
@@ -201,7 +225,8 @@ fn build(shape: &Shape, t: &Texts) -> Result<FinalizedInvoice, InvoiceError> {
             t.get("uuid", "8e6000cf-1a98-4174-b3e7-b5d5954bc10d")
                 .parse()?,
         )
-        .issue_datetime("2024-01-01T00:30:00".parse()?)
+        .issue_datetime(shape.time.parse()?)
+        .flags(InvoiceFlags::from_bits(shape.flags).unwrap())
         .currency("SAR".parse()?)
         .previous_invoice_hash(t.get("previous_hash", "aGFzaA==").parse()?)
         .invoice_counter(1)
@@ -249,12 +274,17 @@ fn build(shape: &Shape, t: &Texts) -> Result<FinalizedInvoice, InvoiceError> {
             .item_name("Ink")
             .invoiced_quantity(d("1.5"))
             .item_net_price(cents(*price))
+            .gross_amount_present(shape.gross)
             .vat_category(category);
         builder = builder.line_item(if category == VatCategory::OutOfScope {
             line.tax_total_present(false).build()?
         } else {
             line.vat_rate(rate.into()).build()?
         });
+    }
+    if let Some((quantity, price)) = shape.extreme {
+        let line = LineItem::new("Bulk", quantity, "KGM", price, d("0"), VatCategory::Zero)?;
+        builder = builder.line_item(line);
     }
     for (vat, paid) in &shape.advances {
         let (category, rate) = VAT[*vat];
@@ -273,37 +303,61 @@ fn build(shape: &Shape, t: &Texts) -> Result<FinalizedInvoice, InvoiceError> {
         )?);
     }
     if let Some((allowance, charge)) = shape.adjustments {
+        let (category, rate) = VAT[shape.adjusted];
         let entry = |amount| {
-            DocumentAdjustment::new(Adjustment::amount(cents(amount)), VatCategory::Zero, d("0"))
-                .with_reason(t.get("allowance_reason", "Sale"))
-                .with_reason_code(t.get("allowance_code", "95"))
-                .with_exemption(t.exemption("allowance_exemption"))
+            let amount = if shape.percent {
+                Adjustment::percent_of(cents(amount), d("12.5"))
+            } else {
+                Adjustment::amount(cents(amount))
+            };
+            let entry = DocumentAdjustment::new(amount, category, rate.into());
+            match (shape.bare, category) {
+                (true, VatCategory::OutOfScope) => entry.omit_vat_rate(),
+                (true, _) => entry,
+                _ => entry
+                    .with_reason(t.get("allowance_reason", "Sale"))
+                    .with_reason_code(t.get("allowance_code", "95"))
+                    .with_exemption(t.exemption("allowance_exemption")),
+            }
         };
         builder = builder.allowance(entry(allowance)).charge(entry(charge));
     }
     if let Some(amount) = shape.tax_currency {
         builder = builder.tax_currency("USD".parse()?, cents(amount));
     }
+    if shape.bare {
+        builder = builder
+            .note(InvoiceNote::without_language("Bare"))
+            .payment_means(PaymentMeans::new("10"));
+    }
+    if shape.supplied {
+        for group in builder.clone().build()?.totals().vat_breakdown() {
+            let omit = shape.bare && group.category() == VatCategory::OutOfScope;
+            let group = group.clone();
+            builder = builder.vat_breakdown(if omit { group.omit_vat_rate()? } else { group });
+        }
+    }
     builder.build()
 }
 
-/// Signs, stores and restores the invoice.
-fn restore(invoice: FinalizedInvoice) -> Result<SignedInvoice, String> {
-    let unsigned = invoice.to_xml().unwrap();
-    let signed = invoice
-        .sign(&common::fixture_signer())
-        .map_err(|error| format!("sign: {error}"))?;
-    FinalizedInvoice::from_xml(&unsigned).expect("read before signing");
+/// Writes and reads the invoice, and signs, stores and restores it.
+fn restore(invoice: FinalizedInvoice) -> SignedInvoice {
+    let compact = invoice.to_xml_with_format(XmlFormat::Compact).unwrap();
+    for xml in [invoice.to_xml().unwrap(), compact] {
+        assert!(
+            FinalizedInvoice::from_xml(&xml).unwrap() == invoice,
+            "{xml}"
+        );
+    }
+    let signed = invoice.clone().sign(&common::fixture_signer()).unwrap();
     let json = signed.to_submission_json();
     let restored = SignedInvoice::from_submission_json(&json).expect("restore");
-    assert_eq!(restored.xml(), signed.xml());
-    assert_eq!(restored.invoice_hash(), signed.invoice_hash());
-    assert_eq!(restored.totals(), signed.totals());
+    assert!(restored == signed && restored.data() == invoice.data());
     assert_eq!(restored.to_submission_json(), json);
-    Ok(restored)
+    restored
 }
 
-fn issues(error: InvoiceError) -> Vec<(InvoiceField, ValidationKind, Option<usize>)> {
+fn issues(error: InvoiceError) -> Vec<(F, K, Option<usize>)> {
     let InvoiceError::Validation(error) = error else {
         panic!("{error:?}");
     };
@@ -318,7 +372,7 @@ fn every_type_with_blank_free_text_can_be_restored() {
     for (index, kind) in kinds().enumerate() {
         let blank = ["", " ", "\r\n", "\u{a0}\u{3000}"][index % 4];
         let texts = Texts(FREE_TEXT.iter().map(|f| (*f, blank.to_owned())).collect());
-        let restored = restore(build(&full(kind), &texts).unwrap()).unwrap();
+        let restored = restore(build(&full(kind), &texts).unwrap());
         assert_eq!(restored.data().notes()[0].text(), blank);
         assert_eq!(restored.data().buyer().unwrap().name(), blank);
         let address = restored.data().seller().address().unwrap();
@@ -327,21 +381,20 @@ fn every_type_with_blank_free_text_can_be_restored() {
 }
 
 #[test]
-fn padded_text_can_be_restored_and_identifiers_lose_the_padding() {
+fn padded_text_is_kept_and_identifiers_lose_the_padding() {
     let texts = Texts(
         FREE_TEXT
             .iter()
             .chain(NOT_BLANK)
-            .map(|field| (*field, " X\u{202e}\r\nش ".to_owned()))
+            .map(|field| (*field, " X\u{202e}\t\r\nش ".to_owned()))
             .collect(),
     );
     let invoice = build(&full(kinds().next().unwrap()), &texts).unwrap();
-    assert_eq!(invoice.data().purchase_order_id(), Some(" X\u{202e}\r\nش "));
-    let restored = restore(invoice).unwrap();
-    assert_eq!(restored.data().purchase_order_id(), Some("X\u{202e}\r\nش"));
-    assert_eq!(restored.data().notes()[0].text(), " X\u{202e}\r\nش ");
+    let restored = restore(invoice);
+    assert_eq!(restored.data().id(), "X\u{202e}\t\r\nش");
+    assert_eq!(restored.data().notes()[0].text(), " X\u{202e}\t\r\nش ");
     let id = restored.data().line_items()[0].item_seller_identifier();
-    assert!(!id.unwrap().scheme_id().unwrap().ends_with(' '));
+    assert_eq!(id.unwrap().scheme_id(), Some("X\u{202e}\t\r\nش"));
 }
 
 #[test]
@@ -362,17 +415,187 @@ fn a_blank_identifier_is_refused_with_its_field() {
             ("item_seller_id", F::LineItemSellerIdentifier),
             ("item_buyer_id", F::LineItemBuyerIdentifier),
             ("item_standard_id", F::LineItemStandardIdentifier),
+            ("seller_name", F::Seller),
         ] {
             assert_eq!(
                 issues(fails(name, blank)),
-                [(field, ValidationKind::Empty, None)],
+                [(field, K::Empty, None)],
                 "{name}"
             );
         }
-        for name in NOT_BLANK.iter().filter(|name| **name != "seller_name") {
+        for name in NOT_BLANK {
             fails(name, blank);
         }
     }
+}
+
+/// The field of an issue about one of the texts.
+fn field_of(text: &str) -> F {
+    match text {
+        "id" => F::Id,
+        "uuid" => F::Uuid,
+        "previous_hash" => F::PreviousInvoiceHash,
+        "purchase_order" => F::PurchaseOrderId,
+        "contract" => F::ContractId,
+        "note" | "note_language" => F::Note,
+        "payment_code" => F::PaymentMeansCode,
+        "payment_note" | "payment_instruction" => F::PaymentInstruction,
+        "account_id" | "account_terms" => F::PaymentAccount,
+        "seller_id" | "seller_scheme" => F::SellerIdentifier,
+        "buyer_id" | "buyer_scheme" => F::BuyerIdentifier,
+        "allowance_reason" | "allowance_code" => F::InvoiceLevelDiscount,
+        "line_id" => F::LineItemId,
+        "line_name" | "advance_name" => F::LineItemDescription,
+        "line_unit" => F::LineItemUnitCode,
+        "line_base_unit" => F::LineItemPriceBaseQuantityUnitCode,
+        "line_reason" | "line_reason_code" => F::LineItemCharge,
+        "item_seller_id" | "item_scheme" => F::LineItemSellerIdentifier,
+        "item_buyer_id" => F::LineItemBuyerIdentifier,
+        "item_standard_id" => F::LineItemStandardIdentifier,
+        _ if text.contains("exemption") => F::TaxExemption,
+        _ if text.starts_with("seller_") => F::Seller,
+        _ if text.starts_with("buyer_") => F::Buyer,
+        _ if text.starts_with("billing_") => F::OriginalInvoiceId,
+        _ if text.starts_with("reference_") || text == "advance_id" => {
+            F::LineItemDocumentReferenceId
+        }
+        _ => panic!("{text}"),
+    }
+}
+
+#[test]
+fn a_character_that_xml_cannot_have_is_refused_with_its_field() {
+    let shape = full(kinds().next().unwrap());
+    for name in FREE_TEXT.iter().chain(NOT_BLANK) {
+        for forbidden in ["\0", "a\u{1b}b", "a\u{fffe}", "a\u{ffff}"] {
+            let texts = Texts([(*name, forbidden.to_owned())].into());
+            let (field, kind, line) = issues(build(&shape, &texts).unwrap_err())[0];
+            assert_eq!((field, kind), (field_of(name), K::InvalidFormat), "{name}");
+            let in_line = ["line_", "item_", "reference_", "advance_", "subtotal_"];
+            let in_line = in_line.iter().any(|prefix| name.starts_with(prefix));
+            assert_eq!(line.is_some(), in_line, "{name}");
+        }
+    }
+    let supplied = VatBreakdown::new(VatCategory::Zero, d("0"), d("1"), d("0")).unwrap();
+    let error = simple()
+        .line_item(zero_rated(d("1")))
+        .vat_breakdown(supplied.with_exemption(TaxExemption::default().with_reason("\0")))
+        .build();
+    assert_eq!(
+        issues(error.unwrap_err()),
+        [(F::TaxExemption, K::InvalidFormat, None)]
+    );
+}
+
+/// A simplified invoice without lines.
+fn simple() -> InvoiceBuilder {
+    let source = common::dummy_finalized_invoice();
+    InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
+        .id("SIMPLE")
+        .uuid(source.data().uuid().clone())
+        .issue_datetime("2024-01-01T12:30:00".parse().unwrap())
+        .currency("SAR".parse().unwrap())
+        .chain_position(ChainPosition::first())
+        .seller(source.data().seller().clone())
+}
+fn zero_rated(amount: Decimal) -> LineItem {
+    LineItem::new("Item", d("1"), "PCE", amount, d("0"), VatCategory::Zero).unwrap()
+}
+
+/// A value with one part of its JSON replaced.
+fn changed<T: serde::Serialize + serde::de::DeserializeOwned>(
+    value: &T,
+    pointer: &str,
+    new: serde_json::Value,
+) -> T {
+    let mut json = serde_json::to_value(value).unwrap();
+    *json.pointer_mut(pointer).unwrap() = new;
+    serde_json::from_value(json).unwrap()
+}
+
+#[test]
+fn an_address_without_a_street_can_be_read() {
+    let address = Address::new("SA".parse().unwrap(), "Riyadh", "", "1234", "12222");
+    let vat = "399999999900003".parse().unwrap();
+    let builder = simple().line_item(zero_rated(d("1")));
+    let invoice = builder.seller(Seller::new("Acme", address.clone(), vat, None));
+    let restored = restore(invoice.build().unwrap());
+    assert_eq!(restored.data().seller().address(), Some(&address));
+}
+
+#[test]
+fn saved_parts_are_completed_as_reading_does() {
+    let mut line = detailed_line(&Texts::default()).unwrap();
+    line = changed(&line, "/adjustments/0/adjustment/amount", ().into());
+    assert!(
+        serde_json::to_string(&line)
+            .unwrap()
+            .contains("\"amount\":null")
+    );
+    let flags = InvoiceFlags::from_bits_retain(InvoiceFlags::EXPORT.bits() | 0x40);
+    let restored = restore(simple().line_item(line).flags(flags).build().unwrap());
+    assert_eq!(restored.data().flags(), InvoiceFlags::EXPORT);
+}
+
+#[test]
+fn saved_parts_that_could_not_be_read_again_are_refused() {
+    let seller = common::dummy_finalized_invoice().data().seller().clone();
+    for part in ["/address", "/vat_id"] {
+        let builder = simple().seller(changed(&seller, part, ().into()));
+        let error = builder.line_item(zero_rated(d("1"))).build().unwrap_err();
+        assert_eq!(issues(error), [(F::Seller, K::Missing, None)]);
+    }
+    let paid = VatBreakdown::new(VatCategory::Zero, d("0"), d("1"), d("0")).unwrap();
+    let line = zero_rated(d("1")).tax_subtotal(paid.clone());
+    for (pointer, value, field, kind) in [
+        ("/unit_code", " ".into(), F::LineItemUnitCode, K::Empty),
+        (
+            "/price_base_unit",
+            "PCE".into(),
+            F::LineItemPriceBaseQuantity,
+            K::Missing,
+        ),
+        (
+            "/tax_subtotals/0/omitted_rate",
+            true.into(),
+            F::VatBreakdownRate,
+            K::OutOfRange,
+        ),
+        (
+            "/tax_subtotals/0/taxable_amount",
+            "-1".into(),
+            F::VatBreakdownTaxableAmount,
+            K::OutOfRange,
+        ),
+    ] {
+        let builder = simple().line_item(changed::<LineItem>(&line, pointer, value));
+        let error = builder.build().unwrap_err();
+        assert_eq!(issues(error), [(field, kind, Some(0))], "{pointer}");
+    }
+    let supplied = changed(&paid, "/omitted_rate", true.into());
+    let builder = simple().line_item(line).vat_breakdown(supplied);
+    assert_eq!(
+        issues(builder.build().unwrap_err()),
+        [(F::VatBreakdownRate, K::OutOfRange, None)]
+    );
+}
+
+#[test]
+fn an_invoice_that_is_too_large_to_read_is_not_written() {
+    let note = || InvoiceNote::without_language("");
+    let invoice = |notes| {
+        let builder = simple().line_item(zero_rated(d("1")));
+        builder.notes((0..notes).map(|_| note())).build().unwrap()
+    };
+    let elements = |xml: &str| xml.matches('<').count() - xml.matches("</").count() - 1;
+    let notes = XmlLimit::Elements.max() - elements(&invoice(0).to_xml().unwrap());
+    let largest = invoice(notes);
+    assert!(FinalizedInvoice::from_xml(&largest.to_xml().unwrap()).unwrap() == largest);
+    let error = invoice(notes + 1).to_xml().unwrap_err();
+    assert!(
+        matches!(error, InvoiceXmlError::TooLarge { limit } if limit == XmlLimit::Elements),
+        "{error}"
+    );
 }
 
 #[test]
@@ -385,44 +608,27 @@ fn an_invoice_that_only_deducts_advances_is_refused() {
         )
         .unwrap()
     };
-    let source = common::dummy_finalized_invoice();
-    let builder = || {
-        InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
-            .id("ADVANCE-ONLY")
-            .uuid(source.data().uuid().clone())
-            .issue_datetime("2024-01-01T12:30:00".parse().unwrap())
-            .currency("SAR".parse().unwrap())
-            .chain_position(ChainPosition::first())
-            .seller(source.data().seller().clone())
-            .line_item(line())
-    };
+    let builder = || simple().line_item(line());
     assert_eq!(
         issues(builder().build().unwrap_err()),
-        [(F::LineItems, ValidationKind::Missing, None)]
+        [(F::LineItems, K::Missing, None)]
     );
     let charge =
         DocumentAdjustment::new(Adjustment::amount(d("1")), VatCategory::Standard, d("15"));
-    restore(builder().charge(charge).build().unwrap()).unwrap();
+    restore(builder().charge(charge).build().unwrap());
 }
 
 #[test]
 fn a_stored_line_with_a_blank_identifier_is_refused_with_its_index() {
     let mut line = serde_json::to_value(detailed_line(&Texts::default()).unwrap()).unwrap();
     line["buyer_item_id"]["value"] = " ".into();
-    let source = common::dummy_finalized_invoice();
-    let error = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
-        .id("STORED")
-        .uuid(source.data().uuid().clone())
-        .issue_datetime("2024-01-01T12:30:00".parse().unwrap())
-        .currency("SAR".parse().unwrap())
-        .chain_position(ChainPosition::first())
-        .seller(source.data().seller().clone())
+    let error = simple()
         .line_item(serde_json::from_value(line).unwrap())
         .build()
         .unwrap_err();
     assert_eq!(
         issues(error),
-        [(F::LineItemBuyerIdentifier, ValidationKind::Empty, Some(0))]
+        [(F::LineItemBuyerIdentifier, K::Empty, Some(0))]
     );
 }
 
@@ -444,31 +650,19 @@ fn a_cleared_invoice_with_blank_text_can_be_read() {
 fn the_largest_amounts_can_be_restored() {
     // Two more digits do not fit into a `Decimal`, and the XML has ".00".
     let max = d("7922816251426433759354395033");
-    let zero =
-        |amount| LineItem::new("Item", d("1"), "PCE", amount, d("0"), VatCategory::Zero).unwrap();
-    let source = common::dummy_finalized_invoice();
-    let builder = || {
-        InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
-            .id("LARGE")
-            .uuid(source.data().uuid().clone())
-            .issue_datetime("2024-01-01T12:30:00".parse().unwrap())
-            .currency("SAR".parse().unwrap())
-            .chain_position(ChainPosition::first())
-            .seller(source.data().seller().clone())
-    };
     let subtotal = VatBreakdown::new(VatCategory::Zero, d("0"), max, d("0")).unwrap();
     let base = Adjustment::percent_of(max, d("0"));
     for builder in [
-        builder().line_item(zero(max)),
-        builder()
-            .line_item(zero(d("1")))
+        simple().line_item(zero_rated(max)),
+        simple()
+            .line_item(zero_rated(d("1")))
             .tax_currency("USD".parse().unwrap(), max),
-        builder()
-            .line_item(zero(d("1")))
+        simple()
+            .line_item(zero_rated(d("1")))
             .charge(DocumentAdjustment::new(base, VatCategory::Zero, d("0"))),
-        builder().line_item(zero(d("1")).tax_subtotal(subtotal)),
+        simple().line_item(zero_rated(d("1")).tax_subtotal(subtotal)),
     ] {
-        restore(builder.build().unwrap()).unwrap();
+        restore(builder.build().unwrap());
     }
 }
 
@@ -495,8 +689,23 @@ fn texts() -> impl Strategy<Value = Texts> {
     prop::collection::btree_map(prop::sample::select(fields), text(), 0..8).prop_map(Texts)
 }
 
+/// Any number that a `Decimal` can hold and is not negative.
+fn decimals() -> impl Strategy<Value = Decimal> {
+    (0u128..1 << 96, 0u32..=96, 0usize..=28).prop_map(|(digits, small, scale)| {
+        let digits = format!("{:0width$}", digits >> small, width = scale + 1);
+        let (whole, fraction) = digits.split_at(digits.len() - scale);
+        d(&format!("{whole}.{fraction}0"))
+    })
+}
+
 fn shapes() -> impl Strategy<Value = Shape> {
     let lines = |max| prop::collection::vec((0..VAT.len(), 0i64..1_000_000), 0..max);
+    let times = [
+        "2024-01-01T00:30:00",
+        "2024-02-29T23:59:59Z",
+        "0001-01-01T00:00:00",
+        "9999-12-31T23:59:59",
+    ];
     (
         prop::sample::select(kinds().collect::<Vec<_>>()),
         any::<bool>(),
@@ -504,15 +713,38 @@ fn shapes() -> impl Strategy<Value = Shape> {
         lines(3),
         prop::option::of((0i64..1_000).prop_flat_map(|a| (Just(a), a..2_000))),
         prop::option::of(0i64..10_000),
+        (0u8..32, any::<bool>()),
+        prop::option::of((decimals(), decimals())),
+        prop::sample::select(times.to_vec()),
+        (0..VAT.len(), any::<[bool; 3]>()),
     )
         .prop_map(
-            |(kind, buyer, sales, advances, adjustments, tax_currency)| Shape {
+            |(
                 kind,
                 buyer,
                 sales,
                 advances,
                 adjustments,
                 tax_currency,
+                (flags, gross),
+                extreme,
+                time,
+                (adjusted, [percent, supplied, bare]),
+            )| Shape {
+                kind,
+                buyer,
+                sales,
+                advances,
+                adjustments,
+                tax_currency,
+                flags,
+                gross,
+                extreme,
+                time,
+                adjusted,
+                percent,
+                supplied,
+                bare,
             },
         )
 }
@@ -537,17 +769,20 @@ fn config() -> ProptestConfig {
 proptest! {
     #![proptest_config(config())]
     #[test]
-    fn property_what_is_signed_can_be_restored(shape in shapes(), texts in texts()) {
-        let refused = match build(&shape, &texts) {
-            Ok(invoice) => restore(invoice).err(),
-            Err(error) => Some(error.to_string()),
-        };
-        // Only text that is blank or impossible in XML is a reason to refuse one of these.
-        if let Some(error) = refused {
-            let reason = texts.0.iter().any(|(field, text)| {
-                text.contains(forbidden) || NOT_BLANK.contains(field) && text.trim().is_empty()
-            });
-            prop_assert!(reason, "{error}");
+    fn property_what_is_built_can_be_written_signed_and_read(shape in shapes(), texts in texts()) {
+        match build(&shape, &texts) {
+            Ok(invoice) => {
+                restore(invoice);
+            }
+            // The numbers were too large to calculate with.
+            Err(InvoiceError::Decimal(_)) => prop_assert!(shape.extreme.is_some()),
+            // Only text that is blank or impossible in XML is a reason to refuse one of these.
+            Err(error) => {
+                let reason = texts.0.iter().any(|(field, text)| {
+                    text.contains(forbidden) || NOT_BLANK.contains(field) && text.trim().is_empty()
+                });
+                prop_assert!(reason, "{error}");
+            }
         }
     }
 }

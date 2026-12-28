@@ -424,6 +424,8 @@ fn field_name(value: InvoiceField) -> &'static str {
         InvoiceField::LineItems => "line_items",
         InvoiceField::PaymentMeansCode => "payment_means_code",
         InvoiceField::PaymentInstruction => "payment_instruction",
+        InvoiceField::PaymentAccount => "payment_account",
+        InvoiceField::Note => "note",
         InvoiceField::OriginalInvoiceId => "original_invoice_id",
         InvoiceField::PurchaseOrderId => "purchase_order_id",
         InvoiceField::ContractId => "contract_id",

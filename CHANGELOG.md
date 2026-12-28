@@ -164,6 +164,18 @@ The old names still work and are deprecated.
 - `InvoiceBuilder::build` refuses an invoice on which every line deducts an advance payment, with
   `Missing` for `LineItems`. It has no VAT breakdown, which ZATCA refuses (BR-CO-18). One
   from 0.8 cannot be read.
+- `InvoiceBuilder::build` refuses text that could not be read again: a character that XML cannot
+  have is `InvalidFormat` for its field, and a blank seller name is `Empty` for `Seller`. Before,
+  signing failed without the name of the field. The new variants of `InvoiceField` are `Note` and
+  `PaymentAccount`. A part that was loaded from changed JSON, such as a seller without an address,
+  is refused too. See
+  [text that cannot be read again](https://docs.fatoority.com/guides/migrate-0.9/#unreadable-text).
+- `InvoiceBuilder::build` removes the white space around identifiers, their schemes, unit codes and
+  payment codes, as reading the XML always did. So `FinalizedInvoice::from_xml` gives an invoice
+  that is equal to the one that wrote the XML. For the same reason, it drops bits of `InvoiceFlags`
+  that have no name and stores the amount of a loaded line adjustment that has only a percentage.
+- `FinalizedInvoice::to_xml` refuses an invoice with more than 100,000 elements, which
+  `from_xml` could not read.
 
 #### Added
 
@@ -533,6 +545,11 @@ The old names still work and are deprecated.
   `line_item_standard_identifier`. An invoice on which every line deducts an advance payment is
   `missing` for `line_items`. See
   [blank IDs](https://docs.fatoority.com/guides/migrate-0.9/#blank-ids).
+- Building an invoice refuses text that could not be read again, as in Rust: a character that XML
+  cannot have is `invalid_format` for its field, also for the new names `note` and
+  `payment_account`, and a blank seller name is `empty` for `seller`. IDs and codes lose the spaces
+  around them. See
+  [text that cannot be read again](https://docs.fatoority.com/guides/migrate-0.9/#unreadable-text).
 - A price base quantity that is zero or negative is a validation error for
   `line_item_price_base_quantity`, instead of an error of the type `decimal_out_of_range`. A
   base-quantity unit without a base quantity is `missing` instead of `out_of_range`.
