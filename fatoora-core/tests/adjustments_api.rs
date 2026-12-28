@@ -127,10 +127,7 @@ fn omitted_rate_and_tax_category_count_are_checked_in_build() {
         .unwrap_err();
     assert_eq!(
         validation_issue(error),
-        (
-            InvoiceField::InvoiceLevelDiscount,
-            ValidationKind::OutOfRange
-        )
+        (InvoiceField::InvoiceLevelCharge, ValidationKind::OutOfRange)
     );
     for count in [0, AllowanceCharge::MAX_TAX_CATEGORY_COUNT + 1] {
         assert!(
@@ -275,7 +272,7 @@ fn vat_breakdown_omit_vat_rate() {
     let standard = VatBreakdown::new(VatCategory::Standard, d("15"), d("10"), d("1.5")).unwrap();
     assert_eq!(
         validation_issue(standard.omit_vat_rate().unwrap_err()),
-        (InvoiceField::VatCategory, ValidationKind::OutOfRange)
+        (InvoiceField::VatBreakdownRate, ValidationKind::OutOfRange)
     );
 }
 

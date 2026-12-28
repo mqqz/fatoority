@@ -47,8 +47,8 @@ fn malformed_line_numbers_report_the_specific_field() {
 #[test]
 fn line_precision_and_gross_checks_reject_one_cent_and_subcent_changes() {
     for (path, value, field) in [
-        ("cbc:LineExtensionAmount", "99.001", "LineItem"),
-        ("cac:TaxTotal/cbc:TaxAmount", "14.851", "LineItem"),
+        ("cbc:LineExtensionAmount", "99.001", "LineExtensionAmount"),
+        ("cac:TaxTotal/cbc:TaxAmount", "14.851", "LineTaxAmount"),
         ("cbc:LineExtensionAmount", "99.01", "LineGrossAmount"),
         (
             "cac:TaxTotal/cbc:RoundingAmount",

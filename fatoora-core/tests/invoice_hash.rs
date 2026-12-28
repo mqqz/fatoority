@@ -3,6 +3,7 @@ mod common;
 
 use base64ct::{Base64, Encoding};
 use fatoora_core::invoice::compute_invoice_hash;
+use fatoora_core::invoice::xml::parse::ParseError;
 use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice};
 use sha2::{Digest, Sha256};
 
@@ -116,7 +117,10 @@ fn import_rejects_a_stored_hash_that_does_not_match_the_content() {
     // Computing ignores the stored value; importing compares the two.
     assert_eq!(compute_invoice_hash(&changed).unwrap().as_str(), hash);
     let error = SignedInvoice::from_xml(&changed).unwrap_err();
-    assert!(error.to_string().contains("SIGNATURE_DIGEST"), "{error}");
+    let ParseError::Integrity(finding) = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(finding.code, "SIGNATURE_DIGEST");
 }
 
 #[test]
