@@ -1806,6 +1806,34 @@ test('the VAT category of an invoice is the one of its first line', () => {
   }
 });
 
+test('prepayment lines are added up and a given total is checked', () => {
+  const original = sdk.OriginalInvoiceRef.create('PRE-1001', null, '2026-10-25', '09:00:00');
+  const none = sdk.TaxExemption.create();
+  const paid = sdk.VatBreakdown.create(sdk.VatCategory.Standard, '15', '20', '3', none);
+  const mixed = sdk.InvoiceLineItem.prepayment('First advance', original, paid)
+    .withTaxSubtotal(sdk.VatBreakdown.create(sdk.VatCategory.Zero, '0', '10', '0', none));
+  const second = sdk.InvoiceLineItem.prepayment('Second advance', original, paid);
+  assert.equal(second.documentReferences()[0].documentTypeCode, '386');
+  const build = (prepaid) => {
+    const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified);
+    b.setId('PREPAID'); b.setUuid('uuid'); b.setIssueDatetime('2024-01-01T12:30:00Z');
+    b.setCurrency('SAR'); b.setPreviousInvoiceHash('hash'); b.setInvoiceCounter(1n);
+    b.setSeller('Acme', sdk.Address.create('SA', 'Riyadh', 'King Fahd', '1234', '12222'), '399999999900003');
+    b.addPaymentMeans(sdk.PaymentMeans.create('10'));
+    b.addLineItem('Item', '1', 'PCE', '100', '15', sdk.VatCategory.Standard);
+    b.addItem(mixed); b.addItem(second);
+    if (prepaid !== undefined) b.setPrepaidAmount(prepaid);
+    return b.build().totals();
+  };
+  for (const totals of [build(), build('56')]) {
+    assert.deepEqual([totals.prepaidAmount, totals.payableAmount], ['56', '59']);
+  }
+  for (const wrong of ['0', '55.99']) {
+    assert.throws(() => build(wrong), (e) => e instanceof sdk.ValidationError
+      && e.details.issues[0].field === 'prepaid_amount' && e.details.issues[0].kind === 'mismatch');
+  }
+});
+
 test('property getters throw the typed errors at the caller', () => {
   const invoice = sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/simplified-invoice/sdk-signed.xml'));
   invoice.intoXml();

@@ -259,6 +259,47 @@ void main() {
             d('15'),
           );
 
+    test('prepayment lines are added up and a given total is checked', () {
+      final original = OriginalInvoiceRef(
+        'PRE-1001',
+        issueDate: '2026-10-25',
+        issueTime: '09:00:00',
+      );
+      VatBreakdown paid(VatCategory category, String rate, String tax) =>
+          VatBreakdown(
+            category: category,
+            rate: d(rate),
+            taxableAmount: d('5'),
+            taxAmount: d(tax),
+          );
+      final standard = paid(VatCategory.standard, '15', '0.75');
+      final mixed = InvoiceLineItem.prepayment(
+        'First advance',
+        original,
+        standard,
+      ).withTaxSubtotal(paid(VatCategory.zero, '0', '0'));
+      final second = InvoiceLineItem.prepayment(
+        'Second advance',
+        original,
+        standard,
+      );
+      expect(second.documentReferences.single.documentTypeCode, '386');
+      InvoiceBuilder invoice() => builder()
+        ..addItem(mixed)
+        ..addItem(second);
+      final totals = invoice().build().totals;
+      expect(totals.prepaidAmount, d('16.5'));
+      expect(totals.payableAmount, totals.taxInclusive - d('16.5'));
+      final stated = invoice()..setPrepaidAmount(d('16.5'));
+      expect(stated.build().totals.payableAmount, totals.payableAmount);
+      for (final wrong in ['0', '16.49']) {
+        expect(
+          (invoice()..setPrepaidAmount(d(wrong))).build,
+          throwsNative<ValidationException>('PrepaidAmount'),
+        );
+      }
+    });
+
     test('a chain position holds the counter and the previous hash', () {
       final signer = InvoiceSigner.fromDer(
         certDer: certificateDer,

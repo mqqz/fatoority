@@ -966,6 +966,11 @@ FatooraStatus fatoora_invoice_line_item_item_buyer_identifier(const FatooraInvoi
 FatooraStatus fatoora_invoice_line_item_item_standard_identifier(const FatooraInvoiceLineItem *self,
     FatooraOtherId **out,
     FatooraError **error);
+FatooraStatus fatoora_invoice_line_item_prepayment(const char *description,
+    const FatooraOriginalInvoiceRef *reference,
+    const FatooraVatBreakdown *paid,
+    FatooraInvoiceLineItem **out,
+    FatooraError **error);
 FatooraStatus fatoora_invoice_line_item_with_document_reference(const FatooraInvoiceLineItem *self,
     const FatooraOriginalInvoiceRef *reference,
     FatooraInvoiceLineItem **out,

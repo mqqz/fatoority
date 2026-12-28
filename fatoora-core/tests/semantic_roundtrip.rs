@@ -6,20 +6,6 @@ use fatoora_core::{
 fn d(s: &str) -> Decimal {
     s.parse().unwrap()
 }
-/// Adds a finalized entry through `allowance`/`charge` according to its kind.
-trait AddEntry {
-    fn entry(self, entry: AllowanceCharge) -> Self;
-}
-impl AddEntry for InvoiceBuilder {
-    fn entry(self, entry: AllowanceCharge) -> Self {
-        let kind = entry.kind();
-        let adjustment = DocumentAdjustment::from(entry);
-        match kind {
-            AdjustmentKind::Allowance => self.allowance(adjustment),
-            AdjustmentKind::Charge => self.charge(adjustment),
-        }
-    }
-}
 fn builder() -> InvoiceBuilder {
     let invoice = common::dummy_finalized_invoice();
     InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
@@ -175,7 +161,7 @@ fn mixed_exemptions_and_repeated_adjustments_preserve_independent_metadata() {
             .line_item(item)
             .tax_exemption(category, rate, exemption.clone());
         for charge in [false, true] {
-            b = b.entry(
+            b = b.adjustment(
                 AllowanceCharge::new(
                     AdjustmentKind::from_charge_indicator(charge),
                     d("1"),
@@ -448,8 +434,8 @@ fn adjustment_balances_are_validated_after_all_entries() {
     for adjustments in [[allowance.clone(), charge.clone()], [charge, allowance]] {
         let invoice = builder()
             .line_item(line(VatCategory::Standard))
-            .entry(adjustments[0].clone())
-            .entry(adjustments[1].clone())
+            .adjustment(adjustments[0].clone())
+            .adjustment(adjustments[1].clone())
             .build()
             .unwrap();
         assert_eq!(invoice.totals().taxable_amount(), d("25.25"));
@@ -464,8 +450,8 @@ fn adjustment_balances_are_validated_after_all_entries() {
 fn adjustment_balances_in_import_do_not_depend_on_xml_order() {
     let invoice = builder()
         .line_item(line(VatCategory::Standard))
-        .entry(balance_adjustment(true, "30", VatCategory::Standard))
-        .entry(balance_adjustment(false, "25", VatCategory::Standard))
+        .adjustment(balance_adjustment(true, "30", VatCategory::Standard))
+        .adjustment(balance_adjustment(false, "25", VatCategory::Standard))
         .build()
         .unwrap();
     let xml = invoice.to_xml().unwrap();
@@ -500,8 +486,8 @@ fn adjustment_balances_still_reject_a_negative_final_vat_group() {
         for adjustments in [[allowance.clone(), charge.clone()], [charge, allowance]] {
             let error = builder()
                 .line_item(line(VatCategory::Standard))
-                .entry(adjustments[0].clone())
-                .entry(adjustments[1].clone())
+                .adjustment(adjustments[0].clone())
+                .adjustment(adjustments[1].clone())
                 .build()
                 .unwrap_err();
             let InvoiceError::Validation(error) = error else {
@@ -540,7 +526,7 @@ fn builder_rejects_invalid_adjustments_and_inconsistent_accounting_metadata() {
         assert!(
             builder()
                 .line_item(line(VatCategory::Standard))
-                .entry(invalid)
+                .adjustment(invalid)
                 .build()
                 .is_err(),
             "{amount}/{rate}/{category:?}/{count}"
@@ -787,7 +773,7 @@ fn document_adjustments_do_not_replace_the_vat_category_of_a_line() {
                 b = b.line_item(line(adjustment_category));
             }
             let invoice = b
-                .entry(
+                .adjustment(
                     AllowanceCharge::new(
                         AdjustmentKind::from_charge_indicator(charge),
                         d("1"),
@@ -900,7 +886,7 @@ fn repeated_adjustment_classifications_compare_normalized_scalars() {
         balance_adjustment(true, "1", VatCategory::Standard).with_tax_category_count(2);
     let invoice = builder()
         .line_item(line(VatCategory::Standard))
-        .entry(adjustment)
+        .adjustment(adjustment)
         .build()
         .unwrap();
     let xml = invoice.to_xml().unwrap();
@@ -1060,7 +1046,7 @@ fn credit_debit_reasons_cannot_conflict_with_payment_instructions() {
 fn numeric_xml_content_accepts_surrounding_whitespace_without_skipping_validation() {
     let invoice = builder()
         .line_item(line(VatCategory::Standard))
-        .entry(balance_adjustment(true, "1", VatCategory::Standard))
+        .adjustment(balance_adjustment(true, "1", VatCategory::Standard))
         .prepaid_amount(d("1"))
         .payable_rounding_amount(d("0.01"))
         .tax_currency(CurrencyCode::parse("USD").unwrap(), d("4.02"))
@@ -1204,7 +1190,7 @@ fn oversized_adjustment_counts_are_rejected_before_serialization() {
         assert!(
             builder()
                 .line_item(line(VatCategory::Standard))
-                .entry(adjustment)
+                .adjustment(adjustment)
                 .build()
                 .is_err()
         );
@@ -1215,7 +1201,7 @@ fn oversized_adjustment_counts_are_rejected_before_serialization() {
 fn adjustment_count_limit_accepts_boundary_and_rejects_oversized_imports() {
     let invoice = builder()
         .line_item(line(VatCategory::Standard))
-        .entry(
+        .adjustment(
             balance_adjustment(true, "1", VatCategory::Standard)
                 .with_tax_category_count(AllowanceCharge::MAX_TAX_CATEGORY_COUNT),
         )
@@ -1256,7 +1242,11 @@ fn adjustment_kinds_round_trip_through_charge_indicator() {
         .unwrap();
         let document = balance_adjustment(kind.is_charge(), "5", VatCategory::Standard);
         assert_eq!(document.kind(), kind);
-        let invoice = builder().line_item(item).entry(document).build().unwrap();
+        let invoice = builder()
+            .line_item(item)
+            .adjustment(document)
+            .build()
+            .unwrap();
         let xml = invoice.to_xml().unwrap();
         let indicator = format!(
             "<cbc:ChargeIndicator>{}</cbc:ChargeIndicator>",

@@ -10,6 +10,25 @@ class InvoiceLineItem internal constructor(internal val raw: com.fatoora.raw.Inv
         attach { com.fatoora.raw.InvoiceLineItem.lib.fatoora_InvoiceLineItem_destroy(handle) }
     }
     companion object {
+        /**
+         * Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,
+         * issue date and issue time of that invoice; its document type code is set to `386`.
+         * `paid` is the amount before VAT and the VAT that it states; a rate that it omits is
+         * stated as zero. The line itself is zero, and has the VAT category and rate of `paid`. If
+         * the advance invoice has more VAT categories or rates, start with one that this invoice
+         * also sells, and add the others as further tax subtotals of the line. Building the
+         * invoice adds up the prepaid amount.
+         */
+        @JvmStatic
+        fun prepayment(description: String, reference: OriginalInvoiceRef, paid: VatBreakdown): InvoiceLineItem = nativeCall(listOfNotNull(reference, paid)) {
+            InvoiceLineItem(unwrap(com.fatoora.raw.InvoiceLineItem.prepayment(checkedText(description), reference.raw, paid.raw)))
+        }
+
+        /** Like the other `prepayment`, for copies of [OriginalInvoiceRef] and [VatBreakdown], such as an item of a list. */
+        @JvmStatic
+        fun prepayment(description: String, reference: OriginalInvoiceRefData, paid: VatBreakdownData): InvoiceLineItem =
+            reference.toNative().use { referenceObject -> paid.toNative().use { paidObject -> prepayment(description, referenceObject, paidObject) } }
+
         @JvmStatic
         fun create(description: String, quantity: java.math.BigDecimal, unitCode: String, unitPrice: java.math.BigDecimal, rate: java.math.BigDecimal, category: VatCategory): InvoiceLineItem = nativeCall(listOfNotNull()) {
             InvoiceLineItem(unwrap(com.fatoora.raw.InvoiceLineItem.new_(checkedText(description), decimalText(quantity), checkedText(unitCode), decimalText(unitPrice), decimalText(rate), com.fatoora.raw.VatCategory.valueOf(category.name))))

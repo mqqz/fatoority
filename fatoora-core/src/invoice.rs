@@ -1919,10 +1919,10 @@ where
 
 /// One document allowance or charge, retaining its own VAT category and reason.
 ///
-/// Entries are read back from [`InvoiceData::adjustments`]. To add one to
-/// an invoice, pass a [`DocumentAdjustment`] to
-/// [`InvoiceBuilder::allowance`] or [`InvoiceBuilder::charge`]
-/// (`DocumentAdjustment::from(entry)` converts an existing entry).
+/// Entries are read back from [`InvoiceData::adjustments`], and
+/// [`InvoiceBuilder::adjustment`] adds one to another invoice. For a new discount or
+/// charge, pass a [`DocumentAdjustment`] to [`InvoiceBuilder::allowance`] or
+/// [`InvoiceBuilder::charge`].
 ///
 /// # Examples
 /// ```rust
@@ -2129,6 +2129,9 @@ impl AllowanceCharge {
     }
 
     /// Sets how many identical `cac:TaxCategory` elements are emitted (default `1`).
+    ///
+    /// Only for XML that repeats the element, such as some samples of ZATCA. Leave it out for a
+    /// new invoice.
     ///
     /// [`InvoiceBuilder::build`] rejects a count outside
     /// `1..=`[`MAX_TAX_CATEGORY_COUNT`](Self::MAX_TAX_CATEGORY_COUNT).
@@ -2358,6 +2361,59 @@ impl LineItem {
             .vat_rate(vat_rate)
             .vat_category(vat_category)
             .build()
+    }
+    /// Creates the line that deducts an invoice for an advance payment.
+    ///
+    /// `reference` is that invoice. ZATCA requires its ID, issue date and issue time, and the
+    /// document type code, which this sets to `386`. `paid` is the amount before VAT and the VAT
+    /// that the advance invoice states.
+    ///
+    /// The quantity, price and totals of the line are zero, and its VAT category and rate are
+    /// those of `paid`. ZATCA requires the rate here, so a rate that `paid` omits is stated as
+    /// zero. If the advance invoice has more than one VAT category or rate, start
+    /// with one that this invoice also sells, or ZATCA's rules give a warning such as `BR-Z-01`,
+    /// and add the others with [`tax_subtotal`](Self::tax_subtotal).
+    ///
+    /// [`InvoiceBuilder::build`] adds up the prepaid amount, so
+    /// [`InvoiceBuilder::prepaid_amount`] is not needed.
+    ///
+    /// # Errors
+    /// Returns [`InvoiceError::Validation`] with an issue on
+    /// [`InvoiceField::LineItemDescription`] ([`ValidationKind::Empty`]) if the description is
+    /// blank, or on [`InvoiceField::LineItemVatRate`] ([`ValidationKind::OutOfRange`]) if `paid`
+    /// has a rate above zero in another category than [`VatCategory::Standard`].
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::invoice::{InvoiceTime, LineItem, OriginalInvoiceRef, VatBreakdown, VatCategory};
+    ///
+    /// let advance = LineItem::prepayment(
+    ///     "Advance payment",
+    ///     OriginalInvoiceRef::new("PRE-1001")
+    ///         .with_issue_date("2026-10-25".parse()?)
+    ///         .with_issue_time(InvoiceTime::parse("09:00:00")?),
+    ///     VatBreakdown::new(VatCategory::Standard, 15.into(), 20.into(), 3.into())?,
+    /// )?;
+    /// assert!(advance.is_prepayment_adjustment());
+    /// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
+    /// ```
+    pub fn prepayment(
+        description: impl Into<String>,
+        reference: OriginalInvoiceRef,
+        mut paid: VatBreakdown,
+    ) -> Result<Self> {
+        paid.omitted_rate = false;
+        let line = Self::new(
+            description,
+            Decimal::ZERO,
+            "PCE",
+            Decimal::ZERO,
+            paid.rate(),
+            paid.category(),
+        )?;
+        Ok(line
+            .document_reference(reference.with_document_type_code("386"))
+            .tax_subtotal(paid))
     }
     /// Creates a line with a supplied net total, which is checked against the calculated one.
     ///

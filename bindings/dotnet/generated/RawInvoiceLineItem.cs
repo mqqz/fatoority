@@ -45,6 +45,9 @@ internal partial struct InvoiceLineItem
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceLineItem_item_standard_identifier", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultOtherIdBindingError ItemStandardIdentifier(InvoiceLineItem* handle);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceLineItem_prepayment", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultInvoiceLineItemBindingError Prepayment(DiplomatSliceU8 description, OriginalInvoiceRef* reference, VatBreakdown* paid);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_InvoiceLineItem_with_document_reference", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultInvoiceLineItemBindingError WithDocumentReference(InvoiceLineItem* handle, OriginalInvoiceRef* reference);
 

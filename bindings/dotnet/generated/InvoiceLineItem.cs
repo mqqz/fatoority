@@ -433,6 +433,56 @@ public partial class InvoiceLineItem: IDisposable
     /// <returns>
     /// A <c>InvoiceLineItem</c> allocated on Rust side.
     /// </returns>
+    public static InvoiceLineItem Prepayment(string description, OriginalInvoiceRef reference, VatBreakdown paid)
+    {
+        unsafe
+        {
+            if (description == null) throw new ArgumentNullException(nameof(description));
+            if (reference == null) throw new ArgumentNullException(nameof(reference));
+            if (paid == null) throw new ArgumentNullException(nameof(paid));
+            byte[] descriptionBytes = Diplomat.Utf8.Clone(description);
+            BorrowLease<Raw.OriginalInvoiceRef>? referenceLease = null;
+            BorrowLease<Raw.VatBreakdown>? paidLease = null;
+            try
+            {
+                referenceLease = reference._diplomatHandle.Lease(BorrowKind.Shared);
+                paidLease = paid._diplomatHandle.Lease(BorrowKind.Shared);
+                fixed (byte* descriptionPtr = descriptionBytes)
+                {
+                    var result = Raw.InvoiceLineItem.Prepayment(new DiplomatSliceU8 { Ptr = descriptionPtr, Len = (nuint)descriptionBytes.Length }, referenceLease!.Ptr, paidLease!.Ptr);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return new InvoiceLineItem(result.Ok);
+                }
+            }
+            finally
+            {
+                referenceLease?.Release();
+                paidLease?.Release();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Like the other <c>Prepayment</c>, for copies of <see cref="OriginalInvoiceRef"/> and <see cref="VatBreakdown"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public static InvoiceLineItem Prepayment(string description, OriginalInvoiceRefData reference, VatBreakdownData paid)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(paid);
+        using var referenceObject = reference.ToNative();
+        using var paidObject = paid.ToNative();
+        return Prepayment(description, referenceObject, paidObject);
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>InvoiceLineItem</c> allocated on Rust side.
+    /// </returns>
     public InvoiceLineItem WithDocumentReference(OriginalInvoiceRef reference)
     {
         unsafe

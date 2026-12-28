@@ -60,22 +60,16 @@ fun newCreditNote(): InvoiceBuilder {
 fun prepayment(builder: InvoiceBuilder) {
     addNotebooks(builder)
     // --8<-- [start:prepayment]
-    LineItemBuilder.create().use { line ->
-        line.setItemName("Advance payment")
-        line.setInvoicedQuantity(BigDecimal("0"))
-        line.setInvoicedQuantityUnitCode("PCE")
-        line.setItemNetPrice(BigDecimal("0"))
-        line.setVatCategory(VatCategory.Standard)
-        line.setVatRate(BigDecimal("15"))
-        OriginalInvoiceRef.create("PRE-1001", "b2a43c49-3aab-4e3b-9d67-0da45a5e33cc",
-            "2026-10-25", "09:00:00Z", "386").use { line.addDocumentReference(it) }
+    OriginalInvoiceRef.create("PRE-1001", "b2a43c49-3aab-4e3b-9d67-0da45a5e33cc",
+        "2026-10-25", "09:00:00Z").use { original ->
         TaxExemption.create().use { none ->
             VatBreakdown.create(VatCategory.Standard, BigDecimal("15"), BigDecimal("20"),
-                BigDecimal("3"), none).use { line.addTaxSubtotal(it) }
+                BigDecimal("3"), none).use { paid ->
+                InvoiceLineItem.prepayment("Advance payment", original, paid)
+                    .use { builder.addItem(it) }
+            }
         }
-        line.build().use { advance -> builder.addItem(advance) }
     }
-    builder.setPrepaidAmount(BigDecimal("23"))
     // --8<-- [end:prepayment]
 }
 

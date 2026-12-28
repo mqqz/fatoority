@@ -80,27 +80,22 @@ static FatooraStatus new_credit_note(FatooraInvoiceBuilder **builder, FatooraErr
 
 /* --8<-- [start:prepayment] */
 static FatooraStatus add_advance(FatooraInvoiceBuilder *builder, FatooraError **error) {
-    FatooraInvoiceLineItem *line = NULL, *referenced = NULL, *advance = NULL;
+    FatooraInvoiceLineItem *advance = NULL;
     FatooraOriginalInvoiceRef *original = NULL;
     FatooraTaxExemption *none = NULL;
     FatooraVatBreakdown *paid = NULL;
     FatooraStatus status = FATOORA_OK;
-    TRY(fatoora_invoice_line_item_new("Advance payment", "0", "PCE", "0", "15", FATOORA_VAT_STANDARD, &line, error));
     TRY(fatoora_original_invoice_ref_new("PRE-1001", "b2a43c49-3aab-4e3b-9d67-0da45a5e33cc",
-        "2026-10-25", "09:00:00Z", "386", &original, error));
-    TRY(fatoora_invoice_line_item_with_document_reference(line, original, &referenced, error));
+        "2026-10-25", "09:00:00Z", NULL, &original, error));
     TRY(fatoora_tax_exemption_new(NULL, NULL, &none, error));
     TRY(fatoora_vat_breakdown_new(FATOORA_VAT_STANDARD, "15", "20", "3", none, &paid, error));
-    TRY(fatoora_invoice_line_item_with_tax_subtotal(referenced, paid, &advance, error));
+    TRY(fatoora_invoice_line_item_prepayment("Advance payment", original, paid, &advance, error));
     TRY(fatoora_invoice_builder_add_item(builder, advance, error));
-    TRY(fatoora_invoice_builder_set_prepaid_amount(builder, "23", error));
 cleanup:
     fatoora_vat_breakdown_free(paid);
     fatoora_tax_exemption_free(none);
     fatoora_original_invoice_ref_free(original);
     fatoora_invoice_line_item_free(advance);
-    fatoora_invoice_line_item_free(referenced);
-    fatoora_invoice_line_item_free(line);
     return status;
 }
 /* --8<-- [end:prepayment] */

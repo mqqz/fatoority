@@ -855,12 +855,21 @@ final class InvoiceLineItem with _Value {
 
   static InvoiceLineItem _from(raw.InvoiceLineItem native) => _copy(native, native.dispose, InvoiceLineItem._);
 
+  /// Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,
+  /// issue date and issue time of that invoice; its document type code is set to `386`.
+  /// `paid` is the amount before VAT and the VAT that it states; a rate that it omits is
+  /// stated as zero. The line itself is zero, and has the VAT category and rate of `paid`. If
+  /// the advance invoice has more VAT categories or rates, start with one that this invoice
+  /// also sells, and add the others as further tax subtotals of the line. Building the
+  /// invoice adds up the prepaid amount.
+  factory InvoiceLineItem.prepayment(String description, OriginalInvoiceRef reference, VatBreakdown paid) => _lending((scope) => InvoiceLineItem._from(raw.InvoiceLineItem.prepayment(_text(description), reference._lend(scope), paid._lend(scope))));
+
   /// Creates a line, calculating its net and VAT amounts.
   ///
   /// [unitPrice] excludes VAT. Use a [LineItemBuilder] for discounts, price bases or amounts you calculated yourself.
   factory InvoiceLineItem({required String description, required Decimal quantity, required String unitCode, required Decimal unitPrice, required Decimal vatRate, required VatCategory category}) => _native(() => InvoiceLineItem._from(raw.InvoiceLineItem.new_(_text(description), _decimalText(quantity), _text(unitCode), _decimalText(unitPrice), _decimalText(vatRate), raw.VatCategory.values[category.index])));
 
-  /// Returns a copy that also refers to [reference], such as a prepayment invoice.
+  /// Returns a copy that also refers to [reference].
   InvoiceLineItem withDocumentReference(OriginalInvoiceRef reference) => _lending((scope) => InvoiceLineItem._from(_lend(scope).withDocumentReference(reference._lend(scope))));
 
   /// Returns a copy with another VAT subtotal, used for prepayments.

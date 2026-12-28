@@ -1155,6 +1155,9 @@ pub mod ffi {
                 self.update(|b| b.payment_instruction(instruction))
             })
         }
+        /// Sets the prepaid amount, which reduces the amount to pay. Not needed with prepayment
+        /// lines: building adds up what they state. An amount that is set, also zero, must be
+        /// equal to that sum.
         pub fn set_prepaid_amount(
             &mut self,
             amount: &DiplomatStr,
@@ -1228,14 +1231,7 @@ pub mod ffi {
             &mut self,
             adjustment: &AllowanceCharge,
         ) -> Result<(), Box<BindingError>> {
-            boundary(|| {
-                let kind = adjustment.0.kind();
-                let value = inv_core::DocumentAdjustment::from(adjustment.0.clone());
-                self.update(|b| match kind {
-                    inv_core::AdjustmentKind::Allowance => b.allowance(value),
-                    inv_core::AdjustmentKind::Charge => b.charge(value),
-                })
-            })
+            boundary(|| self.update(|b| b.adjustment(adjustment.0.clone())))
         }
         pub fn add_item(&mut self, item: &InvoiceLineItem) -> Result<(), Box<BindingError>> {
             boundary(|| self.update(|b| b.line_item(item.0.clone())))
@@ -2033,6 +2029,29 @@ pub mod ffi {
                     .item_standard_identifier()
                     .cloned()
                     .map(|v| Box::new(OtherId(v))))
+            })
+        }
+
+        /// Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,
+        /// issue date and issue time of that invoice; its document type code is set to `386`.
+        /// `paid` is the amount before VAT and the VAT that it states; a rate that it omits is
+        /// stated as zero. The line itself is zero, and has the VAT category and rate of `paid`. If
+        /// the advance invoice has more VAT categories or rates, start with one that this invoice
+        /// also sells, and add the others as further tax subtotals of the line. Building the
+        /// invoice adds up the prepaid amount.
+        pub fn prepayment(
+            description: &DiplomatStr,
+            reference: &OriginalInvoiceRef,
+            paid: &VatBreakdown,
+        ) -> Result<Box<InvoiceLineItem>, Box<BindingError>> {
+            boundary(|| {
+                inv_core::LineItem::prepayment(
+                    text(description)?,
+                    reference.0.clone(),
+                    paid.0.clone(),
+                )
+                .map(|line| Box::new(Self(line)))
+                .map_err(core_error)
             })
         }
 

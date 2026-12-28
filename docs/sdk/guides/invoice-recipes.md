@@ -138,8 +138,16 @@ left to pay. The prepayment invoice appears as an extra line with a zero price.
 
 {{ recipe("prepayment") }}
 
-`386` is the code for a prepayment invoice. Without it the line counts as a
-normal sale.
+{% set line = {"csharp": "InvoiceLineItem.Prepayment", "c": "fatoora_invoice_line_item_prepayment", "rust": "LineItem::prepayment"}.get(slug, "InvoiceLineItem.prepayment") %}
+{% set total = {"csharp": "SetPrepaidAmount", "c": "fatoora_invoice_builder_set_prepaid_amount", "rust": "prepaid_amount", "python": "set_prepaid_amount"}.get(slug, "setPrepaidAmount") %}
+`{{ line }}` marks the line with `386`, the code for a prepayment invoice. ZATCA requires the
+ID, issue date and issue time of that invoice.
+
+- **Several advances:** add one line for each. The prepaid amount is the sum of what they state,
+  so you do not set it. If you do set it with `{{ total }}`, it must be equal to that sum.
+- **An advance with more than one VAT rate:** {% if slug == "python" %}pass one `VatBreakdown` for each rate{% else %}add the others to the line with `{{ {"csharp": "WithTaxSubtotal", "c": "fatoora_invoice_line_item_with_tax_subtotal", "rust": "tax_subtotal"}.get(slug, "withTaxSubtotal") }}`{% endif %}.
+  Start with a VAT category that this invoice also sells, or the ZATCA check gives a warning
+  such as `BR-Z-01`.
 
 ## Next
 

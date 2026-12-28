@@ -19,6 +19,7 @@ internal interface InvoiceLineItemLib: Library {
     fun fatoora_InvoiceLineItem_item_seller_identifier(handle: Pointer): ResultPointerPointer
     fun fatoora_InvoiceLineItem_item_buyer_identifier(handle: Pointer): ResultPointerPointer
     fun fatoora_InvoiceLineItem_item_standard_identifier(handle: Pointer): ResultPointerPointer
+    fun fatoora_InvoiceLineItem_prepayment(description: Slice, reference: Pointer, paid: Pointer): ResultPointerPointer
     fun fatoora_InvoiceLineItem_with_document_reference(handle: Pointer, reference: Pointer): ResultPointerPointer
     fun fatoora_InvoiceLineItem_with_tax_subtotal(handle: Pointer, subtotal: Pointer): ResultPointerPointer
     fun fatoora_InvoiceLineItem_document_references_len(handle: Pointer): FFISizet
@@ -95,6 +96,38 @@ class InvoiceLineItem internal constructor (
                 }
             } finally {
                 jsonSliceMemory.close()
+            }
+        }
+        @JvmStatic
+
+        /**
+         * Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,
+         * issue date and issue time of that invoice; its document type code is set to `386`.
+         * `paid` is the amount before VAT and the VAT that it states; a rate that it omits is
+         * stated as zero. The line itself is zero, and has the VAT category and rate of `paid`. If
+         * the advance invoice has more VAT categories or rates, start with one that this invoice
+         * also sells, and add the others as further tax subtotals of the line. Building the
+         * invoice adds up the prepaid amount.
+         */
+        fun prepayment(description: String, reference: OriginalInvoiceRef, paid: VatBreakdown): Result<InvoiceLineItem> {
+            val descriptionSliceMemory = PrimitiveArrayTools.borrowUtf8(description)
+
+            val returnVal = lib.fatoora_InvoiceLineItem_prepayment(descriptionSliceMemory.slice, reference.handle, paid.handle);
+            try {
+                val nativeOkVal = returnVal.getNativeOk();
+                if (nativeOkVal != null) {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = nativeOkVal
+                    val returnOpaque = InvoiceLineItem(handle, selfEdges, true)
+                    return returnOpaque.ok()
+                } else {
+                    val selfEdges: List<Any> = listOf()
+                    val handle = returnVal.getNativeErr()!!
+                    val returnOpaque = BindingError(handle, selfEdges, true)
+                    return returnOpaque.err()
+                }
+            } finally {
+                descriptionSliceMemory.close()
             }
         }
         @JvmStatic

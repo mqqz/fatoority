@@ -36,6 +36,7 @@ void add_InvoiceLineItem_binding(nb::module_ mod) {
         .def("item_seller_identifier", std::move(maybe_op_unwrap(&_native::InvoiceLineItem::item_seller_identifier)))
         .def("item_standard_identifier", std::move(maybe_op_unwrap(&_native::InvoiceLineItem::item_standard_identifier)))
         .def_static("new", std::move(maybe_op_unwrap(&_native::InvoiceLineItem::new_)), "description"_a, "quantity"_a, "unit_code"_a, "unit_price"_a, "rate"_a, "category"_a)
+        .def_static("prepayment", std::move(maybe_op_unwrap(&_native::InvoiceLineItem::prepayment)), "description"_a, "reference"_a, "paid"_a, "Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,\nissue date and issue time of that invoice; its document type code is set to `386`.\n`paid` is the amount before VAT and the VAT that it states; a rate that it omits is\nstated as zero. The line itself is zero, and has the VAT category and rate of `paid`. If\nthe advance invoice has more VAT categories or rates, start with one that this invoice\nalso sells, and add the others as further tax subtotals of the line. Building the\ninvoice adds up the prepaid amount.")
         .def("quantity", std::move(maybe_op_unwrap(&_native::InvoiceLineItem::quantity)))
         .def("tax_subtotal", std::move(maybe_op_unwrap(&_native::InvoiceLineItem::tax_subtotal)), "index"_a)
         .def("tax_subtotals_len", &_native::InvoiceLineItem::tax_subtotals_len)

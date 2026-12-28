@@ -67,6 +67,7 @@ Each step rounds half up, to two decimal places.
 | Taxable amount per VAT rate | Its line totals, minus invoice discounts, plus invoice charges |
 | VAT per VAT rate | Taxable amount × rate, rounded |
 | Invoice VAT | The sum of the VAT per rate |
+| Prepaid amount | The amounts and VAT that the prepayment lines state |
 | Amount to pay | Total with VAT, minus the prepaid amount, plus payable rounding |
 
 The invoice VAT comes from the taxable amount per rate, **not from adding up the lines**.
@@ -85,6 +86,7 @@ checked and kept. A mismatch is an error that states both the expected and the s
 | Unit price | Exactly the gross price minus the price discount, when you give both |
 | Line total | Within 0.01 of the calculation |
 | Line total with VAT | Exactly the line total plus the line VAT |
+| Prepaid amount, with prepayment lines | Exactly the sum of what they state |
 | Discount or charge with a percentage | Exactly the rounded result of base × percentage |
 | VAT per standard rate | Within 0.01 per invoice line of the calculation |
 | VAT for other categories | Zero |

@@ -331,6 +331,23 @@ impl DocumentAdjustment {
             exemption: self.exemption,
         })
     }
+    /// The values of an entry without its kind, which the caller must keep.
+    pub(super) fn from_entry(entry: AllowanceCharge) -> Self {
+        Self {
+            adjustment: Adjustment {
+                amount: Some(entry.amount),
+                base_amount: entry.base_amount,
+                percentage: entry.percentage,
+                reason: entry.reason,
+                reason_code: entry.reason_code,
+            },
+            category: entry.category,
+            rate: entry.rate,
+            exemption: entry.exemption,
+            omitted_rate: entry.omitted_rate,
+            tax_category_count: entry.tax_category_count,
+        }
+    }
     /// Creates a document adjustment with the given VAT category and rate and no exemption reason.
     pub fn new(adjustment: Adjustment, category: VatCategory, rate: Decimal) -> Self {
         Self {
@@ -355,6 +372,9 @@ impl DocumentAdjustment {
         !self.omitted_rate
     }
     /// Sets how many identical `cac:TaxCategory` elements are emitted (default `1`).
+    ///
+    /// Only for XML that repeats the element, such as some samples of ZATCA. Leave it out for a
+    /// new invoice.
     ///
     /// [`InvoiceBuilder::build`](super::InvoiceBuilder::build) rejects a count outside
     /// `1..=`[`AllowanceCharge::MAX_TAX_CATEGORY_COUNT`].
@@ -404,31 +424,6 @@ impl DocumentAdjustment {
     /// Returns how many identical `cac:TaxCategory` elements are emitted.
     pub fn tax_category_count(&self) -> usize {
         self.tax_category_count
-    }
-}
-
-/// Converts a finalized entry back into a document adjustment.
-///
-/// The amount, base amount, percentage, reasons, VAT category and rate, exemption,
-/// omitted rate and tax category count are kept. The [`AdjustmentKind`] is not: pass the
-/// result to [`InvoiceBuilder::allowance`](super::InvoiceBuilder::allowance) or
-/// [`InvoiceBuilder::charge`](super::InvoiceBuilder::charge) according to `entry.kind()`.
-impl From<AllowanceCharge> for DocumentAdjustment {
-    fn from(entry: AllowanceCharge) -> Self {
-        Self {
-            adjustment: Adjustment {
-                amount: Some(entry.amount),
-                base_amount: entry.base_amount,
-                percentage: entry.percentage,
-                reason: entry.reason,
-                reason_code: entry.reason_code,
-            },
-            category: entry.category,
-            rate: entry.rate,
-            exemption: entry.exemption,
-            omitted_rate: entry.omitted_rate,
-            tax_category_count: entry.tax_category_count,
-        }
     }
 }
 

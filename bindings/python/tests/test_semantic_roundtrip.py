@@ -58,6 +58,51 @@ def test_prepayment_reference_and_tax_breakdown_are_exposed():
     assert FinalizedInvoice.from_xml(invoice.xml).line_items == invoice.line_items
 
 
+def test_prepayment_lines_are_added_up_and_a_given_total_is_checked():
+    import pytest
+    from fatoora import InvoiceLineItem, OriginalInvoiceRef, ValidationError, VatBreakdown
+
+    original = OriginalInvoiceRef("PRE-1001", issue_date="2026-10-25", issue_time="09:00:00")
+    paid = VatBreakdown(VatCategory.STANDARD, "15", "20", "3", TaxExemption())
+    zero = VatBreakdown(VatCategory.ZERO, 0, 10, 0, TaxExemption("VATEX-SA-35", "Medicines"))
+    mixed = InvoiceLineItem.prepayment("First advance", original, paid, zero)
+    second = InvoiceLineItem.prepayment("Second advance", original, paid)
+    assert (mixed.quantity, mixed.unit_price, mixed.total_amount, mixed.vat_amount) == (0, 0, 0, 0)
+    assert (mixed.vat_category, mixed.vat_rate) == (VatCategory.STANDARD, 15)
+    assert mixed.document_references[0].document_type_code == "386"
+    assert mixed.document_references[0].id == "PRE-1001"
+    assert [group.category for group in mixed.tax_subtotals] == [VatCategory.STANDARD, VatCategory.ZERO]
+    assert mixed.tax_subtotals[1].exemption == zero.exemption
+    assert mixed.gross_amount is None
+    # ZATCA requires the rate on this line, also for the category that can leave it out elsewhere.
+    omitted = VatBreakdown(VatCategory.OUT_OF_SCOPE, 0, 10, 0, TaxExemption(), omitted_rate=True)
+    line = InvoiceLineItem.prepayment("Advance", original, omitted, omitted)
+    assert not line.omitted_vat_rate
+    assert [group.omitted_rate for group in line.tax_subtotals] == [False, False]
+
+    def invoice(prepaid=None):
+        b = builder().add_line_item("Item", 1, "PCE", 100, 15, VatCategory.STANDARD)
+        b.add_item(mixed).add_item(second)
+        if prepaid is not None:
+            b.set_prepaid_amount(prepaid)
+        return b.build()
+
+    for given in (None, 56):
+        totals = invoice(given).totals
+        assert (totals.prepaid_amount, totals.payable_amount) == (56, 59)
+    for wrong in (0, "55.99"):
+        with pytest.raises(ValidationError) as error:
+            invoice(wrong)
+        issue = error.value.details["issues"][0]
+        assert (issue["field"], issue["kind"]) == ("prepaid_amount", "mismatch")
+
+    with pytest.raises(ValidationError):
+        InvoiceLineItem.prepayment(" ", original, paid)
+    for arguments in ((original,), (original, "20"), ("PRE-1001", paid)):
+        with pytest.raises(TypeError):
+            InvoiceLineItem.prepayment("Advance", *arguments)
+
+
 def test_repeated_adjustment_classifications_can_be_rebuilt():
     from dataclasses import replace
     import xml.etree.ElementTree as ET

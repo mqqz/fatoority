@@ -626,6 +626,11 @@
     "omitted_gross_amount": "field",
     "omitted_tax_amount": "field",
     "omitted_vat_rate": "field",
+    "prepayment": [
+      "description",
+      "reference",
+      "*paid"
+    ],
     "quantity": "field",
     "tax_subtotals": "field",
     "total_amount": "field",

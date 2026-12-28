@@ -18,7 +18,7 @@ The supported invoice profile is the ZATCA data dictionary dated 19 May 2023 and
 | References and reasons | Append `billing_reference(OriginalInvoiceRef)` and `payment_means(PaymentMeans)`; instructions belong to their payment entry |
 | Notes | `note(InvoiceNote)` appends in order; `notes()` exposes all entries; `note()` reads the first |
 | Line construction | Existing `LineItem::new` plus `LineItem::builder()`; named quantity, price, base quantity, gross price, price discount, supplied amounts, identifiers, allowances and charges |
-| Adjustments | `Adjustment::amount` or `percentage`; line `.allowance`/`.charge`; invoice `.allowance(DocumentAdjustment)`/`.charge(DocumentAdjustment)` specify VAT independently |
+| Adjustments | `Adjustment::amount` or `percentage`; line `.allowance`/`.charge`; invoice `.allowance(DocumentAdjustment)`/`.charge(DocumentAdjustment)` specify VAT independently; `.adjustment(AllowanceCharge)` adds an entry of another invoice |
 | VAT breakdowns | `vat_breakdown(VatBreakdown)` accepts checked supplied amounts; `tax_exemption` assigns document breakdown metadata independently of line metadata |
 | Delivery | `Delivery` has independent actual/latest dates, and preserves an explicitly present empty container |
 | Party identifiers | `identifier(OtherId)` appends, `identifiers()` reads all schemes in source order; first-ID getters remain available |
@@ -45,7 +45,7 @@ Accepted supplied values are stored once. Expected values are calculated transie
 | Breakdown tax | Retain accepted supplied cents; standard-category tolerance is invoice-line count × 0.01 around the half-even rounded exact product; other categories require zero | Sum of document breakdown taxes |
 | Document VAT | Sum accepted breakdown taxes, exact equality with supplied document tax | Tax-inclusive total; same-currency accounting tax |
 | Tax-inclusive | Tax-exclusive plus document VAT, exact equality | Payable equation |
-| Prepaid | Supplied cents; when type-386 adjustment lines exist, equals their taxable plus tax subtotals | Subtract from payable; adjustment lines never add ordinary taxable sales |
+| Prepaid | Supplied cents; when type-386 adjustment lines exist, equals their taxable plus tax subtotals, and is that sum when absent in construction. An import without the element is zero, and fails with such lines | Subtract from payable; adjustment lines never add ordinary taxable sales |
 | Payable | Tax-inclusive minus prepaid plus payable rounding, exact equality | XML and QR tag 4 |
 
 Decimal input remains decimal, never binary floating point. Price-basis division uses integer rational arithmetic until the final cent rounding, so non-terminating per-unit prices do not lose precision prematurely. Zero or negative price bases fail. Supplied sub-cent monetary totals fail. No global epsilon or import-repair mode is introduced.

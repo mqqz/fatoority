@@ -456,10 +456,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
             rate,
             exemption: parse_exemption(adjustment.aggregate("TaxCategory")),
         };
-        builder = match entry.kind {
-            crate::invoice::AdjustmentKind::Allowance => builder.allowance(entry.into()),
-            crate::invoice::AdjustmentKind::Charge => builder.charge(entry.into()),
-        };
+        builder = builder.adjustment(entry);
     }
     if let Some(code) = ctx.basic("TaxCurrencyCode").content() {
         let tax_currency = CurrencyCode::parse(code)?;
@@ -490,20 +487,25 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
             builder = builder.tax_currency(tax_currency, amount);
         }
     }
-    if let Some(value) = ctx
+    let prepaid = match ctx
         .aggregate("LegalMonetaryTotal")
         .basic("PrepaidAmount")
         .content()
     {
-        let amount = decimal_required(Some(value.clone()), "PrepaidAmount")?;
-        if amount < Decimal::ZERO || amount.scale() > 2 {
-            return Err(ParseError::InvalidValue {
-                field: "PrepaidAmount",
-                value,
-            });
+        Some(value) => {
+            let amount = decimal_required(Some(value.clone()), "PrepaidAmount")?;
+            if amount < Decimal::ZERO || amount.scale() > 2 {
+                return Err(ParseError::InvalidValue {
+                    field: "PrepaidAmount",
+                    value,
+                });
+            }
+            amount
         }
-        builder = builder.prepaid_amount(amount);
-    }
+        // Set it anyway: the builder must check the prepayment lines, not add them up.
+        None => Decimal::ZERO,
+    };
+    builder = builder.prepaid_amount(prepaid);
     for field in [
         "LineExtensionAmount",
         "TaxExclusiveAmount",
