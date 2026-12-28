@@ -53,8 +53,7 @@ def test_the_reason_and_the_payment_notes_do_not_depend_on_the_order_of_calls():
     def credit_note(**reason):
         return (InvoiceBuilder(InvoiceTypeKind.CREDIT_NOTE, InvoiceSubType.SIMPLIFIED, id="CN-1",
                                uuid=UUID, issue_datetime=ISSUED, currency="SAR",
-                               previous_invoice_hash="hash", invoice_counter=7,
-                               vat_category=VatCategory.STANDARD, **reason)
+                               previous_invoice_hash="hash", invoice_counter=7, **reason)
                 .set_seller("Acme", vat_id="399999999900003", **SELLER_ADDRESS)
                 .add_line_item("item", 2, "PCE", 50, 15, VatCategory.STANDARD))
 
