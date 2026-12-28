@@ -1346,7 +1346,7 @@ impl FinalizedInvoice {
     /// [`sign`](Self::sign) give.
     ///
     /// # Errors
-    /// Returns [`InvoiceXmlError`] if XML serialization fails.
+    /// The same as [`to_xml`](Self::to_xml).
     pub fn to_xml_with_format(&self, format: XmlFormat) -> Result<String, InvoiceXmlError> {
         to_xml_with_format(self, format)
     }

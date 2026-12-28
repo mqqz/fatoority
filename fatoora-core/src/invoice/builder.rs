@@ -584,7 +584,9 @@ impl InvoiceBuilder {
     /// [`FinalizedInvoice::to_xml`]. So a character that XML cannot have, such as U+001D, is a
     /// [`ValidationKind::InvalidFormat`] issue for its field. Only the size is not checked here:
     /// `to_xml` refuses an invoice above [`XmlLimit::Bytes`](super::xml::XmlLimit::Bytes) or
-    /// [`XmlLimit::Elements`](super::xml::XmlLimit::Elements).
+    /// [`XmlLimit::Elements`](super::xml::XmlLimit::Elements). Signing has limits of its own, see
+    /// [`SigningError::TooLarge`] and, for a long seller name,
+    /// [`QrCodeError`](super::QrCodeError).
     ///
     /// # Errors
     /// Returns [`InvoiceError::Validation`] when required fields are missing or invalid,
@@ -601,6 +603,7 @@ impl InvoiceBuilder {
             if line.id.is_none() {
                 line.id = Some((index + 1).to_string());
             }
+            line.calculate_adjustments();
         }
 
         let mut issues = Vec::new();
@@ -795,7 +798,8 @@ impl InvoiceBuilder {
             delivery: self.delivery,
             line_items: self.line_items,
             payment_means: self.payment_means,
-            flags: self.flags,
+            // The XML has no place for other bits, which saved data can have.
+            flags: InvoiceFlags::from_bits_truncate(self.flags.bits()),
             adjustments,
         };
 

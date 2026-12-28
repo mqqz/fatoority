@@ -172,7 +172,8 @@ The old names still work and are deprecated.
   [text that cannot be read again](https://docs.fatoority.com/guides/migrate-0.9/#unreadable-text).
 - `InvoiceBuilder::build` removes the white space around identifiers, their schemes, unit codes and
   payment codes, as reading the XML always did. So `FinalizedInvoice::from_xml` gives an invoice
-  that is equal to the one that wrote the XML.
+  that is equal to the one that wrote the XML. For the same reason, it drops bits of `InvoiceFlags`
+  that have no name and stores the amount of a loaded line adjustment that has only a percentage.
 - `FinalizedInvoice::to_xml` refuses an invoice with more than 100,000 elements, which
   `from_xml` could not read.
 

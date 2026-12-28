@@ -20,8 +20,8 @@ struct Texts<'a> {
 }
 
 impl InvoiceBuilder {
-    /// Trims the identifiers and codes, as reading does, and reports every text that could not be
-    /// read again.
+    /// Reports every text that could not be read again, and trims those that reading trims:
+    /// identifiers, their schemes, unit codes and payment means codes.
     pub(super) fn check_texts(&mut self, issues: &mut Vec<ValidationIssue>) {
         let Self {
             id,
@@ -141,7 +141,7 @@ impl Texts<'_> {
         self.free(field, value);
     }
 
-    /// An identifier or a code: not blank, and without spaces around it.
+    /// Text that reading trims, such as an identifier: not blank, and without spaces around it.
     fn id(&mut self, field: InvoiceField, value: &mut String) {
         let trimmed = value.trim();
         if trimmed.len() != value.len() {

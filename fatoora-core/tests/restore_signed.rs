@@ -132,6 +132,14 @@ struct Shape {
     advances: Vec<(usize, i64)>,
     /// Allowance and charge, in cents.
     adjustments: Option<(i64, i64)>,
+    /// Category and rate of the allowance and charge.
+    adjusted: usize,
+    /// Whether they are a percentage of the amounts above.
+    percent: bool,
+    /// Whether the VAT breakdown is supplied.
+    supplied: bool,
+    /// Leaves out what is optional: reasons, the rate without VAT, and all of a second payment.
+    bare: bool,
     /// VAT in another tax currency, in cents.
     tax_currency: Option<i64>,
     flags: u8,
@@ -168,6 +176,10 @@ fn full(kind: InvoiceType) -> Shape {
         sales: (0..VAT.len()).map(|vat| (vat, 333)).collect(),
         advances: vec![(0, 2_000), (4, 100)],
         adjustments: Some((101, 250)),
+        adjusted: 2,
+        percent: false,
+        supplied: false,
+        bare: false,
         tax_currency: Some(40),
         flags: 0b11111,
         gross: true,
@@ -291,16 +303,39 @@ fn build(shape: &Shape, t: &Texts) -> Result<FinalizedInvoice, InvoiceError> {
         )?);
     }
     if let Some((allowance, charge)) = shape.adjustments {
+        let (category, rate) = VAT[shape.adjusted];
         let entry = |amount| {
-            DocumentAdjustment::new(Adjustment::amount(cents(amount)), VatCategory::Zero, d("0"))
-                .with_reason(t.get("allowance_reason", "Sale"))
-                .with_reason_code(t.get("allowance_code", "95"))
-                .with_exemption(t.exemption("allowance_exemption"))
+            let amount = if shape.percent {
+                Adjustment::percent_of(cents(amount), d("12.5"))
+            } else {
+                Adjustment::amount(cents(amount))
+            };
+            let entry = DocumentAdjustment::new(amount, category, rate.into());
+            match (shape.bare, category) {
+                (true, VatCategory::OutOfScope) => entry.omit_vat_rate(),
+                (true, _) => entry,
+                _ => entry
+                    .with_reason(t.get("allowance_reason", "Sale"))
+                    .with_reason_code(t.get("allowance_code", "95"))
+                    .with_exemption(t.exemption("allowance_exemption")),
+            }
         };
         builder = builder.allowance(entry(allowance)).charge(entry(charge));
     }
     if let Some(amount) = shape.tax_currency {
         builder = builder.tax_currency("USD".parse()?, cents(amount));
+    }
+    if shape.bare {
+        builder = builder
+            .note(InvoiceNote::without_language("Bare"))
+            .payment_means(PaymentMeans::new("10"));
+    }
+    if shape.supplied {
+        for group in builder.clone().build()?.totals().vat_breakdown() {
+            let omit = shape.bare && group.category() == VatCategory::OutOfScope;
+            let group = group.clone();
+            builder = builder.vat_breakdown(if omit { group.omit_vat_rate()? } else { group });
+        }
     }
     builder.build()
 }
@@ -351,15 +386,15 @@ fn padded_text_is_kept_and_identifiers_lose_the_padding() {
         FREE_TEXT
             .iter()
             .chain(NOT_BLANK)
-            .map(|field| (*field, " X\u{202e}\r\nش ".to_owned()))
+            .map(|field| (*field, " X\u{202e}\t\r\nش ".to_owned()))
             .collect(),
     );
     let invoice = build(&full(kinds().next().unwrap()), &texts).unwrap();
     let restored = restore(invoice);
-    assert_eq!(restored.data().id(), "X\u{202e}\r\nش");
-    assert_eq!(restored.data().notes()[0].text(), " X\u{202e}\r\nش ");
+    assert_eq!(restored.data().id(), "X\u{202e}\t\r\nش");
+    assert_eq!(restored.data().notes()[0].text(), " X\u{202e}\t\r\nش ");
     let id = restored.data().line_items()[0].item_seller_identifier();
-    assert!(!id.unwrap().scheme_id().unwrap().ends_with(' '));
+    assert_eq!(id.unwrap().scheme_id(), Some("X\u{202e}\t\r\nش"));
 }
 
 #[test]
@@ -432,7 +467,7 @@ fn field_of(text: &str) -> F {
 fn a_character_that_xml_cannot_have_is_refused_with_its_field() {
     let shape = full(kinds().next().unwrap());
     for name in FREE_TEXT.iter().chain(NOT_BLANK) {
-        for forbidden in ["\0", "a\u{1b}b", "a\u{ffff}"] {
+        for forbidden in ["\0", "a\u{1b}b", "a\u{fffe}", "a\u{ffff}"] {
             let texts = Texts([(*name, forbidden.to_owned())].into());
             let (field, kind, line) = issues(build(&shape, &texts).unwrap_err())[0];
             assert_eq!((field, kind), (field_of(name), K::InvalidFormat), "{name}");
@@ -467,6 +502,17 @@ fn zero_rated(amount: Decimal) -> LineItem {
     LineItem::new("Item", d("1"), "PCE", amount, d("0"), VatCategory::Zero).unwrap()
 }
 
+/// A value with one part of its JSON replaced.
+fn changed<T: serde::Serialize + serde::de::DeserializeOwned>(
+    value: &T,
+    pointer: &str,
+    new: serde_json::Value,
+) -> T {
+    let mut json = serde_json::to_value(value).unwrap();
+    *json.pointer_mut(pointer).unwrap() = new;
+    serde_json::from_value(json).unwrap()
+}
+
 #[test]
 fn an_address_without_a_street_can_be_read() {
     let address = Address::new("SA".parse().unwrap(), "Riyadh", "", "1234", "12222");
@@ -478,16 +524,21 @@ fn an_address_without_a_street_can_be_read() {
 }
 
 #[test]
+fn saved_parts_are_completed_as_reading_does() {
+    let mut line = detailed_line(&Texts::default()).unwrap();
+    line = changed(&line, "/adjustments/0/adjustment/amount", ().into());
+    assert!(
+        serde_json::to_string(&line)
+            .unwrap()
+            .contains("\"amount\":null")
+    );
+    let flags = InvoiceFlags::from_bits_retain(InvoiceFlags::EXPORT.bits() | 0x40);
+    let restored = restore(simple().line_item(line).flags(flags).build().unwrap());
+    assert_eq!(restored.data().flags(), InvoiceFlags::EXPORT);
+}
+
+#[test]
 fn saved_parts_that_could_not_be_read_again_are_refused() {
-    fn changed<T: serde::Serialize + serde::de::DeserializeOwned>(
-        value: &T,
-        pointer: &str,
-        new: serde_json::Value,
-    ) -> T {
-        let mut json = serde_json::to_value(value).unwrap();
-        *json.pointer_mut(pointer).unwrap() = new;
-        serde_json::from_value(json).unwrap()
-    }
     let seller = common::dummy_finalized_invoice().data().seller().clone();
     for part in ["/address", "/vat_id"] {
         let builder = simple().seller(changed(&seller, part, ().into()));
@@ -665,6 +716,7 @@ fn shapes() -> impl Strategy<Value = Shape> {
         (0u8..32, any::<bool>()),
         prop::option::of((decimals(), decimals())),
         prop::sample::select(times.to_vec()),
+        (0..VAT.len(), any::<[bool; 3]>()),
     )
         .prop_map(
             |(
@@ -677,6 +729,7 @@ fn shapes() -> impl Strategy<Value = Shape> {
                 (flags, gross),
                 extreme,
                 time,
+                (adjusted, [percent, supplied, bare]),
             )| Shape {
                 kind,
                 buyer,
@@ -688,6 +741,10 @@ fn shapes() -> impl Strategy<Value = Shape> {
                 gross,
                 extreme,
                 time,
+                adjusted,
+                percent,
+                supplied,
+                bare,
             },
         )
 }

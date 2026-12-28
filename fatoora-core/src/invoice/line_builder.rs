@@ -805,6 +805,13 @@ impl LineItem {
     pub fn item_standard_identifier(&self) -> Option<&OtherId> {
         self.standard_item_id.as_ref()
     }
+    /// Stores the amounts that a line from saved data leaves to be calculated. An adjustment
+    /// without a valid amount is reported by [`expected_net`](Self::expected_net).
+    pub(super) fn calculate_adjustments(&mut self) {
+        for entry in &mut self.adjustments {
+            entry.adjustment.amount = entry.value().ok().or(entry.adjustment.amount);
+        }
+    }
     pub(super) fn expected_net(&self) -> Result<Decimal> {
         check_price(self.unit_price, self.gross_price, self.price_discount)?;
         if self.price_base_unit.is_some() && self.price_base_quantity.is_none() {
