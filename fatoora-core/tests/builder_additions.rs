@@ -41,7 +41,6 @@ fn base() -> InvoiceBuilder {
         .seller(seller)
         .buyer(buyer)
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
 }
 
 fn line(description: &str, price: &str) -> LineItem {
@@ -267,7 +266,6 @@ fn without_parties() -> InvoiceBuilder {
         .previous_invoice_hash("hash".parse().unwrap())
         .invoice_counter(1)
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_items(lines())
 }
 

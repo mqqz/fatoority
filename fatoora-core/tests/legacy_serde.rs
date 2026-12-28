@@ -57,7 +57,6 @@ fn current_invoice() -> InvoiceData {
         .invoice_counter(0)
         .seller(source.data().seller().clone())
         .payment_means(PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .allowance(
             DocumentAdjustment::new(
                 Adjustment::amount(d("10.00")),
@@ -517,7 +516,6 @@ fn getters_are_computed_from_the_entries() {
         .invoice_counter(0)
         .seller(source.data().seller().clone())
         .payment_means(PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .allowance(adjustment("3.00", "Same"))
         .allowance(adjustment("2.50", "Same"))
         .charge(adjustment("1.25", "Same"));

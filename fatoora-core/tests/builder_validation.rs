@@ -31,8 +31,7 @@ fn build_reports_missing_required_fields() {
         .currency("SAR".parse().unwrap())
         .invoice_counter(0)
         .seller(dummy_seller())
-        .payment_means(fatoora_core::invoice::PaymentMeans::new("   "))
-        .vat_category(VatCategory::Standard);
+        .payment_means(fatoora_core::invoice::PaymentMeans::new("   "));
 
     let err = builder.build().expect_err("expected validation error");
     let InvoiceError::Validation(validation) = err else {
@@ -96,7 +95,6 @@ fn build_reports_invalid_line_items() {
         .invoice_counter(0)
         .seller(dummy_seller())
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(line_item);
 
     let err = builder.build().expect_err("expected validation error");
@@ -176,8 +174,7 @@ fn credit_note_missing_required_fields_reports_issues() {
         .payment_instruction("reason");
     builder = builder
         .id(" ")
-        .payment_means(fatoora_core::invoice::PaymentMeans::new(" "))
-        .vat_category(VatCategory::Standard);
+        .payment_means(fatoora_core::invoice::PaymentMeans::new(" "));
 
     let err = builder.build().expect_err("expected validation error");
     let InvoiceError::Validation(validation) = err else {
@@ -217,7 +214,6 @@ fn credit_note_invalid_line_item_reports_issues() {
         .invoice_counter(0)
         .seller(dummy_seller())
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(line_item);
 
     let err = builder.build().expect_err("expected validation error");

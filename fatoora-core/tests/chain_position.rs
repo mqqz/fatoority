@@ -36,7 +36,6 @@ fn builder(kind: InvoiceType) -> InvoiceBuilder {
         .seller(data.seller().clone())
         .buyer(data.buyer().unwrap().clone())
         .payment_means(PaymentMeans::new("10"))
-        .vat_category(data.vat_category())
         .line_items(
             common::dummy_finalized_invoice()
                 .data()

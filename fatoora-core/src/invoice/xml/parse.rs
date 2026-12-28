@@ -255,7 +255,6 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         "PIH",
     )?;
 
-    let vat_category = parse_vat_category(&ctx)?;
     let line_items = parse_line_items(&ctx)?;
     let invoice_counter_str = text_required(
         nav::document_reference(ctx, "ICV").basic("UUID").content(),
@@ -282,7 +281,6 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         .previous_invoice_hash(InvoiceHash::parse(previous_invoice_hash)?)
         .invoice_counter(invoice_counter)
         .seller(seller)
-        .vat_category(vat_category)
         .flags(InvoiceFlags::from_bits_truncate(
             invoice_type_name.as_bytes()[2..]
                 .iter()
@@ -1329,29 +1327,6 @@ fn parse_address(seller: Element<'_, '_>, buyer: bool) -> Result<Address, ParseE
         postal_code,
         district,
     })
-}
-
-fn parse_vat_category(ctx: &Element<'_, '_>) -> Result<VatCategory, ParseError> {
-    let category = text_required(
-        nav::invoice_lines(*ctx)
-            .next()
-            .unwrap_or(Element(None))
-            .aggregate("Item")
-            .aggregate("ClassifiedTaxCategory")
-            .basic("ID")
-            .content(),
-        "VatCategory",
-    )?;
-    match category.as_str() {
-        "S" => Ok(VatCategory::Standard),
-        "E" => Ok(VatCategory::Exempt),
-        "Z" => Ok(VatCategory::Zero),
-        "O" => Ok(VatCategory::OutOfScope),
-        _ => Err(ParseError::InvalidValue {
-            field: "VatCategory",
-            value: category,
-        }),
-    }
 }
 
 fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> {

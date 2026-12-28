@@ -291,7 +291,6 @@ pub fn sale(kind: InvoiceType, position: ChainPosition) -> Result<InvoiceBuilder
             Some(OtherId::with_scheme("7003339333", "CRN")),
         ))
         .payment_means(PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(LineItem::new(
             "Notebook",
             Decimal::from(3),

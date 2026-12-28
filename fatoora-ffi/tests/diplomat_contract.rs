@@ -368,7 +368,6 @@ fn configured_without_payment_code(mut b: Box<InvoiceBuilder>) -> Box<InvoiceBui
     ok(b.set_previous_invoice_hash(b"hash"));
     ok(b.set_invoice_counter(1));
     ok(b.set_currency(b"SAR"));
-    ok(b.set_vat_category(VatCategory::Standard));
     let address = ok(Address::new(
         b"SAU",
         b"Riyadh",
@@ -586,7 +585,7 @@ fn vat_category_mapping_preserves_zero_tax_categories() {
         (VatCategory::OutOfScope, "O"),
     ] {
         let mut b = builder();
-        ok(b.set_vat_category(category));
+        ok(b.set_vat_category(VatCategory::Exempt)); // Has no effect.
         ok(b.add_line_item(
             b"Item",
             b"1",
@@ -1352,7 +1351,6 @@ fn repeated_adjustment_counts_preserve_owned_metadata_and_totals() {
         assert_eq!(single.tax_category_count(), 1);
         drop((original, exemption));
         let mut b = builder();
-        ok(b.set_vat_category(VatCategory::Exempt));
         ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"0", VatCategory::Exempt));
         ok(b.add_adjustment(&repeated));
         drop(repeated);

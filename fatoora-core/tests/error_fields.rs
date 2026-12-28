@@ -39,7 +39,6 @@ fn empty() -> InvoiceBuilder {
         .previous_invoice_hash(source.data().previous_invoice_hash().clone())
         .invoice_counter(1)
         .seller(source.data().seller().clone())
-        .vat_category(VatCategory::Standard)
 }
 
 /// An invoice with one line of 100 and 15 VAT.

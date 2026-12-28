@@ -16,7 +16,6 @@ fn builder() -> InvoiceBuilder {
         .previous_invoice_hash(source.data().previous_invoice_hash().clone())
         .invoice_counter(1)
         .seller(source.data().seller().clone())
-        .vat_category(VatCategory::Standard)
 }
 fn line() -> LineItemBuilder {
     LineItem::builder()

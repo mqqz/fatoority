@@ -57,7 +57,6 @@ fn builder(kind: InvoiceType, seller_vat: &str, buyer_vat: Option<&str>) -> Invo
             buyer.other_id().cloned(),
         ))
         .payment_means(PaymentMeans::new("10"))
-        .vat_category(source.data().vat_category())
         .delivery(Delivery::default().with_actual_date("2024-01-01".parse().unwrap()))
         .line_items(lines);
     if is_note {

@@ -2518,7 +2518,6 @@ pub struct InvoiceData {
     delivery: Option<Delivery>,
     line_items: Vec<LineItem>,
     payment_means: Vec<PaymentMeans>,
-    vat_category: VatCategory,
     flags: InvoiceFlags,
     adjustments: Vec<AllowanceCharge>,
 }
@@ -2534,7 +2533,8 @@ impl std::fmt::Debug for InvoiceData {
 
 /// Serialized shape of [`InvoiceData`]. The legacy aggregate fields are
 /// skipped in human-readable formats and written (as the entry totals and
-/// `None`) in compact formats, which read fields by position.
+/// `None`) in compact formats, which read fields by position. `vat_category` is
+/// only written because 0.8 and older cannot load a document without it.
 #[derive(Serialize)]
 #[serde(rename = "InvoiceData")]
 struct InvoiceDataSer<'a> {
@@ -2629,7 +2629,7 @@ impl Serialize for InvoiceData {
             delivery: &self.delivery,
             line_items: &self.line_items,
             payment_means: &self.payment_means,
-            vat_category: self.vat_category,
+            vat_category: self.first_line_category(),
             flags: self.flags,
             invoice_level_charge: compact.then(|| total(AdjustmentKind::Charge)).transpose()?,
             invoice_level_discount: compact
@@ -2645,7 +2645,8 @@ impl Serialize for InvoiceData {
 
 /// Deserialization shape of [`InvoiceData`]: the current fields plus the 0.5/0.6
 /// aggregate fields, which are converted into [`AllowanceCharge`] entries when
-/// `adjustments` is empty. Its field order matches the compact layout.
+/// `adjustments` is empty. `vat_category` is only read for that: these fields have
+/// no VAT category of their own. The field order matches the compact layout.
 #[derive(Deserialize)]
 #[serde(rename = "InvoiceData")]
 struct InvoiceDataRepr {
@@ -2741,7 +2742,6 @@ impl TryFrom<InvoiceDataRepr> for InvoiceData {
             delivery: repr.delivery,
             line_items: repr.line_items,
             payment_means: repr.payment_means,
-            vat_category: repr.vat_category,
             flags: repr.flags,
             adjustments,
         };
@@ -2951,9 +2951,23 @@ impl InvoiceData {
             .map_or("", |p| p.payment_means_type_code.as_str())
     }
 
-    /// Returns the document VAT category.
+    /// Returns the VAT category of the first line, which says nothing about the others.
+    ///
+    /// An invoice has no VAT category of its own. Read [`InvoiceTotals::vat_breakdown`]
+    /// for the totals of each category, or [`LineItem::vat_category`] for one line. A
+    /// deserialized document without lines gives [`VatCategory::Standard`].
+    #[deprecated(
+        since = "0.9.0",
+        note = "read `InvoiceTotals::vat_breakdown`, or `LineItem::vat_category` for one line"
+    )]
     pub fn vat_category(&self) -> VatCategory {
-        self.vat_category
+        self.first_line_category()
+    }
+
+    fn first_line_category(&self) -> VatCategory {
+        self.line_items
+            .first()
+            .map_or(VatCategory::Standard, LineItem::vat_category)
     }
 
     /// Returns the invoice transaction flags (third party, nominal, export, summary, self-billed).

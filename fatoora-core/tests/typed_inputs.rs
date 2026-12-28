@@ -59,7 +59,6 @@ fn typed_builder() -> InvoiceBuilder {
         .invoice_counter(1)
         .seller(seller())
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(line())
 }
 
@@ -110,7 +109,6 @@ fn builder_reports_unset_typed_fields_as_missing() {
         .id("INV-1")
         .invoice_counter(1)
         .seller(seller())
-        .vat_category(VatCategory::Standard)
         .line_item(line())
         .build()
         .unwrap_err();

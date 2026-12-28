@@ -676,9 +676,7 @@ fn signing_document_limits_apply_before_parsing_and_after_generation() {
     let (_, key, certificate) = build_test_signing_material();
     let signer = InvoiceSigner::from_der(&certificate, &key).unwrap();
     let limit = 8 * 1024 * 1024;
-    use fatoora_core::invoice::{
-        InvoiceBuilder, InvoiceNote, InvoiceSubType, InvoiceType, VatCategory,
-    };
+    use fatoora_core::invoice::{InvoiceBuilder, InvoiceNote, InvoiceSubType, InvoiceType};
     let sample = common::dummy_finalized_invoice();
     let typed = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .id("INV-LARGE")
@@ -689,7 +687,6 @@ fn signing_document_limits_apply_before_parsing_and_after_generation() {
         .invoice_counter(0)
         .seller(sample.data().seller().clone())
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(sample.data().line_items()[0].clone())
         .note(InvoiceNote::new("en", "x".repeat(limit)))
         .build()
@@ -978,7 +975,7 @@ fn signed_import_keeps_noncanonical_but_valid_money_spelling() {
 fn riyadh_issue_time_is_the_same_in_the_invoice_and_the_qr_code() {
     let (_, key_der, cert_der) = build_test_signing_material();
     let signer = InvoiceSigner::from_der(&cert_der, &key_der).expect("signer");
-    use fatoora_core::invoice::{InvoiceBuilder, InvoiceSubType, InvoiceType, VatCategory};
+    use fatoora_core::invoice::{InvoiceBuilder, InvoiceSubType, InvoiceType};
     let sample = common::dummy_finalized_invoice();
     let signed = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .id("INV-MIDNIGHT")
@@ -989,7 +986,6 @@ fn riyadh_issue_time_is_the_same_in_the_invoice_and_the_qr_code() {
         .invoice_counter(1)
         .seller(sample.data().seller().clone())
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(sample.data().line_items()[0].clone())
         .build()
         .unwrap()

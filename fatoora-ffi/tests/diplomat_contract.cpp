@@ -44,7 +44,6 @@ static auto builder() {
     assert(b->set_invoice_counter(1).is_ok());
     auto means = fatoora::PaymentMeans::new_("10", std::nullopt).ok().value();
     assert(b->add_payment_means(*means).is_ok());
-    assert(b->set_vat_category(fatoora::VatCategory::Standard).is_ok());
     auto address = fatoora::Address::new_("SA", "Riyadh", "King Fahd", "1234", "12222",
         std::nullopt, std::nullopt, "Olaya").ok().value();
     assert(!address->province().has_value());

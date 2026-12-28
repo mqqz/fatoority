@@ -19,8 +19,7 @@ fn invoice(
         .previous_invoice_hash("hash".parse().unwrap())
         .invoice_counter(1)
         .seller(common::dummy_finalized_invoice().data().seller().clone())
-        .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard);
+        .payment_means(fatoora_core::invoice::PaymentMeans::new("10"));
     // Adjustments use the first line's standard rate, as the former aggregate did.
     let rate = lines[0].vat_rate();
     let entry =
@@ -349,7 +348,6 @@ fn invoice_builder_for_adjustments() -> fatoora_core::invoice::InvoiceBuilder {
         .invoice_counter(1)
         .seller(common::dummy_finalized_invoice().data().seller().clone())
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
 }
 
 fn standard_allowance(amount: &str) -> DocumentAdjustment {
@@ -421,7 +419,6 @@ fn nonstandard_vat_adjustments_preserve_category_and_amounts_on_import() {
         VatCategory::OutOfScope,
     ] {
         let invoice = invoice_builder_for_adjustments()
-            .vat_category(category)
             .line_item(LineItem::new("Service", d("2"), "PCE", d("50"), d("0"), category).unwrap())
             .allowance(
                 DocumentAdjustment::new(Adjustment::amount(d("10")), category, d("0"))
@@ -434,7 +431,7 @@ fn nonstandard_vat_adjustments_preserve_category_and_amounts_on_import() {
             .build()
             .unwrap();
         let imported = FinalizedInvoice::from_xml(&invoice.to_xml().unwrap()).unwrap();
-        assert_eq!(imported.data().vat_category(), category);
+        assert_eq!(imported.data().line_items()[0].vat_category(), category);
         assert_eq!(
             imported.data().allowance_reason(),
             Some("Contract adjustment")
