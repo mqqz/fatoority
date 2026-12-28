@@ -11,11 +11,20 @@ use crate::invoice::InvoiceHash;
 /// The rules read dates and times without a zone in the offset of the clock. On an invoice
 /// those are Riyadh time, so with a UTC clock an invoice issued between 00:00 and 03:00
 /// would be dated in the future.
+///
+/// If the year in Riyadh does not have the four digits of RFC 3339, the time is in UTC. The
+/// bindings can then read it from the report, and it does not overflow at chrono's limits.
 fn riyadh_time(
     time: chrono::DateTime<chrono::FixedOffset>,
 ) -> chrono::DateTime<chrono::FixedOffset> {
-    let riyadh = chrono::FixedOffset::east_opt(3 * 3600).expect("valid offset");
-    time.with_timezone(&riyadh)
+    use chrono::{Datelike, FixedOffset};
+    let riyadh = FixedOffset::east_opt(3 * 3600).expect("valid offset");
+    let local = time.naive_utc().checked_add_offset(riyadh);
+    if local.is_some_and(|local| (0..=9999).contains(&local.year())) {
+        time.with_timezone(&riyadh)
+    } else {
+        time.to_utc().fixed_offset()
+    }
 }
 
 /// Implementation of [`Validator::validate_zatca`].

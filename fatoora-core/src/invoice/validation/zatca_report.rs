@@ -141,7 +141,8 @@ pub struct ZatcaValidationReport {
     pub schema_version: u32,
     /// Identifier of the validation profile (the ZATCA SDK release it mirrors).
     pub profile: String,
-    /// Instant used for time-dependent rules, with the offset of Riyadh.
+    /// Instant used for time-dependent rules. Validation states it with the offset of Riyadh;
+    /// a report that was stored by an earlier version keeps its own.
     pub evaluated_at: DateTime<FixedOffset>,
     /// One report per [`ZatcaStage`], in stage order.
     pub stages: Vec<ZatcaStageReport>,

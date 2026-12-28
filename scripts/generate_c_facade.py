@@ -44,7 +44,8 @@ ENUM_PREFIXES = {
 # Comments above functions whose names and parameters do not say enough: {(class, method): text}.
 COMMENTS = {
     ("InvoiceData", "issue_datetime"): """The issue time on the clock that the invoice states: 2026-03-01T00:30:00+03:00 for Riyadh time,
- * or with a final Z for UTC. The builder takes this text.""",
+ * or with a final Z for UTC. The builder takes this text. An imported time of 24:00:00 reads as
+ * 00:00:00 on the next day.""",
     ("Xml", "validate_zatca"): """Run the ZATCA check with its options as JSON text, such as from a file: an object with
  * "previous_invoice_hash" and "evaluated_at", or NULL. The next function takes the two as arguments.""",
     ("Xml", "validate_zatca_with_previous_invoice_hash"): """Run the ZATCA check. previous_invoice_hash is the hash of the invoice before this one:

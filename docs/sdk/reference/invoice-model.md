@@ -62,14 +62,18 @@ invoice the same date and time. Its `utc()` is the moment in UTC, and as text it
 `2026-03-01T00:30:00+03:00`.
 {% elif slug == "dart" %}
 `issueDateTime` on the invoice data is in UTC, because a `DateTime` cannot have the offset of Riyadh. For
-the date on the invoice, use `issueDate` and `issueTime`.
+the date on the invoice, use `issueDate` and `issueTime`. Another invoice that you give this value is in
+Riyadh time, also if the first one is in UTC, as every invoice from 0.8 is.
 {% elif slug == "python" %}
 `issue_datetime` on the invoice is a `datetime` with the offset that the invoice uses: `+03:00` for
-Riyadh time, or UTC. So its date is the date on the invoice.
+Riyadh time, or UTC. So its date is the date on the invoice. Another invoice that you give this value is in
+Riyadh time, also if the first one is in UTC, as every invoice from 0.8 is. To keep its date and time, pass
+the text `f"{invoice.issue_date}T{invoice.issue_time}"`.
 {% else %}
 The issue time that you read back is text with the offset that the invoice uses:
 `2026-03-01T00:30:00+03:00` for Riyadh time, or `2026-02-28T21:30:00Z` for UTC. You can give it to
-another invoice as it is, which then has the same date and time.
+another invoice as it is, which then has the same date and time. Only a time of `24:00:00` in imported XML
+reads as 00:00 on the next day.
 {% endif %}
 {% if slug == "csharp" %}
 
