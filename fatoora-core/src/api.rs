@@ -242,10 +242,11 @@ impl ZatcaError {
     /// The client never retries on its own.
     ///
     /// A request with an OTP is different, for first credentials or for a renewal. ZATCA
-    /// takes an OTP once, also for a request that failed, so the same request cannot work
-    /// later. Without a complete answer it is
-    /// [`CredentialsResponseLost`](Self::CredentialsResponseLost), and this is `false`: get a
-    /// new OTP before you ask again.
+    /// takes an OTP once, also for a request that failed, so do not count on the same request
+    /// working later. This is `false` for every such request that left, also after HTTP 429 or
+    /// 5xx: wait if there is a [`retry_after`](Self::retry_after), and get a new OTP before you
+    /// ask again. Without a complete answer the error is
+    /// [`CredentialsResponseLost`](Self::CredentialsResponseLost).
     ///
     /// After a renewal without a complete answer, the new credentials are lost with it, and
     /// the current ones may be gone too. They are expected to keep working if the lost answer
@@ -253,12 +254,10 @@ impl ZatcaError {
     /// revoked them. The device list of the Fatoora portal shows the state of the device.
     pub fn is_transient(&self) -> bool {
         match self {
-            Self::ConnectFailed(_)
-            | Self::NetworkError(_)
-            | Self::ResponseRead { .. }
-            | Self::ServerError(_) => true,
+            Self::ConnectFailed(_) | Self::NetworkError(_) | Self::ResponseRead { .. } => true,
+            Self::ServerError(response) => !response.had_otp,
             Self::Response(response) => {
-                matches!(response.http_status(), 429 | 500..=599)
+                !response.had_otp && matches!(response.http_status(), 429 | 500..=599)
             }
             _ => false,
         }
@@ -293,8 +292,9 @@ impl ZatcaError {
     ///   that was already reported is [`InvoiceOutcome::Duplicate`] only on that second,
     ///   complete answer.
     ///
-    /// Only ask about the error of a report or a clearance. The error does not know its
-    /// request, so a timeout is `true` for every other request too.
+    /// Only ask about the error of a report or a clearance. A timeout is `true` for a compliance
+    /// check and for the exchange for production credentials too. It is `false` for every
+    /// request with an OTP.
     ///
     /// # Examples
     /// The example is the answer for one error, not a retry policy. A queue also needs a limit
@@ -313,7 +313,10 @@ impl ZatcaError {
     /// ```
     pub fn should_resend_to_confirm(&self) -> bool {
         match self {
-            Self::NetworkError(_) | Self::ResponseDecode { .. } | Self::ResponseEncoding(_) => true,
+            Self::NetworkError(_) => true,
+            Self::ResponseDecode { response, .. } | Self::ResponseEncoding(response) => {
+                !response.had_otp
+            }
             // A refusal is one without its message too.
             Self::ResponseRead { http_status, .. } | Self::ResponseTooLarge { http_status, .. } => {
                 response::leaves_outcome_open(*http_status)
@@ -390,9 +393,16 @@ impl ZatcaError {
         }
     }
 
-    /// The error of a request with an OTP: an answer that did not arrive completely cannot be
-    /// asked for again.
-    pub(crate) fn of_otp_request(self) -> Self {
+    /// The error of a request with an OTP, which cannot be sent again. An answer that did not
+    /// arrive completely is lost.
+    pub(crate) fn of_otp_request(mut self) -> Self {
+        match &mut self {
+            Self::Response(response)
+            | Self::ResponseEncoding(response)
+            | Self::ResponseDecode { response, .. } => response.had_otp = true,
+            Self::ServerError(response) => response.had_otp = true,
+            _ => {}
+        }
         let (http_status, message) = match self {
             Self::NetworkError(message) => (None, message),
             Self::ResponseRead {
@@ -778,6 +788,8 @@ pub struct ServerErrorResponse {
     http_status: Option<u16>,
     #[serde(skip)]
     retry_after: Option<std::time::Duration>,
+    #[serde(skip)]
+    had_otp: bool,
     category: Option<String>,
     code: Option<String>,
     message: Option<String>,
@@ -2083,6 +2095,7 @@ mod tests {
         let server_error = ServerErrorResponse {
             http_status: Some(500),
             retry_after: None,
+            had_otp: false,
             category: Some("Server".into()),
             code: Some("ERR".into()),
             message: Some("boom".into()),

@@ -779,6 +779,15 @@ test('an oversized credential error is decoded from its status', async () => {
       return true;
     });
   }
+  // Nor is a complete error answer a reason to use the OTP again.
+  for (const status of [429, 503]) {
+    const refused = new sdk.ZatcaClient(config, { fetch: async () => new Response('later', { status, headers: { 'Retry-After': '9' } }) });
+    const asked = (e) => [e.constructor, e.httpStatus, e.retryAfterMs, e.isTransient, e.shouldResendToConfirm];
+    for (const send of [(c) => c.requestComplianceCsid(csr, '123345'), (c) => c.renewCsid(pcsid(), csr, '123345')]) {
+      await assert.rejects(send(refused), (e) => { assert.deepEqual(asked(e), [sdk.ApiError, status, 9000, false, false]); return true; });
+    }
+    await assert.rejects(refused.requestProductionCsid(ccsid()), (e) => e.httpStatus === status && e.isTransient);
+  }
   // The exchange for production credentials has no OTP.
   await assert.rejects(failed.requestProductionCsid(ccsid()), (e) => e.details.type === 'network' && e.shouldResendToConfirm);
   await assert.rejects(cut.requestProductionCsid(ccsid()), (e) => e.details.type === 'api_response_read' && e.shouldResendToConfirm);

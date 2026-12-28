@@ -106,9 +106,9 @@ class FatooraException implements Exception {
   /// [InvoiceOutcome.duplicate]. A copy that you sign again has the same hash,
   /// but it is not the document that ZATCA may have.
   ///
-  /// It is false if a request with an OTP, for first credentials or a renewal,
-  /// got no complete answer (the details type `api_credentials_response_lost`).
-  /// ZATCA takes an OTP once, so get a new one.
+  /// It is false for a request with an OTP that left, for first credentials or a
+  /// renewal, also after HTTP 429 or 5xx. ZATCA takes an OTP once, so get a new
+  /// one before you ask again.
   bool get isTransient => details['transient'] == true;
 
   /// Whether the request certainly never left, because it could not be prepared.

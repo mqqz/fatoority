@@ -194,6 +194,8 @@ impl InvoiceOperation {
 #[derive(Clone, PartialEq, Eq)]
 pub struct HttpResponseError {
     pub(super) retry_after: Option<std::time::Duration>,
+    /// Whether the request had an OTP, so that it cannot be sent again.
+    pub(super) had_otp: bool,
     http_status: u16,
     body: String,
     validation_response: Option<ValidationResponse>,
@@ -215,6 +217,7 @@ impl HttpResponseError {
         let validation_response = serde_json::from_str(&body).ok();
         Self {
             retry_after: None,
+            had_otp: false,
             http_status,
             body,
             validation_response,
@@ -315,6 +318,7 @@ impl ValidationResponse {
         let failed = |validation_response| {
             Box::new(HttpResponseError {
                 retry_after: None,
+                had_otp: false,
                 http_status: status,
                 body,
                 validation_response,

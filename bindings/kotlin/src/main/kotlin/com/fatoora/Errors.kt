@@ -55,9 +55,9 @@ open class FatooraException @JvmOverloads constructor(val code: Int, override va
      * already have accepted the invoice, so send the same signed XML again. A copy that you
      * sign again has the same hash, but it is not the document that ZATCA may have.
      *
-     * It is false if a request with an OTP, for first credentials or a renewal, got no
-     * complete answer (the details type `api_credentials_response_lost`). ZATCA takes an OTP
-     * once, so get a new one.
+     * It is false for a request with an OTP that left, for first credentials or a renewal,
+     * also after HTTP 429 or 5xx. ZATCA takes an OTP once, so get a new one before you ask
+     * again.
      */
     val isTransient: Boolean get() = topLevelValue(detailsJson, "transient") == "true"
 

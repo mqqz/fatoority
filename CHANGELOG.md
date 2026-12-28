@@ -74,6 +74,9 @@ The old names still work and are deprecated.
   `ResponseTooLarge`. `is_transient()` and `should_resend_to_confirm()` are `false` for it,
   because ZATCA takes an OTP once: get a new one. The kind is still `Network`. The exchange for
   production credentials has no OTP and is unchanged.
+- `is_transient()` and `should_resend_to_confirm()` are `false` for every answer to a request with
+  an OTP, also a complete HTTP 429 or 5xx. They said that the same request may work later.
+  `http_status()` and `retry_after()` are the same as before.
 - Serialized `CsidCredentials` have a `kind`, `"compliance"` or `"production"`, and loading them
   as the other type is an error. Before, compliance credentials loaded as production ones, and
   the client then reported and cleared with them. Credentials saved before 0.9 have no `kind`
@@ -396,6 +399,8 @@ The old names still work and are deprecated.
   again. It is not transient and does not ask to send again, because ZATCA takes an OTP once.
   The clients of JavaScript and Dart cannot tell a failed connection from a lost answer, and
   give this error for both.
+- A complete HTTP 429 or 5xx to such a request is not transient either, and does not ask to send
+  again.
 - A refused request for credentials, such as one with a wrong OTP, is an API error with
   the HTTP status, and HTTP 401 an unauthorized error. Both were parse errors. A successful
   response that is not UTF-8 is a parse error of the type `api_response_encoding`.

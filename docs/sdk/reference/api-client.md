@@ -788,6 +788,10 @@ is complete. That is a network error of the type
 credentials. It is not transient and does not ask you to send again: ZATCA takes an OTP only once, also
 when the request failed, so the same request does not work a second time. In both cases, renew again
 with a new OTP.
+
+The same goes for a complete answer with an error, such as HTTP 429 or 5xx. For an invoice that is transient, but
+not for a request with an OTP. Wait if the error says how long, then ask again with a new OTP. The exchange of compliance
+credentials for production credentials has no OTP, so that request can be sent again.
 {% if slug in ("javascript", "dart") %}
 
 This client cannot tell a connection that failed from an answer that did not arrive, so you get

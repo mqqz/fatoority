@@ -310,6 +310,10 @@ def test_a_credential_error_needs_no_body(monkeypatch, client, status, error):
                 client().call(name)
             assert caught.value.http_status == status
             assert caught.value.retry_after == (timedelta(seconds=9) if status not in (401,) else None)
+            # ZATCA takes the OTP of the first request once. The exchange has none.
+            has_otp = name == "request_compliance_csid"
+            assert caught.value.is_transient == (status >= 429 and not has_otp)
+            assert not (has_otp and caught.value.should_resend_to_confirm)
 
 
 @both

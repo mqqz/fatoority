@@ -69,9 +69,9 @@ public class FatooraException : Exception
     /// It does not say what happened to this request. Unless <see cref="IsUnsent"/> is true,
     /// ZATCA may already have accepted the invoice, so send the same signed XML again. A copy
     /// that you sign again has the same hash, but it is not the document that ZATCA may have.
-    /// <para>It is false if a request with an OTP, for first credentials or a renewal, got no
-    /// complete answer (the details type <c>api_credentials_response_lost</c>). ZATCA takes an
-    /// OTP once, so get a new one.</para>
+    /// <para>It is false for a request with an OTP that left, for first credentials or a renewal,
+    /// also after HTTP 429 or 5xx. ZATCA takes an OTP once, so get a new one before you ask
+    /// again.</para>
     /// </remarks>
     public bool IsTransient => Detail("transient") is { ValueKind: JsonValueKind.True };
 

@@ -384,7 +384,8 @@ A missing or wrong invoice field looks like this:
 Errors from the API client (the `api_*` types, `network`, `invalid_response`, `http`,
 `client_state` and `client_config`) also have three booleans, `transient`, `unsent` and `resend_to_confirm`, and
 `retry_after_seconds` if the server asked to wait. They tell you
-[what happened to the request](api-client.md#resubmission). `outcome` is `accepted`, `rejected`, `duplicate` or
+[what happened to the request](api-client.md#resubmission). `transient` and `resend_to_confirm` are false for every
+request [with an OTP](api-client.md#renewal) that left. `outcome` is `accepted`, `rejected`, `duplicate` or
 `unknown` if the error is an answer of ZATCA about the invoice that could be read, and missing otherwise.
 
 The details are made for a log. The SDK does not add the credentials you sent. Of ZATCA's answer:
