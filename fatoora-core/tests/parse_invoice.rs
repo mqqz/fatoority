@@ -16,7 +16,10 @@ fn parse_sample_simplified_invoice() {
 
     assert_eq!(data.id(), "SME00010");
     assert_eq!(data.uuid().as_str(), "8e6000cf-1a98-4174-b3e7-b5d5954bc10d");
-    assert_eq!(data.issue_datetime().utc().as_str(), "2022-08-17T14:41:08Z");
+    assert_eq!(
+        data.issue_datetime().timestamp().to_utc_string(),
+        "2022-08-17T14:41:08Z"
+    );
     assert_eq!(data.currency().as_str(), "SAR");
     assert_eq!(
         data.previous_invoice_hash().as_str(),
@@ -134,7 +137,7 @@ fn parse_signed_invoice_from_fixture() {
     assert!(signed.zatca_key_signature().is_some());
 
     let props = signed.signed_properties();
-    assert_eq!(props.signing_time().as_str(), "2025-07-22T15:51:28Z");
+    assert_eq!(props.signing_time().to_utc_string(), "2025-07-22T15:51:28Z");
     assert_eq!(
         props.cert_hash(),
         "ZDMwMmI0MTE1NzVjOTU2NTk4YzVlODhhYmI0ODU2NDUyNTU2YTVhYjhhMDFmN2FjYjk1YTA2OWQ0NjY2MjQ4NQ=="
@@ -230,19 +233,21 @@ fn parse_signed_rejects_missing_qr() {
 
 #[test]
 fn parse_signed_rejects_invalid_signing_time() {
-    let xml = load_sample_xml();
-    let xml = xml.replace(
-        "<xades:SigningTime>2025-07-22T15:51:28</xades:SigningTime>",
-        "<xades:SigningTime>bad-time</xades:SigningTime>",
-    );
-    let err = SignedInvoice::from_xml(&xml).expect_err("invalid signing time");
-    assert!(matches!(
-        err,
-        ParseError::InvalidValue {
-            field: "SigningTime",
-            ..
-        }
-    ));
+    // The XML schema does not allow a leap second.
+    for time in ["bad-time", "2016-12-31T23:59:60"] {
+        let xml = load_sample_xml().replace(
+            "<xades:SigningTime>2025-07-22T15:51:28</xades:SigningTime>",
+            &format!("<xades:SigningTime>{time}</xades:SigningTime>"),
+        );
+        let err = SignedInvoice::from_xml(&xml).expect_err("invalid signing time");
+        assert!(matches!(
+            err,
+            ParseError::InvalidValue {
+                field: "SigningTime",
+                ..
+            }
+        ));
+    }
 }
 
 #[test]

@@ -29,7 +29,7 @@ Also available as a [CLI](https://crates.io/crates/fatoora-cli) and for
 ## Installation
 
 ```sh
-cargo add fatoora-core chrono
+cargo add fatoora-core
 ```
 
 ## Quick start
@@ -39,6 +39,7 @@ offline. To try it without onboarding, use the demonstration
 [`certificate.pem` and `private-key.pem`](https://github.com/mqqz/fatoority/tree/main/docs/assets/examples).
 
 ```rust
+use fatoora_core::Timestamp;
 use fatoora_core::invoice::sign::InvoiceSigner;
 use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{
@@ -80,7 +81,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let signed = invoice.sign(&signer)?;
 
     // Check ZATCA's rules, the chain and the certificate before you store and send it.
-    let now = chrono::Utc::now().into();
+    let now = Timestamp::now();
     let validated = Validator::new().validate_for_issuance(&signed, &position, now)?;
     std::fs::write("signed.xml", validated.invoice().xml())?;
     println!("{}", signed.qr_code());

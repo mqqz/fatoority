@@ -61,7 +61,8 @@ Search this page for the message you see.
 
     | You see | Do this |
     | --- | --- |
-    | `the trait bound ... From<DateTime<Utc>> is not satisfied`, or the same for `Uuid` | Add the features: `cargo add fatoora-core --features chrono,uuid`. |
+    | `the trait bound ... From<Uuid> is not satisfied` | Add the feature: `cargo add fatoora-core --features uuid`. |
+    | `the trait bound ... From<DateTime<Utc>> is not satisfied` | Convert the time [through `SystemTime`](../reference/package.md#dates-and-times). |
     | `use of moved value` after signing or building | `build` uses up the builder and `sign` uses up the invoice. Read what you need first. |
     | `there is no reactor running` | The API client is `async`. Run it inside Tokio. |
 

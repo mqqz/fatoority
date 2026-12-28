@@ -1,6 +1,7 @@
 mod common;
 
 use base64ct::{Base64, Encoding};
+use fatoora_core::Timestamp;
 use fatoora_core::config::Environment;
 use fatoora_core::csr::{CsrProperties, SigningKey as CoreSigningKey};
 use fatoora_core::invoice::sign::{InvoiceSigner, SigningError};
@@ -11,7 +12,7 @@ use k256::pkcs8::DecodePrivateKey;
 mod test_xml;
 use std::path::Path;
 use std::str::FromStr;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use x509_cert::builder::{Builder, CertificateBuilder, profile};
 use x509_cert::der::Encode;
 use x509_cert::name::Name;
@@ -118,17 +119,17 @@ fn sign_xml_emits_signature_and_signing_time() {
     let (signer, _key) = build_test_signer();
     let invoice = common::dummy_finalized_invoice();
     let unsigned_xml = invoice.to_xml().expect("unsigned xml");
-    let before = chrono::Utc::now().naive_utc();
+    let before = Timestamp::now();
     let signed_xml: String = signer.sign_xml(&unsigned_xml).expect("sign xml");
     assert!(signed_xml.contains("ds:SignatureValue"));
 
     let doc = roxmltree::Document::parse(&signed_xml).unwrap();
     let signing_time = test_xml::text(&doc, "//xades:SigningTime").unwrap();
     // The time of signing in UTC, and not the issue time from 2024.
-    let signing_time: chrono::NaiveDateTime = signing_time.trim().parse().unwrap();
-    let since = signing_time - before;
+    let signing_time = Timestamp::parse(&format!("{}Z", signing_time.trim())).unwrap();
+    let second = std::time::Duration::from_secs(1);
     assert!(
-        since > -chrono::Duration::seconds(1) && since < chrono::Duration::minutes(5),
+        SystemTime::from(signing_time) + second > before.into() && signing_time <= Timestamp::now(),
         "{signing_time}"
     );
 }
@@ -247,6 +248,7 @@ fn malformed_signing_timestamps_fail_without_poisoning_the_signer() {
     for (from, to, label) in [
         ("2024-01-01", "2024-02-30", "issue date"),
         ("12:30:00", "25:30:00", "issue time"),
+        ("12:30:00", "12:30:60", "issue time"),
     ] {
         assert!(unsigned.contains(from));
         let error = signer

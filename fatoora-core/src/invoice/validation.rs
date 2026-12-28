@@ -159,8 +159,8 @@ impl Validator {
     /// errors; an empty finding list alone never establishes success.
     ///
     /// The default clock is the current time, captured once. Supply `evaluated_at` to
-    /// reproduce a result. Its offset does not matter: dates and times without a zone are
-    /// read as Riyadh time, as in [`validate_for_issuance`](Self::validate_for_issuance).
+    /// reproduce a result. Dates and times without a zone are read as Riyadh time, as in
+    /// [`validate_for_issuance`](Self::validate_for_issuance).
     /// ZATCA's SDK reads them in the time zone of the computer that it runs on.
     /// `previous_invoice_hash`
     /// is required to verify chain continuity; omitting it leaves that stage
@@ -198,9 +198,9 @@ impl Validator {
     /// signed or parsed, also a standard one, for which the profile skips these stages.
     ///
     /// `evaluated_at` is the time for the time-dependent rules and the certificate; pass
-    /// `chrono::Utc::now().into()` when you issue the invoice now. Its offset does not matter:
-    /// dates and times without a zone are read as Riyadh time. The same arguments always give
-    /// the same result.
+    /// [`Timestamp::now()`](crate::Timestamp::now) when you issue the invoice now. Dates and
+    /// times without a zone are read as Riyadh time. The same arguments always give the same
+    /// result.
     ///
     /// Success is a statement about these local checks only. ZATCA can still reject the
     /// invoice, and nothing here tells whether the certificate is trusted or revoked.
@@ -218,12 +218,12 @@ impl Validator {
     ///
     /// # Examples
     /// ```rust,no_run
+    /// use fatoora_core::Timestamp;
     /// use fatoora_core::invoice::validation::{IssuanceValidationError, Validator};
     /// use fatoora_core::invoice::{ChainPosition, SignedInvoice};
     ///
     /// # fn run(signed: SignedInvoice, position: ChainPosition) -> Result<(), IssuanceValidationError> {
-    /// let now = chrono::Utc::now().into();
-    /// match Validator::new().validate_for_issuance(&signed, &position, now) {
+    /// match Validator::new().validate_for_issuance(&signed, &position, Timestamp::now()) {
     ///     Ok(validated) => {
     ///         for warning in validated.warnings() {
     ///             println!("{}: {}", warning.code(), warning.message());
@@ -245,7 +245,7 @@ impl Validator {
         &self,
         invoice: &crate::invoice::SignedInvoice,
         position: &crate::invoice::ChainPosition,
-        evaluated_at: chrono::DateTime<chrono::FixedOffset>,
+        evaluated_at: crate::Timestamp,
     ) -> Result<LocallyValidatedInvoice, IssuanceValidationError> {
         issuance::validate(self, invoice, position, evaluated_at)
     }

@@ -103,8 +103,7 @@ connection after the install.
 
     ```sh
     cargo new zatca-demo && cd zatca-demo
-    cargo add fatoora-core --features chrono,uuid
-    cargo add chrono
+    cargo add fatoora-core --features uuid
     cargo add uuid --features v4
     ```
 

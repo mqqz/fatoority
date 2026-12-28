@@ -203,14 +203,9 @@ fn any_clock_reads_dates_in_riyadh_time() {
         Validator::new().validate_zatca(&xml, &options).unwrap()
     };
     let riyadh = check("2026-03-01T00:30:00+03:00");
-    assert_eq!(
-        riyadh.evaluated_at.to_rfc3339(),
-        "2026-03-01T00:30:00+03:00"
-    );
+    assert_eq!(riyadh.evaluated_at.to_string(), "2026-03-01T00:30:00+03:00");
     for same_time in ["2026-02-28T21:30:00Z", "2026-02-28T16:30:00-05:00"] {
-        let report = check(same_time);
-        assert_eq!(report, riyadh);
-        assert_eq!(report.evaluated_at.offset(), riyadh.evaluated_at.offset());
+        assert_eq!(check(same_time), riyadh);
     }
     let future = |report: &ZatcaValidationReport| {
         let mut findings = report.stages[2].findings.iter();
@@ -218,9 +213,4 @@ fn any_clock_reads_dates_in_riyadh_time() {
     };
     assert!(!future(&riyadh));
     assert!(future(&check("2026-02-28T20:59:59Z")));
-
-    let report = Validator::new()
-        .validate_zatca(STANDARD, &Default::default())
-        .unwrap();
-    assert_eq!(report.evaluated_at.offset(), riyadh.evaluated_at.offset());
 }

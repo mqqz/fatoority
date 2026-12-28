@@ -244,7 +244,7 @@ class Rust(Python):
     def framework(self, folder):
         execute([self.tools[0], "init", "--quiet", "--name", "zatca-web"], folder)
         shutil.copy(EXAMPLES / "sdk/rust/axum.rs", folder / "src/main.rs")
-        for crate, *features in ((self.crate, "chrono,uuid"), (["axum@0.8"],), (["chrono@0.4"],), (["uuid@1"], "v4"),
+        for crate, *features in ((self.crate, "uuid"), (["axum@0.8"],), (["uuid@1"], "v4"),
                                  (["serde@1"], "derive"), (["tokio@1"], "macros,net,rt-multi-thread")):
             execute([self.tools[0], "add", "--quiet", *crate, *(["--features", *features] if features else [])], folder)
         execute([self.tools[0], "check", "--quiet"], folder)

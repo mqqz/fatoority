@@ -1,5 +1,5 @@
 // Build, sign and validate a ZATCA Phase 2 simplified invoice, offline.
-use chrono::Utc;
+use fatoora_core::Timestamp;
 use fatoora_core::invoice::sign::InvoiceSigner;
 use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{
@@ -34,7 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let invoice = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .id("INV-1001")
         .uuid(Uuid::new_v4().into())
-        .issue_datetime(Utc::now().into())
+        .issue_datetime(Timestamp::now().into())
         .currency("SAR".parse()?)
         .chain_position(position.clone())
         .seller(seller)
@@ -60,7 +60,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 3. Validate locally: UBL schema, ZATCA business rules, signature, QR, hash chain and
     // certificate.
-    let now = Utc::now().into();
+    let now = Timestamp::now();
     let validated = match Validator::new().validate_for_issuance(&signed, &position, now) {
         Ok(validated) => validated,
         Err(error) => {

@@ -126,8 +126,7 @@ store and send a signed invoice, use the strict check instead. It takes the sign
 === "Rust"
 
     ```rust
-    let now = chrono::Utc::now().into();
-    match Validator::new().validate_for_issuance(&signed, &position, now) {
+    match Validator::new().validate_for_issuance(&signed, &position, Timestamp::now()) {
         Ok(validated) => {
             for warning in validated.warnings() {
                 println!("{}: {}", warning.code(), warning.message());

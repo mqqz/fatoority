@@ -677,11 +677,10 @@ fn qr_invoice_values(xml: &Xml<'_>, hash: &str, profile: QrProfile) -> Checked<T
         if value.len() > 128 {
             return None;
         }
-        chrono::DateTime::parse_from_rfc3339(value)
-            .ok()
-            .or_else(|| {
-                chrono::DateTime::parse_from_rfc3339(&format!("{value}{absent_offset}")).ok()
-            })
+        [value.to_owned(), format!("{value}{absent_offset}")]
+            .iter()
+            .find(|text| crate::Timestamp::parse(text).is_ok())
+            .and_then(|text| chrono::DateTime::parse_from_rfc3339(text).ok())
     };
     let both = |absent_offset| {
         timestamp(time, absent_offset).zip(timestamp(&expected_time, absent_offset))
@@ -871,7 +870,7 @@ pub(crate) fn signing_postcondition(
                 .children(XADES, "SignedSignatureProperties")
                 .children(XADES, "SigningTime"),
         )?;
-        if time != intended.signing_time().xades_str()
+        if time != crate::invoice::sign::xades_time(intended.signing_time())
             || xml.text(&xml.document_reference("QR"))? != qr_payload
         {
             return Err(bad(

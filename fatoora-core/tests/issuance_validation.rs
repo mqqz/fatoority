@@ -2,7 +2,6 @@
 mod common;
 
 use base64ct::{Base64, Encoding};
-use chrono::{DateTime, FixedOffset};
 use fatoora_core::invoice::validation::{
     IssuanceOutcome, IssuanceValidationError, LocallyValidatedInvoice, Severity, ValidationLayer,
     ValidationLocation, Validator, ZatcaFinding, ZatcaStageStatus, ZatcaValidationOptions,
@@ -11,7 +10,7 @@ use fatoora_core::invoice::{
     Buyer, ChainPosition, Delivery, InvoiceBuilder, InvoiceFlags, InvoiceHash, InvoiceSubType,
     InvoiceType, OriginalInvoiceRef, Party, PaymentMeans, SellerRole, SignedInvoice,
 };
-use fatoora_core::{Error, ErrorKind};
+use fatoora_core::{Error, ErrorKind, Timestamp};
 use serde_json::Value;
 
 const HASH: &str = "2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o=";
@@ -21,7 +20,7 @@ const OTHER_VAT: &str = "310122393500003";
 /// The certificate is valid from 2024-01-11T09:19:30Z to 2029-01-09T09:19:30Z.
 const NOW: &str = "2026-09-23T12:00:00+03:00";
 
-fn at(time: &str) -> DateTime<FixedOffset> {
+fn at(time: &str) -> Timestamp {
     time.parse().unwrap()
 }
 
@@ -312,12 +311,12 @@ fn the_certificate_must_be_valid_at_the_evaluation_time() {
         (
             "2024-01-11T09:19:29Z",
             "CERTIFICATE_NOT_YET_VALID",
-            "The signing certificate is not valid before 2024-01-11T09:19:30+00:00",
+            "The signing certificate is not valid before 2024-01-11T09:19:30Z",
         ),
         (
             "2029-01-09T09:19:31Z",
             "CERTIFICATE_EXPIRED",
-            "The signing certificate expired at 2029-01-09T09:19:30+00:00",
+            "The signing certificate expired at 2029-01-09T09:19:30Z",
         ),
     ] {
         let error = check(time).unwrap_err();
@@ -495,18 +494,15 @@ fn an_invoice_issued_after_midnight_in_riyadh_is_not_in_the_future() {
     );
 }
 
-/// The date in Riyadh does not have to exist, or to have a year of four digits.
+/// The year in Riyadh does not have to have four digits.
 #[test]
 fn a_time_at_the_limits_gives_a_report() {
-    use chrono::Utc;
     let invoice = signed(InvoiceType::Tax(InvoiceSubType::Simplified));
     for (time, stated) in [
         (at("9999-12-31T20:59:59Z"), "9999-12-31T23:59:59+03:00"),
-        (at("9999-12-31T21:00:00Z"), "9999-12-31T21:00:00+00:00"),
-        (at("9999-12-31T23:59:59Z"), "9999-12-31T23:59:59+00:00"),
+        (at("9999-12-31T21:00:00Z"), "9999-12-31T21:00:00Z"),
+        (at("9999-12-31T23:59:59Z"), "9999-12-31T23:59:59Z"),
         (at("0000-01-01T00:00:00Z"), "0000-01-01T03:00:00+03:00"),
-        (DateTime::<Utc>::MAX_UTC.into(), ""),
-        (DateTime::<Utc>::MIN_UTC.into(), ""),
     ] {
         let options = ZatcaValidationOptions {
             evaluated_at: Some(time),
@@ -516,9 +512,7 @@ fn a_time_at_the_limits_gives_a_report() {
             .validate_zatca(invoice.xml(), &options)
             .unwrap();
         assert_eq!(report.evaluated_at, time);
-        if !stated.is_empty() {
-            assert_eq!(report.evaluated_at.to_rfc3339(), stated);
-        }
+        assert_eq!(report.evaluated_at.to_string(), stated);
         // The certificate is not valid then.
         let error = Validator::new()
             .validate_for_issuance(&invoice, &position(), time)

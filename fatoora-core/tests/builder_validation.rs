@@ -1,7 +1,7 @@
 use fatoora_core::invoice::CountryCode;
 use fatoora_core::invoice::{
     Address, CurrencyCode, InvoiceBuilder, InvoiceError, InvoiceField, InvoiceHash, InvoiceSubType,
-    InvoiceTimestamp, InvoiceType, InvoiceUuid, LineItem, ValidationKind, VatCategory, VatId,
+    InvoiceType, InvoiceUuid, IssueTimestamp, LineItem, ValidationKind, VatCategory, VatId,
 };
 use fatoora_core::invoice::{OtherId, Party, SellerRole};
 
@@ -77,11 +77,11 @@ fn build_reports_missing_required_fields() {
 #[test]
 fn typed_builder_inputs_reject_invalid_strings_at_parse_time() {
     assert!(matches!(
-        InvoiceTimestamp::parse("2024-01-01 12:30:00"),
+        IssueTimestamp::parse("2024-01-01 12:30:00"),
         Err(InvoiceError::InvalidTimestamp(_))
     ));
     assert!(matches!(
-        "2024-02-30T00:00:00Z".parse::<InvoiceTimestamp>(),
+        "2024-02-30T00:00:00Z".parse::<IssueTimestamp>(),
         Err(InvoiceError::InvalidTimestamp(_))
     ));
     assert!(matches!(

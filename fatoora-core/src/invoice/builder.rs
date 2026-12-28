@@ -418,9 +418,9 @@ impl InvoiceBuilder {
     /// written as stated.
     ///
     /// Use Riyadh time: between 00:00 and 03:00 there, the UTC date is the day before, which
-    /// can be in another tax period. Parse a string with [`IssueTimestamp::parse`]; with the
-    /// `chrono` feature a `chrono::DateTime` in any time zone converts to Riyadh time via
-    /// `From`. Replaces any previously set value.
+    /// can be in another tax period. Parse a string with [`IssueTimestamp::parse`]. A
+    /// [`Timestamp`](crate::Timestamp) converts to Riyadh time: `Timestamp::now().into()`.
+    /// Replaces any previously set value.
     pub fn issue_datetime(mut self, issue_datetime: IssueTimestamp) -> Self {
         self.issue_datetime = Some(issue_datetime);
         self
@@ -1065,7 +1065,7 @@ impl FinalizedInvoice {
     pub fn sign_at(
         self,
         signer: &InvoiceSigner,
-        at: super::sign::SigningInstant,
+        at: crate::Timestamp,
     ) -> Result<SignedInvoice, SigningError> {
         signer.sign(self, Some(at))
     }
@@ -1095,7 +1095,7 @@ impl FinalizedInvoice {
     pub fn begin_signing_at(
         &self,
         certificate: &crate::certificate::Certificate,
-        at: super::sign::SigningInstant,
+        at: crate::Timestamp,
     ) -> Result<super::sign::PendingInvoiceSignature, SigningError> {
         super::sign::PendingInvoiceSignature::prepare(self.clone(), certificate, Some(at))
     }

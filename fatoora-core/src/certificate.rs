@@ -4,9 +4,9 @@
 //! signing, or any other certificate. [`PublicKey`] is a secp256k1 key: the one in a
 //! certificate, or the one needed to build a CSR for a key held outside this library
 //! (an HSM or KMS) before a certificate exists.
+use crate::Timestamp;
 use crate::invoice::VatId;
 use base64ct::{Base64, Encoding};
-use chrono::{DateTime, FixedOffset};
 use const_oid::ObjectIdentifier;
 use k256::ecdsa::VerifyingKey;
 use k256::pkcs8::{DecodePublicKey, EncodePublicKey};
@@ -109,8 +109,8 @@ pub struct Certificate {
     subject: String,
     issuer: String,
     serial_number: String,
-    not_before: DateTime<FixedOffset>,
-    not_after: DateTime<FixedOffset>,
+    not_before: Timestamp,
+    not_after: Timestamp,
     vat_number: Option<VatId>,
     invoice_types: Option<String>,
 }
@@ -183,8 +183,8 @@ impl Certificate {
             serial_number: crate::invoice::sign::serial_bytes_to_decimal_string(
                 tbs.serial_number().as_bytes(),
             ),
-            not_before: to_datetime(validity.not_before)?,
-            not_after: to_datetime(validity.not_after)?,
+            not_before: to_timestamp(validity.not_before)?,
+            not_after: to_timestamp(validity.not_after)?,
             vat_number,
             invoice_types,
             der,
@@ -217,18 +217,18 @@ impl Certificate {
         &self.serial_number
     }
 
-    /// Start of the validity period (UTC).
-    pub fn not_before(&self) -> DateTime<FixedOffset> {
+    /// Start of the validity period.
+    pub fn not_before(&self) -> Timestamp {
         self.not_before
     }
 
-    /// End of the validity period (UTC), inclusive.
-    pub fn not_after(&self) -> DateTime<FixedOffset> {
+    /// End of the validity period, inclusive. [`Timestamp`] shows how to tell whether that is soon.
+    pub fn not_after(&self) -> Timestamp {
         self.not_after
     }
 
     /// Whether `at` falls inside the validity period, both ends inclusive.
-    pub(crate) fn is_within_validity_period(&self, at: DateTime<FixedOffset>) -> bool {
+    pub(crate) fn is_within_validity_period(&self, at: Timestamp) -> bool {
         self.not_before <= at && at <= self.not_after
     }
 
@@ -306,20 +306,20 @@ impl Certificate {
     /// Reject a certificate outside its validity period at `now`.
     pub(crate) fn ensure_valid_at(
         &self,
-        now: DateTime<FixedOffset>,
+        now: Timestamp,
     ) -> Result<(), crate::invoice::sign::SigningError> {
         if self.is_within_validity_period(now) {
             return Ok(());
         }
         let reason = if now < self.not_before {
-            format!("not valid before {}", self.not_before.to_rfc3339())
+            format!("not valid before {}", self.not_before.to_utc_string())
         } else {
-            format!("expired at {}", self.not_after.to_rfc3339())
+            format!("expired at {}", self.not_after.to_utc_string())
         };
         Err(crate::invoice::sign::SigningError::InvalidInput(
             crate::Diagnostic::new(format!(
                 "signing certificate is {reason} (checked at {})",
-                now.to_rfc3339()
+                now.to_utc_string()
             )),
         ))
     }
@@ -341,12 +341,11 @@ fn pem(label: &str, der: &[u8]) -> String {
     pem
 }
 
-fn to_datetime(time: x509_cert::time::Time) -> Result<DateTime<FixedOffset>, CertificateError> {
+fn to_timestamp(time: x509_cert::time::Time) -> Result<Timestamp, CertificateError> {
     let duration = time.to_unix_duration();
     i64::try_from(duration.as_secs())
         .ok()
-        .and_then(|seconds| DateTime::from_timestamp(seconds, duration.subsec_nanos()))
-        .map(|time| time.fixed_offset())
+        .and_then(|seconds| Timestamp::from_unix(seconds, duration.subsec_nanos()))
         .ok_or(invalid("validity time out of range"))
 }
 
@@ -495,8 +494,8 @@ pub(crate) mod tests {
         assert_eq!(cert.vat_number().unwrap().as_str(), "399999999900003");
         assert_eq!(cert.invoice_types(), Some("1100"));
         assert!(cert.permits_standard_invoices() && cert.permits_simplified_invoices());
-        assert_eq!(cert.not_before().to_rfc3339(), "2024-01-11T09:19:30+00:00");
-        assert_eq!(cert.not_after().to_rfc3339(), "2029-01-09T09:19:30+00:00");
+        assert_eq!(cert.not_before().to_utc_string(), "2024-01-11T09:19:30Z");
+        assert_eq!(cert.not_after().to_utc_string(), "2029-01-09T09:19:30Z");
         assert!(cert.public_key().is_ok());
     }
 
@@ -592,17 +591,10 @@ pub(crate) mod tests {
     #[test]
     fn validity_period_is_inclusive_at_both_ends() {
         let cert = Certificate::from_pem(FIXTURE).unwrap();
-        let second = chrono::Duration::seconds(1);
         assert!(cert.is_within_validity_period(cert.not_before()));
         assert!(cert.is_within_validity_period(cert.not_after()));
-        assert!(!cert.is_within_validity_period(cert.not_before() - second));
-        assert!(!cert.is_within_validity_period(cert.not_after() + second));
-        // Offsets denote the same instant.
-        let riyadh = FixedOffset::east_opt(3 * 3600).unwrap();
-        assert!(cert.is_within_validity_period(cert.not_after().with_timezone(&riyadh)));
-        assert!(
-            !cert.is_within_validity_period((cert.not_after() + second).with_timezone(&riyadh))
-        );
+        assert!(!cert.is_within_validity_period(cert.not_before().plus_millis(-1)));
+        assert!(!cert.is_within_validity_period(cert.not_after().plus_millis(1)));
     }
 
     #[test]

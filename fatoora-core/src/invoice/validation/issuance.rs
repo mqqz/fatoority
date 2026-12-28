@@ -3,8 +3,8 @@ use super::{
     Severity, ValidationFinding, ValidationLayer, ValidationLocation, Validator, ZatcaFinding,
     ZatcaValidationError, ZatcaValidationOptions, ZatcaValidationReport,
 };
+use crate::Timestamp;
 use crate::invoice::{ChainPosition, SignedInvoice};
-use chrono::{DateTime, FixedOffset};
 
 /// How a run of [`Validator::validate_for_issuance`] ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
@@ -297,7 +297,7 @@ pub(super) fn validate(
     validator: &Validator,
     invoice: &SignedInvoice,
     position: &ChainPosition,
-    evaluated_at: DateTime<FixedOffset>,
+    evaluated_at: Timestamp,
 ) -> Result<LocallyValidatedInvoice, IssuanceValidationError> {
     let options = ZatcaValidationOptions {
         evaluated_at: Some(evaluated_at),
@@ -362,7 +362,7 @@ fn check_counter(
 /// Sources: docs/development/issuance-evidence.md.
 fn check_certificate(
     invoice: &SignedInvoice,
-    evaluated_at: DateTime<FixedOffset>,
+    evaluated_at: Timestamp,
     findings: &mut Vec<ZatcaFinding>,
 ) {
     let certificate = invoice.certificate();
@@ -435,7 +435,7 @@ fn check_certificate(
         push(
             code,
             Severity::Error,
-            format!("The signing certificate {reason} {}", limit.to_rfc3339()),
+            format!("The signing certificate {reason} {}", limit.to_utc_string()),
             None,
         );
     }

@@ -1,7 +1,7 @@
 # Checked by .github/workflows/audit.yml. Run locally: cargo deny --all-features check
 [advisories]
 ignore = [
-    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, not vulnerable; it is in the public API and xsd-schema needs it" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, not vulnerable; it is used inside fatoora-core, and xsd-schema needs it" },
     { id = "RUSTSEC-2025-0141", reason = "bincode is unmaintained, not vulnerable; only tests use it" },
 ]
 

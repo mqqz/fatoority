@@ -199,10 +199,7 @@ pub mod ffi {
         }
         /// RFC 3339 instant used for time-dependent rules.
         pub fn evaluated_at(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| {
-                let value = serde_json::to_value(self.0.evaluated_at).map_err(json_error)?;
-                write(value.as_str().unwrap_or_default(), out)
-            })
+            boundary(|| write(self.0.evaluated_at.to_string(), out))
         }
         /// Whether every required stage finished exactly once.
         pub fn is_complete(&self) -> bool {

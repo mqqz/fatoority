@@ -28,19 +28,18 @@ You only need Tokio for API requests. The crate needs Rust 1.92 or later.
 | `api` | The ZATCA client, credentials and responses |
 | `config` | The ZATCA environment |
 
-The root has `Decimal`, `DecimalError`, `Error`, `ErrorKind` and `Diagnostic`.
+The root has `Timestamp`, `Decimal`, `DecimalError`, `Error`, `ErrorKind` and `Diagnostic`.
 
 ## Features
 
-Both are off by default.
+It is off by default.
 
 | Feature | Adds |
 | --- | --- |
-| `chrono` | Conversions from `chrono` dates and times to invoice types |
 | `uuid` | A conversion from `uuid::Uuid` to `InvoiceUuid` |
 
 ```toml
-fatoora-core = { version = "{{ version }}", features = ["chrono", "uuid"] }
+fatoora-core = { version = "{{ version }}", features = ["uuid"] }
 ```
 
 ## Types
@@ -49,6 +48,36 @@ fatoora-core = { version = "{{ version }}", features = ["chrono", "uuid"] }
   cannot hold most amounts exactly. See [Numbers](numbers.md).
 - A builder and a finalized invoice are taken by value when you build and sign.
 - Many enums are `#[non_exhaustive]`, so a `match` on them needs a `_` arm.
+
+## Dates and times
+
+| Type | Meaning |
+| --- | --- |
+| `Timestamp` | An exact moment, such as the end of a certificate or the time to sign at |
+| `invoice::IssueTimestamp` | The issue time as the invoice states it: a clock in Riyadh or in UTC, in whole seconds |
+
+`Timestamp::now()` is the current time, and `"2026-03-01T00:30:00+03:00".parse()?` reads RFC 3339 with any
+offset. As text, a `Timestamp` is in Riyadh time; `to_utc_string()` gives UTC. `.into()` makes an
+`IssueTimestamp` in Riyadh time from it, or the `InvoiceDate` in Riyadh.
+
+A date library is not needed. If your application has one, convert through `std::time::SystemTime`:
+
+```rust
+// chrono::DateTime or time::OffsetDateTime
+let time = Timestamp::try_from(SystemTime::from(date_time))?;
+// jiff::Timestamp
+let time = Timestamp::try_from(SystemTime::try_from(date_time)?)?;
+```
+
+For the other direction, `SystemTime::from(time)` converts with `.into()`, or with `.try_into()?` for `jiff`. For a
+date, use its text: `InvoiceDate::parse(date.to_string())?`.
+
+`SystemTime` also calculates. This is true when a certificate ends within 30 days:
+
+```rust
+let in_30_days = SystemTime::now() + Duration::from_secs(30 * 24 * 60 * 60);
+let renew = SystemTime::from(certificate.not_after()) < in_30_days;
+```
 
 ## Sharing between threads
 
@@ -74,4 +103,4 @@ it yourself, and decode the answer. See
 | Target | What is different |
 | --- | --- |
 | Android | HTTPS trusts the certificates inside the crate, not the ones on the device |
-| `wasm32-unknown-unknown` | There is no HTTP client, so use prepared requests. There is no clock either, so set `evaluated_at` when you validate. Signing is not supported, because it has to check the dates of the certificate. |
+| `wasm32-unknown-unknown` | There is no HTTP client, so use prepared requests. There is no clock either, so set `evaluated_at` when you validate. For the same reason there is no `Timestamp::now()`, and you sign with `sign_at`, `sign_xml_at` or `begin_signing_at`. |

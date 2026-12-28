@@ -151,9 +151,9 @@ the exact time, with its fraction of a second. If it is not valid then, signing 
     InvoiceSigner::from_der(cert_der: &[u8], key_der: &[u8]) -> Result<InvoiceSigner, SigningError>
     signer.certificate() -> &Certificate
     signer.sign_xml(xml: &str) -> Result<String, SigningError>
-    signer.sign_xml_at(xml: &str, at: SigningInstant) -> Result<String, SigningError>
+    signer.sign_xml_at(xml: &str, at: Timestamp) -> Result<String, SigningError>
     invoice.sign(signer: &InvoiceSigner) -> Result<SignedInvoice, SigningError>
-    invoice.sign_at(signer: &InvoiceSigner, at: SigningInstant) -> Result<SignedInvoice, SigningError>
+    invoice.sign_at(signer: &InvoiceSigner, at: Timestamp) -> Result<SignedInvoice, SigningError>
     compute_invoice_hash(xml: &str) -> Result<InvoiceHash, SigningError>
     invoice.compute_invoice_hash() -> Result<InvoiceHash, SigningError> // also on a signed invoice
     signed.invoice_hash() -> &InvoiceHash
@@ -164,8 +164,8 @@ the exact time, with its fraction of a second. If it is not valid then, signing 
     ```rust
     invoice.begin_signing(certificate: &Certificate) -> Result<PendingInvoiceSignature, SigningError>
     fatoora_core::invoice::xml::begin_signing(xml: &str, certificate: &Certificate) -> Result<PendingXmlSignature, SigningError>
-    invoice.begin_signing_at(certificate: &Certificate, at: SigningInstant) -> Result<PendingInvoiceSignature, SigningError>
-    fatoora_core::invoice::xml::begin_signing_at(xml: &str, certificate: &Certificate, at: SigningInstant) -> Result<PendingXmlSignature, SigningError>
+    invoice.begin_signing_at(certificate: &Certificate, at: Timestamp) -> Result<PendingInvoiceSignature, SigningError>
+    fatoora_core::invoice::xml::begin_signing_at(xml: &str, certificate: &Certificate, at: Timestamp) -> Result<PendingXmlSignature, SigningError>
     pending.prehash() -> &[u8; 32]
     pending.finish_der(signature: &[u8]) -> Result<SignedInvoice, SigningError> // String for XML
     pending.finish_raw(signature: &[u8]) -> Result<SignedInvoice, SigningError> // 64-byte r ‖ s
@@ -187,7 +187,7 @@ the exact time, with its fraction of a second. If it is not valid then, signing 
     cert.to_pem() -> String
     cert.to_der() -> Vec<u8>
     cert.subject() / issuer() / serial_number() -> &str
-    cert.not_before() / not_after() -> DateTime<FixedOffset>
+    cert.not_before() / not_after() -> Timestamp
     cert.vat_number() -> Option<&VatId>
     cert.invoice_types() -> Option<&str> // flags such as "1100"
     cert.permits_standard_invoices() / permits_simplified_invoices() -> bool
@@ -195,7 +195,7 @@ the exact time, with its fraction of a second. If it is not valid then, signing 
 
     `invoice.sign` takes a `FinalizedInvoice` by value. `SignedInvoice::xml`, `qr_code`, `signature` and `public_key` return borrowed `&str`; `invoice_hash` returns `&InvoiceHash` and `uuid` returns `&InvoiceUuid` (call `.as_str()` for text); `zatca_key_signature` returns `Option<&str>`. `to_xml_base64` returns `String`.
 
-    Use `signed.signed_properties()` for `issuer()`, `serial()`, `cert_hash()` and `signed_props_hash()`, all borrowed `&str`, plus `invoice_hash() -> &InvoiceHash` and `signing_time() -> &InvoiceTimestamp`. The XAdES `SigningTime` element has no zone suffix; `signing_time().as_str()` returns the same clock value in canonical `YYYY-MM-DDTHH:MM:SSZ` form. Copy borrowed strings to retain them after dropping the invoice.
+    Use `signed.signed_properties()` for `issuer()`, `serial()`, `cert_hash()` and `signed_props_hash()`, all borrowed `&str`, plus `invoice_hash() -> &InvoiceHash` and `signing_time() -> Timestamp`. The XAdES `SigningTime` element is in UTC without a zone suffix; `signing_time().to_utc_string()` returns the same clock value as `YYYY-MM-DDTHH:MM:SSZ`. Copy borrowed strings to retain them after dropping the invoice.
 
 === "Python"
 
