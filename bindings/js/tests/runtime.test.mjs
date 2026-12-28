@@ -1681,7 +1681,10 @@ test('generated boolean getters return booleans', () => {
   assert.equal(sdk.Xml.validate(loadFixture('sdk-parity/cases/simplified-invoice/sdk-signed.xml')), true);
 });
 
-test('two-phase signing: prehash bytes, host clock, consumption and CSR', async () => {
+test('two-phase signing: prehash bytes, host clock, consumption and CSR', async (t) => {
+  // The signed invoice states the second in which it was signed, so a real clock would change it.
+  const now = new Date('2026-12-23T09:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
   const { createHash, createPrivateKey, createPublicKey, sign } = await import('node:crypto');
   const fixture = (path) => readFileSync(new URL(`../../../fatoora-core/tests/fixtures/sdk-parity/${path}`, import.meta.url));
   const certDer = fixture('credentials/certificate.der');
@@ -1732,7 +1735,7 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
 
   const signer = sdk.InvoiceSigner.create(certificate, sdk.SigningKey.fromDer(keyDer));
   assert.throws(() => sdk.InvoiceSigner.create(certificate, sdk.SigningKey.generate()), sdk.InvalidInputError);
-  const software = signer.sign(sdk.FinalizedInvoice.fromXml(xml));
+  const software = signer.signAt(sdk.FinalizedInvoice.fromXml(xml), now);
   // Deterministic ECDSA: the software signature is what an HSM holding the key returns.
   const hsmDer = Buffer.from(software.signature, 'base64');
 
@@ -1775,6 +1778,7 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
   assert.ok(extensions.toArray().length > 0);
   assert.deepEqual(extensions.toArray()[0], extensions.get(0).toUint8Array());
 
+  // The example signs with the host time.
   const examples = await import('../examples/sdk.mjs');
   assert.equal(await examples.signWithExternalKey(xml, certificate.toPem(), async () => hsmDer), software.xml);
 });
