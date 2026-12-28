@@ -329,9 +329,23 @@ A missing or wrong invoice field looks like this:
 `kind` is `missing`, `empty`, `invalid_format`, `out_of_range` or `mismatch`.
 `line_item_index` starts at zero, and is null for a field of the invoice itself. Amounts are text, or null.
 
+`field` is one of these:
+
+| Part of the invoice | `field` |
+| --- | --- |
+| Document | `id`, `uuid`, `issue_date_time`, `currency`, `previous_invoice_hash`, `invoice_counter`, `original_invoice_id`, `payment_means_code`, `payment_instruction`, `vat_category`, `line_items` |
+| Parties | `seller`, `buyer` |
+| Document allowance or charge | `invoice_level_discount`, `invoice_level_charge` |
+| Amounts of the document | `prepaid_amount`, `payable_rounding_amount`, `tax_currency_amount` |
+| VAT breakdown | `vat_breakdown_rate`, `vat_breakdown_taxable_amount`, `vat_breakdown_tax_amount`, `tax_exemption` |
+| Line | `line_item_id`, `line_item_description`, `line_item_document_reference_id`, `line_item_quantity`, `line_item_unit_code`, `line_item_allowance`, `line_item_charge` |
+| Price of a line | `line_item_unit_price` (after the discount), `line_item_gross_price` (before it), `line_item_price_discount`, `line_item_price_base_quantity`, `line_item_price_base_quantity_unit_code` |
+| Amounts of a line | `line_item_total_amount` (without VAT), `line_item_vat_rate`, `line_item_vat_amount`, `line_item_gross_amount` (with VAT) |
+
 | Details type | Structured fields |
 | --- | --- |
 | `invoice_validation` | `issues`: field, kind, item index, and the supplied and expected amount or invoice counter |
+| `invoice_integrity` | `findings`: one finding, with its `code`, `severity`, `layer`, `message` and `location`. The signature, a digest or the QR code of a signed invoice does not belong to its content: `SIGNATURE_DIGEST` means that the XML changed after signing. |
 | `schema_parse`, `schema_validation` | `diagnostics`: message, optional file, line, column, severity |
 | `issuance_validation` | `findings`: every finding of the [check before issuing](#issuance-validation), with its `code`, `severity`, `layer`, `message` and `location`; `report`: the [issuance report](invoice-validation.md#issuance-report) |
 | `zatca_validation_execution` | `kind`, optional `stage`, `assertion_site`, `location`, `diagnostics`, and partial `report` |
@@ -384,7 +398,7 @@ The details are made for a log. The SDK does not add the credentials you sent. O
 For the answer itself, [keep the response](api-client.md#send).
 
 These types have only a message, in `diagnostics`:
-`xml_parse`, `xpath`, `qr_xml`, `signing`, `invalid_subject`, `invalid_san`,
+`xml_parse`, `xpath`, `qr_xml`, `qr_invalid_field`, `signing`, `invalid_subject`, `invalid_san`,
 `csr_request`, `csr_build`, `certificate`, `unsupported_key`, `key_decode`, `key_encode`,
 `network`, `invalid_response`, and `http`.
 

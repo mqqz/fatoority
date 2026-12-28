@@ -93,6 +93,19 @@ The old names still work and are deprecated.
 - A successful response that is not UTF-8 text is the new `ZatcaError::ResponseEncoding`.
   In invoice responses the wrong bytes were replaced. A clearance with HTTP 208 is still a
   duplicate, whatever its body is.
+- A `ValidationIssue` names the field to change. A blank line ID was `LineItemDescription`, a
+  negative quantity or a wrong VAT rate `LineItemUnitPrice`, a wrong charge
+  `InvoiceLevelDiscount`, and a wrong prepaid or rounding amount `InvoiceLevelCharge`. The new
+  variants of `InvoiceField` are `TaxExemption`, `VatBreakdownRate`, `VatBreakdownTaxableAmount`,
+  `VatBreakdownTaxAmount`, `TaxCurrencyAmount`, `PrepaidAmount`, `PayableRoundingAmount`,
+  `LineItemGrossPrice`, `LineItemPriceDiscount`, `LineItemPriceBaseQuantity`,
+  `LineItemPriceBaseQuantityUnitCode`, `LineItemAllowance`, `LineItemCharge` and
+  `LineItemGrossAmount`. See
+  [the field that an error names](https://docs.fatoority.com/guides/migrate-0.9/#error-fields).
+- `SignedInvoice::from_xml` fails with the new `ParseError::Integrity` if the signature, a digest
+  or the QR code does not belong to the invoice. It holds a `ValidationFinding` with the code,
+  such as `SIGNATURE_DIGEST`, and the layer. It was `ParseError::Qr` with the code in the text.
+  The kind is still `InvalidInput`.
 
 #### Added
 
@@ -258,6 +271,11 @@ The old names still work and are deprecated.
   it was `SigningError::Xml` with "nodes limit reached" and the kind `Xml`. An invoice of
   more than 8 MiB fails with the new `InvoiceXmlError::TooLarge` when it is written. The new
   `invoice::xml::XmlLimit` gives each limit with `max()`. The limits themselves are the same.
+- `FinalizedInvoice::compute_invoice_hash` gives the same `SigningError::TooLarge` for an invoice
+  that is too large to write. It was `SigningError::SigningError` with the kind `Crypto`.
+- Validation errors have the line index, the supplied value and the calculated one in more cases: a
+  line total or price that does not add up, a prepaid amount that differs from the prepayment
+  lines, and a wrong allowance, charge or VAT breakdown on a line that is read from XML.
 - `Validator::validate_zatca` uses the current time in Riyadh if you do not set
   `evaluated_at`, and `validate_for_issuance` always reads dates in Riyadh time. With a UTC
   clock, an invoice in Riyadh time was dated in the future (BR-KSA-04) between 00:00 and
@@ -387,6 +405,12 @@ The old names still work and are deprecated.
 - `Xml.ValidateZatca` in C# and `Xml.validateZatca` in Kotlin and Java take a
   `ZatcaValidationOptions` with the previous invoice hash and the time, instead of JSON text.
   Calls without options, or with `null`, work as before.
+- The `field` of a validation error is the one to change, as in Rust. New names, such as
+  `prepaid_amount`, `line_item_charge` and `line_item_price_discount`, replace wrong ones. See
+  [the field that an error names](https://docs.fatoority.com/guides/migrate-0.9/#error-fields).
+- Reading a signed invoice that does not match its signature or QR code gives the details type
+  `invoice_integrity`, with the code and the layer in `findings`. It was `qr_invalid_field` with
+  the code in the text. The error is still an invalid-input error.
 - In Python, two `PublicKey` objects with the same key are equal and have the same hash.
   Before, each object was equal only to itself. A set or a dict now keeps one of them.
 
