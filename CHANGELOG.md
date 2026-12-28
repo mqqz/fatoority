@@ -53,13 +53,26 @@ The old names still work and are deprecated.
   identifier was kept for the party that came later. See
   [a party owns its identifiers](https://docs.fatoority.com/guides/migrate-0.9/#party-identifiers).
 - `InvoiceBuilder::issue_datetime` takes the new `IssueTimestamp`: Riyadh time
-  (`2026-03-01T00:30:00`) or UTC (with `Z`). With the `chrono` feature, a `DateTime` in any
-  time zone is written in Riyadh time; it was written in UTC. Calls with `.parse()?` or
-  `.into()` compile as before, and an `InvoiceTimestamp` needs `.into()` and stays in UTC.
+  (`2026-03-01T00:30:00`) or UTC (with `Z`). A `Timestamp` is written in Riyadh time; a
+  `DateTime` was written in UTC. Calls with `.parse()?` compile as before.
+- The public API no longer has types of `chrono`, and the feature `chrono` is removed. The new
+  `fatoora_core::Timestamp` is a moment, with `Timestamp::now()`. `Certificate::not_before` and
+  `not_after`, `SignedProperties::signing_time` and `evaluated_at` in the options and the report
+  of the ZATCA check have it. It reads RFC 3339 and is written in Riyadh time, or in UTC with
+  `to_utc_string`. It converts from and to `std::time::SystemTime`, and so to the types of
+  `chrono`, `time` and `jiff`. See
+  [the guide](https://docs.fatoority.com/guides/migrate-0.9/#timestamp).
+- `InvoiceTimestamp` is removed. `Timestamp` replaces it.
+- Text for a time must have the exact form. An issue time such as `2026-3-1T9:00:00Z`, a leap
+  second such as `23:59:60`, and `evaluated_at` as `2026-03-01T09:00:00+0300` in the JSON of the
+  validation options were accepted. A time outside the years 0 to 9999 in UTC is an error too.
+  This applies to every binding and the command line.
+- The messages about an expired certificate, or one that is not valid yet, state the time in
+  Riyadh time. They stated it in UTC. This applies to every binding and the command line.
 - `InvoiceData::issue_datetime` returns this `IssueTimestamp`, on the clock that the invoice
   states. It was the moment in UTC, which gave a new invoice that was built from it the date of
-  the day before, for sales between 00:00 and 03:00 in Riyadh. `issue_datetime().utc()` is the
-  `InvoiceTimestamp` from before. As text, an `IssueTimestamp` has its offset, as in
+  the day before, for sales between 00:00 and 03:00 in Riyadh. `issue_datetime().timestamp()` is
+  the moment. As text, an `IssueTimestamp` has its offset, as in
   `2026-03-01T00:30:00+03:00`.
 - Requests for credentials report HTTP errors like requests for invoices. HTTP 401 is
   `ZatcaError::Unauthorized`, and 400, 403 and other refusals are `ZatcaError::Response`,
@@ -223,7 +236,7 @@ The old names still work and are deprecated.
   two: `public_key` only reads a secp256k1 key, and the simulation signs with P-256.
 - Signing at a time that you give instead of the time of the system clock:
   `FinalizedInvoice::sign_at` and `begin_signing_at`, `InvoiceSigner::sign_xml_at` and
-  `invoice::xml::begin_signing_at`, with a `SigningInstant`. The certificate must be valid at
+  `invoice::xml::begin_signing_at`, with a `Timestamp`. The certificate must be valid at
   that time, and it is the signing time in the invoice. For an application that decides with
   another clock, such as its database, and for tests.
 - `ZatcaClient::report_standard_invoice` and `prepare_report_standard_invoice` report a

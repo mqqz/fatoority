@@ -22,7 +22,7 @@ Building checks formats and amounts. It does not run ZATCA's business rules; use
 | Type and subtype | The constructor | Tax invoice, prepayment, credit note or debit note; standard or simplified. Credit and debit notes also need the original invoice and a reason. |
 | ID | {{ b("set_id", "id") }} | Your invoice number, such as `INV-1001`. Not blank. |
 | UUID | {{ b("set_uuid", "uuid") }} | A new UUID for each invoice.{% if slug != "rust" %} Only checked for blank text.{% endif %} |
-| Issue time | {{ b("set_issue_datetime", "issue_datetime", "setIssueDateTime") }} | {% if slug in ("csharp", "kotlin", "java", "javascript", "python", "dart", "rust") %}A {{ {"csharp": "`DateTimeOffset`", "kotlin": "`java.time.OffsetDateTime`", "java": "`java.time.OffsetDateTime`", "javascript": "`Date`", "python": "`datetime` with a time zone", "dart": "`DateTime`", "rust": "chrono `DateTime` (feature `chrono`), as `value.into()`"}[slug] }}{% if slug != "dart" %}, or text in Riyadh time such as `2026-10-15T12:30:00`{% endif %}. See [time of issue](#issue-time).{% else %}Text in Riyadh time, such as `2026-10-15T12:30:00`. See [time of issue](#issue-time).{% endif %} |
+| Issue time | {{ b("set_issue_datetime", "issue_datetime", "setIssueDateTime") }} | {% if slug in ("csharp", "kotlin", "java", "javascript", "python", "dart", "rust") %}A {{ {"csharp": "`DateTimeOffset`", "kotlin": "`java.time.OffsetDateTime`", "java": "`java.time.OffsetDateTime`", "javascript": "`Date`", "python": "`datetime` with a time zone", "dart": "`DateTime`", "rust": "`Timestamp`, as `Timestamp::now().into()`"}[slug] }}{% if slug != "dart" %}, or text in Riyadh time such as `2026-10-15T12:30:00`{% endif %}. See [time of issue](#issue-time).{% else %}Text in Riyadh time, such as `2026-10-15T12:30:00`. See [time of issue](#issue-time).{% endif %} |
 | Currency | {{ b("set_currency", "currency") }} | An ISO code, such as `SAR`. |
 | Previous invoice hash | {{ b("set_previous_invoice_hash", "previous_invoice_hash") }} | The [invoice hash](invoice-signing.md#invoice-hash) of this device's previous invoice, not a checksum of its file. The builder does not check the chain; a [chain position](#chain-position) sets this and the counter together. |
 | Invoice counter | {{ b("set_invoice_counter", "invoice_counter") }} | A whole number that goes up by one per invoice. |
@@ -65,8 +65,9 @@ offset or a fraction in text is an error.
 
 {% if slug == "rust" %}
 `issue_datetime()` on the invoice data returns the same `IssueTimestamp`. A clone of it gives another
-invoice the same date and time. Its `utc()` is the moment in UTC, and as text it has the offset, as in
-`2026-03-01T00:30:00+03:00`.
+invoice the same date and time. Its `timestamp()` is the moment without the clock, and as text it has the
+offset, as in `2026-03-01T00:30:00+03:00`. For a time of `chrono`, `time` or `jiff`, see
+[dates and times](package.md#dates-and-times).
 {% elif slug == "dart" %}
 `issueDateTime` on the invoice data is in UTC, because a `DateTime` cannot have the offset of Riyadh. For
 the date on the invoice, use `issueDate` and `issueTime`. Another invoice that you give this value is in
@@ -353,9 +354,9 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `Delivery` | `Delivery::default()`, then `with_actual_date`, `with_latest_date` |
 
     Parse the checked text types with `"SAR".parse()?` or `CurrencyCode::parse("SAR")?`:
-    `CountryCode`, `CurrencyCode`, `InvoiceTimestamp`, `IssueTimestamp`, `InvoiceDate`, `InvoiceTime`,
-    `InvoiceUuid`, `InvoiceHash` and `VatId`. The `chrono` and `uuid` features add `From`
-    conversions. Fields are private and have getters without a `get_` prefix.
+    `CountryCode`, `CurrencyCode`, `IssueTimestamp`, `InvoiceDate`, `InvoiceTime`,
+    `InvoiceUuid`, `InvoiceHash` and `VatId`. The `uuid` feature adds `From<uuid::Uuid>` for
+    `InvoiceUuid`. Fields are private and have getters without a `get_` prefix.
 
     ### Read invoice data
 

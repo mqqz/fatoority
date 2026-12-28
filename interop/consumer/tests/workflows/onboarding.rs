@@ -1,5 +1,6 @@
 //! Workflow 1: a new device gets its credentials, with the functions that the guide shows.
 use crate::support::*;
+use fatoora_core::Timestamp;
 use fatoora_core::api::ZatcaError;
 use fatoora_core::csr::SigningKey;
 use fatoora_core::invoice::validation::Validator;
@@ -79,7 +80,7 @@ async fn a_new_device_can_issue_invoices() -> Result<()> {
     let signer = guide::signer(&credentials, SigningKey::from_pem(&key.to_pem()?)?)?;
     let position = ChainPosition::first();
     let signed = sale(SIMPLIFIED, position.clone())?.build()?.sign(&signer)?;
-    let now = chrono::Utc::now().into();
+    let now = Timestamp::now();
     let validated = Validator::new().validate_for_issuance(&signed, &position, now)?;
     assert_eq!(validated.warnings().count(), 0);
     Ok(())

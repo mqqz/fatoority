@@ -13,8 +13,8 @@ the same in Actix Web or Rocket.
 
 ```sh
 cargo new zatca-web && cd zatca-web
-cargo add fatoora-core --features chrono,uuid
-cargo add axum chrono
+cargo add fatoora-core --features uuid
+cargo add axum
 cargo add uuid --features v4
 cargo add serde --features derive
 cargo add tokio --features macros,net,rt-multi-thread

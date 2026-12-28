@@ -2,7 +2,7 @@
 use std::sync::{Arc, Mutex};
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
-use chrono::Utc;
+use fatoora_core::Timestamp;
 use fatoora_core::invoice::sign::InvoiceSigner;
 use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{
@@ -69,7 +69,7 @@ impl Issuer {
         let mut builder = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
             .id(&sale.invoice_id)
             .uuid(Uuid::new_v4().into())
-            .issue_datetime(Utc::now().into())
+            .issue_datetime(Timestamp::now().into())
             .currency("SAR".parse()?)
             .chain_position(position.clone())
             .seller(seller)
@@ -89,7 +89,7 @@ impl Issuer {
         let signed = invoice.sign(&self.signer)?;
 
         // An invoice that fails here was not issued, so the next one can take its place.
-        let now = Utc::now().into();
+        let now = Timestamp::now();
         let issued = Validator::new().validate_for_issuance(&signed, &position, now)?.into_invoice();
         // From here on the invoice has its place, even if ZATCA rejects it later.
         *last = Some(LastInvoice {

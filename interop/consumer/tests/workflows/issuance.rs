@@ -1,6 +1,7 @@
 //! Workflow 2: a till issues simplified invoices, one after the other.
 use crate::support::*;
 use fatoora_core::Decimal;
+use fatoora_core::Timestamp;
 use fatoora_core::invoice::validation::{IssuanceOutcome, Validator};
 use fatoora_core::invoice::{ChainPosition, SignedInvoice, compute_invoice_hash};
 use serde_json::Value;
@@ -34,7 +35,7 @@ fn a_till_issues_a_chain_of_invoices() -> Result<()> {
         assert_eq!(totals.payable_amount(), "115.06".parse::<Decimal>()?);
 
         let signed = invoice.sign(&device.signer)?;
-        let now = chrono::Utc::now().into();
+        let now = Timestamp::now();
         let validated = Validator::new().validate_for_issuance(&signed, &position, now)?;
         assert_eq!(validated.report().outcome(), IssuanceOutcome::Passed);
         let issued = validated.into_invoice();

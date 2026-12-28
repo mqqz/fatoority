@@ -1,5 +1,6 @@
 //! What surrounds the application: ZATCA's gateway and certificate authority, and a till.
 use base64ct::{Base64, Encoding};
+use fatoora_core::Timestamp;
 use fatoora_core::api::{ProductionCsid, ZatcaClient};
 use fatoora_core::config::Environment;
 use fatoora_core::csr::{Csr, CsrProperties, SigningKey};
@@ -275,7 +276,7 @@ pub fn sale(kind: InvoiceType, position: ChainPosition) -> Result<InvoiceBuilder
     let builder = InvoiceBuilder::new(kind)
         .id(format!("INV-{}", position.invoice_counter()))
         .uuid(Uuid::new_v4().into())
-        .issue_datetime(chrono::Utc::now().into())
+        .issue_datetime(Timestamp::now().into())
         .currency("SAR".parse()?)
         .chain_position(position)
         .seller(Seller::new(
@@ -296,7 +297,6 @@ pub fn sale(kind: InvoiceType, position: ChainPosition) -> Result<InvoiceBuilder
     if is_simplified {
         return Ok(builder);
     }
-    let today = chrono::Utc::now().date_naive().to_string();
     Ok(builder
         .buyer(Buyer::new(
             "Example Buyer",
@@ -304,7 +304,7 @@ pub fn sale(kind: InvoiceType, position: ChainPosition) -> Result<InvoiceBuilder
             Some("310122393500003".parse()?),
             None,
         ))
-        .delivery(Delivery::default().with_actual_date(today.parse()?)))
+        .delivery(Delivery::default().with_actual_date(Timestamp::now().into())))
 }
 
 /// A credit or debit note for an earlier invoice.

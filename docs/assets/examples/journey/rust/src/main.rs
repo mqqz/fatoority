@@ -1,5 +1,5 @@
 //! One simplified invoice: create, sign, validate, report, inspect the result.
-use chrono::Utc;
+use fatoora_core::Timestamp;
 use fatoora_core::api::{ProductionCsid, ValidationMessage, ValidationResponse, ZatcaClient};
 use fatoora_core::config::Environment;
 use fatoora_core::invoice::sign::InvoiceSigner;
@@ -101,7 +101,7 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
     let invoice = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .id(field(data, "invoice_id")?)
         .uuid(field(state, "uuid")?.parse()?)
-        .issue_datetime(Utc::now().into())
+        .issue_datetime(Timestamp::now().into())
         .currency("SAR".parse()?)
         .chain_position(position.clone())
         .seller(Seller::new(
@@ -129,7 +129,7 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
     state["invoice_hash"] = signed.invoice_hash().to_string().into();
 
     state["stage"] = "validate".into();
-    let now = Utc::now().into();
+    let now = Timestamp::now();
     let checked = Validator::new().validate_for_issuance(&signed, &position, now);
     // One report, whether the invoice passed or not.
     let report = match &checked {

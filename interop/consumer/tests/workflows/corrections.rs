@@ -1,5 +1,6 @@
 //! Workflow 5: what to do when something goes wrong depends on what went wrong.
 use crate::support::*;
+use fatoora_core::Timestamp;
 use fatoora_core::api::{InvoiceOutcome, ValidationResponse, ZatcaError};
 use fatoora_core::invoice::validation::{IssuanceOutcome, IssuanceValidationError, Validator};
 use fatoora_core::invoice::{ChainPosition, InvoiceSubType, InvoiceType, SignedInvoice};
@@ -63,7 +64,7 @@ fn a_local_failure_uses_no_place_in_the_chain() -> Result<()> {
         .build()?
         .sign(&device.signer)?;
     let taken = ChainPosition::after_invoice(&signed)?;
-    let now = chrono::Utc::now().into();
+    let now = Timestamp::now();
     let error = Validator::new()
         .validate_for_issuance(&signed, &taken, now)
         .unwrap_err();
@@ -194,7 +195,7 @@ async fn a_correction_is_a_new_document() -> Result<()> {
     let corrected = sale(SIMPLIFIED, next.clone())?
         .build()?
         .sign(&device.signer)?;
-    let now = chrono::Utc::now().into();
+    let now = Timestamp::now();
     Validator::new().validate_for_issuance(&corrected, &next, now)?;
     assert_eq!(corrected.data().invoice_counter(), 2);
     assert_ne!(corrected.uuid(), rejected.uuid());
@@ -219,7 +220,7 @@ fn a_note_changes_an_accepted_invoice() -> Result<()> {
         let signed = note(kind, position.clone(), &original)?
             .build()?
             .sign(&device.signer)?;
-        let now = chrono::Utc::now().into();
+        let now = Timestamp::now();
         Validator::new().validate_for_issuance(&signed, &position, now)?;
         assert_eq!(
             signed.data().billing_references()[0].id(),

@@ -1,6 +1,7 @@
 //! Workflow 6: new credentials before the old certificate expires, with the function that the
 //! guide shows.
 use crate::support::*;
+use fatoora_core::Timestamp;
 use fatoora_core::api::{ProductionCsid, RenewalOutcome, ZatcaError};
 use fatoora_core::csr::SigningKey;
 use fatoora_core::invoice::ChainPosition;
@@ -68,7 +69,7 @@ async fn a_renewal_ends_with_credentials_for_the_new_key() -> Result<()> {
         certificate.vat_number(),
         current.credentials.certificate()?.vat_number()
     );
-    assert!(certificate.not_after() > chrono::Utc::now());
+    assert!(certificate.not_after() > Timestamp::now());
     InvoiceSigner::new(certificate, key)?;
     let old_key_does_not_fit = InvoiceSigner::new(renewed.certificate()?, SigningKey::generate());
     assert!(old_key_does_not_fit.is_err());

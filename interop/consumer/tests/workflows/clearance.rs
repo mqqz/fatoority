@@ -2,6 +2,7 @@
 use crate::onboarding::guide::{clear, clear_or_report};
 use crate::support::*;
 use base64ct::{Base64, Encoding};
+use fatoora_core::Timestamp;
 use fatoora_core::api::{
     ClearanceStatus, ClearedInvoiceProblem, InvoiceOperation, InvoiceOutcome, ReportingStatus,
     ValidationResponse, ZatcaError,
@@ -21,7 +22,7 @@ fn invoice(device: &Device) -> Result<(SignedInvoice, String)> {
     let invoice = sale(STANDARD, position.clone())?.build()?;
     let stamped = invoice.clone().sign(&crate::support::device().signer)?;
     let signed = invoice.sign(&device.signer)?;
-    let now = chrono::Utc::now().into();
+    let now = Timestamp::now();
     Validator::new().validate_for_issuance(&signed, &position, now)?;
     Ok((signed, stamped.xml().to_owned()))
 }

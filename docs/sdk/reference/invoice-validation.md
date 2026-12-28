@@ -58,7 +58,7 @@ Give both checks the whole XML, exactly as you will send it. They work offline.
     `ValidationReport::from(&validation_error)`.
 
     `ZatcaValidationOptions` has `previous_invoice_hash: Option<InvoiceHash>` and
-    `evaluated_at: Option<chrono::DateTime<chrono::FixedOffset>>`. `Default::default()` leaves out
+    `evaluated_at: Option<Timestamp>`. `Default::default()` leaves out
     both. On WebAssembly there is no clock, so set `evaluated_at`.
 
     `report.validation_report()` collects the findings of every stage in one `ValidationReport`.
@@ -353,8 +353,8 @@ invoice must have, from your own records.
 
     `IssuanceReport` implements `serde::Serialize`.
 
-    `evaluated_at` is the moment to check against, in any time zone. Pass `chrono::Utc::now().into()`
-    for now. The other languages use it if you leave the time out.
+    `evaluated_at` is the moment to check against, a [`Timestamp`](package.md#dates-and-times). Pass
+    `Timestamp::now()` for now. The other languages use it if you leave the time out.
 
     `Debug` of the error lists the code, severity and location of each finding, without the messages, because a
     message can quote your invoice. That is also what `?` in `main` prints. Read the messages from `error.findings()`.

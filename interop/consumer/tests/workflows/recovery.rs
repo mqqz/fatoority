@@ -3,6 +3,7 @@
 //! Each function below stands for one run of the program. It gets a folder, the address of the
 //! gateway and, only where it sends, the credentials. Nothing else survives.
 use crate::support::*;
+use fatoora_core::Timestamp;
 use fatoora_core::api::{
     HttpResponse, InvoiceOperation, InvoiceOutcome, ProductionCsid, ValidationResponse, ZatcaError,
 };
@@ -19,7 +20,7 @@ fn issue(folder: &Path) -> Result<ProductionCsid> {
     let signed = sale(SIMPLIFIED, position.clone())?
         .build()?
         .sign(&device.signer)?;
-    let now = chrono::Utc::now().into();
+    let now = Timestamp::now();
     let validated = Validator::new().validate_for_issuance(&signed, &position, now)?;
     fs::write(
         folder.join("submission.json"),
