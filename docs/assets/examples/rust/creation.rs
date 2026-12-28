@@ -36,7 +36,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .invoice_counter(1)
         .seller(seller)
         .payment_means(PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(item)
         .build()?;
 

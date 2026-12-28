@@ -67,3 +67,13 @@ fn v0_6_0_bincode_renders_unchanged() {
     assert_eq!(data, serde_json::from_str::<InvoiceData>(json).unwrap());
     assert_eq!(render(data), (xml.to_owned(), hash.to_owned()));
 }
+
+#[test]
+fn saving_a_legacy_document_again_renders_unchanged() {
+    for (case, json, xml, hash) in V0_6_0 {
+        let data: InvoiceData = serde_json::from_str(json).unwrap();
+        let saved = serde_json::to_string(&data).unwrap();
+        let data = serde_json::from_str(&saved).unwrap();
+        assert_eq!(render(data), (xml.to_owned(), hash.to_owned()), "{case}");
+    }
+}

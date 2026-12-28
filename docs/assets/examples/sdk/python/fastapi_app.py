@@ -48,7 +48,6 @@ def issue_invoice(sale: Sale):  # A sync endpoint: FastAPI runs it in a worker t
             issue_datetime=datetime.now(timezone.utc),
             currency="SAR",
             chain_position=position,
-            vat_category=VatCategory.STANDARD,
         )
         builder.set_seller("Example Store", address=seller_address, vat_id="399999999900003",
                            other_id="7003339333", other_id_scheme="CRN")

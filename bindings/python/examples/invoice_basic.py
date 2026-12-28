@@ -23,7 +23,6 @@ def main() -> None:
         currency="SAR",
         previous_invoice_hash="hash",
         invoice_counter=1,
-        vat_category=VatCategory.STANDARD,
     )
     address = Address("SAU", "Riyadh", "King Fahd", "1234", "12222")
     invoice = (

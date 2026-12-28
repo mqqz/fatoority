@@ -82,7 +82,6 @@ impl std::fmt::Debug for SignedInvoice {
 ///     .chain_position(ChainPosition::first())
 ///     .seller(seller)
 ///     .payment_means(PaymentMeans::new("10"))
-///     .vat_category(VatCategory::Standard)
 ///     .line_item(LineItem::new("Item", fatoora_core::Decimal::parse("1.0").unwrap(), "PCE", fatoora_core::Decimal::parse("100.0").unwrap(), fatoora_core::Decimal::parse("15.0").unwrap(), VatCategory::Standard).unwrap())
 ///     .build()?;
 /// # let _ = invoice;
@@ -123,7 +122,6 @@ pub struct InvoiceBuilder {
     payment_instruction: Option<String>,
     prepaid_amount: Decimal,
     payable_rounding_amount: Decimal,
-    vat_category: Option<VatCategory>,
     flags: InvoiceFlags,
     adjustments: Vec<(super::AdjustmentKind, super::DocumentAdjustment)>,
     exemptions: Vec<(VatCategory, Decimal, super::TaxExemption)>,
@@ -354,7 +352,6 @@ impl InvoiceBuilder {
             payment_instruction: None,
             prepaid_amount: Decimal::ZERO,
             payable_rounding_amount: Decimal::ZERO,
-            vat_category: None,
             flags: InvoiceFlags::empty(),
             adjustments: Vec::new(),
             exemptions: Vec::new(),
@@ -496,11 +493,15 @@ impl InvoiceBuilder {
         self
     }
 
-    /// Set the document VAT category.
+    /// Does nothing: an invoice has no VAT category of its own.
     ///
-    /// Replaces any previously set value.
-    pub fn vat_category(mut self, vat_category: VatCategory) -> Self {
-        self.vat_category = Some(vat_category);
+    /// Every line and document-level allowance or charge has one, and
+    /// [`InvoiceTotals::vat_breakdown`] has the totals for each.
+    #[deprecated(
+        since = "0.9.0",
+        note = "remove the call: it has no effect, because every line has its own VAT category"
+    )]
+    pub fn vat_category(self, _vat_category: VatCategory) -> Self {
         self
     }
 
@@ -617,9 +618,6 @@ impl InvoiceBuilder {
                     None,
                 ),
             }
-        }
-        if self.vat_category.is_none() {
-            push_issue(InvoiceField::VatCategory, ValidationKind::Missing, None);
         }
         if self.line_items.is_empty() {
             push_issue(InvoiceField::LineItems, ValidationKind::Missing, None);
@@ -753,7 +751,6 @@ impl InvoiceBuilder {
             delivery: self.delivery,
             line_items: self.line_items,
             payment_means: self.payment_means,
-            vat_category: self.vat_category.expect("validated vat category"),
             flags: self.flags,
             adjustments,
         };

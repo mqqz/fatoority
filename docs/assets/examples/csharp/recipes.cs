@@ -105,7 +105,6 @@ static void SetHeader(InvoiceBuilder builder)
     builder.SetCurrency("SAR");
     builder.SetInvoiceCounter(2);
     builder.SetPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==");
-    builder.SetVatCategory(VatCategory.Standard);
     using var address = Address.Create("SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
     builder.SetSeller("Example Store", address, "399999999900003");
     using var cash = PaymentMeans.Create("10");

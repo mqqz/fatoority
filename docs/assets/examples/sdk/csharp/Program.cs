@@ -14,7 +14,6 @@ try
     builder.SetIssueDatetime(DateTimeOffset.UtcNow);
     builder.SetCurrency("SAR");
     builder.SetChainPosition(position);
-    builder.SetVatCategory(VatCategory.Standard);
     using var address = Address.Create("SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
     builder.SetSeller("Example Store", address, "399999999900003", "7003339333", "CRN");
     using (var cash = PaymentMeans.Create("10")) // 10 = cash

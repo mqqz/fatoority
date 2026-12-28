@@ -219,6 +219,8 @@ class InvoiceBuilder internal constructor(internal val raw: com.fatoora.raw.Invo
         unwrap(raw.setChainPosition(value.raw))
     }
 
+    /** Deprecated: Remove the call. It has no effect: every line has its own VAT category. */
+    @Deprecated("Remove the call. It has no effect: every line has its own VAT category.")
     fun setVatCategory(value: VatCategory): Unit = nativeCall(listOfNotNull(this)) {
         unwrap(raw.setVatCategory(com.fatoora.raw.VatCategory.valueOf(value.name)))
     }

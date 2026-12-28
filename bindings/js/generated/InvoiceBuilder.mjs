@@ -759,6 +759,9 @@ export class InvoiceBuilder {
         }
     }
 
+    /**
+     * Does nothing: every line has its own VAT category.
+     */
     setVatCategory(value) {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 

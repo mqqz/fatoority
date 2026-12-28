@@ -147,7 +147,6 @@ fn incomplete_builder_reports_every_missing_field_to_bindings() {
         "previous_invoice_hash",
         "invoice_counter",
         "seller",
-        "vat_category",
         "line_items",
     ];
     let locations: Vec<_> = report

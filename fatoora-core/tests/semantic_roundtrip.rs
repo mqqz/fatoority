@@ -31,7 +31,6 @@ fn builder() -> InvoiceBuilder {
         .invoice_counter(1)
         .seller(invoice.data().seller().clone())
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
 }
 fn line(category: VatCategory) -> LineItem {
     LineItem::new(
@@ -774,16 +773,14 @@ fn absent_line_ids_are_generated_and_supplied_ids_are_preserved() {
 }
 
 #[test]
-fn document_adjustments_do_not_replace_the_line_derived_vat_category() {
+fn document_adjustments_do_not_replace_the_vat_category_of_a_line() {
     for (line_category, adjustment_category) in [
         (VatCategory::Standard, VatCategory::Exempt),
         (VatCategory::Exempt, VatCategory::Standard),
         (VatCategory::Zero, VatCategory::OutOfScope),
     ] {
         for charge in [false, true] {
-            let mut b = builder()
-                .vat_category(line_category)
-                .line_item(line(line_category));
+            let mut b = builder().line_item(line(line_category));
             // An allowance needs a taxable balance in its own category. A charge
             // may introduce a category with no corresponding invoice line.
             if !charge {
@@ -806,7 +803,10 @@ fn document_adjustments_do_not_replace_the_line_derived_vat_category() {
                 .build()
                 .unwrap();
             let restored = roundtrip(&invoice.to_xml().unwrap());
-            assert_eq!(restored.data().vat_category(), line_category);
+            assert_eq!(
+                restored.data().line_items()[0].vat_category(),
+                line_category
+            );
             assert_eq!(
                 restored.data().adjustments()[0].category(),
                 adjustment_category
@@ -1011,7 +1011,6 @@ fn credit_debit_reasons_cannot_conflict_with_payment_instructions() {
                     .invoice_counter(1)
                     .seller(source.data().seller().clone())
                     .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-                    .vat_category(VatCategory::Standard)
                     .line_item(line(VatCategory::Standard))
                     .note(InvoiceNote::without_language("unrelated note"))
             };

@@ -137,7 +137,6 @@ fn build(
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
         .payment_instruction(text)
         .billing_reference(OriginalInvoiceRef::new("ORIGINAL"))
-        .vat_category(category(selected))
         .flags(InvoiceFlags::from_bits(flags).unwrap())
         .note(InvoiceNote::new("ar", text));
     let vat_rate = Decimal::from(rate(selected) as i64);

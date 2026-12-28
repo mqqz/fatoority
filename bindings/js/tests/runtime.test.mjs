@@ -132,7 +132,7 @@ test('invoice counters never wrap at 64 bits', () => {
 
   b.setId('JS-1'); b.setUuid('js-uuid'); b.setIssueDatetime('2024-01-01T12:30:00Z'); b.setCurrency('SAR');
   b.setPreviousInvoiceHash(hash); b.setInvoiceCounter(max);
-  b.addPaymentMeans(sdk.PaymentMeans.create('10', null)); b.setVatCategory(sdk.VatCategory.Standard);
+  b.addPaymentMeans(sdk.PaymentMeans.create('10', null));
   b.setSeller('Acme Inc', sdk.Address.create('SAU', 'Riyadh', 'King Fahd', '1234', '12222', null, null, null), '301121971500003', null, null);
   b.addLineItem('Item', '1', 'PCE', '1.00', '15', sdk.VatCategory.Standard);
   const built = b.build();
@@ -143,7 +143,7 @@ test('invoice counters never wrap at 64 bits', () => {
 test('decimal values remain exact and consumed builders fail safely', () => {
   const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified, null, null, null, null);
   b.setId('JS-1'); b.setUuid('js-uuid'); b.setIssueDatetime('2024-01-01T12:30:00Z');
-  b.setCurrency('SAR'); b.setPreviousInvoiceHash('hash'); b.setInvoiceCounter(0n); b.addPaymentMeans(sdk.PaymentMeans.create('10', null)); b.setVatCategory(sdk.VatCategory.Standard);
+  b.setCurrency('SAR'); b.setPreviousInvoiceHash('hash'); b.setInvoiceCounter(0n); b.addPaymentMeans(sdk.PaymentMeans.create('10', null));
   const a = sdk.Address.create('SAU', 'Riyadh', 'King Fahd', '1234', '12222', null, null, null);
   b.setSeller('Acme Inc', a, '301121971500003', null, null);
   b.addLineItem('Item', '3', 'PCE', '0.3333', '15', sdk.VatCategory.Standard);
@@ -157,7 +157,7 @@ test('an issue time is a Date or strict text', () => {
   const build = (value) => {
     const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified);
     b.setId('JS-1'); b.setUuid('js-uuid'); b.setCurrency('SAR'); b.setPreviousInvoiceHash('hash'); b.setInvoiceCounter(1n);
-    b.addPaymentMeans(sdk.PaymentMeans.create('10')); b.setVatCategory(sdk.VatCategory.Standard);
+    b.addPaymentMeans(sdk.PaymentMeans.create('10'));
     b.setSeller('Acme Inc', sdk.Address.create('SAU', 'Riyadh', 'King Fahd', '1234', '12222'), '301121971500003');
     b.addLineItem('Item', '1', 'PCE', '1', '15', sdk.VatCategory.Standard);
     b.setIssueDatetime(value);
@@ -184,7 +184,7 @@ test('an invoice issued after midnight in Riyadh is not in the future', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now });
   const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified);
   b.setId('JS-1'); b.setUuid('8e6000cf-1a98-4174-b3e7-b5d5954bc10d'); b.setCurrency('SAR'); b.setPreviousInvoiceHash('hash'); b.setInvoiceCounter(1n);
-  b.addPaymentMeans(sdk.PaymentMeans.create('10')); b.setVatCategory(sdk.VatCategory.Standard);
+  b.addPaymentMeans(sdk.PaymentMeans.create('10'));
   b.setSeller('Acme Inc', sdk.Address.create('SAU', 'Riyadh', 'King Fahd', '1234', '12222'), '301121971500003');
   b.addLineItem('Item', '1', 'PCE', '1', '15', sdk.VatCategory.Standard);
   b.setIssueDatetime(new Date());
@@ -302,7 +302,6 @@ test('a chain position holds the invoice counter and the previous hash', () => {
     const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified, null, null, null, null);
     b.setId('JS-8'); b.setUuid('js-uuid'); b.setIssueDatetime('2024-01-01T12:30:00Z'); b.setCurrency('SAR');
     b.setSeller('Acme Inc', sdk.Address.create('SA', 'Riyadh', 'King Fahd', '1234', '12222', null, null, null), '301121971500003', null, null);
-    b.setVatCategory(sdk.VatCategory.Standard);
     b.addLineItem('Item', '1', 'PCE', '100', '15', sdk.VatCategory.Standard);
     b.setChainPosition(next);
     if (counter !== undefined) b.setInvoiceCounter(counter);
@@ -1476,7 +1475,7 @@ test('optional line fields and repeated identifiers survive WASM import', () => 
   // An identifier needs its party first.
   assert.throws(() => b.addSellerIdentifier('early', null), sdk.FatooraError);
   assert.throws(() => b.addBuyerIdentifier('early', null), sdk.FatooraError);
-  b.setCurrency('SAR'); b.setPreviousInvoiceHash('hash'); b.setInvoiceCounter(1n); b.setVatCategory(sdk.VatCategory.Standard);
+  b.setCurrency('SAR'); b.setPreviousInvoiceHash('hash'); b.setInvoiceCounter(1n);
   b.setSeller('Seller', sdk.Address.create('SA', 'Riyadh', 'Street', '1234', '12222', null, null, null), '301121971500003', 'first', 'CRN');
   b.addSellerIdentifier('replaced', 'OTH'); // Setting the seller again replaces this one too.
   b.setSeller('Seller', sdk.Address.create('SA', 'Riyadh', 'Street', '1234', '12222', null, null, null), '301121971500003', 'first', 'CRN');
@@ -1783,6 +1782,28 @@ test('value getters are read-only properties and optional text is a plain string
   assert.equal(typeof invoice.data().invoiceCounter, 'bigint');
   assert.equal(invoice.data().vatCategory, sdk.VatCategory.Standard);
   assert.equal(typeof invoice.totals().payableAmount, 'string');
+});
+
+test('the VAT category of an invoice is the one of its first line', () => {
+  const build = (category) => {
+    const b = sdk.InvoiceBuilder.create(sdk.InvoiceTypeKind.Tax, sdk.InvoiceSubType.Simplified);
+    b.setId('CATEGORY'); b.setUuid('uuid'); b.setIssueDatetime('2024-01-01T12:30:00Z');
+    b.setCurrency('SAR'); b.setPreviousInvoiceHash('hash'); b.setInvoiceCounter(1n);
+    b.setSeller('Acme', sdk.Address.create('SA', 'Riyadh', 'King Fahd', '1234', '12222'), '399999999900003');
+    b.addPaymentMeans(sdk.PaymentMeans.create('10'));
+    if (category) b.setVatCategory(category);
+    b.addLineItem('Medicine', '1', 'PCE', '50', '0', sdk.VatCategory.Zero);
+    b.addLineItem('Notebook', '2', 'PCE', '50', '15', sdk.VatCategory.Standard);
+    return b.build();
+  };
+  const plain = build();
+  const other = build(sdk.VatCategory.Exempt);
+  assert.equal(other.xml, plain.xml);
+  for (const invoice of [plain, other, sdk.FinalizedInvoice.fromXml(plain.xml)]) {
+    assert.equal(invoice.data().vatCategory, sdk.VatCategory.Zero);
+    assert.deepEqual(invoice.totals().vatBreakdown().map((group) => [group.category, group.taxableAmount]).sort(),
+      [[sdk.VatCategory.Standard, '100'], [sdk.VatCategory.Zero, '50']].sort());
+  }
 });
 
 test('property getters throw the typed errors at the caller', () => {

@@ -11,8 +11,8 @@ fn d(value: &str) -> Decimal {
     Decimal::parse(value).unwrap()
 }
 
-/// A complete builder for a document in `category`, without payment means or lines.
-fn base(category: VatCategory) -> InvoiceBuilder {
+/// A complete builder for a document without payment means or lines.
+fn base() -> InvoiceBuilder {
     let source = common::dummy_finalized_invoice();
     InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .id("ADJ-1")
@@ -22,23 +22,20 @@ fn base(category: VatCategory) -> InvoiceBuilder {
         .previous_invoice_hash(source.data().previous_invoice_hash().clone())
         .invoice_counter(1)
         .seller(source.data().seller().clone())
-        .vat_category(category)
 }
 
 fn standard() -> InvoiceBuilder {
-    base(VatCategory::Standard)
-        .payment_means(PaymentMeans::new("10"))
-        .line_item(
-            LineItem::new(
-                "Item",
-                d("1"),
-                "PCE",
-                d("100"),
-                d("15"),
-                VatCategory::Standard,
-            )
-            .unwrap(),
+    base().payment_means(PaymentMeans::new("10")).line_item(
+        LineItem::new(
+            "Item",
+            d("1"),
+            "PCE",
+            d("100"),
+            d("15"),
+            VatCategory::Standard,
         )
+        .unwrap(),
+    )
 }
 
 fn out_of_scope_line() -> LineItem {
@@ -92,7 +89,7 @@ fn document_adjustment_carries_every_entry_field() {
             .has_vat_rate()
     );
 
-    let invoice = base(VatCategory::OutOfScope)
+    let invoice = base()
         .payment_means(PaymentMeans::new("10"))
         .line_item(out_of_scope_line())
         .allowance(adjustment)
@@ -278,7 +275,7 @@ fn vat_breakdown_omit_vat_rate() {
 
 #[test]
 fn payment_means_appends() {
-    let invoice = base(VatCategory::Standard)
+    let invoice = base()
         .payment_means(PaymentMeans::new("10"))
         .payment_means(PaymentMeans::new("30"))
         .line_item(

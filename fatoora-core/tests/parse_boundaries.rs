@@ -343,7 +343,7 @@ fn malformed_xml_and_missing_lines_are_distinct_import_failures() {
     }
     assert!(matches!(
         FinalizedInvoice::from_xml(&without_lines),
-        Err(ParseError::MissingField("VatCategory"))
+        Err(ParseError::MissingField("InvoiceLine"))
     ));
     invalid(
         &change(
@@ -445,7 +445,7 @@ fn invalid_country_vat_category_and_monetary_totals_keep_specific_diagnostics() 
         ),
         (
             "cac:InvoiceLine[1]/cac:Item/cac:ClassifiedTaxCategory/cbc:ID",
-            "VatCategory",
+            "LineVatCategory",
         ),
         (
             "cac:LegalMonetaryTotal/cbc:LineExtensionAmount",

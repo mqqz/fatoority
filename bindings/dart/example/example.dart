@@ -13,7 +13,6 @@ FinalizedInvoice buildInvoice(ChainPosition position) {
     ..setIssueDateTime(DateTime.now())
     ..setChainPosition(position)
     ..setCurrency('SAR')
-    ..setVatCategory(VatCategory.standard)
     ..setSeller(
       name: 'شركة المثال',
       vatId: '399999999900003',

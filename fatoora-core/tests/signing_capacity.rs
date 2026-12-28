@@ -21,8 +21,7 @@ fn invoice(lines: usize) -> FinalizedInvoice {
         .previous_invoice_hash(source.data().previous_invoice_hash().clone())
         .invoice_counter(0)
         .seller(source.data().seller().clone())
-        .payment_means(PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard);
+        .payment_means(PaymentMeans::new("10"));
     for line in 0..lines {
         builder = builder.line_item(
             LineItem::builder()

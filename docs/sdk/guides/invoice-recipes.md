@@ -26,12 +26,98 @@ of that rate.
 Delivery fees and other surcharges work the same way, with
 {% if slug == "rust" %}`.charge(...)`{% else %}{{ api("InvoiceBuilder.add_charge") }}{% endif %}.
 
-## Items with different VAT rates
+## Items with different VAT rates { #vat-breakdown }
 
 SAR 100 at 15% and SAR 50 at 0% gives SAR 15 VAT. The buyer pays SAR 165. Give
 each item its own category; the totals per rate are calculated for you.
 
 {{ recipe("mixed-vat") }}
+
+The totals have the taxable amount and the VAT of each category and rate:
+
+=== "Rust"
+
+    ```rust
+    for group in invoice.totals().vat_breakdown() {
+        println!("{:?} {}%: {} + {} VAT", group.category(), group.rate(), group.taxable_amount(), group.tax_amount());
+    }
+    ```
+
+=== "Python"
+
+    ```python
+    for group in invoice.vat_breakdown:
+        print(f"{group.category.name} {group.rate}%: {group.taxable_amount} + {group.tax_amount} VAT")
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    for (const group of invoice.totals().vatBreakdown()) {
+      console.log(`${group.category.value} ${group.rate}%: ${group.taxableAmount} + ${group.taxAmount} VAT`);
+    }
+    ```
+
+=== "C#"
+
+    ```csharp
+    using var totals = invoice.Totals();
+    foreach (var group in totals.VatBreakdowns)
+        Console.WriteLine($"{group.Category} {group.Rate}%: {group.TaxableAmount} + {group.TaxAmount} VAT");
+    ```
+
+=== "Kotlin"
+
+    ```kotlin
+    invoice.totals().use { totals ->
+        for (group in totals.vatBreakdown)
+            println("${group.category} ${group.rate}%: ${group.taxableAmount} + ${group.taxAmount} VAT")
+    }
+    ```
+
+=== "Java"
+
+    ```java
+    try (InvoiceTotals totals = invoice.totals()) {
+        for (VatBreakdownData group : totals.getVatBreakdown())
+            System.out.println(group.getCategory() + " " + group.getRate() + "%: "
+                + group.getTaxableAmount() + " + " + group.getTaxAmount() + " VAT");
+    }
+    ```
+
+=== "Dart"
+
+    ```dart
+    for (final group in invoice.totals.vatBreakdown) {
+      print('${group.category.name} ${group.rate}%: ${group.taxableAmount} + ${group.taxAmount} VAT');
+    }
+    ```
+
+=== "C"
+
+    ```c
+    size_t count = 0;
+    FatooraVatBreakdown *group = NULL;
+    FatooraVatCategory category;
+    char *rate = NULL, *taxable = NULL, *vat = NULL;
+    TRY(fatoora_invoice_totals_vat_breakdown_len(totals, &count, &error));
+    for (size_t i = 0; i < count; i++) {
+        TRY(fatoora_invoice_totals_vat_breakdown(totals, i, &group, &error));
+        TRY(fatoora_vat_breakdown_category(group, &category, &error));
+        TRY(fatoora_vat_breakdown_rate(group, &rate, &error));
+        TRY(fatoora_vat_breakdown_taxable_amount(group, &taxable, &error));
+        TRY(fatoora_vat_breakdown_tax_amount(group, &vat, &error));
+        printf("%s %s%%: %s + %s VAT\n", category == FATOORA_VAT_STANDARD ? "Standard" : "Other",
+               rate, taxable, vat);
+        fatoora_string_free(vat);
+        fatoora_string_free(taxable);
+        fatoora_string_free(rate);
+        fatoora_vat_breakdown_free(group);
+        group = NULL;
+        rate = taxable = vat = NULL;
+    }
+    /* Free these four after `cleanup:` too, for a call that fails. NULL is fine. */
+    ```
 
 Zero-rated and exempt items usually need a reason code. The local
 [validation](validation.md) tells you when one is missing.

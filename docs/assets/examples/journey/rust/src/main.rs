@@ -106,7 +106,6 @@ async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> 
         .issue_datetime(Utc::now().into())
         .currency("SAR".parse()?)
         .chain_position(position.clone())
-        .vat_category(VatCategory::Standard)
         .seller(Party::<SellerRole>::new(
             field(seller, "name")?,
             address,

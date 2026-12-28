@@ -10,7 +10,6 @@ builder.SetCurrency("SAR");
 // Demonstration predecessor; use your own invoice history in production.
 builder.SetPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==");
 builder.SetInvoiceCounter(1);
-builder.SetVatCategory(VatCategory.Standard);
 builder.SetSeller("Example Store", address, "399999999900003", "7003339333", "CRN");
 builder.AddPaymentMeans(cash);
 builder.AddLineItem("Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);

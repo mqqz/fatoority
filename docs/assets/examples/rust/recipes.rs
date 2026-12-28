@@ -26,8 +26,7 @@ fn new_invoice(kind: InvoiceType) -> Result<InvoiceBuilder> {
         .previous_invoice_hash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==".parse()?)
         .invoice_counter(2)
         .seller(Party::<SellerRole>::new("Example Store", address, vat_id, None))
-        .payment_means(PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard))
+        .payment_means(PaymentMeans::new("10")))
 }
 
 fn tax_invoice() -> Result<InvoiceBuilder> {

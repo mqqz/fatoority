@@ -1390,7 +1390,9 @@ pub mod ffi {
         ) -> Result<(), Box<BindingError>> {
             boundary(|| self.update(|b| b.chain_position(value.0.clone())))
         }
+        /// Does nothing: every line has its own VAT category.
         pub fn set_vat_category(&mut self, value: VatCategory) -> Result<(), Box<BindingError>> {
+            #[allow(deprecated)] // Kept for callers of 0.8.
             boundary(|| self.update(|b| b.vat_category(value.into())))
         }
         pub fn set_flags(&mut self, value: u8) -> Result<(), Box<BindingError>> {
@@ -1859,7 +1861,9 @@ pub mod ffi {
         pub fn invoice_counter(&self) -> u64 {
             self.0.invoice_counter()
         }
+        /// Get the VAT category of the first line. The VAT breakdown of the totals has all of them.
         pub fn vat_category(&self) -> VatCategory {
+            #[allow(deprecated)] // Kept for callers of 0.8.
             self.0.vat_category().into()
         }
         pub fn flags(&self) -> u8 {

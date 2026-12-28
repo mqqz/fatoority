@@ -384,7 +384,7 @@ final class InvoiceBuilder implements ffi.Finalizable {
     }
   }
 
-  ///
+  /// Does nothing: every line has its own VAT category.
   ///
   /// Throws [BindingError] on failure.
   void setVatCategory(VatCategory value) {

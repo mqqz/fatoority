@@ -15,7 +15,6 @@ def builder():
     b.set_previous_invoice_hash("hash")
     b.set_invoice_counter(1)
     b.add_payment_means(PaymentMeans("10"))
-    b.set_vat_category(VatCategory.STANDARD)
     b.set_seller(name="Acme", country_code="SA", city="Riyadh", street="King Fahd",
                  building_number="1234", postal_code="12222", vat_id="399999999900003")
     return b

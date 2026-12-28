@@ -275,7 +275,6 @@ fn credit_note_serializes_billing_reference_and_reason() {
         .invoice_counter(0)
         .seller(seller)
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(line_item);
     let invoice = builder.build().expect("build credit note");
 
@@ -316,7 +315,6 @@ fn debit_note_serializes_billing_reference_and_reason() {
         .invoice_counter(0)
         .seller(seller)
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(line_item);
     let invoice = builder.build().expect("build debit note");
 
@@ -470,7 +468,6 @@ fn credit_note_serialization_preserves_whitespace_reason() {
         .invoice_counter(0)
         .seller(seller)
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(line_item);
     let invoice = builder.build().expect("build credit note");
 
@@ -504,7 +501,6 @@ fn credit_note_allowance_discount_round_trip() {
         .invoice_counter(0)
         .seller(seller)
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .allowance(
             DocumentAdjustment::new(
                 Adjustment::amount(fatoora_core::Decimal::parse("10.0").unwrap()),
@@ -572,7 +568,6 @@ fn debit_note_charge_serializes_allowance_charge() {
         .invoice_counter(0)
         .seller(seller)
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .charge(
             DocumentAdjustment::new(
                 Adjustment::amount(fatoora_core::Decimal::parse("7.5").unwrap()),
@@ -626,7 +621,6 @@ fn debit_note_allowance_round_trip() {
         .invoice_counter(0)
         .seller(seller)
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .allowance(
             DocumentAdjustment::new(
                 Adjustment::amount(fatoora_core::Decimal::parse("8.0").unwrap()),
@@ -693,7 +687,6 @@ fn credit_note_round_trip_preserves_original_ref_and_reason() {
         .invoice_counter(0)
         .seller(seller)
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(line_item);
     let invoice = builder.build().expect("build credit note");
 

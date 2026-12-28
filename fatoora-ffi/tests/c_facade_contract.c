@@ -33,7 +33,6 @@ static FatooraInvoiceBuilder *builder(void) {
     assert(fatoora_payment_means_new("10", NULL, &means, NULL) == FATOORA_OK);
     assert(fatoora_invoice_builder_add_payment_means(b, means, NULL) == FATOORA_OK);
     fatoora_payment_means_free(means);
-    assert(fatoora_invoice_builder_set_vat_category(b, FATOORA_VAT_STANDARD, NULL) == FATOORA_OK);
     FatooraAddress *address = NULL;
     FatooraAddressOptions a = {
         .country_code = "SA", .city = "Riyadh", .street = "King Fahd",

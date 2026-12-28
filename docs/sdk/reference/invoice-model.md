@@ -28,12 +28,14 @@ Building checks formats and amounts. It does not run ZATCA's business rules; use
 | Invoice counter | {{ b("set_invoice_counter", "invoice_counter") }} | A whole number that goes up by one per invoice. |
 | Seller | {{ b("set_seller", "seller") }} | Name, address and VAT number. Another ID, such as a CRN, is optional. |
 | Payment means | {{ b("add_payment_means", "payment_means") }} | A payment code, such as `10` for cash. The code list is not checked. |
-| VAT category | {{ b("set_vat_category", "vat_category") }} | Standard, zero-rated, exempt or out of scope. Each line also has its own. |
-| Items | {{ b("add_line_item", "line_item") }} | At least one, with a description, quantity, unit price before VAT, and VAT rate. |
+| Items | {{ b("add_line_item", "line_item") }} | At least one, with a description, quantity, unit price before VAT, VAT rate and VAT category: standard, zero-rated, exempt or out of scope. |
 
 A VAT rate is a percentage from 0 to 100 with at most two decimal places. Only the
 standard category can have a rate above zero. Quantities and prices cannot be
 negative, on credit notes either.
+
+An invoice has no VAT category of its own. After you build or read one, its totals have the taxable
+amount and the VAT [for each category and rate](../guides/invoice-recipes.md#vat-breakdown).
 
 An address needs a country (`SA` or `SAU`), city, street, building number and postal
 code. It can also have an additional street, additional number and district. A VAT
@@ -345,7 +347,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
         id: str | None = None, uuid: UUID | str | None = None,
         issue_datetime: datetime | str | None = None, currency: str | None = None,
         previous_invoice_hash: str | None = None, invoice_counter: int | None = None,
-        vat_category: VatCategory | None = None, flags: int | InvoiceFlag | None = None,
+        flags: int | InvoiceFlag | None = None,
         original_invoice: OriginalInvoiceRef | None = None,
         original_invoice_reason: str | None = None,
         seller: Party | None = None, buyer: Party | None = None,
@@ -364,7 +366,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `set_previous_invoice_hash(previous_invoice_hash: str)` | |
     | `set_invoice_counter(invoice_counter: int)` | |
     | `set_chain_position(chain_position: ChainPosition)` | [Both of them](#chain-position) |
-    | `set_vat_category(vat_category: VatCategory)` | |
     | `set_flags(flags: int | InvoiceFlag)` | |
     | `set_seller(party: Party)` | The seller needs an address and a VAT ID. The first of `party.identifiers` is the other ID; the rest are additional identifiers. |
     | `set_seller(name: str, *, vat_id: str, address: Address | None = None, country_code=..., city=..., street=..., building_number=..., postal_code=..., additional_street=None, additional_number=None, district=None, province=None, other_id=None, other_id_scheme=None)` | Pass `address=Address(...)` or the address fields, not both. |
@@ -396,7 +397,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `issue_date` | `date` |
     | `issue_time` | `str`, `HH:MM:SS` (AST) or `HH:MM:SSZ` (UTC) as written |
     | `invoice_counter`, `line_item_count`, `flags_raw` | `int` |
-    | `vat_category` | `VatCategory` |
     | `invoice_type_kind` / `invoice_sub_type` | `InvoiceTypeKind` / `InvoiceSubType` |
     | `seller` / `buyer` | `Party` / `Optional[Party]` |
     | `notes`, `payment_means`, `billing_references` | lists of `InvoiceNote`, `PaymentMeans`, `OriginalInvoiceRef` |
@@ -469,7 +469,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `invoiceLevelDiscount` | `string` |
     | `allowanceReason` | `string | null` |
     | `invoiceCounter` | `bigint` |
-    | `vatCategory` | `VatCategory` |
     | `flags` | `number` |
     | `invoiceTypeKind` | `InvoiceTypeKind` |
     | `invoiceSubType` | `InvoiceSubType` |
@@ -542,7 +541,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `InvoiceLevelDiscount` | `decimal` |
     | `AllowanceReason` | `string?` |
     | `InvoiceCounter` | `ulong` |
-    | `VatCategory` | `VatCategory` |
     | `Flags` | `byte` |
     | `InvoiceTypeKind` | `InvoiceTypeKind` |
     | `InvoiceSubType` | `InvoiceSubType` |
@@ -607,7 +605,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `invoiceLevelDiscount` | `BigDecimal` |
     | `allowanceReason` | `String?` |
     | `invoiceCounter` | `java.math.BigInteger` |
-    | `vatCategory` | `VatCategory` |
     | `flags` | `Int` |
     | `invoiceTypeKind` | `InvoiceTypeKind` |
     | `invoiceSubType` | `InvoiceSubType` |
@@ -680,7 +677,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `getInvoiceLevelDiscount()` | `BigDecimal` |
     | `getAllowanceReason()` | `String` |
     | `getInvoiceCounter()` | `BigInteger` |
-    | `getVatCategory()` | `VatCategory` |
     | `getFlags()` | `int` |
     | `getInvoiceTypeKind()` | `InvoiceTypeKind` |
     | `getInvoiceSubType()` | `InvoiceSubType` |
@@ -724,7 +720,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `InvoiceBuilder(kind, subtype, {OriginalInvoiceRef? originalInvoice, String? reason})` | Credit and debit notes need the original invoice and a reason; other kinds reject them |
     | `setId(String)`, `setUuid(String)`, `setCurrency(String)`, `setPreviousInvoiceHash(String)` | |
     | `setIssueDateTime(DateTime)` | Written in Riyadh time; fractions of a second are dropped |
-    | `setInvoiceCounter(int)`, `setVatCategory(VatCategory)`, `setFlags(Set<InvoiceFlag>)` | |
+    | `setInvoiceCounter(int)`, `setFlags(Set<InvoiceFlag>)` | |
     | `setChainPosition(ChainPosition)` | The counter and the previous hash [together](#chain-position) |
     | `setSeller({name, address, vatId, otherId, scheme})` | `otherId` and `scheme` are optional |
     | `setBuyer({name, address, vatId, otherId, scheme})` | Only `name` and `address` are required |
@@ -746,7 +742,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | --- | --- |
     | `id`, `uuid`, `previousInvoiceHash`, `paymentMeansCode`, `currency` | `String` |
     | `issueDateTime` | `DateTime`; `issueDate` and `issueTime` hold the exact text |
-    | `invoiceTypeKind`, `invoiceSubType`, `vatCategory`, `flags` | Enums; `Set<InvoiceFlag>` |
+    | `invoiceTypeKind`, `invoiceSubType`, `flags` | Enums; `Set<InvoiceFlag>` |
     | `invoiceCounter` | `int` |
     | `seller` / `buyer` | `Party` / `Party?` |
     | `lineItems`, `paymentMeans`, `adjustments`, `notes`, `billingReferences` | `List` |
@@ -783,7 +779,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `add_payment_means` | `const FatooraPaymentMeans *value` from `fatoora_payment_means_new(code, instruction, &means, &error)` |
     | `set_invoice_counter` | `uint64_t value` |
     | `set_chain_position` | `const FatooraChainPosition *value`, [both of them](#chain-position) |
-    | `set_vat_category` | `FatooraVatCategory value` |
     | `set_flags` | `int32_t value` (bitmask of `FATOORA_FLAG_*`) |
     | `add_note` | `const char *language` (`NULL` for none), `const char *value` |
     | `set_seller`, `set_buyer` | `const FatooraPartyOptions *options` |
@@ -807,7 +802,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `invoice_level_charge`, `invoice_level_discount` | Owned decimal text through `char **out` |
     | `allowance_reason`, `original_invoice_reason` | Optional owned text through `char **out`; `NULL` when absent |
     | `invoice_counter` | `uint64_t *out` |
-    | `vat_category` | `FatooraVatCategory *out` |
     | `invoice_type_kind` | `FatooraInvoiceTypeKind *out` |
     | `invoice_sub_type` | `FatooraInvoiceSubType *out` |
     | `flags` | `uint8_t *out` bitmask of `FATOORA_FLAG_*` |
@@ -817,7 +811,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `line_items_len` | `size_t *out` |
     | `line_item` | Extra `size_t index` argument, then owned `FatooraInvoiceLineItem **out` |
 
-    `fatoora_finalized_invoice_totals` and `fatoora_signed_invoice_totals` return owned `FatooraInvoiceTotals **out`. Its getters have prefix `fatoora_invoice_totals_` and suffix `tax_inclusive`, `tax_amount`, `line_extension`, `allowance_total`, `charge_total`, `taxable_amount`, `prepaid_amount`, `payable_rounding_amount`, or `payable_amount`. Each takes the totals handle, returns decimal text through `char **out`, and accepts `FatooraError **error`. Free the text and then the snapshot with `fatoora_invoice_totals_free()`.
+    `fatoora_finalized_invoice_totals` and `fatoora_signed_invoice_totals` return owned `FatooraInvoiceTotals **out`. Its getters have prefix `fatoora_invoice_totals_` and suffix `tax_inclusive`, `tax_amount`, `line_extension`, `allowance_total`, `charge_total`, `taxable_amount`, `prepaid_amount`, `payable_rounding_amount`, or `payable_amount`. Each takes the totals handle, returns decimal text through `char **out`, and accepts `FatooraError **error`. Free the text and then the snapshot with `fatoora_invoice_totals_free()`. `fatoora_invoice_totals_vat_breakdown_len` and `fatoora_invoice_totals_vat_breakdown` give the [totals per VAT category](../guides/invoice-recipes.md#vat-breakdown).
 
     Use [XML](xml.md) for serialization and [signing](invoice-signing.md) for consuming signing operations and metadata.
 

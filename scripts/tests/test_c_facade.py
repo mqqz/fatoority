@@ -13,7 +13,7 @@ SPEC.loader.exec_module(MODULE)
 
 
 class FacadeDeclarations(unittest.TestCase):
-    def generate(self, declaration):
+    def generate(self, declaration, deprecated={}, unreplaced={}):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             headers = root / "bindings/c/generated"
@@ -21,7 +21,9 @@ class FacadeDeclarations(unittest.TestCase):
             (root / "scripts").mkdir()
             (root / "scripts/c_facade_runtime.c").write_text("")
             (headers / "Example.h").write_text("typedef struct Example Example;\n" + declaration + "\n")
-            with patch.object(MODULE, "ROOT", root):
+            with patch.object(MODULE, "ROOT", root), \
+                    patch.object(MODULE.deprecations, "DEPRECATED", deprecated), \
+                    patch.object(MODULE.deprecations, "UNREPLACED", unreplaced):
                 return MODULE.generate()
 
     def test_infallible_pointer_constructor_is_exposed(self):
@@ -48,10 +50,15 @@ class FacadeDeclarations(unittest.TestCase):
     def test_deprecated_functions_name_their_replacement(self):
         declaration = ("typedef struct fatoora_Example_name_result { bool is_ok;} fatoora_Example_name_result;\n"
                        "fatoora_Example_name_result fatoora_Example_name(const Example* self, DiplomatWrite* write);")
-        with patch.object(MODULE.deprecations, "DEPRECATED", {("Example", "name"): "title"}):
-            files, _ = self.generate(declaration)
+        files, _ = self.generate(declaration, deprecated={("Example", "name"): "title"})
         self.assertIn("/* Deprecated: renamed to fatoora_example_title. */\nFatooraStatus fatoora_example_name(",
                       files["fatoora.h"])
+        files, _ = self.generate(declaration, unreplaced={("Example", "name"): "Read the title."})
+        self.assertIn("/* Deprecated: Read the title. */\nFatooraStatus fatoora_example_name(", files["fatoora.h"])
+
+    def test_a_deprecation_without_its_function_fails(self):
+        with self.assertRaisesRegex(SystemExit, "match nothing"):
+            self.generate("Example* fatoora_Example_new(void);", unreplaced={("Example", "gone"): "Remove the call."})
 
 
 if __name__ == "__main__":

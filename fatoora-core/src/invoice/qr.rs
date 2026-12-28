@@ -414,8 +414,7 @@ mod tests {
             .previous_invoice_hash("hash".parse().unwrap())
             .invoice_counter(0)
             .seller(seller)
-            .payment_means(crate::invoice::PaymentMeans::new("10"))
-            .vat_category(VatCategory::Standard);
+            .payment_means(crate::invoice::PaymentMeans::new("10"));
         for item in items {
             builder = builder.line_item(item);
         }

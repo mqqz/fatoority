@@ -44,7 +44,6 @@ Future<IssuedInvoice> issueInvoice({
     ..setIssueDateTime(DateTime.now())
     ..setChainPosition(position)
     ..setCurrency('SAR')
-    ..setVatCategory(VatCategory.standard)
     ..setSeller(
       name: 'Example Store',
       vatId: '399999999900003',

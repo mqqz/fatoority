@@ -18,7 +18,6 @@ public class Main {
             // Demonstration predecessor; use your own invoice history in production.
             builder.setPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==");
             builder.setInvoiceCounter(BigInteger.ONE);
-            builder.setVatCategory(VatCategory.Standard);
             builder.setSeller("Example Store", address, "399999999900003", "7003339333", "CRN");
             builder.addPaymentMeans(cash);
             builder.addLineItem("Notebook", new BigDecimal("2"), "PCE", new BigDecimal("50"),

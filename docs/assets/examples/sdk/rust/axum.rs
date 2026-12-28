@@ -79,8 +79,7 @@ impl Issuer {
             .currency("SAR".parse()?)
             .chain_position(position.clone())
             .seller(seller)
-            .payment_means(PaymentMeans::new("10"))
-            .vat_category(VatCategory::Standard);
+            .payment_means(PaymentMeans::new("10"));
         for line in &sale.lines {
             builder = builder.line_item(LineItem::new(
                 &line.description,

@@ -25,7 +25,6 @@ int main(void) {
     TRY(fatoora_invoice_builder_set_previous_invoice_hash(builder,
         "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==", &error));
     TRY(fatoora_invoice_builder_set_invoice_counter(builder, 1, &error));
-    TRY(fatoora_invoice_builder_set_vat_category(builder, FATOORA_VAT_STANDARD, &error));
 
     FatooraAddressOptions location = {
         .country_code = "SA", .city = "Riyadh", .street = "King Fahd Road",

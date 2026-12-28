@@ -82,7 +82,6 @@ public static class Program
             builder.SetChainPosition(position);
             using (var means = PaymentMeans.Create("10"))
                 builder.AddPaymentMeans(means);
-            builder.SetVatCategory(VatCategory.Standard);
             using var address = Address.Create("SA", Field(seller, "city"), Field(seller, "street"),
                 Field(seller, "building_number"), Field(seller, "postal_code"), null,
                 Field(seller, "additional_number"), Field(seller, "district"));

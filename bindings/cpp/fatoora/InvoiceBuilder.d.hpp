@@ -154,6 +154,9 @@ public:
    */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_chain_position(const fatoora::ChainPosition& value);
 
+  /**
+   * Does nothing: every line has its own VAT category.
+   */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_vat_category(fatoora::VatCategory value);
 
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_flags(uint8_t value);

@@ -107,8 +107,7 @@ setPreviousInvoiceHash: Sets the hash of the invoice issued before this one, in 
 setPurchaseOrderId: Sets the purchase order number.
 setSeller: Sets the seller. [otherId] is a further identifier, such as a commercial registration number with the [scheme] `CRN`.
 setTaxCurrency: Sets the currency for tax reporting and the VAT total in it.
-setUuid: Sets the invoice UUID.
-setVatCategory: Sets the VAT category of the document.""",
+setUuid: Sets the invoice UUID.""",
     "InvoiceData": """The contents of an invoice.
 actualDeliveryDate: The delivery date, as `YYYY-MM-DD`.
 adjustments: Document-level discounts and charges.
@@ -138,8 +137,7 @@ purchaseOrderId: The purchase order number.
 seller: The seller.
 taxCurrency: The currency for tax reporting, when stated.
 taxCurrencyAmount: The VAT total in [taxCurrency].
-uuid: The invoice UUID.
-vatCategory: The VAT category of the document.""",
+uuid: The invoice UUID.""",
     "InvoiceFlag": """
 export: An export invoice.
 nominal: A supply for no or token payment.

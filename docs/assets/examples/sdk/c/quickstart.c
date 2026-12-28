@@ -32,7 +32,6 @@ static FatooraStatus build_invoice(const FatooraChainPosition *position,
     TRY(fatoora_invoice_builder_set_issue_datetime(builder, now, error));
     TRY(fatoora_invoice_builder_set_currency(builder, "SAR", error));
     TRY(fatoora_invoice_builder_set_chain_position(builder, position, error));
-    TRY(fatoora_invoice_builder_set_vat_category(builder, FATOORA_VAT_STANDARD, error));
 
     FatooraAddressOptions location = {
         .country_code = "SA", .city = "Riyadh", .street = "King Fahd Road",

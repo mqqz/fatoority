@@ -1011,6 +1011,7 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    [Obsolete("Remove the call. It has no effect: every line has its own VAT category.")]
     public void SetVatCategory(VatCategory value)
     {
         if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));

@@ -19,7 +19,7 @@ SELLER = Party("Acme", ADDRESS, vat_id="399999999900003",
 
 def header(**kwargs) -> InvoiceBuilder:
     values = dict(id="INV-1", uuid="uuid-1", issue_datetime="2024-01-01T12:30:00Z", currency="SAR",
-                  previous_invoice_hash="hash", invoice_counter=1, vat_category=VatCategory.STANDARD)
+                  previous_invoice_hash="hash", invoice_counter=1)
     values.update(kwargs)
     return InvoiceBuilder(InvoiceTypeKind.TAX, InvoiceSubType.STANDARD, **values)
 
@@ -166,7 +166,7 @@ def test_setting_a_party_replaces_it_with_its_identifiers(role):
 def test_document_adjustment_category_from_the_value():
     entry = Adjustment(10, category=VatCategory.EXEMPT, rate=0,
                        exemption=TaxExemption("VATEX-SA-29", "exempt"))
-    invoice = (header(vat_category=VatCategory.EXEMPT).set_seller(SELLER)
+    invoice = (header().set_seller(SELLER)
                .add_payment_means(PaymentMeans("10"))
                .add_line_item("Item", 1, "PCE", 100, 0, VatCategory.EXEMPT,
                               exemption=TaxExemption("VATEX-SA-29", "exempt"))

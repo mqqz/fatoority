@@ -126,6 +126,13 @@ The old names still work and are deprecated.
 - A price base quantity that is zero or negative is `OutOfRange` for `LineItemPriceBaseQuantity`
   instead of `InvoiceError::Decimal`. A base-quantity unit without a base quantity is `Missing`
   instead of `OutOfRange`.
+- `InvoiceData::vat_category` always gives the VAT category of the first line, and
+  `InvoiceBuilder::vat_category` has no effect. An invoice that was built with another category
+  changed when it was read back from its XML, and was not equal to the one that was built. The XML
+  and the totals never used the category, so they are the same. Saved `InvoiceData` still loads.
+- An invoice in XML without lines fails with `ParseError::MissingField("InvoiceLine")` instead of
+  `"VatCategory"`. A missing or unknown VAT category on the first line names `LineVatCategory`, as
+  on the other lines.
 
 #### Added
 
@@ -273,6 +280,10 @@ The old names still work and are deprecated.
 - `InvoiceBuilder::seller_identifier`, `seller_identifiers`, `buyer_identifier` and
   `buyer_identifiers`, for `Party::identifier` on the party before it goes to the builder:
   `builder.seller(seller.identifier(id))`.
+- `InvoiceBuilder::vat_category`, which `build` no longer needs: remove the call. For
+  `InvoiceData::vat_category`, read `InvoiceTotals::vat_breakdown`, which has the totals of each
+  category. See
+  [an invoice has no VAT category of its own](https://docs.fatoority.com/guides/migrate-0.9/#invoice-vat-category).
 
 #### Fixed
 
@@ -453,6 +464,11 @@ The old names still work and are deprecated.
 - A price base quantity that is zero or negative is a validation error for
   `line_item_price_base_quantity`, instead of an error of the type `decimal_out_of_range`. A
   base-quantity unit without a base quantity is `missing` instead of `out_of_range`.
+- The VAT category that you read from the data of an invoice is always the one of its first line, as in
+  Rust. After building an invoice it was the one from the builder.
+- For an XML invoice without lines, the error details name the field `InvoiceLine` instead of
+  `VatCategory`. For a missing or unknown VAT category on the first line they name `LineVatCategory`,
+  as on the other lines.
 - In Python, two `PublicKey` objects with the same key are equal and have the same hash.
   Before, each object was equal only to itself. A set or a dict now keeps one of them.
 
@@ -591,6 +607,10 @@ The old names still work and are deprecated.
 - Python: `add_seller_identifier` and `add_buyer_identifier`, with a `DeprecationWarning`.
   Give the party its identifiers: `Party(..., identifiers=(...))`. In the other languages
   the setters take plain arguments, and these methods stay.
+- The VAT category of an invoice, as in Rust: `set_vat_category` on the invoice builder has no effect
+  and is no longer needed, and `vat_category` on the invoice data is the category of the first line. Read
+  the VAT breakdown of the totals. In Python this includes `vat_category=` of `InvoiceBuilder`. The VAT
+  category of a line is not deprecated.
 
 #### Fixed
 

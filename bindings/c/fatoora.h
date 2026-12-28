@@ -790,6 +790,7 @@ FatooraStatus fatoora_invoice_builder_set_invoice_counter(FatooraInvoiceBuilder 
 FatooraStatus fatoora_invoice_builder_set_chain_position(FatooraInvoiceBuilder *self,
     const FatooraChainPosition *value,
     FatooraError **error);
+/* Deprecated: Remove the call. It has no effect: every line has its own VAT category. */
 FatooraStatus fatoora_invoice_builder_set_vat_category(FatooraInvoiceBuilder *self,
     FatooraVatCategory value,
     FatooraError **error);
@@ -883,6 +884,7 @@ FatooraStatus fatoora_invoice_data_allowance_reason(const FatooraInvoiceData *se
 FatooraStatus fatoora_invoice_data_invoice_counter(const FatooraInvoiceData *self,
     uint64_t *out,
     FatooraError **error);
+/* Deprecated: Read the VAT breakdown of the totals. This is only the category of the first line. */
 FatooraStatus fatoora_invoice_data_vat_category(const FatooraInvoiceData *self,
     FatooraVatCategory *out,
     FatooraError **error);
