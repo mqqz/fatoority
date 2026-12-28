@@ -36,6 +36,9 @@ pub(crate) const LIMIT_DEPTH: &str = "XML depth";
 
 pub(crate) const MAX_ELEMENTS: usize = 100_000;
 pub(crate) const MAX_DEPTH: usize = 128;
+/// Namespace declarations in scope. quick-xml allows 128 by default, which is less than other
+/// software may write, and few enough that nested elements reach it before `MAX_DEPTH`.
+const MAX_NAMESPACES: usize = 1024;
 
 pub(crate) struct XmlLimits {
     pub xml_bytes: usize,
@@ -82,6 +85,9 @@ pub(crate) fn preflight(input: &str, limits: &XmlLimits) -> Result<(), XmlError>
     }
     let mut reader = NsReader::from_str(input);
     reader.config_mut().check_comments = true;
+    reader
+        .resolver_mut()
+        .set_max_namespace_bindings(MAX_NAMESPACES);
     let mut depth = 0usize;
     let mut nodes = 0usize;
     loop {
@@ -107,18 +113,18 @@ pub(crate) fn preflight(input: &str, limits: &XmlLimits) -> Result<(), XmlError>
                 let mut names = HashSet::new();
                 for attr in element.attributes() {
                     let attr = attr.map_err(|e| XmlError::InvalidXml(e.to_string()))?;
-                    if attr.key.as_ref() == b"xmlns" || attr.key.as_ref().starts_with(b"xmlns:") {
+                    if attr.key.as_ref() == "xmlns" || attr.key.as_ref().starts_with("xmlns:") {
                         continue;
                     }
                     let (namespace, name) = reader.resolver().resolve_attribute(attr.key);
                     let namespace = match namespace {
-                        ResolveResult::Bound(ns) => ns.as_ref().to_vec(),
-                        ResolveResult::Unbound => Vec::new(),
+                        ResolveResult::Bound(ns) => ns.as_ref().to_owned(),
+                        ResolveResult::Unbound => String::new(),
                         ResolveResult::Unknown(_) => {
                             return Err(XmlError::InvalidXml("undeclared attribute prefix".into()));
                         }
                     };
-                    if !names.insert((namespace, name.as_ref().to_vec())) {
+                    if !names.insert((namespace, name.as_ref().to_owned())) {
                         return Err(XmlError::InvalidXml(
                             "duplicate expanded attribute name".into(),
                         ));
@@ -135,16 +141,14 @@ pub(crate) fn preflight(input: &str, limits: &XmlLimits) -> Result<(), XmlError>
             }
             Event::Decl(decl) => {
                 // roxmltree deliberately leaves declaration values partly unchecked.
-                let declaration =
-                    std::str::from_utf8(&decl).map_err(|e| XmlError::InvalidXml(e.to_string()))?;
-                let start = quick_xml::events::BytesStart::from_content(declaration, 3);
+                let start = quick_xml::events::BytesStart::from_content(&*decl, 3);
                 let mut last = 0;
                 for attr in start.attributes() {
                     let attr = attr.map_err(|e| XmlError::InvalidXml(e.to_string()))?;
                     let rank = match attr.key.as_ref() {
-                        b"version" => 1,
-                        b"encoding" => 2,
-                        b"standalone" if matches!(attr.value.as_ref(), b"yes" | b"no") => 3,
+                        "version" => 1,
+                        "encoding" => 2,
+                        "standalone" if matches!(attr.value.as_ref(), "yes" | "no") => 3,
                         _ => {
                             return Err(XmlError::InvalidXml(
                                 "invalid XML declaration attribute".into(),
@@ -162,14 +166,14 @@ pub(crate) fn preflight(input: &str, limits: &XmlLimits) -> Result<(), XmlError>
                 let version = decl
                     .version()
                     .map_err(|e| XmlError::InvalidXml(e.to_string()))?;
-                if version.as_ref() != b"1.0" {
+                if version.as_ref() != "1.0" {
                     return Err(XmlError::UnsupportedXml(
                         "XML version other than 1.0".into(),
                     ));
                 }
                 if let Some(encoding) = decl.encoding() {
                     let encoding = encoding.map_err(|e| XmlError::InvalidXml(e.to_string()))?;
-                    if !encoding.eq_ignore_ascii_case(b"UTF-8") {
+                    if !encoding.eq_ignore_ascii_case("UTF-8") {
                         return Err(XmlError::UnsupportedXml("input must declare UTF-8".into()));
                     }
                 }
@@ -222,6 +226,29 @@ mod tests {
         ] {
             document(&format!("{decl}<r/> ")).unwrap();
         }
+    }
+
+    #[test]
+    fn many_namespace_declarations_are_accepted_and_do_not_hide_the_depth_limit() {
+        let declarations = |count| -> String {
+            (0..count)
+                .map(|i| format!(" xmlns:p{i}='urn:{i}'"))
+                .collect()
+        };
+        document(&format!("<r{}/>", declarations(250))).unwrap();
+        assert!(matches!(
+            document(&format!("<r{}/>", declarations(MAX_NAMESPACES + 1))),
+            Err(XmlError::InvalidXml(_))
+        ));
+        let nested = |depth| {
+            let open = format!("<r{}>", declarations(4));
+            format!("{}{}", open.repeat(depth), "</r>".repeat(depth))
+        };
+        document(&nested(MAX_DEPTH)).unwrap();
+        assert!(matches!(
+            document(&nested(MAX_DEPTH + 1)),
+            Err(XmlError::Limit(LIMIT_DEPTH))
+        ));
     }
 
     #[test]

@@ -228,10 +228,6 @@ impl Output {
     }
 }
 
-fn utf8(bytes: &[u8]) -> Result<&str, String> {
-    std::str::from_utf8(bytes).map_err(|e| e.to_string())
-}
-
 fn namespace_prefix(name: &str) -> Option<&str> {
     if name == "xmlns" {
         Some("")
@@ -250,15 +246,15 @@ fn start(
     emitted_changes: &mut Changes,
 ) -> Result<bool, String> {
     let qname = event.name();
-    let name = utf8(qname.as_ref())?;
+    let name = qname.as_ref();
     let attributes: Vec<_> = event
         .attributes()
         .map(|a| {
             let a = a.map_err(|e| e.to_string())?;
             Ok((
-                utf8(a.key.as_ref())?.to_owned(),
+                a.key.as_ref().to_owned(),
                 quick_xml::escape::unescape(
-                    &normalize_eols(utf8(a.value.as_ref())?).replace(['\n', '\t'], " "),
+                    &normalize_eols(a.value.as_ref()).replace(['\n', '\t'], " "),
                 )
                 .map_err(|e| e.to_string())?
                 .into_owned(),
@@ -344,7 +340,7 @@ fn standalone(raw: &str, inherited: Scope) -> Result<String, String> {
                 if declarations {
                     // DOM4J counts explicitly declared namespaces as content.
                     output.push("></")?;
-                    output.push(utf8(event.name().as_ref())?)?;
+                    output.push(event.name().as_ref())?;
                     output.push(">")?;
                 } else {
                     output.push("/>")?;
@@ -359,34 +355,33 @@ fn standalone(raw: &str, inherited: Scope) -> Result<String, String> {
                     output.push("/>")?;
                 } else {
                     output.push("</")?;
-                    output.push(utf8(event.name().as_ref())?)?;
+                    output.push(event.name().as_ref())?;
                     output.push(">")?;
                 }
                 restore(&mut source, source_changes);
                 restore(&mut emitted, emitted_changes);
             }
             Event::Text(event) => {
-                output.escaped(&event.xml10_content().map_err(|e| e.to_string())?, false)?
+                output.escaped(&event.xml10_content(), false)?;
             }
             Event::GeneralRef(event) => {
-                let name = event.decode().map_err(|e| e.to_string())?;
-                let encoded = format!("&{name};");
+                let encoded = format!("&{};", &*event);
                 let value = quick_xml::escape::unescape(&encoded).map_err(|e| e.to_string())?;
                 output.escaped(&value, false)?;
             }
             Event::CData(event) => {
                 output.push("<![CDATA[")?;
-                output.push(&normalize_eols(utf8(event.as_ref())?))?;
+                output.push(&normalize_eols(event.as_ref()))?;
                 output.push("]]>")?;
             }
             Event::Comment(event) => {
                 output.push("<!--")?;
-                output.push(&normalize_eols(utf8(event.as_ref())?))?;
+                output.push(&normalize_eols(event.as_ref()))?;
                 output.push("-->")?;
             }
             Event::PI(event) => {
                 output.push("<?")?;
-                output.push(&normalize_eols(utf8(event.as_ref())?))?;
+                output.push(&normalize_eols(event.as_ref()))?;
                 output.push("?>")?;
             }
             Event::Eof => break,
