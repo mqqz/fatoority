@@ -49,7 +49,7 @@ void add_InvoiceData_binding(nb::module_ mod) {
         .def("tax_currency", &_native::InvoiceData::tax_currency)
         .def("tax_currency_amount", &_native::InvoiceData::tax_currency_amount)
         .def("uuid", std::move(maybe_op_unwrap(&_native::InvoiceData::uuid)))
-        .def("vat_category", &_native::InvoiceData::vat_category);
+        .def("vat_category", &_native::InvoiceData::vat_category, "Get the VAT category of the first line. The VAT breakdown of the totals has all of them.");
 }
 
 } 

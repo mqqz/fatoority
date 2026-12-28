@@ -131,6 +131,9 @@ export class InvoiceBuilder {
      */
     setChainPosition(value: ChainPosition): void;
 
+    /**
+     * Does nothing: every line has its own VAT category.
+     */
     setVatCategory(value: VatCategory): void;
 
     setFlags(value: number): void;

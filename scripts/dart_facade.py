@@ -324,6 +324,7 @@ DOCS |= dart_docs.entries()
 # The former name of a handwritten class's method is handwritten too.
 DEPRECATED = {key: replacement for key, replacement in deprecations.by_name(generate_kotlin.camel).items()
               if key[0] not in HANDWRITTEN}
+UNREPLACED = deprecations.unreplaced(generate_kotlin.camel)
 
 MEMBER = re.compile(r"^  (static )?([A-Za-z][\w.<>?]*) (\w+)\((.*)\) \{$", re.M)
 
@@ -390,6 +391,8 @@ class Facade:
         if replacement := self.look(DEPRECATED, owner, method):
             replacement = RENAMED.get((owner, replacement), replacement)
             return deprecated(replacement)
+        if advice := self.look(UNREPLACED, owner, method):
+            return f"/// Deprecated: {advice}\n@Deprecated('{advice}')\n"
         text = raw_doc(source, position) if text is None else text
         if not text:
             self.undocumented.append(owner if name is None else f"{owner}.{name}")
@@ -697,7 +700,7 @@ T _consume<T>(T Function(raw.{owner} native) action) {{
         expected = set()
         for table in (OMITTED, RENAMED, FORMER, RENAMED_ARGUMENTS, METHODS, INTEGERS, FLAGS, DATE_TIMES,
                       OPTIONAL_EXEMPTIONS, NAMED, CUSTOM, SNAPSHOT_CUSTOM, CONSUMING,
-                      READABLE_AFTERWARDS, DEPRECATED, DOCS):
+                      READABLE_AFTERWARDS, DEPRECATED, UNREPLACED, DOCS):
             expected |= set(table)
         for owner, methods in generate_kotlin.DECIMAL_OUTPUTS.items():
             expected |= {("decimal", owner, method) for method in methods}

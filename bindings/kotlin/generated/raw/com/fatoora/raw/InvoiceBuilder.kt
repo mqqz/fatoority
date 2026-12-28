@@ -669,6 +669,9 @@ class InvoiceBuilder internal constructor (
         }
     }
 
+    /**
+     * Does nothing: every line has its own VAT category.
+     */
     fun setVatCategory(value: VatCategory): Result<Unit> {
 
         val returnVal = lib.fatoora_InvoiceBuilder_set_vat_category(handle, value.toNative());

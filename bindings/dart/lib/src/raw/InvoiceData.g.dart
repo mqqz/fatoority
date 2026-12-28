@@ -293,6 +293,7 @@ final class InvoiceData implements ffi.Finalizable {
     return result;
   }
 
+  /// Get the VAT category of the first line. The VAT breakdown of the totals has all of them.
   VatCategory vatCategory() {
     final result = _fatoora_InvoiceData_vat_category(_ffi);
     return VatCategory.values[result];

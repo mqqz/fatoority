@@ -99,7 +99,8 @@ U64 = "bigint"
 HOST_TIME = ", signingTime: string"
 HOST_TIME_DOC = "  /** Signs at the host's current time: the certificate must be valid then. */\n"
 GIVEN_TIME = ", signingTime: Date | string"
-DEPRECATED = deprecations.by_name(lambda name: re.sub(r"_(\w)", lambda m: m[1].upper(), name))
+DEPRECATED = deprecations.by_name(bridge_lists.camel)
+UNREPLACED = deprecations.unreplaced(bridge_lists.camel)
 # Members that patch.mjs replaces, with their declarations; None if it removes the member.
 # The report is plain data, as from `Xml.validateZatca` of the package root.
 REPLACED = {
@@ -332,6 +333,9 @@ def facade():
             if replacement := DEPRECATED.get((name, method)):
                 renamed_methods.add((name, method))
                 prefix = f"  /** @deprecated Renamed to `{replacement}`. */\n"
+            elif advice := UNREPLACED.get((name, method)):
+                renamed_methods.add((name, method))
+                prefix = f"  /** @deprecated {advice} */\n"
             elif replacement := replaced_by_list.get((name, method)):
                 body.extend(list_methods.pop(method, []))
                 prefix = f"  /** @deprecated Use {replacement}. */\n"
@@ -368,7 +372,7 @@ def facade():
         if name not in REPLACED_CLASSES:
             declarations.append(f"{class_doc}export declare class {name} {{\n" + "\n".join(body) + "\n}")
 
-    deprecations.require_all(renamed_methods, DEPRECATED)
+    deprecations.require_all(renamed_methods, DEPRECATED | UNREPLACED)
     if missing := REPLACED.keys() - replaced:
         raise SystemExit(f"replaced members not found: {sorted(missing)}")
 

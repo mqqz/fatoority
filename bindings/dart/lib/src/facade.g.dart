@@ -648,7 +648,8 @@ final class InvoiceBuilder {
   /// Building fails if either was also set on its own to another value.
   void setChainPosition(ChainPosition value) => _native(() => _raw.setChainPosition(value._raw));
 
-  /// Sets the VAT category of the document.
+  /// Deprecated: Remove the call. It has no effect: every line has its own VAT category.
+  @Deprecated('Remove the call. It has no effect: every line has its own VAT category.')
   void setVatCategory(VatCategory value) => _native(() => _raw.setVatCategory(raw.VatCategory.values[value.index]));
 
   /// Sets the invoice flags, replacing any set earlier.
@@ -780,7 +781,8 @@ final class InvoiceData with _Value {
       ? _invoiceCounter
       : throw StateError('The invoice counter does not fit a Dart int');
 
-  /// The VAT category of the document.
+  /// Deprecated: Read the VAT breakdown of the totals. This is only the category of the first line.
+  @Deprecated('Read the VAT breakdown of the totals. This is only the category of the first line.')
   final VatCategory vatCategory;
 
   /// The invoice's characteristics.

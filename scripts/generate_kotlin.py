@@ -352,6 +352,7 @@ def camel(name):
 
 
 DEPRECATED = deprecations.by_name(camel)
+UNREPLACED = deprecations.unreplaced(camel)
 
 
 def check_decimals():
@@ -708,6 +709,9 @@ def facade(sources):
                 target = f"{replacement}({', '.join(n for n, _ in pairs)})" if verb else replacement
                 doc = (f"/** The former name of [{replacement}]. */\n"
                        f'@Deprecated("Renamed to {replacement}", ReplaceWith("{target}"))\n')
+            if advice := UNREPLACED.get((name, method)):
+                seen_deprecated.add((name, method))
+                doc = f'/** Deprecated: {advice} */\n@Deprecated("{advice}")\n'
             if replacement := replaced_by_list.get((name, method)):
                 properties.extend(lists.pop(method, []))
                 if (name, method) in list_only:
@@ -794,7 +798,7 @@ package com.fatoora
     missing_outputs = {(o, m) for o, ms in DECIMAL_OUTPUTS.items() for m in ms} - seen_outputs
     missing_durations = (set(DURATION_INPUTS) | set(DURATION_OUTPUTS)) - seen_durations
     missing_renames = set(RENAMED_METHODS) - seen_renames
-    deprecations.require_all(seen_deprecated, DEPRECATED)
+    deprecations.require_all(seen_deprecated, DEPRECATED | UNREPLACED)
     if missing_renames:
         raise SystemExit(f"renamed raw methods not found: {sorted(missing_renames)}")
     if missing_private := set(PRIVATE_METHODS) - seen_private:

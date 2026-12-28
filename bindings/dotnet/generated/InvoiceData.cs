@@ -814,6 +814,7 @@ public partial class InvoiceData: IDisposable
         }
     }
 
+    [Obsolete("Read the VAT breakdown of the totals. This is only the category of the first line.")]
     public VatCategory VatCategory
     {
         get

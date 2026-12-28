@@ -487,6 +487,9 @@ export class InvoiceData {
         }
     }
 
+    /**
+     * Get the VAT category of the first line. The VAT breakdown of the totals has all of them.
+     */
     vatCategory() {
 
         const result = wasm.fatoora_InvoiceData_vat_category(this.ffiValue);

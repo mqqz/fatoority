@@ -250,7 +250,6 @@ void main() {
             otherId: '1010010000',
             scheme: 'CRN',
           )
-          ..setVatCategory(VatCategory.standard)
           ..addNote('First', language: 'en')
           ..addNote('ثانية', language: 'ar')
           ..addItem(lineItem())
@@ -506,7 +505,6 @@ void main() {
         ..setCurrency(data.currency)
         ..setPreviousInvoiceHash(data.previousInvoiceHash)
         ..setInvoiceCounter(data.invoiceCounter)
-        ..setVatCategory(data.vatCategory)
         ..setSeller(
           name: data.seller.name,
           vatId: data.seller.vatId!,

@@ -57,7 +57,7 @@ void add_InvoiceBuilder_binding(nb::module_ mod) {
         .def("set_seller", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_seller)), "name"_a, "address"_a, "vat_id"_a, "other_id"_a= nb::none(), "scheme"_a= nb::none())
         .def("set_tax_currency", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_tax_currency)), "currency"_a, "amount"_a)
         .def("set_uuid", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_uuid)), "value"_a)
-        .def("set_vat_category", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_vat_category)), "value"_a);
+        .def("set_vat_category", std::move(maybe_op_unwrap(&_native::InvoiceBuilder::set_vat_category)), "value"_a, "Does nothing: every line has its own VAT category.");
 }
 
 } 

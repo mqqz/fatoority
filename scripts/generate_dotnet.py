@@ -142,6 +142,7 @@ def pascal(snake):
 
 
 DEPRECATED = deprecations.by_name(pascal)
+UNREPLACED = deprecations.unreplaced(pascal)
 ITEM_TYPES = {}  # {(Class, item method): the class of the items}, filled from the generated methods.
 
 
@@ -437,6 +438,8 @@ def transform_class(name, text, inputs, outputs, enums, docs):
                 params[position] += " = null"
         if replacement := DEPRECATED.get(key):
             result.append(f'    [Obsolete("Renamed to {replacement}.")]')
+        elif advice := UNREPLACED.get(key):
+            result.append(f'    [Obsolete("{advice}")]')
         elif replacement := replaced.get(method):
             if method in lists:
                 start = len(result)
@@ -527,7 +530,7 @@ def transform(sources):
     sources["Utf8.cs"] = sources["Utf8.cs"].replace(lenient, (
         "private static readonly System.Text.UTF8Encoding Strict = new System.Text.UTF8Encoding(false, true);\n\n"
         "    public static byte[] Clone(string value) => Strict.GetBytes(value);"))
-    deprecations.require_all(seen, DEPRECATED)
+    deprecations.require_all(seen, DEPRECATED | UNREPLACED)
     missing = (set(inputs) | outputs | set(PRIVATE_METHODS) | set(SUMMARIES)) - seen
     if missing:
         raise SystemExit(f"Members missing from C# output: {sorted(missing)}")

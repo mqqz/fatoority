@@ -29,8 +29,7 @@ SELLER_ADDRESS = dict(country_code="SA", city="Riyadh", street="King Fahd",
 
 def header(**overrides):
     fields = dict(id="INV-7", uuid=UUID, issue_datetime=ISSUED, currency="SAR",
-                  previous_invoice_hash="hash", invoice_counter=7,
-                  vat_category=VatCategory.STANDARD)
+                  previous_invoice_hash="hash", invoice_counter=7)
     fields.update(overrides)
     return InvoiceBuilder(InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED, **fields)
 
@@ -47,7 +46,6 @@ def test_constructor_keywords_and_chained_setters_build_an_invoice():
     assert invoice.uuid == str(UUID)
     assert invoice.invoice_counter == 7
     assert invoice.currency == "SAR"
-    assert invoice.vat_category is VatCategory.STANDARD
     assert invoice.totals.payable_amount == Decimal("115.00")
 
 
@@ -74,7 +72,7 @@ def test_every_builder_setter_returns_the_builder():
     b = InvoiceBuilder(InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED)
     chained = (b.set_id("x").set_uuid(UUID).set_issue_datetime(ISSUED).set_currency("SAR")
                .set_previous_invoice_hash("hash").set_invoice_counter(1)
-               .set_vat_category(VatCategory.STANDARD).set_flags(InvoiceFlag.EXPORT)
+               .set_flags(InvoiceFlag.EXPORT)
                .set_delivery(date(2024, 1, 1)).set_payment_instruction("pay")
                .set_purchase_order_id("PO").set_contract_id("C").add_note("n")
                .add_payment_means(PaymentMeans("10"))
@@ -173,7 +171,7 @@ def test_original_invoice_reference_in_constructor():
         InvoiceTypeKind.CREDIT_NOTE, InvoiceSubType.SIMPLIFIED,
         original_invoice=reference, original_invoice_reason="return",
         id="CN-1", uuid=UUID, issue_datetime=ISSUED, currency="SAR",
-        previous_invoice_hash="hash", invoice_counter=8, vat_category=VatCategory.STANDARD,
+        previous_invoice_hash="hash", invoice_counter=8,
     )).build()
     assert note.invoice_type_kind is InvoiceTypeKind.CREDIT_NOTE
     assert note.original_invoice_ref.id == "INV-1"
@@ -213,7 +211,7 @@ def test_add_note_language_is_keyword_only():
 
 def test_document_adjustments_and_tax_exemptions():
     exemption = TaxExemption("VATEX-SA-29", "exempt")
-    b = header(vat_category=VatCategory.EXEMPT).set_seller("Acme", vat_id="399999999900003", **SELLER_ADDRESS)
+    b = header().set_seller("Acme", vat_id="399999999900003", **SELLER_ADDRESS)
     b.add_payment_means(PaymentMeans("10")).add_line_item(
         "item", 1, "PCE", 100, 0, VatCategory.EXEMPT, exemption=exemption)
     b.add_tax_exemption(VatCategory.EXEMPT, 0, exemption)
@@ -386,6 +384,30 @@ def test_identifier_setters_warn_and_need_their_party():
     invoice = b.build()
     assert [i.value for i in invoice.seller.identifiers] == ["7003339333"]
     assert [i.value for i in invoice.buyer.identifiers] == ["1", "2"]
+
+
+def test_the_vat_category_of_an_invoice_warns_and_is_the_one_of_the_first_line():
+    plain = header()
+    setter = header()
+    with pytest.warns(DeprecationWarning, match="no effect") as record:
+        assert setter.set_vat_category(VatCategory.EXEMPT) is setter
+    assert record[0].filename == __file__  # the warning points at the caller
+    with pytest.warns(DeprecationWarning, match="no effect") as record:
+        keyword = InvoiceBuilder(
+            InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED, id="INV-7", uuid=UUID,
+            issue_datetime=ISSUED, currency="SAR", previous_invoice_hash="hash",
+            invoice_counter=7, vat_category=VatCategory.EXEMPT)
+    assert record[0].filename == __file__
+    for b in (plain, setter, keyword):
+        b.add_line_item("Medicine", 1, "PCE", 50, 0, VatCategory.ZERO)
+    invoices = [complete(b).build() for b in (plain, setter, keyword)]
+    assert len({invoice.xml for invoice in invoices}) == 1
+    for invoice in (*invoices, FinalizedInvoice.from_xml(invoices[0].xml)):
+        with pytest.warns(DeprecationWarning, match="vat_breakdown") as record:
+            assert invoice.vat_category is VatCategory.ZERO
+        assert record[0].filename == __file__
+        assert {(g.category, g.taxable_amount, g.tax_amount) for g in invoice.vat_breakdown} == {
+            (VatCategory.ZERO, 50, 0), (VatCategory.STANDARD, 100, 15)}
 
 
 def test_former_hash_names_warn_and_keep_working():

@@ -18,8 +18,7 @@ HASH = base64.b64encode(bytes(range(32))).decode()
 
 def build(**fields) -> FinalizedInvoice:
     return (InvoiceBuilder(InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED, id="INV-1", uuid="invoice-1",
-                           issue_datetime="2024-01-01T12:30:00Z", currency="SAR",
-                           vat_category=VatCategory.STANDARD, **fields)
+                           issue_datetime="2024-01-01T12:30:00Z", currency="SAR", **fields)
             .set_seller("Acme", vat_id="399999999900003", country_code="SA", city="Riyadh", street="King Fahd",
                         building_number="1234", postal_code="12222")
             .add_payment_means(PaymentMeans("10"))

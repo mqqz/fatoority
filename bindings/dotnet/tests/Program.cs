@@ -863,7 +863,6 @@ using (var anonymous = ComplianceCsid.Create(ZatcaEnvironment.Simulation, null, 
     note.SetCurrency("SAR");
     note.SetPreviousInvoiceHash("hash");
     note.SetInvoiceCounter(1);
-    note.SetVatCategory(VatCategory.Standard);
     Throws<FatooraException>(() => note.AddSellerIdentifier("early")); // An identifier needs its party first.
     Throws<FatooraException>(() => note.AddBuyerIdentifier("early"));
     note.SetSeller("Seller", riyadh, "301121971500003", "first", "CRN");
@@ -910,7 +909,6 @@ using (var anonymous = ComplianceCsid.Create(ZatcaEnvironment.Simulation, null, 
     copied.SetCurrency("SAR");
     copied.SetPreviousInvoiceHash("hash");
     copied.SetInvoiceCounter(1);
-    copied.SetVatCategory(VatCategory.Standard);
     copied.SetSeller("Seller", riyadh, "301121971500003", "first", "CRN");
     copied.AddSellerIdentifier("second");
     foreach (var reference in references) copied.AddBillingReference(reference);

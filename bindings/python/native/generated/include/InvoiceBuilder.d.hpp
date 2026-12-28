@@ -152,6 +152,9 @@ public:
    */
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> set_chain_position(const _native::ChainPosition& value);
 
+  /**
+   * Does nothing: every line has its own VAT category.
+   */
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> set_vat_category(_native::VatCategory value);
 
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> set_flags(uint8_t value);

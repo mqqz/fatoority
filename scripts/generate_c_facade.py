@@ -339,6 +339,8 @@ bool fatoora_error_outcome(const FatooraError *error, FatooraInvoiceOutcome *out
                 note = f"/* {text} */\n"
             if replacement := deprecations.DEPRECATED.get((owner, method)):
                 note = f"/* Deprecated: renamed to fatoora_{snake(owner)}_{replacement}. */\n"
+            if advice := deprecations.UNREPLACED.get((owner, method)):
+                note = f"/* Deprecated: {advice} */\n"
             public.append(note + signature.replace(", ", ",\n    ") + ";")
             implementation.append(signature + " {\n" + "\n".join(body) + "\n}")
             count += 1

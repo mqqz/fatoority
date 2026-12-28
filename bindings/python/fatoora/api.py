@@ -111,6 +111,12 @@ def _party_identifier(old: str) -> None:
                   "Party(..., identifiers=(...))", DeprecationWarning, stacklevel=3)
 
 
+def _invoice_category(what: str) -> None:
+    """Warn the caller of a setter for the VAT category that an invoice does not have."""
+    warnings.warn(f"{what} has no effect: every line has its own VAT category",
+                  DeprecationWarning, stacklevel=3)
+
+
 def _wire_status(cls, text: Optional[str]):
     return None if text is None else cls(text)
 
@@ -1987,6 +1993,9 @@ class _Invoice(_Owned):
 
     @property
     def vat_category(self) -> VatCategory:
+        """Deprecated: only the category of the first line. ``vat_breakdown`` has all of them."""
+        warnings.warn("vat_category is only the category of the first line: read vat_breakdown",
+                      DeprecationWarning, stacklevel=2)
         return self._get("vat_category")
 
     @property
@@ -2549,13 +2558,13 @@ class InvoiceBuilder(_Owned):
 
         invoice = (InvoiceBuilder(InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED,
                                   id="INV-1", uuid=uuid4(), issue_datetime=now,
-                                  currency="SAR", chain_position=ChainPosition.first(),
-                                  vat_category=VatCategory.STANDARD)
+                                  currency="SAR", chain_position=ChainPosition.first())
                    .set_seller(Party("Acme", address, vat_id="399999999900003"))
                    .add_line_item("Item", 1, "PCE", 100, 15, VatCategory.STANDARD)
                    .build())
 
     ``seller=`` and ``buyer=`` take a :class:`Party` (see ``set_seller``/``set_buyer``).
+    ``vat_category=`` is deprecated and has no effect: every line has its own.
     """
 
     def __init__(self, invoice_type: InvoiceTypeKind, invoice_subtype: InvoiceSubType, *,
@@ -2581,9 +2590,11 @@ class InvoiceBuilder(_Owned):
             handle = _call(_native.InvoiceBuilder.new, int(invoice_type), int(invoice_subtype),
                            None, None, None, original_invoice_reason)
         self._attach(handle)
+        if vat_category is not None:
+            _invoice_category("InvoiceBuilder(vat_category=...)")
         for name, value in (("set_id", id), ("set_uuid", uuid), ("set_issue_datetime", issue_datetime),
                             ("set_currency", currency), ("set_previous_invoice_hash", previous_invoice_hash),
-                            ("set_invoice_counter", invoice_counter), ("set_vat_category", vat_category),
+                            ("set_invoice_counter", invoice_counter),
                             ("set_flags", flags), ("set_seller", seller), ("set_buyer", buyer),
                             ("set_chain_position", chain_position)):
             if value is not None:
@@ -2632,6 +2643,8 @@ class InvoiceBuilder(_Owned):
         return self._set("set_chain_position", chain_position)
 
     def set_vat_category(self, vat_category: VatCategory) -> "InvoiceBuilder":
+        """Deprecated: has no effect, because every line has its own VAT category."""
+        _invoice_category("set_vat_category()")
         return self._set("set_vat_category", int(vat_category))
 
     def set_flags(self, flags: Union[int, InvoiceFlag]) -> "InvoiceBuilder":

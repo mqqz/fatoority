@@ -72,6 +72,9 @@ export class InvoiceData {
 
     invoiceCounter(): bigint;
 
+    /**
+     * Get the VAT category of the first line. The VAT breakdown of the totals has all of them.
+     */
     vatCategory(): VatCategory;
 
     flags(): number;

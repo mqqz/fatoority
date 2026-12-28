@@ -417,6 +417,9 @@ class InvoiceData internal constructor (
         return (returnVal.toULong())
     }
 
+    /**
+     * Get the VAT category of the first line. The VAT breakdown of the totals has all of them.
+     */
     fun vatCategory(): VatCategory {
 
         val returnVal = lib.fatoora_InvoiceData_vat_category(handle);

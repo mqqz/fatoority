@@ -237,6 +237,7 @@ def _typescript_members(entry, body, constants):
             continue
         doc = _block_comment(body, index)
         doc = doc.replace("@deprecated Renamed", "Deprecated: renamed").replace("@deprecated Use", "Deprecated: use")
+        doc = doc.replace("@deprecated", "Deprecated:")
         if "@internal" in doc or not re.match(r"(static |get |readonly |constructor|\w+\??[(:])", text):
             continue
         text = _balanced(body, index, ";")
@@ -304,6 +305,8 @@ def _xml_doc(lines, index):
                          if (m := re.match(r'\s*\[Obsolete\("(Renamed to|Use) (.+)\."\)\]', line))), None):
         names = " or ".join(f"`{name}`" for name in obsolete[2].split(" or "))
         parts.insert(0, f"Deprecated: {obsolete[1].lower()} {names}.")
+    elif advice := next((m for line in lines[index + 1:start] if (m := re.match(r'\s*\[Obsolete\("(.+)"\)\]', line))), None):
+        parts = [f"Deprecated: {advice[1]}"]
     parts += [f"Throws `{name}` when {detail.strip()[0].lower() + detail.strip()[1:]}" if not detail.strip().startswith("`")
               else f"Throws `{name}`: {detail.strip()}" for name, detail in exceptions if detail.strip()]
     return "\n\n".join(p for p in parts if p)

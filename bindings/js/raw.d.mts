@@ -1056,6 +1056,7 @@ export declare class InvoiceBuilder {
    * Building fails if either was also set on its own to another value.
    */
   setChainPosition(value: ChainPosition): void;
+  /** @deprecated Remove the call. It has no effect: every line has its own VAT category. */
   setVatCategory(value: VatCategory): void;
   setFlags(value: number): void;
   setSeller(name: string, address: Address, vatId: string, otherId?: string | null, scheme?: string | null): void;
@@ -1104,6 +1105,7 @@ export declare class InvoiceData {
   get invoiceLevelDiscount(): string;
   get allowanceReason(): string | null;
   get invoiceCounter(): bigint;
+  /** @deprecated Read the VAT breakdown of the totals. This is only the category of the first line. */
   get vatCategory(): VatCategory;
   get flags(): number;
   get invoiceTypeKind(): InvoiceTypeKind;

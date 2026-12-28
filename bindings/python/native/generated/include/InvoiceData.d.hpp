@@ -130,6 +130,9 @@ public:
 
   inline uint64_t invoice_counter() const;
 
+  /**
+   * Get the VAT category of the first line. The VAT breakdown of the totals has all of them.
+   */
   inline _native::VatCategory vat_category() const;
 
   inline uint8_t flags() const;

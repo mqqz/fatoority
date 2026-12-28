@@ -145,6 +145,8 @@ class InvoiceData internal constructor(internal val raw: com.fatoora.raw.Invoice
             java.math.BigInteger(raw.invoiceCounter().toString())
         }
 
+    /** Deprecated: Read the VAT breakdown of the totals. This is only the category of the first line. */
+    @Deprecated("Read the VAT breakdown of the totals. This is only the category of the first line.")
     val vatCategory: VatCategory
         get() = nativeCall(listOfNotNull(this)) {
             VatCategory.valueOf(raw.vatCategory().name)
