@@ -151,13 +151,11 @@ strict check instead:
                 println!("{}: {}", warning.code(), warning.message());
             }
             let invoice = validated.invoice(); // store its xml(), then send it
-            let record = serde_json::json!(validated.report()); // what you checked
         }
         Err(error) => {
             for finding in error.findings() {
                 eprintln!("{}: {}", finding.code(), finding.message());
             }
-            let record = serde_json::json!(error.report()); // the same shape
         }
     }
     ```
@@ -174,7 +172,6 @@ strict check instead:
     for warning in validated.warnings:
         print(warning.code, warning.message)
     invoice = validated.invoice  # store its xml, then send it
-    record = validated.report.to_json()  # what you checked; error.report has the same shape
     ```
 
 === "JavaScript"
@@ -184,7 +181,6 @@ strict check instead:
       const validated = signed.validateForIssuance(position);
       for (const warning of validated.warnings()) console.log(warning.code, warning.message);
       const invoice = validated.invoice(); // store its xml, then send it
-      const record = JSON.stringify(validated.report()); // what you checked; error.report has the same shape
     } catch (error) {
       if (!(error instanceof IssuanceValidationError)) throw error;
       for (const finding of error.findings) console.error(finding.code, finding.message);
@@ -200,8 +196,6 @@ strict check instead:
         foreach (var warning in validated.Warnings)
             Console.WriteLine($"{warning.Code}: {warning.Message}");
         using var invoice = validated.Invoice(); // store its Xml, then send it
-        using var report = validated.Report();
-        var record = report.ToJson(); // what you checked; error.Report has the same shape
     }
     catch (IssuanceValidationException error)
     {
@@ -217,7 +211,6 @@ strict check instead:
         signed.validateForIssuance(position).use { validated ->
             for (warning in validated.warnings) println("${warning.code}: ${warning.message}")
             val invoice = validated.invoice() // store its xml, then send it and close it
-            val record = validated.report().use { it.toJson() } // what you checked; error.report has the same shape
         }
     } catch (error: IssuanceValidationException) {
         for (finding in error.findings) System.err.println("${finding.code}: ${finding.message}")
@@ -233,9 +226,6 @@ strict check instead:
             System.out.println(warning.getCode() + ": " + warning.getMessage());
         }
         // Store invoice.getXml(), then send invoice.
-        try (IssuanceReport report = validated.report()) {
-            String record = report.toJson(); // what you checked; error.getReport() has the same shape
-        }
     } catch (IssuanceValidationException error) {
         for (ZatcaFindingData finding : error.getFindings()) {
             System.err.println(finding.getCode() + ": " + finding.getMessage());
@@ -252,7 +242,6 @@ strict check instead:
         print('${warning.code}: ${warning.message}');
       }
       final invoice = validated.invoice(); // store its xml, then send it
-      final record = jsonEncode(validated.report.toJson()); // what you checked; error.report has the same shape
       validated.dispose();
     } on IssuanceValidationException catch (error) {
       for (final finding in error.findings) {
@@ -287,8 +276,8 @@ strict check instead:
 {% if slug != "cli" %}
 It fails unless the invoice passes the ZATCA check, has the right
 [place in the chain](../reference/invoice-model.md#chain-position), and its certificate fits it.
-The result and the error have the same [report](../reference/invoice-validation.md#issuance-report) to
-store, with the outcome of the whole run.
+To keep a record of the check, store the [issuance report](../reference/invoice-validation.md#issuance-report).
+The result and the error both have it.
 See [check before issuing](../reference/invoice-validation.md#issuance) for the details.
 {% endif %}
 

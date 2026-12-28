@@ -422,16 +422,14 @@ findings and the report as [objects](invoice-validation.md#findings), so you do 
     "schema_version": 1,
     "outcome": "rejected",
     "profile_report": {"is_valid": true, "is_complete": true, "stages": []},
-    "additional_findings": []
+    "additional_findings": [{"code": "ICV_MISMATCH"}]
   }
 }
 ```
 
 `findings` also has the warnings, so look at `severity`. `report` is the whole
-[issuance report](invoice-validation.md#issuance-report), shortened here. Its `outcome` is the verdict.
-Its `profile_report` is the [ZATCA report](invoice-validation.md#local-zatca-report), which can be valid,
-as in this example, because it does not cover the counter and the certificate. Those findings are in
-`additional_findings`.
+[issuance report](invoice-validation.md#issuance-report), shortened here. Its `profile_report` can be
+valid, as in this example, because it does not cover the counter and the certificate.
 
 If the check cannot finish, the error is the one below.
 

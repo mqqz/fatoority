@@ -155,8 +155,8 @@ impl LocallyValidatedInvoice {
 #[derive(thiserror::Error)]
 #[non_exhaustive]
 pub enum IssuanceValidationError {
-    /// The checks ran and at least one of them found an error: the outcome of the report is
-    /// [`IssuanceOutcome::Rejected`].
+    /// The checks ran and the invoice did not pass. The outcome of the report is
+    /// [`IssuanceOutcome::Rejected`]: at least one check found an error.
     #[error("{}", summary(.0))]
     Invalid(Box<IssuanceReport>),
     /// Validation stopped before every stage was complete, so nothing is established: the

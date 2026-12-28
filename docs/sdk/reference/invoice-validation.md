@@ -28,15 +28,9 @@ Signing an invoice does not check it against the business rules. No local check 
 ZATCA will accept the invoice, or that the certificate is trusted or still in force.
 
 {% if slug != "cli" %}
-Each check answers another question, so choose by what you are doing:
-
-| You want to | Use | It passed when |
-| --- | --- | --- |
-| Send an invoice | [The check before issuing](#issuance) | It returns. Any failure is an error |
-| Look at what is wrong with an XML document | The ZATCA check | The report says it is valid. A rejected invoice is a report too, not an error |
-| Know only whether the XML has the structure of UBL | The schema check | It returns, which says nothing about the business rules |
-
-The rest of this page has them from the smallest to the largest.
+Before you send an invoice, use the [check before issuing](#issuance). It is the only one that fails
+when the invoice does not pass. The ZATCA check returns a report for a rejected invoice too, so you
+have to read it, and the schema check says nothing about the business rules.
 {% endif %}
 
 Give both checks the whole XML, exactly as you will send it. They work offline.
@@ -379,7 +373,7 @@ invoice must have, from your own records.
     report.outcome: IssuanceOutcome  # PASSED, REJECTED or INCOMPLETE
     report.profile_report: ZatcaReport
     report.additional_findings: tuple[ZatcaFinding, ...]
-    report.findings, report.errors, report.warnings
+    report.findings: tuple[ZatcaFinding, ...]  # also report.errors and report.warnings
     report.to_json() -> str
     report.to_dict() -> dict
     ```
@@ -526,20 +520,20 @@ the certificate is trusted or revoked, or whether you used the chain position tw
 
 ### The issuance report { #issuance-report }
 
-The result has one report of the whole run, and the error [when it fails](#when-it-fails) has the same
-one. Store it as the record of what you checked:
+The result and the error have the same report of the whole run. Store it as the record of what you
+checked.
 
 | Part | Meaning |
 | --- | --- |
-| Outcome | The verdict on the whole run. *Passed*: every check ran to the end, without errors. *Rejected*: a check found an error. *Incomplete*: the check stopped early, so the invoice is neither passed nor rejected |
+| Outcome | The verdict: {{ v("passed", "ISSUANCE") }}, {{ v("rejected", "ISSUANCE") }} if a check found an error, or {{ v("incomplete", "ISSUANCE") }} if the check stopped early and says nothing about the invoice |
 | Profile report | The [report of the ZATCA check](#local-zatca-report), with the rules and the moment that were used |
-| Additional findings | The findings of the checks that ZATCA's SDK does not have, about the counter and the certificate. They are in the table below |
+| Additional findings | The findings about the counter and the certificate, [which ZATCA's SDK does not check](#when-it-fails) |
 
-The profile report is not the verdict. It knows nothing about the counter or the certificate, so it is
-valid for an invoice that was rejected only because of them. Ask the outcome.
+Only the outcome says whether the invoice passed. The profile report does not cover the counter or
+the certificate, so it is valid for an invoice that was rejected because of them.
 
-As JSON, the report is an object with `schema_version`, `outcome` (`passed`, `rejected` or `incomplete`),
-`profile_report` and `additional_findings`.
+The JSON has `schema_version`, `outcome` (`passed`, `rejected` or `incomplete`), `profile_report` and
+`additional_findings`.
 
 You cannot get a locally validated invoice from a stored report: read the signed XML and check it again.
 
