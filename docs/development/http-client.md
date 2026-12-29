@@ -30,7 +30,7 @@ them to users. This page explains the choices.
 
 ## What reqwest does by itself
 
-Read in the source of the locked versions, reqwest 0.13.5, hyper 1.8.1 and hyper-util 0.1.19:
+Read in the source of the locked versions, reqwest 0.13.5, hyper 1.13.1 and hyper-util 0.1.22:
 
 | Behavior | Default | Here |
 | --- | --- | --- |
@@ -108,7 +108,7 @@ An error says that a request is unsent only when something proves it:
 
 | Client | A failed connection is unsent | Why |
 | --- | --- | --- |
-| Rust, Python, C#, Kotlin, Java, C, C++ | Yes | `reqwest::Error::is_connect()` is true only if a `hyper_util` client error has the kind `Connect`. In hyper-util 0.1.19 that comes from opening a connection, before the request is written. |
+| Rust, Python, C#, Kotlin, Java, C, C++ | Yes | `reqwest::Error::is_connect()` is true only if a `hyper_util` client error has the kind `Connect`. In hyper-util 0.1.22 that comes from opening a connection, before the request is written. |
 | `AsyncZatcaClient` | Yes, for `ConnectError` and `ConnectTimeout` of the httpx client it creates | A client that the caller passes in can have a transport that tries again. Its last error says nothing about the first attempt. |
 | JavaScript | No | `fetch` gives a `TypeError` for every failure, and can be a function of the caller |
 | Dart | No | `dart:io` uses `SocketException` for connecting and for sending |
