@@ -2,7 +2,10 @@
 use super::{FailureKind, Limits};
 use crate::invoice::xml::lexical::{self, XmlError, XmlLimits};
 use roxmltree::Node;
-use std::{cell::Cell, collections::HashMap};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+};
 
 pub(super) const UBL: &str = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
 pub(super) const CREDIT_NOTE: &str = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2";
@@ -28,11 +31,14 @@ pub(super) struct Element {
     pub parent: Option<NodeId>,
     pub children: Vec<NodeId>,
     pub location: String,
-    attributes: HashMap<(String, String), String>,
+    /// The namespace and value of the attributes with each local name.
+    attributes: HashMap<String, Vec<(String, String)>>,
 }
 
 /// Reading this much text counts as one step.
-const STEP_BYTES: usize = 64;
+const STEP_BYTES: usize = 8;
+/// Any lookup takes as long as this many steps.
+const LOOKUP_STEPS: usize = 4;
 
 #[derive(Debug)]
 pub(super) struct XmlView {
@@ -40,6 +46,8 @@ pub(super) struct XmlView {
     /// The elements with each local name, in document order. A rule looks names up for
     /// every context, so scanning the document each time would be quadratic.
     by_name: HashMap<String, Vec<NodeId>>,
+    /// Answers about the whole document, by the question.
+    answers: RefCell<HashMap<&'static str, bool>>,
     /// How many elements the rules have looked at, see `is_exhausted`.
     steps: Cell<usize>,
     max_steps: usize,
@@ -54,6 +62,7 @@ impl XmlView {
         let mut view = Self {
             nodes: Vec::new(),
             by_name: HashMap::new(),
+            answers: RefCell::default(),
             steps: Cell::new(0),
             max_steps: limits.steps,
         };
@@ -92,26 +101,22 @@ impl XmlView {
         if !text_run.is_empty() {
             direct_text.push(text_run);
         }
-        let attributes: HashMap<_, _> = node
-            .attributes()
-            .map(|attr| {
-                (
-                    (
-                        attr.namespace().unwrap_or_default().to_owned(),
-                        attr.name().to_owned(),
-                    ),
-                    attr.value().to_owned(),
-                )
-            })
-            .collect();
+        let mut attributes: HashMap<_, Vec<_>> = HashMap::new();
+        for attr in node.attributes() {
+            let namespace = attr.namespace().unwrap_or_default().to_owned();
+            let named = attributes.entry(attr.name().to_owned()).or_default();
+            named.push((namespace, attr.value().to_owned()));
+        }
         let size = name.len()
             + namespace.len()
             + location.len()
             + text.len()
             + direct_text.iter().map(String::len).sum::<usize>()
-            + attributes
-                .iter()
-                .map(|((ns, name), value)| ns.len() + name.len() + value.len())
+            + node
+                .attributes()
+                .map(|attr| {
+                    attr.namespace().map_or(0, str::len) + attr.name().len() + attr.value().len()
+                })
                 .sum::<usize>();
         *retained = retained
             .checked_add(size)
@@ -170,6 +175,18 @@ impl XmlView {
         self.count_steps(1 + node.text.len() / STEP_BYTES);
         node
     }
+    /// The answer to a question about the whole document, which is found once.
+    pub fn once(&self, question: &'static str, answer: impl FnOnce() -> bool) -> bool {
+        if let Some(&known) = self.answers.borrow().get(question) {
+            return known;
+        }
+        let answer = answer();
+        self.answers.borrow_mut().insert(question, answer);
+        answer
+    }
+    pub fn parent(&self, id: NodeId) -> Option<NodeId> {
+        self.nodes[id].parent
+    }
     pub fn location(&self, id: NodeId) -> &str {
         &self.nodes[id].location
     }
@@ -184,7 +201,7 @@ impl XmlView {
     }
     pub fn all(&self, namespace: &str, name: &str) -> Vec<NodeId> {
         let named = self.by_name.get(name).map_or(&[][..], Vec::as_slice);
-        self.count_steps(1 + named.len());
+        self.count_steps(LOOKUP_STEPS + named.len());
         if self.is_exhausted() {
             return Vec::new();
         }
@@ -202,7 +219,7 @@ impl XmlView {
     }
     pub fn children(&self, id: NodeId, namespace: &str, name: &str) -> Vec<NodeId> {
         let children = &self.nodes[id].children;
-        self.count_steps(1 + children.len());
+        self.count_steps(LOOKUP_STEPS + children.len());
         if self.is_exhausted() {
             return Vec::new();
         }
@@ -236,10 +253,10 @@ impl XmlView {
         nodes
     }
     pub fn attribute(&self, id: NodeId, namespace: &str, name: &str) -> Option<&str> {
-        let value = self.nodes[id]
-            .attributes
-            .get(&(namespace.to_owned(), name.to_owned()))?;
-        self.count_steps(1 + value.len() / STEP_BYTES);
+        self.count_steps(LOOKUP_STEPS);
+        let named = self.nodes[id].attributes.get(name)?;
+        let (_, value) = named.iter().find(|(found, _)| found == namespace)?;
+        self.count_steps(value.len() / STEP_BYTES);
         Some(value)
     }
     pub fn singleton_text(&self, nodes: &[NodeId]) -> Result<Option<&str>, FailureKind> {

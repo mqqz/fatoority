@@ -137,7 +137,7 @@ impl VatCheck {
                 if normalize_space(rate).is_empty() {
                     return Ok(false);
                 }
-                let subtotal = xml.node(node).parent.expect("selected tax category");
+                let subtotal = xml.parent(node).expect("selected tax category");
                 tax_computation(xml, subtotal, digits, cache)
             }
             ExemptBreakdown | OutsideBreakdown | StandardBreakdown | ZeroBreakdown => {
@@ -180,7 +180,7 @@ impl VatCheck {
             | StandardAllowanceRate
             | StandardChargeRate
             | ZeroAllowanceRate => {
-                let adjustment = xml.node(node).parent.expect("selected allowance category");
+                let adjustment = xml.parent(node).expect("selected allowance category");
                 let selected = if matches!(self, StandardAllowanceRate) {
                     // The later charge template wins its same-pattern,
                     // same-priority tie when both indicators occur.
@@ -209,7 +209,7 @@ impl VatCheck {
                 if !category_matches(xml, node, code)? {
                     return Ok(true);
                 }
-                let subtotal = xml.node(node).parent.expect("selected tax category");
+                let subtotal = xml.parent(node).expect("selected tax category");
                 Ok(amount(xml, subtotal, "TaxAmount", digits)? == Some(ExactDecimal::zero()))
             }
             StandardNoExemption => {
@@ -312,9 +312,9 @@ fn taxable_passes(
     digits: usize,
     cache: &VatCache,
 ) -> Result<bool, FailureKind> {
-    let subtotal = xml.node(category).parent.expect("selected tax category");
-    let total = xml.node(subtotal).parent.expect("selected tax subtotal");
-    let document = xml.node(total).parent.expect("selected tax total");
+    let subtotal = xml.parent(category).expect("selected tax category");
+    let total = xml.parent(subtotal).expect("selected tax subtotal");
+    let document = xml.parent(total).expect("selected tax total");
     let expected = once(&cache.expected, (document, code), || {
         expected_taxable(xml, document, code, digits)
     })?;

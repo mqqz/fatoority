@@ -1,5 +1,5 @@
 use super::{
-    EvaluationContext, FailureKind, Limits, evaluate,
+    EvaluationContext, FailureKind, Limits, evaluate, evaluate_matching,
     xml::{CBC, XmlView, normalize_space},
 };
 
@@ -255,11 +255,6 @@ fn evaluate_within(xml: &str, steps: usize) -> Result<(), FailureKind> {
 #[test]
 fn rules_that_compare_all_elements_with_each_other_are_stopped() {
     let stopped = Err(FailureKind::Limit("rule steps"));
-    let most = Limits::default().steps;
-    assert_eq!(
-        evaluate_within(&repeated("cac:PaymentMeans", 20_000), most),
-        stopped
-    );
     // One rule selects its elements again for each type code.
     let types = repeated("cbc:InvoiceTypeCode", 5_000);
     let payments =
@@ -273,13 +268,68 @@ fn rules_that_compare_all_elements_with_each_other_are_stopped() {
 }
 
 #[test]
+fn a_long_currency_is_normalized_once() {
+    let spaces = |name: &str, xml: &str| {
+        let start = xml.find(&format!("<cbc:{name}>")).unwrap() + name.len() + 6;
+        format!(
+            "{}{}{}",
+            &xml[..start],
+            " ".repeat(1_000_000),
+            &xml[start..]
+        )
+    };
+    let xml = spaces("DocumentCurrencyCode", &repeated("cac:InvoiceLine", 2_000));
+    assert_eq!(evaluate_within(&xml, Limits::default().steps / 4), Ok(()));
+}
+
+#[test]
+fn sums_that_all_totals_share_are_calculated_once() {
+    let most = Limits::default().steps;
+    let long = format!(">1.{}<", "7".repeat(390));
+    // Many totals next to many allowances and charges, and many currencies next to long totals.
+    let xml = repeated("cac:AllowanceCharge", 1_000);
+    let start = xml.find("<cac:LegalMonetaryTotal>").unwrap();
+    let end = xml.find("</cac:LegalMonetaryTotal>").unwrap() + "</cac:LegalMonetaryTotal>".len();
+    let totals = format!(
+        "{}{}{}",
+        &xml[..start],
+        xml[start..end].repeat(1_000),
+        &xml[end..]
+    );
+    let alone = |xml: &str, code: &str| {
+        let context = EvaluationContext {
+            instant: "2026-01-01T00:00:00Z".parse().unwrap(),
+            limits: Limits {
+                steps: most / 50,
+                ..Limits::default()
+            },
+        };
+        let result = evaluate_matching(xml, &context, |rule| rule.code == code);
+        result.map(|_| ()).map_err(|error| error.kind)
+    };
+    for code in ["BR-CO-11", "BR-CO-12"] {
+        assert_eq!(alone(&totals, code), Ok(()), "{code}");
+    }
+    let currencies = repeated("cbc:DocumentCurrencyCode", 1_000);
+    let start = currencies.find("<cac:LegalMonetaryTotal>").unwrap();
+    let (before, after) = currencies.split_at(start);
+    let currencies = format!("{before}{}", after.replacen(">1.00<", &long, 1));
+    assert_eq!(alone(&currencies, "BR-CO-15"), Ok(()));
+}
+
+#[test]
 fn an_invoice_with_many_lines_needs_a_small_part_of_the_steps() {
     let most = Limits::default().steps;
     // As many lines as an invoice that is signed can have.
     let lines = repeated("cac:InvoiceLine", 2_000);
-    assert_eq!(evaluate_within(&lines, most / 10), Ok(()));
-    let allowances = repeated("cac:AllowanceCharge", 2_000);
-    assert_eq!(evaluate_within(&allowances, most / 10), Ok(()));
+    assert_eq!(evaluate_within(&lines, most / 4), Ok(()));
+    for name in ["cac:AllowanceCharge", "cac:PaymentMeans"] {
+        assert_eq!(
+            evaluate_within(&repeated(name, 5_000), most / 4),
+            Ok(()),
+            "{name}"
+        );
+    }
 }
 
 #[test]
@@ -294,7 +344,7 @@ fn a_whole_number_that_the_schema_check_refuses_is_a_limit_here_too() {
 #[test]
 fn no_element_is_found_after_the_last_step() {
     let limits = Limits {
-        steps: 4,
+        steps: 6,
         ..Limits::default()
     };
     let view = XmlView::parse(&format!("<a xmlns=\"{CBC}\"><b/><b/></a>"), &limits).unwrap();

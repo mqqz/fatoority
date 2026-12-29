@@ -83,11 +83,10 @@ impl Context {
                 if !indicator(xml, node, false)? {
                     return Ok(false);
                 }
-                let parent = xml.node(node).parent.expect("selected line allowance");
+                let parent = xml.parent(node).expect("selected line allowance");
                 let excluded = xml.is(parent, CAC, "InvoiceLine")
                     && (xml
-                        .node(parent)
-                        .parent
+                        .parent(parent)
                         .is_some_and(|root| xml.is_document_root(root))
                         || indicator(xml, node, true)?);
                 Ok(!excluded)
@@ -257,14 +256,16 @@ pub(super) fn digits(value: &str) -> bool {
         std::sync::LazyLock::new(|| regex::Regex::new(r"^\p{Nd}+$").expect("constant regex"));
     DIGITS.is_match(value)
 }
-pub(super) fn has_transaction(xml: &XmlView, prefix: &str) -> bool {
-    // fn:matches searches anywhere, not just at the start or on TypeCode.
-    xml.elements().any(|(id, _)| {
-        xml.attribute(id, "", "name").is_some_and(|name| {
-            name.match_indices(prefix).any(|(offset, _)| {
-                let tail = &name[offset + prefix.len()..];
-                let five: String = tail.chars().take(5).collect();
-                five.chars().count() == 5 && digits(&five)
+pub(super) fn has_transaction(xml: &XmlView, prefix: &'static str) -> bool {
+    xml.once(prefix, || {
+        // fn:matches searches anywhere, not just at the start or on TypeCode.
+        xml.elements().any(|(id, _)| {
+            xml.attribute(id, "", "name").is_some_and(|name| {
+                name.match_indices(prefix).any(|(offset, _)| {
+                    let tail = &name[offset + prefix.len()..];
+                    let five: String = tail.chars().take(5).collect();
+                    five.chars().count() == 5 && digits(&five)
+                })
             })
         })
     })

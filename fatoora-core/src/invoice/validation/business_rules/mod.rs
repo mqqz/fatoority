@@ -33,7 +33,8 @@ pub(super) struct Limits {
     pub decimal_digits: usize,
     pub findings: usize,
     pub finding_bytes: usize,
-    /// Elements that the rules look at. The largest invoice that can be signed needs a tenth.
+    /// The work of the rules: a step is about one element that a rule looks at, or 8 bytes of a
+    /// text. The largest invoice that can be signed needs less than a quarter.
     pub steps: usize,
 }
 
@@ -252,10 +253,17 @@ fn evaluate_matching(
                     }));
                 }
             };
+            let mut same = None;
             for node in nodes {
                 let location = facts.location(rule.check, node);
                 let bytes = location.len() + rule.message.len();
-                let passed = view.within_steps(facts.passes(rule.check, node));
+                let passed = match same {
+                    Some(passed) => Ok(passed),
+                    None => view.within_steps(facts.passes(rule.check, node)),
+                };
+                if rule.check.ignores_context() {
+                    same = passed.as_ref().ok().copied();
+                }
                 let result = passed.and_then(|passed| {
                     if !passed && finding_count >= context.limits.findings {
                         Err(FailureKind::Limit("findings"))

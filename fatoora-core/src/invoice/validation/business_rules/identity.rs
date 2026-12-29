@@ -93,6 +93,15 @@ impl IdentityCheck {
         }
     }
 
+    /// Whether the test is about the whole document, and not about its context.
+    pub fn ignores_context(self) -> bool {
+        use IdentityCheck::*;
+        matches!(
+            self,
+            SellerVat | BuyerVat | BuyerPhone | ContactName | ContactNote | BuyerAdditionalStreet
+        )
+    }
+
     pub fn passes(self, xml: &XmlView, node: NodeId) -> Result<bool, FailureKind> {
         use IdentityCheck::*;
         let text = |path: &[_]| {

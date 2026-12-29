@@ -92,7 +92,7 @@ impl KsaFieldCheck {
                     == 1
             }
             BasePercentage | PercentageBase => {
-                let parent = xml.node(node).parent.expect("selected allowance child");
+                let parent = xml.parent(node).expect("selected allowance child");
                 let required = if matches!(self, BasePercentage) {
                     "MultiplierFactorNumeric"
                 } else {

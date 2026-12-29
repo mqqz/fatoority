@@ -54,7 +54,7 @@ impl KsaArithmeticCheck {
         use KsaArithmeticCheck::*;
         Ok(match self {
             LineInclusive => {
-                let line = xml.node(node).parent.expect("tax total parent");
+                let line = xml.parent(node).expect("tax total parent");
                 let actual = double(xml, &xml.path(node, &[b("RoundingAmount")]))?;
                 let tax = double(xml, &xml.path(node, &[b("TaxAmount")]))?;
                 let net = double(xml, &xml.path(line, &[b("LineExtensionAmount")]))?;

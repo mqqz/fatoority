@@ -15,7 +15,7 @@ fn run(check: K, body: &str) -> Result<Vec<bool>, FailureKind> {
     check
         .contexts(&xml)?
         .into_iter()
-        .map(|n| check.passes(&xml, n))
+        .map(|n| check.passes(&xml, n, &Default::default()))
         .collect()
 }
 #[test]

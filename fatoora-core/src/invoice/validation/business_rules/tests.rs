@@ -286,6 +286,74 @@ fn rule_metadata_matches_the_pinned_source_assertion_sites() {
     }
 }
 
+/// Whether an XPath test looks at its context: it has a path that starts neither with `/` nor
+/// with a variable that the test itself binds.
+fn looks_at_its_context(test: &str) -> bool {
+    use regex::Regex;
+    // Text, and predicates, which are about the nodes of the path before them.
+    let test = Regex::new("'[^']*'").unwrap().replace_all(test, "");
+    let test = Regex::new(r"\[[^\[\]]*\]").unwrap().replace_all(&test, "");
+    let bound = Regex::new(r"(?:every|some)\s+(\$[\w-]+)\s+in\s").unwrap();
+    let bound: Vec<_> = bound
+        .captures_iter(&test)
+        .map(|found| found[1].to_owned())
+        .collect();
+    let starts = Regex::new(r"(^|[^/\w.:-])(\$[\w-]+|@[\w:-]+|\w[\w-]*:[\w*-]+|\*|\.)").unwrap();
+    starts.captures_iter(&test).any(|found| {
+        let after = &test[found.get(0).unwrap().end()..];
+        !bound.iter().any(|variable| *variable == found[2]) && !after.starts_with('(')
+    })
+}
+
+#[test]
+fn only_a_test_that_the_catalog_has_for_the_whole_document_is_shared() {
+    let catalog: Value =
+        serde_json::from_slice(&std::fs::read(fixture_root().join("catalog.json")).unwrap())
+            .unwrap();
+    let looks_at_context = |rule: &metadata::Rule| {
+        let sources = catalog["sources"].as_array().unwrap();
+        let mut sites = sources
+            .iter()
+            .flat_map(|source| source["assertions"].as_array().unwrap());
+        let site = sites.find(|site| site["site"] == rule.site).unwrap();
+        // An `if` around the assertion counts too. A rule without one always fails.
+        let steps = site["control_flow"].as_array().unwrap();
+        let mut tests = steps.iter().filter_map(|step| {
+            let tag = step["tag"].as_str().unwrap();
+            tag.ends_with("}if")
+                .then(|| step["attributes"]["test"].as_str().unwrap())
+        });
+        tests.any(looks_at_its_context)
+    };
+    let shared: Vec<_> = metadata::RULES
+        .iter()
+        .filter(|rule| rule.check.ignores_context())
+        .collect();
+    assert!(shared.len() > 30, "{}", shared.len());
+    for rule in shared {
+        assert!(!looks_at_context(rule), "{}", rule.site);
+    }
+    // Rules of the same modules that would give wrong findings if they were shared.
+    for site in [
+        "ksa:037:BR-KSA-F-08",
+        "ksa:038:BR-KSA-F-09",
+        "ksa:039:BR-KSA-F-12",
+        "ksa:040:BR-KSA-F-13",
+        "ksa:042:BR-KSA-F-07",
+        "ksa:043:BR-KSA-F-10",
+        "ksa:044:BR-KSA-F-11",
+        "ksa:045:BR-KSA-F-06-C4",
+        "ksa:048:BR-KSA-F-06-C7",
+        "ksa:049:BR-KSA-F-06-C6",
+        "ksa:086:BR-KSA-F-06-C22",
+        "ksa:092:BR-KSA-07",
+    ] {
+        let mut rules = metadata::RULES.iter();
+        let rule = rules.find(|rule| rule.site == site).unwrap();
+        assert!(looks_at_context(rule), "{site}");
+    }
+}
+
 #[test]
 fn frozen_sdk_mutations_match_implemented_rules_with_documented_occurrences() {
     assert_frozen_corpus("mutations", 24);

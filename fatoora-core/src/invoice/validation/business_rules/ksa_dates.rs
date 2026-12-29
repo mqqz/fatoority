@@ -124,7 +124,7 @@ impl KsaDateCheck {
                 value <= today * DAY - zone_of_now
             }
             DeliveryOrder => {
-                let parent = xml.node(node).parent.expect("delivery child");
+                let parent = xml.parent(node).expect("delivery child");
                 let Some(actual) =
                     xml.singleton_text(&xml.path(parent, &[b("ActualDeliveryDate")]))?
                 else {

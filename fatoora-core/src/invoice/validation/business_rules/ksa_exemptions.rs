@@ -173,7 +173,7 @@ fn select_categories(
 fn standard_contexts(xml: &XmlView) -> Result<Vec<NodeId>, FailureKind> {
     let mut candidates = Vec::new();
     for node in xml.all_path(ALLOWANCE) {
-        let allowance = xml.node(node).parent.expect("selected tax category parent");
+        let allowance = xml.parent(node).expect("selected tax category parent");
         if indicator(xml, allowance, false)? || indicator(xml, allowance, true)? {
             candidates.push(node);
         }
