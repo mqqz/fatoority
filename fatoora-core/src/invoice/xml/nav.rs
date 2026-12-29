@@ -209,6 +209,7 @@ mod tests {
             ("a&#13;b", "a\rb"),
             ("a&#xD;&amp;\r", "a\r&\n"),
             ("a\r<![CDATA[\n&amp;\r]]>&amp;", "a\n\n&amp;\n&"),
+            ("a\r&amp;<![CDATA[b\r\n&lt;\r]]>c", "a\n&b\n&lt;\nc"),
             ("a\r<!--c\r-->&#13;<?p x\r?>&#x1F600;\r", "a\n\r\u{1f600}\n"),
         ] {
             let input = format!("<r xmlns:p='urn:p'>\r<p:v a='&amp;\r'>{source}</p:v>\r</r>");
