@@ -28,7 +28,7 @@ The WASM build uses getrandom's custom backend with Web Crypto. `check-wasm-impo
 
 ## WASM size
 
-The measured file is 4.171 MB raw and 1.765 MB gzipped. `scripts/build_js.py` selects `wasm-release` (`opt-level = "z"`, LTO, one codegen unit and symbol stripping), runs pinned Binaryen `wasm-opt -Oz`, and rejects artifacts above 4.25 MB raw or 1.8 MB gzip.
+The measured file is 3.972 MB raw and 1.695 MB gzipped. `scripts/build_js.py` selects `wasm-release` (`opt-level = "z"`, LTO, one codegen unit and symbol stripping), runs pinned Binaryen `wasm-opt -Oz`, and rejects artifacts above 4.05 MB raw or 1.8 MB gzip.
 
 The file grew by 0.3 MB with `xsd-schema` 0.4, which has more validation code. These would make it smaller, but were tried and left out: more `wasm-opt` passes (49 KB for 45 seconds more in each build), our own reader for CSR properties (156 KB, but `java-properties` is safer), and schemas without their documentation (121 KB, but the schemas stay complete and unmodified).
 
