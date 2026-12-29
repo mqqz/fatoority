@@ -449,6 +449,11 @@ The old names still work and are deprecated.
   (such as BR-KSA-84) now report a problem once, and not again for every standard-rated line,
   and validating an invoice with thousands of lines is several times faster. This applies to every
   binding and the command line.
+- Signing works with a certificate that states a default value which DER leaves out, such as
+  `critical FALSE` for an extension. It was read, but signing failed with
+  `SIGNATURE_CERTIFICATE_DIGEST`, because the digest came from another encoding of the
+  certificate. Every other certificate gives the same signed invoice as before. This applies to
+  every binding and the command line.
 - The invoice hash is right for XML with some rare line ends: an old Mac line end (a CR without
   LF) directly before or after a reference such as `&amp;`, and a CR in a processing instruction.
   ZATCA's SDK refused the invoice after signing, and the integrity check refused a valid one. The
