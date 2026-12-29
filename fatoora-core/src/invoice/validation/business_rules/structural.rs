@@ -4,6 +4,7 @@ use super::{
     identity::{optional_length, singleton_attribute},
     xml::{CAC, Name, NodeId, UBL, XmlView, a, b, normalize_space},
 };
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Context {
@@ -131,7 +132,11 @@ impl Requirement {
             Self::InvoiceLines => Ok(!xml.path(node, &[a("InvoiceLine")]).is_empty()
                 || !xml.path(node, &[a("CreditNoteLine")]).is_empty()),
             Self::TaxAccounting => {
-                let currencies = xml.path(node, &[b("TaxCurrencyCode")]);
+                let currencies: HashSet<_> = xml
+                    .path(node, &[b("TaxCurrencyCode")])
+                    .into_iter()
+                    .map(|id| xml.node(id).text.as_str())
+                    .collect();
                 if currencies.is_empty() {
                     return Ok(true);
                 }
@@ -145,7 +150,7 @@ impl Requirement {
                     }
                     for amount in amounts {
                         if let Some(currency) = xml.attribute(amount, "", "currencyID")
-                            && !currencies.iter().any(|&id| xml.node(id).text == currency)
+                            && !currencies.contains(currency)
                         {
                             return Ok(false);
                         }

@@ -5,7 +5,7 @@ use super::{
     structural::has_transaction,
     xml::{CAC, CBC, Name, NodeId, UBL, XmlView, a, b, normalize_space},
 };
-use std::sync::LazyLock;
+use std::{collections::HashSet, sync::LazyLock};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum KsaBuyerCheck {
@@ -305,7 +305,10 @@ impl KsaBuyerCheck {
                 if !has_summary(xml) {
                     return Ok(true);
                 }
-                let parties = xml.all_path(&[a("AccountingCustomerParty"), a("Party")]);
+                let parties: HashSet<_> = xml
+                    .all_path(&[a("AccountingCustomerParty"), a("Party")])
+                    .into_iter()
+                    .collect();
                 let names = xml
                     .all_path(&[a("PartyLegalEntity"), b("RegistrationName")])
                     .into_iter()

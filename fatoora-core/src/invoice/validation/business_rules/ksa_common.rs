@@ -5,6 +5,7 @@ use super::{
     structural::{has_transaction, indicator},
     xml::{CAC, Name, NodeId, XmlView, a, b, normalize_space},
 };
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum KsaCommonCheck {
@@ -144,13 +145,12 @@ impl KsaCommonCheck {
             DifferentVatNumbers => {
                 let supplier = xml.path(node, &vat_path("AccountingSupplierParty"));
                 let buyer = xml.path(node, &vat_path("AccountingCustomerParty"));
+                let texts = |nodes: &[NodeId]| -> HashSet<_> {
+                    nodes.iter().map(|&id| &xml.node(id).text).collect()
+                };
                 Ok(!(nonempty(xml, &supplier)
                     && nonempty(xml, &buyer)
-                    && supplier.iter().any(|&seller| {
-                        buyer
-                            .iter()
-                            .any(|&buyer| xml.node(seller).text == xml.node(buyer).text)
-                    })))
+                    && !texts(&supplier).is_disjoint(&texts(&buyer))))
             }
             SellerVat => {
                 if !nonempty(xml, &xml.path(node, &vat_path("AccountingSupplierParty"))) {

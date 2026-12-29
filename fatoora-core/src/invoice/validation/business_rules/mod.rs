@@ -33,6 +33,8 @@ pub(super) struct Limits {
     pub decimal_digits: usize,
     pub findings: usize,
     pub finding_bytes: usize,
+    /// Elements that the rules look at. The largest invoice that can be signed needs a tenth.
+    pub steps: usize,
 }
 
 impl Default for Limits {
@@ -46,6 +48,7 @@ impl Default for Limits {
             decimal_digits: 4096,
             findings: 10_000,
             finding_bytes: 8 * 1024 * 1024,
+            steps: 50_000_000,
         }
     }
 }
@@ -236,7 +239,7 @@ fn evaluate_matching(
             .iter()
             .filter(|r| r.source == source && include(r))
         {
-            let nodes = match facts.contexts(rule.check) {
+            let nodes = match view.within_steps(facts.contexts(rule.check)) {
                 Ok(nodes) => nodes,
                 Err(kind) => {
                     report.stages[index].status = StageStatus::EvaluationFailed;
@@ -252,7 +255,8 @@ fn evaluate_matching(
             for node in nodes {
                 let location = facts.location(rule.check, node);
                 let bytes = location.len() + rule.message.len();
-                let result = facts.passes(rule.check, node).and_then(|passed| {
+                let passed = view.within_steps(facts.passes(rule.check, node));
+                let result = passed.and_then(|passed| {
                     if !passed && finding_count >= context.limits.findings {
                         Err(FailureKind::Limit("findings"))
                     } else if !passed

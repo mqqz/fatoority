@@ -7,7 +7,7 @@ use super::{
     xml::{CAC, CBC, NodeId, UBL, XmlView, normalize_space},
 };
 use crate::Timestamp;
-use std::cell::OnceCell;
+use std::{cell::OnceCell, collections::HashSet};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Check {
@@ -99,11 +99,14 @@ impl<'a> Facts<'a> {
                 .collect(),
             Check::TaxSum => xml.children(0, CAC, "TaxTotal"),
             Check::TaxScale(currency) => {
-                let currencies = if currency == "DocumentCurrencyCode" {
+                let currencies: HashSet<_> = if currency == "DocumentCurrencyCode" {
                     &self.document_currencies
                 } else {
                     &self.tax_currencies
-                };
+                }
+                .iter()
+                .map(|&currency| xml.node(currency).text.as_str())
+                .collect();
                 xml.all(CBC, "TaxAmount")
                     .into_iter()
                     .filter(|&id| {
@@ -113,11 +116,9 @@ impl<'a> Facts<'a> {
                                     .node(parent)
                                     .parent
                                     .is_some_and(|invoice| xml.is(invoice, UBL, "Invoice"))
-                        }) && xml.attribute(id, "", "currencyID").is_some_and(|value| {
-                            currencies
-                                .iter()
-                                .any(|&currency| xml.node(currency).text == value)
-                        })
+                        }) && xml
+                            .attribute(id, "", "currencyID")
+                            .is_some_and(|value| currencies.contains(value))
                     })
                     .collect()
             }
@@ -131,7 +132,7 @@ impl<'a> Facts<'a> {
                 super::ksa_currency::KsaCurrencyCheck::CurrencyCode.location(self.xml, node),
             )
         } else {
-            std::borrow::Cow::Borrowed(&self.xml.node(node).location)
+            std::borrow::Cow::Borrowed(self.xml.location(node))
         }
     }
 

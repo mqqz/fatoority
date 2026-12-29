@@ -103,11 +103,11 @@ impl KsaCurrencyCheck {
         Ok(nodes)
     }
     pub fn location(self, xml: &XmlView, node: NodeId) -> String {
-        let path = &xml.node(node).location;
+        let path = xml.location(node);
         if matches!(self, Self::CurrencyCode) && !xml.is(node, CBC, "DocumentCurrencyCode") {
             format!("{path}/@currencyID")
         } else {
-            path.clone()
+            path.to_owned()
         }
     }
     pub fn passes(self, xml: &XmlView, node: NodeId) -> Result<bool, FailureKind> {

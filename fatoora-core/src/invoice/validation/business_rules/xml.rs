@@ -1,7 +1,8 @@
 //! Immutable view of the original XML, without an invoice model round trip.
 use super::{FailureKind, Limits};
+use crate::invoice::xml::lexical::{self, XmlError, XmlLimits};
 use roxmltree::Node;
-use std::collections::HashMap;
+use std::{cell::Cell, collections::HashMap};
 
 pub(super) const UBL: &str = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
 pub(super) const CREDIT_NOTE: &str = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2";
@@ -30,21 +31,31 @@ pub(super) struct Element {
     attributes: HashMap<(String, String), String>,
 }
 
+/// Reading this much text counts as one step.
+const STEP_BYTES: usize = 64;
+
 #[derive(Debug)]
 pub(super) struct XmlView {
     nodes: Vec<Element>,
     /// The elements with each local name, in document order. A rule looks names up for
     /// every context, so scanning the document each time would be quadratic.
     by_name: HashMap<String, Vec<NodeId>>,
+    /// How many elements the rules have looked at, see `is_exhausted`.
+    steps: Cell<usize>,
+    max_steps: usize,
 }
 
 impl XmlView {
     pub fn parse(input: &str, limits: &Limits) -> Result<Self, FailureKind> {
-        let document = parse_document(input, limits)?;
+        let input = lexical::with_line_feeds(input, &limits.xml())?;
+        let document = lexical::document_with_limits(&input, &limits.xml())?;
+        lexical::check_values(&document)?;
         let root = document.root_element();
         let mut view = Self {
             nodes: Vec::new(),
             by_name: HashMap::new(),
+            steps: Cell::new(0),
+            max_steps: limits.steps,
         };
         view.copy_element(root, None, "", 1, &mut 0, limits)?;
         Ok(view)
@@ -137,14 +148,46 @@ impl XmlView {
         Ok(id)
     }
 
+    /// Many rules look at other elements for each of their contexts. When the steps are used up, no element is found any more, so
+    /// that the rule ends soon, and its result means nothing.
+    fn is_exhausted(&self) -> bool {
+        self.steps.get() > self.max_steps
+    }
+    /// The result of a rule, if there were enough steps for it.
+    pub fn within_steps<T>(&self, result: Result<T, FailureKind>) -> Result<T, FailureKind> {
+        if self.is_exhausted() {
+            return Err(FailureKind::Limit("rule steps"));
+        }
+        result
+    }
+    fn count_steps(&self, steps: usize) {
+        self.steps.set(self.steps.get().saturating_add(steps));
+    }
+
     pub fn node(&self, id: NodeId) -> &Element {
-        &self.nodes[id]
+        let node = &self.nodes[id];
+        // The caller may read the whole text.
+        self.count_steps(1 + node.text.len() / STEP_BYTES);
+        node
+    }
+    pub fn location(&self, id: NodeId) -> &str {
+        &self.nodes[id].location
     }
     pub fn elements(&self) -> impl Iterator<Item = (NodeId, &Element)> {
-        self.nodes.iter().enumerate()
+        self.count_steps(self.nodes.len());
+        let found = if self.is_exhausted() {
+            &[][..]
+        } else {
+            &self.nodes
+        };
+        found.iter().enumerate()
     }
     pub fn all(&self, namespace: &str, name: &str) -> Vec<NodeId> {
         let named = self.by_name.get(name).map_or(&[][..], Vec::as_slice);
+        self.count_steps(1 + named.len());
+        if self.is_exhausted() {
+            return Vec::new();
+        }
         named
             .iter()
             .copied()
@@ -152,14 +195,18 @@ impl XmlView {
             .collect()
     }
     pub fn is(&self, id: NodeId, namespace: &str, name: &str) -> bool {
-        self.node(id).namespace == namespace && self.node(id).name == name
+        self.nodes[id].namespace == namespace && self.nodes[id].name == name
     }
     pub fn is_document_root(&self, id: NodeId) -> bool {
         id == 0 && (self.is(id, UBL, "Invoice") || self.is(id, CREDIT_NOTE, "CreditNote"))
     }
     pub fn children(&self, id: NodeId, namespace: &str, name: &str) -> Vec<NodeId> {
-        self.node(id)
-            .children
+        let children = &self.nodes[id].children;
+        self.count_steps(1 + children.len());
+        if self.is_exhausted() {
+            return Vec::new();
+        }
+        children
             .iter()
             .copied()
             .filter(|&id| self.is(id, namespace, name))
@@ -189,10 +236,11 @@ impl XmlView {
         nodes
     }
     pub fn attribute(&self, id: NodeId, namespace: &str, name: &str) -> Option<&str> {
-        self.node(id)
+        let value = self.nodes[id]
             .attributes
-            .get(&(namespace.to_owned(), name.to_owned()))
-            .map(String::as_str)
+            .get(&(namespace.to_owned(), name.to_owned()))?;
+        self.count_steps(1 + value.len() / STEP_BYTES);
+        Some(value)
     }
     pub fn singleton_text(&self, nodes: &[NodeId]) -> Result<Option<&str>, FailureKind> {
         match nodes {
@@ -203,25 +251,25 @@ impl XmlView {
     }
 }
 
-fn parse_document<'a>(
-    input: &'a str,
-    limits: &Limits,
-) -> Result<roxmltree::Document<'a>, FailureKind> {
-    use crate::invoice::xml::lexical::{self, XmlError, XmlLimits};
-    lexical::document_with_limits(
-        input,
-        &XmlLimits {
-            xml_bytes: limits.xml_bytes,
-            elements: limits.elements,
-            dom_nodes: limits.dom_nodes,
-            depth: limits.depth,
-        },
-    )
-    .map_err(|error| match error {
-        XmlError::InvalidXml(message) => FailureKind::InvalidXml(message),
-        XmlError::UnsupportedXml(message) => FailureKind::UnsupportedXml(message),
-        XmlError::Limit(limit) => FailureKind::Limit(limit),
-    })
+impl Limits {
+    fn xml(&self) -> XmlLimits {
+        XmlLimits {
+            xml_bytes: self.xml_bytes,
+            elements: self.elements,
+            dom_nodes: self.dom_nodes,
+            depth: self.depth,
+        }
+    }
+}
+
+impl From<XmlError> for FailureKind {
+    fn from(error: XmlError) -> Self {
+        match error {
+            XmlError::InvalidXml(message) => Self::InvalidXml(message),
+            XmlError::UnsupportedXml(message) => Self::UnsupportedXml(message),
+            XmlError::Limit(limit) => Self::Limit(limit),
+        }
+    }
 }
 
 pub(super) fn is_xml_space(c: char) -> bool {
