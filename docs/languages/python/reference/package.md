@@ -6,7 +6,7 @@ description: How the fatoority Python package works. Supported versions, Python 
 # Python package
 
 The package is `fatoority`, and you import it as `fatoora`. It has wheels for CPython 3.10 to
-3.13.
+3.14. Python 3.14 needs fatoority 0.9.
 
 ## Values
 

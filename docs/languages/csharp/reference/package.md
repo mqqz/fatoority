@@ -16,7 +16,9 @@ Framework is not supported.
 | `win-x64` | Windows on x86-64 |
 | `osx-arm64` | macOS on Apple silicon |
 
-NuGet puts the native library in the right place for you.
+NuGet puts the native library in the right place for you. Windows also needs the
+[Microsoft Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+for x64. Many computers have it already.
 
 ## Values
 
@@ -90,7 +92,6 @@ with the same arguments:
 | `HeadersJson` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
 | `Body()` | `Bytes`. Copy them with `ToArray()`. |
 | `DecodeResponse(response)` | The credentials or the response. It throws for a refused request. |
-| `Decode(status, body)` | The same, without the headers |
 
 ```csharp
 using var request = client.PrepareReportSimplifiedInvoice(invoice, credentials);

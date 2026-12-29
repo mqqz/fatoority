@@ -39,7 +39,7 @@ this the copy keeps the exact value, from `to_json` in the bridge. Such a class 
 ### Take a time
 
 A time argument is RFC 3339 text in the bridge. C#, Kotlin and JavaScript convert their own time type to it and leave
-the rules, such as UTC and whole seconds for the issue time, to Rust.
+the rules, such as Riyadh time and whole seconds for the issue time, to Rust.
 
 ### Return strings
 

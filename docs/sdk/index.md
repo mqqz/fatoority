@@ -14,7 +14,7 @@ connection after the install.
 
 === "Python"
 
-    You need Python 3.10 to 3.13.
+    You need Python 3.10 to 3.14. Python 3.14 needs fatoority 0.9.
 
     ```sh
     python -m venv .venv

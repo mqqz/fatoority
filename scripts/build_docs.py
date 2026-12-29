@@ -24,6 +24,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/docs"))
 from languages import CONFIG, LANGUAGES, sources, url  # noqa: E402
+from plain_markdown import leftover  # noqa: E402
 
 SITE = ROOT / "site"
 BASE = "https://docs.fatoority.com"
@@ -100,13 +101,17 @@ def write_redirects():
         path.write_text(text, encoding="utf-8")
 
 
+def built(address, name="index.html"):
+    return (SITE / address.removeprefix(f"{BASE}/") / name).read_text(encoding="utf-8")
+
+
 def trim_sitemap(slug):
-    """Leave out type pages, which are not indexed, and pages whose canonical is another language's."""
+    """Leave out pages with `noindex`, and pages whose canonical is another language's."""
     path = SITE / slug / "sitemap.xml"
     keep = []
     for entry in re.findall(r"\s*<url>.*?</url>", path.read_text(encoding="utf-8"), re.S):
         address = re.search(r"<loc>(.*?)</loc>", entry)[1]
-        page = (SITE / address.removeprefix(f"{BASE}/") / "index.html").read_text(encoding="utf-8")
+        page = built(address)
         if f'<link rel="canonical" href="{address}">' in page and 'content="noindex"' not in page:
             keep.append(entry)
     path.write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
@@ -115,30 +120,50 @@ def trim_sitemap(slug):
 
 
 def write_llms():
-    """llms.txt: the pages with their descriptions, for coding assistants (llmstxt.org)."""
-    def entries(sitemap):
+    """llms.txt lists the pages for coding assistants (llmstxt.org), and llms-full.txt holds a language's main pages."""
+    def entries(sitemap, short):
         for address in re.findall(r"<loc>(.*?)</loc>", (SITE / sitemap).read_text(encoding="utf-8")):
-            page = (SITE / address.removeprefix(f"{BASE}/") / "index.html").read_text(encoding="utf-8")
-            title = re.search(r"<title>(.*?) - fatoority.*?</title>", page)[1]
+            page = built(address)
+            title = html.unescape(re.search(r"<title>(.*?)</title>", page)[1])
+            title = re.sub(rf" - (?:fatoority.*|{re.escape(short)})$", "", title)
             text = re.search(r'<meta name="description" content="(.*?)"', page)[1]
-            yield f"- [{html.unescape(title)}]({address}): {html.unescape(text)}"
+            yield f"- [{title}]({address}index.md): {html.unescape(text)}"
 
     about = ("> fatoority is an open-source SDK and command-line tool for ZATCA Phase 2 (Fatoora) e-invoicing in Saudi "
              "Arabia. It creates, signs, validates and submits invoices, and is not affiliated with ZATCA.\n")
+    note = "The links open Markdown. Without `index.md` at the end, they open the web page.\n"
     for slug, entry in LANGUAGES.items():
+        full = "\n---\n\n".join([f"# {entry['title']}: full documentation\n\n{about}",
+                                *(built(f"{slug}/{url(page)}", "index.md") for page in main_pages(slug))])
+        (SITE / slug / "llms-full.txt").write_text(full, encoding="utf-8")
+        size = round(len(full.encode()) / 1000)
         (SITE / slug / "llms.txt").write_text("\n".join(
-            [f"# {entry['title']}", "", about, "## Pages", "", *entries(f"{slug}/sitemap.xml")]) + "\n", encoding="utf-8")
+            [f"# {entry['title']}", "", about, note, "## Everything in one file", "",
+             f"- [Full documentation]({BASE}/{slug}/llms-full.txt): The text of the guides and the reference, about {size} KB",
+             "", "## Pages", "", *entries(f"{slug}/sitemap.xml", entry["short"])]) + "\n", encoding="utf-8")
     languages = [f"- [{entry['name']}]({BASE}/{slug}/llms.txt): {entry['description']}" for slug, entry in LANGUAGES.items()]
     (SITE / "llms.txt").write_text("\n".join(
         ["# fatoority", "", about, "Read the file for your language only.", "", "## Languages", "", *languages, "",
-         "## Project", "", *entries("sitemap-root.xml")]) + "\n", encoding="utf-8")
+         "## Project", "", note, *entries("sitemap-root.xml", "")]) + "\n", encoding="utf-8")
+
+
+def main_pages(slug):
+    """A language's pages in the order of the menu, without the list of types and the older upgrade pages."""
+    def targets(items):
+        for item in items:
+            for target in item.values():
+                yield from targets(target) if isinstance(target, list) else [target]
+
+    nav = yaml.safe_load((ROOT / "mkdocs.language.yml").read_text(encoding="utf-8"))["nav"]
+    pages = [page for page in targets(nav) if page in sources(slug)]
+    upgrades = [page for page in pages if page.startswith("upgrading/")]  # The newest is first.
+    return [page for page in pages if page not in upgrades[1:]]
 
 
 def write_sitemap():
-    for slug in LANGUAGES:
+    for slug in ("", *LANGUAGES):
         trim_sitemap(slug)
     (SITE / "sitemap.xml").replace(SITE / "sitemap-root.xml")
-    (SITE / "sitemap.xml.gz").unlink(missing_ok=True)
     entries = [f"{BASE}/sitemap-root.xml"] + [f"{BASE}/{slug}/sitemap.xml" for slug in LANGUAGES]
     (SITE / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -172,6 +197,37 @@ def check_links():
                     anchors[target] = set(re.findall(r'\bid="([^"]+)"', pages[target]))
                 if html.escape(unquote(parts.fragment)) not in anchors[target]:
                     problems.append(f"{page}: no anchor {link}")
+    return problems
+
+
+def check_titles():
+    """Search results need a short title that no other page has."""
+    seen, problems = {}, []
+    for sitemap in ("sitemap-root.xml", *(f"{slug}/sitemap.xml" for slug in LANGUAGES)):
+        for address in re.findall(r"<loc>(.*?)</loc>", (SITE / sitemap).read_text(encoding="utf-8")):
+            title = html.unescape(re.search(r"<title>(.*?)</title>", built(address))[1])
+            if len(title) > 60:
+                problems.append(f"{address}: the title has {len(title)} characters, more than 60: {title}")
+            if title in seen:
+                problems.append(f"{address}: same title as {seen[title]}: {title}")
+            seen[title] = address
+    return problems
+
+
+def check_markdown():
+    """The Markdown copies must hold plain Markdown, and links that work."""
+    problems = []
+    for path in SITE.rglob("index.md"):
+        text = path.read_text(encoding="utf-8")
+        page = "/" + path.relative_to(SITE).as_posix()
+        for link in set(re.findall(rf"\]\({BASE}(/[^)\s#]*)", text)):
+            target = SITE / link.lstrip("/")
+            if not target.is_file() and not (target / "index.html").is_file():
+                problems.append(f"{page}: broken link {link}")
+        if left := leftover(text):
+            problems.append(f"{page}: not plain Markdown: {left}")
+        if "\n\nSource: " not in text:
+            problems.append(f"{page}: no title")
     return problems
 
 
@@ -230,7 +286,7 @@ def main():
         write_redirects()
         write_sitemap()
         write_llms()
-        failed = check_links() + check_languages()
+        failed = check_links() + check_markdown() + check_titles() + check_languages()
     if failed:
         print("\n".join(failed), file=sys.stderr)
         print(f"{len(failed)} problems", file=sys.stderr)
