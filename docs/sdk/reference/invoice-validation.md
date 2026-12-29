@@ -593,5 +593,5 @@ does not come near them.
   no such values, so the length of its texts does not matter.
 - The schema check stops after 1,000 errors, or after 8 MiB of messages. Its last error then says so. Correct the
   errors that you have and check again.
-- The ZATCA check stops with `capacity_exceeded` after 10,000 findings, or when the rules have to compare too many
-  elements with each other.
+- The ZATCA check stops with `capacity_exceeded` after 10,000 findings, when the rules have to compare too many elements
+  with each other, or for a number with more than 400 digits, also as an intermediate result.

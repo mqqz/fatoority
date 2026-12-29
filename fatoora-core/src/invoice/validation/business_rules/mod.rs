@@ -46,7 +46,7 @@ impl Default for Limits {
             dom_nodes: 400_000,
             depth: 128,
             retained_bytes: crate::invoice::xml::constants::MAX_XML_RETAINED_BYTES,
-            decimal_digits: 4096,
+            decimal_digits: 400,
             findings: 10_000,
             finding_bytes: 8 * 1024 * 1024,
             steps: 50_000_000,

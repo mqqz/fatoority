@@ -52,12 +52,12 @@ The recorded foreign-currency builder case fails the SDK rule requiring SAR as V
 | Words of values with `xsi:type` | 1,000,000 |
 | Schema errors | 1,000, with 8 MiB of text |
 | Retained XML data | 64 MiB |
-| Decimal digits | 4,096 |
+| Decimal digits | 400 |
 | Year of an issue date, before or after the year 0 | 999,999 |
 | Document or tax currency code | 4,096 bytes |
 | Findings | 10,000 |
 | Finding data | 8 MiB |
-| Elements that the rules look at | 50,000,000 |
+| Steps of the rules: an element that a rule looks at, or 8 bytes of its text | 50,000,000 |
 
 
 Exceeding a limit produces an execution error, potentially with a partial report. Schema errors are the exception: the check stops and reports the ones that it found, with a last one that says so. DTD declarations in invoice input are rejected. See [error details](/rust/reference/errors/#local-zatca-execution-failures).
