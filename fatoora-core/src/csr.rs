@@ -199,21 +199,15 @@ impl Criticality for TemplateNameExtension {
 }
 
 impl Environment {
-    const fn as_template_bytes(&self) -> &'static [u8] {
-        match self {
-            Environment::NonProduction => b"TSTZATCA-Code-Signing",
-            Environment::Simulation => b"PREZATCA-Code-Signing",
-            Environment::Production => b"ZATCA-Code-Signing",
-        }
-    }
-
-    fn to_extension(self) -> Result<TemplateNameExtension, CsrError> {
-        let bytes = self.as_template_bytes();
+    fn template_name_extension(self) -> TemplateNameExtension {
+        let name = match self {
+            Environment::NonProduction => "TSTZATCA-Code-Signing",
+            Environment::Simulation => "PREZATCA-Code-Signing",
+            Environment::Production => "ZATCA-Code-Signing",
+        };
         // The SDK encodes the template's inner value as ASN.1 UTF8String.
         // Extension itself supplies the surrounding OCTET STRING.
-        Ok(TemplateNameExtension(
-            String::from_utf8(bytes.to_vec()).expect("ASCII template name"),
-        ))
+        TemplateNameExtension(name.to_owned())
     }
 }
 
@@ -474,11 +468,6 @@ impl Csr {
         key.verifying_key()
             .verify(&signed, &signature.normalize_s())
             .map_err(|_| invalid("the request is not signed by the key that it names".to_owned()))
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn inner(&self) -> &CertReq {
-        &self.inner
     }
 }
 
@@ -820,13 +809,6 @@ impl CsrProperties {
         })
     }
 
-    fn generate_template_name_extension(
-        &self,
-        env: Environment,
-    ) -> Result<TemplateNameExtension, CsrError> {
-        env.to_extension()
-    }
-
     fn generate_san_extension(&self) -> Result<SubjectAltName, CsrError> {
         let name = name::Name::from_str(&format!(
             "businessCategory={},registeredAddress={},title={},uid={},sn={}",
@@ -887,7 +869,7 @@ impl CsrProperties {
         env: Environment,
     ) -> Result<PendingCsrSignature, CsrError> {
         let subject = self.generate_subject()?;
-        let asn1_extension = self.generate_template_name_extension(env)?;
+        let asn1_extension = env.template_name_extension();
         let san_extension = self.generate_san_extension()?;
 
         let mut csr_builder = RequestBuilder::new(subject).map_err(|e| CsrError::RequestBuild {
