@@ -4,6 +4,7 @@ use super::{
     ZatcaValidationReport, integrity_xml,
 };
 use crate::certificate::Certificate;
+use crate::invoice::sign::sha256_hex;
 use crate::invoice::xml::{
     lexical,
     nav::{self, Nodes},
@@ -14,7 +15,6 @@ use k256::{
     pkcs8::DecodePublicKey,
 };
 use roxmltree::{Document, Node};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use x509_cert::der::Encode;
 const UBL: &str = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
@@ -372,7 +372,7 @@ fn signature_with(xml: &Xml<'_>, input: &str, verify: VerifySignature) -> Checke
         ));
     }
     let preimage = integrity_xml::properties_preimage(input).map_err(CheckError::Backend)?;
-    let expected = format!("{:x}", Sha256::digest(preimage.as_bytes()));
+    let expected = sha256_hex(preimage.as_bytes());
     if decode(
         &xml.text(&ref_path.children(DS, "DigestValue"))?,
         64,
@@ -434,10 +434,7 @@ fn signature_with(xml: &Xml<'_>, input: &str, verify: VerifySignature) -> Checke
             .children(DS, "DigestMethod"),
         SHA256,
     )?;
-    let digest = format!(
-        "{:x}",
-        Sha256::digest(Base64::encode_string(&certificate_bytes).as_bytes())
-    );
+    let digest = sha256_hex(Base64::encode_string(&certificate_bytes).as_bytes());
     if decode(
         &xml.text(
             &certificate_properties

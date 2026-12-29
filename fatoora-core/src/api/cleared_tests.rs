@@ -1,6 +1,7 @@
 use super::*;
 use crate::ErrorKind;
 use crate::api::{HttpResponse, InvoiceOutcome};
+use crate::invoice::sign::sha256_hex;
 use crate::invoice::validation::integrity::cleared::qr_code;
 use crate::invoice::xml::canonicalize::properties_preimage;
 use ClearedInvoiceProblem as Problem;
@@ -116,8 +117,7 @@ fn stamped() -> String {
     let hash = Base64::decode_vec(submitted().invoice_hash().as_str()).unwrap();
     let signature: Signature = SigningKey::from_slice(&[7; 32]).unwrap().sign(&hash);
     let signature = Base64::encode_string(signature.to_der().as_bytes());
-    let hex =
-        |bytes: &[u8]| Base64::encode_string(format!("{:x}", Sha256::digest(bytes)).as_bytes());
+    let hex = |bytes: &[u8]| Base64::encode_string(sha256_hex(bytes).as_bytes());
 
     let mut xml = sandbox_xml();
     for (open, index, text) in [
@@ -506,8 +506,8 @@ fn an_unknown_kind_of_signature_is_unsupported() {
     let xml = stamped();
     // The issuer name can be written in more than one way.
     let issuer = with_text(&xml, "<ds:X509IssuerName>", 0, "CN=Other");
-    let digest = Sha256::digest(properties_preimage(&issuer).unwrap().as_bytes());
-    let digest = Base64::encode_string(format!("{digest:x}").as_bytes());
+    let digest = sha256_hex(properties_preimage(&issuer).unwrap().as_bytes());
+    let digest = Base64::encode_string(digest.as_bytes());
     let issuer = with_text(&issuer, "<ds:DigestValue>", 1, &digest);
     assert_eq!(signature_problem(&issuer), Problem::UnsupportedSignature);
     for (old, new) in [

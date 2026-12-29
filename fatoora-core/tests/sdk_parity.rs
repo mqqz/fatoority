@@ -25,7 +25,7 @@ fn corpus_integrity_and_required_inventory() {
     for (path, expected) in m["artifacts"].as_object().unwrap() {
         let bytes = fs::read(root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
         assert_eq!(
-            format!("{:x}", Sha256::digest(&bytes)),
+            checks::sha256_hex(&bytes),
             expected.as_str().unwrap(),
             "{path}"
         );
@@ -628,7 +628,7 @@ fn typed_capture_inventory_and_checksums_are_required_offline() {
     for (path, expected) in m["artifacts"].as_object().unwrap() {
         let bytes = fs::read(directory.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
         assert_eq!(
-            format!("{:x}", Sha256::digest(bytes)),
+            checks::sha256_hex(&bytes),
             expected.as_str().unwrap(),
             "{path}"
         );

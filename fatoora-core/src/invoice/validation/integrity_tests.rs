@@ -42,8 +42,7 @@ fn replace_text(input: &str, path: &str, value: &str) -> String {
 
 fn refresh_properties_digest(input: &str) -> String {
     let preimage = independent::properties_preimage(input).unwrap();
-    let digest =
-        Base64::encode_string(format!("{:x}", Sha256::digest(preimage.as_bytes())).as_bytes());
+    let digest = Base64::encode_string(sha256_hex(preimage.as_bytes()).as_bytes());
     replace_text(
         input,
         "//ds:Reference[@URI='#xadesSignedProperties']/ds:DigestValue",
@@ -223,8 +222,7 @@ fn signature_namespace_aliases_preserve_reference_and_certificate_binding() {
     .replace("xmlns:ds=", "xmlns:sigds=")
     .replace("xades:", "properties:")
     .replace("xmlns:xades=", "xmlns:properties=");
-    let digest =
-        Base64::encode_string(format!("{:x}", Sha256::digest(preimage.as_bytes())).as_bytes());
+    let digest = Base64::encode_string(sha256_hex(preimage.as_bytes()).as_bytes());
     let aliased = replace_text(
         &aliased,
         "//ds:Reference[@URI='#xadesSignedProperties']/ds:DigestValue",
@@ -413,11 +411,7 @@ fn frozen_official_sdk_integrity_mutations_match_declared_native_policy() {
     );
     for (relative, digest) in manifest["artifacts"].as_object().unwrap() {
         let bytes = fs::read(corpus.join(relative)).unwrap();
-        assert_eq!(
-            format!("{:x}", Sha256::digest(bytes)),
-            digest.as_str().unwrap(),
-            "{relative}"
-        );
+        assert_eq!(sha256_hex(&bytes), digest.as_str().unwrap(), "{relative}");
     }
     let cases = manifest["cases"].as_array().unwrap();
     assert_eq!(cases.len(), 40);

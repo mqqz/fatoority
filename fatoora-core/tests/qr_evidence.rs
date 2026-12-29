@@ -5,7 +5,6 @@ mod independent;
 use base64ct::{Base64, Encoding};
 use fatoora_core::invoice::sign::InvoiceSigner;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::{fs, path::Path};
 
 #[test]
@@ -46,7 +45,7 @@ fn generated_fields_match_recorded_sdk_and_explicit_currency_policy() {
             fs::read_to_string(root.join(format!("sdk-parity/cases/{name}/input.xml"))).unwrap()
         };
         assert_eq!(
-            format!("{:x}", Sha256::digest(input.as_bytes())),
+            independent::sha256_hex(input.as_bytes()),
             case["input_sha256"],
             "{name}"
         );

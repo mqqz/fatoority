@@ -832,7 +832,7 @@ The old names still work and are deprecated.
 #### Changed
 
 - The first schema check takes about 0.17 seconds instead of 0.4. The WASM file is
-  larger: 4.17 MB instead of 3.89 MB, or 1.77 MB instead of 1.65 MB with gzip.
+  larger: 3.98 MB instead of 3.89 MB, or 1.70 MB instead of 1.65 MB with gzip.
 - The `license` field is `MIT OR Apache-2.0`, which covers the project's own
   code. The rules derived from ZATCA's SDK keep their own terms, as before; see
   `THIRD_PARTY_NOTICES.md` in the package.
