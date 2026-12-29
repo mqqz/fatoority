@@ -86,7 +86,7 @@ Shows who a certificate belongs to, when it expires, its VAT number and the invo
 fatoora cert-info --cert certificate.pem
 ```
 
-It does not check whether ZATCA trusts the certificate. The certificate can also come from ZATCA's answer to a
+It does not check whether ZATCA trusts the certificate. The certificate can also come from ZATCA's response to a
 [request for credentials](../guides/api.md#get-credentials). This saves it for `sign`:
 
 ```sh
@@ -96,11 +96,11 @@ fatoora cert-info --credentials credentials.json --format pem > certificate.pem
 | Option | Meaning |
 | --- | --- |
 | `--cert <file>` | The certificate. |
-| `--credentials <file>` | In place of `--cert`: ZATCA's JSON answer, with the certificate in its `binarySecurityToken`. The answer to a renewal works too, but with two tokens it is an error. |
+| `--credentials <file>` | In place of `--cert`: ZATCA's JSON response, with the certificate in its `binarySecurityToken`. The response to a renewal works too, but with two tokens it is an error. |
 | `--cert-format` | `pem` (default) or `der`, for `--cert`. |
 | `--format` | `text` (default), `json`, or `pem` for the certificate itself. |
 
-If the answer to a renewal has `"dispositionMessage": "NOT_COMPLIANT"`, its certificate belongs to temporary
+If the response to a renewal has `"dispositionMessage": "NOT_COMPLIANT"`, its certificate belongs to temporary
 compliance credentials, and the command warns you. Only sign your sample invoices with it. To sign real ones, get the
 production credentials first.
 
@@ -131,7 +131,7 @@ Add `--fail-on-signed` to refuse signed invoices.
 Prints the hash of an invoice, signed or not. The next invoice needs it as its previous hash.
 
 It is not a checksum of the file, so `sha256sum` gives a different value. Signing an invoice does not
-[change its hash](xml-and-schemas.md#the-invoice-hash). The command does not check the signature or
+[change its hash](invoice-hash.md#the-invoice-hash). The command does not check the signature or
 the hash inside the invoice; `validate --profile zatca` does.
 
 ```sh

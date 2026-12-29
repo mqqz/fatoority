@@ -16,7 +16,7 @@ a cloud key service, see [HSM and KMS signing](../guides/external-signing.md).
 | Create a signer | A certificate and its secp256k1 private key in PKCS#8 format, without a password. Both as PEM text or both as DER bytes. | A signer you can use many times. A key that does not match the certificate is an error. |
 | Sign an invoice | A finalized invoice | A signed invoice. {% if slug == "rust" %}It takes the finalized invoice by value.{% else %}You cannot use the finalized invoice after that.{% endif %} |
 | Sign XML | Invoice XML as text | Signed XML. Everything outside the signature stays as it was. XML that is already signed can only be signed again with the same certificate. |
-| Calculate the hash of XML | Invoice XML as text, signed or not | The [invoice hash](#invoice-hash) in Base64, which the next invoice needs |
+| Calculate the hash of XML | Invoice XML as text, signed or not | The [invoice hash](invoice-hash.md) in Base64, which the next invoice needs |
 
 Signing fails when the certificate has expired or is not valid yet. {% if slug == "javascript" %}It uses the clock of the computer or browser it runs on. {% endif %}It does not check that the
 certificate is trusted, and it does not check the invoice against the business rules. For that,
@@ -28,7 +28,7 @@ certificate is trusted, and it does not check the invoice against the business r
 | --- | --- |
 | XML | The signed XML. Store it and send it unchanged. |
 | QR code | The text to put in the QR image. See [QR codes](qr.md). |
-| Invoice hash | The [invoice hash](#invoice-hash) stored in the signed XML. The next invoice needs it. |
+| Invoice hash | The [invoice hash](invoice-hash.md) stored in the signed XML. The next invoice needs it. |
 | Calculated hash | The same hash, calculated again from the XML |
 | Signature, public key | DER, as Base64 text |
 | ZATCA key signature | ZATCA's signature of the public key. Not in every certificate. |
@@ -82,30 +82,10 @@ text: the DER form in Base64, copied from the certificate. The same key can be w
 one way there, so do not compare the text. Decode it, load it with `{{ name("from_spki_der") }}`, and
 compare the keys.
 
-{% set signed = {"python": "signed.invoice_hash", "javascript": "signed.invoiceHash", "csharp": "signed.InvoiceHash", "kotlin": "signed.invoiceHash", "java": "signed.getInvoiceHash()", "dart": "signed.invoiceHash", "rust": "signed.invoice_hash()", "c": "fatoora_signed_invoice_invoice_hash"}[slug] %}
-{% set recomputed = "fatoora_signed_invoice_compute_invoice_hash" if slug == "c" else "signed." ~ name("compute_invoice_hash") ~ "()" %}
-{% set unsigned = "fatoora_finalized_invoice_compute_invoice_hash" if slug == "c" else "invoice." ~ name("compute_invoice_hash") ~ "()" %}
-{% set from_text = {"python": "compute_invoice_hash(xml)", "rust": "compute_invoice_hash(xml)", "c": "fatoora_xml_compute_invoice_hash"}.get(slug, "Xml." ~ name("compute_invoice_hash") ~ "(xml)") %}
-{% set read_signed = {"python": "SignedInvoice.from_xml(xml)", "csharp": "SignedInvoice.FromXml(xml)", "rust": "SignedInvoice::from_xml(xml)", "c": "fatoora_signed_invoice_from_xml"}.get(slug, "SignedInvoice.fromXml(xml)") %}
 ## The invoice hash { #invoice-hash }
 
-ZATCA identifies an invoice by its UUID and a hash of its content, and the next invoice of the device
-carries that hash. It leaves out the signature and the QR code, so it is **not** a checksum of the XML file.
-[Schemas and licenses](xml-and-schemas.md#the-invoice-hash) explains how it is made and what
-changes it.
-
-| You need | Use | What it guarantees |
-| --- | --- | --- |
-| The hash of a signed invoice, for the next invoice | `{{ signed }}` | Reads the stored value. It matched the content when the invoice was signed or read. |
-| To calculate that hash again | `{{ recomputed }}` | Always the same value. It costs a full pass over the XML, so you rarely need it. |
-| The hash of an invoice that is not signed yet | `{{ unsigned }}` | The hash that the signed invoice will have. For an invoice read from XML, it is the hash of the XML written again, not of your text. |
-| The hash of XML text | `{{ from_text }}` | The hash of exactly this text, signed or not. It does not look at the signature or at the stored hash. |
-| To check stored signed XML | `{{ read_signed }}` | Fails unless the signature, the stored hash and the QR code match the content. It does not prove that ZATCA trusts the certificate or accepted the invoice. |
-| To notice that a stored file changed | Your own SHA-256 of the file | Never use it as the previous invoice hash. |
-
-Pass the hash on exactly as you got it: do not decode it, encode it again or change it to
-hexadecimal. {% if slug == "rust" %}`InvoiceHash::parse`{% else %}The builder{% endif %} accepts any text that is not blank, and a wrong format only shows up as `PIH_FORMAT` when
-you [validate the invoice](invoice-validation.md). A [chain position](invoice-model.md#chain-position) refuses it at once. The first invoice of a device has a fixed previous hash of 88 characters instead of 44.
+The next invoice of the device needs the hash of this one. [The invoice hash](invoice-hash.md) shows which call gives it
+to you, and what changes it.
 
 ## Size limits { #size-limits }
 

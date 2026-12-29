@@ -35,21 +35,25 @@ nav:
   - Security: security.md
   - Contributing:
       - Getting started: contributing.md
-      - Binding development: development/diplomat.md
+      - Language bindings: development/diplomat.md
       - Validation tests: development/business-rules.md
       - XML model coverage: development/invoice-model.md
-      - Official SDK comparison: development/sdk-parity.md
-      - QR evidence: development/qr-correctness-evidence.md
-      - Renewal evidence: development/renewal-evidence.md
-      - Cleared invoice evidence: development/cleared-invoice-evidence.md
-      - Disabled clearance evidence: development/clearance-disabled-evidence.md
-      - HTTP client defaults: development/http-client.md
-      - Invoice hash evidence: development/invoice-hash-evidence.md
-      - Binary security token evidence: development/binary-security-token-evidence.md
-      - Invoice chain evidence: development/chain-evidence.md
-      - Issuance validation evidence: development/issuance-evidence.md
-      - Developer experience audit: development/developer-experience.md
       - Releases: development/releases.md
+  - "ZATCA behaviour: sources and open questions":
+      - SDK compatibility and limits: development/sdk-parity.md
+      - Strict check: development/issuance-evidence.md
+      - Invoice chain: development/chain-evidence.md
+      - Cleared invoices: development/cleared-invoice-evidence.md
+      - Disabled clearance: development/clearance-disabled-evidence.md
+      - Renewal: development/renewal-evidence.md
+      - Binary security token: development/binary-security-token-evidence.md
+      - QR code: development/qr-correctness-evidence.md
+
+# Background notes. The contributing page links to them.
+not_in_nav: |
+  /development/developer-experience.md
+  /development/http-client.md
+  /development/invoice-hash-evidence.md
 
 exclude_docs: |
   /sdk/

@@ -24,7 +24,7 @@ Building checks formats and amounts. It does not run ZATCA's business rules; use
 | UUID | {{ b("set_uuid", "uuid") }} | A new UUID for each invoice.{% if slug != "rust" %} Only checked for blank text.{% endif %} |
 | Issue time | {{ b("set_issue_datetime", "issue_datetime", "setIssueDateTime") }} | {% if slug in ("csharp", "kotlin", "java", "javascript", "python", "dart", "rust") %}A {{ {"csharp": "`DateTimeOffset`", "kotlin": "`java.time.OffsetDateTime`", "java": "`java.time.OffsetDateTime`", "javascript": "`Date`", "python": "`datetime` with a time zone", "dart": "`DateTime`", "rust": "`Timestamp`, as `Timestamp::now().into()`"}[slug] }}{% if slug != "dart" %}, or text in Riyadh time such as `2026-10-15T12:30:00`{% endif %}. See [time of issue](#issue-time).{% else %}Text in Riyadh time, such as `2026-10-15T12:30:00`. See [time of issue](#issue-time).{% endif %} |
 | Currency | {{ b("set_currency", "currency") }} | An ISO code, such as `SAR`. |
-| Previous invoice hash | {{ b("set_previous_invoice_hash", "previous_invoice_hash") }} | The [invoice hash](invoice-signing.md#invoice-hash) of this device's previous invoice, not a checksum of its file. The builder does not check the chain; a [chain position](#chain-position) sets this and the counter together. |
+| Previous invoice hash | {{ b("set_previous_invoice_hash", "previous_invoice_hash") }} | The [invoice hash](invoice-hash.md) of this device's previous invoice, not a checksum of its file. The builder does not check the chain; a [chain position](#chain-position) sets this and the counter together. |
 | Invoice counter | {{ b("set_invoice_counter", "invoice_counter") }} | A whole number that goes up by one per invoice. |
 | Seller | {{ b("set_seller", "seller") }} | Name, address and VAT number. Another ID, such as a CRN, is optional. |
 | Payment means | {{ b("add_payment_means", "payment_means") }} | A payment code, such as `10` for cash. The code list is not checked. |
@@ -92,7 +92,7 @@ an `ArgumentException`: nobody can tell which time it is. Use `DateTime.SpecifyK
 ## Chain position
 
 {% set position = "FatooraChainPosition" if slug == "c" else "ChainPosition" %}
-Each device numbers its invoices from 1, and every invoice has the
+**New in 0.9**{ .fy-new } Each device numbers its invoices from 1, and every invoice has the
 [hash of the one before](../concepts/e-invoicing.md#invoices-form-a-chain). `{{ position }}` works
 out both values, so you do not add up counters or look up the fixed hash of the first invoice:
 
@@ -201,7 +201,7 @@ Lock the device's last counter and hash while you issue an invoice, and save the
 you issued, whatever its type, and even if ZATCA rejected it.
 
 **After a renewal, you decide where the chain goes on.** ZATCA's sources disagree on whether the
-counter restarts at 1 with new production credentials, so [ask ZATCA](../guides/go-live.md#chain-after-renewal)
+counter restarts at 1 with new production credentials, so [ask ZATCA](../guides/renewal.md#chain-after-renewal)
 before you renew.
 
 These are [validation errors](errors.md#details). `field` and `kind` say what is wrong:
@@ -312,6 +312,8 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
 
 ## Types and signatures
 
+Building uses up the builder, even when it fails, and signing uses up the unsigned invoice. {% if slug == "rust" %}Each takes its object by value.{% elif slug == "dart" %}Further calls on either throw a `StateError`.{% else %}Using either again fails.{% endif %}
+
 === "Rust"
 
     ### Create an invoice
@@ -334,7 +336,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     `data().adjustments()` to `.adjustment(entry)`. It stays a discount or a charge, with
     all its values.
 
-    `build` uses the builder up, even when it fails. `VatCategory` variants are `Standard`, `Zero`, `Exempt`, and `OutOfScope`. Combine `InvoiceFlags::THIRD_PARTY`, `NOMINAL`, `EXPORT`, `SUMMARY`, and `SELF_BILLED` with `|`.
+    `VatCategory` variants are `Standard`, `Zero`, `Exempt`, and `OutOfScope`. Combine `InvoiceFlags::THIRD_PARTY`, `NOMINAL`, `EXPORT`, `SUMMARY`, and `SELF_BILLED` with `|`.
 
     ### Values
 
@@ -360,9 +362,9 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
 
     ### Read invoice data
 
-    Both invoice types provide `data() -> &InvoiceData`, `totals() -> &InvoiceTotals`, and `compute_invoice_hash() -> Result<InvoiceHash, SigningError>`. Read fields through the returned data's accessor methods, including `id()`, `uuid() -> &InvoiceUuid`, `issue_date() -> InvoiceDate`, `issue_time() -> InvoiceTime`, `previous_invoice_hash() -> &InvoiceHash`, `seller()`, `buyer()`, `line_items()`, `flags()`, and `invoice_type()`. Decimal accessors return `Decimal`; optional fields return `Option`.
+    Both invoice types provide `data() -> &InvoiceData`, `totals() -> &InvoiceTotals`, and `compute_invoice_hash() -> Result<InvoiceHash, SigningError>`. Read fields through the returned data's accessor methods, including `id()`, `uuid() -> &InvoiceUuid`, `issue_date() -> InvoiceDate`, `issue_time() -> InvoiceTime`, `previous_invoice_hash() -> &InvoiceHash`, `seller()`, `buyer()`, `line_items()`, `flags()`, `invoice_type()`, `purchase_order_id()`, `contract_id()`, `payment_instruction()`, `delivery()`, `tax_currency()` and `tax_currency_amount()`. The totals have `line_extension()`, `allowance_total()`, `charge_total()`, `taxable_amount()`, `tax_amount()`, `tax_inclusive_amount()`, `prepaid_amount()`, `payable_rounding_amount()`, `payable_amount()` and `vat_breakdown()`. Decimal accessors return `Decimal`; optional fields return `Option`.
 
-    `FinalizedInvoice::sign(self, signer: &InvoiceSigner) -> Result<SignedInvoice, SigningError>` consumes the finalized invoice even if signing fails. Signed metadata and XML access are described in [signing](invoice-signing.md) and [XML](xml.md).
+    `FinalizedInvoice::sign(self, signer: &InvoiceSigner)` returns `Result<SignedInvoice, SigningError>`. Signed metadata and XML access are described in [signing](invoice-signing.md) and [XML](xml.md).
 
 === "Python"
 
@@ -412,7 +414,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `set_delivery(actual: date | str | None = None, latest: date | str | None = None)` | |
     | `build()` | Returns `FinalizedInvoice`. |
 
-    `build()` consumes the builder's state on success or failure. Rejected setter inputs leave it available for correction. Close owned objects with `close()` or use a `with` block; closing a consumed builder is safe.
+    A setter that rejects a value leaves the builder usable, so you can correct it. Close owned objects with `close()` or use a `with` block; closing a consumed builder is safe.
 
     ### Read invoice data
 
@@ -430,14 +432,17 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `seller` / `buyer` | `Party` / `Optional[Party]` |
     | `notes`, `payment_means`, `billing_references` | lists of `InvoiceNote`, `PaymentMeans`, `OriginalInvoiceRef` |
     | `original_invoice_ref` / `original_invoice_reason` | `Optional[OriginalInvoiceRef]` / `Optional[str]` |
+    | `purchase_order_id`, `contract_id`, `payment_instruction`, `allowance_reason` | `Optional[str]` |
+    | `tax_currency` / `tax_currency_amount` | `Optional[str]` / `Optional[Decimal]` |
+    | `invoice_level_charge`, `invoice_level_discount` | `Decimal` |
     | `actual_delivery_date` / `latest_delivery_date` | `Optional[date]` |
     | `line_items` | `list[InvoiceLineItem]` |
     | `adjustments` / `vat_breakdown` | `list[Adjustment]` / `list[VatBreakdown]` |
-    | `totals` | `InvoiceTotals` |
+    | `totals` | `InvoiceTotals`: `line_extension`, `allowance_total`, `charge_total`, `taxable_amount`, `tax_amount`, `tax_inclusive`, `prepaid_amount`, `payable_rounding_amount` and `payable_amount`, all `Decimal` |
     | `flags` | `set[InvoiceFlag]` |
     | `xml` | `str` |
 
-    Methods: `line_item(index: int) -> InvoiceLineItem`, `compute_invoice_hash() -> str` (calculates the [invoice hash](invoice-signing.md#invoice-hash)), and the queries `is_third_party()`, `is_nominal()`, `is_export()`, `is_summary()`, `is_self_billed()` and `is_simplified()`.
+    Methods: `line_item(index: int) -> InvoiceLineItem`, `compute_invoice_hash() -> str` (calculates the [invoice hash](invoice-hash.md)), and the queries `is_third_party()`, `is_nominal()`, `is_export()`, `is_summary()`, `is_self_billed()` and `is_simplified()`.
 
     ### Value models
 
@@ -454,7 +459,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `Adjustment(amount, reason=None, reason_code=None, base_amount=None, percentage=None, charge=False, category=None, rate=None, exemption=TaxExemption(), tax_category_count=1, omitted_rate=False)` | `Adjustment.percent_of(base, percent, **fields)` calculates `amount`. Line adjustments read back with their line's category and rate. |
     | `InvoiceLineItem(description, unit_code, quantity, unit_price, total_amount=None, vat_rate, vat_amount=None, vat_category, ...)` | `vat_rate` and `vat_category` are required. Pass the amounts and the rate by keyword: a VAT rate and a VAT amount in the wrong order are not noticed. For an advance payment, use `InvoiceLineItem.prepayment(description, reference, *paid)`. |
 
-    `FinalizedInvoice.sign(signer: InvoiceSigner) -> SignedInvoice` consumes the finalized invoice on success or signing failure; the signer remains reusable. See [signing](invoice-signing.md) for metadata and [XML](xml.md) for serialization.
+    `FinalizedInvoice.sign(signer: InvoiceSigner) -> SignedInvoice` signs. You can use the signer again. See [signing](invoice-signing.md) for metadata and [XML](xml.md) for serialization.
 
 === "JavaScript"
 
@@ -480,51 +485,33 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | --- | --- |
     | `Address.create(countryCode, city, street, buildingNumber, postalCode, additionalStreet?, additionalNumber?, district?)` | `Address` |
 
-    Building uses the builder up, even when it fails, and signing uses up the unsigned invoice. Using either again fails.
-
     ### Read invoice data
 
     `invoice.data()` returns an owned `InvoiceData` snapshot; `invoice.totals()` returns owned `InvoiceTotals`. Both are independent of invoice state.
 
     | Member | Value |
     | --- | --- |
-    | `id` | `string` |
-    | `uuid` | `string` |
-    | `previousInvoiceHash` | `string` |
-    | `paymentMeansCode` | `string` |
-    | `currency` | `string` |
-    | `issueDatetime` | `string` |
-    | `invoiceLevelCharge` | `string` |
-    | `invoiceLevelDiscount` | `string` |
-    | `allowanceReason` | `string | null` |
+    | `id`, `uuid`, `currency`, `previousInvoiceHash`, `paymentMeansCode`, `issueDatetime`, `issueDate`, `issueTime` | `string` |
+    | `purchaseOrderId`, `contractId`, `paymentInstruction`, `taxCurrency`, `actualDeliveryDate`, `latestDeliveryDate`, `allowanceReason`, `originalInvoiceReason` | `string` or `null` |
+    | `invoiceLevelCharge`, `invoiceLevelDiscount` | `string` |
+    | `taxCurrencyAmount` | `string` or `null` |
     | `invoiceCounter` | `bigint` |
     | `flags` | `number` |
-    | `invoiceTypeKind` | `InvoiceTypeKind` |
-    | `invoiceSubType` | `InvoiceSubType` |
+    | `invoiceTypeKind`, `invoiceSubType` | `InvoiceTypeKind`, `InvoiceSubType` |
     | `seller()` | `Party` |
-    | `buyer()` | `Party | null` |
-    | `note()` | `InvoiceNote | null` |
+    | `buyer()`, `note()`, `originalInvoiceRef()` | `Party`, `InvoiceNote`, `OriginalInvoiceRef`, or `null` |
     | `lineItems()` | `InvoiceLineItem[]` |
     | `adjustments()` | `AllowanceCharge[]`: the discounts and charges of the document |
     | `paymentMeans()` | `PaymentMeans[]` |
     | `notes()` | `InvoiceNote[]` |
     | `billingReferences()` | `OriginalInvoiceRef[]` |
-    | `originalInvoiceRef()` | `OriginalInvoiceRef | null` |
-    | `originalInvoiceReason` | `string | null` |
 
     ### Totals
 
-    | Property | Value |
+    | Member | Value |
     | --- | --- |
-    | `taxInclusive` | `string` |
-    | `taxAmount` | `string` |
-    | `lineExtension` | `string` |
-    | `allowanceTotal` | `string` |
-    | `chargeTotal` | `string` |
-    | `taxableAmount` | `string` |
-    | `prepaidAmount` | `string` |
-    | `payableRoundingAmount` | `string` |
-    | `payableAmount` | `string` |
+    | `lineExtension`, `allowanceTotal`, `chargeTotal`, `taxableAmount`, `taxAmount`, `taxInclusive`, `prepaidAmount`, `payableRoundingAmount`, `payableAmount` | `string` |
+    | `vatBreakdown()` | `VatBreakdown[]`: the VAT for each category and rate |
 
     Items have the description, quantity, unit code, unit price, total, VAT rate, VAT amount and category.
 
@@ -552,43 +539,33 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | --- | --- |
     | `Address.Create(string countryCode, string city, string street, string buildingNumber, string postalCode, string? additionalStreet = null, string? additionalNumber = null, string? district = null)` | `Address` |
 
-    Building uses the builder up, even when it fails, and signing uses up the unsigned invoice. Using either again fails.
-
     ### Read invoice data
 
     `invoice.Data()` returns an owned `InvoiceData` snapshot; `invoice.Totals()` returns owned `InvoiceTotals`. Both survive disposal of the invoice.
 
     | Member | Returns |
     | --- | --- |
-    | `Id` | `string` |
-    | `Uuid` | `string` |
-    | `PreviousInvoiceHash` | `string` |
-    | `PaymentMeansCode` | `string` |
-    | `Currency` | `string` |
-    | `IssueDatetime` | `string` |
-    | `InvoiceLevelCharge` | `decimal` |
-    | `InvoiceLevelDiscount` | `decimal` |
-    | `AllowanceReason` | `string?` |
+    | `Id`, `Uuid`, `Currency`, `PreviousInvoiceHash`, `PaymentMeansCode`, `IssueDatetime`, `IssueDate`, `IssueTime` | `string` |
+    | `PurchaseOrderId`, `ContractId`, `PaymentInstruction`, `TaxCurrency`, `ActualDeliveryDate`, `LatestDeliveryDate`, `AllowanceReason`, `OriginalInvoiceReason` | `string?` |
+    | `InvoiceLevelCharge`, `InvoiceLevelDiscount` | `decimal` |
+    | `TaxCurrencyAmount` | `decimal?` |
     | `InvoiceCounter` | `ulong` |
     | `Flags` | `byte` |
-    | `InvoiceTypeKind` | `InvoiceTypeKind` |
-    | `InvoiceSubType` | `InvoiceSubType` |
+    | `InvoiceTypeKind`, `InvoiceSubType` | `InvoiceTypeKind`, `InvoiceSubType` |
     | `Seller()` | `Party` |
-    | `Buyer()` | `Party?` |
-    | `Note()` | `InvoiceNote?` |
+    | `Buyer()`, `Note()`, `OriginalInvoiceRef()` | `Party?`, `InvoiceNote?`, `OriginalInvoiceRef?` |
     | `LineItems` | `IReadOnlyList<InvoiceLineItemData>` |
     | `Adjustments` | `IReadOnlyList<AllowanceChargeData>`: the discounts and charges of the document |
     | `PaymentMeansList` | `IReadOnlyList<PaymentMeansData>` |
     | `Notes` | `IReadOnlyList<InvoiceNoteData>` |
     | `BillingReferences` | `IReadOnlyList<OriginalInvoiceRefData>` |
-    | `OriginalInvoiceRef()` | `OriginalInvoiceRef?` |
-    | `OriginalInvoiceReason` | `string?` |
 
     ### Totals
 
-    All totals are `decimal` properties: `TaxInclusive`, `TaxAmount`,
-    `LineExtension`, `AllowanceTotal`, `ChargeTotal`, `TaxableAmount`,
-    `PrepaidAmount`, `PayableRoundingAmount` and `PayableAmount`.
+    | Member | Returns |
+    | --- | --- |
+    | `LineExtension`, `AllowanceTotal`, `ChargeTotal`, `TaxableAmount`, `TaxAmount`, `TaxInclusive`, `PrepaidAmount`, `PayableRoundingAmount`, `PayableAmount` | `decimal` |
+    | `VatBreakdowns` | `IReadOnlyList<VatBreakdownData>`: the VAT for each category and rate |
 
     Items have the description, quantity, unit code, unit price, total, VAT rate, VAT amount and category.
 
@@ -616,51 +593,33 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | --- | --- |
     | `Address.create(countryCode: String, city: String, street: String, buildingNumber: String, postalCode: String, additionalStreet: String? = null, additionalNumber: String? = null, district: String? = null)` | `Address` |
 
-    Building uses the builder up, even when it fails, and signing uses up the unsigned invoice. Using either again fails.
-
     ### Read invoice data
 
     `invoice.data()` returns an owned `InvoiceData` snapshot; `invoice.totals()` returns owned `InvoiceTotals`. Both are independent of invoice state.
 
-    | Call | Returns |
+    | Member | Returns |
     | --- | --- |
-    | `id` | `String` |
-    | `uuid` | `String` |
-    | `previousInvoiceHash` | `String` |
-    | `paymentMeansCode` | `String` |
-    | `currency` | `String` |
-    | `issueDatetime` | `String` |
-    | `invoiceLevelCharge` | `BigDecimal` |
-    | `invoiceLevelDiscount` | `BigDecimal` |
-    | `allowanceReason` | `String?` |
+    | `id`, `uuid`, `currency`, `previousInvoiceHash`, `paymentMeansCode`, `issueDatetime`, `issueDate`, `issueTime` | `String` |
+    | `purchaseOrderId`, `contractId`, `paymentInstruction`, `taxCurrency`, `actualDeliveryDate`, `latestDeliveryDate`, `allowanceReason`, `originalInvoiceReason` | `String?` |
+    | `invoiceLevelCharge`, `invoiceLevelDiscount` | `BigDecimal` |
+    | `taxCurrencyAmount` | `BigDecimal?` |
     | `invoiceCounter` | `java.math.BigInteger` |
     | `flags` | `Int` |
-    | `invoiceTypeKind` | `InvoiceTypeKind` |
-    | `invoiceSubType` | `InvoiceSubType` |
+    | `invoiceTypeKind`, `invoiceSubType` | `InvoiceTypeKind`, `InvoiceSubType` |
     | `seller()` | `Party` |
-    | `buyer()` | `Party?` |
-    | `note()` | `InvoiceNote?` |
+    | `buyer()`, `note()`, `originalInvoiceRef()` | `Party?`, `InvoiceNote?`, `OriginalInvoiceRef?` |
     | `lineItems` | `List<InvoiceLineItemData>` |
     | `adjustments` | `List<AllowanceChargeData>`: the discounts and charges of the document |
     | `paymentMeans` | `List<PaymentMeansData>` |
     | `notes` | `List<InvoiceNoteData>` |
     | `billingReferences` | `List<OriginalInvoiceRefData>` |
-    | `originalInvoiceRef()` | `OriginalInvoiceRef?` |
-    | `originalInvoiceReason` | `String?` |
 
     ### Totals
 
-    | Call | Returns |
+    | Member | Returns |
     | --- | --- |
-    | `taxInclusive` | `BigDecimal` |
-    | `taxAmount` | `BigDecimal` |
-    | `lineExtension` | `BigDecimal` |
-    | `allowanceTotal` | `BigDecimal` |
-    | `chargeTotal` | `BigDecimal` |
-    | `taxableAmount` | `BigDecimal` |
-    | `prepaidAmount` | `BigDecimal` |
-    | `payableRoundingAmount` | `BigDecimal` |
-    | `payableAmount` | `BigDecimal` |
+    | `lineExtension`, `allowanceTotal`, `chargeTotal`, `taxableAmount`, `taxAmount`, `taxInclusive`, `prepaidAmount`, `payableRoundingAmount`, `payableAmount` | `BigDecimal` |
+    | `vatBreakdown` | `List<VatBreakdownData>`: the VAT for each category and rate |
 
     Items have the description, quantity, unit code, unit price, total, VAT rate, VAT amount and category.
 
@@ -688,51 +647,33 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | --- | --- |
     | `Address.create(String countryCode, String city, String street, String buildingNumber, String postalCode, String additionalStreet, String additionalNumber, String district)` | `Address` |
 
-    Building uses the builder up, even when it fails, and signing uses up the unsigned invoice. Using either again fails.
-
     ### Read invoice data
 
     `invoice.data()` returns an owned `InvoiceData` snapshot; `invoice.totals()` returns owned `InvoiceTotals`. Both are independent of invoice state.
 
-    | Call | Returns |
+    | Method | Returns |
     | --- | --- |
-    | `getId()` | `String` |
-    | `getUuid()` | `String` |
-    | `getPreviousInvoiceHash()` | `String` |
-    | `getPaymentMeansCode()` | `String` |
-    | `getCurrency()` | `String` |
-    | `getIssueDatetime()` | `String` |
-    | `getInvoiceLevelCharge()` | `BigDecimal` |
-    | `getInvoiceLevelDiscount()` | `BigDecimal` |
-    | `getAllowanceReason()` | `String` |
+    | `getId()`, `getUuid()`, `getCurrency()`, `getPreviousInvoiceHash()`, `getPaymentMeansCode()`, `getIssueDatetime()`, `getIssueDate()`, `getIssueTime()` | `String` |
+    | `getPurchaseOrderId()`, `getContractId()`, `getPaymentInstruction()`, `getTaxCurrency()`, `getActualDeliveryDate()`, `getLatestDeliveryDate()`, `getAllowanceReason()`, `getOriginalInvoiceReason()` | `String`, or `null` |
+    | `getInvoiceLevelCharge()`, `getInvoiceLevelDiscount()` | `BigDecimal` |
+    | `getTaxCurrencyAmount()` | `BigDecimal`, or `null` |
     | `getInvoiceCounter()` | `BigInteger` |
     | `getFlags()` | `int` |
-    | `getInvoiceTypeKind()` | `InvoiceTypeKind` |
-    | `getInvoiceSubType()` | `InvoiceSubType` |
+    | `getInvoiceTypeKind()`, `getInvoiceSubType()` | `InvoiceTypeKind`, `InvoiceSubType` |
     | `seller()` | `Party` |
-    | `buyer()` | `Party` |
-    | `note()` | `InvoiceNote` |
+    | `buyer()`, `note()`, `originalInvoiceRef()` | `Party`, `InvoiceNote`, `OriginalInvoiceRef`, or `null` |
     | `getLineItems()` | `List<InvoiceLineItemData>` |
     | `getAdjustments()` | `List<AllowanceChargeData>`: the discounts and charges of the document |
     | `getPaymentMeans()` | `List<PaymentMeansData>` |
     | `getNotes()` | `List<InvoiceNoteData>` |
     | `getBillingReferences()` | `List<OriginalInvoiceRefData>` |
-    | `originalInvoiceRef()` | `OriginalInvoiceRef` |
-    | `getOriginalInvoiceReason()` | `String` |
 
     ### Totals
 
-    | Call | Returns |
+    | Method | Returns |
     | --- | --- |
-    | `getTaxInclusive()` | `BigDecimal` |
-    | `getTaxAmount()` | `BigDecimal` |
-    | `getLineExtension()` | `BigDecimal` |
-    | `getAllowanceTotal()` | `BigDecimal` |
-    | `getChargeTotal()` | `BigDecimal` |
-    | `getTaxableAmount()` | `BigDecimal` |
-    | `getPrepaidAmount()` | `BigDecimal` |
-    | `getPayableRoundingAmount()` | `BigDecimal` |
-    | `getPayableAmount()` | `BigDecimal` |
+    | `getLineExtension()`, `getAllowanceTotal()`, `getChargeTotal()`, `getTaxableAmount()`, `getTaxAmount()`, `getTaxInclusive()`, `getPrepaidAmount()`, `getPayableRoundingAmount()`, `getPayableAmount()` | `BigDecimal` |
+    | `getVatBreakdown()` | `List<VatBreakdownData>`: the VAT for each category and rate |
 
     Items have the description, quantity, unit code, unit price, total, VAT rate, VAT amount and category.
 
@@ -760,8 +701,6 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `build()` | Returns `FinalizedInvoice` |
 
     `Address({countryCode, city, street, buildingNumber, postalCode, additionalStreet, additionalNumber, district, province})` requires the first five values. `OriginalInvoiceRef(id, {uuid, issueDate, issueTime, documentTypeCode})` takes dates as `YYYY-MM-DD` strings.
-
-    Setters replace values; `add*` calls append. Building consumes builder state even on validation failure, and `signer.sign` consumes the finalized invoice. Further calls on either throw `StateError`.
 
     ### Read invoice data
 
@@ -817,7 +756,7 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
 
     `FatooraLineItemOptions` contains text fields `description`, `quantity`, `unit_code`, `unit_price`, `vat_rate`, and `FatooraVatCategory category`. Numbers are decimal strings.
 
-    Building consumes builder state on success or failure. Rejected setter inputs leave the builder available for correction. Always call `fatoora_invoice_builder_free()` afterward, including after consumption.
+    A setter that rejects a value leaves the builder usable, so you can correct it. Always call `fatoora_invoice_builder_free()` in the end, also after building.
 
     ### Read invoice data
 
@@ -827,9 +766,9 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
 
     | Suffix after `fatoora_invoice_data_` | Output |
     | --- | --- |
-    | `id`, `uuid`, `issue_datetime`, `currency`, `previous_invoice_hash`, `payment_means_code` | Owned `char **out` |
+    | `id`, `uuid`, `issue_datetime`, `issue_date`, `issue_time`, `currency`, `previous_invoice_hash`, `payment_means_code` | Owned `char **out` |
     | `invoice_level_charge`, `invoice_level_discount` | Owned decimal text through `char **out` |
-    | `allowance_reason`, `original_invoice_reason` | Optional owned text through `char **out`; `NULL` when absent |
+    | `allowance_reason`, `original_invoice_reason`, `purchase_order_id`, `contract_id`, `payment_instruction`, `actual_delivery_date`, `latest_delivery_date`, `tax_currency`, `tax_currency_amount` | Optional owned text through `char **out`; `NULL` when absent |
     | `invoice_counter` | `uint64_t *out` |
     | `invoice_type_kind` | `FatooraInvoiceTypeKind *out` |
     | `invoice_sub_type` | `FatooraInvoiceSubType *out` |
@@ -837,8 +776,8 @@ the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") 
     | `seller`, `buyer` | Owned `FatooraParty **out`; buyer may be `NULL` |
     | `note` | Optional owned `FatooraInvoiceNote **out` |
     | `original_invoice_ref` | Optional owned `FatooraOriginalInvoiceRef **out` |
-    | `line_items_len` | `size_t *out` |
-    | `line_item` | Extra `size_t index` argument, then owned `FatooraInvoiceLineItem **out` |
+    | `line_items_len`, `adjustments_len`, `payment_means_len`, `notes_len`, `billing_references_len` | `size_t *out` |
+    | `line_item`, `adjustment`, `payment_means`, `note_at`, `billing_reference` | Extra `size_t index` argument, then an owned object |
 
     `fatoora_finalized_invoice_totals` and `fatoora_signed_invoice_totals` return owned `FatooraInvoiceTotals **out`. Its getters have prefix `fatoora_invoice_totals_` and suffix `tax_inclusive`, `tax_amount`, `line_extension`, `allowance_total`, `charge_total`, `taxable_amount`, `prepaid_amount`, `payable_rounding_amount`, or `payable_amount`. Each takes the totals handle, returns decimal text through `char **out`, and accepts `FatooraError **error`. Free the text and then the snapshot with `fatoora_invoice_totals_free()`. `fatoora_invoice_totals_vat_breakdown_len` and `fatoora_invoice_totals_vat_breakdown` give the [totals per VAT category](../guides/invoice-recipes.md#vat-breakdown).
 
@@ -961,7 +900,7 @@ The members that end in {{ "`Len`" if slug != "java" else "`Len()`" }}, and thos
 | Data | Everything you set: identity, type, parties, notes, references, flags, items and adjustments. |
 | Item | Description, quantity, unit, unit price, total, VAT rate, VAT amount and category. Positions start at zero. |
 | Totals | Sum of lines, allowances, charges, taxable amount, VAT, total with VAT, prepaid amount, rounding, and amount to pay. |
-| Hash | The [invoice hash](invoice-signing.md#invoice-hash). The next invoice carries it as its previous hash. |
+| Hash | The [invoice hash](invoice-hash.md). The next invoice carries it as its previous hash. |
 
 A signed invoice also has the [signature details and QR code](invoice-signing.md).
 Reading an invoice from [XML](xml.md) gives you the same data.

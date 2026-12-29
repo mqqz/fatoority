@@ -1,6 +1,6 @@
 ---
 title: "ZATCA API - Report and Clear Invoices{{ in_language }}"
-description: Send signed invoices to ZATCA in {{ language }}. Get credentials, report simplified invoices, clear standard ones and handle every answer.
+description: Send signed invoices to ZATCA in {{ language }}. Get credentials, report simplified invoices, clear standard ones and handle every response.
 ---
 
 # Report and clear invoices
@@ -118,8 +118,8 @@ request to the sandbox.
       --json @request.json
     ```
 
-    The invoice is accepted when the answer has `"reportingStatus": "REPORTED"`. With HTTP 409, ZATCA already
-    has it, whatever the answer says. To see the status, add `-w '\n%{http_code}\n'`.
+    The invoice is accepted when the response has `"reportingStatus": "REPORTED"`. With HTTP 409, ZATCA already
+    has it, whatever the body says. To see the status, add `-w '\n%{http_code}\n'`.
 
 === "Rust"
 
@@ -150,7 +150,7 @@ request to the sandbox.
     {{ example("api", output="Invoice reporting accepted") }}
 
     The call blocks its thread. In an `async` method, use `Task.Run`, or send a
-    [prepared request](../reference/api-client.md#http-failures-and-custom-transport)
+    [prepared request](../reference/stored-responses.md#http-failures-and-custom-transport)
     with your own `HttpClient`.
 
 === "Kotlin"
@@ -179,26 +179,45 @@ request to the sandbox.
 
 <span id="response-receipt-and-acceptance"></span>
 
-A `200` status is not enough. ZATCA can answer `200` and still reject the invoice.
-{% if slug != "cli" %}
-The `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted") }}` call in the example checks this for you.
-It passes for an accepted invoice and for a duplicate, and promises nothing else: a duplicate can have any status, and
-an accepted one can come without the cleared invoice.
-{% endif %}
+A `200` status is not enough: ZATCA can send it and still reject the invoice.
+
+```mermaid
+flowchart TD
+  sent["You sent a signed invoice"] --> good{"Accepted or duplicate?"}
+  good -->|Yes| store["Store the response"]
+  good -->|No| refused{"Rejected?"}
+  refused -->|Yes| new["Fix the data and issue a new invoice"]
+  refused -->|No| open{"No response, HTTP 429 or 5xx, or unclear?"}
+  open -->|Yes| again["Send the same signed XML again"]
+  open -->|No| fix["Fix the cause, such as the credentials"]
+  classDef good fill:var(--fy-accepted-ground),stroke:var(--fy-accepted),color:var(--ink)
+  classDef bad fill:var(--fy-rejected-ground),stroke:var(--fy-rejected),color:var(--ink)
+  classDef wait fill:var(--fy-unknown-ground),stroke:var(--fy-unknown),color:var(--ink)
+  class store good
+  class new bad
+  class again,fix wait
+```
 
 | Result | What to do |
 | --- | --- |
-| Accepted | Store the answer with the invoice. Look at any warnings. |
-| Duplicate | ZATCA already has it. Treat it as sent. |
-| Rejected | Read the messages, fix the data, and issue a **new** invoice. |
-| Unknown: an answer without a status that you know | This is no rejection. Send **the same signed XML** again. If the answer is the same, look into it. |
-| HTTP 400 that does not clearly say that the invoice was rejected | Do **not** issue a new invoice. Keep the answer and read its message. If it does not say what is wrong, ask ZATCA. |
-| No answer, a timeout or a server error | ZATCA may have the invoice. Send **the same signed XML** again later. |
+| **Accepted**{ .fy-accepted } | Store the response with the invoice. Look at any warnings. |
+| **Duplicate**{ .fy-duplicate } | ZATCA already has it. Treat it as sent. |
+| **Rejected**{ .fy-rejected } | Read the messages, fix the data, and issue a **new** invoice. |
+| **No response**{ .fy-unknown }, a timeout or a server error | ZATCA may have the invoice. Send **the same signed XML** again later. |
+
+??? note "Unusual responses"
+
+    | Result | What to do |
+    | --- | --- |
+    | **Unknown**{ .fy-unknown }: a response without a status that you know | This is no rejection. Send **the same signed XML** again. If the response is the same, look into it. |
+    | HTTP 400 that does not clearly say that the invoice was rejected | Do **not** issue a new invoice. Keep the response and read its message. If it does not say what is wrong, ask ZATCA. |
 
 {% if slug != "cli" %}
-`{{ "fatoora_validation_response_" if slug == "c" }}{{ name("should_resend_to_confirm") }}` {{ "and `fatoora_error_should_resend_to_confirm`" if slug == "c" else "on the response and on the error" }} {{ "tell" if slug == "c" else "tells" }} you when ZATCA may have the
-invoice and the same XML has to be sent again. The library never does that by itself.
-[Sending an invoice again](../reference/api-client.md#resubmission) shows how to use {{ "them" if slug == "c" else "it" }}, and has the other cases.
+The `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted") }}` call in the example passes for an accepted invoice and for a duplicate. It
+promises nothing else: a duplicate can have any status, and an accepted one can come without the cleared invoice.
+
+The library sends each request once. `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("should_resend_to_confirm") }}` {{ "and `fatoora_error_should_resend_to_confirm`" if slug == "c" else "on the response and on the error" }} {{ "tell" if slug == "c" else "tells" }} you when to send
+the same XML again: see [Send again safely](../reference/send-again.md).
 {% endif %}
 
 !!! warning "Never build or sign an invoice twice"
@@ -216,7 +235,7 @@ back. **Give the buyer that version.**
 === "CLI"
 
     Send the same `request.json` to `/invoices/clearance/single` with
-    `Clearance-Status: 1`. When the answer has `"clearanceStatus": "CLEARED"`, decode the
+    `Clearance-Status: 1`. When the response has `"clearanceStatus": "CLEARED"`, decode the
     invoice:
 
     ```sh
@@ -236,32 +255,31 @@ back. **Give the buyer that version.**
 {% if slug != "cli" %}
 The example also checks that ZATCA returned the invoice you sent, and not another one. It returns no
 invoice if ZATCA accepted yours without sending it back.
-[The cleared invoice](../reference/api-client.md#cleared-invoice) explains what is checked, what is
+[The cleared invoice](../reference/cleared-invoices.md) explains what is checked, what is
 not, and what each error means.
 
 {% endif %}
-Store the cleared invoice as soon as you get it. If you send the same invoice again, ZATCA answers
-that it is a duplicate. That answer normally has the cleared invoice too, but do not count on it: use
-the one you stored.
+Store the cleared invoice as soon as you get it. If you send the same invoice again, you get a duplicate. That response
+normally has the cleared invoice too, but do not count on it: use the one you stored.
 **When ZATCA has cleared an invoice, never give the buyer the XML you sent:** it does not have ZATCA's stamp.
 
 ### If ZATCA has disabled clearance { #clearance-disabled }
 
-ZATCA can disable clearance for a time. It then answers a clearance request with HTTP 303 and a message, and
+{% if slug != "cli" %}**New in 0.9**{ .fy-new } {% endif %}ZATCA can disable clearance for a time. It then responds to a clearance request with HTTP 303 and a message, and
 standard invoices are reported instead.
 
 {% if slug == "cli" %}
-Read the message, because a proxy can answer 303 too. ZATCA documents this one, with the spelling mistake:
+Read the message, because a proxy can send 303 too. ZATCA documents this one, with the spelling mistake:
 
 ```json
 { "message": "Clearance is deactiviated. Please use the /invoices/reporting/single endpoint instead." }
 ```
 
 Only then send the **same** `request.json` to `/invoices/reporting/single` with `Clearance-Status: 0`. Do not
-follow the redirect with `curl -L`. The invoice is reported when the answer has `"reportingStatus": "REPORTED"`.
+follow the redirect with `curl -L`. The invoice is reported when the response has `"reportingStatus": "REPORTED"`.
 No invoice comes back then, and ZATCA's documents do not say what to give the buyer. Ask ZATCA.
 
-If the report gets no answer, send the same request to the same endpoint again. HTTP 409 can mean that the invoice was
+If the report gets no response, send the same request to the same endpoint again. HTTP 409 can mean that the invoice was
 already reported: read the message, and do not make a new invoice.
 {% else %}
 The library tells you, and you decide whether to report the same signed invoice:
@@ -278,14 +296,14 @@ The library tells you, and you decide whether to report the same signed invoice:
 
 When you report an invoice, no invoice comes back, only a status. ZATCA's documents do not say what to give the buyer
 then, so ask ZATCA.
-[Standard invoices while clearance is disabled](../reference/api-client.md#clearance-disabled) explains when to
-use this, and what nobody could test in simulation or production yet.
+[When clearance is disabled](../reference/clearance-disabled.md) explains when to use this, and what nobody could test in simulation or production yet.
 {% endif %}
 
 ## Next
 
 - [Go live](go-live.md)
+- [Renew your credentials](renewal.md)
 - [Fix common errors](troubleshooting.md)
 {% if exists("reference/api-client.md") %}
-- [API client reference](../reference/api-client.md), with [renewal](../reference/api-client.md#renewal), timeouts and custom HTTP clients
+- [API client reference](../reference/api-client.md), with timeouts, proxies and every call
 {% endif %}
