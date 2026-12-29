@@ -15,7 +15,8 @@ from wheel.bdist_wheel import bdist_wheel as _bdist_wheel
 class build_py(_build_py):
     def run(self) -> None:
         repo_root = self._resolve_repo_root()
-        target_dir = repo_root / "target" / "release"
+        # Where Cargo writes. It reads a relative path from its working directory.
+        target_dir = repo_root / os.environ.get("CARGO_TARGET_DIR", "target") / "release"
 
         subprocess.check_call(
             ["cargo", "build", "-p", "fatoora-ffi", "--release", "--locked"], cwd=repo_root
