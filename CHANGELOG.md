@@ -113,8 +113,7 @@ concerns XML also to the command line.
 - Signed invoices with a blank note, buyer name or part of an address can be read again.
 - The ZATCA check accepts more than 315 standard-rated lines, and reports a problem with a VAT category once.
   It also gives findings for issue dates in years up to 999999.
-- Checking is much faster: about 0.13 ms instead of 4.8 ms for a repeated schema check of a sample, and about a second instead of
-  up to a minute for thousands of VAT breakdowns.
+- Checking is much faster: about 0.13 ms instead of 4.8 ms for a repeated schema check of a sample. Large invoices gain too.
 - The schema check accepts Base64 that is wrapped in lines, and times with very long fractions. The message for a wrong amount has the value and its place.
 - Signing works with certificates that state a default value, such as `critical FALSE`.
 - The invoice hash is right for XML with rare line ends: an old Mac line end next to a reference, or a CR in a processing
