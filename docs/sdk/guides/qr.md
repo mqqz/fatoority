@@ -151,7 +151,7 @@ decode it or encode it again.
     ```
 
 To see what is inside a code, paste the text into the
-[QR code decoder](https://fatoority.com/tools/). It runs in your browser and uploads nothing.
+[QR code decoder](https://fatoority.com/tools/qr-decoder/). It runs in your browser and uploads nothing.
 
 {% if slug == "cli" %}
 ## Make a QR code without signing

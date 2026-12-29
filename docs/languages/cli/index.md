@@ -32,7 +32,8 @@ command line works on XML you already have.
 === "Windows"
 
     Download [the Windows archive](https://github.com/mqqz/fatoority/releases/download/v{{ version }}/fatoora-cli-x86_64-pc-windows-msvc.zip),
-    extract it, and add its folder to your `PATH`.
+    extract it, and add its folder to your `PATH`. If Windows says that `VCRUNTIME140.dll` is
+    missing, install the [Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for x64.
 
 === "Cargo"
 
@@ -93,4 +94,5 @@ prepares the request and you send it with `curl`. See [the ZATCA API](guides/api
 
 **Which systems does it run on?** Linux on x86-64, macOS on Apple silicon, and Windows.
 
-**What does it cost?** Nothing. It is open source under the MIT or Apache 2.0 license.
+**What does it cost?** Nothing. It is open source under the MIT or Apache 2.0 license. The ZATCA
+rules inside it [keep their own terms](reference/xml-and-schemas.md#licenses).

@@ -51,7 +51,7 @@ until it is out.
 | Some examples expected `REPORTED` after `ensure_accepted`, but a duplicate passes too, with any status | They print the outcome |
 | The guides told you to correct the invoice after every error from `ensure_accepted`, also for an unknown answer | They tell the two apart, and say when a correction, the next place in the chain or a credit note is right |
 | C#, Kotlin and Java read every list by its length and an index of type `nuint` or `BigInteger`, and closed each item | Read-only lists of plain copies. JavaScript has arrays. The length and index are deprecated and go in a later release. |
-| The issue time was text without a fraction in C#, Kotlin, Java and JavaScript | `DateTimeOffset`, `OffsetDateTime` and `Date`. The library converts it to UTC and drops the fraction. |
+| The issue time was text without a fraction in C#, Kotlin, Java and JavaScript | `DateTimeOffset`, `OffsetDateTime` and `Date`. The library writes it in Riyadh time and drops the fraction. |
 | `null, null, null, null` for the optional arguments in C# and JavaScript | They can be left out |
 | The options of the ZATCA check were JSON in C#, Kotlin, Java and C | `ZatcaValidationOptions`, and a C function with two arguments |
 | `is_transient` was false for a successful answer that cannot be read, and for an unknown one, so an application that only looked at it never sent such an invoice again | `should_resend_to_confirm` on the error and on the response. The [table in the reference](/rust/reference/api-client/#resubmission) says for each case whether it is true. |
