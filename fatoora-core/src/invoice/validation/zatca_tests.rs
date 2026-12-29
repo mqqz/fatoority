@@ -116,10 +116,10 @@ fn malformed_unsupported_and_over_limit_xml_never_look_like_success() {
 }
 #[test]
 fn execution_failures_keep_completed_sources_and_original_locations() {
-    // currencyID is schema-valid text but an invalid XPath regex in the pinned KSA rule.
+    // The schema permits a base quantity of zero, and a KSA rule divides by it.
     let xml = STANDARD.replacen(
-        "<cbc:LineExtensionAmount currencyID=\"SAR\">300.00",
-        "<cbc:LineExtensionAmount currencyID=\"[\">300.00",
+        "150</cbc:PriceAmount>",
+        "150</cbc:PriceAmount><cbc:BaseQuantity>0</cbc:BaseQuantity>",
         1,
     );
     assert_ne!(xml, STANDARD);
@@ -130,7 +130,7 @@ fn execution_failures_keep_completed_sources_and_original_locations() {
     assert_eq!(error.stage, Some(ZatcaStage::Ksa));
     assert_eq!(
         error.assertion_site.as_deref(),
-        Some("ksa:112:BR-KSA-CL-02")
+        Some("ksa:142:BR-KSA-EN16931-11")
     );
     assert!(matches!(error.location, Some(ValidationLocation::XPath(_))));
     assert_eq!(error.report.stages[1].status, ZatcaStageStatus::Completed);
@@ -150,6 +150,52 @@ fn execution_failures_keep_completed_sources_and_original_locations() {
             .layers_checked
             .contains(&ValidationLayer::BusinessRules)
     );
+}
+#[test]
+fn currency_with_a_character_of_a_regular_expression_is_a_finding() {
+    let validate = |xml: &str| Validator::new().validate_zatca(xml, &options()).unwrap();
+    let errors = |xml: &str| -> Vec<_> {
+        let report = validate(xml);
+        assert!(report.is_complete());
+        report
+            .stages
+            .iter()
+            .flat_map(|s| &s.findings)
+            .filter(|f| f.finding.severity == Severity::Error)
+            .filter_map(|f| f.assertion_site.clone())
+            .collect()
+    };
+    let amount = |code: &str| {
+        STANDARD.replacen(
+            "<cbc:LineExtensionAmount currencyID=\"SAR\">300.00",
+            &format!("<cbc:LineExtensionAmount currencyID=\"{code}\">300.00"),
+            1,
+        )
+    };
+    let exchange = |source: &str, target: &str| {
+        STANDARD.replacen(
+            "<cac:TaxTotal>",
+            &format!(
+                "<cac:TaxExchangeRate><cbc:SourceCurrencyCode>{source}</cbc:SourceCurrencyCode>\
+                 <cbc:TargetCurrencyCode>{target}</cbc:TargetCurrencyCode>\
+                 <cbc:CalculationRate>1</cbc:CalculationRate></cac:TaxExchangeRate><cac:TaxTotal>"
+            ),
+            1,
+        )
+    };
+    assert!(validate(&amount("SAR")).is_valid());
+    assert!(validate(&exchange("SAR", "SAR")).is_valid());
+    assert!(validate(&exchange("S", "S")).is_valid());
+    // The first two match SAR as regular expressions; the last is not a valid one.
+    for code in ["USD|SAR", "S.R", "["] {
+        assert_eq!(
+            errors(&amount(code)),
+            ["cen:099:BR-CL-03", "ksa:112:BR-KSA-CL-02"]
+        );
+        // These rules run on both currencies of the invoice and on the exchange rate.
+        assert_eq!(errors(&exchange(code, "SAR")), ["ksa:150:BR-KSA-88"; 3]);
+        assert_eq!(errors(&exchange("SAR", code)), ["ksa:151:BR-KSA-89"; 3]);
+    }
 }
 #[test]
 fn invalid_context_is_reported_before_validation() {

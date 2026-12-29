@@ -48,7 +48,7 @@ def measure(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('artifact', nargs='?', default='bindings/js/fatoora_ffi.wasm')
-    parser.add_argument('--max-bytes', type=int, default=4_250_000)
+    parser.add_argument('--max-bytes', type=int, default=4_050_000)
     parser.add_argument('--max-gzip-bytes', type=int, default=1_800_000)
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()

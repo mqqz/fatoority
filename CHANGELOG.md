@@ -26,6 +26,11 @@ The old names still work and are deprecated.
 - Every function that reads XML refuses two more XML errors, in every binding: a reference to
   something that is not a character, such as `&#xD800;`, which was read as `U+FFFD`, and a
   processing instruction whose name is `xml` with capital letters.
+- The ZATCA check refuses a currency code that has a character of a regular expression, such as
+  `USD|SAR` or `S.R`, in every binding. The rules `BR-KSA-CL-02`, `BR-KSA-88` and `BR-KSA-89`
+  used the code as a regular expression, like ZATCA's SDK, so `USD|SAR` in the exchange rate of
+  an invoice in SAR was accepted, and `[` was an error instead of a report. Codes such as `SAR`
+  have the same result as before.
 - `ZatcaClient::renew_csid` returns a `RenewalOutcome` instead of production
   credentials: `ComplianceRequired(ComplianceCsid)` or `Renewed(ProductionCsid)`.
   `prepare_renew_csid` returns a `RenewalRequest`, which decodes to the same

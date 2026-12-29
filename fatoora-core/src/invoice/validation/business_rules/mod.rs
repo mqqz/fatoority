@@ -13,7 +13,6 @@ mod ksa_exemptions;
 mod ksa_fields;
 mod ksa_prepayment;
 mod metadata;
-mod patterns;
 mod rules;
 mod structural;
 mod totals;
@@ -168,8 +167,6 @@ pub(super) enum FailureKind {
     Cardinality,
     #[error("invalid xs:boolean lexical value")]
     InvalidBoolean,
-    #[error("invalid XPath regular expression")]
-    InvalidRegex,
     #[error("invalid XML Schema date or time")]
     InvalidDateTime,
 }
@@ -343,9 +340,6 @@ mod ksa_adjustment_tests;
 
 #[cfg(test)]
 mod ksa_exemption_tests;
-
-#[cfg(test)]
-mod pattern_tests;
 
 #[cfg(test)]
 mod ksa_currency_tests;
