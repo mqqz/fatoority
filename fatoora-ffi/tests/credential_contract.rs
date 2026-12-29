@@ -95,12 +95,12 @@ fn credentials_issue_renew_and_recover_from_gateway_errors() {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    issuance.assert_hits(1);
-    production.assert_hits(1);
+    issuance.assert_calls(1);
+    production.assert_calls(1);
     for mock in renewal {
-        mock.assert_hits(1);
+        mock.assert_calls(1);
     }
-    unexpected.assert_hits(0);
+    unexpected.assert_calls(0);
 }
 
 fn exercise_client() {

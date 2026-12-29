@@ -102,9 +102,9 @@ fn blocking_http_contract() {
         String::from_utf8_lossy(&output.stderr)
     );
     for mock in mocks {
-        mock.assert_hits(1);
+        mock.assert_calls(1);
     }
-    unexpected.assert_hits(0);
+    unexpected.assert_calls(0);
 }
 
 fn exercise_client() {
@@ -309,7 +309,7 @@ fn builder_settings_reach_the_client() {
     ok(builder.set_endpoint(b"http://gateway.invalid/zatca"));
     ok(builder.set_proxy(server.base_url().as_bytes()));
     ok(ok(builder.build()).request_production_csid(&compliance));
-    answer.assert_hits(3);
+    answer.assert_calls(3);
 }
 
 #[test]
@@ -370,7 +370,7 @@ fn a_sent_response_is_kept_and_decoded() {
     let server = MockServer::start();
     let body = b"{\"message\":\"slow \xff\"}";
     server.mock(|when, then| {
-        when.path_contains("/production/csids");
+        when.path_includes("/production/csids");
         then.status(429)
             .header("Retry-After", "30")
             .header("X-Request-Id", "abc-1")
@@ -538,7 +538,7 @@ fn every_kind_of_request_is_sent_and_decoded() {
     let response = ok(client.send_invoice_request(&request));
     let decoded = ok(request.decode_response(&response));
     assert!(matches!(decoded.outcome(), InvoiceOutcome::Accepted));
-    answer.assert_hits(4);
+    answer.assert_calls(4);
 }
 
 #[test]
@@ -568,12 +568,12 @@ fn the_native_client_reports_a_standard_invoice_when_asked() {
     let standard = ok(SignedInvoice::from_xml(STANDARD));
     let cleared = client.clear_standard_invoice(&standard, &production, None);
     assert!(cleared.err().unwrap().is_clearance_disabled());
-    reporting.assert_hits(0);
+    reporting.assert_calls(0);
     let response = ok(client.report_standard_invoice(&standard, &production, None));
     assert!(matches!(response.outcome(), InvoiceOutcome::Accepted));
     assert!(!response.cleared_invoice_xml_present());
-    clearance.assert_hits(1);
-    reporting.assert_hits(1);
+    clearance.assert_calls(1);
+    reporting.assert_calls(1);
 }
 
 #[test]
