@@ -1,7 +1,7 @@
 //! XML signing and signature helpers.
 use crate::Timestamp;
 use crate::certificate::Certificate;
-use crate::invoice::qr::QrPayload;
+use crate::invoice::qr::{QrApplicability, QrPayload};
 use crate::invoice::{FinalizedInvoice, InvoiceHash, SignedInvoice};
 use base64ct::{Base64, Encoding};
 use k256::ecdsa::Signature;
@@ -565,7 +565,7 @@ impl Prepared {
         let prehash: [u8; 32] = Sha256::digest(digest).into();
         let invoice_hash = Base64::encode_string(&digest);
         let cert_hash = certificate_hash_base64(certificate.inner())?;
-        let (issuer, serial) = issuer_and_serial(certificate.inner())?;
+        let (issuer, serial) = issuer_and_serial(certificate.inner());
         let properties =
             signed_properties_xml(&xades_time(signing_time), &cert_hash, &issuer, &serial);
         Ok(Self {
@@ -601,22 +601,22 @@ impl Prepared {
             issuer: self.issuer,
             serial: self.serial,
             cert_hash: self.cert_hash,
-            signed_props_hash: signed_properties_hash_base64(&self.properties)?,
+            signed_props_hash: signed_properties_hash_base64(&self.properties),
             signing_time: self.signing_time,
             zatca_key_signature: Some(certificate_signature_base64(self.certificate.inner())?),
         };
         let xml = self.xml;
-        let applicability = super::qr::QrApplicability::from_xml(&xml)?;
-        let qr = QrPayload::from_xml(&xml)?
+        let payload = QrPayload::from_xml(&xml)?;
+        let zatca_key_signature = match payload.applicability() {
+            QrApplicability::Simplified => signing.zatca_key_signature(),
+            QrApplicability::Standard => None,
+        };
+        let qr = payload
             .with_signing_parts(
                 Some(signing.invoice_hash().as_str()),
                 Some(signing.signature()),
                 Some(signing.public_key()),
-                if applicability == super::qr::QrApplicability::Simplified {
-                    signing.zatca_key_signature()
-                } else {
-                    None
-                },
+                zatca_key_signature,
             )
             .encode()?;
         let fragments = fragments::render(
@@ -679,17 +679,17 @@ pub(crate) fn certificate_signature_base64(
     Ok(Base64::encode_string(bytes))
 }
 
-fn issuer_and_serial(cert: &x509_cert::Certificate) -> Result<(String, String), SigningError> {
+fn issuer_and_serial(cert: &x509_cert::Certificate) -> (String, String) {
     let serial_bytes = cert.tbs_certificate().serial_number().as_bytes();
     let serial = serial_bytes_to_decimal_string(serial_bytes);
 
-    let subject = cert.tbs_certificate().issuer().to_string();
-    let subject = subject
+    let issuer = cert.tbs_certificate().issuer().to_string();
+    let issuer = issuer
         .split(',')
         .map(|part| part.trim())
         .collect::<Vec<_>>()
         .join(", ");
-    Ok((subject, serial))
+    (issuer, serial)
 }
 
 pub(crate) fn serial_bytes_to_decimal_string(bytes: &[u8]) -> String {
@@ -762,13 +762,10 @@ fn signed_properties_xml(
         x509_serial_number = serial,
     )
     .replace("\r\n", "\n")
-    .to_string()
 }
 
-fn signed_properties_hash_base64(signed_props_xml: &str) -> Result<String, SigningError> {
-    Ok(Base64::encode_string(
-        sha256_hex(signed_props_xml.as_bytes()).as_bytes(),
-    ))
+fn signed_properties_hash_base64(signed_props_xml: &str) -> String {
+    Base64::encode_string(sha256_hex(signed_props_xml.as_bytes()).as_bytes())
 }
 
 /// The SHA-256 digest as lowercase hexadecimal text.
@@ -822,7 +819,7 @@ mod tests {
     fn issuer_and_serial_extracts_values() {
         let key = SigningKey::from_bytes((&[0x33; 32]).into()).expect("signing key");
         let cert = build_test_cert(&key);
-        let (issuer, serial) = issuer_and_serial(&cert).expect("issuer serial");
+        let (issuer, serial) = issuer_and_serial(&cert);
         assert!(issuer.contains("CN=Test"));
         assert_eq!(serial, "1");
     }
@@ -841,7 +838,7 @@ mod tests {
             let _ = write!(&mut hex_hash, "{:02x}", byte);
         }
         let expected = Base64::encode_string(hex_hash.as_bytes());
-        let actual = signed_properties_hash_base64(&xml).expect("signed props hash");
+        let actual = signed_properties_hash_base64(&xml);
         assert_eq!(actual, expected);
     }
 

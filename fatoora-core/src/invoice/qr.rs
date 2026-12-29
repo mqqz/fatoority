@@ -95,16 +95,6 @@ impl QrApplicability {
         }
     }
 
-    pub(crate) fn from_xml(xml: &str) -> QrResult<Self> {
-        let doc = lexical::document(xml).map_err(|e| QrCodeError::Xml(e.to_string()))?;
-        Self::parse(
-            &Element::invoice(&doc)
-                .basic("InvoiceTypeCode")
-                .attribute("name")
-                .unwrap_or_default(),
-        )
-    }
-
     pub(crate) fn last_tag(self) -> u8 {
         match self {
             Self::Standard => 8,
@@ -197,6 +187,12 @@ impl QrPayload {
     pub(crate) fn from_xml(xml: &str) -> QrResult<Self> {
         let doc = lexical::document(xml).map_err(|e| QrCodeError::Xml(e.to_string()))?;
         let invoice = Element::invoice(&doc);
+        let applicability = QrApplicability::parse(
+            &invoice
+                .basic("InvoiceTypeCode")
+                .attribute("name")
+                .unwrap_or_default(),
+        )?;
         let seller = nav::seller_party(invoice);
         let seller_name = required_value(
             seller
@@ -242,12 +238,7 @@ impl QrPayload {
             super::validation::check_qr_decimal(value).map_err(QrCodeError::InvalidField)?;
         }
         Ok(Self {
-            applicability: QrApplicability::parse(
-                &invoice
-                    .basic("InvoiceTypeCode")
-                    .attribute("name")
-                    .unwrap_or_default(),
-            )?,
+            applicability,
             seller_name,
             seller_vat,
             timestamp: format!("{issue_date}T{issue_time}"),
@@ -258,6 +249,10 @@ impl QrPayload {
             public_key: None,
             zatca_key_signature: None,
         })
+    }
+
+    pub(super) fn applicability(&self) -> QrApplicability {
+        self.applicability
     }
 
     pub(crate) fn with_signing_parts(
@@ -620,7 +615,6 @@ mod tests {
             Err(QrCodeError::InvalidField(message)) if message.contains("prohibits tag 9")
         ));
         assert!(decode_tlv("%%%=").is_err());
-        assert!(QrApplicability::from_xml("<broken").is_err());
         assert!(QrPayload::from_xml("<broken").is_err());
     }
 
