@@ -7,6 +7,7 @@ use fatoora_core::csr::{CsrProperties, SigningKey as CoreSigningKey};
 use fatoora_core::invoice::sign::{InvoiceSigner, SigningError};
 use k256::ecdsa::SigningKey as K256SigningKey;
 use k256::pkcs8::DecodePrivateKey;
+use sha2::Digest;
 #[path = "support/xml.rs"]
 #[allow(dead_code)]
 mod test_xml;
@@ -14,7 +15,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::time::{Duration, SystemTime};
 use x509_cert::builder::{Builder, CertificateBuilder, profile};
-use x509_cert::der::Encode;
+use x509_cert::der::{Decode, Encode};
 use x509_cert::name::Name;
 use x509_cert::serial_number::SerialNumber;
 use x509_cert::spki::EncodePublicKey;
@@ -184,6 +185,34 @@ fn build_test_signing_material() -> (CoreSigningKey, Vec<u8>, Vec<u8>) {
     let k256_key = K256SigningKey::from_pkcs8_der(&key_der).expect("key der");
     let cert_der = build_test_cert(&k256_key);
     (signer_key, key_der, cert_der)
+}
+
+#[test]
+fn a_certificate_that_states_a_default_value_signs() {
+    let (_, key_der, mut cert_der) = build_test_signing_material();
+    // `critical TRUE` becomes `critical FALSE`, which DER leaves out and some CAs write.
+    let critical = cert_der
+        .windows(3)
+        .position(|bytes| bytes == [0x01, 0x01, 0xff])
+        .expect("a critical extension");
+    cert_der[critical + 2] = 0x00;
+    let encoded_again = x509_cert::Certificate::from_der(&cert_der)
+        .unwrap()
+        .to_der()
+        .unwrap();
+    assert_ne!(encoded_again, cert_der);
+
+    let signer = InvoiceSigner::from_der(&cert_der, &key_der).unwrap();
+    let signed = common::dummy_finalized_invoice().sign(&signer).unwrap();
+    // The digest of the certificate in the XML: Base64 of the hexadecimal SHA-256 of its Base64.
+    let hash = sha2::Sha256::digest(Base64::encode_string(&cert_der));
+    let hex: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+    assert_eq!(
+        signed.signed_properties().cert_hash(),
+        Base64::encode_string(hex.as_bytes())
+    );
+    assert!(signed.xml().contains(&Base64::encode_string(&cert_der)));
+    fatoora_core::invoice::SignedInvoice::from_xml(signed.xml()).unwrap();
 }
 
 fn build_test_signer() -> (InvoiceSigner, CoreSigningKey) {

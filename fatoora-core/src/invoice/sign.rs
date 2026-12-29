@@ -564,7 +564,7 @@ impl Prepared {
         let digest = invoice_digest(&xml)?;
         let prehash: [u8; 32] = Sha256::digest(digest).into();
         let invoice_hash = Base64::encode_string(&digest);
-        let cert_hash = certificate_hash_base64(certificate.inner())?;
+        let cert_hash = certificate_hash_base64(certificate.der());
         let (issuer, serial) = issuer_and_serial(certificate.inner());
         let properties =
             signed_properties_xml(&xades_time(signing_time), &cert_hash, &issuer, &serial);
@@ -658,14 +658,11 @@ fn crypto_error(error: impl std::fmt::Display) -> SigningError {
     SigningError::SigningError(error.to_string())
 }
 
-fn certificate_hash_base64(cert: &x509_cert::Certificate) -> Result<String, SigningError> {
-    let der = cert.to_der().map_err(|e| {
-        SigningError::SigningError(format!("Certificate DER encoding error: {e:?}"))
-    })?;
-    let b64_der = Base64::encode_string(der.as_ref());
-    Ok(Base64::encode_string(
-        sha256_hex(b64_der.as_bytes()).as_bytes(),
-    ))
+/// `der` is the certificate as it was read. Encoding it again can give other bytes: some
+/// certificates write a default value that DER leaves out.
+fn certificate_hash_base64(der: &[u8]) -> String {
+    let b64_der = Base64::encode_string(der);
+    Base64::encode_string(sha256_hex(b64_der.as_bytes()).as_bytes())
 }
 
 pub(crate) fn certificate_signature_base64(
@@ -811,7 +808,7 @@ mod tests {
             let _ = write!(&mut hex_hash, "{:02x}", byte);
         }
         let expected = Base64::encode_string(hex_hash.as_bytes());
-        let actual = certificate_hash_base64(&cert).expect("cert hash");
+        let actual = certificate_hash_base64(&cert_der);
         assert_eq!(actual, expected);
     }
 
