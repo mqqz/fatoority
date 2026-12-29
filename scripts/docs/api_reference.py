@@ -297,6 +297,7 @@ def _xml_doc(lines, index):
     text = re.sub(r'<paramref name="(\w+)"\s*/>', r"`\1`", text)
     text = re.sub(r"</?c>", "`", text)
     text = re.sub(r"<br\s*/>", "", text)
+    text = re.sub(r"\s*</?para>\s*", "\n\n", text)
     exceptions = re.findall(r'<exception cref="([\w.]+)">(.*?)</exception>', text, re.S)
     summary = re.search(r"<summary>(.*?)</summary>", text, re.S)
     remarks = re.search(r"<remarks>(.*?)</remarks>", text, re.S)
