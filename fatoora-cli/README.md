@@ -97,6 +97,8 @@ fatoora sign --invoice invoice.xml --cert certificate.pem \
 | --- | --- | --- |
 | Schema check | `0` | Schema valid |
 | Schema check | `1` | Validation or execution failure |
+| Schema check, `--format json` | `2` | Invoice rejected |
+| Schema check, `--format json` | `3` | Execution failure |
 | ZATCA profile | `0` | Valid with complete coverage; warnings can remain |
 | ZATCA profile | `2` | Invoice rejected |
 | ZATCA profile | `3` | Execution failure; inspect any partial report |

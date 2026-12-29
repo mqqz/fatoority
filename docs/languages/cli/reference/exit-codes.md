@@ -25,6 +25,9 @@ tell a bad invoice from a check that did not run.
 | `1` | Not valid, or the file could not be read. |
 | `2` | A mistake in the command's options. |
 
+With `--format json`, an invoice that is not valid gives `2`, and a file that could not be read
+gives `3`, as with `--profile zatca`.
+
 ## In a script
 
 ```sh

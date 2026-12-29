@@ -1,4 +1,4 @@
-//! Generated C, C++, and Python bindings for the fatoora SDK.
+//! The bridge that the bindings of every language are generated from.
 pub mod api;
 pub mod common;
 pub mod crypto;
