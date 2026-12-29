@@ -2,10 +2,21 @@
   <a href="https://fatoority.com"><img src="https://github.com/mqqz/fatoority/raw/main/docs/assets/images/crab-logo.webp" height="150" alt="The fatoority crab"></a>
 </p>
 
-# fatoority: ZATCA Phase 2 e-invoicing SDK
+<h1 align="center">fatoority: ZATCA Phase 2 e-invoicing SDK</h1>
 
-[![License: MIT or Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-green.svg)](#license)
-[![Test coverage](https://codecov.io/gh/mqqz/fatoority/graph/badge.svg?token=JRI6609XU6)](https://codecov.io/gh/mqqz/fatoority)
+<p align="center">
+  <a href="https://github.com/mqqz/fatoority/actions/workflows/rust.yml"><img src="https://img.shields.io/github/actions/workflow/status/mqqz/fatoority/rust.yml?branch=main&label=tests&logo=github" alt="Test status"></a>
+  <a href="https://codecov.io/gh/mqqz/fatoority"><img src="https://codecov.io/gh/mqqz/fatoority/graph/badge.svg?token=JRI6609XU6" alt="Test coverage"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue" alt="License: MIT or Apache 2.0"></a>
+</p>
+
+<p align="center">
+  <a href="https://fatoority.com">Homepage</a> ·
+  <a href="https://docs.fatoority.com">Documentation</a> ·
+  <a href="https://fatoority.com/tools/">Free ZATCA tools</a> ·
+  <a href="https://fatoority.com/errors/">ZATCA errors explained</a> ·
+  <a href="https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md">Changelog</a>
+</p>
 
 fatoority is an open-source library and command line tool for Saudi e-invoicing (Fatoora). It builds
 standard and simplified invoices from your data, signs them, checks them against ZATCA's rules on your
@@ -14,10 +25,14 @@ language below, and you need neither Java nor ZATCA's own SDK.
 
 <p dir="rtl" lang="ar">مكتبة برمجية مفتوحة المصدر للمرحلة الثانية (الربط والتكامل) من الفوترة الإلكترونية في السعودية: تنشئ الفواتير وتوقّعها وتتحقق منها وترسلها إلى هيئة الزكاة والضريبة والجمارك.</p>
 
-[Homepage](https://fatoority.com) · [Documentation](https://docs.fatoority.com) ·
-[Free ZATCA tools](https://fatoority.com/tools/) ·
-[ZATCA errors explained](https://fatoority.com/errors/) · [Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/steps-dark.svg">
+    <img src="docs/assets/images/steps-light.svg" alt="1. Build the invoice. 2. Sign it. 3. Check it on your own machine. 4. Report or clear it with ZATCA.">
+  </picture>
+</p>
 
+> [!NOTE]
 > fatoority is an independent project. It is not affiliated with or endorsed by ZATCA
 > (Zakat, Tax and Customs Authority).
 
@@ -25,17 +40,18 @@ language below, and you need neither Java nor ZATCA's own SDK.
 
 | Language | Install | Package | Documentation |
 | --- | --- | --- | --- |
-| Python | `pip install fatoority` | [![PyPI version](https://img.shields.io/pypi/v/fatoority?label=PyPI)](https://pypi.org/project/fatoority/) | [Guide](https://docs.fatoority.com/python/) |
-| JavaScript, TypeScript | `npm install fatoority` | [![npm version](https://img.shields.io/npm/v/fatoority?label=npm)](https://www.npmjs.com/package/fatoority) | [Guide](https://docs.fatoority.com/javascript/) |
-| C#, .NET 8 | `dotnet add package Fatoority` | [![NuGet version](https://img.shields.io/nuget/v/Fatoority?label=NuGet)](https://www.nuget.org/packages/Fatoority) | [Guide](https://docs.fatoority.com/csharp/) |
-| Java | Maven or Gradle, see below | [![Maven Central version](https://img.shields.io/maven-central/v/com.fatoority/fatoority?label=Maven%20Central)](https://central.sonatype.com/artifact/com.fatoority/fatoority) | [Guide](https://docs.fatoority.com/java/) |
-| Kotlin, Android | Gradle, see below | [![Maven Central version for Android](https://img.shields.io/maven-central/v/com.fatoority/fatoority-android?label=Maven%20Central)](https://central.sonatype.com/artifact/com.fatoority/fatoority-android) | [Guide](https://docs.fatoority.com/kotlin/) |
-| Flutter, Dart | `flutter pub add fatoority` | [![pub.dev version](https://img.shields.io/pub/v/fatoority?label=pub.dev)](https://pub.dev/packages/fatoority) | [Guide](https://docs.fatoority.com/dart/) |
-| Rust | `cargo add fatoora-core` | [![crates.io version](https://img.shields.io/crates/v/fatoora-core?label=crates.io)](https://crates.io/crates/fatoora-core) | [Guide](https://docs.fatoority.com/rust/) |
-| C, C++ | [Download the library](https://github.com/mqqz/fatoority/releases) | [![crates.io version of the C library](https://img.shields.io/crates/v/fatoora-ffi?label=crates.io)](https://crates.io/crates/fatoora-ffi) | [Guide](https://docs.fatoority.com/c/) |
-| Command line | `cargo install fatoora-cli` | [![crates.io version of the command line](https://img.shields.io/crates/v/fatoora-cli?label=crates.io)](https://crates.io/crates/fatoora-cli) | [Guide](https://docs.fatoority.com/cli/) |
+| Python | `pip install fatoority` | [![PyPI version](https://img.shields.io/pypi/v/fatoority?label=PyPI&logo=pypi&logoColor=white)](https://pypi.org/project/fatoority/) | [Guide](https://docs.fatoority.com/python/) |
+| JavaScript, TypeScript | `npm install fatoority` | [![npm version](https://img.shields.io/npm/v/fatoority?label=npm&logo=npm)](https://www.npmjs.com/package/fatoority) | [Guide](https://docs.fatoority.com/javascript/) |
+| C#, .NET 8 | `dotnet add package Fatoority` | [![NuGet version](https://img.shields.io/nuget/v/Fatoority?label=NuGet&logo=nuget)](https://www.nuget.org/packages/Fatoority) | [Guide](https://docs.fatoority.com/csharp/) |
+| Java | Maven or Gradle, see below | [![Maven Central version](https://img.shields.io/maven-central/v/com.fatoority/fatoority?label=Maven%20Central&logo=apachemaven)](https://central.sonatype.com/artifact/com.fatoority/fatoority) | [Guide](https://docs.fatoority.com/java/) |
+| Kotlin, Android | Gradle, see below | [![Maven Central version for Android](https://img.shields.io/maven-central/v/com.fatoority/fatoority-android?label=Maven%20Central&logo=apachemaven)](https://central.sonatype.com/artifact/com.fatoority/fatoority-android) | [Guide](https://docs.fatoority.com/kotlin/) |
+| Flutter, Dart | `flutter pub add fatoority` | [![pub.dev version](https://img.shields.io/pub/v/fatoority?label=pub.dev&logo=dart)](https://pub.dev/packages/fatoority) | [Guide](https://docs.fatoority.com/dart/) |
+| Rust | `cargo add fatoora-core` | [![crates.io version](https://img.shields.io/crates/v/fatoora-core?label=crates.io&logo=rust)](https://crates.io/crates/fatoora-core) | [Guide](https://docs.fatoority.com/rust/) |
+| C, C++ | [Download the library](https://github.com/mqqz/fatoority/releases) | [![crates.io version of the C library](https://img.shields.io/crates/v/fatoora-ffi?label=crates.io&logo=rust)](https://crates.io/crates/fatoora-ffi) | [Guide](https://docs.fatoority.com/c/) |
+| Command line | `cargo install fatoora-cli` | [![crates.io version of the command line](https://img.shields.io/crates/v/fatoora-cli?label=crates.io&logo=rust)](https://crates.io/crates/fatoora-cli) | [Guide](https://docs.fatoority.com/cli/) |
 
-**Gradle**, for Kotlin and Java:
+<details>
+<summary><b>Gradle</b>, for Kotlin and Java</summary>
 
 ```kotlin
 repositories { mavenCentral() }
@@ -44,7 +60,10 @@ dependencies {
 }
 ```
 
-**Maven:**
+</details>
+
+<details>
+<summary><b>Maven</b></summary>
 
 ```xml
 <dependency>
@@ -53,6 +72,8 @@ dependencies {
   <version>0.9.0</version>
 </dependency>
 ```
+
+</details>
 
 On Android, use `com.fatoority:fatoority-android:0.9.0` instead. In both, the package to import is
 `com.fatoora`.
