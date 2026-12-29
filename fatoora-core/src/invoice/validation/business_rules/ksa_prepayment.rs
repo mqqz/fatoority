@@ -2,7 +2,7 @@
 use super::{
     FailureKind,
     decimal::{ExactDecimal, FormattedNumber, parse_double, round_double},
-    structural::{is_vat, scale},
+    structural::{decimal, is_vat, scale},
     xml::{NodeId, UBL, XmlView, a, b, normalize_space},
 };
 
@@ -294,16 +294,6 @@ fn standard_tax(xml: &XmlView, subtotal: NodeId, digits: usize) -> Result<bool, 
         }
     }
     Ok(false)
-}
-
-fn decimal(
-    xml: &XmlView,
-    nodes: &[NodeId],
-    digits: usize,
-) -> Result<Option<ExactDecimal>, FailureKind> {
-    xml.singleton_text(nodes)?
-        .map(|value| ExactDecimal::parse(value, digits))
-        .transpose()
 }
 
 fn optional_double(xml: &XmlView, nodes: &[NodeId]) -> Result<Option<f64>, FailureKind> {

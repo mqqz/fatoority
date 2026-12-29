@@ -3,7 +3,7 @@
 use super::{
     FailureKind,
     decimal::{ExactDecimal, parse_double},
-    structural::indicator,
+    structural::{decimal, indicator},
     xml::{CAC, NodeId, UBL, XmlView, a, b, normalize_space},
 };
 use std::{
@@ -154,14 +154,4 @@ fn adjustments(xml: &XmlView, parent: NodeId, charge: bool, digits: usize) -> Su
         }
     }
     Ok((sum, count))
-}
-
-fn decimal(
-    xml: &XmlView,
-    nodes: &[NodeId],
-    digits: usize,
-) -> Result<Option<ExactDecimal>, FailureKind> {
-    xml.singleton_text(nodes)?
-        .map(|text| ExactDecimal::parse(text, digits))
-        .transpose()
 }

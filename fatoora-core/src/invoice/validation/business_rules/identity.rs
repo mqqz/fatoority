@@ -2,6 +2,7 @@
 //! Paths intentionally retain all matches, including global singleton operands.
 use super::{
     FailureKind,
+    structural::digits,
     xml::{NodeId, XmlView, a, b, normalize_space},
 };
 use crate::identifier::{ascii_digits, is_vat_number};
@@ -277,9 +278,7 @@ fn valid_identifier(value: &str, prefix: Option<char>) -> bool {
 fn predictable(value: &str) -> bool {
     // XPath \d denotes Unicode decimal digits; matching the ASCII sequences
     // below still requires those exact code points.
-    static DIGITS: std::sync::LazyLock<regex::Regex> =
-        std::sync::LazyLock::new(|| regex::Regex::new(r"^\p{Nd}+$").expect("constant regex"));
-    DIGITS.is_match(value)
+    digits(value)
         && [
             "01234567", "12345678", "23456789", "76543210", "87654321", "98765432", "00000000",
             "11111111", "22222222", "33333333", "44444444", "55555555", "66666666", "77777777",

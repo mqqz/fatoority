@@ -1,6 +1,7 @@
 //! Native structural predicates from the pinned SDK CEN profile (LGPL-3.0).
 use super::{
     FailureKind,
+    decimal::ExactDecimal,
     identity::{optional_length, singleton_attribute},
     xml::{CAC, Name, NodeId, UBL, XmlView, a, b, normalize_space},
 };
@@ -231,6 +232,18 @@ pub(super) fn indicator(xml: &XmlView, node: NodeId, expected: bool) -> Result<b
     }
     Ok(false)
 }
+/// The number in the only node, or `None` without a node.
+pub(super) fn decimal(
+    xml: &XmlView,
+    nodes: &[NodeId],
+    digits: usize,
+) -> Result<Option<ExactDecimal>, FailureKind> {
+    xml.singleton_text(nodes)?
+        .map(|text| ExactDecimal::parse(text, digits))
+        .transpose()
+}
+/// At most two characters after the decimal point. White space after it counts, and characters
+/// are Unicode code points.
 pub(super) fn scale(xml: &XmlView, nodes: &[NodeId]) -> Result<bool, FailureKind> {
     Ok(xml
         .singleton_text(nodes)?

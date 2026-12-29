@@ -3,7 +3,7 @@ use super::{
     FailureKind,
     decimal::{ExactDecimal, parse_double},
     identity::optional_length,
-    structural::{has_transaction, indicator, scale},
+    structural::{decimal, has_transaction, indicator, scale},
     xml::{CAC, NodeId, UBL, XmlView, a, b, normalize_space},
 };
 
@@ -229,13 +229,4 @@ fn percentage(
 ) -> Result<bool, FailureKind> {
     let value = ExactDecimal::parse(value, digits)?;
     Ok(value >= ExactDecimal::zero() && value <= ExactDecimal::from_i64(100) && scale(xml, nodes)?)
-}
-fn decimal(
-    xml: &XmlView,
-    nodes: &[NodeId],
-    digits: usize,
-) -> Result<Option<ExactDecimal>, FailureKind> {
-    xml.singleton_text(nodes)?
-        .map(|text| ExactDecimal::parse(text, digits))
-        .transpose()
 }
