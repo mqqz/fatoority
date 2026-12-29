@@ -15,16 +15,41 @@ free and open source, and works offline.
 [Choose your language](#choose-your-language){ .md-button .md-button--primary }
 [View on GitHub](https://github.com/mqqz/fatoority){ .md-button }
 
+No code yet? Try the [free tools](https://fatoority.com/tools/) in your browser: the
+[XML validator](https://fatoority.com/tools/xml-validator/), the
+[QR code decoder](https://fatoority.com/tools/qr-decoder/) or the
+[sample invoice generator](https://fatoority.com/tools/sample-invoice/).
+{ .fy-tools }
+
 </div>
-<div markdown>
+<div class="fy-print" markdown>
 
 ```text title="Your first invoice"
 Net: 100 SAR, VAT: 15 SAR, payable: 115 SAR
-Invoice hash: 2F8o6QJsKIIA4rfVz8negGoDCr5F...
-QR payload: AQ1FeGFtcGxlIFN0b3JlAg8zOTk5...
+Invoice hash: xSv8zcIxQCjJgk+HEgcdrD+...
+QR payload: AQ1FeGFtcGxlIFN0b3JlAg8zOTk...
 Local ZATCA validation: passed
 Saved signed.xml
 ```
+
+<div class="fy-receipt" markdown>
+<div markdown>
+
+**Example Store**  
+<span lang="ar">فاتورة ضريبية مبسطة</span>  
+Simplified tax invoice
+
+| Item | SAR |
+| --- | ---: |
+| Notebook, 2 × 50 | 100.00 |
+| VAT 15% | 15.00 |
+| Total | 115.00 |
+
+</div>
+
+![QR code of this invoice, with the seller, VAT number, time, amounts, hash and signature](assets/images/sample-receipt-qr.svg){ width="162" height="162" }
+
+</div>
 
 </div>
 </div>
@@ -42,7 +67,7 @@ You only see code and pages for the language you choose.
 <div class="fy-features" markdown>
 
 **Creates invoices**  
-You give the seller and the items. It calculates VAT and totals, and writes the XML.
+You give the seller and the items. The library calculates VAT and totals, and writes the XML.
 
 **Signs them**  
 With a key file, or with a key that stays in your HSM or cloud KMS.
@@ -54,7 +79,7 @@ Against the schema and all 257 business rules of ZATCA's SDK.
 Ready to print on a receipt or show on a screen.
 
 **Talks to ZATCA**  
-It gets your credentials, then reports and clears invoices.
+Get your credentials, then report and clear invoices.
 
 **Compared with ZATCA's SDK**  
 See [how the results compare](development/sdk-parity.md) and [how fast it is](benchmarks.md).
@@ -63,6 +88,7 @@ See [how the results compare](development/sdk-parity.md) and [how fast it is](be
 
 ## More
 
+- [Look up a ZATCA error](https://fatoority.com/errors/), such as `BR-KSA-98`
 - [Ask a question or report a problem](https://github.com/mqqz/fatoority/issues)
 - [Contribute](contributing.md)
 
