@@ -43,7 +43,9 @@ ecdsa = { version = "0.17.1", features = [
     "sha2",
 ] }
 base64ct = "1.8.0"
-# Digest-critical: upgrade only after canonical-byte corpus verification.
+# Makes the bytes that are hashed: compare the canonical form of all XML fixtures and of
+# generated documents, also with Java, before an update. From 0.1.23 it contains its own copy
+# of roxmltree 0.21.1, without the fixes of 0.21.3.
 xml-sec = { version = "=0.1.20", default-features = false, features = ["std", "c14n", "xml-backend-roxmltree"] }
 xsd-schema = { version = "=0.4.1", default-features = false }
 # Keeps a compiled schema next to the validator that borrows it.
