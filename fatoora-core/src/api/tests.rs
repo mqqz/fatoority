@@ -1,13 +1,7 @@
+use super::test_support::{build_csr, build_signed_invoice, local_client};
 use super::*;
-use crate::{
-    csr::CsrProperties,
-    invoice::{
-        Address, CountryCode, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, Party,
-        SellerRole, VatCategory,
-    },
-};
+use crate::invoice::{InvoiceSubType, InvoiceType};
 use httpmock::{Method::PATCH, Method::POST, MockServer};
-use std::path::Path;
 
 const TEST_TOKEN: &str = "TUlJQ1BUQ0NBZU9nQXdJQkFnSTOKEN";
 const TEST_SECRET: &str = "Dehvg1fc8GF6Jwt5bOxXwC6enSECRET";
@@ -315,13 +309,6 @@ async fn post_ccsid_requires_request_id() {
     ));
 }
 
-fn local_client(endpoint: String) -> ZatcaClient {
-    ZatcaClient::builder(Environment::NonProduction)
-        .endpoint(endpoint)
-        .build()
-        .expect("client")
-}
-
 #[test]
 fn with_timeout_rejects_zero() {
     let err = ZatcaClient::with_timeout(Config::default(), std::time::Duration::ZERO).unwrap_err();
@@ -339,8 +326,8 @@ fn with_timeout_rejects_zero() {
     );
 }
 
-#[test]
-fn with_timeout_fails_stalled_requests_as_network_errors() {
+#[tokio::test]
+async fn with_timeout_fails_stalled_requests_as_network_errors() {
     use std::io::Read;
     // Accepts the connection and reads the request but never answers.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -358,19 +345,16 @@ fn with_timeout_fails_stalled_requests_as_network_errors() {
     });
     let endpoint = format!("http://{address}/");
 
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
     let started = std::time::Instant::now();
-    let err = rt.block_on(async {
-        let client = ZatcaClient::builder(Environment::NonProduction)
-            .endpoint(endpoint)
-            .timeout(std::time::Duration::from_millis(200))
-            .build()
-            .expect("client");
-        client
-            .request_compliance_csid(&build_csr(), "123456")
-            .await
-            .unwrap_err()
-    });
+    let client = ZatcaClient::builder(Environment::NonProduction)
+        .endpoint(endpoint)
+        .timeout(std::time::Duration::from_millis(200))
+        .build()
+        .expect("client");
+    let err = client
+        .request_compliance_csid(&build_csr(), "123456")
+        .await
+        .unwrap_err();
     done_tx.send(()).unwrap();
     server.join().unwrap();
 
@@ -391,8 +375,8 @@ fn with_timeout_fails_stalled_requests_as_network_errors() {
     );
 }
 
-#[test]
-fn interrupted_renewal_body_loses_the_credentials() {
+#[tokio::test]
+async fn interrupted_renewal_body_loses_the_credentials() {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
@@ -409,23 +393,19 @@ fn interrupted_renewal_body_loses_the_credentials() {
         }
     });
     let endpoint = format!("http://{address}/");
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    rt.block_on(async {
-        let client = local_client(endpoint);
-        let current =
-            ProductionCsid::new(Environment::NonProduction, None, TEST_TOKEN, TEST_SECRET);
-        for status in [200, 428] {
-            let err = client
-                .renew_csid(&current, &build_csr(), "123456", None)
-                .await
-                .unwrap_err();
-            let lost = matches!(err, ZatcaError::CredentialsResponseLost { .. });
-            assert!(lost, "{err:?}");
-            assert_eq!(err.http_status(), Some(status));
-            assert!(!err.is_transient() && !err.should_resend_to_confirm());
-            assert!(!format!("{err} {err:?}").contains(TEST_SECRET));
-        }
-    });
+    let client = local_client(endpoint);
+    let current = ProductionCsid::new(Environment::NonProduction, None, TEST_TOKEN, TEST_SECRET);
+    for status in [200, 428] {
+        let err = client
+            .renew_csid(&current, &build_csr(), "123456", None)
+            .await
+            .unwrap_err();
+        let lost = matches!(err, ZatcaError::CredentialsResponseLost { .. });
+        assert!(lost, "{err:?}");
+        assert_eq!(err.http_status(), Some(status));
+        assert!(!err.is_transient() && !err.should_resend_to_confirm());
+        assert!(!format!("{err} {err:?}").contains(TEST_SECRET));
+    }
     server.join().unwrap();
 }
 
@@ -480,9 +460,9 @@ fn renewal_credentials_stay_in_their_environment() {
     );
 }
 
-#[test]
-fn zatca_invoice_endpoints_use_base_url() {
-    let server = MockServer::start();
+#[tokio::test]
+async fn zatca_invoice_endpoints_use_base_url() {
+    let server = MockServer::start_async().await;
     let endpoint = server.base_url();
     let body = r#"{
       "validationResults": {
@@ -497,59 +477,62 @@ fn zatca_invoice_endpoints_use_base_url() {
       "qrBuyertStatus": null
     }"#;
 
-    let report_mock = server.mock(|when, then| {
-        when.method(POST)
-            .path("/invoices/reporting/single")
-            .header("accept-language", "ar");
-        then.status(200)
-            .header("content-type", "application/json")
-            .body(body);
-    });
+    let report_mock = server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .path("/invoices/reporting/single")
+                .header("accept-language", "ar");
+            then.status(200)
+                .header("content-type", "application/json")
+                .body(body);
+        })
+        .await;
 
-    let clear_mock = server.mock(|when, then| {
-        when.method(POST)
-            .path("/invoices/clearance/single")
-            .header("accept-language", "en");
-        then.status(200)
-            .header("content-type", "application/json")
-            .body(body);
-    });
+    let clear_mock = server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .path("/invoices/clearance/single")
+                .header("accept-language", "en");
+            then.status(200)
+                .header("content-type", "application/json")
+                .body(body);
+        })
+        .await;
 
-    let compliance_mock = server.mock(|when, then| {
-        when.method(POST)
-            .path("/compliance/invoices")
-            .header("accept-language", "en");
-        then.status(200)
-            .header("content-type", "application/json")
-            .body(body);
-    });
+    let compliance_mock = server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .path("/compliance/invoices")
+                .header("accept-language", "en");
+            then.status(200)
+                .header("content-type", "application/json")
+                .body(body);
+        })
+        .await;
 
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    rt.block_on(async {
-        let client = local_client(endpoint);
-        let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-        let standard = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
-        let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
-        let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
+    let client = local_client(endpoint);
+    let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    let standard = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
+    let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
+    let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
-        let report = client
-            .report_simplified_invoice(&simplified, &pcsid, Some("ar"))
-            .await;
-        assert!(report.is_ok());
-        let clear = client.clear_standard_invoice(&standard, &pcsid, None).await;
-        assert!(clear.is_ok());
-        let compliance = client.check_invoice_compliance(&simplified, &ccsid).await;
-        assert!(compliance.is_ok());
+    let report = client
+        .report_simplified_invoice(&simplified, &pcsid, Some("ar"))
+        .await;
+    assert!(report.is_ok());
+    let clear = client.clear_standard_invoice(&standard, &pcsid, None).await;
+    assert!(clear.is_ok());
+    let compliance = client.check_invoice_compliance(&simplified, &ccsid).await;
+    assert!(compliance.is_ok());
 
-        report_mock.assert();
-        clear_mock.assert();
-        compliance_mock.assert();
-    });
+    report_mock.assert_async().await;
+    clear_mock.assert_async().await;
+    compliance_mock.assert_async().await;
 }
 
-#[test]
-fn zatca_csid_endpoints_use_base_url() {
-    let server = MockServer::start();
+#[tokio::test]
+async fn zatca_csid_endpoints_use_base_url() {
+    let server = MockServer::start_async().await;
     let endpoint = server.base_url();
     let ccsid_body = r#"{
       "requestID": 42,
@@ -570,213 +553,223 @@ fn zatca_csid_endpoints_use_base_url() {
       }
     }"#;
 
-    let csr_mock = server.mock(|when, then| {
-        when.method(POST)
-            .path("/compliance")
-            .header("OTP", "123456");
-        then.status(200)
-            .header("content-type", "application/json")
-            .body(ccsid_body);
-    });
-    let pcsid_mock = server.mock(|when, then| {
-        when.method(POST)
-            .path("/production/csids")
-            .json_body(serde_json::json!({"compliance_request_id": "42"}));
-        then.status(200)
-            .header("content-type", "application/json")
-            .body(pcsid_body);
-    });
+    let csr_mock = server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .path("/compliance")
+                .header("OTP", "123456");
+            then.status(200)
+                .header("content-type", "application/json")
+                .body(ccsid_body);
+        })
+        .await;
+    let pcsid_mock = server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .path("/production/csids")
+                .json_body(serde_json::json!({"compliance_request_id": "42"}));
+            then.status(200)
+                .header("content-type", "application/json")
+                .body(pcsid_body);
+        })
+        .await;
     // The renewal's own credentials authenticate the checks and the exchange.
     let renewed_auth = "Basic cnRva2VuOnJzZWNyZXQ=";
-    let check_mock = server.mock(|when, then| {
-        when.method(POST)
-            .path("/compliance/invoices")
-            .header("Authorization", renewed_auth);
-        then.status(200)
-            .header("content-type", "application/json")
-            .body(r#"{"validationResults":{"status":"PASS"}}"#);
-    });
-    let final_mock = server.mock(|when, then| {
-        when.method(POST)
-            .path("/production/csids")
-            .header("Authorization", renewed_auth)
-            .json_body(serde_json::json!({"compliance_request_id": "88"}));
-        then.status(200)
-            .header("content-type", "application/json")
-            .body(r#"{"requestID": 99, "binarySecurityToken": "ntoken", "secret": "nsecret"}"#);
-    });
-    let renew_mock = server.mock(|when, then| {
-        when.method(PATCH)
-            .path("/production/csids")
-            .header("accept-language", "ar");
-        then.status(428)
-            .header("content-type", "application/json")
-            .body(renew_body);
-    });
+    let check_mock = server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .path("/compliance/invoices")
+                .header("Authorization", renewed_auth);
+            then.status(200)
+                .header("content-type", "application/json")
+                .body(r#"{"validationResults":{"status":"PASS"}}"#);
+        })
+        .await;
+    let final_mock = server
+        .mock_async(|when, then| {
+            when.method(POST)
+                .path("/production/csids")
+                .header("Authorization", renewed_auth)
+                .json_body(serde_json::json!({"compliance_request_id": "88"}));
+            then.status(200)
+                .header("content-type", "application/json")
+                .body(r#"{"requestID": 99, "binarySecurityToken": "ntoken", "secret": "nsecret"}"#);
+        })
+        .await;
+    let renew_mock = server
+        .mock_async(|when, then| {
+            when.method(PATCH)
+                .path("/production/csids")
+                .header("accept-language", "ar");
+            then.status(428)
+                .header("content-type", "application/json")
+                .body(renew_body);
+        })
+        .await;
 
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    rt.block_on(async {
-        let client = local_client(endpoint);
-        let csr = build_csr();
-        let ccsid = client
-            .request_compliance_csid(&csr, "123456")
-            .await
-            .expect("ccsid");
-        assert_eq!(ccsid.request_id(), Some("42"));
+    let client = local_client(endpoint);
+    let csr = build_csr();
+    let ccsid = client
+        .request_compliance_csid(&csr, "123456")
+        .await
+        .expect("ccsid");
+    assert_eq!(ccsid.request_id(), Some("42"));
 
-        let pcsid = client.request_production_csid(&ccsid).await.expect("pcsid");
-        assert_eq!(pcsid.request_id(), Some("77"));
+    let pcsid = client.request_production_csid(&ccsid).await.expect("pcsid");
+    assert_eq!(pcsid.request_id(), Some("77"));
 
-        let renewed = client
-            .renew_csid(&pcsid, &csr, "123456", Some("ar"))
-            .await
-            .expect("renew");
-        let compliance = ComplianceCsid::new(ccsid.env(), Some("88".into()), "rtoken", "rsecret");
-        assert_eq!(
-            renewed,
-            RenewalOutcome::ComplianceRequired(compliance.clone())
-        );
+    let renewed = client
+        .renew_csid(&pcsid, &csr, "123456", Some("ar"))
+        .await
+        .expect("renew");
+    let compliance = ComplianceCsid::new(ccsid.env(), Some("88".into()), "rtoken", "rsecret");
+    assert_eq!(
+        renewed,
+        RenewalOutcome::ComplianceRequired(compliance.clone())
+    );
 
-        // The checks and the final exchange take them as they are.
-        let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-        client
-            .check_invoice_compliance(&simplified, &compliance)
-            .await
-            .expect("compliance check")
-            .ensure_accepted()
-            .expect("compliant");
-        let production = client
-            .request_production_csid(&compliance)
-            .await
-            .expect("renewed pcsid");
-        assert_eq!(production.request_id(), Some("99"));
+    // The checks and the final exchange take them as they are.
+    let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    client
+        .check_invoice_compliance(&simplified, &compliance)
+        .await
+        .expect("compliance check")
+        .ensure_accepted()
+        .expect("compliant");
+    let production = client
+        .request_production_csid(&compliance)
+        .await
+        .expect("renewed pcsid");
+    assert_eq!(production.request_id(), Some("99"));
 
-        csr_mock.assert();
-        pcsid_mock.assert();
-        renew_mock.assert();
-        check_mock.assert();
-        final_mock.assert();
-    });
+    csr_mock.assert_async().await;
+    pcsid_mock.assert_async().await;
+    renew_mock.assert_async().await;
+    check_mock.assert_async().await;
+    final_mock.assert_async().await;
 }
 
-#[test]
-fn report_handles_unauthorized_and_not_acceptable() {
-    let server = MockServer::start();
+#[tokio::test]
+async fn report_handles_unauthorized_and_not_acceptable() {
+    let server = MockServer::start_async().await;
     let endpoint = server.base_url();
     let unauthorized = r#"{"status":401,"error":"Unauthorized","message":"nope"}"#;
 
-    let mut unauthorized_mock = server.mock(|when, then| {
-        when.method(POST).path("/invoices/reporting/single");
-        then.status(401)
-            .header("content-type", "application/json")
-            .body(unauthorized);
-    });
+    let unauthorized_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/invoices/reporting/single");
+            then.status(401)
+                .header("content-type", "application/json")
+                .body(unauthorized);
+        })
+        .await;
 
-    let not_acceptable_mock = server.mock(|when, then| {
-        when.method(POST).path("/invoices/reporting/single");
-        then.status(406).body("nope");
-    });
+    let not_acceptable_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/invoices/reporting/single");
+            then.status(406).body("nope");
+        })
+        .await;
 
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    rt.block_on(async {
-        let client = local_client(endpoint);
-        let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-        let creds = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
+    let client = local_client(endpoint);
+    let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    let creds = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
-        let result = client
-            .report_simplified_invoice(&invoice, &creds, None)
-            .await;
-        assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 401));
+    let result = client
+        .report_simplified_invoice(&invoice, &creds, None)
+        .await;
+    assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 401));
 
-        unauthorized_mock.delete();
+    unauthorized_mock.delete_async().await;
 
-        let result = client
-            .report_simplified_invoice(&invoice, &creds, None)
-            .await;
-        assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 406));
+    let result = client
+        .report_simplified_invoice(&invoice, &creds, None)
+        .await;
+    assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 406));
 
-        not_acceptable_mock.assert();
-    });
+    not_acceptable_mock.assert_async().await;
 }
 
-#[test]
-fn report_and_clear_handle_server_error_and_unauthorized() {
-    let server = MockServer::start();
+#[tokio::test]
+async fn report_and_clear_handle_server_error_and_unauthorized() {
+    let server = MockServer::start_async().await;
     let endpoint = server.base_url();
 
-    let report_mock = server.mock(|when, then| {
-        when.method(POST).path("/invoices/reporting/single");
-        then.status(500)
-            .header("content-type", "application/json")
-            .body(r#"{"category":"Server","code":"ERR","message":"boom"}"#);
-    });
+    let report_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/invoices/reporting/single");
+            then.status(500)
+                .header("content-type", "application/json")
+                .body(r#"{"category":"Server","code":"ERR","message":"boom"}"#);
+        })
+        .await;
 
-    let clear_mock = server.mock(|when, then| {
-        when.method(POST).path("/invoices/clearance/single");
-        then.status(401)
-            .header("content-type", "application/json")
-            .body(r#"{"status":401,"error":"Unauthorized","message":"nope"}"#);
-    });
+    let clear_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/invoices/clearance/single");
+            then.status(401)
+                .header("content-type", "application/json")
+                .body(r#"{"status":401,"error":"Unauthorized","message":"nope"}"#);
+        })
+        .await;
 
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    rt.block_on(async {
-        let client = local_client(endpoint);
-        let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-        let standard = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
-        let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
+    let client = local_client(endpoint);
+    let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    let standard = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
+    let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
-        let result = client
-            .report_simplified_invoice(&simplified, &pcsid, None)
-            .await;
-        assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 500));
+    let result = client
+        .report_simplified_invoice(&simplified, &pcsid, None)
+        .await;
+    assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 500));
 
-        let result = client.clear_standard_invoice(&standard, &pcsid, None).await;
-        assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 401));
+    let result = client.clear_standard_invoice(&standard, &pcsid, None).await;
+    assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 401));
 
-        report_mock.assert();
-        clear_mock.assert();
-    });
+    report_mock.assert_async().await;
+    clear_mock.assert_async().await;
 }
 
-#[test]
-fn clear_and_compliance_error_paths() {
-    let server = MockServer::start();
+#[tokio::test]
+async fn clear_and_compliance_error_paths() {
+    let server = MockServer::start_async().await;
     let endpoint = server.base_url();
 
-    let clear_mock = server.mock(|when, then| {
-        when.method(POST).path("/invoices/clearance/single");
-        then.status(200).body("not json");
-    });
+    let clear_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/invoices/clearance/single");
+            then.status(200).body("not json");
+        })
+        .await;
 
-    let compliance_mock = server.mock(|when, then| {
-        when.method(POST).path("/compliance/invoices");
-        then.status(500)
-            .header("content-type", "application/json")
-            .body(r#"{"category":"Server","code":"ERR","message":"boom"}"#);
-    });
+    let compliance_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/compliance/invoices");
+            then.status(500)
+                .header("content-type", "application/json")
+                .body(r#"{"category":"Server","code":"ERR","message":"boom"}"#);
+        })
+        .await;
 
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    rt.block_on(async {
-        let client = local_client(endpoint);
-        let standard = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
-        let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-        let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
-        let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
+    let client = local_client(endpoint);
+    let standard = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
+    let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
+    let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
-        let result = client.clear_standard_invoice(&standard, &pcsid, None).await;
-        assert!(matches!(result, Err(ZatcaError::ResponseDecode { .. })));
+    let result = client.clear_standard_invoice(&standard, &pcsid, None).await;
+    assert!(matches!(result, Err(ZatcaError::ResponseDecode { .. })));
 
-        let result = client.check_invoice_compliance(&simplified, &ccsid).await;
-        assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 500));
+    let result = client.check_invoice_compliance(&simplified, &ccsid).await;
+    assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 500));
 
-        clear_mock.assert();
-        compliance_mock.assert();
-    });
+    clear_mock.assert_async().await;
+    compliance_mock.assert_async().await;
 }
 
-#[test]
-fn report_classifies_conflict_as_duplicate() {
-    let server = MockServer::start();
+#[tokio::test]
+async fn report_classifies_conflict_as_duplicate() {
+    let server = MockServer::start_async().await;
     let endpoint = server.base_url();
     let body = r#"{
       "validationResults": {
@@ -791,266 +784,211 @@ fn report_classifies_conflict_as_duplicate() {
       "qrBuyertStatus": null
     }"#;
 
-    let report_mock = server.mock(|when, then| {
-        when.method(POST).path("/invoices/reporting/single");
-        then.status(409)
-            .header("content-type", "application/json")
-            .body(body);
-    });
+    let report_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/invoices/reporting/single");
+            then.status(409)
+                .header("content-type", "application/json")
+                .body(body);
+        })
+        .await;
 
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    rt.block_on(async {
-        let client = local_client(endpoint);
-        let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-        let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
+    let client = local_client(endpoint);
+    let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
-        let result = client
-            .report_simplified_invoice(&invoice, &pcsid, None)
-            .await;
-        let response = result.expect("duplicate is not an error");
-        assert_eq!(response.http_status(), Some(409));
-        assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
-        response
-            .ensure_accepted()
-            .expect("duplicate counts as accepted");
+    let result = client
+        .report_simplified_invoice(&invoice, &pcsid, None)
+        .await;
+    let response = result.expect("duplicate is not an error");
+    assert_eq!(response.http_status(), Some(409));
+    assert_eq!(response.outcome(), InvoiceOutcome::Duplicate);
+    response
+        .ensure_accepted()
+        .expect("duplicate counts as accepted");
 
-        report_mock.assert();
-    });
+    report_mock.assert_async().await;
 }
 
-#[test]
-fn clear_handles_server_error() {
-    let server = MockServer::start();
+#[tokio::test]
+async fn clear_handles_server_error() {
+    let server = MockServer::start_async().await;
     let endpoint = server.base_url();
 
-    let clear_mock = server.mock(|when, then| {
-        when.method(POST).path("/invoices/clearance/single");
-        then.status(500)
-            .header("content-type", "application/json")
-            .body(r#"{"category":"Server","code":"ERR","message":"boom"}"#);
-    });
+    let clear_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/invoices/clearance/single");
+            then.status(500)
+                .header("content-type", "application/json")
+                .body(r#"{"category":"Server","code":"ERR","message":"boom"}"#);
+        })
+        .await;
 
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    rt.block_on(async {
-        let client = local_client(endpoint);
-        let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
-        let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
+    let client = local_client(endpoint);
+    let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
+    let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
-        let result = client.clear_standard_invoice(&invoice, &pcsid, None).await;
-        assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 500));
+    let result = client.clear_standard_invoice(&invoice, &pcsid, None).await;
+    assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 500));
 
-        clear_mock.assert();
-    });
+    clear_mock.assert_async().await;
 }
 
-#[test]
-fn compliance_handles_unauthorized() {
-    let server = MockServer::start();
+#[tokio::test]
+async fn compliance_handles_unauthorized() {
+    let server = MockServer::start_async().await;
     let endpoint = server.base_url();
 
-    let compliance_mock = server.mock(|when, then| {
-        when.method(POST).path("/compliance/invoices");
-        then.status(401)
-            .header("content-type", "application/json")
-            .body(r#"{"status":401,"error":"Unauthorized","message":"nope"}"#);
-    });
+    let compliance_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/compliance/invoices");
+            then.status(401)
+                .header("content-type", "application/json")
+                .body(r#"{"status":401,"error":"Unauthorized","message":"nope"}"#);
+        })
+        .await;
 
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    rt.block_on(async {
-        let client = local_client(endpoint);
-        let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-        let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
+    let client = local_client(endpoint);
+    let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
 
-        let result = client.check_invoice_compliance(&invoice, &ccsid).await;
-        assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 401));
+    let result = client.check_invoice_compliance(&invoice, &ccsid).await;
+    assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 401));
 
-        compliance_mock.assert();
-    });
+    compliance_mock.assert_async().await;
 }
 
-#[test]
-fn csid_requests_handle_invalid_and_unauthorized() {
-    let server = MockServer::start();
+#[tokio::test]
+async fn csid_requests_handle_invalid_and_unauthorized() {
+    let server = MockServer::start_async().await;
     let endpoint = server.base_url();
 
-    let csr_mock = server.mock(|when, then| {
-        when.method(POST).path("/compliance");
-        then.status(400).body("bad");
-    });
+    let csr_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/compliance");
+            then.status(400).body("bad");
+        })
+        .await;
 
-    let pcsid_mock = server.mock(|when, then| {
-        when.method(POST).path("/production/csids");
-        then.status(400).body("bad");
-    });
+    let pcsid_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/production/csids");
+            then.status(400).body("bad");
+        })
+        .await;
 
-    let renew_mock = server.mock(|when, then| {
-        when.method(PATCH).path("/production/csids");
-        then.status(401)
-            .header("content-type", "application/json")
-            .body(r#"{"status":401,"error":"Unauthorized","message":"nope"}"#);
-    });
+    let renew_mock = server
+        .mock_async(|when, then| {
+            when.method(PATCH).path("/production/csids");
+            then.status(401)
+                .header("content-type", "application/json")
+                .body(r#"{"status":401,"error":"Unauthorized","message":"nope"}"#);
+        })
+        .await;
 
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    rt.block_on(async {
-        let client = local_client(endpoint);
-        let csr = build_csr();
+    let client = local_client(endpoint);
+    let csr = build_csr();
 
-        let result = client.request_compliance_csid(&csr, "123456").await;
-        assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 400));
+    let result = client.request_compliance_csid(&csr, "123456").await;
+    assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 400));
 
-        let ccsid = CsidCredentials::new(
-            Environment::NonProduction,
-            Some("10".into()),
-            "token",
-            "secret",
-        );
-        let result = client.request_production_csid(&ccsid).await;
-        assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 400));
-
-        let pcsid = CsidCredentials::new(
-            Environment::NonProduction,
-            Some("11".into()),
-            "token",
-            "secret",
-        );
-        let result = client.renew_csid(&pcsid, &csr, "123456", None).await;
-        assert!(matches!(result, Err(ZatcaError::Unauthorized(_))));
-
-        csr_mock.assert();
-        pcsid_mock.assert();
-        renew_mock.assert();
-    });
-}
-
-#[test]
-fn compliance_and_renew_invalid_response_paths() {
-    let server = MockServer::start();
-    let endpoint = server.base_url();
-
-    let compliance_mock = server.mock(|when, then| {
-        when.method(POST).path("/compliance/invoices");
-        then.status(200).body("not json");
-    });
-
-    let renew_mock = server.mock(|when, then| {
-        when.method(PATCH).path("/production/csids");
-        then.status(418).body("nope");
-    });
-
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    rt.block_on(async {
-        let client = local_client(endpoint);
-        let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-        let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
-        let pcsid = CsidCredentials::new(
-            Environment::NonProduction,
-            Some("1".into()),
-            "token",
-            "secret",
-        );
-        let csr = build_csr();
-
-        let result = client.check_invoice_compliance(&invoice, &ccsid).await;
-        assert!(matches!(result, Err(ZatcaError::ResponseDecode { .. })));
-
-        let result = client.renew_csid(&pcsid, &csr, "123456", None).await;
-        assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 418));
-
-        compliance_mock.assert();
-        renew_mock.assert();
-    });
-}
-
-#[test]
-fn csid_requests_handle_invalid_json() {
-    let server = MockServer::start();
-    let endpoint = server.base_url();
-
-    let csr_mock = server.mock(|when, then| {
-        when.method(POST).path("/compliance");
-        then.status(200).body("not json");
-    });
-
-    let pcsid_mock = server.mock(|when, then| {
-        when.method(POST).path("/production/csids");
-        then.status(200).body("not json");
-    });
-
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    rt.block_on(async {
-        let client = local_client(endpoint);
-        let csr = build_csr();
-
-        let result = client.request_compliance_csid(&csr, "123456").await;
-        assert!(matches!(result, Err(ZatcaError::ResponseDecode { .. })));
-
-        let ccsid = CsidCredentials::new(
-            Environment::NonProduction,
-            Some("10".into()),
-            "token",
-            "secret",
-        );
-        let result = client.request_production_csid(&ccsid).await;
-        assert!(matches!(result, Err(ZatcaError::ResponseDecode { .. })));
-
-        csr_mock.assert();
-        pcsid_mock.assert();
-    });
-}
-
-pub(super) fn build_csr() -> Csr {
-    let config_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/csr-configs/csr-config-example-EN.properties");
-    let csr_props = std::fs::read_to_string(&config_path).expect("read csr config");
-    let csr_config = csr_props.parse::<CsrProperties>().expect("csr config");
-    let key = crate::csr::SigningKey::generate();
-    csr_config
-        .build(&key, Environment::NonProduction)
-        .expect("csr build")
-}
-
-pub(super) fn build_signed_invoice(invoice_type: InvoiceType) -> SignedInvoice {
-    let seller = Party::<SellerRole>::new(
-        "Acme Inc",
-        Address::new(
-            CountryCode::parse("SAU").expect("country code"),
-            "Riyadh",
-            "King Fahd",
-            "1234",
-            "12222",
-        )
-        .with_additional_number("5678"),
-        "301121971500003".parse().unwrap(),
-        None,
+    let ccsid = CsidCredentials::new(
+        Environment::NonProduction,
+        Some("10".into()),
+        "token",
+        "secret",
     );
+    let result = client.request_production_csid(&ccsid).await;
+    assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 400));
 
-    let line_item = LineItem::new(
-        "Item",
-        crate::Decimal::from(1),
-        "PCE",
-        crate::Decimal::from(100),
-        crate::Decimal::from(15),
-        VatCategory::Standard,
-    )
-    .unwrap();
+    let pcsid = CsidCredentials::new(
+        Environment::NonProduction,
+        Some("11".into()),
+        "token",
+        "secret",
+    );
+    let result = client.renew_csid(&pcsid, &csr, "123456", None).await;
+    assert!(matches!(result, Err(ZatcaError::Unauthorized(_))));
 
-    let mut builder = InvoiceBuilder::new(invoice_type);
-    builder = builder
-        .id("INV-TEST-1")
-        .uuid("uuid-test-1".parse().unwrap())
-        .issue_datetime("2024-01-01T12:30:00Z".parse().unwrap())
-        .currency("SAR".parse().unwrap())
-        .previous_invoice_hash("hash".parse().unwrap())
-        .invoice_counter(0)
-        .seller(seller)
-        .payment_means(crate::invoice::PaymentMeans::new("10"))
-        .line_item(line_item);
-    let invoice = builder.build().expect("build invoice");
+    csr_mock.assert_async().await;
+    pcsid_mock.assert_async().await;
+    renew_mock.assert_async().await;
+}
 
-    let signer = crate::invoice::sign::InvoiceSigner::from_der(
-        include_bytes!("../../tests/fixtures/sdk-parity/credentials/certificate.der"),
-        include_bytes!("../../tests/fixtures/sdk-parity/credentials/private-key.der"),
-    )
-    .unwrap();
-    invoice.sign(&signer).expect("sign invoice")
+#[tokio::test]
+async fn compliance_and_renew_invalid_response_paths() {
+    let server = MockServer::start_async().await;
+    let endpoint = server.base_url();
+
+    let compliance_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/compliance/invoices");
+            then.status(200).body("not json");
+        })
+        .await;
+
+    let renew_mock = server
+        .mock_async(|when, then| {
+            when.method(PATCH).path("/production/csids");
+            then.status(418).body("nope");
+        })
+        .await;
+
+    let client = local_client(endpoint);
+    let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
+    let pcsid = CsidCredentials::new(
+        Environment::NonProduction,
+        Some("1".into()),
+        "token",
+        "secret",
+    );
+    let csr = build_csr();
+
+    let result = client.check_invoice_compliance(&invoice, &ccsid).await;
+    assert!(matches!(result, Err(ZatcaError::ResponseDecode { .. })));
+
+    let result = client.renew_csid(&pcsid, &csr, "123456", None).await;
+    assert!(matches!(result, Err(ZatcaError::Response(ref e)) if e.http_status() == 418));
+
+    compliance_mock.assert_async().await;
+    renew_mock.assert_async().await;
+}
+
+#[tokio::test]
+async fn csid_requests_handle_invalid_json() {
+    let server = MockServer::start_async().await;
+    let endpoint = server.base_url();
+
+    let csr_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/compliance");
+            then.status(200).body("not json");
+        })
+        .await;
+
+    let pcsid_mock = server
+        .mock_async(|when, then| {
+            when.method(POST).path("/production/csids");
+            then.status(200).body("not json");
+        })
+        .await;
+
+    let client = local_client(endpoint);
+    let csr = build_csr();
+
+    let result = client.request_compliance_csid(&csr, "123456").await;
+    assert!(matches!(result, Err(ZatcaError::ResponseDecode { .. })));
+
+    let ccsid = CsidCredentials::new(
+        Environment::NonProduction,
+        Some("10".into()),
+        "token",
+        "secret",
+    );
+    let result = client.request_production_csid(&ccsid).await;
+    assert!(matches!(result, Err(ZatcaError::ResponseDecode { .. })));
+
+    csr_mock.assert_async().await;
+    pcsid_mock.assert_async().await;
 }

@@ -1,11 +1,11 @@
+use super::super::test_support::build_signed_invoice;
 use super::*;
 use crate::invoice::{InvoiceSubType, InvoiceType};
 
 #[test]
 fn prepared_invoice_owns_inputs_and_keeps_operation_context() {
     let client = ZatcaClient::new(Config::default()).unwrap();
-    let invoice =
-        super::super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
     let credentials =
         CsidCredentials::<Production>::new(Environment::NonProduction, None, "token", "secret");
     let prepared = client
@@ -71,8 +71,7 @@ fn prepared_request_debug_omits_credentials_and_authorization_header() {
     const TOKEN: &str = "TUlJQ1BUQ0NBZU9nQXdJQkFnSTOKEN";
     const SECRET: &str = "Dehvg1fc8GF6Jwt5bOxXwC6enSECRET";
     let client = ZatcaClient::new(Config::default()).unwrap();
-    let invoice =
-        super::super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
     let credentials =
         CsidCredentials::<Production>::new(Environment::NonProduction, None, TOKEN, SECRET);
     let invoice_request = client
@@ -116,8 +115,7 @@ fn prepared_request_debug_omits_credentials_and_authorization_header() {
 #[test]
 fn preparation_rejects_mismatched_scope_and_invalid_headers() {
     let client = ZatcaClient::new(Config::default()).unwrap();
-    let invoice =
-        super::super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
+    let invoice = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
     let credentials =
         CsidCredentials::<Production>::new(Environment::NonProduction, None, "token", "secret");
     assert!(
@@ -146,10 +144,8 @@ fn each_call_sends_its_own_clearance_status() {
     let client = ZatcaClient::builder(Environment::NonProduction);
     let sandbox = client.clone().disable_sandbox_clearance().build().unwrap();
     let client = client.build().unwrap();
-    let simplified =
-        super::super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-    let standard =
-        super::super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
+    let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    let standard = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
     let credentials =
         CsidCredentials::<Production>::new(Environment::NonProduction, None, "token", "secret");
     const REPORTING: &str = "invoices/reporting/single";
