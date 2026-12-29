@@ -1,22 +1,22 @@
-# Fatoority: ZATCA Phase 2 SDK for JavaScript and TypeScript
+# fatoority: ZATCA Phase 2 SDK for JavaScript and TypeScript
 
-Open-source library for Saudi Arabian e-invoicing (Fatoora) in Node.js and the
-browser. Generate, sign, validate and submit ZATCA invoices without installing
-Java or the official SDK.
+fatoority is an open-source JavaScript library for Saudi e-invoicing (Fatoora), for Node.js and the
+browser. It builds, signs, checks and submits ZATCA invoices, and it needs neither Java nor ZATCA's
+own SDK.
 
-- Standard and simplified tax invoices, credit notes, debit notes and prepayments
-- UBL 2.1 XML generation with exact decimal VAT and totals
-- Offline XSD and business-rule validation (all 257 rules of ZATCA SDK 238-R3.4.8)
-- ECDSA signing, invoice hashes and QR code generation, with the key in memory or in an HSM or KMS
-- CSR generation and device onboarding (compliance and production CSIDs)
-- Clearance and reporting APIs over `fetch`, or your own HTTP transport
-
-One WebAssembly module (about 1.5 MB gzipped), ES modules, bundled TypeScript
-types and no runtime dependencies. [Documentation](https://docs.fatoority.com/javascript/) ·
-[Source](https://github.com/mqqz/fatoority) ·
+[Documentation](https://docs.fatoority.com/javascript/) · [Free ZATCA tools](https://fatoority.com/tools/) ·
+[ZATCA errors explained](https://fatoority.com/errors/) · [Source](https://github.com/mqqz/fatoority) ·
 [Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)
 
-> Fatoority is not affiliated with or endorsed by ZATCA (Zakat, Tax and Customs Authority).
+- Standard and simplified invoices, credit notes, debit notes and prepayments, as UBL 2.1 XML
+- VAT and totals, calculated with exact decimals
+- Checks on your own machine: the UBL schema and all 257 business rules of ZATCA's SDK 238-R3.4.8
+- Signatures, invoice hashes and QR codes, with the key in memory or in an HSM or KMS
+- CSRs, and the compliance and production credentials (CSIDs) of a device
+- Reporting and clearance, over `fetch` or your own HTTP client
+
+> fatoority is an independent project. It is not affiliated with or endorsed by ZATCA
+> (Zakat, Tax and Customs Authority).
 
 ## Installation
 
@@ -24,14 +24,24 @@ types and no runtime dependencies. [Documentation](https://docs.fatoority.com/ja
 npm install fatoority
 ```
 
-Requires Node.js 22 or later, or a modern browser with WebAssembly, Web Crypto,
-`FinalizationRegistry` and top-level await. The package is ESM only.
+The package has ES modules, TypeScript types and one WebAssembly file (about 1.7 MB with gzip). It
+has no runtime dependencies.
+
+| Runtime | Needs |
+| --- | --- |
+| Node.js | Version 22 or later |
+| Browser | A modern one, with WebAssembly, Web Crypto, `FinalizationRegistry` and top-level `await` |
+| TypeScript | `moduleResolution` set to `NodeNext` or `bundler` |
 
 ## Quick start
 
-Build a simplified invoice, sign it and check it against ZATCA's rules, all
-offline. To try it without onboarding, use the demonstration
-[`certificate.pem` and `private-key.pem`](https://github.com/mqqz/fatoority/tree/main/docs/assets/examples).
+This program builds a simplified invoice, signs it and runs the strict check: the schema,
+ZATCA's rules, the signature, the QR code, the certificate and the invoice's place in the chain.
+Nothing is sent. You need fatoority 0.9 or later.
+
+To try it without a ZATCA account, save
+[`certificate.pem` and `private-key.pem`](https://github.com/mqqz/fatoority/tree/main/docs/assets/examples)
+next to your program. They are public, so use them only for testing.
 
 ```js
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -55,20 +65,20 @@ builder.setSeller(
   Address.create('SA', 'Riyadh', 'King Fahd Road', '1234', '12222', null, '5678', 'Olaya'),
   '399999999900003', '7003339333', 'CRN',
 );
-builder.addPaymentMeans(PaymentMeans.create('10'));
+builder.addPaymentMeans(PaymentMeans.create('10')); // 10 = cash
 builder.addLineItem('Notebook', '2', 'PCE', '50', '15', VatCategory.Standard);
 const invoice = builder.build();
 const totals = invoice.totals();
 console.log(totals.taxAmount, totals.payableAmount); // 15 115
 
-// Sign with the certificate and key issued during onboarding.
+// Sign with the certificate and key of your device.
 const signer = InvoiceSigner.fromPem(
   readFileSync('certificate.pem', 'utf8'), readFileSync('private-key.pem', 'utf8'),
 );
 const signed = signer.sign(invoice);
 
-// Check ZATCA's rules, the chain and the certificate before you store and send it.
-const validated = signed.validateForIssuance(position); // throws IssuanceValidationError
+// The strict check throws an IssuanceValidationError if anything is wrong.
+const validated = signed.validateForIssuance(position);
 for (const warning of validated.warnings()) console.log(warning.code, warning.message);
 writeFileSync('signed.xml', validated.invoice().xml);
 console.log(signed.invoiceHash, signed.qrCode);
@@ -76,112 +86,97 @@ console.log(signed.invoiceHash, signed.qrCode);
 
 ## Submit to ZATCA
 
-Report a simplified invoice (or clear a standard one with `clearStandardInvoice`)
-using the credentials from onboarding:
+This reports a simplified invoice. For a standard invoice, call `clearStandardInvoice`, and give the
+buyer the XML that ZATCA returns.
 
 ```js
+import { readFileSync } from 'node:fs';
 import { Config, Environment, ProductionCsid, SignedInvoice, ZatcaClient } from 'fatoority';
 
-const environment = Environment.NonProduction; // or Simulation, Production
+const environment = Environment.NonProduction; // the sandbox; or Simulation, Production
 const client = new ZatcaClient(Config.create(environment));
 const credentials = ProductionCsid.create(
   environment, null, process.env.ZATCA_TOKEN, process.env.ZATCA_SECRET,
 );
-const invoice = SignedInvoice.fromXml(signedXml);
-const response = await client.reportSimplifiedInvoice(
-  invoice, credentials, 'en',
-);
-response.ensureAccepted(); // A successful HTTP status alone is not acceptance.
+const invoice = SignedInvoice.fromXml(readFileSync('signed.xml', 'utf8'));
+const response = await client.reportSimplifiedInvoice(invoice, credentials, 'en');
+response.ensureAccepted(); // HTTP success alone is not acceptance.
 ```
 
-Requests are prepared and responses decoded in WebAssembly; the client sends them
-with `fetch`. Pass `new ZatcaClient(config, { fetch })` to inject your own, and an
-`AbortSignal` as `{ signal }` to cancel. A request can take 60 seconds, unless you set
-`timeoutMs`. Requests refuse redirects.
+Send from your server. The secret must not reach a browser, and ZATCA's servers may not accept
+requests from a web page (CORS).
 
 ## Onboard a device
 
-Generate the signing key and the certificate signing request that ZATCA exchanges
-for a compliance CSID:
+Create the private key and the certificate request (CSR) once per device. Start from the sample
+[`csr.properties`](https://github.com/mqqz/fatoority/blob/main/docs/assets/examples/csr.properties):
 
 ```js
+import { readFileSync } from 'node:fs';
 import { CsrProperties, Environment, SigningKey } from 'fatoority';
 
+const properties = CsrProperties.fromStr(readFileSync('csr.properties', 'utf8'));
 const key = SigningKey.generate();
-const csr = CsrProperties.fromStr(propertiesText).build(key, Environment.NonProduction);
+const csr = properties.build(key, Environment.NonProduction);
 const csrPem = csr.toPem();
 const keyPem = key.toPem();
 ```
 
+Then send ZATCA the CSR and an OTP, the one-time password that you get in the Fatoora portal, with
+`requestComplianceCsid`. Send your sample invoices with `checkInvoiceCompliance`, and get the
+final credentials with `requestProductionCsid`. [API requests](https://docs.fatoority.com/javascript/guides/api/) has the code.
+
 ## Guides
 
-| Task | Guide |
+| Goal | Guide |
 | --- | --- |
-| Step-by-step integration with NestJS, common errors | [Integration guide](https://docs.fatoority.com/javascript/) |
-| End-to-end sandbox run in TypeScript: create, sign, validate, report | [Sandbox walkthrough](https://docs.fatoority.com/javascript/guides/sandbox-walkthrough/) |
-| Build invoices, credit notes, discounts, mixed VAT | [Invoice creation](https://docs.fatoority.com/javascript/guides/invoice-creation/), [recipes](https://docs.fatoority.com/javascript/guides/invoice-recipes/) |
-| Sign with a PEM key, or an HSM or cloud KMS | [Signing](https://docs.fatoority.com/javascript/guides/invoice-signing/), [external signing](https://docs.fatoority.com/javascript/guides/external-signing/) |
-| Read validation reports | [Validation](https://docs.fatoority.com/javascript/guides/validation/) |
-| CSR, CSIDs, reporting and clearance | [CSR](https://docs.fatoority.com/javascript/guides/csr/), [API requests](https://docs.fatoority.com/javascript/guides/api/) |
-| Full API, browser deployment | [JS/TS reference](https://docs.fatoority.com/javascript/reference/package/) |
+| Use it in a web application | [NestJS and Express](https://docs.fatoority.com/javascript/guides/nestjs/) |
+| Follow one invoice from start to sandbox | [Sandbox walkthrough](https://docs.fatoority.com/javascript/guides/sandbox-walkthrough/) |
+| Build invoices, credit notes, discounts and mixed VAT | [Invoice creation](https://docs.fatoority.com/javascript/guides/invoice-creation/), [recipes](https://docs.fatoority.com/javascript/guides/invoice-recipes/) |
+| Sign with a PEM key, or with an HSM or cloud KMS | [Signing](https://docs.fatoority.com/javascript/guides/invoice-signing/), [external signing](https://docs.fatoority.com/javascript/guides/external-signing/) |
+| Check invoices before you send them | [Validation](https://docs.fatoority.com/javascript/guides/validation/), [what it proves](https://docs.fatoority.com/javascript/concepts/validation/) |
+| Create a CSR, get credentials, report and clear | [CSR](https://docs.fatoority.com/javascript/guides/csr/), [API requests](https://docs.fatoority.com/javascript/guides/api/) |
+| Move to production and renew credentials | [Go live](https://docs.fatoority.com/javascript/guides/go-live/) |
+| Fix common errors | [Troubleshooting](https://docs.fatoority.com/javascript/guides/troubleshooting/) |
+| Look something up | [JavaScript reference](https://docs.fatoority.com/javascript/reference/package/) |
 
 ## Good to know
 
-- **Types.** Value getters are read-only properties (`invoice.xml`,
-  `address.city`, `totals.taxAmount`); members that take arguments or return
-  another native object (`invoice.totals()`) or an array of them
-  (`results.warnings()`) are methods. Decimal arguments and
-  outputs are exact decimal strings, never `number`; invoice counters are
-  `bigint`; binary data is a `Uint8Array`. Optional text is `string | null`,
-  distinct from `''`. Enumerated codes are enum classes such as
-  `VatCategory.Standard`, each with a string-literal union type such as
-  `VatCategoryValue`. Response statuses are an enum or `null`, with the exact
-  text in the matching `*Raw` property.
-- **Errors.** Failures throw one `FatooraError` subclass per kind
-  (`InvalidInputError`, `ValidationError`, `XmlError`, `CryptoError`,
-  `NetworkError`, `UnauthorizedError`, `ApiError`, ...) with `code`, `kind`,
-  `message` and parsed `details`. Network and cancellation failures throw
-  `NetworkError` with the host error as `cause`.
-- **Validation.** `Xml.validateZatca(xml, { previousInvoiceHash, evaluatedAt })`
-  returns a plain typed object (`isValid`, `stages[].findings[]` with `severity`,
-  `layer`, `code`, `message`, `location`). Pass `evaluatedAt` for reproducible
-  results. Passing locally does not establish certificate issuer trust or
-  acceptance by the ZATCA gateway.
-- **Your own transport.** Import `ZatcaClient` from `fatoority/raw`, call a
-  `prepare*` method, send `method`, `url`, `headersJson` and
-  `body().toUint8Array()` yourself, then finish with
-  `request.decodeResponse(new HttpResponse(status, headers, bytes))`. A prepared request contains authorization
-  headers and must not be logged.
-- **Memory.** Native objects are released by `FinalizationRegistry`; do not share
-  handles between workers. Consuming operations such as `build()`, signing and
-  `intoXml()` reject reuse.
-- **Browsers.** The loader resolves `fatoora_ffi.wasm` relative to the package
-  modules, so deploy them together or configure your bundler to copy the file.
-  Direct gateway requests depend on the gateway's CORS policy. There are no
-  filesystem helpers; read files in the host and pass their contents. Keep signing
-  keys and credentials where your application can protect them.
+| Topic | What to know |
+| --- | --- |
+| Amounts | Exact decimal strings such as `'15.25'`, never a `number`. Invoice counters are `bigint`. |
+| Members | Simple values are properties, such as `invoice.xml`. Anything that returns another object or a list is a method, such as `invoice.totals()`. |
+| Objects | JavaScript frees them for you. `build()`, `sign(invoice)` and `intoXml()` use up the object, even when they fail. Send XML or PEM text to a worker, never objects. |
+| Errors | Each kind has a subclass of `FatooraError`, such as `InvalidInputError` or `NetworkError`, with `code`, `kind`, `message` and `details`. |
+| Timeout | A request can take 60 seconds. Use `new ZatcaClient(config, { timeoutMs: 30_000 })` for another limit, and pass `{ signal }` as the last argument of a call to cancel it. |
+| Your own `fetch` | Use `new ZatcaClient(config, { fetch })`. |
+| Your own HTTP client | Call a method such as `client.prepareReportSimplifiedInvoice`, send its `method`, `url`, `headersJson` and `body()`, and pass every response to `request.decodeResponse(new HttpResponse(status, headers, bytes))`. Do not follow redirects, and do not log the headers: they hold your credentials. |
+| Browsers | The package loads `fatoora_ffi.wasm` from the folder of its modules. If your bundler moves them, make it copy that file too. |
+| No clear result | After a timeout or a server error, send the same signed XML again. Do not sign or build the invoice again. The library never repeats a request by itself. |
+| Local checks | They cannot tell if ZATCA trusts your certificate or will accept the invoice. The signature and QR checks do not apply to standard invoices, because ZATCA adds its own stamp when it clears them. |
+
+## Free tools and error lookup
+
+These tools run in your browser, and nothing you paste is uploaded:
+
+- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): the UBL schema and all 257 business rules
+- [ZATCA QR code decoder](https://fatoority.com/tools/qr-decoder/): the seller, VAT number, totals, hash and signature
+- [Invoice hash calculator](https://fatoority.com/tools/invoice-hash/): compare the hash with the one in the XML
+- [All tools](https://fatoority.com/tools/): also sample invoices, an XML viewer, and CSR and certificate inspectors
+
+Did ZATCA return an error such as `invalid-invoice-hash` or `BR-KSA-27`? Look it up in
+[ZATCA errors explained](https://fatoority.com/errors/).
+
+## Upgrading
+
+Version 0.9 has breaking changes. Read [Upgrade from 0.8 to 0.9](https://docs.fatoority.com/javascript/upgrading/0.9/) first. Older guides: [0.8](https://docs.fatoority.com/javascript/upgrading/0.8/), [0.7](https://docs.fatoority.com/javascript/upgrading/0.7/), [0.6](https://docs.fatoority.com/javascript/upgrading/0.6/).
 
 ## License
 
-This package follows the native CLI/FFI archives and Python wheels: the compiled
-validator includes SDK-derived rule predicates and messages, and the upstream
-notices are distributed with it. This is not an entirely MIT/Apache-2.0 artifact.
+The original code is available under `MIT OR Apache-2.0`. The WebAssembly file also contains validation rules and
+messages from ZATCA's SDK, which keep their own terms, including LGPL v3. Their full text is in `licenses/zatca`. The `license` field on npm covers the original code only.
+Read [THIRD_PARTY_NOTICES.md](https://github.com/mqqz/fatoority/blob/main/THIRD_PARTY_NOTICES.md) before you distribute
+it: the terms on source code and relinking can apply to you. No ZATCA SDK JAR is included.
 
-Original project code is `MIT OR Apache-2.0`. The 257 translated assertion sites
-and imported messages retain the terms recorded for ZATCA SDK `238-R3.4.8`,
-including LGPL v3. The included GPL v3 text is incorporated by LGPL v3; its
-presence is not a separate relicensing of all project code. The SDK's CEN
-stylesheet claims LGPL v3 through EUPL compatibility; the exact upstream revision
-and conversion basis remain unverified, as recorded in the existing native notices.
-
-The npm `license` field covers the original project code only. For the rest, read
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [licenses/zatca/NOTICE.md](licenses/zatca/NOTICE.md), alongside
-[LGPL v3](licenses/zatca/LICENSE-LGPL-3.0.txt) and
-[GPL v3](licenses/zatca/LICENSE-GPL-3.0.txt). Copying notices alone does not resolve
-all distribution obligations; downstream distribution must account for the
-applicable source and relinking requirements. The source and build instructions
-are in the [Fatoority repository](https://github.com/mqqz/fatoority), with versioned
-source under the corresponding release tag. No ZATCA SDK JAR is bundled.
-
-Building from source is covered in
+To build from source, see
 [DEVELOPMENT.md](https://github.com/mqqz/fatoority/blob/main/bindings/js/DEVELOPMENT.md).
