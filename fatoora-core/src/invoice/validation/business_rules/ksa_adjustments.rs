@@ -83,10 +83,7 @@ impl KsaAdjustmentCheck {
         use KsaAdjustmentCheck::*;
         match self {
             AllowancePercentage => {
-                if xml
-                    .node(node)
-                    .parent
-                    .is_some_and(|id| xml.is(id, CAC, "Price"))
+                if xml.parent(node).is_some_and(|id| xml.is(id, CAC, "Price"))
                     || !indicator(xml, node, false)?
                 {
                     return Ok(true);
@@ -135,7 +132,7 @@ impl KsaAdjustmentCheck {
             }
             LineOutsideRate | DocumentAllowanceOutsideRate | DocumentChargeOutsideRate => {
                 if !matches!(self, LineOutsideRate) {
-                    let adjustment = xml.node(node).parent.expect("selected adjustment category");
+                    let adjustment = xml.parent(node).expect("selected adjustment category");
                     if !indicator(xml, adjustment, matches!(self, DocumentChargeOutsideRate))? {
                         return Ok(true);
                     }
@@ -208,13 +205,9 @@ impl KsaAdjustmentCheck {
                 ),
             ),
             GrossNet => {
-                let adjustment = xml
-                    .node(node)
-                    .parent
-                    .expect("selected base amount has parent");
+                let adjustment = xml.parent(node).expect("selected base amount has parent");
                 let price = xml
-                    .node(adjustment)
-                    .parent
+                    .parent(adjustment)
                     .expect("selected allowance has price parent");
                 let net = decimal(xml, &xml.path(price, &[b("PriceAmount")]), digits)?;
                 let base = ExactDecimal::parse(&xml.node(node).text, digits)?;

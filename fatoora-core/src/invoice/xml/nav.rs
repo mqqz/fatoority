@@ -1,6 +1,6 @@
 //! Expanded-name navigation and UBL selections on an immutable source snapshot.
 use super::constants::{CAC_NS, CBC_NS, DS_NS, EXT_NS, INVOICE_NS, SAC_NS, SIG_NS, XADES_NS};
-use quick_xml::{Reader, events::Event};
+use quick_xml::{Reader, escape::resolve_xml_entity, events::Event};
 use roxmltree::Node;
 
 pub(crate) fn is(node: Node<'_, '_>, namespace: &str, local: &str) -> bool {
@@ -31,9 +31,10 @@ fn read_content(source: &str) -> Result<String, quick_xml::Error> {
         match reader.read_event()? {
             Event::Text(event) => text.push_str(&event.xml10_content()),
             Event::CData(event) => text.push_str(&event.xml10_content()),
-            Event::GeneralRef(event) => {
-                text.push_str(&quick_xml::escape::unescape(&format!("&{};", &*event))?);
-            }
+            Event::GeneralRef(event) => match event.resolve_char_ref()? {
+                Some(character) => text.push(character),
+                None => text.push_str(resolve_xml_entity(&event).unwrap_or_default()),
+            },
             Event::Eof => return Ok(text),
             _ => {}
         }

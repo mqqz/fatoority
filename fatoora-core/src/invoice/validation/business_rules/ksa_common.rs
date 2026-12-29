@@ -5,6 +5,7 @@ use super::{
     structural::{has_transaction, indicator},
     xml::{CAC, Name, NodeId, XmlView, a, b, normalize_space},
 };
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum KsaCommonCheck {
@@ -144,13 +145,12 @@ impl KsaCommonCheck {
             DifferentVatNumbers => {
                 let supplier = xml.path(node, &vat_path("AccountingSupplierParty"));
                 let buyer = xml.path(node, &vat_path("AccountingCustomerParty"));
+                let texts = |nodes: &[NodeId]| -> HashSet<_> {
+                    nodes.iter().map(|&id| &xml.node(id).text).collect()
+                };
                 Ok(!(nonempty(xml, &supplier)
                     && nonempty(xml, &buyer)
-                    && supplier.iter().any(|&seller| {
-                        buyer
-                            .iter()
-                            .any(|&buyer| xml.node(seller).text == xml.node(buyer).text)
-                    })))
+                    && !texts(&supplier).is_disjoint(&texts(&buyer))))
             }
             SellerVat => {
                 if !nonempty(xml, &xml.path(node, &vat_path("AccountingSupplierParty"))) {
@@ -201,8 +201,7 @@ impl KsaCommonCheck {
             TaxCurrency => Ok(nonempty(xml, &xml.path(node, &[b("TaxCurrencyCode")]))),
             ChargeReasonCode => {
                 if xml
-                    .node(node)
-                    .parent
+                    .parent(node)
                     .is_some_and(|parent| xml.is(parent, CAC, "Price"))
                     || !indicator(xml, node, true)?
                 {
@@ -229,10 +228,7 @@ impl KsaCommonCheck {
             | SignatureInformation
             | SignatureReference
             | SignatureMethod => {
-                let parent = xml
-                    .node(node)
-                    .parent
-                    .expect("selected attachment has a parent");
+                let parent = xml.parent(node).expect("selected attachment has a parent");
                 let is_pih = normalize_space(text(xml, &xml.path(parent, &[b("ID")]))?) == "PIH";
                 if matches!(self, PreviousHashAttachment) {
                     let values = xml.path(node, &[b("EmbeddedDocumentBinaryObject")]);
@@ -272,8 +268,7 @@ impl KsaCommonCheck {
             }
             ActualDeliveryDate => {
                 let parent = xml
-                    .node(node)
-                    .parent
+                    .parent(node)
                     .expect("selected delivery date has a parent");
                 Ok(
                     !normalize_space(text(xml, &xml.path(parent, &[b("ActualDeliveryDate")]))?)

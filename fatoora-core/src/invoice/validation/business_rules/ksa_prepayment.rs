@@ -98,7 +98,7 @@ impl KsaPrepaymentCheck {
                 {
                     return Ok(true);
                 }
-                let line = xml.node(node).parent.expect("selected document reference");
+                let line = xml.parent(node).expect("selected document reference");
                 if matches!(self, ZeroAdjustments) {
                     return Ok(xml.path(line, &[a("AllowanceCharge")]).is_empty()
                         || any_double(
@@ -124,7 +124,7 @@ impl KsaPrepaymentCheck {
                 .all(|field| !xml.path(node, &[b(field)]).is_empty())),
             MissingReferences => Ok(false),
             SubtotalFields => {
-                let line = xml.node(node).parent.expect("selected document reference");
+                let line = xml.parent(node).expect("selected document reference");
                 Ok([
                     vec![b("TaxAmount")],
                     vec![a("TaxCategory"), b("Percent")],

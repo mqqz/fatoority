@@ -516,6 +516,18 @@ The old names still work and are deprecated.
   (RUSTSEC-2026-0194, RUSTSEC-2026-0195). The other dependencies built into the
   packages are updated past their known advisories.
 - `roxmltree` is updated to 0.21.3. Some documents made on purpose took very long to read.
+- Reading, hashing, signing and checking XML has more limits, in every binding, because some
+  documents made on purpose took very long or needed very much memory: 200,000 attributes, 256
+  attributes on one element, the number of namespaces, 10,000 digits in a whole number and
+  1,000,000 words in values with `xsi:type` (only in the checks), and the number of steps in
+  the business rules. They are far above any real invoice. A document above one gives the error
+  that the limits had before. In the ZATCA check, a number with more than 400 digits, also as
+  an intermediate result, gives `capacity_exceeded`; the limit was 4,096. `XmlLimit` has the
+  new `Attributes`, `ElementAttributes` and `Namespaces`. See
+  [Limits](https://docs.fatoority.com/rust/reference/invoice-validation/#limits).
+- The schema check stops after 1,000 errors, or 8 MiB of messages. The last error says so and
+  has the severity `Fatal`.
+- The memory that the schema check keeps between documents has a limit.
 
 ### Bindings (Python, JavaScript, C#, Kotlin/Java, Dart, C/C++)
 

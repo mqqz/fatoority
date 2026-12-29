@@ -3,14 +3,15 @@ use super::XmlLimit;
 use super::constants::{CAC_NS, CBC_NS, DS_NS, EXT_NS, XADES_NS};
 use super::{
     edit::{self, Edit},
-    lexical, nav,
+    lexical::{self, normalize_eols},
+    nav,
 };
 use quick_xml::{
     Reader,
     events::{BytesStart, Event},
 };
 use roxmltree::Node;
-use std::{borrow::Cow, collections::BTreeMap};
+use std::collections::BTreeMap;
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 const OUTPUT_LIMIT: usize = super::constants::MAX_XML_RETAINED_BYTES;
 
@@ -71,25 +72,30 @@ impl From<DigestInputError> for String {
 }
 
 pub(crate) fn prepare_invoice_digest_input(xml: &str) -> Result<Vec<u8>, DigestInputError> {
+    // XML reads CR and CRLF as LF, but the parser keeps a CR before a reference, at the end of
+    // a text with references, and in processing instructions. The hash would then be wrong.
+    let xml = &*lexical::with_line_feeds(xml, &Default::default())?;
     let filtered = {
         let doc = lexical::document(xml)?;
-        let edits = doc
-            .descendants()
-            .filter(Node::is_element)
-            .filter(|node| excluded(*node) && !node.ancestors().skip(1).any(excluded))
-            .map(|node| Edit {
-                range: node.range(),
+        let mut edits = Vec::new();
+        // Nodes come in document order, so what lies inside an excluded one follows it.
+        let mut end = 0;
+        for node in doc.descendants().filter(Node::is_element) {
+            let range = node.range();
+            if range.start < end || !excluded(node) {
+                continue;
+            }
+            end = range.end;
+            edits.push(Edit {
+                range,
                 // Keep adjacent character data lexically separate: deletion can
                 // otherwise join `]]` and `>` into forbidden XML. C14N without
                 // comments omits this barrier, matching DOM subtree removal.
                 replacement: "<!---->".into(),
-            })
-            .collect();
+            });
+        }
         edit::apply(xml, edits)?
     };
-    // XML reads CR and CRLF as LF, but the parser keeps a CR before a reference, at the end of
-    // a text with references, and in processing instructions. The hash would then be wrong.
-    let filtered = normalize_eols(&filtered);
     // C14N rejects relative namespace URIs, including unused declarations.
     // Check the filtered tree: excluded declarations must not affect the digest.
     let filtered_doc = lexical::document(&filtered)?;
@@ -160,14 +166,6 @@ pub(crate) fn properties_preimage(xml: &str) -> Result<String, String> {
         }
     }
     standalone(&xml[node.range()], inherited)
-}
-
-fn normalize_eols(value: &str) -> Cow<'_, str> {
-    if value.contains('\r') {
-        value.replace("\r\n", "\n").replace('\r', "\n").into()
-    } else {
-        value.into()
-    }
 }
 
 type Scope = BTreeMap<String, String>;
@@ -478,5 +476,20 @@ mod tests {
             String::from(DigestInputError::from("other".to_owned())),
             "other"
         );
+    }
+
+    #[test]
+    fn an_excluded_element_inside_another_one_is_removed_with_it() {
+        let namespaces = format!("xmlns:cac='{CAC_NS}' xmlns:cbc='{CBC_NS}' xmlns:ext='{EXT_NS}'");
+        let qr = |content| {
+            format!(
+                "<cac:AdditionalDocumentReference>{content}<cbc:ID>QR</cbc:ID></cac:AdditionalDocumentReference>"
+            )
+        };
+        let nested = qr("<cac:Signature/><ext:UBLExtensions/>");
+        let xml = format!("<r {namespaces}>a{nested}b<c>{nested}</c>{nested}<cac:Signature/>d</r>");
+        let digest = prepare_invoice_digest_input(&xml).unwrap();
+        let without = format!("<r {namespaces}>ab<c></c>d</r>");
+        assert_eq!(digest, prepare_invoice_digest_input(&without).unwrap());
     }
 }

@@ -5,6 +5,7 @@ use super::{
     decimal::parse_double,
     xml::{CBC, Name, NodeId, UBL, XmlView, a, b, normalize_space},
 };
+use std::cell::OnceCell;
 #[derive(Debug, Clone, Copy)]
 pub(super) enum KsaCurrencyCheck {
     CurrencyCode,
@@ -103,14 +104,28 @@ impl KsaCurrencyCheck {
         Ok(nodes)
     }
     pub fn location(self, xml: &XmlView, node: NodeId) -> String {
-        let path = &xml.node(node).location;
+        let path = xml.location(node);
         if matches!(self, Self::CurrencyCode) && !xml.is(node, CBC, "DocumentCurrencyCode") {
             format!("{path}/@currencyID")
         } else {
-            path.clone()
+            path.to_owned()
         }
     }
-    pub fn passes(self, xml: &XmlView, node: NodeId) -> Result<bool, FailureKind> {
+    /// Whether the test is about the whole document, and not about its context.
+    pub fn ignores_context(self) -> bool {
+        use KsaCurrencyCheck::*;
+        matches!(
+            self,
+            ExchangeFields | ExchangeSource | ExchangeTarget | ExchangeRateLength
+        )
+    }
+    /// `document_currency` keeps the normalized currency, which every amount is compared with.
+    pub fn passes(
+        self,
+        xml: &XmlView,
+        node: NodeId,
+        document_currency: &OnceCell<Result<String, FailureKind>>,
+    ) -> Result<bool, FailureKind> {
         use KsaCurrencyCheck::*;
         let exchange = |field| {
             if xml.is(0, UBL, "Invoice") {
@@ -136,11 +151,14 @@ impl KsaCurrencyCheck {
                 let Some(code) = xml.attribute(node, "", "currencyID") else {
                     return Ok(false);
                 };
-                let currency = normalize_space(
-                    xml.singleton_text(&xml.all(CBC, "DocumentCurrencyCode"))?
-                        .unwrap_or(""),
-                );
-                currency_contains(&currency, code)? && !code.is_empty()
+                let currency = document_currency
+                    .get_or_init(|| {
+                        let codes = xml.all(CBC, "DocumentCurrencyCode");
+                        Ok(normalize_space(xml.singleton_text(&codes)?.unwrap_or("")))
+                    })
+                    .as_ref()
+                    .map_err(Clone::clone)?;
+                currency_contains(currency, code)? && !code.is_empty()
             }
             Boolean => match xml.node(node).text.trim_matches(super::xml::is_xml_space) {
                 "true" | "false" | "1" | "0" => true,

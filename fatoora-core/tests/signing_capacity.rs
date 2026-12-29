@@ -112,6 +112,24 @@ fn every_limit_has_a_name_a_value_and_a_sentence() {
             128,
             "its XML is nested deeper than 128 elements",
         ),
+        (
+            XmlLimit::Attributes,
+            "attributes",
+            200_000,
+            "its XML has more than 200000 attributes",
+        ),
+        (
+            XmlLimit::ElementAttributes,
+            "element_attributes",
+            256,
+            "an element has more than 256 attributes",
+        ),
+        (
+            XmlLimit::Namespaces,
+            "namespaces",
+            1_500_000,
+            "its elements have more than 1500000 namespaces in scope together",
+        ),
     ] {
         assert_eq!(limit.as_str(), name);
         assert_eq!(limit.max(), max);
@@ -131,6 +149,14 @@ fn xml_that_is_passed_in_has_the_same_limits() {
     assert_eq!(limit_of(&deep), XmlLimit::Depth);
     let wide = format!("<a>{}</a>", "<b/>".repeat(100_000));
     assert_eq!(limit_of(&wide), XmlLimit::Elements);
+    let attributes = |count: usize| -> String { (0..count).map(|i| format!(" a{i}=''")).collect() };
+    let one = format!("<a{}/>", attributes(257));
+    assert_eq!(limit_of(&one), XmlLimit::ElementAttributes);
+    let all = format!("<a>{}</a>", format!("<b{}/>", attributes(250)).repeat(801));
+    assert_eq!(limit_of(&all), XmlLimit::Attributes);
+    let namespaces: String = (0..250).map(|i| format!(" xmlns:a{i}='urn:{i}'")).collect();
+    let copied = format!("<a{namespaces}>{}</a>", "<b/>".repeat(6_000));
+    assert_eq!(limit_of(&copied), XmlLimit::Namespaces);
     let long = "!".repeat(XmlLimit::Bytes.max() + 1);
     assert_eq!(limit_of(&long), XmlLimit::Bytes);
 

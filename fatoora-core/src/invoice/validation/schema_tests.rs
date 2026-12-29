@@ -1,4 +1,5 @@
 use super::*;
+use crate::invoice::xml::lexical::{MAX_INTEGER_DIGITS, MAX_WORDS};
 const INVOICE: &str =
     include_str!("../../../tests/fixtures/invoices/sample-simplified-invoice.xml");
 const CCT: &str = "urn:un:unece:uncefact:data:specification:CoreComponentTypeSchemaModule:2";
@@ -207,7 +208,7 @@ fn xml_that_only_the_schema_reader_refuses_is_a_parse_error() {
 fn a_root_without_a_verdict_is_refused() {
     for validity in [None, Some(SchemaValidity::NotKnown)] {
         let Err(XmlValidationError::SchemaValidation { errors }) =
-            validation_result(Ok(validity), Vec::new())
+            validation_result(Ok((validity, None)), Vec::new())
         else {
             panic!("only a valid root counts as a valid document");
         };
@@ -225,9 +226,13 @@ fn a_failed_completion_check_keeps_the_other_diagnostics() {
     )
     .with_path("/Invoice");
     let invalid = xsd_schema::validation::error("cvc-datatype-valid", "invalid decimal", None);
-    let Err(XmlValidationError::SchemaValidation { errors }) =
-        validation_result(Err(DriveError::Validation(completion)), vec![invalid])
-    else {
+    let Err(XmlValidationError::SchemaValidation { errors }) = validation_result(
+        Ok((
+            Some(SchemaValidity::Valid),
+            Some(Diagnostic::from_schema(completion)),
+        )),
+        vec![Diagnostic::from_schema(invalid)],
+    ) else {
         panic!("a failed completion check must refuse the document");
     };
     assert_eq!(errors.len(), 2);
@@ -246,7 +251,7 @@ fn cached_compilation_failure_is_reported_and_isolated_to_its_thread() {
             .err()
             .expect("an unbundled schema must not compile")
             .to_string();
-        SCHEMA.with(|cache| assert!(cache.set(Err(failure.clone())).is_ok()));
+        SCHEMA.set(Some(Err(failure.clone())));
         for _ in 0..2 {
             let error = validate(INVOICE).unwrap_err();
             assert_eq!(error.kind(), crate::ErrorKind::Parse);
@@ -463,4 +468,200 @@ fn a_released_schema_set_goes_to_the_next_owner() {
     assert!(second.validate("<Invoice/>").is_err());
     drop(second);
     assert!(POOL.take().is_some(), "the set is idle again");
+}
+
+fn object(content: &str) -> String {
+    format!(
+        "<ds:Object xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">{content}</ds:Object>"
+    )
+}
+
+#[test]
+fn a_whole_number_has_a_most_digits() {
+    let integer = |value: &str| object(&format!("<q xsi:type=\"xs:integer\">{value}</q>"));
+    let most = "9".repeat(MAX_INTEGER_DIGITS);
+    validate(&integer(&format!(" -{most}\n"))).unwrap();
+    let above = |value: &str| {
+        let Err(XmlValidationError::XmlParse { message }) = validate(value) else {
+            panic!("a number above the limit was not refused");
+        };
+        assert_eq!(message, "XML capacity exceeded: digits of a whole number");
+    };
+    above(&integer(&format!("{most}9")));
+    above(&integer(&format!("9<!---->{most}")));
+    above(&integer(&format!("&#57;<![CDATA[{most}]]>")));
+    // The type of an element can also come from its name.
+    above(&object(&format!(
+        "<ds:X509SerialNumber>{most}9</ds:X509SerialNumber>"
+    )));
+    // Other values are not whole numbers, and take linear time.
+    validate(&object(&format!(
+        "<q xsi:type=\"xs:decimal\">{most}9.5</q>"
+    )))
+    .unwrap();
+}
+
+#[test]
+fn an_embedded_document_of_several_megabytes_is_accepted() {
+    use base64ct::{Base64, Encoding};
+    // The digits of this Base64 make up a third of it, in long runs.
+    let zeros = Base64::encode_string(&vec![0xd3; 5 * 1024 * 1024]);
+    let mixed: Vec<u8> = (0..5 * 1024 * 1024_u32).map(|i| (i % 251) as u8).collect();
+    for content in [zeros, Base64::encode_string(&mixed)] {
+        let (before, rest) = INVOICE
+            .split_once("<cac:AdditionalDocumentReference>")
+            .unwrap();
+        let xml = format!(
+            "{before}<cac:AdditionalDocumentReference><cbc:ID>PDF</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode=\"application/pdf\">{content}</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference><cac:AdditionalDocumentReference>{rest}"
+        );
+        validate(&xml).unwrap();
+    }
+}
+
+const STOPPED: &str = "The schema check stopped here: too many errors";
+
+#[test]
+fn the_words_of_values_that_state_their_type_are_limited() {
+    let list = |words: usize| {
+        object(&format!(
+            "<q xsi:type=\"xs:NMTOKENS\">{}</q>",
+            "a ".repeat(words)
+        ))
+    };
+    validate(&list(MAX_WORDS)).unwrap();
+    let refused = |xml: &str| {
+        let Err(XmlValidationError::XmlParse { message }) = validate(xml) else {
+            panic!("more words than the limit were not refused");
+        };
+        assert_eq!(
+            message,
+            "XML capacity exceeded: words of values that state their type"
+        );
+    };
+    refused(&list(MAX_WORDS + 1));
+    // The limit is for all values of the document together.
+    let half = format!(
+        "<q xsi:type=\"xs:NMTOKENS\">{}</q>",
+        "a ".repeat(MAX_WORDS / 2)
+    );
+    validate(&object(&half.repeat(2))).unwrap();
+    refused(&object(&half.repeat(3)));
+    // Spaces are no words, a comment does not end one, and a long text of an invoice has no type.
+    let one = format!(
+        "<q xsi:type=\"xs:token\">{0}a<!---->b{0}</q>",
+        " ".repeat(MAX_WORDS)
+    );
+    validate(&object(&one)).unwrap();
+    let words = "word ".repeat(MAX_WORDS + 1);
+    validate(&field("Note", "", &words)).unwrap();
+}
+
+#[test]
+fn each_event_with_an_error_can_stop_the_check() {
+    /// Counts the errors that the validator reports, and asks to stop at the first one.
+    struct Count<'a>(&'a Cell<usize>, &'a Cell<bool>);
+    impl ValidationSink for Count<'_> {
+        fn on_error(&mut self, _: ValidationError) {
+            self.0.set(self.0.get() + 1);
+            self.1.set(true);
+        }
+        fn on_warning(&mut self, _: ValidationWarning) {
+            panic!("nobody reads the warnings");
+        }
+    }
+    let attributes: String = (0..50).map(|i| format!(" a{i}=''")).collect();
+    let empty = "xsi:type=\"ds:TransformsType\"";
+    let prepared = Prepared::from_schema(compile().unwrap());
+    let errors = |content: &str| {
+        let xml = object(content);
+        lexical::document(&xml).unwrap();
+        let (count, full) = (Cell::new(0), Cell::new(false));
+        let stopped = prepared.with_dependent(|schema, validator| {
+            let mut runtime = validator.start_run(Count(&count, &full));
+            let handler = &mut StopWhenFull(&full);
+            drive_quick_xml_with_bytes(xml.as_bytes(), &mut runtime, schema, handler).is_err()
+        });
+        (count.get(), stopped)
+    };
+    for content in [
+        format!("<q {empty}>{}</q>", "<![CDATA[x]]>".repeat(50)),
+        format!("<q {empty}>{}</q>", "x<!---->".repeat(50)),
+        format!("<q {empty}>{}</q>", "&#120;<?p?>".repeat(50)),
+        format!(
+            "<ds:SignatureProperties xsi:nil=\"true\">{}</ds:SignatureProperties>",
+            " <!---->".repeat(50)
+        ),
+        format!("<ds:Transform Algorithm='a'{attributes}/>"),
+        "<ds:Transform/>".repeat(50),
+        "<q xsi:type=\"xs:int\"/>".repeat(50),
+        "<q xsi:type=\"xs:unknown\"/>".repeat(50),
+        format!("<ds:Transforms>{}</ds:Transforms>", "<q/>".repeat(50)),
+    ] {
+        let (count, stopped) = errors(&content);
+        assert!(stopped && count <= 2, "{count} errors: {content}");
+    }
+    // Valid, but with a warning that no longer costs anything.
+    let long = "9".repeat(40);
+    assert_eq!(
+        errors(&format!("<q xsi:type=\"xs:decimal\">{long}</q>")),
+        (0, false)
+    );
+}
+
+#[test]
+fn the_check_stops_after_too_many_errors() {
+    let errors = |xml: &str| match validate(xml) {
+        Err(XmlValidationError::SchemaValidation { errors }) => errors,
+        other => panic!("{other:?}"),
+    };
+    let invalid = "<q xsi:type=\"xs:int\"/>";
+    assert_eq!(
+        errors(&object(&invalid.repeat(MAX_ERRORS - 1))).len(),
+        MAX_ERRORS - 1
+    );
+    let stopped = errors(&object(&invalid.repeat(MAX_ERRORS + 1)));
+    assert_eq!(stopped.len(), MAX_ERRORS + 1);
+    let last = stopped.last().unwrap();
+    assert_eq!(last.message(), STOPPED);
+    assert_eq!(last.severity(), Some(crate::DiagnosticSeverity::Fatal));
+
+    // References to IDs are only checked at the end.
+    let dangling = "<q xsi:type=\"xs:IDREF\">a</q>".repeat(MAX_ERRORS + 1);
+    assert_eq!(errors(&object(&dangling)).len(), MAX_ERRORS + 1);
+
+    // Long messages reach the limit in bytes first.
+    let name = "n".repeat(1024 * 1024);
+    let long = errors(&object(&format!(
+        "<{name}>{}</{name}>",
+        invalid.repeat(100)
+    )));
+    assert_eq!(long.len(), 9);
+    assert_eq!(long[8].message(), STOPPED);
+}
+
+#[test]
+fn names_of_documents_do_not_fill_the_memory() {
+    static POOL: IdleSchemas = IdleSchemas::new();
+    let names = |document: usize| {
+        let elements: String = (0..7)
+            .map(|i| format!("<n{document}-{i}{}/>", "n".repeat(1024 * 1024)))
+            .collect();
+        object(&elements)
+    };
+    let schema = ThreadSchema::acquire(&POOL).unwrap();
+    for document in 0..5 {
+        assert!(!schema.is_full());
+        schema.validate(&names(document)).unwrap();
+    }
+    assert!(schema.is_full());
+    drop(schema);
+    assert!(POOL.take().is_none(), "a full schema set is not used again");
+
+    for document in 0..12 {
+        validate(&names(document)).unwrap();
+        SCHEMA.with_borrow(|cache| {
+            assert!(!matches!(cache, Some(Ok(schema)) if schema.is_full()));
+        });
+    }
+    validate(INVOICE).unwrap();
 }

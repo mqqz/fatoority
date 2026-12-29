@@ -580,3 +580,18 @@ Malformed XML, a document type declaration (DTD), a wrong option or a document t
 The details of the error can hold a partial report. See
 [Errors](errors.md#local-zatca-execution-failures).
 {% endif %}
+
+## Limits { #limits }
+
+A document made on purpose could keep a check busy for a long time, so there are limits. An ordinary invoice
+does not come near them.
+
+- XML has at most 8 MiB, 100,000 elements, 200,000 attributes, 256 attributes on one element, and a depth of 128
+  elements. The number of namespaces has a limit too.
+- A value that is a whole number has at most 10,000 digits. Base64, such as an embedded PDF, is not a number.
+- The values that state their type with `xsi:type` have at most 1,000,000 words together. An ordinary invoice has
+  no such values, so the length of its texts does not matter.
+- The schema check stops after 1,000 errors, or after 8 MiB of messages. Its last error then says so. Correct the
+  errors that you have and check again.
+- The ZATCA check stops with `capacity_exceeded` after 10,000 findings, when the rules have to compare too many elements
+  with each other, or for a number with more than 400 digits, also as an intermediate result.

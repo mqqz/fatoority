@@ -128,6 +128,8 @@ impl Validator {
     /// signature authenticity. See [`Validator::validate_xml_report`] for
     /// explicit coverage and [`Validator::validate_zatca`] for the full rule set.
     ///
+    /// The check stops after 1,000 errors, or 8 MiB of messages, and its last error says so.
+    ///
     /// # Errors
     /// Returns [`XmlValidationError`] if the XML is invalid or validation fails.
     pub fn validate_xml(&self, xml: &str) -> ValidationResult {
@@ -139,7 +141,8 @@ impl Validator {
     /// Schema violations return `Ok(report)` with error findings. Only the XSD
     /// layer is marked checked, even when the input contains a signature. Source
     /// locations are included only when supplied by the backend. Fatal
-    /// diagnostics are errors.
+    /// diagnostics are errors. The check stops after 1,000 errors, or 8 MiB of
+    /// messages, and its last finding says so.
     ///
     /// # Errors
     /// Returns [`XmlValidationError`] when the schema cannot be loaded or parsed,

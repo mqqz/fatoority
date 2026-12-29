@@ -6,6 +6,21 @@ use super::{
     structural::indicator,
     xml::{CAC, NodeId, UBL, XmlView, a, b, normalize_space},
 };
+use std::{
+    cell::{OnceCell, RefCell},
+    collections::HashMap,
+};
+
+type SumAndCount = Result<(ExactDecimal, usize), FailureKind>;
+
+/// Sums that every `LegalMonetaryTotal` needs again.
+#[derive(Default)]
+pub(super) struct TotalsCache {
+    /// The sum of the lines, as the stylesheet adds them: in `xs:double`.
+    line_sum: OnceCell<Result<ExactDecimal, FailureKind>>,
+    /// The sum and number of the allowances or, with `true`, charges of a parent.
+    adjustments: RefCell<HashMap<(NodeId, bool), SumAndCount>>,
+}
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum TotalsCheck {
@@ -26,7 +41,7 @@ impl TotalsCheck {
         xml: &XmlView,
         node: NodeId,
         digits: usize,
-        line_sum: &std::cell::OnceCell<Result<ExactDecimal, FailureKind>>,
+        cache: &TotalsCache,
     ) -> Result<bool, FailureKind> {
         let amount = |field: &'static str| decimal(xml, &xml.path(node, &[b(field)]), digits);
         let empty_charge = || {
@@ -43,20 +58,15 @@ impl TotalsCheck {
                 if charge && empty_charge()? {
                     return Ok(true);
                 }
-                let mut sum = ExactDecimal::zero();
-                let mut count = 0;
-                if let Some(parent) = xml.node(node).parent {
-                    for adjustment in xml.path(parent, &[a("AllowanceCharge")]) {
-                        if indicator(xml, adjustment, charge)? {
-                            count += 1;
-                            if let Some(value) =
-                                decimal(xml, &xml.path(adjustment, &[b("Amount")]), digits)?
-                            {
-                                sum = sum.add(&value, digits)?;
-                            }
-                        }
-                    }
-                }
+                let (sum, count) = match xml.parent(node) {
+                    Some(parent) => cache
+                        .adjustments
+                        .borrow_mut()
+                        .entry((parent, charge))
+                        .or_insert_with(|| adjustments(xml, parent, charge, digits))
+                        .clone()?,
+                    None => (ExactDecimal::zero(), 0),
+                };
                 let actual = amount(if charge {
                     "ChargeTotalAmount"
                 } else {
@@ -80,7 +90,8 @@ impl TotalsCheck {
                     // The source calls xs:decimal(sum(raw node sequence)). Raw
                     // untyped values promote to double, unlike BR-CO-10's
                     // explicit decimal conversion of each individual line.
-                    let mut sum = line_sum
+                    let mut sum = cache
+                        .line_sum
                         .get_or_init(|| {
                             let mut sum = 0.0;
                             if xml.is(0, UBL, "Invoice") {
@@ -128,6 +139,21 @@ impl TotalsCheck {
             }
         }
     }
+}
+
+/// The sum of the allowances or charges of `parent`, and how many there are.
+fn adjustments(xml: &XmlView, parent: NodeId, charge: bool, digits: usize) -> SumAndCount {
+    let mut sum = ExactDecimal::zero();
+    let mut count = 0;
+    for adjustment in xml.path(parent, &[a("AllowanceCharge")]) {
+        if indicator(xml, adjustment, charge)? {
+            count += 1;
+            if let Some(value) = decimal(xml, &xml.path(adjustment, &[b("Amount")]), digits)? {
+                sum = sum.add(&value, digits)?;
+            }
+        }
+    }
+    Ok((sum, count))
 }
 
 fn decimal(

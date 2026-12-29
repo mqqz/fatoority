@@ -33,6 +33,9 @@ pub(super) struct Limits {
     pub decimal_digits: usize,
     pub findings: usize,
     pub finding_bytes: usize,
+    /// The work of the rules: a step is about one element that a rule looks at, or 8 bytes of a
+    /// text. The largest invoice that can be signed needs less than a quarter.
+    pub steps: usize,
 }
 
 impl Default for Limits {
@@ -43,9 +46,10 @@ impl Default for Limits {
             dom_nodes: 400_000,
             depth: 128,
             retained_bytes: crate::invoice::xml::constants::MAX_XML_RETAINED_BYTES,
-            decimal_digits: 4096,
+            decimal_digits: 400,
             findings: 10_000,
             finding_bytes: 8 * 1024 * 1024,
+            steps: 50_000_000,
         }
     }
 }
@@ -236,7 +240,7 @@ fn evaluate_matching(
             .iter()
             .filter(|r| r.source == source && include(r))
         {
-            let nodes = match facts.contexts(rule.check) {
+            let nodes = match view.within_steps(facts.contexts(rule.check)) {
                 Ok(nodes) => nodes,
                 Err(kind) => {
                     report.stages[index].status = StageStatus::EvaluationFailed;
@@ -249,10 +253,18 @@ fn evaluate_matching(
                     }));
                 }
             };
+            let mut same = None;
             for node in nodes {
                 let location = facts.location(rule.check, node);
                 let bytes = location.len() + rule.message.len();
-                let result = facts.passes(rule.check, node).and_then(|passed| {
+                let passed = match same {
+                    Some(passed) => Ok(passed),
+                    None => view.within_steps(facts.passes(rule.check, node)),
+                };
+                if rule.check.ignores_context() {
+                    same = passed.as_ref().ok().copied();
+                }
+                let result = passed.and_then(|passed| {
                     if !passed && finding_count >= context.limits.findings {
                         Err(FailureKind::Limit("findings"))
                     } else if !passed
