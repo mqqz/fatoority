@@ -7,7 +7,7 @@ languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
 # Invoice model
 
 A builder takes your invoice data and calculates the VAT and totals. For a first
-invoice, follow [the guide](../guides/invoice-creation.md). This page lists every field.
+invoice, follow [the guide](../guides/invoice-creation.md).
 
 Building checks formats and amounts. It does not run ZATCA's business rules; use
 [validation](invoice-validation.md) for those.

@@ -27,7 +27,8 @@ LD_LIBRARY_PATH=. ./main
 ```
 
 The second line is for Linux. On macOS, use `DYLD_LIBRARY_PATH`. On Windows, put the DLL next to
-your program.
+your program and install the
+[Microsoft Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for x64.
 
 ## Calling functions
 

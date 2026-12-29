@@ -14,7 +14,7 @@ Search this page for the message you see.
     | You see | Do this |
     | --- | --- |
     | `No module named 'fatoority'` | `import fatoora`. The package and the import have different names. |
-    | `No matching distribution found for fatoority` | Use Python 3.10 to 3.13 on Linux x86-64, Windows x64 or an Apple Silicon Mac. Alpine, Linux on arm64 and Intel Macs have no package. In Docker on a Mac, add `--platform linux/amd64`. |
+    | `No matching distribution found for fatoority` | Use Python 3.10 to 3.14 on Linux x86-64, Windows x64 or an Apple Silicon Mac. Alpine, Linux on arm64 and Intel Macs have no package. In Docker on a Mac, add `--platform linux/amd64`. |
 
 === "JavaScript"
 
@@ -32,7 +32,8 @@ Search this page for the message you see.
     | --- | --- |
     | `The type or namespace name 'Fatoority' could not be found` | `using Fatoora;`. The package and the namespace have different names. |
     | `'Environment' does not contain a definition for 'NonProduction'` | Use `ZatcaEnvironment`. `Environment` is a .NET class. |
-    | `DllNotFoundException` | Run on Linux x64 (not Alpine), Windows x64 or an Apple Silicon Mac. In Docker, use a Debian image such as `mcr.microsoft.com/dotnet/aspnet:8.0`. |
+    | `DllNotFoundException` on another system | Run on Linux x64 (not Alpine), Windows x64 or an Apple Silicon Mac. In Docker, use a Debian image such as `mcr.microsoft.com/dotnet/aspnet:8.0`. |
+    | `DllNotFoundException` or `VCRUNTIME140.dll` on Windows | Install the [Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). |
     | `ObjectDisposedException` | You used an object after its `using` block. Copy the values you need first. |
 
 === "Kotlin, Java"
@@ -72,6 +73,7 @@ Search this page for the message you see.
     | --- | --- |
     | `undefined reference to fatoora_...` | Compile `src/fatoora.c` together with your program, and link `-lfatoora_ffi`. |
     | `error while loading shared libraries: libfatoora_ffi` | Add `-Wl,-rpath,'$ORIGIN'` and keep the library next to your program, or install it where the loader looks. |
+    | `VCRUNTIME140.dll was not found` on Windows | Ship the [Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) with your installer. |
     | A crash in a function you call after freeing | Free each object once, after its last use. |
 
 === "CLI"

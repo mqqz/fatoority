@@ -209,12 +209,7 @@ Give both checks the whole XML, exactly as you will send it. They work offline.
     The first command checks only the schema. `--profile zatca` runs every check, and
     `--format json` prints the report below.
 
-    | Exit code | Meaning |
-    | --- | --- |
-    | 0 | The invoice is valid |
-    | 2 | The invoice was rejected |
-    | 3 | The check could not finish |
-    | 4 | The report is incomplete, because something it needs was missing |
+    The two commands do not use the same [exit codes](exit-codes.md) for an invoice that is not valid.
 
 ## Options
 
@@ -337,7 +332,7 @@ invoice must have, from your own records.
     validator.validate_for_issuance(
         invoice: &SignedInvoice,
         position: &ChainPosition,
-        evaluated_at: DateTime<FixedOffset>,
+        evaluated_at: Timestamp,
     ) -> Result<LocallyValidatedInvoice, IssuanceValidationError>
 
     validated.invoice() -> &SignedInvoice
@@ -575,7 +570,7 @@ Another previous hash is `PIH_MISMATCH`, from the ZATCA check. The
 ## When a check could not finish
 
 Malformed XML, a document type declaration (DTD), a wrong option or a document that is too large
-{{ "stops the command with exit code 3" if slug == "cli" else "is an error, not a report" }}.
+{{ "is an error with its own [exit code](exit-codes.md), not a report" if slug == "cli" else "is an error, not a report" }}.
 {% if exists("reference/errors.md") %}
 The details of the error can hold a partial report. See
 [Errors](errors.md#local-zatca-execution-failures).

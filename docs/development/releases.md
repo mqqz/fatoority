@@ -78,7 +78,7 @@ tag's `dart.yml` run, extract it outside the repository and run `dart pub publis
 Publishing from `bindings/dart` does not work: the native libraries are not in Git.
 
 Then open the package's Admin tab on pub.dev and enable publishing from GitHub Actions
-for this repository with the tag pattern `v{{ '{{version}}' }}`. Set `PUB_DEV_PUBLISH` to
+for this repository with the tag pattern `v{{version}}`. Set `PUB_DEV_PUBLISH` to
 `true` in the repository variables. Later tags publish on their own.
 
 ## Publish and verify
