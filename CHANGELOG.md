@@ -23,6 +23,9 @@ The old names still work and are deprecated.
   `24:00:00` with a tiny fraction, `xmlns:p=""`, and a processing instruction whose name has a
   colon or is `xml` with capital letters. The last two are XML errors. See
   [the schema check](https://docs.fatoority.com/guides/migrate-0.9/#schema-check).
+- Every function that reads XML refuses two more XML errors, in every binding: a reference to
+  something that is not a character, such as `&#xD800;`, which was read as `U+FFFD`, and a
+  processing instruction whose name is `xml` with capital letters.
 - `ZatcaClient::renew_csid` returns a `RenewalOutcome` instead of production
   credentials: `ComplianceRequired(ComplianceCsid)` or `Renewed(ProductionCsid)`.
   `prepare_renew_csid` returns a `RenewalRequest`, which decodes to the same
@@ -488,6 +491,7 @@ The old names still work and are deprecated.
   crafted XML tag with a huge number of attributes or namespace declarations
   (RUSTSEC-2026-0194, RUSTSEC-2026-0195). The other dependencies built into the
   packages are updated past their known advisories.
+- `roxmltree` is updated to 0.21.3. Some documents made on purpose took very long to read.
 
 ### Bindings (Python, JavaScript, C#, Kotlin/Java, Dart, C/C++)
 

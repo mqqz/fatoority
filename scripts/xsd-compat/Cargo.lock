@@ -533,7 +533,7 @@ dependencies = [
  "quick-xml",
  "regex",
  "reqwest",
- "roxmltree 0.21.1",
+ "roxmltree 0.21.3",
  "rust_decimal",
  "rustls",
  "self_cell",
@@ -554,7 +554,7 @@ version = "0.0.0"
 dependencies = [
  "fatoora-core",
  "libxml",
- "roxmltree 0.21.1",
+ "roxmltree 0.21.3",
  "serde_json",
  "sha2 0.10.9",
  "xsd-schema",
@@ -1616,9 +1616,9 @@ checksum = "3cd14fd5e3b777a7422cca79358c57a8f6e3a703d9ac187448d0daf220c2407f"
 
 [[package]]
 name = "roxmltree"
-version = "0.21.1"
+version = "0.21.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1964b10c76125c36f8afe190065a4bf9a87bf324842c05701330bba9f1cacbb"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
 dependencies = [
  "memchr",
 ]
@@ -2741,7 +2741,7 @@ checksum = "17e1cd4fad95533a99a0f184dc259fe2b3d1fe822f3f8cf5e6e508b623dec526"
 dependencies = [
  "base64 0.23.1",
  "encoding_rs",
- "roxmltree 0.21.1",
+ "roxmltree 0.21.3",
  "self_cell",
  "thiserror 2.0.17",
  "xmlparser",
