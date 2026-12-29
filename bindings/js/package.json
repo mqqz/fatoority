@@ -22,9 +22,12 @@
     "csr",
     "vat",
     "typescript",
+    "nodejs",
+    "nestjs",
+    "express",
     "wasm"
   ],
-  "homepage": "https://docs.fatoority.com/javascript/",
+  "homepage": "https://fatoority.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mqqz/fatoority.git",

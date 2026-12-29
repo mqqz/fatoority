@@ -1,67 +1,19 @@
 <!--
-Thanks for contributing to `fatoority`! 🎉
-
-Please fill out the sections below to help maintainers review your PR quickly and effectively.
+Pull requests go to the `next` branch, not to `main`. Change the base branch above if needed.
+For a large change, open an issue first. Guide: docs/contributing.md
 -->
 
-## What kind of change does this PR introduce?
+## What and why
 
-<!--
-Choose one or more. Examples:
-- Bug fix
-- New feature
-- Performance improvement
-- Documentation update
--->
-
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Refactor
-- [ ] Tests
-- [ ] Documentation
-- [ ] CI / tooling
-- [ ] Other (please describe):
-
-## 📋 Description
-
-<!--
-Provide a clear and concise description of what this PR does and why it’s needed.
-Include any relevant background or context.
--->
-
-## 🔗 Related Issue
-
-<!--
-If this PR implements or fixes an issue, please link it here:
-e.g., Closes #123
--->
+<!-- The problem, and how the code behaves after this change. -->
 
 Closes #
 
-## 🧪 How Has This Been Tested?
+## How it was checked
 
-<!--
-Explain what steps you took to verify your changes work.
-Add sample commands or test cases if relevant.
--->
+<!-- The commands you ran, and anything you could not check. -->
 
-## 📌 Checklist
-
-<!--
-Check the boxes that are applicable to this PR.
-Add or remove items to suit your workflow.
--->
-
-- [ ] My code follows the project’s style guidelines
-- [ ] My code does not generate any new warnings (linter, compiler, etc.)
-- [ ] I have added relevant tests (if applicable)
-- [ ] I have updated documentation (if applicable)
-- [ ] I have performed a self-review of my code
-- [ ] Changes require a version bump (if applicable)
-
-## 📁 Additional Context
-
-<!--
-Add any other context about the PR here.
-Screenshots, logs, or references to external docs are helpful.
--->
+- [ ] Tests cover the change
+- [ ] The documentation is up to date
+- [ ] `CHANGELOG.md` says what users will notice, if anything
+- [ ] The change breaks existing code of users (if so, say how to upgrade)
