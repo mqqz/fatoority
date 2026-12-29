@@ -117,7 +117,7 @@ that the invoice states. By default it is the clock of the system{% if slug == "
 
 To decide the time yourself, use the calls that end in `{% if slug in ("rust", "python", "c", "cpp") %}_at{% else %}At{% endif %}`: for signing with a key in memory and for
 [an external key](../guides/external-signing.md). Use them when your application takes the time from another clock, such as its
-database, so that signing and [the check before issuing](invoice-validation.md) agree, and in tests, where
+database, so that signing and [the strict check](invoice-validation.md#issuance) agree, and in tests, where
 the same time gives the same signed invoice.
 
 The invoice states the time in UTC and whole seconds, whatever offset you give. The certificate is checked at

@@ -77,6 +77,7 @@ A browser hides every 303, so there you only get a `NetworkError`. Send from a s
   another message there, you get the ordinary error. Read its text and ask ZATCA before you report the invoice.
 - **Another status.** In June 2024 a developer got this message with HTTP 400, which is an ordinary error too. Nothing in
   the invoice is wrong then, so do not correct or replace it. Keep the response and ask ZATCA.
+- **HTTP 400 for the report**, once clearance is on again. Developers have reported it, but ZATCA does not document it.
 - **Arabic messages.** The sandbox uses English even if you ask for Arabic. We do not know what simulation and production do.
 - **What to give the buyer** of a reported standard invoice. ZATCA's documents do not say. Ask ZATCA before you need it.
 
