@@ -1,5 +1,6 @@
 //! Expanded-name navigation and UBL selections on an immutable source snapshot.
 use super::constants::{CAC_NS, CBC_NS, DS_NS, EXT_NS, INVOICE_NS, SAC_NS, SIG_NS, XADES_NS};
+use quick_xml::{Reader, events::Event};
 use roxmltree::Node;
 
 pub(crate) fn is(node: Node<'_, '_>, namespace: &str, local: &str) -> bool {
@@ -8,10 +9,35 @@ pub(crate) fn is(node: Node<'_, '_>, namespace: &str, local: &str) -> bool {
         && node.tag_name().name() == local
 }
 pub(crate) fn content(node: Node<'_, '_>) -> String {
-    node.descendants()
+    let text: String = node
+        .descendants()
         .filter(Node::is_text)
         .filter_map(|node| node.text())
-        .collect()
+        .collect();
+    let source = &node.document().input_text()[node.range()];
+    if text.contains('\r') && source.contains('\r') {
+        // roxmltree keeps a CR of the source next to a reference, which XML reads as LF.
+        // A CR written as a reference stays, so the source has to be read again.
+        read_content(source).unwrap_or(text)
+    } else {
+        text
+    }
+}
+
+fn read_content(source: &str) -> Result<String, quick_xml::Error> {
+    let mut reader = Reader::from_str(source);
+    let mut text = String::new();
+    loop {
+        match reader.read_event()? {
+            Event::Text(event) => text.push_str(&event.xml10_content()),
+            Event::CData(event) => text.push_str(&event.xml10_content()),
+            Event::GeneralRef(event) => {
+                text.push_str(&quick_xml::escape::unescape(&format!("&{};", &*event))?);
+            }
+            Event::Eof => return Ok(text),
+            _ => {}
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -170,6 +196,25 @@ mod tests {
                 .find(Node::is_element)
                 .unwrap();
             assert_eq!(&input[node.range()], element);
+        }
+    }
+
+    #[test]
+    fn content_has_the_line_ends_that_xml_reads() {
+        for (source, expected) in [
+            ("a\r&amp;b", "a\n&b"),
+            ("a&amp;\r", "a&\n"),
+            ("a\r\n&#65;\r\n", "a\nA\n"),
+            ("a\rb\r", "a\nb\n"),
+            ("a&#13;b", "a\rb"),
+            ("a&#xD;&amp;\r", "a\r&\n"),
+            ("a\r<![CDATA[\n&amp;\r]]>&amp;", "a\n\n&amp;\n&"),
+            ("a\r<!--c\r-->&#13;<?p x\r?>&#x1F600;\r", "a\n\r\u{1f600}\n"),
+        ] {
+            let input = format!("<r xmlns:p='urn:p'>\r<p:v a='&amp;\r'>{source}</p:v>\r</r>");
+            let doc = lexical::document(&input).unwrap();
+            let node = doc.root_element().first_element_child().unwrap();
+            assert_eq!(content(node), expected, "{source:?}");
         }
     }
 

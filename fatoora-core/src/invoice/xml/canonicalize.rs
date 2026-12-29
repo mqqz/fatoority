@@ -10,7 +10,7 @@ use quick_xml::{
     events::{BytesStart, Event},
 };
 use roxmltree::Node;
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 const OUTPUT_LIMIT: usize = super::constants::MAX_XML_RETAINED_BYTES;
 
@@ -87,6 +87,9 @@ pub(crate) fn prepare_invoice_digest_input(xml: &str) -> Result<Vec<u8>, DigestI
             .collect();
         edit::apply(xml, edits)?
     };
+    // XML reads CR and CRLF as LF, but the parser keeps a CR before a reference, at the end of
+    // a text with references, and in processing instructions. The hash would then be wrong.
+    let filtered = normalize_eols(&filtered);
     // C14N rejects relative namespace URIs, including unused declarations.
     // Check the filtered tree: excluded declarations must not affect the digest.
     let filtered_doc = lexical::document(&filtered)?;
@@ -159,8 +162,12 @@ pub(crate) fn properties_preimage(xml: &str) -> Result<String, String> {
     standalone(&xml[node.range()], inherited)
 }
 
-fn normalize_eols(value: &str) -> String {
-    value.replace("\r\n", "\n").replace('\r', "\n")
+fn normalize_eols(value: &str) -> Cow<'_, str> {
+    if value.contains('\r') {
+        value.replace("\r\n", "\n").replace('\r', "\n").into()
+    } else {
+        value.into()
+    }
 }
 
 type Scope = BTreeMap<String, String>;

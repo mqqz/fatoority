@@ -10,6 +10,8 @@ bindings/python/native/generated/sub_modules/**/*.cpp whitespace=-blank-at-eol
 fatoora-core/tests/fixtures/xml-migration/** -text
 # Signed, so every byte counts.
 fatoora-core/tests/fixtures/issuance/*.xml -text
+# Signed, with CR line ends.
+fatoora-core/tests/fixtures/line-ends/*.xml -text whitespace=-blank-at-eol,cr-at-eol
 # Written by an older release.
 fatoora-core/tests/fixtures/serde/*.bincode binary
 

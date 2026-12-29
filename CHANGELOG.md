@@ -449,6 +449,13 @@ The old names still work and are deprecated.
   (such as BR-KSA-84) now report a problem once, and not again for every standard-rated line,
   and validating an invoice with thousands of lines is several times faster. This applies to every
   binding and the command line.
+- The invoice hash is right for XML with some rare line ends: an old Mac line end (a CR without
+  LF) directly before or after a reference such as `&amp;`, and a CR in a processing instruction.
+  ZATCA's SDK refused the invoice after signing, and the integrity check refused a valid one. The
+  seller name in the QR code, and other text that is read from an invoice, had the same mistake.
+  Invoices from the builder were always right, and so were files with ordinary Windows line
+  ends, unless a processing instruction in them has more than one line. This applies to every
+  binding and the command line.
 - A renewal that ZATCA answers with HTTP 428 gives compliance credentials. They
   were returned as `CsidCredentials<Production>`, so the client let you report and
   clear invoices with them and offered no way to finish the renewal. With 0.8.0,
