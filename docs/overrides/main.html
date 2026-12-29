@@ -1,10 +1,13 @@
 {% extends "base.html" %}
 
-{#- "fatoority for Python", or only "fatoority" when the title already names the language. -#}
+{#- "fatoority for Python", or only "fatoority" when the title already names the language.
+    Search results cut a title after about 60 characters, so a longer one loses "fatoority". -#}
 {% macro full_title() -%}
   {%- set title = page.meta.title or page.title -%}
   {%- set named = docs_language and (title == docs_language.title or "Command Line" in title or title.endswith(" in " ~ docs_language.short)) -%}
-  {{ title }} - {{ "fatoority" if named else config.site_name }}
+  {%- set full = title ~ " - " ~ ("fatoority" if named else config.site_name) -%}
+  {%- set clear = named or not docs_language or " " ~ docs_language.short ~ " " in " " ~ title ~ " " -%}
+  {{ full if full | length <= 60 else title if clear else title ~ " - " ~ docs_language.short }}
 {%- endmacro %}
 
 {% block htmltitle %}
@@ -14,10 +17,11 @@
 {% block extrahead %}
   {{ super() }}
   {# Pages for a single type are too short to be useful search results. Their list, "All types", is indexed. #}
-  {% if page and page.file.src_uri.startswith("reference/api/") and page.file.src_uri != "reference/api/index.md" %}
+  {% if page and (page.meta.noindex or page.file.src_uri.startswith("reference/api/") and page.file.src_uri != "reference/api/index.md") %}
     <meta name="robots" content="noindex">
   {% endif %}
   {% if page %}
+    <link rel="alternate" type="text/markdown" href="index.md">
     {% set title = full_title() %}
     {% set description = page.meta.description or config.site_description %}
     <meta property="og:type" content="website">
@@ -44,6 +48,13 @@
     {%- endfor %}
     {% if crumbs | length > 1 %}
       <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": crumbs} | tojson }}</script>
+    {% endif %}
+    {% if page.meta.faq %}
+      {%- set questions = [] -%}
+      {%- for question, answer in page.meta.faq -%}
+        {%- set _ = questions.append({"@type": "Question", "name": question, "acceptedAnswer": {"@type": "Answer", "text": answer}}) -%}
+      {%- endfor %}
+      <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": questions} | tojson }}</script>
     {% endif %}
     {% if page.file.src_uri == "index.md" %}
       <script type="application/ld+json">{{ {

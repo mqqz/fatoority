@@ -31,6 +31,7 @@ theme:
 
 nav:
   - Home: index.md
+  - fatoority or ZATCA's SDK?: zatca-sdk-comparison.md
   - Benchmarks: benchmarks.md
   - Security: security.md
   - Contributing:
