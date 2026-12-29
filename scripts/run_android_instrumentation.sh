@@ -23,7 +23,7 @@ check_alignment() {
 run_suite() {
   # $1 = instrumentation runner, $2 = output file
   adb shell am instrument -w "$1" | tee "$2"
-  if ! grep -Eq 'OK \([0-9]+ tests?\)' "$2"; then
+  if ! grep -Eq 'OK \([1-9][0-9]* tests?\)' "$2"; then
     adb logcat -d -b crash
     adb logcat -d -t 200
     exit 1
