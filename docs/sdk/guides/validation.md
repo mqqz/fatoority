@@ -32,7 +32,7 @@ a sample invoice:
 
 ## Run the ZATCA check
 
-It runs the business rules and checks the signature, the QR code and the hash chain.
+The ZATCA check runs the business rules and checks the signature, the QR code and the previous invoice hash.
 
 === "CLI"
 
@@ -102,8 +102,8 @@ The exit code says it all: `0` valid, `2` rejected, `3` the check failed to run,
 {% if slug == "cli" %}
 Send a signed invoice only if both of these commands end with exit code 0:
 {% else %}
-The report is for finding mistakes, and it is easy to forget to read it. As the last step before you
-store and send a signed invoice, use the strict check instead. It takes the signed invoice and its
+**New in 0.9**{ .fy-new } The report is for finding mistakes, and it is easy to forget to read it. As the last step
+before you store and send a signed invoice, use the strict check instead. It takes the signed invoice and its
 [place in the chain](../reference/invoice-model.md#chain-position), and fails unless the invoice passes:
 {% endif %}
 
@@ -258,7 +258,7 @@ store and send a signed invoice, use the strict check instead. It takes the sign
 Besides the ZATCA check, it compares the invoice counter and the certificate with the invoice.
 To keep a record of the check, store the [issuance report](../reference/invoice-validation.md#issuance-report).
 The result and the error both have it.
-See [check before issuing](../reference/invoice-validation.md#issuance) for the details.
+See the [strict check](../reference/invoice-validation.md#issuance) for the details.
 {% endif %}
 
 ## Check only the schema

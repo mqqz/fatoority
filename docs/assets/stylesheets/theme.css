@@ -82,6 +82,16 @@
   --pass: #0b6e4f;
   --bad: #d40000;
 
+  /* The four outcomes of a request to ZATCA, in tables and diagrams. */
+  --fy-accepted: #0b6e4f;
+  --fy-accepted-ground: #e6f3ee;
+  --fy-duplicate: #1d5a96;
+  --fy-duplicate-ground: #e7f0f9;
+  --fy-rejected: #b80000;
+  --fy-rejected-ground: #fdeaea;
+  --fy-unknown: #7a4b00;
+  --fy-unknown-ground: #fbf0dc;
+
   /* Code blocks are dark in both schemes, as on the main site. */
   --code-ground: #24211f;
   --code-bar: #1a1817;
@@ -101,6 +111,14 @@
     --link: #ff9259;
     --pass: #5fd0a5;
     --bad: #ff6b5e;
+    --fy-accepted: #5fd0a5;
+    --fy-accepted-ground: #1c2f28;
+    --fy-duplicate: #8fc1f2;
+    --fy-duplicate-ground: #1d2a38;
+    --fy-rejected: #ff8a7f;
+    --fy-rejected-ground: #3a1f1d;
+    --fy-unknown: #f0bd6a;
+    --fy-unknown-ground: #362a17;
   }
 }
 
@@ -961,7 +979,7 @@ html .md-footer-meta.md-typeset a:is(:focus, :hover) {
 }
 
 .md-typeset .admonition.warning,
-.md-typeset details.example {
+.md-typeset details:is(.example, .note) {
   border-color: var(--rule);
 }
 
@@ -972,7 +990,7 @@ html .md-footer-meta.md-typeset a:is(:focus, :hover) {
 .md-typeset .admonition-title,
 .md-typeset summary,
 .md-typeset .warning > .admonition-title,
-.md-typeset .example > summary {
+.md-typeset :is(.example, .note) > summary {
   background: var(--surface);
 }
 
@@ -980,13 +998,50 @@ html .md-footer-meta.md-typeset a:is(:focus, :hover) {
   background-color: var(--crab);
 }
 
-.md-typeset .example > summary::before {
+.md-typeset :is(.example, .note) > summary::before {
   background-color: var(--ink-soft);
 }
 
 .md-typeset .example > summary::after,
 .md-typeset summary::after {
   color: var(--ink-soft);
+}
+
+/* Labels: `**Accepted**{ .fy-accepted }` for an outcome of ZATCA, `**New in 0.9**{ .fy-new }` for a feature. */
+.md-typeset :is(.fy-accepted, .fy-duplicate, .fy-rejected, .fy-unknown, .fy-new) {
+  display: inline-block;
+  padding: 0 0.55em;
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.md-typeset .fy-accepted {
+  background: var(--fy-accepted-ground);
+  color: var(--fy-accepted);
+}
+
+.md-typeset .fy-duplicate {
+  background: var(--fy-duplicate-ground);
+  color: var(--fy-duplicate);
+}
+
+.md-typeset .fy-rejected {
+  background: var(--fy-rejected-ground);
+  color: var(--fy-rejected);
+}
+
+.md-typeset .fy-unknown {
+  background: var(--fy-unknown-ground);
+  color: var(--fy-unknown);
+}
+
+.md-typeset .fy-new {
+  margin-right: 0.3em;
+  color: var(--link);
 }
 
 /* Back link above a type. */

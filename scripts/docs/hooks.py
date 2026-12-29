@@ -75,6 +75,8 @@ def on_files(files, config):
 
 TAB = re.compile(r'^(\s*)=== "([^"]+)"\s*$')
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+# Jinja removes the line break after a tag (trim_blocks), so text before a closing tag joins the next line.
+GLUED = re.compile(r"^.*[^\s}]\{% end(?:if|for) %\}\n(?=\s*[^\s{])", re.M)
 
 
 def on_page_markdown(markdown, page, config, files):
@@ -83,6 +85,8 @@ def on_page_markdown(markdown, page, config, files):
         markdown_copies.write(markdown, page, config)
         return markdown
     text = "\n".join(_select(markdown.split("\n"), where))
+    if glued := GLUED.search(text):
+        raise PluginError(f"{SLUG}: {where}: put the tags of this line on lines of their own, or the next line runs into it: {glued[0].strip()[:100]}")
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined, trim_blocks=True, lstrip_blocks=True)
     environment.globals.update(recipe=_recipe, run=_run, quickstart=_quickstart, snippet=_snippet,
         language=LANGUAGE["short"], in_language=f" in {LANGUAGE['short']}" if SLUG != "cli" else " from the Command Line", lang=LANGUAGE, slug=SLUG,

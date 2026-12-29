@@ -1,6 +1,6 @@
 ---
 title: Developer experience audit for 0.9
-description: What we found when we used fatoority like an application developer, which workflows are supported and tested, and what is worth changing before 1.0.
+description: What we found when we used fatoority like an application developer, which workflows are supported and tested, and what an application still does itself.
 ---
 
 # Developer experience audit
@@ -19,7 +19,7 @@ ZATCA.
 | --- | --- | --- | --- |
 | Onboarding | Supported | Sandbox, by the live tests | Simulation and production. The final certificate in the sandbox does not fit your key, so signing with your own final certificate only ran against a test authority. |
 | Simplified invoice: issue, check, report | Supported | Sandbox, by the live tests | Simulation and production |
-| Lost answer, restart, same document again | Supported | No | The 409 for a repeated report rests on [ZATCA's announcement](clearance-disabled-evidence.md). The sandbox does not seem to look for duplicates. What happens after 24 hours is not known. |
+| Lost response, restart, same document again | Supported | No | The 409 for a repeated report rests on [ZATCA's announcement](clearance-disabled-evidence.md). The sandbox does not seem to look for duplicates. What happens after 24 hours is not known. |
 | Clearance and the returned invoice | Supported | Sandbox, and one simulation answer that others published | An answer from production, and [the body of a 208](cleared-invoice-evidence.md#not-confirmed). Nobody can check that the stamp is ZATCA's. |
 | Reporting while clearance is disabled | Supported as documented | Sandbox only | [Simulation and production](clearance-disabled-evidence.md#not-confirmed), and what to give the buyer |
 | Rejections and corrections | Supported | No. The answers are made up in the shape of ZATCA's documentation. | What a business owes after a rejection, and when it needs a credit note, is not for the library to say |
@@ -32,10 +32,9 @@ cover what is their own: types, errors, ownership and each call of these workflo
 JavaScript, Dart and `AsyncZatcaClient` in Python send with the HTTP client of the language, so each of them has a test for the
 workflow that depends on it most: a lost answer, a restart and the same document again.
 
-The Rust examples of the guides now run against this checkout, in the workflow `rust`, also when a change touches only
-them. The examples of the other languages only run against the published packages, so the ones that need 0.9 are skipped
-until it is out.
-`scripts/check_docs_examples.py` lists them.
+The Rust examples of the guides run against this checkout, in the workflow `rust`. The examples of the other languages
+run against the published packages. `scripts/check_docs_examples.py` lists the ones that it skips because they need a
+newer version.
 
 ## Changed because of this audit
 
@@ -54,7 +53,7 @@ until it is out.
 | The issue time was text without a fraction in C#, Kotlin, Java and JavaScript | `DateTimeOffset`, `OffsetDateTime` and `Date`. The library writes it in Riyadh time and drops the fraction. |
 | `null, null, null, null` for the optional arguments in C# and JavaScript | They can be left out |
 | The options of the ZATCA check were JSON in C#, Kotlin, Java and C | `ZatcaValidationOptions`, and a C function with two arguments |
-| `is_transient` was false for a successful answer that cannot be read, and for an unknown one, so an application that only looked at it never sent such an invoice again | `should_resend_to_confirm` on the error and on the response. The [table in the reference](/rust/reference/api-client/#resubmission) says for each case whether it is true. |
+| `is_transient` was false for a successful answer that cannot be read, and for an unknown one, so an application that only looked at it never sent such an invoice again | `should_resend_to_confirm` on the error and on the response. The [reference](/rust/reference/send-again/) says for each case whether it is true. |
 | In Rust, `parse_signed_invoice_xml` was in a module that nobody finds without the docs | `SignedInvoice::from_xml` and `from_file`, and the same for `FinalizedInvoice`, as in every other language |
 | `warning.finding.code` on a `ZatcaFinding` in Rust | `warning.code()`, and the same for the other parts |
 | `?` in `main` printed about 7,600 characters for an `IssuanceValidationError` with two findings | `Debug` has the code, severity and location of the findings, and nothing from the invoice |
@@ -78,15 +77,13 @@ until it is out.
 | Convert types | The issue time to text in C |
 | Handle ownership | Building uses up the builder, and signing the invoice. In Kotlin, Java, C# and C every object is closed by hand, except the items of a list in the first three. |
 
-## Recommendations
+## Still open
 
-The maintainer approved all of them for 0.9.0 on 27 December 2026, and all are done:
-[what changed because of this audit](#changed-because-of-this-audit) lists them. Only one step is left for a later release: removing the
-deprecated members with a length and an index in C#, Kotlin, Java and JavaScript.
+The deprecated members with a length and an index in C#, Kotlin, Java and JavaScript are removed in a later release.
 
 ## When to send the same invoice again
 
-Recommendation 5 asked for one predicate. `should_resend_to_confirm` on the error and on the response is true when both parts are:
+`should_resend_to_confirm` on the error and on the response is true when both parts are:
 ZATCA may have the invoice, and the same signed XML sent again is the way to find out.
 
 | Case | Value | Why |

@@ -42,7 +42,7 @@ trusted or that ZATCA cleared the invoice.
     `to_xml` indents with two spaces, and `sign` and `compute_invoice_hash` of the invoice use this
     XML. For anything else, pass `XmlFormat::Compact` or
     `XmlFormat::Pretty { indent_char: ' ', indent_size: 4 }`. That XML has another
-    [invoice hash](xml-and-schemas.md#the-invoice-hash). `into_xml` hands over the stored text
+    [invoice hash](invoice-hash.md). `into_xml` hands over the stored text
     without a copy.
 
 === "Python"
@@ -190,7 +190,7 @@ JSON, and the [API client](api-client.md) writes it for you:
 
 | Field | Content |
 | --- | --- |
-| `invoiceHash` | The [invoice hash](xml-and-schemas.md#the-invoice-hash) stored in the signed XML |
+| `invoiceHash` | The [invoice hash](invoice-hash.md) stored in the signed XML |
 | `uuid` | The UUID of the invoice |
 | `invoice` | The exact signed XML, in Base64 |
 
@@ -203,7 +203,7 @@ it. The JSON has no credentials in it, but it does have the whole invoice, so do
 file of `fatoora invoice-request` too. The signed invoice keeps the
 XML in the JSON byte for byte. You get an error if the signature, the hash or the QR code does not match the
 content of the invoice, or if the UUID or the hash in the JSON belongs to another invoice. Changes that the hash leaves
-out, such as comments, are [not noticed](api-client.md#stored-file):
+out, such as comments, are [not noticed](send-again.md#stored-file):
 
 | Problem with the JSON | `reason` in the [details](errors.md#details) of the type `submission_json` |
 | --- | --- |
@@ -215,4 +215,4 @@ out, such as comments, are [not noticed](api-client.md#stored-file):
 If the XML itself cannot be used, the error is the same as when you read that XML.
 
 The order of the fields and the spacing can change between versions of the library, so do not compare the JSON
-as text. To store an invoice until you send it, [the signed XML is enough](api-client.md#store-and-send).
+as text. To store an invoice until you send it, [the signed XML is enough](send-again.md#store-and-send).
