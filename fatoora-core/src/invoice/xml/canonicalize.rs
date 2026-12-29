@@ -243,7 +243,6 @@ fn namespace_prefix(name: &str) -> Option<&str> {
 
 fn start(
     event: &BytesStart<'_>,
-    _reader: &Reader<&[u8]>,
     source: &mut Scope,
     emitted: &mut Scope,
     output: &mut Output,
@@ -313,7 +312,6 @@ fn standalone(raw: &str, inherited: Scope) -> Result<String, String> {
                 let mut emitted_changes = vec![];
                 let declarations = start(
                     &event,
-                    &reader,
                     &mut source,
                     &mut emitted,
                     &mut output,
@@ -333,7 +331,6 @@ fn standalone(raw: &str, inherited: Scope) -> Result<String, String> {
                 let mut emitted_changes = vec![];
                 let declarations = start(
                     &event,
-                    &reader,
                     &mut source,
                     &mut emitted,
                     &mut output,

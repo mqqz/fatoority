@@ -9,7 +9,6 @@ use base64ct::{Base64, Encoding};
 use roxmltree::{Document, Node};
 use std::collections::BTreeMap;
 
-const EXTENSION_URI: &str = "urn:oasis:names:specification:ubl:dsig:enveloped:xades";
 const SIGNATURE_ID: &str = "urn:oasis:names:specification:ubl:signature:Invoice";
 
 pub(crate) struct SigningFragments {

@@ -40,11 +40,12 @@ pub(super) struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
+        let xml = crate::invoice::xml::lexical::XmlLimits::default();
         Self {
-            xml_bytes: crate::invoice::xml::constants::MAX_XML_DOCUMENT_BYTES,
-            elements: 100_000,
-            dom_nodes: 400_000,
-            depth: 128,
+            xml_bytes: xml.xml_bytes,
+            elements: xml.elements,
+            dom_nodes: xml.dom_nodes,
+            depth: xml.depth,
             retained_bytes: crate::invoice::xml::constants::MAX_XML_RETAINED_BYTES,
             decimal_digits: 400,
             findings: 10_000,

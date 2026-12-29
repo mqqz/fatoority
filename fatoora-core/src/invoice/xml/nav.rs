@@ -1,5 +1,7 @@
 //! Expanded-name navigation and UBL selections on an immutable source snapshot.
-use super::constants::{CAC_NS, CBC_NS, DS_NS, EXT_NS, INVOICE_NS, SAC_NS, SIG_NS, XADES_NS};
+use super::constants::{
+    CAC_NS, CBC_NS, DS_NS, EXT_NS, EXTENSION_URI, INVOICE_NS, SAC_NS, SIG_NS, XADES_NS,
+};
 use quick_xml::{Reader, escape::resolve_xml_entity, events::Event};
 use roxmltree::Node;
 
@@ -133,8 +135,7 @@ pub(crate) fn signature_extension<'a, 'input>(invoice: Element<'a, 'input>) -> E
         .child(EXT_NS, "UBLExtensions")
         .children(EXT_NS, "UBLExtension")
         .find(|extension| {
-            extension.child(EXT_NS, "ExtensionURI").content().as_deref()
-                == Some("urn:oasis:names:specification:ubl:dsig:enveloped:xades")
+            extension.child(EXT_NS, "ExtensionURI").content().as_deref() == Some(EXTENSION_URI)
         })
         .unwrap_or(Element(None))
 }

@@ -1087,14 +1087,11 @@ fn numeric_xml_content_accepts_surrounding_whitespace_without_skipping_validatio
 
 #[test]
 fn imported_note_instruction_presence_survives_xml_and_serde() {
-    let legacy = common::credit_note_standard_invoice();
-    let mut data = serde_json::to_value(legacy.data()).unwrap();
-    data.as_object_mut()
-        .unwrap()
-        .remove("payment_instruction_absent");
+    let note = common::credit_note_standard_invoice();
+    let data = serde_json::to_value(note.data()).unwrap();
     let decoded: InvoiceData = serde_json::from_value(data).unwrap();
-    assert_eq!(&decoded, legacy.data());
-    let source = common::credit_note_standard_invoice().to_xml().unwrap();
+    assert_eq!(&decoded, note.data());
+    let source = note.to_xml().unwrap();
     let doc = roxmltree::Document::parse(&source).unwrap();
     let instruction = doc
         .descendants()

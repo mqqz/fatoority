@@ -186,7 +186,7 @@ impl<'a> Facts<'a> {
             Check::KsaCommon(check) => check.passes(xml, node),
             Check::Vat(check) => check.passes(xml, node, self.digits, &self.vat),
             Check::KsaAdjustment(check) => check.passes(xml, node, self.digits),
-            Check::KsaExemption(check) => check.passes(xml, node, self.digits),
+            Check::KsaExemption(check) => check.passes(xml, node),
             Check::KsaCurrency(check) => check.passes(xml, node, &self.document_currency),
             Check::KsaDate(check) => check.passes(xml, node, self.instant, self.digits),
             Check::KsaPrepayment(check) => check.passes(xml, node, self.digits),

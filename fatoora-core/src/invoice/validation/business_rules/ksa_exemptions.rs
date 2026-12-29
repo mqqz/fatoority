@@ -85,7 +85,7 @@ impl KsaExemptionCheck {
         }
     }
 
-    pub fn passes(self, xml: &XmlView, node: NodeId, _digits: usize) -> Result<bool, FailureKind> {
+    pub fn passes(self, xml: &XmlView, node: NodeId) -> Result<bool, FailureKind> {
         use KsaExemptionCheck::*;
         match self {
             VatCategoryCode => Ok(" S Z E O ".contains(&xml.node(node).text)),

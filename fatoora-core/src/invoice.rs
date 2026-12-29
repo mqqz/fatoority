@@ -1328,7 +1328,6 @@ impl PartyRole for BuyerRole {}
 /// # Ok::<(), InvoiceError>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[allow(dead_code)]
 pub struct Party<R: PartyRole> {
     _marker: PhantomData<R>,
     name: String,

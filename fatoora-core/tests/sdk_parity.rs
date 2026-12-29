@@ -564,10 +564,12 @@ fn serialized_export_self_billing_is_rejected_like_the_sdk() {
         evaluated_at: Some("2026-09-24T12:00:00Z".parse().unwrap()),
         ..Default::default()
     };
+    let mut checked = 0;
     for (id, invoice) in common::parity_invoices() {
         if !matches!(id, "standard-invoice" | "export-self-billed") {
             continue;
         }
+        checked += 1;
         let evidence = fs::read_to_string(
             root()
                 .with_file_name("sdk-parity-typed")
@@ -592,6 +594,7 @@ fn serialized_export_self_billing_is_rejected_like_the_sdk() {
         );
         assert!(!report.is_valid());
     }
+    assert_eq!(checked, 2);
 }
 
 #[test]
