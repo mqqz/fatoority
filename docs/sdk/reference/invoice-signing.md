@@ -119,9 +119,16 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
 | `bytes` | 8 MiB of XML | Far more lines than the node limit allows, or very long texts |
 | `elements` | 100,000 elements | Only when you write the XML without signing it: signing reaches the node limit first |
 | `depth` | 128 nested elements | Only XML that you pass in yourself |
+| `attributes` | 200,000 attributes | Only XML that you pass in yourself |
+| `element_attributes` | 256 attributes of one element | Only XML that you pass in yourself |
+| `namespaces` | 1,500,000 namespaces in scope, counted again at each element | Only XML that you pass in yourself. With 10 namespaces, `elements` comes first; 250 namespaces leave room for about 5,700 elements. |
+
+An element with several namespace declarations or prefixed attributes counts its namespaces once for each of
+them, and a declaration longer than 100 bytes counts more than once.
 
 {% if slug == "rust" %}`fatoora_core::invoice::xml::XmlLimit` names the limits, and `XmlLimit::Nodes.max()` gives the value.{% else %}The details give the limit as `limit` and its value as `max`.{% endif %}
-[Strict validation](invoice-validation.md) has limits of its own.
+The limits for bytes, elements, depth, attributes and namespaces also hold when you read or check XML; there the
+error is that of the function. [Validation](invoice-validation.md#limits) has more limits of its own.
 
 ## Signing at a time that you give { #signing-time }
 
