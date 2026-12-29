@@ -106,7 +106,11 @@ not of ZATCA, and an invoice above one of them fails with an invalid-input error
 An element with several namespace declarations or prefixed attributes counts its namespaces once for each of
 them, and a declaration longer than 100 bytes counts more than once.
 
-{% if slug == "rust" %}`fatoora_core::invoice::xml::XmlLimit` names the limits, and `XmlLimit::Nodes.max()` gives the value.{% else %}The details give the limit as `limit` and its value as `max`.{% endif %}
+{% if slug == "rust" %}
+`fatoora_core::invoice::xml::XmlLimit` names the limits, and `XmlLimit::Nodes.max()` gives the value.
+{% else %}
+The details give the limit as `limit` and its value as `max`.
+{% endif %}
 The limits for bytes, elements, depth, attributes and namespaces also hold when you read or check XML; there the
 error is that of the function. [Validation](invoice-validation.md#limits) has more limits of its own.
 

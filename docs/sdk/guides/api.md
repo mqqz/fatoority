@@ -18,8 +18,11 @@ with the certificate that belongs to your credentials.
 
 You do this once per device.
 
-1. [Create a CSR and private key](csr.md).{% if slug != "cli" %} To read the saved files again, use
-   `{{ {"c": "fatoora_csr_from_pem", "rust": "Csr::from_pem"}.get(slug, "Csr." ~ name("from_pem")) }}` and {{ api("SigningKey.from_pem", c="fatoora_signing_key_from_pem") }}.{% endif %}
+1. [Create a CSR and private key](csr.md).
+   {% if slug != "cli" %}
+   To read the saved files again, use
+   `{{ {"c": "fatoora_csr_from_pem", "rust": "Csr::from_pem"}.get(slug, "Csr." ~ name("from_pem")) }}` and {{ api("SigningKey.from_pem", c="fatoora_signing_key_from_pem") }}.
+   {% endif %}
 2. Get a one-time password (OTP) from the Fatoora portal. In the sandbox, use the
    one in the [developer portal](https://sandbox.zatca.gov.sa/IntegrationSandbox).
 3. Exchange both for temporary credentials. Sign your sample invoices with the

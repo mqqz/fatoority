@@ -308,11 +308,19 @@ A line VAT that you supply is kept and not compared, but it must be zero in a ca
 
 A line item gives its amount with VAT (KSA-12) as `{{ "fatoora_invoice_line_item_gross_amount" if slug == "c" else name("gross_amount") }}`, next to the
 amount without VAT and the VAT amount, for example to show lines with VAT on a receipt. It is the value in
-the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") else "`NULL`" if slug == "c" else "null" }} if the line leaves the amount out of the XML.{% if slug == "python" %} Only a line that you read from an invoice has it: it is no argument of `InvoiceLineItem`.{% endif %}
+the XML: the two amounts added. It is {{ "`None`" if slug in ("rust", "python") else "`NULL`" if slug == "c" else "null" }} if the line leaves the amount out of the XML.{% if slug == "python" %} Only a line that you read from an invoice has it: it is no argument of `InvoiceLineItem`.
+{% endif %}
 
 ## Types and signatures
 
-Building uses up the builder, even when it fails, and signing uses up the unsigned invoice. {% if slug == "rust" %}Each takes its object by value.{% elif slug == "dart" %}Further calls on either throw a `StateError`.{% else %}Using either again fails.{% endif %}
+Building uses up the builder, even when it fails, and signing uses up the unsigned invoice.
+{% if slug == "rust" %}
+Each takes its object by value.
+{% elif slug == "dart" %}
+Further calls on either throw a `StateError`.
+{% else %}
+Using either again fails.
+{% endif %}
 
 === "Rust"
 
