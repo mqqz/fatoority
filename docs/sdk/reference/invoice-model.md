@@ -268,7 +268,9 @@ Methods that start with `{{ "Set" if slug == "csharp" else "set" }}` replace the
 
 {{ b("add_line_item", "line_item") }} covers an item with a quantity and a price. For more, use
 {{ api("LineItemBuilder") }} and add the result with {{ b("add_item", "line_item") }}.
-{% if slug == "rust" %}Start one with `LineItem::builder()`.{% endif %}
+{% if slug == "rust" %}
+Start one with `LineItem::builder()`.
+{% endif %}
 
 | To | Use |
 | --- | --- |
