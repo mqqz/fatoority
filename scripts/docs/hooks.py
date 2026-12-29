@@ -17,6 +17,7 @@ from mkdocs.utils import get_relative_url
 
 sys.path.insert(0, str(Path(__file__).parent))
 import api_reference  # noqa: E402
+import markdown_copies  # noqa: E402
 from languages import LANGUAGES, ROOT, VERSION, sources, spell, url  # noqa: E402
 
 SLUG = os.environ.get("FATOORITY_DOCS_LANG", "python")
@@ -79,6 +80,7 @@ FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 def on_page_markdown(markdown, page, config, files):
     where = page.file.src_uri
     if where.startswith("reference/api/"):
+        markdown_copies.write(markdown, page, config)
         return markdown
     text = "\n".join(_select(markdown.split("\n"), where))
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined, trim_blocks=True, lstrip_blocks=True)
@@ -91,9 +93,11 @@ def on_page_markdown(markdown, page, config, files):
         for key in ("title", "description"):
             if key in page.meta:
                 page.meta[key] = environment.from_string(str(page.meta[key])).render()
-        return environment.from_string(text).render()
+        text = environment.from_string(text).render()
     except (jinja2.TemplateError, LookupError) as error:
         raise PluginError(f"{SLUG}: {where}: {error}") from error
+    markdown_copies.write(text, page, config)
+    return text
 
 
 def _select(lines, where):
