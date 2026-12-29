@@ -43,6 +43,80 @@ fn stored_and_computed_hashes_of_an_imported_invoice_match_the_sdk() {
     }
 }
 
+/// The hashes are those that ZATCA's SDK 238-R3.4.8 printed for these files, with
+/// `fatoora -generateHash -invoice <file>`. What we signed from each of them passed
+/// `fatoora -validate -invoice <file>` when that was run by hand; the test does not run the SDK.
+#[test]
+fn line_ends_are_hashed_like_the_sdk() {
+    const SIMPLIFIED: &str = include_str!("fixtures/sdk-parity/cases/simplified-invoice/input.xml");
+    const ID: &str = "<cbc:ID>INV-1</cbc:ID>";
+    let [_, (_, plain)] = SDK_SIGNED;
+    for (from, to, hash) in [
+        // A lone CR next to a reference.
+        (
+            "Acme Inc",
+            "Acme\r&amp; Sons",
+            "v8hvhkfcHVXnAJDNDq9n6RG+vxVLKD+WCINAGw9g6AE=",
+        ),
+        (
+            "Acme Inc",
+            "Acme &amp;\r",
+            "TFSPRnkvpc9nyuC0+/QAdNFScHPqjfXnxbSzYg0RnuM=",
+        ),
+        (
+            ID,
+            "<?x a\r\nb?><cbc:ID>INV-1</cbc:ID>",
+            "LFjAItl1/SxbLv4awP2NoM+hvko4xxrAw420GKX2yww=",
+        ),
+        // These were right before.
+        (
+            "Acme Inc",
+            "Acme\r\n&amp; Sons\r\n",
+            "cVMeGTejIyH9a9gjTWIqht9Tlg37zi+VHzvXYmxZlQ4=",
+        ),
+        (
+            "Acme Inc",
+            "Acme\rInc\r",
+            "8P8eEtUBsGhwMSJXaboiNg9+vV/Jz+m5lWH+zq82mCs=",
+        ),
+        (
+            "Acme Inc",
+            "Acme &#13;",
+            "buAwrEdQ8GJiG7r5gTilwS5UyjqAG7ZFAt5I0sZK2mI=",
+        ),
+        ("\n", "\r\n", plain),
+        ("\n", "\r", plain),
+    ] {
+        assert!(SIMPLIFIED.contains(from));
+        let xml = SIMPLIFIED.replace(from, to);
+        assert_eq!(compute_invoice_hash(&xml).unwrap().as_str(), hash, "{to:?}");
+        let signed = common::fixture_signer().sign_xml(&xml).unwrap();
+        let signed = SignedInvoice::from_xml(&signed).unwrap();
+        assert_eq!(signed.invoice_hash().as_str(), hash, "{to:?}");
+    }
+}
+
+/// The file was made by hand with ZATCA's SDK 238-R3.4.8:
+/// 1. In `sdk-parity/cases/simplified-invoice/input.xml`, "Acme Inc" became
+///    "Acme\r&amp; Sons", the name of the first item "Tea &amp;\r", and `<?x a\r\nb?>` was
+///    put before `<cbc:ID>INV-1</cbc:ID>`.
+/// 2. `fatoora -sign -invoice <file> -signedInvoice <signed file>`. The SDK writes LF.
+/// 3. In the signed file, these three places got their CR or CRLF back.
+/// 4. `fatoora -validate -invoice <signed file>` passed.
+#[test]
+fn an_sdk_signature_is_valid_with_other_line_ends() {
+    let xml = include_str!("fixtures/line-ends/sdk-signed.xml");
+    for part in ["Acme\r&amp; Sons", "Tea &amp;\r<", "<?x a\r\nb?>"] {
+        assert_eq!(xml.matches(part).count(), 1, "{part:?}");
+    }
+    let signed = SignedInvoice::from_xml(xml).unwrap();
+    assert_eq!(
+        signed.compute_invoice_hash().unwrap().as_str(),
+        "KXYCXXxteQP9HZgNUBmpkRMNHgOuDoHjUsLh/PSNF7s="
+    );
+    assert_eq!(signed.data().seller().name(), "Acme\n& Sons");
+}
+
 #[test]
 fn signing_and_adding_a_qr_code_keep_the_hash() {
     for (kind, invoice) in common::parity_invoices() {
