@@ -336,6 +336,50 @@ fn frozen_sdk_exemption_mutations_match_implemented_rules() {
     assert_frozen_corpus("ksa-exemptions", 24);
 }
 
+/// `SDK-CURRENCY-001`: the SDK reads a `currencyID` as a regular expression, and we refuse one
+/// with a special character. In each case the report is then complete and has `BR-KSA-CL-02`.
+const REFUSED_CURRENCY_PATTERNS: [&str; 11] = [
+    // The expression matches SAR, so the SDK has no finding of this rule.
+    "amount-block",
+    "amount-class",
+    "amount-dot",
+    "amount-empty-capture",
+    "amount-noncapture",
+    "amount-word",
+    "amount-xml-name",
+    // The expression is invalid, so the SDK stops without Saudi findings.
+    "invalid-pattern-backref",
+    "invalid-pattern-bracket",
+    "invalid-pattern-lookahead",
+    "invalid-pattern-possessive",
+];
+
+fn assert_refused_currency_pattern(id: &str, input: &str, expected: &Value) {
+    let sdk = |source: &str| -> std::collections::BTreeSet<_> {
+        expected["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["source"] == source)
+            .map(|f| f["code"].as_str().unwrap())
+            .collect()
+    };
+    let report = super::evaluate(input, &context()).unwrap();
+    assert!(report.is_complete(), "{id}");
+    let native = report
+        .stages
+        .iter()
+        .map(|s| s.findings.iter().map(|f| f.code).collect())
+        .collect::<Vec<std::collections::BTreeSet<_>>>();
+    assert_eq!(native[0], sdk("en"), "{id}");
+    assert_eq!(
+        native[1],
+        ["BR-KSA-15", "BR-KSA-19", "BR-KSA-69", "BR-KSA-CL-02"].into(),
+        "{id}"
+    );
+    assert!(!sdk("ksa").contains("BR-KSA-CL-02"), "{id}");
+}
+
 fn assert_frozen_corpus(family: &str, expected_cases: usize) {
     let corpus = fixture_root().join(family);
     let manifest: Value =
@@ -350,6 +394,7 @@ fn assert_frozen_corpus(family: &str, expected_cases: usize) {
             "{path}"
         );
     }
+    let mut refused = 0;
     for case in manifest["cases"].as_array().unwrap() {
         let id = case["id"].as_str().unwrap();
         let directory = corpus.join("cases").join(id);
@@ -358,6 +403,11 @@ fn assert_frozen_corpus(family: &str, expected_cases: usize) {
             &std::fs::read_to_string(directory.join("expected.json")).unwrap(),
         )
         .unwrap();
+        if family == "ksa-currency" && REFUSED_CURRENCY_PATTERNS.contains(&id) {
+            assert_refused_currency_pattern(id, &input, &expected);
+            refused += 1;
+            continue;
+        }
         // SDK transform failures discard the source's findings. They are not
         // evidence of a successful run with zero rule violations. Every pinned
         // site is implemented, so native execution must fail for those cases.
@@ -428,6 +478,9 @@ fn assert_frozen_corpus(family: &str, expected_cases: usize) {
         }
         assert_eq!(observed, wanted, "{id}");
         assert_eq!(report.is_complete(), unavailable_sources.is_empty());
+    }
+    if family == "ksa-currency" {
+        assert_eq!(refused, REFUSED_CURRENCY_PATTERNS.len());
     }
 }
 

@@ -3,7 +3,6 @@
 use super::{
     FailureKind,
     decimal::parse_double,
-    patterns::MatchCache,
     xml::{CBC, Name, NodeId, UBL, XmlView, a, b, normalize_space},
 };
 #[derive(Debug, Clone, Copy)]
@@ -111,12 +110,7 @@ impl KsaCurrencyCheck {
             path.clone()
         }
     }
-    pub fn passes(
-        self,
-        xml: &XmlView,
-        node: NodeId,
-        patterns: &MatchCache,
-    ) -> Result<bool, FailureKind> {
+    pub fn passes(self, xml: &XmlView, node: NodeId) -> Result<bool, FailureKind> {
         use KsaCurrencyCheck::*;
         let exchange = |field| {
             if xml.is(0, UBL, "Invoice") {
@@ -139,14 +133,14 @@ impl KsaCurrencyCheck {
                     && super::code_lists::CURRENCIES.contains(&format!(" {value} "))
             }
             AmountCurrency => {
-                let Some(pattern) = xml.attribute(node, "", "currencyID") else {
+                let Some(code) = xml.attribute(node, "", "currencyID") else {
                     return Ok(false);
                 };
                 let currency = normalize_space(
                     xml.singleton_text(&xml.all(CBC, "DocumentCurrencyCode"))?
                         .unwrap_or(""),
                 );
-                patterns.matches(&currency, pattern)? && !pattern.is_empty()
+                currency_contains(&currency, code)? && !code.is_empty()
             }
             Boolean => match xml.node(node).text.trim_matches(super::xml::is_xml_space) {
                 "true" | "false" | "1" | "0" => true,
@@ -176,10 +170,10 @@ impl KsaCurrencyCheck {
                 if !nonempty(&values) {
                     return Ok(true);
                 }
-                let pattern = xml.singleton_text(&values)?.unwrap_or("");
+                let code = xml.singleton_text(&values)?.unwrap_or("");
                 let currency =
                     normalize_space(xml.singleton_text(&xml.all(CBC, currency))?.unwrap_or(""));
-                patterns.matches(&currency, pattern)?
+                currency_contains(&currency, code)?
             }
             ExchangeRateLength => {
                 let values = exchange("CalculationRate");
@@ -192,6 +186,20 @@ impl KsaCurrencyCheck {
         })
     }
 }
+/// The stylesheet has `matches(currency, code)`, so the invoice supplies a regular
+/// expression. Here a code with a character that is special in one is refused (`SDK-CURRENCY-001`
+/// in sdk-parity.md). For any other code, `matches` asks if it is a part of the currency.
+fn currency_contains(currency: &str, code: &str) -> Result<bool, FailureKind> {
+    // The currency is searched once for every amount, so its length has a limit.
+    if currency.len() > 4096 {
+        return Err(FailureKind::Limit("currency bytes"));
+    }
+    // A code has no limit of its own: one that is longer than the currency is not a part of it.
+    Ok(code.len() <= currency.len() && !code.contains(SPECIAL) && currency.contains(code))
+}
+pub(super) const SPECIAL: [char; 14] = [
+    '\\', '|', '.', '?', '*', '+', '(', ')', '{', '}', '[', ']', '^', '$',
+];
 const AMOUNTS: &[&str] = &[
     "Amount",
     "BaseAmount",

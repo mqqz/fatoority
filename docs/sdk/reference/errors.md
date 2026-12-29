@@ -460,7 +460,7 @@ only get an error when the check itself stops. Its details have the type `zatca_
 | --- | --- |
 | `kind` | Why it stopped; see below |
 | `stage` | The stage that stopped, such as `ksa`, or null |
-| `assertion_site` | The rule being run, such as `ksa:112:BR-KSA-CL-02`, or null |
+| `assertion_site` | The rule being run, such as `ksa:142:BR-KSA-EN16931-11`, or null |
 | `location` | Where in the XML, or null |
 | `diagnostics` | One entry with the message |
 | `report` | What was found before it stopped. Missing when the options were wrong. |

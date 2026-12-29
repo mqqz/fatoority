@@ -595,8 +595,8 @@ fn zatca_cli_execution_failures_serialize_the_partial_report() {
 
     let xml = std::fs::read_to_string(standard_invoice_fixture()).unwrap();
     let changed = xml.replacen(
-        "<cbc:LineExtensionAmount currencyID=\"SAR\">300.00",
-        "<cbc:LineExtensionAmount currencyID=\"[\">300.00",
+        "150</cbc:PriceAmount>",
+        "150</cbc:PriceAmount><cbc:BaseQuantity>0</cbc:BaseQuantity>",
         1,
     );
     assert_ne!(changed, xml);
@@ -607,7 +607,7 @@ fn zatca_cli_execution_failures_serialize_the_partial_report() {
     let error = validation_json(&output, 3);
     assert_eq!(error["kind"], "rule_evaluation");
     assert_eq!(error["stage"], "ksa");
-    assert_eq!(error["assertion_site"], "ksa:112:BR-KSA-CL-02");
+    assert_eq!(error["assertion_site"], "ksa:142:BR-KSA-EN16931-11");
     assert_eq!(error["report"]["stages"][1]["status"], "completed");
     assert_eq!(error["report"]["stages"][2]["status"], "evaluation_failed");
 }
@@ -1193,8 +1193,8 @@ fn qr_command_rejects_a_stamp_with_its_signature_removed() {
 fn text_validation_reports_assertion_site_and_missing_xsd_input() {
     let xml = std::fs::read_to_string(standard_invoice_fixture()).unwrap();
     let changed = xml.replacen(
-        "<cbc:LineExtensionAmount currencyID=\"SAR\">300.00",
-        "<cbc:LineExtensionAmount currencyID=\"[\">300.00",
+        "150</cbc:PriceAmount>",
+        "150</cbc:PriceAmount><cbc:BaseQuantity>0</cbc:BaseQuantity>",
         1,
     );
     assert_ne!(changed, xml);
@@ -1211,7 +1211,7 @@ fn text_validation_reports_assertion_site_and_missing_xsd_input() {
     assert!(stdout.contains("Validation: execution_failed"), "{stdout}");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("Assertion: ksa:112:BR-KSA-CL-02"),
+        stderr.contains("Assertion: ksa:142:BR-KSA-EN16931-11"),
         "{stderr}"
     );
     assert!(stderr.contains("Location: "), "{stderr}");

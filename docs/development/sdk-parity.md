@@ -31,6 +31,7 @@ Compatibility tests are evidence for the cases they cover. They do not establish
 | `SDK-QR-004` | Both money tags use bounded exact XML-decimal comparison. The SDK validation profile additionally requires Tag 4's spelling to match XML; the pinned SDK and development API reject `115.0` against `115.00`. Signed import checks monetary integrity separately from this full-profile formatting requirement. |
 | `SDK-QR-005` | Tag 5 selects BT-110 in the document currency. The historical foreign-currency advance-payment sample and SDK QR generator select SAR BT-111 instead; strict import rejects that original payload. Standard SDK-profile reports still skip QR checks. |
 | `LOCAL-TIME-001` | Dates and times without a zone are read as Riyadh time (`BR-KSA-04`, `BR-KSA-98`). The SDK reads them in the time zone of its computer. The recorded cases ran in UTC. |
+| `SDK-CURRENCY-001` | A currency code that has one of the characters <code>\ &#124; . ? * + ( ) { } [ ] ^ $</code> never matches the currency of the invoice (`BR-KSA-CL-02`, `BR-KSA-88`, `BR-KSA-89`). The SDK reads the code as a regular expression: <code>USD&#124;SAR</code> as the source currency of an exchange rate matches `SAR`, and `[` stops its check. For any other code both ask if it is a part of the currency, so `S` matches `SAR`. 11 recorded cases differ, all in `currencyID`. The SDK rejects them too, with `BR-CL-03`. |
 | `LOCAL-INTEGRITY-001` | Signature algorithms, references and structure are restricted to the supported profile. Duplicate IDs, unbound references and malformed TLV data are rejected. This is a constrained invoice verifier; arbitrary XMLDSig transforms are unsupported. |
 
 
@@ -48,11 +49,12 @@ The recorded foreign-currency builder case fails the SDK rule requiring SAR as V
 | Retained XML data | 64 MiB |
 | Decimal digits | 4,096 |
 | Year of an issue date, before or after the year 0 | 999,999 |
+| Document or tax currency code | 4,096 bytes |
 | Findings | 10,000 |
 | Finding data | 8 MiB |
 
 
-Exceeding a limit produces an execution error, potentially with a partial report. DTD declarations in invoice input are rejected. Pattern evaluation has additional bounded resource use. See [error details](/rust/reference/errors/#local-zatca-execution-failures).
+Exceeding a limit produces an execution error, potentially with a partial report. DTD declarations in invoice input are rejected. See [error details](/rust/reference/errors/#local-zatca-execution-failures).
 
 ## Evidence and maintenance
 
