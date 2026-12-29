@@ -248,7 +248,7 @@ debit notes and prepayments.
     **Does it run in Docker?** Yes, on an x86-64 image with glibc, such as Debian or Ubuntu. Alpine
     is not supported.
 
-    **How fast is it?** In [our benchmarks](/benchmarks/), validation was over 70 times as fast
+    **How fast is it?** In [our benchmarks](/benchmarks/), validation was over 85 times as fast
     as ZATCA's own Java SDK, and signing 3 to 4 times.
 
 === "Dart"

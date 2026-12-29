@@ -152,8 +152,8 @@ final credentials with `RequestProductionCsid`. [API requests](https://docs.fato
 | No clear result | After a timeout or a server error, send the same signed XML again. Do not sign or build the invoice again. The library never repeats a request by itself. |
 | Local checks | They cannot tell if ZATCA trusts your certificate or will accept the invoice. The signature and QR checks do not apply to standard invoices, because ZATCA adds its own stamp when it clears them. |
 
-In the project's [benchmarks](https://docs.fatoority.com/benchmarks/) of version 0.9, a warm validation took 1.3 to 1.4 ms
-and was over 200 times faster than ZATCA's .NET SDK. Signing was 10 to 15 times faster. The numbers
+In the project's [benchmarks](https://docs.fatoority.com/benchmarks/) of version 0.9, a warm validation took about 1.2 ms
+and was over 200 times faster than ZATCA's .NET SDK. Signing was 12 to 15 times faster. The numbers
 are for two invoices on one Linux computer.
 
 ## Free tools and error lookup

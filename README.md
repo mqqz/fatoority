@@ -148,13 +148,13 @@ A check on your own machine cannot tell if ZATCA trusts your certificate or will
 
 | | fatoority | ZATCA's .NET SDK | ZATCA's Java SDK |
 | --- | --- | --- | --- |
-| Validate an invoice | 1.3 to 1.4 ms | 266 to 279 ms | 103 to 113 ms |
-| Start a .NET process and sign an invoice | 53 ms | 251 ms | |
-| Added to a .NET app for Linux | 16 MB | 105 MB | |
+| Validate an invoice | 1.2 to 1.3 ms | 269 ms | 106 to 123 ms |
+| Start a .NET process and sign an invoice | 51 ms | 249 ms | |
+| Added to a .NET app for Linux | 17 MB | 105 MB | |
 
-So validation is over 200 times faster than with the .NET SDK, and 75 to 85 times faster than with the
-Java SDK. The times are for the code of version 0.9, with two invoices on one Linux computer; version
-0.8 takes about 6 ms for each validation. The size is that of 0.8.0. See
+So validation is over 200 times faster than with the .NET SDK, and 88 to 95 times faster than with the
+Java SDK. The times are for version 0.9.0, with two invoices on one Linux computer; version 0.8 takes
+about 6 ms for each validation. See
 [how all of this was measured](https://docs.fatoority.com/benchmarks/), and
 [fatoority or ZATCA's own SDK?](https://docs.fatoority.com/zatca-sdk-comparison/) for the other differences.
 

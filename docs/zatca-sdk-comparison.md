@@ -15,7 +15,7 @@ fatoority is an independent project. It is not affiliated with ZATCA or endorsed
 
 ## Side by side
 
-This compares the code that becomes fatoority 0.9 with ZATCA's SDK `238-R3.4.8`, which has a Java and a
+This compares fatoority 0.9.0 with ZATCA's SDK `238-R3.4.8`, which has a Java and a
 .NET edition.
 
 | | fatoority | ZATCA's SDK |
@@ -30,14 +30,14 @@ This compares the code that becomes fatoority 0.9 with ZATCA's SDK `238-R3.4.8`,
 | Create a CSR and private key | Yes | Yes |
 | Sign with a key in an HSM or cloud KMS | [Yes](/guides/external-signing/) | Its guides only describe a private key that you pass as a file or as text |
 | Get credentials, report and clear invoices | Yes. The command line only prepares the request. | It writes the request as JSON, and you send it yourself |
-| Size in a .NET 8 app for Linux x64 | 16 MB in 2 files (version 0.8.0) | 105 MB in 90 files |
-| Time to validate one invoice in .NET | 1.3 to 1.4 ms | 266 to 279 ms |
-| Time to validate one invoice in Java | 1.3 to 1.4 ms | 103 to 113 ms |
+| Size in a .NET 8 app for Linux x64 | 17 MB in 2 files | 105 MB in 90 files |
+| Time to validate one invoice in .NET | 1.2 ms | 269 ms |
+| Time to validate one invoice in Java | 1.2 to 1.3 ms | 106 to 123 ms |
 | License | MIT or Apache 2.0. ZATCA's rules and the UBL schemas inside it [keep their own terms](/python/reference/xml-and-schemas/#licenses). | It comes with the text of the GNU LGPL 3.0 |
 | Support | [GitHub issues](https://github.com/mqqz/fatoority/issues), from the maintainer of the project | ZATCA, which also has a [developer community](https://zatca1.discourse.group/) |
 
 The times are for repeated calls in a program that is already running. A program that starts, checks
-one invoice and stops takes 185 ms with fatoority in .NET and 1,298 ms with ZATCA's SDK. Version 0.8.0
+one invoice and stops takes 97 ms with fatoority in .NET and 1,313 ms with ZATCA's SDK. Version 0.8.0
 of fatoority is slower than the table: it needs about 6 ms for each invoice. See
 [the benchmarks](benchmarks.md) for hashing, signing and the exact setup.
 
