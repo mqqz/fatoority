@@ -40,7 +40,7 @@ language below, and you need neither Java nor ZATCA's own SDK.
 ```kotlin
 repositories { mavenCentral() }
 dependencies {
-    implementation("com.fatoority:fatoority:0.8.0")
+    implementation("com.fatoority:fatoority:0.9.0")
 }
 ```
 
@@ -50,11 +50,11 @@ dependencies {
 <dependency>
   <groupId>com.fatoority</groupId>
   <artifactId>fatoority</artifactId>
-  <version>0.8.0</version>
+  <version>0.9.0</version>
 </dependency>
 ```
 
-On Android, use `com.fatoority:fatoority-android:0.8.0` instead. In both, the package to import is
+On Android, use `com.fatoority:fatoority-android:0.9.0` instead. In both, the package to import is
 `com.fatoora`.
 
 For C and C++, download the `fatoora-ffi-*` archive for your platform. The

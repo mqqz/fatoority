@@ -1,6 +1,6 @@
 {
   "name": "fatoority",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "ZATCA Phase 2 e-invoicing SDK for JavaScript and TypeScript: generate, sign, validate and submit Saudi Arabian (Fatoora) invoices in Node.js or the browser.",
   "keywords": [
     "zatca",

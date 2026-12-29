@@ -594,7 +594,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "fatoora-cli"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "base64ct",
@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "fatoora-core"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64ct",
  "bincode",
@@ -652,7 +652,7 @@ dependencies = [
 
 [[package]]
 name = "fatoora-ffi"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64ct",
  "diplomat",

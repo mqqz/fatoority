@@ -25,7 +25,7 @@ repositories {
     maven { url = uri("/absolute/path/to/fatoority/bindings/kotlin/build/repository") }
     mavenCentral()
 }
-dependencies { implementation("com.fatoority:fatoority:0.8.0") }
+dependencies { implementation("com.fatoority:fatoority:0.9.0") }
 ```
 
 For Android, install SDK 35, build-tools 35.0.0 and NDK 28.2.13676358:
@@ -36,7 +36,7 @@ python3 scripts/build_kotlin.py --android --ndk "$ANDROID_HOME/ndk/28.2.13676358
 bindings/kotlin/gradlew -p bindings/kotlin -Pandroid=true :android:connectedDebugAndroidTest
 ```
 
-Use `com.fatoority:fatoority-android:0.8.0` from that repository in Android apps.
+Use `com.fatoority:fatoority-android:0.9.0` from that repository in Android apps.
 Do not add the desktop artifact alongside it. The AAR bundles both Android native
 libraries and consumer shrinker rules; its Maven metadata supplies JNA's AAR and
 coroutines. Native ELF segments support 16 KiB pages. Android TLS uses bundled

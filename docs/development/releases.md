@@ -42,7 +42,7 @@ Avoid unrelated dependency upgrades. Add a curated changelog entry, including mi
 Run the [workspace checks](../contributing.md#make-and-check-a-change), [affected binding checks](diplomat.md) and the following commands. Substitute the intended release tag:
 
 ```sh
-python3 scripts/check_release.py --tag v0.8.0
+python3 scripts/check_release.py --tag v0.9.0
 python3 -m unittest discover -s scripts/tests -v
 cargo doc --workspace --no-deps --locked
 cargo package --workspace --list
@@ -92,8 +92,8 @@ for this repository with the tag pattern `v{{version}}`. Set `PUB_DEV_PUBLISH` t
 After the release PR is reviewed and merged, tag the exact tested commit. Replace the version and commit below:
 
 ```sh
-git tag -a v0.8.0 TESTED_COMMIT_SHA -m "Release v0.8.0"
-git push origin v0.8.0
+git tag -a v0.9.0 TESTED_COMMIT_SHA -m "Release v0.9.0"
+git push origin v0.9.0
 ```
 
 Check each registry and native release asset independently. Verify installation in fresh consumers and the docs.rs build, then publish the curated release notes and date. An uploaded artifact or one green workflow is not proof that every package was published.
@@ -101,7 +101,7 @@ Check each registry and native release asset independently. Verify installation 
 The native archives and the npm package carry signed build provenance. Check both:
 
 ```sh
-gh release download v0.8.0 --pattern 'fatoora-*' --dir release
+gh release download v0.9.0 --pattern 'fatoora-*' --dir release
 for file in release/*; do gh attestation verify "$file" --repo mqqz/fatoority; done
 npm view fatoority dist.attestations
 ```

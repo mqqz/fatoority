@@ -29,7 +29,7 @@ The artifacts are on Maven Central. The package to import is `com.fatoora`.
 ```kotlin
 repositories { mavenCentral() }
 dependencies {
-    implementation("com.fatoority:fatoority:0.8.0")
+    implementation("com.fatoority:fatoority:0.9.0")
 }
 ```
 
@@ -39,7 +39,7 @@ dependencies {
 <dependency>
   <groupId>com.fatoority</groupId>
   <artifactId>fatoority</artifactId>
-  <version>0.8.0</version>
+  <version>0.9.0</version>
 </dependency>
 ```
 
@@ -48,7 +48,7 @@ dependencies {
 
 ```kotlin
 dependencies {
-    implementation("com.fatoority:fatoority-android:0.8.0")
+    implementation("com.fatoority:fatoority-android:0.9.0")
 }
 ```
 
