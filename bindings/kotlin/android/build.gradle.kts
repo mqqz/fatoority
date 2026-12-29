@@ -61,9 +61,9 @@ publishing.repositories { maven { name = "staging"; url = uri(rootProject.layout
 
 publishing.publications.withType<MavenPublication>().configureEach {
     pom {
-        name.set("Fatoority: ZATCA Phase 2 SDK for Android")
+        name.set("fatoority: ZATCA Phase 2 SDK for Android")
         description.set("ZATCA Phase 2 e-invoicing SDK for Android (Kotlin and Java): generate, sign, validate and submit Saudi Arabian (Fatoora) invoices on the device")
-        url.set("https://github.com/mqqz/fatoority")
+        url.set("https://fatoority.com")
         developers { developer {
             id.set("mqqz")
             name.set("mqqz")
