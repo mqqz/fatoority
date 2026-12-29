@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 890 86" width="890" height="86" role="img" aria-label="Build, sign, check, send" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+  <rect x="1" y="1" width="201" height="84" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+  <circle cx="27" cy="30" r="12" fill="#f74c00"/>
+  <text x="27" y="34.5" font-size="13" font-weight="700" text-anchor="middle" fill="#1a1a1a">1</text>
+  <text x="48" y="36" font-size="17" font-weight="600" fill="#1f2328">Build</text>
+  <text x="15" y="64" font-size="12.5" fill="#59636e">Invoice, VAT and UBL XML</text>
+  <path d="M208 43h15m-5-5 5 5-5 5" fill="none" stroke="#8c959f" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="230" y="1" width="201" height="84" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+  <circle cx="256" cy="30" r="12" fill="#f74c00"/>
+  <text x="256" y="34.5" font-size="13" font-weight="700" text-anchor="middle" fill="#1a1a1a">2</text>
+  <text x="277" y="36" font-size="17" font-weight="600" fill="#1f2328">Sign</text>
+  <text x="244" y="64" font-size="12.5" fill="#59636e">Hash, signature, QR code</text>
+  <path d="M437 43h15m-5-5 5 5-5 5" fill="none" stroke="#8c959f" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="459" y="1" width="201" height="84" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+  <circle cx="485" cy="30" r="12" fill="#f74c00"/>
+  <text x="485" y="34.5" font-size="13" font-weight="700" text-anchor="middle" fill="#1a1a1a">3</text>
+  <text x="506" y="36" font-size="17" font-weight="600" fill="#1f2328">Check</text>
+  <text x="473" y="64" font-size="12.5" fill="#59636e">Schema and 257 rules, offline</text>
+  <path d="M666 43h15m-5-5 5 5-5 5" fill="none" stroke="#8c959f" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="688" y="1" width="201" height="84" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+  <circle cx="714" cy="30" r="12" fill="#f74c00"/>
+  <text x="714" y="34.5" font-size="13" font-weight="700" text-anchor="middle" fill="#1a1a1a">4</text>
+  <text x="735" y="36" font-size="17" font-weight="600" fill="#1f2328">Send</text>
+  <text x="702" y="64" font-size="12.5" fill="#59636e">Report or clear with ZATCA</text>
+</svg>
