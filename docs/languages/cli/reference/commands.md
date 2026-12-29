@@ -57,7 +57,7 @@ fatoora csr --csr-config csr.properties --generated-csr csr.pem --private-key ke
 | --- | --- |
 | `--csr-config <file>` | The [properties file](../guides/csr.md#describe-your-own-device). Required. |
 | `--generated-csr <file>` | Where to save the CSR. Without it, the CSR is printed. |
-| `--private-key <file>` | Where to save the new private key. Without it, the key is printed. |
+| `--private-key <file>` | Where to save the new private key. Without it, the key is printed. Only you can read the file, except on Windows, where it has the permissions of its folder. |
 | `--pem` | Write PEM text. Without it, the output is base64 DER. |
 | `--env` | `non-production` (default), `simulation` or `production`. |
 | `--public-key <file>` | The public key in your HSM or KMS, instead of a new key. |

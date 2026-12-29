@@ -817,6 +817,13 @@ The old names still work and are deprecated.
 
 - The release archives have the example `examples/c/external_signing.c`, for a key in an HSM or KMS.
 
+#### Security
+
+- `fatoora csr --private-key` writes a file that only its owner can read. It had the default
+  permissions, so other users of the computer could often read the key. A file that exists gets
+  the new permissions too. On Windows, the file has the permissions of its folder, as before.
+  For a key that an earlier version wrote, run `chmod 600 key.pem`.
+
 ### Python (`fatoority` on PyPI)
 
 #### Added

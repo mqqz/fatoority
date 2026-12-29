@@ -316,7 +316,11 @@ fn main() -> Result<ExitCode> {
             };
 
             write_or_print(generated_csr.as_deref(), &csr_output, "CSR")?;
-            write_or_print(private_key.as_deref(), &key_output, "private key")?;
+            match private_key {
+                Some(path) => write_private_key(&path, &key_output)
+                    .with_context(|| format!("failed to write private key to {path}"))?,
+                None => println!("{key_output}"),
+            }
         }
         Commands::Sign {
             invoice,
@@ -645,6 +649,22 @@ fn write_or_print(path: Option<&str>, output: &str, what: &str) -> Result<()> {
         println!("{output}");
     }
     Ok(())
+}
+
+/// Only the owner can read the file. On Windows it has the permissions of its folder.
+fn write_private_key(path: &str, key: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    // The mode above is only for a new file. A device such as /dev/stdout keeps its own.
+    #[cfg(unix)]
+    if file.metadata()?.is_file() {
+        file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    }
+    file.write_all(key.as_bytes())
 }
 
 fn print_certificate(certificate: &Certificate, format: CertificateOutput) {

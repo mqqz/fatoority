@@ -1,6 +1,6 @@
 use base64ct::{Base64, Encoding};
 use fatoora_core::invoice::SignedInvoice;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn cli_exe() -> &'static str {
@@ -879,6 +879,56 @@ fn file_output_errors_do_not_print_success_or_private_keys() {
     assert!(result.stdout.is_empty());
     assert!(String::from_utf8_lossy(&result.stderr).contains("failed to write request"));
     std::fs::remove_dir(directory).unwrap();
+}
+
+#[test]
+fn only_the_owner_can_read_a_new_private_key() {
+    let directory = unique_temp_path("private-key");
+    std::fs::create_dir(&directory).unwrap();
+    let write_key = |path: &Path| {
+        let result = Command::new(cli_exe())
+            .arg("csr")
+            .arg("--csr-config")
+            .arg(csr_config_fixture())
+            .arg("--generated-csr")
+            .arg(directory.join("csr.pem"))
+            .arg("--private-key")
+            .arg(path)
+            .arg("--pem")
+            .output()
+            .unwrap();
+        (result.status.success(), result.stdout, result.stderr)
+    };
+    let key = directory.join("key.pem");
+    assert_eq!(write_key(&key), (true, vec![], vec![]));
+    let first = std::fs::read_to_string(&key).unwrap();
+    assert!(first.contains("PRIVATE KEY"));
+
+    // An older, longer file that everyone can read is replaced.
+    std::fs::write(&key, "x".repeat(10_000)).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = || std::fs::metadata(&key).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(), 0o600);
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(write_key(&key), (true, vec![], vec![]));
+        assert_eq!(mode(), 0o600);
+        // A device is written to as before.
+        let (success, stdout, stderr) = write_key(Path::new("/dev/stdout"));
+        assert!(success && stderr.is_empty());
+        assert!(String::from_utf8(stdout).unwrap().contains("PRIVATE KEY"));
+    }
+    #[cfg(not(unix))]
+    assert_eq!(write_key(&key), (true, vec![], vec![]));
+    let second = std::fs::read_to_string(&key).unwrap();
+    assert!(second.starts_with("-----BEGIN") && !second.contains("xxx"));
+
+    let (success, stdout, stderr) = write_key(&directory);
+    assert!(!success && stdout.is_empty());
+    let error = String::from_utf8(stderr).unwrap();
+    assert!(error.contains("failed to write private key to"), "{error}");
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
