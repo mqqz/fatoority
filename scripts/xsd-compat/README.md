@@ -19,7 +19,7 @@ manifest hashes before validation. Captured SDK XSD verdicts are checked separat
 from libxml. Minimal datatype examples use raw upstream validation.
 
 The Rust CI workflow runs the tests. One of them fails when the production validator
-or raw upstream validation disagrees with any of the 448 captured SDK verdicts. Do not
+or raw upstream validation disagrees with any of the 452 captured SDK verdicts. Do not
 lower that number or edit a captured verdict to make it pass. The other test checks
 unresolved IDREFs, forward references, and rejection of empty and truncated documents.
 
@@ -28,6 +28,9 @@ failure, including the documented difference below. Read `sdk_mismatches` and th
 individual results before interpreting the exit status as a migration failure.
 
 ## Validated results (2026-12-29)
+
+These are the results of the upgrade to `xsd-schema` 0.4.1. Four cases with far years were
+captured after it, and both validators agree with the SDK on them too: 452/452.
 
 | Check | Result |
 | --- | --- |
