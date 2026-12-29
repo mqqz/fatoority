@@ -31,43 +31,21 @@ final class ValidationResponse {
           : null,
       _accepted = _attempt(native.ensureAccepted);
 
-  /// Decodes the response to [operation] from its HTTP [status] and [body], for
-  /// example one stored before a restart.
+  /// Decodes the [response] to [operation], for example one stored before a
+  /// restart.
   ///
-  /// The result is the same as from the client or the prepared request. A status
-  /// or operation inside the body is ignored. The body has to be complete: for one
-  /// that broke off, use [ValidationResponse.decodeHttpResponse].
-  ///
-  /// Throws the [FatooraException] that describes an unsuccessful response.
-  factory ValidationResponse.decodeResponse(
-    InvoiceOperation operation,
-    int status,
-    List<int> body,
-  ) => _native(
-    () => ValidationResponse._from(
-      raw.ValidationResponse.decodeResponse(
-        raw.InvoiceOperation.values[operation.index],
-        _unsigned(status, 0xFFFF, 'status'),
-        _bytes(body),
-      ),
-      operation,
-      body,
-    ),
-  );
-
-  /// Decodes the [response] to [operation], also if its body is not complete, by
-  /// the same rules as [PreparedRequest.decodeResponse].
-  ///
-  /// An incomplete response is never accepted and never a duplicate.
+  /// The result is the same as from the client or [PreparedRequest.decodeResponse].
+  /// A status or operation inside the body is ignored. An incomplete response is
+  /// never accepted and never a duplicate.
   ///
   /// Throws a [NetworkException] if the body matters and is not complete. For other
   /// statuses, such as HTTP 503, the exception is that of the status.
-  factory ValidationResponse.decodeHttpResponse(
+  factory ValidationResponse.decodeResponse(
     InvoiceOperation operation,
     ZatcaHttpResponse response,
   ) => response._decode(
     (native) => ValidationResponse._from(
-      raw.ValidationResponse.decodeHttpResponse(
+      raw.ValidationResponse.decodeResponse(
         raw.InvoiceOperation.values[operation.index],
         native,
       ),
@@ -159,10 +137,11 @@ final class ValidationResponse {
   /// the details type `api_cleared_invoice`, and does not mean that ZATCA rejected the
   /// invoice.
   ClearedInvoice? matchClearedInvoice(SignedInvoice submitted) => _native(() {
-    final response = raw.ValidationResponse.decodeResponse(
-      raw.InvoiceOperation.values[_operation.index],
-      httpStatus!,
-      _body,
+    final response = ZatcaHttpResponse._(httpStatus!, const {}, _body)._decode(
+      (native) => raw.ValidationResponse.decodeResponse(
+        raw.InvoiceOperation.values[_operation.index],
+        native,
+      ),
     );
     return _copy(response, response.dispose, (response) {
       final cleared = response.matchClearedInvoice(submitted._raw);

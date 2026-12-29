@@ -4,8 +4,8 @@ use crate::support::*;
 use base64ct::{Base64, Encoding};
 use fatoora_core::Timestamp;
 use fatoora_core::api::{
-    ClearanceStatus, ClearedInvoiceProblem, InvoiceOperation, InvoiceOutcome, ReportingStatus,
-    ValidationResponse, ZatcaError,
+    ClearanceStatus, ClearedInvoiceProblem, HttpResponse, InvoiceOperation, InvoiceOutcome,
+    ReportingStatus, ValidationResponse, ZatcaError,
 };
 use fatoora_core::invoice::validation::Validator;
 use fatoora_core::invoice::{ChainPosition, SignedInvoice};
@@ -73,8 +73,10 @@ fn an_answer_for_another_invoice_is_noticed() -> Result<()> {
     let (submitted, _) = invoice(&device)?;
     let (_, other) = invoice(&device)?;
     let body = cleared(&other, json!([])).to_string();
-    let response =
-        ValidationResponse::decode_response(InvoiceOperation::Clearance, 200, body.as_bytes())?;
+    let response = ValidationResponse::decode_response(
+        InvoiceOperation::Clearance,
+        &HttpResponse::new(200, [], body.as_bytes()),
+    )?;
     // The invoice is cleared at ZATCA, so this is no reason to issue it again.
     response.ensure_accepted()?;
     let error = response.match_cleared_invoice(&submitted).unwrap_err();
@@ -189,7 +191,10 @@ fn recorded_answers_match_the_submitted_invoice() -> Result<()> {
     ] {
         let body = read(name)?;
         let operation = InvoiceOperation::Clearance;
-        let response = ValidationResponse::decode_response(operation, status, body.as_bytes())?;
+        let response = ValidationResponse::decode_response(
+            operation,
+            &HttpResponse::new(status, [], body.as_bytes()),
+        )?;
         let cleared = response.match_cleared_invoice(&submitted)?.unwrap();
         assert_eq!(cleared.verify_signature().is_ok(), verifies, "{name}");
     }

@@ -19,6 +19,11 @@ fn ok<T>(value: Result<T, Box<BindingError>>) -> T {
     value.unwrap_or_else(|e| panic!("{}: {}", e.code(), written(|out| e.message(out))))
 }
 
+/// An answer that the application stored: its status and its whole body.
+fn answered(status: u16, body: &[u8]) -> Box<HttpResponse> {
+    ok(HttpResponse::new(status, body))
+}
+
 #[test]
 fn blocking_http_contract() {
     if std::env::var_os("FATOORA_BINDING_HTTP_CHILD").is_some() {
@@ -463,7 +468,7 @@ fn a_wrong_input_of_a_request_is_unsent() {
         SignedInvoice::from_xml(b"<nope/>").err(),
         SignedInvoice::from_xml(b"\0").err(),
         ProductionCsid::new(env, None, b"token\0", b"secret").err(),
-        request.decode(0, b"").err(),
+        request.decode_response(&answered(0, b"")).err(),
     ] {
         let error = error.unwrap();
         assert!(!error.is_unsent());
@@ -582,7 +587,8 @@ fn a_response_and_its_error_agree_on_sending_the_invoice_again() {
         (InvoiceOperation::Reporting, 409, false),
     ] {
         let response = ok(ValidationResponse::decode_response(
-            operation, status, unclear,
+            operation,
+            &answered(status, unclear),
         ));
         assert_eq!(response.should_resend_to_confirm(), expected);
         let error = response.ensure_accepted().err();
@@ -592,8 +598,10 @@ fn a_response_and_its_error_agree_on_sending_the_invoice_again() {
         );
     }
     // Uncertain, but sending it again does not settle that.
-    let conflict =
-        ValidationResponse::decode_response(InvoiceOperation::StandardReporting, 409, unclear);
+    let conflict = ValidationResponse::decode_response(
+        InvoiceOperation::StandardReporting,
+        &answered(409, unclear),
+    );
     let conflict = conflict.err().unwrap();
     assert!(!conflict.should_resend_to_confirm() && !conflict.is_transient());
 }
@@ -604,17 +612,16 @@ fn a_rejection_has_the_same_outcome_as_a_response_and_as_an_error() {
     let operation = || InvoiceOperation::Reporting;
     let response = ok(ValidationResponse::decode_response(
         operation(),
-        200,
-        rejected,
+        &answered(200, rejected),
     ));
     assert!(matches!(response.outcome(), InvoiceOutcome::Rejected));
     let error = response.ensure_accepted().err().unwrap();
     assert!(matches!(error.outcome(), Some(InvoiceOutcome::Rejected)));
-    let error = ValidationResponse::decode_response(operation(), 400, rejected)
+    let error = ValidationResponse::decode_response(operation(), &answered(400, rejected))
         .err()
         .unwrap();
     assert!(matches!(error.outcome(), Some(InvoiceOutcome::Rejected)));
-    let error = ValidationResponse::decode_response(operation(), 503, rejected)
+    let error = ValidationResponse::decode_response(operation(), &answered(503, rejected))
         .err()
         .unwrap();
     assert!(error.outcome().is_none());

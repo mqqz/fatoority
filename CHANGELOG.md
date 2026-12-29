@@ -309,19 +309,16 @@ The old names still work and are deprecated.
   findings have the new layers `ValidationLayer::InvoiceCounter` and `Certificate`. It is a
   local check: ZATCA can still reject the invoice. `validate_zatca` works as before.
 - `Error::IssuanceValidation`, with the details type `issuance_validation`.
-- `ValidationResponse::decode_response` decodes a reporting, clearance or
-  compliance response from its HTTP status and body, without the client, invoice or
-  credentials. Store the three values, and a restarted program reads the same
-  outcome or error again. `InvoiceRequest::decode` and the client use the same
-  decoder.
-- `ValidationResponse::decode_http_response` decodes a stored `HttpResponse` with only the
-  operation, by the same rules as `InvoiceRequest::decode_response`. With the new public
+- `ValidationResponse::decode_response` decodes a stored `HttpResponse` to a report, a
+  clearance or a compliance check, without the client, invoice or credentials. It only needs
+  the `InvoiceOperation`. A restarted program reads the same outcome or error again, with the
+  time to wait. `InvoiceRequest::decode_response` and the client use the same decoder. With
   `HttpResponse::interrupted` and `too_large` you say that part of the body is missing. Such a
-  response is never accepted and never a duplicate, which `ValidationResponse::decode_response`
-  could not know.
+  response is never accepted and never a duplicate.
 - `ComplianceCsid::decode_response`, `ProductionCsid::decode_response` and
   `RenewalOutcome::decode_response` do the same for credentials. They take the
-  environment, which the response does not contain.
+  environment, which the response does not contain. The prepared requests use them too, so
+  credentials of which a part is missing give the same error with and without the request.
 - `Csr::from_pem` reads the PEM text of `Csr::to_pem`, so that you can save a CSR and
   use it later. There was only `from_der`.
 - `InvoiceRequest::operation`, and `env` on the prepared requests for credentials,
@@ -346,6 +343,8 @@ The old names still work and are deprecated.
   names above. The values are the same.
 - `parse_signed_invoice_xml`, `parse_finalized_invoice_xml` and their `_file` variants in
   `invoice::xml::parse`, for `from_xml` and `from_file` above.
+- `decode(status, body)` on the prepared requests, for `decode_response`, which takes an
+  `HttpResponse`. A status and a body do not say if a part is missing, or how long to wait.
 - `InvoiceBuilder::seller_identifier`, `seller_identifiers`, `buyer_identifier` and
   `buyer_identifiers`, for `Party::identifier` on the party before it goes to the builder:
   `builder.seller(seller.identifier(id))`.
@@ -619,9 +618,7 @@ The old names still work and are deprecated.
 - A stored response whose body broke off can be decoded without its request, by the same rules.
   Say that it is not complete when you make the response: `is_complete=False` in Python,
   `{ isComplete: false }` in JavaScript, `isComplete` in C#, Kotlin, Java and Dart, and
-  `fatoora_http_response_mark_incomplete` in C. Then decode it with the operation:
-  `ValidationResponse.decode_http_response` in Python, JavaScript, Dart, C and C++, each in its
-  spelling, and `decodeResponse` with the response in C#, Kotlin and Java.
+  `fatoora_http_response_mark_incomplete` in C. Then decode it as any other stored response.
 - The storage example in the guides keeps an answer that broke off too, marked as not complete.
   It threw such an answer away, although its status can help.
 - The issue time takes text without a `Z`, such as `2026-03-01T00:30:00`, as Riyadh time, in
@@ -702,7 +699,8 @@ The old names still work and are deprecated.
   with the outcome of the whole run, the report of the ZATCA profile and the findings that
   the profile does not have.
 - `InvoiceOperation`, and a decoder for a stored response on `ValidationResponse`,
-  `ComplianceCsid` and `ProductionCsid`, such as `ValidationResponse.decodeResponse`.
+  `ComplianceCsid` and `ProductionCsid`, such as `ValidationResponse.decodeResponse`. It takes
+  the operation or the environment, and the `HttpResponse`.
   The one for a renewal is on `RenewalOutcome`, and is `decode_renewal_response` in
   Python and `decodeRenewalResponse` in JavaScript.
 - A prepared request has the `operation` or `env` to store with its response
@@ -724,6 +722,8 @@ The old names still work and are deprecated.
 - The lengths and the methods with an index that the new lists replace, such as `WarningLen` and
   `WarningMessage(i)`, in C#, Kotlin, Java and JavaScript. They still work and are removed in a
   later release. In C and C++ they stay.
+- `decode(status, body)` on the prepared requests, for `decode_response` in each language's
+  spelling, as in Rust. Python has only `decode_response`.
 - Python: `add_seller_identifier` and `add_buyer_identifier`, with a `DeprecationWarning`.
   Give the party its identifiers: `Party(..., identifiers=(...))`. In the other languages
   the setters take plain arguments, and these methods stay.

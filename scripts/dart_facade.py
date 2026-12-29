@@ -107,9 +107,7 @@ METHODS = {
 INTEGERS = {
     ("AllowanceCharge", "withTaxCategoryCount", "count"): None,
     ("ChainPosition", "after", "previousCounter"): None,
-    ("ComplianceCsid", "decodeResponse", "status"): 0xFFFF,
     ("InvoiceBuilder", "setInvoiceCounter", "value"): None,
-    ("ProductionCsid", "decodeResponse", "status"): 0xFFFF,
 }
 FLAGS = {("InvoiceBuilder", "setFlags", "value"), ("InvoiceData", "flags")}
 DATE_TIMES = {
@@ -189,7 +187,24 @@ factory Address({
   if (province == null) return Address._from(address);
   return Address._from(_copy(address, address.dispose, (native) => native.withProvince(_text(province))));
 });""",
-}
+} | {(owner, "decodeResponse"): f"""\
+/// Decodes the [response] to a {request}, for example one
+/// stored before a restart.{note}
+///
+/// The result is the same as from [PreparedRequest.decodeResponse]. [environment] is
+/// the one the request went to: the response does not say it. The body has the token
+/// and secret, so protect it like the credentials.
+///
+/// Throws the [FatooraException] that describes an unsuccessful response, or a
+/// [NetworkException] if the body is not complete and had the credentials.
+factory {owner}.decodeResponse(
+  Environment environment,
+  ZatcaHttpResponse response,
+) => {owner}._(response._decode((native) => raw.{owner}.decodeResponse(raw.Environment.values[environment.index], native)));"""
+     for owner, request, note in (
+         ("ComplianceCsid", "request for compliance credentials", ""),
+         ("ProductionCsid", "first request for production credentials",
+          " Decode a renewal with\n/// [RenewalOutcome.decodeResponse] instead."))}
 # Snapshot fields that need their own source: (declarations, initializers, compared fields).
 SNAPSHOT_CUSTOM = {
     ("InvoiceLineItem", "adjustmentsLen"): ("""\
@@ -322,10 +337,10 @@ if repeated := DOCS.keys() & dart_docs.entries().keys():
     raise SystemExit(f"scripts/dart_docs.py: also in dart_facade.py: {sorted(map(str, repeated))}")
 DOCS |= dart_docs.entries()
 
-# The former name of a handwritten class's method is handwritten too.
-DEPRECATED = {key: replacement for key, replacement in deprecations.by_name(generate_kotlin.camel).items()
-              if key[0] not in HANDWRITTEN}
-UNREPLACED = deprecations.unreplaced(generate_kotlin.camel)
+# A deprecated method of a handwritten class is handwritten too.
+DEPRECATED, UNREPLACED = ({key: value for key, value in table.items() if key[0] not in HANDWRITTEN}
+                          for table in (deprecations.by_name(generate_kotlin.camel),
+                                        deprecations.unreplaced(generate_kotlin.camel)))
 
 MEMBER = re.compile(r"^  (static )?([A-Za-z][\w.<>?]*) (\w+)\((.*)\) \{$", re.M)
 

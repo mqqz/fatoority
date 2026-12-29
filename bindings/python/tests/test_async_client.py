@@ -19,7 +19,7 @@ import pytest
 
 import fatoora
 from fatoora import (AsyncZatcaClient, ComplianceCsid, ComplianceRequired, Config, CsrProperties, Environment,
-                     InvoiceOutcome, ProductionCsid, Renewed, ReportingStatus, SignedInvoice, SigningKey,
+                     HttpResponse, InvoiceOutcome, ProductionCsid, Renewed, ReportingStatus, SignedInvoice, SigningKey,
                      ZatcaClient)
 from fatoora.errors import ApiError, InvalidInputError, NetworkError, ParseError, UnauthorizedError
 from test_api_responses import OVERSIZED, Gateway, gateway, raw_gateway
@@ -640,7 +640,7 @@ def test_stored_responses_decode_like_the_client(monkeypatch, operation, name, a
 
         with gateway(monkeypatch, status, body), ZatcaClient(Config(ENV), endpoint=Gateway.endpoint) as client:
             live = interpret(lambda: getattr(client, name)(*arguments(), **options))
-        stored = interpret(lambda: fatoora.ValidationResponse.decode_response(operation, status, body.encode()))
+        stored = interpret(lambda: fatoora.ValidationResponse.decode_response(operation, HttpResponse(status, {}, body.encode())))
         assert stored == live
 
 
@@ -648,12 +648,12 @@ def test_stored_credential_responses_keep_their_environment_and_kind():
     env = Environment.SIMULATION
     issued = CSID_BODY.encode()
     provisional = issued.replace(b"ISSUED", b"NOT_COMPLIANT")
-    renewed = fatoora.decode_renewal_response(env, 200, issued)
-    required = fatoora.decode_renewal_response(env, 428, provisional)
+    renewed = fatoora.decode_renewal_response(env, HttpResponse(200, {}, issued))
+    required = fatoora.decode_renewal_response(env, HttpResponse(428, {}, provisional))
     assert isinstance(renewed, Renewed) and isinstance(required, ComplianceRequired)
     for kind, credentials in [
-        (ComplianceCsid, ComplianceCsid.decode_response(env, 200, issued)),
-        (ProductionCsid, ProductionCsid.decode_response(env, 200, issued)),
+        (ComplianceCsid, ComplianceCsid.decode_response(env, HttpResponse(200, {}, issued))),
+        (ProductionCsid, ProductionCsid.decode_response(env, HttpResponse(200, {}, issued))),
         (ProductionCsid, renewed.credentials),
         (ComplianceCsid, required.credentials),
     ]:
@@ -661,15 +661,40 @@ def test_stored_credential_responses_keep_their_environment_and_kind():
         assert credentials.env is env
         assert credentials.secret == "issued-secret"
     with pytest.raises(ApiError) as error:
-        ProductionCsid.decode_response(env, 428, provisional)
+        ProductionCsid.decode_response(env, HttpResponse(428, {}, provisional))
     assert "issued-secret" not in str(error.value)
     with pytest.raises(ValueError):
-        fatoora.ValidationResponse.decode_response(9, 200, b"")
+        fatoora.ValidationResponse.decode_response(9, HttpResponse(200, {}, b""))
     # The enums are integers, so a swapped one would be read as another member.
     with pytest.raises(TypeError, match="expected InvoiceOperation"):
-        fatoora.ValidationResponse.decode_response(Environment.PRODUCTION, 200, INVOICE_BODY.encode())
+        fatoora.ValidationResponse.decode_response(Environment.PRODUCTION, HttpResponse(200, {}, INVOICE_BODY.encode()))
     for decode in (ComplianceCsid.decode_response, ProductionCsid.decode_response, fatoora.decode_renewal_response):
         with pytest.raises(TypeError, match="expected Environment"):
-            decode(fatoora.InvoiceOperation.CLEARANCE, 200, issued)
+            decode(fatoora.InvoiceOperation.CLEARANCE, HttpResponse(200, {}, issued))
         with pytest.raises(ValueError):
-            decode(9, 200, issued)
+            decode(9, HttpResponse(200, {}, issued))
+        with pytest.raises(TypeError, match="expected HttpResponse, got bytes"):
+            decode(env, issued)
+
+
+@pytest.mark.parametrize("decode, transient", [
+    (ComplianceCsid.decode_response, False),
+    (ProductionCsid.decode_response, True),
+    (fatoora.decode_renewal_response, False),
+])
+def test_stored_credentials_keep_the_headers_and_what_is_missing(decode, transient):
+    body = CSID_BODY.encode()
+    with pytest.raises(ApiError) as refused:
+        decode(ENV, HttpResponse(429, {"Retry-After": "120"}, b""))
+    assert refused.value.retry_after.total_seconds() == 120
+    assert refused.value.is_transient is transient
+    # They look like a whole answer, and the credentials in them are not used.
+    lost = "api_credentials_response_lost"
+    for response, type_, again in [
+        (HttpResponse(200, {}, body, is_complete=False), "api_response_read", transient),
+        (HttpResponse(200, {}, body, exceeded_limit=16), "api_response_too_large", False),
+    ]:
+        with pytest.raises(NetworkError) as error:
+            decode(ENV, response)
+        assert error.value.details["type"] == (type_ if transient else lost)
+        assert error.value.is_transient is again

@@ -136,6 +136,40 @@ TIME_DOCS = {
 }
 # KDoc that names the Kotlin exceptions, keyed by (class, raw method). It replaces the FFI's.
 METHOD_DOCS = {
+    ("ValidationResponse", "decodeResponse"): """/**
+ * Decode the response to [operation], for example one stored before a restart, with
+ * [ZatcaHttpResponse.create].
+ *
+ * The result is the same as from the client or the prepared request. A status or operation
+ * inside the body is ignored. An incomplete response is never accepted and never a duplicate.
+ *
+ * @throws NetworkException if the body matters and is not complete. For other statuses, such
+ *   as HTTP 503, the exception is that of the status.
+ */
+""",
+    ("ComplianceCsid", "decodeResponse"): """/**
+ * Decode the response to a request for compliance credentials, for example one stored before a
+ * restart, with [ZatcaHttpResponse.create].
+ *
+ * The result is the same as from the client or the prepared request. [environment] is the one
+ * the request went to: the response does not say it. The body has the token and secret, so
+ * protect it like the credentials.
+ *
+ * @throws NetworkException if the body has the credentials and is not complete.
+ */
+""",
+    ("ProductionCsid", "decodeResponse"): """/**
+ * Decode the response to a first request for production credentials, for example one stored
+ * before a restart, with [ZatcaHttpResponse.create]. Decode a renewal with
+ * [RenewalOutcome.decodeResponse] instead.
+ *
+ * The result is the same as from the client or the prepared request. [environment] is the one
+ * the request went to: the response does not say it. The body has the token and secret, so
+ * protect it like the credentials.
+ *
+ * @throws NetworkException if the body has the credentials and is not complete.
+ */
+""",
     ("ZatcaClient", "renewCsid"): """/**
  * Renew production credentials with a new CSR and one-time password.
  *
@@ -217,16 +251,6 @@ RENAMED_METHODS = {
  */
 """),
     ("InvoiceBuilder", "setIssueDatetimeRfc3339"): ("setIssueDatetime", TIME_DOCS["InvoiceBuilder", "setIssueDatetimeRfc3339"]),
-    ("ValidationResponse", "decodeHttpResponse"): ("decodeResponse", """/**
- * Decode the response to [operation], also if its body is not complete, by the same rules as
- * the prepared request. Use it for a stored response, with [ZatcaHttpResponse.create].
- *
- * An incomplete response is never accepted and never a duplicate.
- *
- * @throws NetworkException if the body matters and is not complete. For other statuses, such
- *   as HTTP 503, the exception is that of the status.
- */
-"""),
 } | {("ZatcaClient", f"send{kind}Request"): ("send", f"""/**
  * Send a prepared request once and return the response as it arrived, whatever its status
  * is. Store it, then pass it to [{kind}Request.decodeResponse].
@@ -263,8 +287,8 @@ fun validateZatca(xml: String, options: ZatcaValidationOptions? = null): ZatcaVa
     validateZatcaWithPreviousInvoiceHash(xml, options?.previousInvoiceHash, options?.evaluatedAt?.let(::timeText))""",
     "ZatcaHttpResponse": """/**
  * A response that you received with your own HTTP client or stored, or for a test. Pass it
- * to `decodeResponse` of the request or of [ValidationResponse]. With its headers, an
- * exception has [FatooraException.retryAfter], which `decode(status, body)` cannot know.
+ * to `decodeResponse` of the request, or of [ValidationResponse], [ComplianceCsid],
+ * [ProductionCsid] or [RenewalOutcome]. With its headers, an exception has [FatooraException.retryAfter].
  *
  * @param headers The values of each header, such as `response.headers().map()` of the Java
  *   HTTP client or `response.headers.toMultimap()` of OkHttp. The null key that

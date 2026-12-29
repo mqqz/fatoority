@@ -32,7 +32,7 @@ static void Store(InvoiceOperation operation, ZatcaHttpResponse response)
 }
 
 // Reads the answer again. This needs no client, invoice or credentials. An incomplete answer
-// throws the same exception as before, and never gives the outcome of the part that arrived.
+// throws the same kind of exception as before, and never gives the outcome of the part that arrived.
 static ValidationResponse Load()
 {
     string[] details = File.ReadAllText("response.txt").Split(' ');

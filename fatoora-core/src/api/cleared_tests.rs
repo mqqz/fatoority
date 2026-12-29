@@ -1,6 +1,6 @@
 use super::*;
 use crate::ErrorKind;
-use crate::api::InvoiceOutcome;
+use crate::api::{HttpResponse, InvoiceOutcome};
 use crate::invoice::validation::integrity::cleared::qr_code;
 use crate::invoice::xml::canonicalize::properties_preimage;
 use ClearedInvoiceProblem as Problem;
@@ -20,8 +20,11 @@ fn submitted() -> SignedInvoice {
 
 fn decode(status: u16, body: &Value) -> ValidationResponse {
     let body = body.to_string();
-    ValidationResponse::decode_response(InvoiceOperation::Clearance, status, body.as_bytes())
-        .unwrap()
+    ValidationResponse::decode_response(
+        InvoiceOperation::Clearance,
+        &HttpResponse::new(status, [], body.as_bytes()),
+    )
+    .unwrap()
 }
 
 fn sandbox() -> ValidationResponse {
@@ -219,7 +222,10 @@ fn a_duplicate_that_cannot_be_read_is_an_error() {
     };
     let clearance = InvoiceOperation::Clearance;
     let duplicate = |body: &str| {
-        let decoded = ValidationResponse::decode_response(clearance, 208, body.as_bytes());
+        let decoded = ValidationResponse::decode_response(
+            clearance,
+            &HttpResponse::new(208, [], body.as_bytes()),
+        );
         let response = decoded.unwrap();
         assert_eq!(response.outcome(), InvoiceOutcome::Duplicate, "{body}");
         response
@@ -268,7 +274,9 @@ fn a_duplicate_that_cannot_be_read_is_an_error() {
     // A report never has one.
     let reporting = InvoiceOperation::Reporting;
     for body in [&b"<html>"[..], br#"{"clearedInvoice":5}"#] {
-        let response = ValidationResponse::decode_response(reporting, 409, body).unwrap();
+        let response =
+            ValidationResponse::decode_response(reporting, &HttpResponse::new(409, [], body))
+                .unwrap();
         assert_eq!(response.cleared_invoice_xml().unwrap(), None);
     }
 }
@@ -279,14 +287,20 @@ fn only_an_accepted_clearance_has_a_cleared_invoice() {
     let xml = sandbox_xml();
     let encoded = body(&xml).to_string();
     for operation in [InvoiceOperation::Reporting, InvoiceOperation::Compliance] {
-        let response =
-            ValidationResponse::decode_response(operation, 200, encoded.as_bytes()).unwrap();
+        let response = ValidationResponse::decode_response(
+            operation,
+            &HttpResponse::new(200, [], encoded.as_bytes()),
+        )
+        .unwrap();
         let error = response.match_cleared_invoice(&submitted).unwrap_err();
         assert_eq!(problem(&error), Problem::NotClearance);
         assert_eq!(error.kind(), ErrorKind::Parse);
     }
     // Without an invoice too: only an accepted clearance gives `None`.
-    let duplicate = ValidationResponse::decode_response(InvoiceOperation::Reporting, 409, b"");
+    let duplicate = ValidationResponse::decode_response(
+        InvoiceOperation::Reporting,
+        &HttpResponse::new(409, [], b""),
+    );
     let error = duplicate.unwrap().match_cleared_invoice(&submitted);
     assert_eq!(problem(&error.unwrap_err()), Problem::NotClearance);
     let detached: ValidationResponse = serde_json::from_str(&encoded).unwrap();

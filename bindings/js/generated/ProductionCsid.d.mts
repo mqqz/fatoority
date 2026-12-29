@@ -2,6 +2,7 @@
 import type { BindingError } from "./BindingError.mjs"
 import type { Certificate } from "./Certificate.mjs"
 import type { Environment } from "./Environment.mjs"
+import type { HttpResponse } from "./HttpResponse.mjs"
 import type { pointer, codepoint } from "./diplomat-runtime.mjs";
 
 
@@ -16,13 +17,13 @@ export class ProductionCsid {
     static new_(environment: Environment, requestId: string | null, token: string, secret: string): ProductionCsid;
 
     /**
-     * Decode the response to a first production credential request from its HTTP
-     * status and body, for example one stored before a restart. Decode a renewal
-     * with `RenewalOutcome` instead. `environment` is the one the request went to:
-     * the response does not say it. The body has the token and secret, so protect
-     * it like the credentials.
+     * Decode the response to a first production credential request, for example one stored
+     * before a restart. Decode a renewal with `RenewalOutcome` instead.
+     * `environment` is the one the request went to: the response does not say it. An error
+     * status is read from the status alone if the body is not complete. The body has the
+     * token and secret, so protect it like the credentials.
      */
-    static decodeResponse(environment: Environment, status: number, body: Array<number>): ProductionCsid;
+    static decodeResponse(environment: Environment, response: HttpResponse): ProductionCsid;
 
     env(): Environment;
 

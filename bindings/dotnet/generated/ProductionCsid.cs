@@ -85,24 +85,37 @@ public partial class ProductionCsid: IDisposable
         }
     }
 
+    /// <summary>
+    /// Decode the response to a first request for production credentials, for example one stored before
+    /// a restart, with <see cref="ZatcaHttpResponse.Create"/>. <paramref name="environment"/> is the one the
+    /// request went to: the response does not say it. The body has the token and secret, so protect it like
+    /// the credentials. If the part with them is missing, this throws a <see cref="NetworkException"/>.
+    /// Decode a renewal with <see cref="RenewalOutcome.DecodeResponse"/> instead.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ProductionCsid</c> allocated on Rust side.
     /// </returns>
-    public static ProductionCsid DecodeResponse(ZatcaEnvironment environment, ushort status, byte[] body)
+    public static ProductionCsid DecodeResponse(ZatcaEnvironment environment, ZatcaHttpResponse response)
     {
         if (!Enum.IsDefined(environment)) throw new ArgumentOutOfRangeException(nameof(environment));
         unsafe
         {
-            if (body == null) throw new ArgumentNullException(nameof(body));
-            fixed (byte* bodyPtr = body)
+            if (response == null) throw new ArgumentNullException(nameof(response));
+            BorrowLease<Raw.ZatcaHttpResponse>? responseLease = null;
+            try
             {
-                var result = Raw.ProductionCsid.DecodeResponse(environment, status, new DiplomatSliceU8 { Ptr = bodyPtr, Len = (nuint)body.Length });
+                responseLease = response._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ProductionCsid.DecodeResponse(environment, responseLease!.Ptr);
                 if (!result.IsOk)
                 {
                     throw FatooraException.FromNative(new BindingError(result.Err));
                 }
                 return new ProductionCsid(result.Ok);
+            }
+            finally
+            {
+                responseLease?.Release();
             }
         }
     }

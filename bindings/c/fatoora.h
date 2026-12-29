@@ -508,9 +508,7 @@ FatooraStatus fatoora_compliance_csid_new(FatooraEnvironment environment,
     FatooraComplianceCsid **out,
     FatooraError **error);
 FatooraStatus fatoora_compliance_csid_decode_response(FatooraEnvironment environment,
-    uint16_t status,
-    const uint8_t *body,
-    size_t body_len,
+    const FatooraHttpResponse *response,
     FatooraComplianceCsid **out,
     FatooraError **error);
 FatooraStatus fatoora_compliance_csid_env(const FatooraComplianceCsid *self,
@@ -544,6 +542,7 @@ FatooraStatus fatoora_compliance_request_body(const FatooraComplianceRequest *se
 FatooraStatus fatoora_compliance_request_env(const FatooraComplianceRequest *self,
     FatooraEnvironment *out,
     FatooraError **error);
+/* Deprecated: Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
 FatooraStatus fatoora_compliance_request_decode(const FatooraComplianceRequest *self,
     uint16_t status,
     const uint8_t *body,
@@ -1074,6 +1073,7 @@ FatooraStatus fatoora_invoice_request_body(const FatooraInvoiceRequest *self,
 FatooraStatus fatoora_invoice_request_operation(const FatooraInvoiceRequest *self,
     FatooraInvoiceOperation *out,
     FatooraError **error);
+/* Deprecated: Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
 FatooraStatus fatoora_invoice_request_decode(const FatooraInvoiceRequest *self,
     uint16_t status,
     const uint8_t *body,
@@ -1403,9 +1403,7 @@ FatooraStatus fatoora_production_csid_new(FatooraEnvironment environment,
     FatooraProductionCsid **out,
     FatooraError **error);
 FatooraStatus fatoora_production_csid_decode_response(FatooraEnvironment environment,
-    uint16_t status,
-    const uint8_t *body,
-    size_t body_len,
+    const FatooraHttpResponse *response,
     FatooraProductionCsid **out,
     FatooraError **error);
 FatooraStatus fatoora_production_csid_env(const FatooraProductionCsid *self,
@@ -1439,6 +1437,7 @@ FatooraStatus fatoora_production_request_body(const FatooraProductionRequest *se
 FatooraStatus fatoora_production_request_env(const FatooraProductionRequest *self,
     FatooraEnvironment *out,
     FatooraError **error);
+/* Deprecated: Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
 FatooraStatus fatoora_production_request_decode(const FatooraProductionRequest *self,
     uint16_t status,
     const uint8_t *body,
@@ -1472,9 +1471,7 @@ FatooraStatus fatoora_public_key_to_sec1(const FatooraPublicKey *self,
     FatooraError **error);
 void fatoora_public_key_free(FatooraPublicKey *self);
 FatooraStatus fatoora_renewal_outcome_decode_response(FatooraEnvironment environment,
-    uint16_t status,
-    const uint8_t *body,
-    size_t body_len,
+    const FatooraHttpResponse *response,
     FatooraRenewalOutcome **out,
     FatooraError **error);
 FatooraStatus fatoora_renewal_outcome_compliance_csid(const FatooraRenewalOutcome *self,
@@ -1499,6 +1496,7 @@ FatooraStatus fatoora_renewal_request_body(const FatooraRenewalRequest *self,
 FatooraStatus fatoora_renewal_request_env(const FatooraRenewalRequest *self,
     FatooraEnvironment *out,
     FatooraError **error);
+/* Deprecated: Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
 FatooraStatus fatoora_renewal_request_decode(const FatooraRenewalRequest *self,
     uint16_t status,
     const uint8_t *body,
@@ -1638,12 +1636,6 @@ FatooraStatus fatoora_validation_message_status_raw(const FatooraValidationMessa
     FatooraError **error);
 void fatoora_validation_message_free(FatooraValidationMessage *self);
 FatooraStatus fatoora_validation_response_decode_response(FatooraInvoiceOperation operation,
-    uint16_t status,
-    const uint8_t *body,
-    size_t body_len,
-    FatooraValidationResponse **out,
-    FatooraError **error);
-FatooraStatus fatoora_validation_response_decode_http_response(FatooraInvoiceOperation operation,
     const FatooraHttpResponse *response,
     FatooraValidationResponse **out,
     FatooraError **error);

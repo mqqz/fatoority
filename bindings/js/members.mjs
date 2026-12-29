@@ -71,7 +71,6 @@ export const hostTimeMethods = {
 export const checkedArguments = {
   Certificate: { 'static fromDer': { 0: 'bytes' } },
   ChainPosition: { 'static after': { 0: 'u64' } },
-  ComplianceCsid: { 'static decodeResponse': { 1: 'status', 2: 'bytes' } },
   ComplianceRequest: { decode: { 0: 'status', 1: 'bytes' } },
   Csr: { 'static fromDer': { 0: 'bytes' } },
   HttpResponse: { 'static interrupted': { 0: 'status', 2: 'bytes' }, 'static received': { 0: 'status', 2: 'bytes' }, 'static tooLarge': { 0: 'status', 2: 'bytes' } },
@@ -81,13 +80,10 @@ export const checkedArguments = {
   PendingCsrSignature: { finishDer: { 0: 'bytes' }, finishRaw: { 0: 'bytes' } },
   PendingInvoiceSignature: { finishDer: { 0: 'bytes' }, finishRaw: { 0: 'bytes' } },
   PendingXmlSignature: { finishDer: { 0: 'bytes' }, finishRaw: { 0: 'bytes' } },
-  ProductionCsid: { 'static decodeResponse': { 1: 'status', 2: 'bytes' } },
   ProductionRequest: { decode: { 0: 'status', 1: 'bytes' } },
   PublicKey: { 'static fromSec1': { 0: 'bytes' }, 'static fromSpkiDer': { 0: 'bytes' } },
-  RenewalOutcome: { 'static decodeResponse': { 1: 'status', 2: 'bytes' } },
   RenewalRequest: { decode: { 0: 'status', 1: 'bytes' } },
   SigningKey: { 'static fromDer': { 0: 'bytes' } },
-  ValidationResponse: { 'static decodeResponse': { 1: 'status', 2: 'bytes' } },
 };
 
 /** Lists by class and name: the getter of the length, the method for the item at an index, and an enum getter with its value. */

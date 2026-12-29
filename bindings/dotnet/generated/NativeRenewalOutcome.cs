@@ -61,20 +61,26 @@ internal partial class NativeRenewalOutcome: IDisposable
     /// <returns>
     /// A <c>NativeRenewalOutcome</c> allocated on Rust side.
     /// </returns>
-    public static NativeRenewalOutcome DecodeResponse(ZatcaEnvironment environment, ushort status, byte[] body)
+    public static NativeRenewalOutcome DecodeResponse(ZatcaEnvironment environment, ZatcaHttpResponse response)
     {
         if (!Enum.IsDefined(environment)) throw new ArgumentOutOfRangeException(nameof(environment));
         unsafe
         {
-            if (body == null) throw new ArgumentNullException(nameof(body));
-            fixed (byte* bodyPtr = body)
+            if (response == null) throw new ArgumentNullException(nameof(response));
+            BorrowLease<Raw.ZatcaHttpResponse>? responseLease = null;
+            try
             {
-                var result = Raw.RenewalOutcome.DecodeResponse(environment, status, new DiplomatSliceU8 { Ptr = bodyPtr, Len = (nuint)body.Length });
+                responseLease = response._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.RenewalOutcome.DecodeResponse(environment, responseLease!.Ptr);
                 if (!result.IsOk)
                 {
                     throw FatooraException.FromNative(new BindingError(result.Err));
                 }
                 return new NativeRenewalOutcome(result.Ok);
+            }
+            finally
+            {
+                responseLease?.Release();
             }
         }
     }

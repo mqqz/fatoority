@@ -81,17 +81,16 @@ def test_send_and_decode_is_the_same_as_the_call(monkeypatch, client, name):
         direct = client().call(name)
     assert response.retry_after is None
     decoded = request.decode_response(response)
-    again = request.decode(response.status, response.body)
     if body == INVOICE_BODY.encode():
-        stored = ValidationResponse.decode_response(request.operation, response.status, response.body)
-        assert {r.outcome for r in (decoded, again, direct, stored)} == {InvoiceOutcome.ACCEPTED}
+        stored = ValidationResponse.decode_response(request.operation, HttpResponse(response.status, {}, response.body))
+        assert {r.outcome for r in (decoded, direct, stored)} == {InvoiceOutcome.ACCEPTED}
         return
     assert request.env is ENV
     if name == "renew_csid":
-        assert all(isinstance(outcome, Renewed) for outcome in (decoded, again, direct))
-        decoded, again, direct = decoded.credentials, again.credentials, direct.credentials
+        assert all(isinstance(outcome, Renewed) for outcome in (decoded, direct))
+        decoded, direct = decoded.credentials, direct.credentials
     assert type(decoded) is type(direct)
-    assert decoded.secret == again.secret == direct.secret == "issued-secret"
+    assert decoded.secret == direct.secret == "issued-secret"
 
 
 def test_a_prepared_request_shows_no_credentials():
@@ -121,15 +120,11 @@ def test_a_response_from_another_http_client_keeps_its_headers(headers):
     with pytest.raises(ApiError) as caught:
         request.decode_response(response)
     assert caught.value.retry_after == timedelta(seconds=120)
-    # The status and body alone do not say how long to wait.
-    with pytest.raises(ApiError) as caught:
-        request.decode(429, b"later")
-    assert caught.value.retry_after is None
 
 
 def test_a_stored_incomplete_response_is_decoded_without_its_request():
     accepted = b'{"validationResults":{"status":"PASS"},"clearanceStatus":"CLEARED"}'
-    decode, clearance = ValidationResponse.decode_http_response, InvoiceOperation.CLEARANCE
+    decode, clearance = ValidationResponse.decode_response, InvoiceOperation.CLEARANCE
     assert decode(clearance, HttpResponse(200, {}, accepted)).outcome is InvoiceOutcome.ACCEPTED
     assert decode(clearance, HttpResponse(208, {}, b"")).outcome is InvoiceOutcome.DUPLICATE
     # Not the whole answer, even if it looks like one.
@@ -149,7 +144,7 @@ def test_a_stored_incomplete_response_is_decoded_without_its_request():
 
 def test_a_stored_response_keeps_why_it_is_incomplete():
     accepted = b'{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}'
-    decode, reporting = ValidationResponse.decode_http_response, InvoiceOperation.REPORTING
+    decode, reporting = ValidationResponse.decode_response, InvoiceOperation.REPORTING
 
     def restart(response: HttpResponse) -> HttpResponse:
         """What an application stores, and the response that it makes of it later."""
@@ -349,7 +344,7 @@ def test_a_refused_connection_is_unsent(monkeypatch, client):
 ])
 def test_when_to_send_the_same_invoice_again(operation, status, body, expected):
     try:
-        response = ValidationResponse.decode_response(InvoiceOperation[operation], status, body.encode())
+        response = ValidationResponse.decode_response(InvoiceOperation[operation], HttpResponse(status, {}, body.encode()))
     except FatooraError as error:
         assert error.should_resend_to_confirm is expected
         return
@@ -418,7 +413,7 @@ def test_wrong_environment_and_encoding_are_told_apart():
     assert caught.value.details["reason"] == "environment_mismatch" and caught.value.is_unsent
     broken = CSID_BODY.encode().replace(b"issued-secret", b"issued-\xff-secret")
     with pytest.raises(ParseError) as caught:
-        ProductionCsid.decode_response(ENV, 200, broken)
+        ProductionCsid.decode_response(ENV, HttpResponse(200, {}, broken))
     assert caught.value.details["type"] == "api_response_encoding"
     assert "secret" not in str(caught.value)
 
@@ -455,7 +450,7 @@ def test_a_wrong_input_of_a_request_is_unsent(client):
 
 
 def test_reading_an_answer_says_nothing_about_the_request():
-    response = ValidationResponse.decode_response(InvoiceOperation.REPORTING, 200, INVOICE_BODY.encode())
+    response = ValidationResponse.decode_response(InvoiceOperation.REPORTING, HttpResponse(200, {}, INVOICE_BODY.encode()))
     response.close()
     for use in (lambda: response.outcome, lambda: SignedInvoice.from_xml("<nope/>")):
         with pytest.raises(FatooraError) as caught:
@@ -506,5 +501,5 @@ def test_the_documented_example_stores_the_answer(monkeypatch, client):
         loop.close()
     [(operation, response)] = kept
     assert (operation, response.status, response.body) == (InvoiceOperation.REPORTING, 200, body)
-    stored = ValidationResponse.decode_response(operation, response.status, response.body)
+    stored = ValidationResponse.decode_response(operation, HttpResponse(response.status, {}, response.body))
     assert stored.outcome is InvoiceOutcome.ACCEPTED

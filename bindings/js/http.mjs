@@ -1,5 +1,5 @@
 // Internal: the HTTP response of `ZatcaClient.send` and what `decodeResponse` makes of it.
-// patch.mjs installs `decodeResponse` on the prepared requests.
+// patch.mjs installs `decodeResponse` on the prepared requests and on the types it returns.
 import { HttpResponse as NativeResponse } from './generated/index.mjs';
 
 // Set by the class below, which alone can read its private fields.
@@ -110,14 +110,15 @@ export function installDecodeResponse({ prototype }) {
   } });
 }
 
-/** Make `ValidationResponse.decodeHttpResponse` take an `HttpResponse`. */
-export function installDecodeHttpResponse(ValidationResponse) {
-  const native = ValidationResponse.decodeHttpResponse;
-  replaceMethods(ValidationResponse, { decodeHttpResponse(operation, response) {
-    return decode(response, (value) => native.call(this, operation, value));
+/** The same for the static `decodeResponse(context, response)` that needs no request. */
+export function installStaticDecodeResponse(type) {
+  const native = type.decodeResponse;
+  replaceMethods(type, { decodeResponse(context, response) {
+    return decode(response, (value) => native.call(this, context, value));
   } });
 }
 
+// COMPAT(1.0): callers of 0.8 use `decode`; remove it here and in `RETURN_TYPES` of generate_js_facade.py.
 /** Make both decoders of a renewal request return the union of `renewalOutcome`. */
 export function installRenewalOutcome({ prototype }) {
   const { decode: fromStatus, decodeResponse: fromResponse } = prototype;

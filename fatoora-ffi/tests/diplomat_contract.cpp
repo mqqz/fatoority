@@ -57,6 +57,10 @@ static auto builder() {
     return b;
 }
 
+static std::unique_ptr<fatoora::HttpResponse> answered(uint16_t status, diplomat::span<const uint8_t> body) {
+    return fatoora::HttpResponse::new_(status, body).ok().value();
+}
+
 static void invoice_contract() {
     const auto standard = fatoora::VatCategory::Standard;
     auto b = builder();
@@ -196,7 +200,7 @@ static void crypto_contract() {
     assert(own->add_header("Retry-After", "120").is_ok());
     assert(own->retry_after_seconds() == 120u && own->is_complete());
     assert(own->mark_incomplete().is_ok() && !own->is_complete());
-    auto cut = fatoora::ValidationResponse::decode_http_response(fatoora::InvoiceOperation::Reporting, *own).err().value();
+    auto cut = fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Reporting, *own).err().value();
     assert(cut->retry_after_seconds() == 120u && cut->should_resend_to_confirm());
     auto client_config = fatoora::Config::new_(fatoora::Environment::NonProduction).ok().value();
     auto offline = fatoora::ZatcaClient::new_(*client_config).ok().value();
@@ -260,8 +264,7 @@ static void cleared_contract(const std::string &fixture) {
     const auto folder = fixture.substr(0, fixture.rfind('/')) + "/../../../clearance/";
     auto submitted = fatoora::SignedInvoice::from_xml(read_file(folder + "submitted.xml")).ok().value();
     auto decode = [](uint16_t status, const std::string &body) {
-        return fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Clearance, status,
-            {reinterpret_cast<const uint8_t *>(body.data()), body.size()}).ok().value();
+        return fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Clearance, *answered(status, {reinterpret_cast<const uint8_t *>(body.data()), body.size()})).ok().value();
     };
     const auto body = read_file(folder + "synthetic-200.json");
     auto response = decode(208, body);
@@ -281,8 +284,7 @@ static void cleared_contract(const std::string &fixture) {
     assert(decode(208, "{}")->match_cleared_invoice(*submitted).ok().value() == nullptr);
     const auto disabled = read_file(folder + "specification-303.json");
     for (const auto operation : {fatoora::InvoiceOperation::Clearance, fatoora::InvoiceOperation::StandardReporting}) {
-        auto error = fatoora::ValidationResponse::decode_response(operation, 303,
-            {reinterpret_cast<const uint8_t *>(disabled.data()), disabled.size()}).err().value();
+        auto error = fatoora::ValidationResponse::decode_response(operation, *answered(303, {reinterpret_cast<const uint8_t *>(disabled.data()), disabled.size()})).err().value();
         assert(error->code() == 10 && error->http_status() == 303);
         assert(error->is_clearance_disabled() == (operation == fatoora::InvoiceOperation::Clearance));
     }
@@ -301,17 +303,17 @@ static void request_contract() {
     assert(!error->http_status().has_value() && !error->retry_after_seconds().has_value());
     assert(!error->should_resend_to_confirm());
     const uint8_t html[] = {'<', 'p', '>'};
-    auto unread = fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Reporting, 200, html).err().value();
+    auto unread = fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Reporting, *answered(200, html)).err().value();
     assert(unread->should_resend_to_confirm() && !unread->is_transient());
     assert(!unread->outcome().has_value());
     // A rejection has the same outcome with HTTP 400 as with HTTP 200.
     const std::string_view rejected = R"({"validationResults":{"status":"ERROR"},"reportingStatus":"NOT_REPORTED"})";
     const diplomat::span<const uint8_t> body(reinterpret_cast<const uint8_t *>(rejected.data()), rejected.size());
-    auto refused = fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Reporting, 400, body).err().value();
+    auto refused = fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Reporting, *answered(400, body)).err().value();
     assert(refused->outcome() == fatoora::InvoiceOutcome::Rejected);
-    auto answered = fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Reporting, 200, body).ok().value();
-    assert(answered->outcome() == fatoora::InvoiceOutcome::Rejected);
-    assert(answered->ensure_accepted().err().value()->outcome() == fatoora::InvoiceOutcome::Rejected);
+    auto rejected_answer = fatoora::ValidationResponse::decode_response(fatoora::InvoiceOperation::Reporting, *answered(200, body)).ok().value();
+    assert(rejected_answer->outcome() == fatoora::InvoiceOutcome::Rejected);
+    assert(rejected_answer->ensure_accepted().err().value()->outcome() == fatoora::InvoiceOutcome::Rejected);
 }
 
 int main(int argc, char **argv) {

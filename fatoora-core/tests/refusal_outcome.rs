@@ -1,6 +1,8 @@
 //! The response that an error keeps has the same decision as the error: never accepted.
 
-use fatoora_core::api::{InvoiceOperation, InvoiceOutcome, ValidationResponse, ZatcaError};
+use fatoora_core::api::{
+    HttpResponse, InvoiceOperation, InvoiceOutcome, ValidationResponse, ZatcaError,
+};
 use {InvoiceOperation::*, InvoiceOutcome::*};
 
 const ACCEPTED: &str = r#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED","clearanceStatus":"CLEARED"}"#;
@@ -12,8 +14,11 @@ fn refusal(
     status: u16,
     body: &str,
 ) -> (Option<InvoiceOutcome>, InvoiceOutcome, bool) {
-    let error = ValidationResponse::decode_response(operation, status, body.as_bytes())
-        .expect_err("an error status");
+    let error = ValidationResponse::decode_response(
+        operation,
+        &HttpResponse::new(status, [], body.as_bytes()),
+    )
+    .expect_err("an error status");
     let (outcome, resend) = (error.outcome(), error.should_resend_to_confirm());
     let ZatcaError::Response(http) = error else {
         panic!("{operation:?} {status}: {error:?}")
@@ -63,8 +68,11 @@ fn a_refusal_cannot_look_accepted_through_the_nested_response() {
 fn only_the_duplicate_status_of_the_operation_is_a_duplicate() {
     for body in [ACCEPTED, REJECTED, ""] {
         for (operation, status) in [(Reporting, 409), (Clearance, 208)] {
-            let response =
-                ValidationResponse::decode_response(operation, status, body.as_bytes()).unwrap();
+            let response = ValidationResponse::decode_response(
+                operation,
+                &HttpResponse::new(status, [], body.as_bytes()),
+            )
+            .unwrap();
             assert_eq!(response.outcome(), Duplicate, "{operation:?} {body}");
             response.ensure_accepted().unwrap();
         }
@@ -83,7 +91,11 @@ fn a_success_status_is_what_the_body_says() {
     for operation in [Reporting, StandardReporting, Clearance, Compliance] {
         for status in [200, 202] {
             let decode = |body: &str| {
-                ValidationResponse::decode_response(operation, status, body.as_bytes()).unwrap()
+                ValidationResponse::decode_response(
+                    operation,
+                    &HttpResponse::new(status, [], body.as_bytes()),
+                )
+                .unwrap()
             };
             assert_eq!(decode(ACCEPTED).outcome(), Accepted);
             assert_eq!(decode(REJECTED).outcome(), Rejected);

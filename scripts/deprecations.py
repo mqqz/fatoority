@@ -21,6 +21,10 @@ UNREPLACED = {
         "Remove the call. It has no effect: every line has its own VAT category.",
     ("InvoiceData", "vat_category"):
         "Read the VAT breakdown of the totals. This is only the category of the first line.",
+} | {
+    (f"{kind}Request", "decode"):
+        "Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait."
+    for kind in ("Compliance", "Invoice", "Production", "Renewal")
 }
 
 

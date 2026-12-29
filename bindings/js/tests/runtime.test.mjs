@@ -15,6 +15,8 @@ const loadFixture = (path) => readFileSync(new URL(`../../../fatoora-core/tests/
 const config = sdk.Config.create(sdk.Environment.NonProduction);
 const ccsid = () => sdk.ComplianceCsid.create(sdk.Environment.NonProduction, '123', 'token', 'secret');
 const pcsid = () => sdk.ProductionCsid.create(sdk.Environment.NonProduction, null, 'token', 'secret');
+/** An answer that the application stored: its status and its whole body. */
+const answered = (status, body) => new sdk.HttpResponse(status, {}, body);
 const invoice = () => sdk.SignedInvoice.fromXml(loadFixture('sdk-parity/cases/simplified-invoice/sdk-signed.xml'));
 const credentialsBody = { requestID: 123, binarySecurityToken: 'new-token', secret: 'new-secret' };
 const validationBody = { validationResults: { status: 'PASS' }, reportingStatus: 'REPORTED' };
@@ -347,7 +349,7 @@ test('prepared request retains context after invoice consumption and WASM memory
   wasm.memory.grow(1);
   for (let i = 0; i < 20; i++) sdk.SigningKey.generate();
   assert.equal(JSON.parse(Buffer.from(request.body().toUint8Array()).toString()).invoiceHash, original.invoiceHash);
-  const result = request.decode(200, new TextEncoder().encode(JSON.stringify(validationBody)));
+  const result = request.decodeResponse(answered(200, new TextEncoder().encode(JSON.stringify(validationBody))));
   assert.equal(result.httpStatus, 200);
   assert.equal(result.outcome.value, 'Accepted');
   assert.equal(result.reportingStatus, sdk.ReportingStatus.Reported);
@@ -355,11 +357,11 @@ test('prepared request retains context after invoice consumption and WASM memory
   assert.equal(result.validationResults().status, sdk.ValidationStatus.Pass);
   assert.equal(result.clearanceStatus, null);
   assert.equal(result.clearanceStatusRaw, null);
-  const unknown = request.decode(200, [...Buffer.from(JSON.stringify({validationResults: {status: 'PARTIAL'}, reportingStatus: 'LATER'}))]);
+  const unknown = request.decodeResponse(answered(200, Buffer.from(JSON.stringify({validationResults: {status: 'PARTIAL'}, reportingStatus: 'LATER'}))));
   assert.equal(unknown.reportingStatus, sdk.ReportingStatus.Unknown);
   assert.equal(unknown.reportingStatusRaw, 'LATER');
   assert.equal(unknown.validationResults().status, sdk.ValidationStatus.Unknown);
-  const decode = (body) => request.decode(200, [...Buffer.from(JSON.stringify({validationResults: {}, ...body}))]);
+  const decode = (body) => request.decodeResponse(answered(200, Buffer.from(JSON.stringify({validationResults: {}, ...body}))));
   assert.equal(result.clearedInvoiceXml, null);
   assert.equal(decode({clearedInvoice: Buffer.from('<Invoice/>').toString('base64')}).clearedInvoiceXml, '<Invoice/>');
   assert.throws(() => decode({clearedInvoice: '!!!'}).clearedInvoiceXml, e => e instanceof sdk.ClearedInvoiceError && e.reason === 'invalid_base64');
@@ -418,7 +420,7 @@ test('all credential operations share Rust decoding; a renewal says what comes n
     assert.ok(renewed.credentials instanceof sdk.ProductionCsid);
     assert.equal(renewed.credentials.secret, 'new-secret');
   }
-  assert.equal(request.decode(428, new TextEncoder().encode(JSON.stringify(provisional))).kind, 'ComplianceRequired');
+  assert.equal(request.decodeResponse(answered(428, new TextEncoder().encode(JSON.stringify(provisional)))).kind, 'ComplianceRequired');
   assert.equal(new Headers(calls[0].init.headers).get('otp'), '123456');
   assert.equal(calls[1].init.method, 'PATCH');
 });
@@ -428,7 +430,7 @@ test('a cleared invoice is matched with the submitted one', () => {
   const submitted = sdk.SignedInvoice.fromXml(loadFixture('clearance/submitted.xml'));
   const synthetic = loadFixture('clearance/synthetic-200.json');
   const decode = (body, status = 200, operation = sdk.InvoiceOperation.Clearance) =>
-    sdk.ValidationResponse.decodeResponse(operation, status, bytes(body));
+    sdk.ValidationResponse.decodeResponse(operation, answered(status, bytes(body)));
   for (const [status, body] of [[202, loadFixture('clearance/sandbox-202.json')], [208, synthetic]]) {
     const cleared = decode(body, status).matchClearedInvoice(submitted);
     assert.equal(cleared.xml, Buffer.from(JSON.parse(body).clearedInvoice, 'base64').toString());
@@ -471,30 +473,51 @@ test('stored responses decode without the client, the invoice or the credentials
   const forged = bytes({ ...validationBody, http_status: 409, operation: 'Clearance' });
   const sent = new sdk.ZatcaClient(config, { fetch: async () => new Response(forged) });
   const live = await sent.reportSimplifiedInvoice(invoice(), pcsid());
-  const stored = sdk.ValidationResponse.decodeResponse(Reporting, 200, forged);
+  const stored = sdk.ValidationResponse.decodeResponse(Reporting, answered(200, forged));
   assert.equal(stored.httpStatus, 200);
   assert.equal(stored.outcome, live.outcome);
   assert.equal(stored.outcome, sdk.InvoiceOutcome.Accepted);
   // The name is enough to store the operation.
   const { value } = Reporting;
   assert.equal(value, 'Reporting');
-  assert.equal(sdk.ValidationResponse.decodeResponse(sdk.InvoiceOperation[value], 409, new Uint8Array()).outcome, sdk.InvoiceOutcome.Duplicate);
-  assert.throws(() => sdk.ValidationResponse.decodeResponse(Clearance, 409, new Uint8Array()), e => e instanceof sdk.ApiError && e.details.http_status === 409);
-  assert.throws(() => sdk.ValidationResponse.decodeResponse(Compliance, 200, new Uint8Array()), sdk.ParseError);
+  assert.equal(sdk.ValidationResponse.decodeResponse(sdk.InvoiceOperation[value], answered(409, new Uint8Array())).outcome, sdk.InvoiceOutcome.Duplicate);
+  assert.throws(() => sdk.ValidationResponse.decodeResponse(Clearance, answered(409, new Uint8Array())), e => e instanceof sdk.ApiError && e.details.http_status === 409);
+  assert.throws(() => sdk.ValidationResponse.decodeResponse(Compliance, answered(200, new Uint8Array())), sdk.ParseError);
 
   const env = sdk.Environment.Simulation;
   const issued = bytes({ ...credentialsBody, dispositionMessage: 'ISSUED' });
   for (const credentials of [
-    sdk.ComplianceCsid.decodeResponse(env, 200, issued),
-    sdk.ProductionCsid.decodeResponse(env, 200, issued),
-    sdk.decodeRenewalResponse(env, 200, issued).credentials,
+    sdk.ComplianceCsid.decodeResponse(env, answered(200, issued)),
+    sdk.ProductionCsid.decodeResponse(env, answered(200, issued)),
+    sdk.decodeRenewalResponse(env, answered(200, issued)).credentials,
   ]) {
     assert.equal(credentials.env, env);
     assert.equal(credentials.secret, 'new-secret');
   }
   const provisional = bytes({ ...credentialsBody, dispositionMessage: 'NOT_COMPLIANT' });
-  assert.equal(sdk.decodeRenewalResponse(env, 428, provisional).kind, 'ComplianceRequired');
-  assert.throws(() => sdk.ProductionCsid.decodeResponse(env, 428, provisional), (e) => e instanceof sdk.ApiError && !JSON.stringify(e.details).includes('new-secret'));
+  assert.equal(sdk.decodeRenewalResponse(env, answered(428, provisional)).kind, 'ComplianceRequired');
+  assert.throws(() => sdk.ProductionCsid.decodeResponse(env, answered(428, provisional)), (e) => e instanceof sdk.ApiError && !JSON.stringify(e.details).includes('new-secret'));
+});
+
+test('stored credentials keep the headers and what is missing', () => {
+  const env = sdk.Environment.Simulation;
+  const body = new TextEncoder().encode(JSON.stringify({ ...credentialsBody, dispositionMessage: 'ISSUED' }));
+  const slow = new sdk.HttpResponse(429, { 'Retry-After': '120' }, new Uint8Array());
+  // It looks like a whole answer, and the credentials in it are not used.
+  const cut = new sdk.HttpResponse(200, {}, body, { isComplete: false });
+  const tooLarge = new sdk.HttpResponse(200, {}, body, { exceededLimit: 16 });
+  const lost = 'api_credentials_response_lost';
+  for (const [decode, transient, types] of [
+    [sdk.ComplianceCsid.decodeResponse, false, [lost, lost]],
+    [sdk.ProductionCsid.decodeResponse, true, ['api_response_read', 'api_response_too_large']],
+    [sdk.decodeRenewalResponse, false, [lost, lost]],
+    [raw.RenewalOutcome.decodeResponse, false, [lost, lost]],
+  ]) {
+    assert.throws(() => decode(env, slow), (e) => e instanceof sdk.ApiError && e.retryAfterMs === 120_000 && e.isTransient === transient);
+    assert.throws(() => decode(env, cut), (e) => e instanceof sdk.NetworkError && e.details.type === types[0] && e.isTransient === transient);
+    assert.throws(() => decode(env, tooLarge), (e) => e instanceof sdk.NetworkError && e.details.type === types[1] && !e.isTransient);
+    assert.throws(() => decode(env, { status: 200, body }), TypeError);
+  }
 });
 
 test('an impossible status and other byte containers are errors, not other values', () => {
@@ -503,10 +526,10 @@ test('an impossible status and other byte containers are errors, not other value
   const env = sdk.Environment.Simulation;
   const request = raw.ZatcaClient.create(config).prepareReportSimplifiedInvoice(invoice(), pcsid(), null);
   const decoders = [
-    (status, bytes) => sdk.ValidationResponse.decodeResponse(Reporting, status, bytes),
-    (status, bytes) => sdk.ComplianceCsid.decodeResponse(env, status, bytes),
-    (status, bytes) => sdk.ProductionCsid.decodeResponse(env, status, bytes),
-    (status, bytes) => sdk.decodeRenewalResponse(env, status, bytes),
+    (status, bytes) => sdk.ValidationResponse.decodeResponse(Reporting, answered(status, bytes)),
+    (status, bytes) => sdk.ComplianceCsid.decodeResponse(env, answered(status, bytes)),
+    (status, bytes) => sdk.ProductionCsid.decodeResponse(env, answered(status, bytes)),
+    (status, bytes) => sdk.decodeRenewalResponse(env, answered(status, bytes)),
     (status, bytes) => request.decode(status, bytes),
   ];
   for (const decode of decoders) {
@@ -517,7 +540,7 @@ test('an impossible status and other byte containers are errors, not other value
   }
   assert.throws(() => sdk.Certificate.fromDer(new ArrayBuffer(8)), TypeError);
   assert.equal(decoders[0](200, Buffer.from(body)).outcome, sdk.InvoiceOutcome.Accepted);
-  assert.equal(decoders[0](200, [...body]).outcome, sdk.InvoiceOutcome.Accepted);
+  assert.equal(request.decode(200, [...body]).outcome, sdk.InvoiceOutcome.Accepted);
   assert.throws(() => decoders[0](0, body), sdk.ParseError);
 });
 
@@ -870,9 +893,9 @@ test('a standard invoice is reported only after ZATCA says that clearance is dis
   }
 
   const bytes = new TextEncoder().encode(disabled);
-  assert.throws(() => sdk.ValidationResponse.decodeResponse(Clearance, 303, bytes), sdk.ClearanceDisabledError);
-  assert.throws(() => sdk.ValidationResponse.decodeResponse(Reporting, 303, bytes), plain(303));
-  assert.throws(() => sdk.ValidationResponse.decodeResponse(StandardReporting, 409, new Uint8Array()), plain(409));
+  assert.throws(() => sdk.ValidationResponse.decodeResponse(Clearance, answered(303, bytes)), sdk.ClearanceDisabledError);
+  assert.throws(() => sdk.ValidationResponse.decodeResponse(Reporting, answered(303, bytes)), plain(303));
+  assert.throws(() => sdk.ValidationResponse.decodeResponse(StandardReporting, answered(409, new Uint8Array())), plain(409));
   assert.equal(client.prepareReportStandardInvoice(standard, pcsid()).operation, StandardReporting);
   assert.throws(() => client.prepareReportStandardInvoice(invoice(), pcsid()),
     e => e instanceof sdk.InvalidInputError && e.details.reason === 'invoice_not_standard');
@@ -1019,7 +1042,7 @@ test('send keeps the response as it arrived, and the request decodes it', async 
 
 test('a stored incomplete response is decoded without its request', () => {
   const accepted = Buffer.from('{"validationResults":{"status":"PASS"},"clearanceStatus":"CLEARED"}');
-  const decode = (operation, ...parts) => sdk.ValidationResponse.decodeHttpResponse(operation, new sdk.HttpResponse(...parts));
+  const decode = (operation, ...parts) => sdk.ValidationResponse.decodeResponse(operation, new sdk.HttpResponse(...parts));
   const { Clearance, Reporting } = sdk.InvoiceOperation;
   assert.equal(decode(Clearance, 200, {}, accepted).outcome, sdk.InvoiceOutcome.Accepted);
   assert.equal(decode(Clearance, 208, {}, new Uint8Array(), { isComplete: true }).outcome, sdk.InvoiceOutcome.Duplicate);
@@ -1035,7 +1058,7 @@ test('a stored incomplete response is decoded without its request', () => {
   for (const isComplete of [0, 1, null, 'false']) {
     assert.throws(() => new sdk.HttpResponse(200, {}, accepted, { isComplete }), /^TypeError: isComplete must be a boolean/);
   }
-  assert.throws(() => sdk.ValidationResponse.decodeHttpResponse(Clearance, { status: 200, body: accepted }), TypeError);
+  assert.throws(() => sdk.ValidationResponse.decodeResponse(Clearance, { status: 200, body: accepted }), TypeError);
 });
 
 test('a stored response keeps why it is incomplete', () => {
@@ -1048,7 +1071,7 @@ test('a stored response keeps why it is incomplete', () => {
     return new sdk.HttpResponse(status, headers, response.body, { isComplete, exceededLimit });
   };
   const facts = (response) => {
-    try { return sdk.ValidationResponse.decodeHttpResponse(sdk.InvoiceOperation.Reporting, response).outcome; }
+    try { return sdk.ValidationResponse.decodeResponse(sdk.InvoiceOperation.Reporting, response).outcome; }
     catch (e) { return [e.constructor.name, e.details.type, e.details.limit ?? null, e.isTransient, e.shouldResendToConfirm, e.retryAfterMs]; }
   };
   const tooLarge = new sdk.HttpResponse(200, {}, accepted, { exceededLimit: 16 });
@@ -1082,7 +1105,7 @@ test('a response from another HTTP client keeps its headers', () => {
     assert.deepEqual(response.body, body);
     assert.throws(() => request.decodeResponse(response), (e) => e instanceof sdk.ApiError && e.retryAfterMs === 120_000);
   }
-  // The status and body alone do not say how long to wait.
+  // Code for 0.8 passes only these two, which do not say how long to wait.
   assert.throws(() => request.decode(429, body), (e) => e instanceof sdk.ApiError && e.retryAfterMs === null);
   assert.equal(request.decodeResponse(new sdk.HttpResponse(200, {}, Buffer.from(JSON.stringify(credentialsBody)))).secret, 'new-secret');
   assert.throws(() => new sdk.HttpResponse(70_000, {}, body), RangeError);
@@ -1123,7 +1146,7 @@ test('a lost answer is resolved by sending the same document after a restart', a
     assert.equal(received.length, 1); // It was not sent again by itself.
     const { operation, status, body } = await submit();
     assert.deepEqual(received, [submission, submission]);
-    const answer = sdk.ValidationResponse.decodeResponse(sdk.InvoiceOperation[operation], status, body);
+    const answer = sdk.ValidationResponse.decodeResponse(sdk.InvoiceOperation[operation], answered(status, body));
     assert.deepEqual([answer.outcome, answer.httpStatus], [sdk.InvoiceOutcome.Duplicate, 409]);
     answer.ensureAccepted();
   } finally {
@@ -1217,7 +1240,7 @@ test('a response and its error agree on sending the same invoice again', () => {
   ]) {
     const context = `${operation.value} ${status} ${body}`;
     try {
-      const response = sdk.ValidationResponse.decodeResponse(operation, status, new TextEncoder().encode(body));
+      const response = sdk.ValidationResponse.decodeResponse(operation, answered(status, new TextEncoder().encode(body)));
       assert.equal(response.shouldResendToConfirm, expected, context);
       response.ensureAccepted();
       assert.equal(expected, false, context);
@@ -1658,7 +1681,10 @@ test('generated boolean getters return booleans', () => {
   assert.equal(sdk.Xml.validate(loadFixture('sdk-parity/cases/simplified-invoice/sdk-signed.xml')), true);
 });
 
-test('two-phase signing: prehash bytes, host clock, consumption and CSR', async () => {
+test('two-phase signing: prehash bytes, host clock, consumption and CSR', async (t) => {
+  // The signed invoice states the second in which it was signed, so a real clock would change it.
+  const now = new Date('2026-12-23T09:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
   const { createHash, createPrivateKey, createPublicKey, sign } = await import('node:crypto');
   const fixture = (path) => readFileSync(new URL(`../../../fatoora-core/tests/fixtures/sdk-parity/${path}`, import.meta.url));
   const certDer = fixture('credentials/certificate.der');
@@ -1709,7 +1735,7 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
 
   const signer = sdk.InvoiceSigner.create(certificate, sdk.SigningKey.fromDer(keyDer));
   assert.throws(() => sdk.InvoiceSigner.create(certificate, sdk.SigningKey.generate()), sdk.InvalidInputError);
-  const software = signer.sign(sdk.FinalizedInvoice.fromXml(xml));
+  const software = signer.signAt(sdk.FinalizedInvoice.fromXml(xml), now);
   // Deterministic ECDSA: the software signature is what an HSM holding the key returns.
   const hsmDer = Buffer.from(software.signature, 'base64');
 
@@ -1752,6 +1778,7 @@ test('two-phase signing: prehash bytes, host clock, consumption and CSR', async 
   assert.ok(extensions.toArray().length > 0);
   assert.deepEqual(extensions.toArray()[0], extensions.get(0).toUint8Array());
 
+  // The example signs with the host time.
   const examples = await import('../examples/sdk.mjs');
   assert.equal(await examples.signWithExternalKey(xml, certificate.toPem(), async () => hsmDer), software.xml);
 });

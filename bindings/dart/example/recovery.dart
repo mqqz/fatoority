@@ -19,13 +19,13 @@ void store(InvoiceOperation operation, ZatcaHttpResponse response) {
 }
 
 /// Reads the answer again. This needs no client, invoice or credentials. An
-/// incomplete answer throws the same exception as before, and never gives the
+/// incomplete answer throws the same kind of exception as before, and never gives the
 /// outcome of the part that arrived.
 ValidationResponse load() {
   final [operation, status, isComplete, exceededLimit, wait] = detailsFile
       .readAsStringSync()
       .split(' ');
-  return ValidationResponse.decodeHttpResponse(
+  return ValidationResponse.decodeResponse(
     InvoiceOperation.values.byName(operation),
     ZatcaHttpResponse(
       status: int.parse(status),

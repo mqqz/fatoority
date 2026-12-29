@@ -780,6 +780,13 @@ def _member(kind, value) -> int:
     return int(kind(value))
 
 
+def _decode_stored(native_type, context: int, response: "HttpResponse") -> Any:
+    """Decode ``response`` without its request. ``context`` is what the response does not say."""
+    if not isinstance(response, HttpResponse):
+        raise TypeError(f"expected HttpResponse, got {type(response).__name__}")
+    return response._decode_with(lambda: _call(native_type.decode_response, context, response))
+
+
 class _Csid(_Owned):
     _repr_fields = ('request_id', 'env')
     _repr_redacted = ('binary_security_token', 'secret')
@@ -819,29 +826,31 @@ class ComplianceCsid(_Csid):
     _native_type = _native.ComplianceCsid
 
     @classmethod
-    def decode_response(cls, env: Environment, status: int, body: bytes) -> "ComplianceCsid":
-        """Decode the response to a compliance credential request from its HTTP status and
-        body, for example one stored before a restart.
+    def decode_response(cls, env: Environment, response: "HttpResponse") -> "ComplianceCsid":
+        """Decode the response to a compliance credential request, for example one stored
+        before a restart::
+
+            response = HttpResponse(status, headers, body, is_complete=is_complete, exceeded_limit=limit)
+            credentials = ComplianceCsid.decode_response(env, response)
 
         ``env`` is the environment the request went to: the response does not say it.
         The body has the token and secret, so protect it like the credentials.
         """
-        return cls._wrap(_call(cls._native_type.decode_response, _member(Environment, env), status, body))
+        return cls._wrap(_decode_stored(cls._native_type, _member(Environment, env), response))
 
 class ProductionCsid(_Csid):
     """Production CSID credentials, returned by ``ZatcaClient.request_production_csid``."""
     _native_type = _native.ProductionCsid
 
     @classmethod
-    def decode_response(cls, env: Environment, status: int, body: bytes) -> "ProductionCsid":
-        """Decode the response to a first production credential request from its HTTP status and
-        body, for example one stored before a restart. Decode a renewal with
-        ``decode_renewal_response`` instead.
+    def decode_response(cls, env: Environment, response: "HttpResponse") -> "ProductionCsid":
+        """Decode the response to a first production credential request, for example one stored
+        before a restart. Decode a renewal with ``decode_renewal_response`` instead.
 
         ``env`` is the environment the request went to: the response does not say it.
         The body has the token and secret, so protect it like the credentials.
         """
-        return cls._wrap(_call(cls._native_type.decode_response, _member(Environment, env), status, body))
+        return cls._wrap(_decode_stored(cls._native_type, _member(Environment, env), response))
 
 @dataclass(frozen=True)
 class ComplianceRequired:
@@ -871,14 +880,13 @@ def _renewal_outcome(native) -> RenewalOutcome:
     return Renewed(ProductionCsid._wrap(_call(native.production_csid)))
 
 
-def decode_renewal_response(env: Environment, status: int, body: bytes) -> RenewalOutcome:
-    """Decode the response to a renewal from its HTTP status and body, for example one
-    stored before a restart.
+def decode_renewal_response(env: Environment, response: "HttpResponse") -> RenewalOutcome:
+    """Decode the response to a renewal, for example one stored before a restart.
 
     ``env`` is the environment the request went to: the response does not say it.
     The body has the token and secret, so protect it like the credentials.
     """
-    return _renewal_outcome(_call(_native.RenewalOutcome.decode_response, _member(Environment, env), status, body))
+    return _renewal_outcome(_decode_stored(_native.RenewalOutcome, _member(Environment, env), response))
 
 
 class ValidationMessage(_Owned):
@@ -985,31 +993,18 @@ class ValidationResponse(_Owned):
     _factories = "decode_response or the ZatcaClient methods that return it"
 
     @classmethod
-    def decode_response(cls, operation: InvoiceOperation, status: int, body: bytes) -> "ValidationResponse":
-        """Decode the response to ``operation`` from its HTTP status and body, for
-        example one stored before a restart.
+    def decode_response(cls, operation: InvoiceOperation, response: "HttpResponse") -> "ValidationResponse":
+        """Decode the response to ``operation``, for example one stored before a restart::
 
-        The result is the same as from the client. A status or operation inside the
-        body is ignored. The body has to be complete: for one that broke off, use
-        ``decode_http_response``.
-        """
-        return cls._wrap(_call(_native.ValidationResponse.decode_response, _member(InvoiceOperation, operation), status, body))
+            response = HttpResponse(status, headers, body, is_complete=is_complete, exceeded_limit=limit)
+            result = ValidationResponse.decode_response(operation, response)
 
-    @classmethod
-    def decode_http_response(cls, operation: InvoiceOperation, response: "HttpResponse") -> "ValidationResponse":
-        """Decode the response to ``operation``, also if its body is not complete, by the
-        same rules as the prepared request::
-
-            response = HttpResponse(status, {}, body, is_complete=is_complete)
-            result = ValidationResponse.decode_http_response(operation, response)
-
-        An incomplete response is never accepted and never a duplicate. Raises
+        The result is the same as from the client. A status or operation inside the body is
+        ignored. An incomplete response is never accepted and never a duplicate. Raises
         ``NetworkError`` if the body matters and is not complete. For other statuses, such as
         HTTP 503, the error is that of the status.
         """
-        operation = _member(InvoiceOperation, operation)
-        return cls._wrap(response._decode_with(
-            lambda: _call(_native.ValidationResponse.decode_http_response, operation, response)))
+        return cls._wrap(_decode_stored(_native.ValidationResponse, _member(InvoiceOperation, operation), response))
 
     @property
     def http_status(self) -> Optional[int]:
@@ -1102,9 +1097,8 @@ class HttpResponse(_Owned):
                  *, is_complete: bool = True, exceeded_limit: Optional[int] = None):
         """A response that you received with your own HTTP client or stored, or for a test.
 
-        Pass it to ``decode_response`` of the request, or to
-        ``ValidationResponse.decode_http_response``. With its headers, an error has
-        ``retry_after``, which ``decode(status, body)`` cannot know. ``headers`` has ``items()``,
+        Pass it to any ``decode_response``, or to ``decode_renewal_response``. With its
+        headers, an error has ``retry_after``. ``headers`` has ``items()``,
         like the ``headers`` of most HTTP libraries, or is pairs of a name and a value.
 
         Pass ``is_complete=False`` if part of the body is missing, because the connection
@@ -1209,9 +1203,6 @@ class _PreparedRequest(_Owned):
     def body(self) -> bytes:
         return self._invoke("body")
 
-    def _decode(self, status: int, body: bytes):
-        return self._result(self._invoke("decode", status, body))
-
     def _decode_response(self, response: HttpResponse):
         return self._result(response._decode_with(lambda: self._invoke("decode_response", response)))
 
@@ -1234,13 +1225,9 @@ class InvoiceRequest(_PreparedRequest):
         with ``ValidationResponse.decode_response``."""
         return InvoiceOperation(_native_enum_value(self._invoke("operation")))
 
-    def decode(self, status: int, body: bytes) -> ValidationResponse:
-        """Decode a response that you received with your own HTTP client."""
-        return self._decode(status, body)
-
     def decode_response(self, response: HttpResponse) -> ValidationResponse:
-        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
-        ``NetworkError``."""
+        """Decode a response from ``ZatcaClient.send``, or your own. A body that is not complete
+        raises ``NetworkError`` if it matters."""
         return self._decode_response(response)
 
 
@@ -1249,13 +1236,9 @@ class ComplianceRequest(_CredentialRequest):
     _factories = "ZatcaClient.prepare_request_compliance_csid"
     _result = staticmethod(ComplianceCsid._wrap)
 
-    def decode(self, status: int, body: bytes) -> ComplianceCsid:
-        """Decode a response that you received with your own HTTP client."""
-        return self._decode(status, body)
-
     def decode_response(self, response: HttpResponse) -> ComplianceCsid:
-        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
-        ``NetworkError``."""
+        """Decode a response from ``ZatcaClient.send``, or your own. A body that is not complete
+        raises ``NetworkError`` if it matters."""
         return self._decode_response(response)
 
 
@@ -1264,13 +1247,9 @@ class ProductionRequest(_CredentialRequest):
     _factories = "ZatcaClient.prepare_request_production_csid"
     _result = staticmethod(ProductionCsid._wrap)
 
-    def decode(self, status: int, body: bytes) -> ProductionCsid:
-        """Decode a response that you received with your own HTTP client."""
-        return self._decode(status, body)
-
     def decode_response(self, response: HttpResponse) -> ProductionCsid:
-        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
-        ``NetworkError``."""
+        """Decode a response from ``ZatcaClient.send``, or your own. A body that is not complete
+        raises ``NetworkError`` if it matters."""
         return self._decode_response(response)
 
 
@@ -1279,13 +1258,9 @@ class RenewalRequest(_CredentialRequest):
     _factories = "ZatcaClient.prepare_renew_csid"
     _result = staticmethod(_renewal_outcome)
 
-    def decode(self, status: int, body: bytes) -> RenewalOutcome:
-        """Decode a response that you received with your own HTTP client."""
-        return self._decode(status, body)
-
     def decode_response(self, response: HttpResponse) -> RenewalOutcome:
-        """Decode a response from ``ZatcaClient.send``. A body that is not complete raises
-        ``NetworkError``."""
+        """Decode a response from ``ZatcaClient.send``, or your own. A body that is not complete
+        raises ``NetworkError`` if it matters."""
         return self._decode_response(response)
 
 

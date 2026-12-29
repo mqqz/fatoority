@@ -320,10 +320,9 @@ pub mod ffi {
     #[diplomat::attr(any(dotnet, kotlin), rename = "ZatcaHttpResponse")]
     pub struct HttpResponse(pub(crate) core_api::HttpResponse);
     impl HttpResponse {
-        /// A response that you received with your own HTTP client or stored, for
-        /// `decode_response` of the request or `ValidationResponse::decode_http_response`. Then
-        /// add its headers: they say how long to wait. If part of the body is missing, call
-        /// `mark_incomplete`.
+        /// A response that you received with your own HTTP client or stored, for any
+        /// `decode_response`. Then add its headers: they say how long to wait. If part of the
+        /// body is missing, call `mark_incomplete`.
         #[diplomat::attr(any(nanobind, dart, js), disable)]
         pub fn new(status: u16, body: &[u8]) -> Result<Box<HttpResponse>, Box<BindingError>> {
             boundary(|| {
@@ -478,7 +477,7 @@ pub mod ffi {
         ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
             boundary(|| {
                 self.0
-                    .decode(status, body)
+                    .decode_response(&core_api::HttpResponse::new(status, [], body))
                     .map(|v| Box::new(ValidationResponse(v)))
                     .map_err(core_error)
             })
@@ -515,7 +514,7 @@ pub mod ffi {
         ) -> Result<Box<ComplianceCsid>, Box<BindingError>> {
             boundary(|| {
                 self.0
-                    .decode(status, body)
+                    .decode_response(&core_api::HttpResponse::new(status, [], body))
                     .map(|v| Box::new(ComplianceCsid(v)))
                     .map_err(core_error)
             })
@@ -552,7 +551,7 @@ pub mod ffi {
         ) -> Result<Box<ProductionCsid>, Box<BindingError>> {
             boundary(|| {
                 self.0
-                    .decode(status, body)
+                    .decode_response(&core_api::HttpResponse::new(status, [], body))
                     .map(|v| Box::new(ProductionCsid(v)))
                     .map_err(core_error)
             })
@@ -589,7 +588,7 @@ pub mod ffi {
         ) -> Result<Box<RenewalOutcome>, Box<BindingError>> {
             boundary(|| {
                 self.0
-                    .decode(status, body)
+                    .decode_response(&core_api::HttpResponse::new(status, [], body))
                     .map(|v| Box::new(RenewalOutcome(v)))
                     .map_err(core_error)
             })
@@ -617,17 +616,16 @@ pub mod ffi {
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct RenewalOutcome(pub(crate) core_api::RenewalOutcome);
     impl RenewalOutcome {
-        /// Decode the response to a renewal from its HTTP status and body, for example
-        /// one stored before a restart. `environment` is the one the request went to:
-        /// the response does not say it. The body has the token and secret, so protect
-        /// it like the credentials.
+        /// Decode the response to a renewal, for example one stored before a restart.
+        /// `environment` is the one the request went to: the response does not say it. An error
+        /// status is read from the status alone if the body is not complete. The body has the
+        /// token and secret, so protect it like the credentials.
         pub fn decode_response(
             environment: Environment,
-            status: u16,
-            body: &[u8],
+            response: &HttpResponse,
         ) -> Result<Box<RenewalOutcome>, Box<BindingError>> {
             boundary(|| {
-                core_api::RenewalOutcome::decode_response(environment.into(), status, body)
+                core_api::RenewalOutcome::decode_response(environment.into(), &response.0)
                     .map(|v| Box::new(RenewalOutcome(v)))
                     .map_err(core_error)
             })
@@ -674,17 +672,17 @@ pub mod ffi {
                 ))))
             })
         }
-        /// Decode the response to a compliance credential request from its HTTP status and
-        /// body, for example one stored before a restart. `environment` is the one the
-        /// request went to: the response does not say it. The body has the token and
-        /// secret, so protect it like the credentials.
+        /// Decode the response to a compliance credential request, for example one stored before
+        /// a restart.
+        /// `environment` is the one the request went to: the response does not say it. An error
+        /// status is read from the status alone if the body is not complete. The body has the
+        /// token and secret, so protect it like the credentials.
         pub fn decode_response(
             environment: Environment,
-            status: u16,
-            body: &[u8],
+            response: &HttpResponse,
         ) -> Result<Box<ComplianceCsid>, Box<BindingError>> {
             boundary(|| {
-                core_api::ComplianceCsid::decode_response(environment.into(), status, body)
+                core_api::ComplianceCsid::decode_response(environment.into(), &response.0)
                     .map(|v| Box::new(ComplianceCsid(v)))
                     .map_err(core_error)
             })
@@ -731,18 +729,17 @@ pub mod ffi {
                 ))))
             })
         }
-        /// Decode the response to a first production credential request from its HTTP
-        /// status and body, for example one stored before a restart. Decode a renewal
-        /// with `RenewalOutcome` instead. `environment` is the one the request went to:
-        /// the response does not say it. The body has the token and secret, so protect
-        /// it like the credentials.
+        /// Decode the response to a first production credential request, for example one stored
+        /// before a restart. Decode a renewal with `RenewalOutcome` instead.
+        /// `environment` is the one the request went to: the response does not say it. An error
+        /// status is read from the status alone if the body is not complete. The body has the
+        /// token and secret, so protect it like the credentials.
         pub fn decode_response(
             environment: Environment,
-            status: u16,
-            body: &[u8],
+            response: &HttpResponse,
         ) -> Result<Box<ProductionCsid>, Box<BindingError>> {
             boundary(|| {
-                core_api::ProductionCsid::decode_response(environment.into(), status, body)
+                core_api::ProductionCsid::decode_response(environment.into(), &response.0)
                     .map(|v| Box::new(ProductionCsid(v)))
                     .map_err(core_error)
             })
@@ -1225,31 +1222,17 @@ pub mod ffi {
         }
     }
     impl ValidationResponse {
-        /// Decode the response to `operation` from its HTTP status and body, for example
-        /// one stored before a restart. The result is the same as from the client or the
-        /// prepared request. A status or operation inside the body is ignored. The body has to
-        /// be complete.
+        /// Decode the response to `operation`, for example one stored before a restart. The
+        /// result is the same as from the client or the prepared request. A status or operation
+        /// inside the body is ignored. An incomplete response is never accepted and never a
+        /// duplicate: it is a network error if the body matters, and otherwise the error of its
+        /// status.
         pub fn decode_response(
-            operation: InvoiceOperation,
-            status: u16,
-            body: &[u8],
-        ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
-            boundary(|| {
-                core_api::ValidationResponse::decode_response(operation.into(), status, body)
-                    .map(|v| Box::new(ValidationResponse(v)))
-                    .map_err(core_error)
-            })
-        }
-        /// Decode the response to `operation`, also if its body is not complete, by the same
-        /// rules as the prepared request. An incomplete response is never accepted and never
-        /// a duplicate: it is a network error if the body matters, and otherwise the error of
-        /// its status.
-        pub fn decode_http_response(
             operation: InvoiceOperation,
             response: &HttpResponse,
         ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
             boundary(|| {
-                core_api::ValidationResponse::decode_http_response(operation.into(), &response.0)
+                core_api::ValidationResponse::decode_response(operation.into(), &response.0)
                     .map(|v| Box::new(ValidationResponse(v)))
                     .map_err(core_error)
             })

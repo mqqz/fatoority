@@ -213,8 +213,7 @@
     "close": [],
     "decode_response": [
       "env",
-      "status",
-      "body"
+      "response"
     ],
     "env": "property",
     "request_id": "property",
@@ -223,10 +222,6 @@
   "ComplianceRequest": {
     "body": "property",
     "close": [],
-    "decode": [
-      "status",
-      "body"
-    ],
     "decode_response": [
       "response"
     ],
@@ -664,10 +659,6 @@
   "InvoiceRequest": {
     "body": "property",
     "close": [],
-    "decode": [
-      "status",
-      "body"
-    ],
     "decode_response": [
       "response"
     ],
@@ -944,8 +935,7 @@
     "close": [],
     "decode_response": [
       "env",
-      "status",
-      "body"
+      "response"
     ],
     "env": "property",
     "request_id": "property",
@@ -954,10 +944,6 @@
   "ProductionRequest": {
     "body": "property",
     "close": [],
-    "decode": [
-      "status",
-      "body"
-    ],
     "decode_response": [
       "response"
     ],
@@ -988,10 +974,6 @@
   "RenewalRequest": {
     "body": "property",
     "close": [],
-    "decode": [
-      "status",
-      "body"
-    ],
     "decode_response": [
       "response"
     ],
@@ -1160,14 +1142,9 @@
     "cleared_invoice_base64": "property",
     "cleared_invoice_xml": "property",
     "close": [],
-    "decode_http_response": [
-      "operation",
-      "response"
-    ],
     "decode_response": [
       "operation",
-      "status",
-      "body"
+      "response"
     ],
     "ensure_accepted": [],
     "http_status": "property",
@@ -1398,8 +1375,7 @@
   ],
   "decode_renewal_response": [
     "env",
-    "status",
-    "body"
+    "response"
   ],
   "hash_xml": [
     "xml"

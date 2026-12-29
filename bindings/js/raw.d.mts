@@ -860,12 +860,13 @@ export declare class ComplianceCsid {
   private constructor();
   static create(environment: Environment, requestId: string | null, token: string, secret: string): ComplianceCsid;
   /**
-   * Decode the response to a compliance credential request from its HTTP status and
-   * body, for example one stored before a restart. `environment` is the one the
-   * request went to: the response does not say it. The body has the token and
-   * secret, so protect it like the credentials.
+   * Decode the response to a compliance credential request, for example one stored before
+   * a restart.
+   * `environment` is the one the request went to: the response does not say it. An error
+   * status is read from the status alone if the body is not complete. The body has the
+   * token and secret, so protect it like the credentials.
    */
-  static decodeResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): ComplianceCsid;
+  static decodeResponse(environment: Environment, response: HttpResponse): ComplianceCsid;
   get env(): Environment;
   get requestId(): string | null;
   get binarySecurityToken(): string;
@@ -891,6 +892,7 @@ export declare class ComplianceRequest {
    * with `ComplianceCsid`.
    */
   get env(): Environment;
+  /** @deprecated Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
   decode(status: number, body: Uint8Array | readonly number[]): ComplianceCsid;
   /**
    * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
@@ -1229,6 +1231,7 @@ export declare class InvoiceRequest {
    * with `ValidationResponse`.
    */
   get operation(): InvoiceOperation;
+  /** @deprecated Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
   decode(status: number, body: Uint8Array | readonly number[]): ValidationResponse;
   /**
    * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
@@ -1495,13 +1498,13 @@ export declare class ProductionCsid {
   private constructor();
   static create(environment: Environment, requestId: string | null, token: string, secret: string): ProductionCsid;
   /**
-   * Decode the response to a first production credential request from its HTTP
-   * status and body, for example one stored before a restart. Decode a renewal
-   * with `RenewalOutcome` instead. `environment` is the one the request went to:
-   * the response does not say it. The body has the token and secret, so protect
-   * it like the credentials.
+   * Decode the response to a first production credential request, for example one stored
+   * before a restart. Decode a renewal with `RenewalOutcome` instead.
+   * `environment` is the one the request went to: the response does not say it. An error
+   * status is read from the status alone if the body is not complete. The body has the
+   * token and secret, so protect it like the credentials.
    */
-  static decodeResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): ProductionCsid;
+  static decodeResponse(environment: Environment, response: HttpResponse): ProductionCsid;
   get env(): Environment;
   get requestId(): string | null;
   get binarySecurityToken(): string;
@@ -1527,6 +1530,7 @@ export declare class ProductionRequest {
    * with `ProductionCsid`.
    */
   get env(): Environment;
+  /** @deprecated Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
   decode(status: number, body: Uint8Array | readonly number[]): ProductionCsid;
   /**
    * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
@@ -1577,12 +1581,12 @@ export declare class RenewalOutcome {
   #private;
   private constructor();
   /**
-   * Decode the response to a renewal from its HTTP status and body, for example
-   * one stored before a restart. `environment` is the one the request went to:
-   * the response does not say it. The body has the token and secret, so protect
-   * it like the credentials.
+   * Decode the response to a renewal, for example one stored before a restart.
+   * `environment` is the one the request went to: the response does not say it. An error
+   * status is read from the status alone if the body is not complete. The body has the
+   * token and secret, so protect it like the credentials.
    */
-  static decodeResponse(environment: Environment, status: number, body: Uint8Array | readonly number[]): RenewalOutcome;
+  static decodeResponse(environment: Environment, response: HttpResponse): RenewalOutcome;
   /**
    * The credentials for the compliance checks, to exchange for production
    * credentials afterwards. Absent when the renewal is complete.
@@ -1609,6 +1613,7 @@ export declare class RenewalRequest {
    * with `RenewalOutcome`.
    */
   get env(): Environment;
+  /** @deprecated Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
   decode(status: number, body: Uint8Array | readonly number[]): import('./http.mjs').RenewalOutcome;
   /**
    * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
@@ -1742,19 +1747,13 @@ export declare class ValidationResponse {
   #private;
   private constructor();
   /**
-   * Decode the response to `operation` from its HTTP status and body, for example
-   * one stored before a restart. The result is the same as from the client or the
-   * prepared request. A status or operation inside the body is ignored. The body has to
-   * be complete.
+   * Decode the response to `operation`, for example one stored before a restart. The
+   * result is the same as from the client or the prepared request. A status or operation
+   * inside the body is ignored. An incomplete response is never accepted and never a
+   * duplicate: it is a network error if the body matters, and otherwise the error of its
+   * status.
    */
-  static decodeResponse(operation: InvoiceOperation, status: number, body: Uint8Array | readonly number[]): ValidationResponse;
-  /**
-   * Decode the response to `operation`, also if its body is not complete, by the same
-   * rules as the prepared request. An incomplete response is never accepted and never
-   * a duplicate: it is a network error if the body matters, and otherwise the error of
-   * its status.
-   */
-  static decodeHttpResponse(operation: InvoiceOperation, response: HttpResponse): ValidationResponse;
+  static decodeResponse(operation: InvoiceOperation, response: HttpResponse): ValidationResponse;
   get httpStatus(): number | null;
   get outcome(): InvoiceOutcome;
   /**

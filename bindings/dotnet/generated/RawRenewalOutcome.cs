@@ -10,7 +10,7 @@ internal partial struct RenewalOutcome
 {
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_RenewalOutcome_decode_response", CallingConvention = CallingConvention.Cdecl)]
-    internal static unsafe extern DiplomatResultRenewalOutcomeBindingError DecodeResponse(ZatcaEnvironment environment, ushort status, DiplomatSliceU8 body);
+    internal static unsafe extern DiplomatResultRenewalOutcomeBindingError DecodeResponse(ZatcaEnvironment environment, ZatcaHttpResponse* response);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_RenewalOutcome_compliance_csid", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultComplianceCsidBindingError ComplianceCsid(RenewalOutcome* handle);

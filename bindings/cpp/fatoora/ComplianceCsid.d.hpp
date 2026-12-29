@@ -18,6 +18,8 @@ namespace capi { struct Certificate; }
 class Certificate;
 namespace capi { struct ComplianceCsid; }
 class ComplianceCsid;
+namespace capi { struct HttpResponse; }
+class HttpResponse;
 class Environment;
 } // namespace fatoora
 
@@ -37,12 +39,13 @@ public:
   inline static diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>> new_(fatoora::Environment environment, std::optional<std::string_view> request_id, std::string_view token, std::string_view secret);
 
   /**
-   * Decode the response to a compliance credential request from its HTTP status and
-   * body, for example one stored before a restart. `environment` is the one the
-   * request went to: the response does not say it. The body has the token and
-   * secret, so protect it like the credentials.
+   * Decode the response to a compliance credential request, for example one stored before
+   * a restart.
+   * `environment` is the one the request went to: the response does not say it. An error
+   * status is read from the status alone if the body is not complete. The body has the
+   * token and secret, so protect it like the credentials.
    */
-  inline static diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>> decode_response(fatoora::Environment environment, uint16_t status, diplomat::span<const uint8_t> body);
+  inline static diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>> decode_response(fatoora::Environment environment, const fatoora::HttpResponse& response);
 
   inline diplomat::result<fatoora::Environment, std::unique_ptr<fatoora::BindingError>> env() const;
 

@@ -365,11 +365,19 @@ final class ComplianceCsid {
   /// Restores credentials saved from an earlier request.
   factory ComplianceCsid({required Environment environment, required String binarySecurityToken, required String secret, String? requestId}) => ComplianceCsid._(_native(() => raw.ComplianceCsid.new_(raw.Environment.values[environment.index], _text(binarySecurityToken), _text(secret), _optionalText(requestId))));
 
-  /// Decode the response to a compliance credential request from its HTTP status and
-  /// body, for example one stored before a restart. `environment` is the one the
-  /// request went to: the response does not say it. The body has the token and
-  /// secret, so protect it like the credentials.
-  factory ComplianceCsid.decodeResponse(Environment environment, int status, List<int> body) => ComplianceCsid._(_native(() => raw.ComplianceCsid.decodeResponse(raw.Environment.values[environment.index], _unsigned(status, 65535, 'status'), _bytes(body))));
+  /// Decodes the [response] to a request for compliance credentials, for example one
+  /// stored before a restart.
+  ///
+  /// The result is the same as from [PreparedRequest.decodeResponse]. [environment] is
+  /// the one the request went to: the response does not say it. The body has the token
+  /// and secret, so protect it like the credentials.
+  ///
+  /// Throws the [FatooraException] that describes an unsuccessful response, or a
+  /// [NetworkException] if the body is not complete and had the credentials.
+  factory ComplianceCsid.decodeResponse(
+    Environment environment,
+    ZatcaHttpResponse response,
+  ) => ComplianceCsid._(response._decode((native) => raw.ComplianceCsid.decodeResponse(raw.Environment.values[environment.index], native)));
 
   /// The environment that issued these credentials.
   Environment get environment => _native(() => Environment.values[_raw.env().index]);
@@ -1533,12 +1541,20 @@ final class ProductionCsid {
   /// Restores credentials saved from an earlier request.
   factory ProductionCsid({required Environment environment, required String binarySecurityToken, required String secret, String? requestId}) => ProductionCsid._(_native(() => raw.ProductionCsid.new_(raw.Environment.values[environment.index], _text(binarySecurityToken), _text(secret), _optionalText(requestId))));
 
-  /// Decode the response to a first production credential request from its HTTP
-  /// status and body, for example one stored before a restart. Decode a renewal
-  /// with `RenewalOutcome` instead. `environment` is the one the request went to:
-  /// the response does not say it. The body has the token and secret, so protect
-  /// it like the credentials.
-  factory ProductionCsid.decodeResponse(Environment environment, int status, List<int> body) => ProductionCsid._(_native(() => raw.ProductionCsid.decodeResponse(raw.Environment.values[environment.index], _unsigned(status, 65535, 'status'), _bytes(body))));
+  /// Decodes the [response] to a first request for production credentials, for example one
+  /// stored before a restart. Decode a renewal with
+  /// [RenewalOutcome.decodeResponse] instead.
+  ///
+  /// The result is the same as from [PreparedRequest.decodeResponse]. [environment] is
+  /// the one the request went to: the response does not say it. The body has the token
+  /// and secret, so protect it like the credentials.
+  ///
+  /// Throws the [FatooraException] that describes an unsuccessful response, or a
+  /// [NetworkException] if the body is not complete and had the credentials.
+  factory ProductionCsid.decodeResponse(
+    Environment environment,
+    ZatcaHttpResponse response,
+  ) => ProductionCsid._(response._decode((native) => raw.ProductionCsid.decodeResponse(raw.Environment.values[environment.index], native)));
 
   /// The environment that issued these credentials.
   Environment get environment => _native(() => Environment.values[_raw.env().index]);

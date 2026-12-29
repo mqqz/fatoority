@@ -3,16 +3,18 @@ part of 'facade.dart';
 /// An HTTP response before it is decoded: as it arrived from [ZatcaClient.send], or
 /// your own.
 ///
-/// Store its [status] and [body], with the operation or environment of the
-/// request, to decode it again later. The body can have an invoice, or the token
+/// To decode it again later, store its [status], [body], [isComplete],
+/// [exceededLimit] and [retryAfter], with the operation of the request. For
+/// credentials, store the environment and what you asked for instead. The body can have an invoice, or the token
 /// and secret of new credentials, so protect it and keep it out of your logs.
 final class ZatcaHttpResponse {
   /// A response that you received with your own HTTP code or stored, or for a
   /// test.
   ///
-  /// Pass it to [PreparedRequest.decodeResponse] or
-  /// [ValidationResponse.decodeHttpResponse]. With its [headers], an exception has
-  /// [FatooraException.retryAfter], which [PreparedRequest.decode] cannot know.
+  /// Pass it to [PreparedRequest.decodeResponse], or to `decodeResponse` of
+  /// [ValidationResponse], [ComplianceCsid], [ProductionCsid] or [RenewalOutcome].
+  /// With its [headers], an exception has
+  /// [FatooraException.retryAfter], which a status and a body do not tell.
   /// Set [isComplete] to false if part of the body is missing, because the
   /// connection broke, for example. Set [exceededLimit], in bytes, if the body was
   /// not read to the end because it is larger: the [exceededLimit] of a response

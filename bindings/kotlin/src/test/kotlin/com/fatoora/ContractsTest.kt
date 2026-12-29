@@ -12,6 +12,9 @@ import kotlin.test.*
 import kotlinx.coroutines.*
 
 class ContractsTest {
+    /** An answer that the application stored: its status and its whole body. */
+    private fun answered(status: Int, body: ByteArray) = ZatcaHttpResponse.create(status, emptyMap(), body)
+
     @Test fun stringsOptionsAndErrors() {
         Address.create("SA", "الرياض", "Street", "1234", "12345", null, "", "حي العليا").use { a ->
             assertEquals("الرياض", a.city)
@@ -588,7 +591,7 @@ class ContractsTest {
         )) {
             val (status, body) = answer
             try {
-                ValidationResponse.decodeResponse(operation, status, body.toByteArray()).use {
+                ValidationResponse.decodeResponse(operation, answered(status, body.toByteArray())).use {
                     assertEquals(expected, it.shouldResendToConfirm, "$operation $answer")
                     it.ensureAccepted()
                     assertFalse(expected, "$operation $answer")
@@ -601,13 +604,13 @@ class ContractsTest {
 
     @Test fun aRejectionHasTheSameOutcomeAsAResponseAndAsAnError() {
         val rejected = """{"validationResults":{"status":"ERROR"},"reportingStatus":"NOT_REPORTED"}""".toByteArray()
-        ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, rejected).use {
+        ValidationResponse.decodeResponse(InvoiceOperation.Reporting, answered(200, rejected)).use {
             assertEquals(InvoiceOutcome.Rejected, it.outcome)
             assertEquals(InvoiceOutcome.Rejected, assertFailsWith<ApiException> { it.ensureAccepted() }.outcome)
         }
         for ((status, expected) in listOf(400 to InvoiceOutcome.Rejected, 503 to null)) {
             val error = assertFailsWith<FatooraException> {
-                ValidationResponse.decodeResponse(InvoiceOperation.Reporting, status, rejected).close()
+                ValidationResponse.decodeResponse(InvoiceOperation.Reporting, answered(status, rejected)).close()
             }
             assertEquals(expected, error.outcome, "$status")
         }
@@ -728,7 +731,7 @@ class ContractsTest {
                 }
             }
             request.use {
-                when (val outcome = it.decode(428, answer("NOT_COMPLIANT"))) {
+                when (val outcome = it.decodeResponse(answered(428, answer("NOT_COMPLIANT")))) {
                     is RenewalOutcome.ComplianceRequired -> outcome.credentials.use { credentials ->
                         assertEquals("88", credentials.requestId)
                         assertFalse("new-" in outcome.toString())
@@ -739,10 +742,10 @@ class ContractsTest {
                     }
                     is RenewalOutcome.Renewed -> error("HTTP 428 credentials need compliance checks")
                 }
-                val error = assertFailsWith<ParseException> { it.decode(200, answer("NOT_COMPLIANT")) }
+                val error = assertFailsWith<ParseException> { it.decodeResponse(answered(200, answer("NOT_COMPLIANT"))) }
                 assertTrue("api_renewal_response" in error.detailsJson)
                 assertFalse("new-" in error.detailsJson)
-                val (credentials) = it.decode(200, answer("ISSUED")) as RenewalOutcome.Renewed
+                val (credentials) = it.decodeResponse(answered(200, answer("ISSUED"))) as RenewalOutcome.Renewed
                 credentials.use { renewed -> assertEquals("new-token", renewed.binarySecurityToken) }
             }
         } }
@@ -782,7 +785,7 @@ class ContractsTest {
         val synthetic = File(root, "synthetic-200.json").readBytes()
         fun <T> cleared(status: Int, body: ByteArray, operation: InvoiceOperation = InvoiceOperation.Clearance, check: (ClearedInvoice) -> T) =
             SignedInvoice.fromXml(File(root, "submitted.xml").readText()).use { submitted ->
-                ValidationResponse.decodeResponse(operation, status, body).use { response ->
+                ValidationResponse.decodeResponse(operation, answered(status, body)).use { response ->
                     response.matchClearedInvoice(submitted)?.use { cleared ->
                         assertEquals(response.clearedInvoiceXml, cleared.xml)
                         submitted.data().use { assertEquals(it.uuid, cleared.uuid) }
@@ -893,7 +896,7 @@ class ContractsTest {
 
             client.prepareReportStandardInvoice(invoice, credentials).use {
                 assertEquals(InvoiceOperation.StandardReporting, it.operation)
-                assertFailsWith<ApiException> { it.decode(409, ByteArray(0)) }
+                assertFailsWith<ApiException> { it.decodeResponse(answered(409, ByteArray(0))) }
             }
             val error = assertFailsWith<InvalidInputException> { client.prepareReportStandardInvoice(simplified, credentials) }
             assertTrue(error.isUnsent && "invoice_not_standard" in error.detailsJson)
@@ -931,12 +934,12 @@ class ContractsTest {
             listOf(InvoiceOperation.Clearance, 200, reported, InvoiceOutcome.Unknown),
             listOf(InvoiceOperation.Reporting, 409, ByteArray(0), InvoiceOutcome.Duplicate),
         )) {
-            ValidationResponse.decodeResponse(operation as InvoiceOperation, status as Int, body as ByteArray).use {
+            ValidationResponse.decodeResponse(operation as InvoiceOperation, answered(status as Int, body as ByteArray)).use {
                 assertEquals(status, it.httpStatus)
                 assertEquals(outcome, it.outcome)
             }
         }
-        assertFailsWith<ApiException> { ValidationResponse.decodeResponse(InvoiceOperation.Clearance, 409, ByteArray(0)) }
+        assertFailsWith<ApiException> { ValidationResponse.decodeResponse(InvoiceOperation.Clearance, answered(409, ByteArray(0))) }
         ZatcaHttpResponse.create(503, mapOf("Retry-After" to listOf("7")), ByteArray(0), isComplete = false).use { cut ->
             val error = assertFailsWith<ApiException> { ValidationResponse.decodeResponse(InvoiceOperation.Reporting, cut) }
             assertEquals(503 to java.time.Duration.ofSeconds(7), error.httpStatus to error.retryAfter)
@@ -960,18 +963,36 @@ class ContractsTest {
             }
         }
         assertFailsWith<IllegalArgumentException> { ZatcaHttpResponse.create(208, emptyMap(), ByteArray(0), exceededLimit = -1) }
-        assertFailsWith<ParseException> { ValidationResponse.decodeResponse(InvoiceOperation.Reporting, 200, ByteArray(0)) }
+        assertFailsWith<ParseException> { ValidationResponse.decodeResponse(InvoiceOperation.Reporting, answered(200, ByteArray(0))) }
 
         fun answer(disposition: String) =
             """{"requestID":88,"dispositionMessage":"$disposition","binarySecurityToken":"new-token","secret":"new-secret"}""".toByteArray()
         val environment = Environment.Simulation
-        ComplianceCsid.decodeResponse(environment, 200, answer("ISSUED")).use { assertEquals(environment, it.env) }
-        ProductionCsid.decodeResponse(environment, 200, answer("ISSUED")).use { assertEquals(environment, it.env) }
-        val (renewed) = RenewalOutcome.decodeResponse(environment, 200, answer("ISSUED")) as RenewalOutcome.Renewed
+        ComplianceCsid.decodeResponse(environment, answered(200, answer("ISSUED"))).use { assertEquals(environment, it.env) }
+        ProductionCsid.decodeResponse(environment, answered(200, answer("ISSUED"))).use { assertEquals(environment, it.env) }
+        val (renewed) = RenewalOutcome.decodeResponse(environment, answered(200, answer("ISSUED"))) as RenewalOutcome.Renewed
         renewed.use { assertEquals(environment, it.env) }
-        val (required) = RenewalOutcome.decodeResponse(environment, 428, answer("NOT_COMPLIANT")) as RenewalOutcome.ComplianceRequired
+        val (required) = RenewalOutcome.decodeResponse(environment, answered(428, answer("NOT_COMPLIANT"))) as RenewalOutcome.ComplianceRequired
         required.use { assertEquals("new-secret", it.secret) }
-        assertFailsWith<ApiException> { ProductionCsid.decodeResponse(environment, 428, answer("NOT_COMPLIANT")) }
+        assertFailsWith<ApiException> { ProductionCsid.decodeResponse(environment, answered(428, answer("NOT_COMPLIANT"))) }
+
+        // A stored answer keeps its headers and what is missing. The whole body arrived here, and is not used.
+        val slow = ZatcaHttpResponse.create(429, mapOf("Retry-After" to listOf("120")), ByteArray(0))
+        val cut = ZatcaHttpResponse.create(200, emptyMap(), answer("ISSUED"), isComplete = false)
+        for ((decode, transient) in listOf<Pair<(ZatcaHttpResponse) -> Any, Boolean>>(
+            { response: ZatcaHttpResponse -> ComplianceCsid.decodeResponse(environment, response) } to false,
+            { response: ZatcaHttpResponse -> ProductionCsid.decodeResponse(environment, response) } to true,
+            { response: ZatcaHttpResponse -> RenewalOutcome.decodeResponse(environment, response) } to false,
+        )) {
+            val refused = assertFailsWith<ApiException> { decode(slow) }
+            assertEquals(java.time.Duration.ofMinutes(2) to transient, refused.retryAfter to refused.isTransient)
+            val lost = assertFailsWith<NetworkException> { decode(cut) }
+            assertEquals(200 to transient, lost.httpStatus to lost.isTransient)
+        }
+        slow.close()
+        cut.close()
+        // A closed response is an error, not a crash.
+        assertFailsWith<IllegalStateException> { RenewalOutcome.decodeResponse(environment, cut) }
     }
 
     @Test fun aSavedCsrAndKeyShowThatTheyBelongTogether() {
@@ -1055,7 +1076,7 @@ class ContractsTest {
                 request.use {
                     assertEquals("POST", it.method)
                     it.body().use { body -> assertTrue(String(body.toByteArray()).contains("invoiceHash")) }
-                    it.decode(200, """{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}""".toByteArray()).use { response ->
+                    it.decodeResponse(answered(200, """{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}""".toByteArray())).use { response ->
                         assertEquals(InvoiceOutcome.Accepted, response.outcome)
                         assertEquals(ReportingStatus.Reported, response.reportingStatus)
                         assertEquals("REPORTED", response.reportingStatusRaw)
@@ -1064,9 +1085,9 @@ class ContractsTest {
                         response.validationResults().use { results -> assertEquals(ValidationStatus.Pass, results.status) }
                         response.ensureAccepted()
                     }
-                    assertFailsWith<FatooraException> { it.decode(400, "bad response".toByteArray()) }
+                    assertFailsWith<FatooraException> { it.decodeResponse(answered(400, "bad response".toByteArray())) }
                     val cleared = { encoded: String ->
-                        it.decode(200, """{"validationResults":{},"clearedInvoice":"$encoded"}""".toByteArray())
+                        it.decodeResponse(answered(200, """{"validationResults":{},"clearedInvoice":"$encoded"}""".toByteArray()))
                     }
                     cleared("PEludm9pY2UvPg==").use { response -> assertEquals("<Invoice/>", response.clearedInvoiceXml) }
                     cleared("!!!").use { response ->

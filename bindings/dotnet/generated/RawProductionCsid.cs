@@ -13,7 +13,7 @@ internal partial struct ProductionCsid
     internal static unsafe extern DiplomatResultProductionCsidBindingError New(ZatcaEnvironment environment, DiplomatOptionSliceU8 requestId, DiplomatSliceU8 token, DiplomatSliceU8 secret);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ProductionCsid_decode_response", CallingConvention = CallingConvention.Cdecl)]
-    internal static unsafe extern DiplomatResultProductionCsidBindingError DecodeResponse(ZatcaEnvironment environment, ushort status, DiplomatSliceU8 body);
+    internal static unsafe extern DiplomatResultProductionCsidBindingError DecodeResponse(ZatcaEnvironment environment, ZatcaHttpResponse* response);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ProductionCsid_env", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultZatcaEnvironmentBindingError Env(ProductionCsid* handle);

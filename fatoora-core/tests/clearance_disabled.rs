@@ -4,8 +4,8 @@ mod common;
 
 use fatoora_core::ErrorKind;
 use fatoora_core::api::{
-    ClearedInvoiceProblem, ClientStateProblem, CsidCredentials, InvoiceOperation, InvoiceOutcome,
-    ProductionCsid, ReportingStatus, ValidationResponse, ZatcaClient, ZatcaError,
+    ClearedInvoiceProblem, ClientStateProblem, CsidCredentials, HttpResponse, InvoiceOperation,
+    InvoiceOutcome, ProductionCsid, ReportingStatus, ValidationResponse, ZatcaClient, ZatcaError,
 };
 use fatoora_core::config::Environment;
 use fatoora_core::invoice::SignedInvoice;
@@ -156,8 +156,11 @@ fn both_requests_have_the_same_document() {
 #[test]
 fn the_error_says_what_happened() {
     let decode = |body: &str| {
-        ValidationResponse::decode_response(InvoiceOperation::Clearance, 303, body.as_bytes())
-            .unwrap_err()
+        ValidationResponse::decode_response(
+            InvoiceOperation::Clearance,
+            &HttpResponse::new(303, [], body.as_bytes()),
+        )
+        .unwrap_err()
     };
     let error = decode(CLEARANCE_DISABLED);
     assert_eq!(
@@ -199,16 +202,22 @@ fn the_error_says_what_happened() {
 fn the_answers_of_the_sandbox_are_understood() {
     let error = ValidationResponse::decode_response(
         InvoiceOperation::Clearance,
-        303,
-        include_bytes!("fixtures/clearance/sandbox-303.json"),
+        &HttpResponse::new(
+            303,
+            [],
+            include_bytes!("fixtures/clearance/sandbox-303.json"),
+        ),
     )
     .unwrap_err();
     assert!(matches!(error, ZatcaError::ClearanceDisabled(_)));
 
     let response = ValidationResponse::decode_response(
         InvoiceOperation::StandardReporting,
-        202,
-        include_bytes!("fixtures/clearance/sandbox-reported-202.json"),
+        &HttpResponse::new(
+            202,
+            [],
+            include_bytes!("fixtures/clearance/sandbox-reported-202.json"),
+        ),
     )
     .unwrap();
     assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
@@ -324,7 +333,9 @@ async fn reporting_never_points_back_to_another_submission() {
         InvoiceOperation::Compliance,
     ] {
         let body = CLEARANCE_DISABLED.as_bytes();
-        let error = ValidationResponse::decode_response(operation, 303, body).unwrap_err();
+        let error =
+            ValidationResponse::decode_response(operation, &HttpResponse::new(303, [], body))
+                .unwrap_err();
         assert!(matches!(error, ZatcaError::Response(_)), "{operation:?}");
     }
 }
@@ -333,7 +344,9 @@ async fn reporting_never_points_back_to_another_submission() {
 fn a_conflict_is_not_taken_for_a_duplicate() {
     // The example of ZATCA's API specification, which describes simplified invoices.
     let body = br#"{"validationResults":{"infoMessages":[],"warningMessages":[],"errorMessages":[{"type":"ERROR","code":null,"category":null,"message":"Invoice was already Reported successfully earlier.","status":"ERROR"}],"status":"ERROR"},"reportingStatus":"NOT_REPORTED"}"#;
-    let decode = |operation| ValidationResponse::decode_response(operation, 409, body);
+    let decode = |operation| {
+        ValidationResponse::decode_response(operation, &HttpResponse::new(409, [], body))
+    };
     let error = decode(InvoiceOperation::StandardReporting).unwrap_err();
     let ZatcaError::Response(response) = &error else {
         panic!("{error:?}");

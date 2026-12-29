@@ -41,6 +41,8 @@ class RenewalRequest internal constructor(internal val raw: com.fatoora.raw.Rene
         Bytes(unwrap(raw.body()))
     }
 
+    /** Deprecated: Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
+    @Deprecated("Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait.")
     fun decode(status: Int, body: ByteArray): RenewalOutcome = nativeCall(listOfNotNull(this)) {
         RenewalOutcome(unwrap(raw.decode(checkedUnsigned(status.toLong(), 65535).toUShort(), body.asUByteArray())))
     }

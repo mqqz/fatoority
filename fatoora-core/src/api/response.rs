@@ -1,4 +1,4 @@
-use super::{ValidationResponse, ZatcaError};
+use super::{HttpResponse, ValidationResponse, ZatcaError};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::{convert::Infallible, fmt, str::FromStr};
 
@@ -254,15 +254,15 @@ pub(super) fn leaves_outcome_open(http_status: u16) -> bool {
 }
 
 impl ValidationResponse {
-    /// Decodes the response to `operation` from its HTTP status and body.
+    /// Decodes the response to `operation`, for example one stored before a restart.
     ///
-    /// To read a response later, for example after a restart, store the operation,
-    /// the HTTP status and the exact body bytes. This then gives the same result as
-    /// the first time, without the client, the invoice or the credentials. The body has to be
-    /// complete: for one that broke off, use
-    /// [`decode_http_response`](Self::decode_http_response).
+    /// To read a response later, store the operation and the [response](HttpResponse). This
+    /// then gives the same result as the first time, without the client, the invoice or the
+    /// credentials. If part of the body is missing, say so with
+    /// [`interrupted`](HttpResponse::interrupted) or [`too_large`](HttpResponse::too_large), so
+    /// that the part is not taken for the whole answer.
     ///
-    /// The native client and [`InvoiceRequest::decode`](super::InvoiceRequest::decode)
+    /// The client and [`InvoiceRequest::decode_response`](super::InvoiceRequest::decode_response)
     /// use this too, so all three agree. Pass the status the server sent: a status
     /// or operation inside the body is ignored. Nothing is sent, and the response
     /// is not proven to come from ZATCA.
@@ -270,31 +270,61 @@ impl ValidationResponse {
     /// A decoded response can still be a rejection: check
     /// [`outcome`](Self::outcome).
     ///
+    /// An error status is read from the status alone if the body is not
+    /// [complete](HttpResponse::is_complete), except HTTP 400 and 409, and HTTP 303 for a
+    /// clearance: their body says more, and the same request gives it again. So an incomplete
+    /// response is never a duplicate.
+    ///
     /// # Errors
-    /// - [`ZatcaError::InvalidResponse`] if `status` is not a valid HTTP status code.
+    /// - [`ZatcaError::InvalidResponse`] if the status is not a valid HTTP status code.
     /// - [`ZatcaError::ClearanceDisabled`] for a clearance with HTTP 303 and the message of
     ///   ZATCA that clearance is disabled.
     /// - [`ZatcaError::Response`] for any other non-2xx status, except the duplicate status
     ///   of `operation` (see [`InvoiceOutcome::Duplicate`]).
     /// - [`ZatcaError::ResponseEncoding`] if a 2xx body is not UTF-8 text.
     /// - [`ZatcaError::ResponseDecode`] if a 2xx body is not a valid validation response.
+    /// - [`ZatcaError::ResponseRead`] or [`ZatcaError::ResponseTooLarge`] if a body that matters
+    ///   is not complete.
     ///
-    /// The duplicate status never gives an error, whatever the body is: a clearance 208
-    /// that is not UTF-8 text or not JSON is still a duplicate.
+    /// The duplicate status with a complete body never gives an error, whatever the body is: a
+    /// clearance 208 that is not UTF-8 text or not JSON is still a duplicate.
     ///
     /// # Examples
     /// ```rust
-    /// use fatoora_core::api::{InvoiceOperation, InvoiceOutcome, ValidationResponse};
+    /// use fatoora_core::api::{
+    ///     HttpResponse, InvoiceOperation, InvoiceOutcome, ValidationResponse, ZatcaError,
+    /// };
     ///
     /// // Loaded from your database.
     /// let operation = InvoiceOperation::Reporting;
-    /// let (status, body) = (200, br#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#);
+    /// let body = r#"{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}"#;
+    /// let response = HttpResponse::new(200, [], body);
+    /// let decoded = ValidationResponse::decode_response(operation, &response)?;
+    /// assert_eq!(decoded.outcome(), InvoiceOutcome::Accepted);
     ///
-    /// let response = ValidationResponse::decode_response(operation, status, body)?;
-    /// assert_eq!(response.outcome(), InvoiceOutcome::Accepted);
-    /// # Ok::<(), fatoora_core::api::ZatcaError>(())
+    /// // The connection broke before the end of this body.
+    /// let response = HttpResponse::new(208, [], "{").interrupted("the stored body is incomplete");
+    /// let error = ValidationResponse::decode_response(InvoiceOperation::Clearance, &response)
+    ///     .unwrap_err();
+    /// assert!(matches!(error, ZatcaError::ResponseRead { http_status: 208, .. }));
+    /// assert!(error.should_resend_to_confirm());
+    /// # Ok::<(), ZatcaError>(())
     /// ```
     pub fn decode_response(
+        operation: InvoiceOperation,
+        response: &HttpResponse,
+    ) -> Result<Self, ZatcaError> {
+        response.decode_with(
+            |status| match status {
+                400 | 409 => false,
+                303 => operation != InvoiceOperation::Clearance,
+                _ => !super::prepared::is_success(status),
+            },
+            |status, body| Self::decode_body(operation, status, body),
+        )
+    }
+
+    fn decode_body(
         operation: InvoiceOperation,
         status: u16,
         body: &[u8],
@@ -337,54 +367,6 @@ impl ValidationResponse {
             response: failed(None),
             message: json_problem(&error),
         })
-    }
-
-    /// Decodes the response to `operation`, also if its body is not
-    /// [complete](super::HttpResponse::is_complete).
-    ///
-    /// For a complete response this is [`decode_response`](Self::decode_response), and an
-    /// error also has the time to [wait](super::HttpResponse::retry_after) from the headers.
-    /// Use it for a stored response of which part of the body is missing: `decode_response`
-    /// would take those bytes for the whole answer. Give a body that was above the limit its
-    /// [limit](super::HttpResponse::exceeded_limit) again with
-    /// [`too_large`](super::HttpResponse::too_large), so that the error is the same as before.
-    ///
-    /// An error status is read from the status alone if the body is not complete, except
-    /// HTTP 400 and 409, and HTTP 303 for a clearance: their body says more, and the same
-    /// request gives it again. So an incomplete response is never a duplicate.
-    ///
-    /// # Errors
-    /// The same as [`decode_response`](Self::decode_response), and
-    /// [`ZatcaError::ResponseRead`] or [`ZatcaError::ResponseTooLarge`] if a body that matters
-    /// is not complete.
-    ///
-    /// # Examples
-    /// ```rust
-    /// use fatoora_core::api::{HttpResponse, InvoiceOperation, ValidationResponse, ZatcaError};
-    ///
-    /// // Loaded from your database. The connection broke before the end of the body.
-    /// let (operation, status, body, is_complete) = (InvoiceOperation::Clearance, 208, "{", false);
-    ///
-    /// let mut response = HttpResponse::new(status, [], body);
-    /// if !is_complete {
-    ///     response = response.interrupted("the stored body is incomplete");
-    /// }
-    /// let error = ValidationResponse::decode_http_response(operation, &response).unwrap_err();
-    /// assert!(matches!(error, ZatcaError::ResponseRead { http_status: 208, .. }));
-    /// assert!(error.should_resend_to_confirm());
-    /// ```
-    pub fn decode_http_response(
-        operation: InvoiceOperation,
-        response: &super::HttpResponse,
-    ) -> Result<Self, ZatcaError> {
-        response.decode_with(
-            |status| match status {
-                400 | 409 => false,
-                303 => operation != InvoiceOperation::Clearance,
-                _ => !super::prepared::is_success(status),
-            },
-            |status, body| Self::decode_response(operation, status, body),
-        )
     }
 
     fn empty(status: u16, operation: InvoiceOperation) -> Self {
@@ -579,7 +561,7 @@ pub(super) async fn read_validation_response(
             http_status: status,
             message: e.to_string(),
         })?;
-    ValidationResponse::decode_response(operation, status, &body)
+    ValidationResponse::decode_response(operation, &HttpResponse::new(status, [], body))
 }
 
 /// Keep the usable fields of a partial duplicate body, such as a clearance

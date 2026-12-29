@@ -8,7 +8,7 @@ import com.sun.jna.Structure
 internal interface ProductionCsidLib: Library {
     fun fatoora_ProductionCsid_destroy(handle: Pointer)
     fun fatoora_ProductionCsid_new(environment: Int, requestId: OptionSlice, token: Slice, secret: Slice): ResultPointerPointer
-    fun fatoora_ProductionCsid_decode_response(environment: Int, status: FFIUint16, body: Slice): ResultPointerPointer
+    fun fatoora_ProductionCsid_decode_response(environment: Int, response: Pointer): ResultPointerPointer
     fun fatoora_ProductionCsid_env(handle: Pointer): ResultIntPointer
     fun fatoora_ProductionCsid_request_id(handle: Pointer, write: Pointer): OptionUnit
     fun fatoora_ProductionCsid_binary_security_token(handle: Pointer, write: Pointer): ResultUnitPointer
@@ -74,31 +74,26 @@ class ProductionCsid internal constructor (
         @JvmStatic
 
         /**
-         * Decode the response to a first production credential request from its HTTP
-         * status and body, for example one stored before a restart. Decode a renewal
-         * with `RenewalOutcome` instead. `environment` is the one the request went to:
-         * the response does not say it. The body has the token and secret, so protect
-         * it like the credentials.
+         * Decode the response to a first production credential request, for example one stored
+         * before a restart. Decode a renewal with `RenewalOutcome` instead.
+         * `environment` is the one the request went to: the response does not say it. An error
+         * status is read from the status alone if the body is not complete. The body has the
+         * token and secret, so protect it like the credentials.
          */
-        fun decodeResponse(environment: Environment, status: UShort, body: UByteArray): Result<ProductionCsid> {
-            val bodySliceMemory = PrimitiveArrayTools.borrow(body)
+        fun decodeResponse(environment: Environment, response: ZatcaHttpResponse): Result<ProductionCsid> {
 
-            val returnVal = lib.fatoora_ProductionCsid_decode_response(environment.toNative(), FFIUint16(status), bodySliceMemory.slice);
-            try {
-                val nativeOkVal = returnVal.getNativeOk();
-                if (nativeOkVal != null) {
-                    val selfEdges: List<Any> = listOf()
-                    val handle = nativeOkVal
-                    val returnOpaque = ProductionCsid(handle, selfEdges, true)
-                    return returnOpaque.ok()
-                } else {
-                    val selfEdges: List<Any> = listOf()
-                    val handle = returnVal.getNativeErr()!!
-                    val returnOpaque = BindingError(handle, selfEdges, true)
-                    return returnOpaque.err()
-                }
-            } finally {
-                bodySliceMemory.close()
+            val returnVal = lib.fatoora_ProductionCsid_decode_response(environment.toNative(), response.handle);
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                val selfEdges: List<Any> = listOf()
+                val handle = nativeOkVal
+                val returnOpaque = ProductionCsid(handle, selfEdges, true)
+                return returnOpaque.ok()
+            } else {
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal.getNativeErr()!!
+                val returnOpaque = BindingError(handle, selfEdges, true)
+                return returnOpaque.err()
             }
         }
     }

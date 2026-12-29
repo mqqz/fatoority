@@ -2,6 +2,7 @@
 import { BindingError } from "./BindingError.mjs"
 import { ComplianceCsid } from "./ComplianceCsid.mjs"
 import { Environment } from "./Environment.mjs"
+import { HttpResponse } from "./HttpResponse.mjs"
 import { ProductionCsid } from "./ProductionCsid.mjs"
 import wasm from "./diplomat-wasm.mjs";
 import * as diplomatRuntime from "./diplomat-runtime.mjs";
@@ -45,19 +46,16 @@ export class RenewalOutcome {
 
 
     /**
-     * Decode the response to a renewal from its HTTP status and body, for example
-     * one stored before a restart. `environment` is the one the request went to:
-     * the response does not say it. The body has the token and secret, so protect
-     * it like the credentials.
+     * Decode the response to a renewal, for example one stored before a restart.
+     * `environment` is the one the request went to: the response does not say it. An error
+     * status is read from the status alone if the body is not complete. The body has the
+     * token and secret, so protect it like the credentials.
      */
-    static decodeResponse(environment, status, body) {
-        let functionCleanupArena = new diplomatRuntime.CleanupArena();
-
-        const bodySlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.slice(wasm, body, "u8")));
+    static decodeResponse(environment, response) {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_RenewalOutcome_decode_response(diplomatReceive.buffer, new Environment(environment).ffiValue, status, bodySlice.ptr);
+        const result = wasm.fatoora_RenewalOutcome_decode_response(diplomatReceive.buffer, new Environment(environment).ffiValue, response instanceof HttpResponse ? response.ffiValue : diplomatRuntime.typeError('response', 'HttpResponse'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -69,8 +67,6 @@ export class RenewalOutcome {
 
         finally {
             diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
-            functionCleanupArena.free();
-
             diplomatReceive.free();
         }
     }

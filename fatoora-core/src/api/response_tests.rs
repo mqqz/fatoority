@@ -122,7 +122,11 @@ fn sending_the_same_xml_again_confirms_only_what_the_resubmission_table_says() {
     const PASS: &str = r#""validationResults":{"status":"PASS"}"#;
     let body = |status: &str| format!("{{{PASS},{status}}}");
     let error = |operation, status, body: &str| {
-        ValidationResponse::decode_response(operation, status, body.as_bytes()).unwrap_err()
+        ValidationResponse::decode_response(
+            operation,
+            &HttpResponse::new(status, [], body.as_bytes()),
+        )
+        .unwrap_err()
     };
     let submissions = [Reporting, Clearance, StandardReporting];
 
@@ -153,8 +157,11 @@ fn sending_the_same_xml_again_confirms_only_what_the_resubmission_table_says() {
         (Compliance, 200, r#"{"validationResults":{}}"#, false),
     ] {
         let context = format!("{operation:?} {status} {body}");
-        let response =
-            ValidationResponse::decode_response(operation, status, body.as_bytes()).unwrap();
+        let response = ValidationResponse::decode_response(
+            operation,
+            &HttpResponse::new(status, [], body.as_bytes()),
+        )
+        .unwrap();
         assert_eq!(response.should_resend_to_confirm(), expected, "{context}");
         // The error of the same response agrees, and says so in every language.
         match response.ensure_accepted() {
@@ -179,7 +186,9 @@ fn sending_the_same_xml_again_confirms_only_what_the_resubmission_table_says() {
             assert!(error.should_resend_to_confirm(), "{operation:?} {status}");
         }
         for body in [&b"<html>"[..], b"", b"\xff"] {
-            let error = ValidationResponse::decode_response(operation, 200, body).unwrap_err();
+            let error =
+                ValidationResponse::decode_response(operation, &HttpResponse::new(200, [], body))
+                    .unwrap_err();
             assert!(error.should_resend_to_confirm(), "{operation:?} {error}");
             assert!(!error.is_transient());
         }
@@ -316,7 +325,11 @@ fn a_detached_response_gives_no_reason_to_send_again() {
 #[test]
 fn transient_errors_are_the_ones_worth_resending() {
     let response = |status| {
-        ValidationResponse::decode_response(InvoiceOperation::Compliance, status, b"").unwrap_err()
+        ValidationResponse::decode_response(
+            InvoiceOperation::Compliance,
+            &HttpResponse::new(status, [], b""),
+        )
+        .unwrap_err()
     };
     for status in [429, 500, 502, 503, 504, 599] {
         assert!(response(status).is_transient(), "{status}");
@@ -906,8 +919,13 @@ async fn invoice_decoders_agree_on_every_kind_of_response() {
             };
             let results = [
                 native,
-                prepared.unwrap().decode(status, body.as_bytes()),
-                ValidationResponse::decode_response(operation, status, body.as_bytes()),
+                prepared
+                    .unwrap()
+                    .decode_response(&HttpResponse::new(status, [], body.as_bytes())),
+                ValidationResponse::decode_response(
+                    operation,
+                    &HttpResponse::new(status, [], body.as_bytes()),
+                ),
             ];
             let expected = if duplicate(status) {
                 Some(Duplicate)
@@ -969,8 +987,8 @@ async fn credential_decoders_agree_on_every_kind_of_response() {
         let prepared = client.prepare_request_compliance_csid(&csr, "1").unwrap();
         let results = [
             client.request_compliance_csid(&csr, "1").await,
-            prepared.decode(status, bytes),
-            ComplianceCsid::decode_response(env, status, bytes),
+            prepared.decode_response(&HttpResponse::new(status, [], bytes)),
+            ComplianceCsid::decode_response(env, &HttpResponse::new(status, [], bytes)),
         ];
         assert_eq!(agreed(results, &context).is_ok(), compliance, "{context}");
 
@@ -978,8 +996,8 @@ async fn credential_decoders_agree_on_every_kind_of_response() {
         let prepared = client.prepare_request_production_csid(&ccsid).unwrap();
         let results = [
             client.request_production_csid(&ccsid).await,
-            prepared.decode(status, bytes),
-            ProductionCsid::decode_response(env, status, bytes),
+            prepared.decode_response(&HttpResponse::new(status, [], bytes)),
+            ProductionCsid::decode_response(env, &HttpResponse::new(status, [], bytes)),
         ];
         assert_eq!(agreed(results, &context).is_ok(), production, "{context}");
 
@@ -987,8 +1005,8 @@ async fn credential_decoders_agree_on_every_kind_of_response() {
         let prepared = client.prepare_renew_csid(&pcsid, &csr, "1", None).unwrap();
         let results = [
             client.renew_csid(&pcsid, &csr, "1", None).await,
-            prepared.decode(status, bytes),
-            RenewalOutcome::decode_response(env, status, bytes),
+            prepared.decode_response(&HttpResponse::new(status, [], bytes)),
+            RenewalOutcome::decode_response(env, &HttpResponse::new(status, [], bytes)),
         ];
         let outcome = agreed(results, &context);
         assert_eq!(outcome.is_ok(), renewal, "{context}");

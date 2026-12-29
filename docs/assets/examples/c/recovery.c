@@ -31,7 +31,7 @@ static bool store(FatooraInvoiceOperation operation, const FatooraHttpResponse *
 }
 
 /* Reads the answer again. This needs no client, invoice or credentials. An incomplete answer
-   gives the same error as before, and never the outcome of the part that arrived. */
+   gives the same kind of error as before, and never the outcome of the part that arrived. */
 static FatooraStatus load(FILE *details, FatooraValidationResponse **out, FatooraError **error) {
     int operation = -1, status = 0, complete = 0;
     long long limit = -1, wait = -1;
@@ -59,7 +59,7 @@ static FatooraStatus load(FILE *details, FatooraValidationResponse **out, Fatoor
     if (result == FATOORA_OK && limit >= 0) result = fatoora_http_response_mark_too_large(response, (uint32_t)limit, error);
     else if (result == FATOORA_OK && !complete) result = fatoora_http_response_mark_incomplete(response, error);
     if (result == FATOORA_OK) {
-        result = fatoora_validation_response_decode_http_response(
+        result = fatoora_validation_response_decode_response(
             (FatooraInvoiceOperation)operation, response, out, error);
     }
     fatoora_http_response_free(response);

@@ -43,6 +43,11 @@ fn header(values: &[(String, String)], name: &str, expected: &str) {
     );
 }
 
+/// An answer that the application stored: its status and its whole body.
+fn answered(status: u16, body: &[u8]) -> Box<HttpResponse> {
+    ok(HttpResponse::new(status, body))
+}
+
 #[test]
 fn prepared_invoices_own_wire_data_and_decode_operation_specific_outcomes() {
     let config = ok(Config::new(Environment::NonProduction));
@@ -136,11 +141,14 @@ fn prepared_invoices_own_wire_data_and_decode_operation_specific_outcomes() {
                 body[field] = value.into();
             }
             let bytes = serde_json::to_vec(&body).unwrap();
-            let response = ok(request.decode(202, &bytes));
+            let response = ok(request.decode_response(&answered(202, &bytes)));
             assert_eq!(response.http_status(), Some(202));
             assert_eq!(response.outcome() as u8, outcome);
             assert_eq!(response.ensure_accepted().is_ok(), outcome == 1);
-            let error = request.decode(422, &bytes).err().unwrap();
+            let error = request
+                .decode_response(&answered(422, &bytes))
+                .err()
+                .unwrap();
             assert_eq!(error.code(), 10);
             let details: Value =
                 serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
@@ -156,7 +164,7 @@ fn prepared_invoices_own_wire_data_and_decode_operation_specific_outcomes() {
         for status in [208, 409] {
             let stale = br#"{"validationResults":{"status":"ERROR"},"reportingStatus":"NOT_REPORTED","clearanceStatus":"NOT_CLEARED"}"#;
             for body in [&b""[..], &stale[..]] {
-                match request.decode(status, body) {
+                match request.decode_response(&answered(status, body)) {
                     Ok(response) if duplicate == Some(status) => {
                         assert_eq!(response.outcome() as u8, 3);
                         assert!(response.ensure_accepted().is_ok());
@@ -167,8 +175,12 @@ fn prepared_invoices_own_wire_data_and_decode_operation_specific_outcomes() {
                 }
             }
         }
-        assert!(request.decode(200, b"not json").is_err());
-        assert!(request.decode(0, b"{}").is_err());
+        assert!(
+            request
+                .decode_response(&answered(200, b"not json"))
+                .is_err()
+        );
+        assert!(request.decode_response(&answered(0, b"{}")).is_err());
         drop(request);
         assert_eq!(
             serde_json::from_slice::<Value>(owned_body.as_slice()).unwrap(),
@@ -214,7 +226,7 @@ fn prepared_credentials_retain_environment_payload_and_renewal_semantics() {
             serde_json::from_slice::<Value>(ok(issuance.body()).as_slice()).unwrap(),
             json!({"csr":expected_csr})
         );
-        let decoded = ok(issuance.decode(201, CREDENTIALS));
+        let decoded = ok(issuance.decode_response(&answered(201, CREDENTIALS)));
         assert_eq!(decoded.env().ok(), Some(environment));
         assert_eq!(
             optional_written(|out| decoded.request_id(out)).unwrap(),
@@ -245,7 +257,7 @@ fn prepared_credentials_retain_environment_payload_and_renewal_semantics() {
                     serde_json::from_slice::<Value>(ok(request.body()).as_slice()).unwrap(),
                     expected
                 );
-                let decoded = $credentials(ok(request.decode(200, CREDENTIALS)));
+                let decoded = $credentials(ok(request.decode_response(&answered(200, CREDENTIALS))));
                 assert_eq!(decoded.env().ok(), Some(environment));
                 assert_eq!(
                     optional_written(|out| decoded.request_id(out)).unwrap(),
@@ -264,8 +276,8 @@ fn prepared_credentials_retain_environment_payload_and_renewal_semantics() {
                     (400, b"{}"),
                     (200, b"{}"),
                 ] {
-                    assert!(request.decode(status, body).is_err());
-                    assert!(issuance.decode(status, body).is_err());
+                    assert!(request.decode_response(&answered(status, body)).is_err());
+                    assert!(issuance.decode_response(&answered(status, body)).is_err());
                 }
             }};
         }
@@ -279,14 +291,18 @@ fn prepared_credentials_retain_environment_payload_and_renewal_semantics() {
         let mut provisional: Value = serde_json::from_slice(CREDENTIALS).unwrap();
         provisional["dispositionMessage"] = "NOT_COMPLIANT".into();
         let wrapped = serde_json::to_vec(&json!({ "value": provisional })).unwrap();
-        assert!(renewal.decode(200, &wrapped).is_err());
-        assert!(renewal.decode(428, CREDENTIALS).is_err());
-        let outcome = ok(renewal.decode(428, &wrapped));
+        assert!(renewal.decode_response(&answered(200, &wrapped)).is_err());
+        assert!(
+            renewal
+                .decode_response(&answered(428, CREDENTIALS))
+                .is_err()
+        );
+        let outcome = ok(renewal.decode_response(&answered(428, &wrapped)));
         assert!(ok(outcome.production_csid()).is_none());
         let required = ok(outcome.compliance_csid()).unwrap();
         assert_eq!(required.env().ok(), Some(environment));
-        assert!(promotion.decode(428, &wrapped).is_err());
-        assert!(issuance.decode(428, &wrapped).is_err());
+        assert!(promotion.decode_response(&answered(428, &wrapped)).is_err());
+        assert!(issuance.decode_response(&answered(428, &wrapped)).is_err());
     }
 }
 
@@ -417,7 +433,10 @@ fn stored_responses_decode_without_the_request() {
         (InvoiceOperation::Clearance, 208, b"", 3),
         (InvoiceOperation::StandardReporting, 200, &reported[..], 1),
     ] {
-        let response = ok(ValidationResponse::decode_response(operation, status, body));
+        let response = ok(ValidationResponse::decode_response(
+            operation,
+            &answered(status, body),
+        ));
         assert_eq!(response.http_status(), Some(status));
         assert_eq!(response.outcome() as u8, outcome);
     }
@@ -427,7 +446,7 @@ fn stored_responses_decode_without_the_request() {
         (InvoiceOperation::Reporting, 200, b"", 3),
         (InvoiceOperation::Reporting, 0, reported, 3),
     ] {
-        let error = ValidationResponse::decode_response(operation, status, body)
+        let error = ValidationResponse::decode_response(operation, &answered(status, body))
             .err()
             .unwrap();
         assert_eq!(error.code(), code);
@@ -436,20 +455,17 @@ fn stored_responses_decode_without_the_request() {
     let environment = Environment::Simulation;
     let compliance = ok(ComplianceCsid::decode_response(
         environment,
-        200,
-        CREDENTIALS,
+        &answered(200, CREDENTIALS),
     ));
     assert_eq!(ok(compliance.env()), environment);
     let production = ok(ProductionCsid::decode_response(
         environment,
-        200,
-        CREDENTIALS,
+        &answered(200, CREDENTIALS),
     ));
     assert_eq!(ok(production.env()), environment);
     let outcome = ok(RenewalOutcome::decode_response(
         environment,
-        200,
-        CREDENTIALS,
+        &answered(200, CREDENTIALS),
     ));
     assert!(ok(outcome.compliance_csid()).is_none());
     let renewed = ok(outcome.production_csid()).unwrap();
@@ -458,21 +474,64 @@ fn stored_responses_decode_without_the_request() {
     // HTTP 428 only has credentials for a renewal.
     for (error, code) in [
         (
-            ComplianceCsid::decode_response(environment, 428, CREDENTIALS).err(),
+            ComplianceCsid::decode_response(environment, &answered(428, CREDENTIALS)).err(),
             10,
         ),
         (
-            ProductionCsid::decode_response(environment, 428, CREDENTIALS).err(),
+            ProductionCsid::decode_response(environment, &answered(428, CREDENTIALS)).err(),
             10,
         ),
         (
-            RenewalOutcome::decode_response(environment, 428, CREDENTIALS).err(),
+            RenewalOutcome::decode_response(environment, &answered(428, CREDENTIALS)).err(),
             3,
         ),
     ] {
         let error = error.unwrap();
         assert_eq!(error.code(), code);
         assert!(!written(|out| error.message(out)).contains("new-secret"));
+    }
+}
+
+#[test]
+fn a_stored_response_with_credentials_keeps_its_headers_and_what_is_missing() {
+    let environment = Environment::Simulation;
+    let errors = |response: &HttpResponse| {
+        [
+            ComplianceCsid::decode_response(environment, response).err(),
+            ProductionCsid::decode_response(environment, response).err(),
+            RenewalOutcome::decode_response(environment, response).err(),
+        ]
+        .map(Option::unwrap)
+    };
+    let mut slow = answered(429, b"later");
+    ok(slow.add_header(b"Retry-After", b"120"));
+    for error in errors(&slow) {
+        assert_eq!((error.code(), error.retry_after_seconds()), (10, Some(120)));
+    }
+    // It looks like a whole answer, and the credentials in it are not used.
+    let mut cut = answered(200, CREDENTIALS);
+    ok(cut.mark_incomplete());
+    let mut too_large = answered(200, CREDENTIALS);
+    ok(too_large.mark_too_large(16));
+    let lost = "api_credentials_response_lost";
+    for (response, production, transient) in [
+        (&cut, "api_response_read", true),
+        (&too_large, "api_response_too_large", false),
+    ] {
+        let errors = errors(response);
+        // Only the request for production credentials has no OTP, and can be sent again.
+        assert_eq!(
+            errors.each_ref().map(|error| error.is_transient()),
+            [false, transient, false]
+        );
+        for (error, kind) in errors.iter().zip([lost, production, lost]) {
+            assert_eq!((error.code(), error.http_status()), (7, Some(200)));
+            let details = written(|out| error.details_json(out));
+            assert!(
+                details.contains(&format!(r#""type":"{kind}""#)),
+                "{details}"
+            );
+        }
     }
 }
 
@@ -486,8 +545,7 @@ fn a_cleared_invoice_is_matched_with_the_submitted_one() {
     let decode = |status, body| {
         ok(ValidationResponse::decode_response(
             InvoiceOperation::Clearance,
-            status,
-            body,
+            &answered(status, body),
         ))
     };
     let response = decode(208, synthetic);
@@ -539,7 +597,10 @@ fn a_standard_invoice_is_reported_after_clearance_is_disabled() {
 
     let disabled =
         include_bytes!("../../fatoora-core/tests/fixtures/clearance/specification-303.json");
-    let error = clearance.decode(303, disabled).err().unwrap();
+    let error = clearance
+        .decode_response(&answered(303, disabled))
+        .err()
+        .unwrap();
     assert!(error.is_clearance_disabled());
     assert_eq!((error.code(), error.http_status()), (10, Some(303)));
     assert!(!error.is_transient() && !error.is_unsent());
@@ -548,7 +609,10 @@ fn a_standard_invoice_is_reported_after_clearance_is_disabled() {
     let message = details["response"]["message"].as_str().unwrap();
     assert!(message.contains("/invoices/reporting/single"));
     for (status, body) in [(303, &b"{}"[..]), (400, disabled), (503, b"")] {
-        let error = clearance.decode(status, body).err().unwrap();
+        let error = clearance
+            .decode_response(&answered(status, body))
+            .err()
+            .unwrap();
         assert!(!error.is_clearance_disabled(), "{status}");
         assert_eq!((error.code(), error.http_status()), (10, Some(status)));
     }
@@ -564,7 +628,10 @@ fn a_standard_invoice_is_reported_after_clearance_is_disabled() {
         ok(clearance.body()).as_slice()
     );
     // Reporting cannot send the caller on to a third request.
-    let error = report.decode(303, disabled).err().unwrap();
+    let error = report
+        .decode_response(&answered(303, disabled))
+        .err()
+        .unwrap();
     assert!(!error.is_clearance_disabled());
 
     let refused = client.prepare_report_standard_invoice(&simple, &production, None);
@@ -598,9 +665,6 @@ fn a_response_from_another_http_client_keeps_its_headers() {
     );
     let error = request.decode_response(&response).err().unwrap();
     assert_eq!(error.retry_after_seconds(), Some(120));
-    // The status and body alone do not say how long to wait.
-    let error = request.decode(429, b"later").err().unwrap();
-    assert_eq!(error.retry_after_seconds(), None);
 
     for (name, value) in [(&b"\xff"[..], &b"1"[..]), (b"Retry-After", b"\xff")] {
         assert_eq!(response.add_header(name, value).err().unwrap().code(), 1);
@@ -610,7 +674,7 @@ fn a_response_from_another_http_client_keeps_its_headers() {
 
 #[test]
 fn a_stored_incomplete_response_is_decoded_without_its_request() {
-    let decode = ValidationResponse::decode_http_response;
+    let decode = ValidationResponse::decode_response;
     let mut response = ok(HttpResponse::new(208, b""));
     let whole = ok(decode(InvoiceOperation::Clearance, &response));
     assert!(matches!(whole.outcome(), InvoiceOutcome::Duplicate));
@@ -665,4 +729,29 @@ fn a_language_is_understood_or_refused() {
     assert!(error.code() == 1 && error.is_unsent());
     let details: Value = serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
     assert_eq!(details["reason"], "unsupported_language");
+}
+
+/// Code for 0.8 passes only these two, which do not say how long to wait.
+#[test]
+fn a_prepared_request_still_decodes_a_status_and_a_body() {
+    let env = Environment::NonProduction;
+    let config = ok(Config::new(env));
+    let client = ok(ZatcaClient::new(&config));
+    let compliance = ok(ComplianceCsid::new(env, Some(b"1"), b"token", b"secret"));
+    let production = ok(ProductionCsid::new(env, None, b"token", b"secret"));
+    let simple = ok(SignedInvoice::from_xml(SIMPLE));
+    let report = ok(client.prepare_report_simplified_invoice(&simple, &production, None));
+    let issuance = ok(client.prepare_request_compliance_csid(&csr(), b"123456"));
+    let promotion = ok(client.prepare_request_production_csid(&compliance));
+    let renewal = ok(client.prepare_renew_csid(&production, &csr(), b"654321", None));
+
+    assert_eq!(ok(report.decode(409, b"")).outcome() as u8, 3);
+    let issued = ok(issuance.decode(200, CREDENTIALS));
+    assert_eq!(written(|out| ok(issued.secret(out))), "new-secret");
+    let promoted = ok(promotion.decode(200, CREDENTIALS));
+    assert_eq!(written(|out| ok(promoted.secret(out))), "new-secret");
+    let renewed = ok(renewal.decode(200, CREDENTIALS));
+    assert!(ok(renewed.production_csid()).is_some());
+    let error = promotion.decode(429, b"later").err().unwrap();
+    assert_eq!((error.code(), error.retry_after_seconds()), (10, None));
 }

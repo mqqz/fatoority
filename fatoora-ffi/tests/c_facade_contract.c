@@ -9,6 +9,23 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Reads a stored status and body. The result has to outlive the response that it came from. */
+#define DECODE_STORED(name, Context, Type) \
+    static FatooraStatus decode_##name(Context context, uint16_t status, const uint8_t *body, size_t length, \
+                                       Type **out, FatooraError **error) { \
+        FatooraHttpResponse *response = NULL; \
+        assert(fatoora_http_response_new(status, body, length, &response, error) == FATOORA_OK); \
+        FatooraStatus result = fatoora_##name##_decode_response(context, response, out, error); \
+        fatoora_http_response_free(response); \
+        return result; \
+    }
+DECODE_STORED(validation_response, FatooraInvoiceOperation, FatooraValidationResponse)
+DECODE_STORED(compliance_csid, FatooraEnvironment, FatooraComplianceCsid)
+DECODE_STORED(production_csid, FatooraEnvironment, FatooraProductionCsid)
+DECODE_STORED(renewal_outcome, FatooraEnvironment, FatooraRenewalOutcome)
+DECODE_STORED(invoice_request, const FatooraInvoiceRequest *, FatooraValidationResponse)
+DECODE_STORED(renewal_request, const FatooraRenewalRequest *, FatooraRenewalOutcome)
+
 static void failure(FatooraStatus status, FatooraError **error) {
     assert(status != FATOORA_OK);
     assert(*error);
@@ -254,6 +271,7 @@ static void statuses(const char *fixture) {
     const char *body = "{\"validationResults\":{\"status\":\"PARTIAL\",\"errorMessages\":[{\"type\":\"ERROR\"}]},"
         "\"clearanceStatus\":\"CLEARED\"}";
     FatooraValidationResponse *response = NULL;
+    /* Code for 0.8 decodes a status and a body. */
     assert(fatoora_invoice_request_decode(request, 200, (const uint8_t *)body, strlen(body), &response, &error) == FATOORA_OK);
     bool has_value = true;
     FatooraReportingStatus reporting = FATOORA_REPORTING_STATUS_REPORTED;
@@ -287,7 +305,7 @@ static void statuses(const char *fixture) {
         "{\"validationResults\":{},\"clearedInvoice\":\"!!!\"}",
     };
     for (size_t i = 0; i < 2; i++) {
-        assert(fatoora_invoice_request_decode(request, 200, (const uint8_t *)bodies[i], strlen(bodies[i]),
+        assert(decode_invoice_request(request, 200, (const uint8_t *)bodies[i], strlen(bodies[i]),
             &response, &error) == FATOORA_OK);
         if (i == 0) {
             assert(fatoora_validation_response_cleared_invoice_xml(response, &cleared, &error) == FATOORA_OK);
@@ -352,18 +370,18 @@ static void stored_responses(void) {
     const uint8_t *bytes = (const uint8_t *)body;
     FatooraValidationResponse *response = NULL;
     FatooraInvoiceOutcome outcome;
-    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 200, bytes, strlen(body),
+    assert(decode_validation_response(FATOORA_OPERATION_REPORTING, 200, bytes, strlen(body),
         &response, &error) == FATOORA_OK);
     assert(fatoora_validation_response_outcome(response, &outcome, &error) == FATOORA_OK);
     assert(outcome == FATOORA_OUTCOME_ACCEPTED);
     fatoora_validation_response_free(response);
     /* A duplicate answer can have no body. */
-    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 409, NULL, 0,
+    assert(decode_validation_response(FATOORA_OPERATION_REPORTING, 409, NULL, 0,
         &response, &error) == FATOORA_OK);
     assert(fatoora_validation_response_outcome(response, &outcome, &error) == FATOORA_OK);
     assert(outcome == FATOORA_OUTCOME_DUPLICATE);
     fatoora_validation_response_free(response);
-    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, 409, NULL, 0,
+    assert(decode_validation_response(FATOORA_OPERATION_CLEARANCE, 409, NULL, 0,
         &response, &error) == FATOORA_API);
     assert(!response && error && !fatoora_error_is_clearance_disabled(error));
     fatoora_error_free(error);
@@ -373,14 +391,14 @@ static void stored_responses(void) {
         "Please use the /invoices/reporting/single endpoint instead.\"}";
     const FatooraInvoiceOperation operations[] = {FATOORA_OPERATION_CLEARANCE, FATOORA_OPERATION_STANDARD_REPORTING};
     for (size_t i = 0; i < 2; i++) {
-        assert(fatoora_validation_response_decode_response(operations[i], 303, (const uint8_t *)disabled,
+        assert(decode_validation_response(operations[i], 303, (const uint8_t *)disabled,
             strlen(disabled), &response, &error) == FATOORA_API);
         assert(!response && fatoora_error_http_status(error) == 303);
         assert(fatoora_error_is_clearance_disabled(error) == (i == 0));
         fatoora_error_free(error);
         error = NULL;
     }
-    assert(fatoora_validation_response_decode_response((FatooraInvoiceOperation)9, 200, bytes, strlen(body),
+    assert(decode_validation_response((FatooraInvoiceOperation)9, 200, bytes, strlen(body),
         &response, &error) == FATOORA_INVALID_INPUT);
     fatoora_error_free(error);
     error = NULL;
@@ -391,16 +409,38 @@ static void stored_responses(void) {
     FatooraProductionCsid *production = NULL;
     FatooraRenewalOutcome *renewal = NULL;
     FatooraEnvironment environment;
-    assert(fatoora_compliance_csid_decode_response(FATOORA_SIMULATION, 200, bytes, strlen(body), &compliance, &error) == FATOORA_OK);
+    assert(decode_compliance_csid(FATOORA_SIMULATION, 200, bytes, strlen(body), &compliance, &error) == FATOORA_OK);
     assert(fatoora_compliance_csid_env(compliance, &environment, &error) == FATOORA_OK && environment == FATOORA_SIMULATION);
-    assert(fatoora_production_csid_decode_response(FATOORA_SIMULATION, 200, bytes, strlen(body), &production, &error) == FATOORA_OK);
+    assert(decode_production_csid(FATOORA_SIMULATION, 200, bytes, strlen(body), &production, &error) == FATOORA_OK);
     fatoora_production_csid_free(production);
-    assert(fatoora_renewal_outcome_decode_response(FATOORA_SIMULATION, 200, bytes, strlen(body), &renewal, &error) == FATOORA_OK);
+    assert(decode_renewal_outcome(FATOORA_SIMULATION, 200, bytes, strlen(body), &renewal, &error) == FATOORA_OK);
     assert(fatoora_renewal_outcome_production_csid(renewal, &production, &error) == FATOORA_OK);
     assert(fatoora_production_csid_env(production, &environment, &error) == FATOORA_OK && environment == FATOORA_SIMULATION);
     fatoora_renewal_outcome_free(renewal);
     fatoora_production_csid_free(production);
     fatoora_compliance_csid_free(compliance);
+
+    /* The same body, but part of it is missing. Only the request without an OTP can be sent again. */
+    FatooraHttpResponse *cut = NULL;
+    assert(fatoora_http_response_new(200, bytes, strlen(body), &cut, &error) == FATOORA_OK);
+    assert(fatoora_http_response_mark_incomplete(cut, &error) == FATOORA_OK);
+    assert(fatoora_compliance_csid_decode_response(FATOORA_SIMULATION, cut, &compliance, &error) == FATOORA_NETWORK && !compliance);
+    assert(!fatoora_error_is_transient(error) && strstr(fatoora_error_details_json(error), "api_credentials_response_lost"));
+    fatoora_error_free(error);
+    assert(fatoora_production_csid_decode_response(FATOORA_SIMULATION, cut, &production, &error) == FATOORA_NETWORK && !production);
+    assert(fatoora_error_is_transient(error) && strstr(fatoora_error_details_json(error), "api_response_read"));
+    fatoora_error_free(error);
+    assert(fatoora_renewal_outcome_decode_response(FATOORA_SIMULATION, cut, &renewal, &error) == FATOORA_NETWORK && !renewal);
+    assert(!fatoora_error_is_transient(error) && strstr(fatoora_error_details_json(error), "api_credentials_response_lost"));
+    fatoora_error_free(error);
+    error = NULL;
+    failure(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, NULL, &response, &error), &error);
+    failure(fatoora_compliance_csid_decode_response(FATOORA_SIMULATION, NULL, &compliance, &error), &error);
+    failure(fatoora_production_csid_decode_response(FATOORA_SIMULATION, NULL, &production, &error), &error);
+    failure(fatoora_renewal_outcome_decode_response(FATOORA_SIMULATION, NULL, &renewal, &error), &error);
+    failure(fatoora_production_csid_decode_response((FatooraEnvironment)9, cut, &production, &error), &error);
+    failure(fatoora_production_csid_decode_response(FATOORA_SIMULATION, cut, NULL, &error), &error);
+    fatoora_http_response_free(cut);
 }
 
 static void renewal(void) {
@@ -481,14 +521,14 @@ static void renewal(void) {
         const char *body = bodies[i];
         FatooraRenewalOutcome *outcome = NULL;
         /* The other status contradicts this body. */
-        assert(fatoora_renewal_request_decode(request, statuses[1 - i], (const uint8_t *)body, strlen(body),
+        assert(decode_renewal_request(request, statuses[1 - i], (const uint8_t *)body, strlen(body),
             &outcome, &error) == FATOORA_PARSE);
         assert(!outcome && error);
         fatoora_error_free(error);
         error = NULL;
         FatooraComplianceCsid *compliance = NULL;
         FatooraProductionCsid *renewed = NULL;
-        assert(fatoora_renewal_request_decode(request, statuses[i], (const uint8_t *)body, strlen(body),
+        assert(decode_renewal_request(request, statuses[i], (const uint8_t *)body, strlen(body),
             &outcome, &error) == FATOORA_OK);
         assert(fatoora_renewal_outcome_compliance_csid(outcome, &compliance, &error) == FATOORA_OK);
         assert(fatoora_renewal_outcome_production_csid(outcome, &renewed, &error) == FATOORA_OK);
@@ -552,7 +592,7 @@ static void cleared_invoice(const char *fixture) {
     assert(fatoora_signed_invoice_from_xml((const char *)body, &submitted, &error) == FATOORA_OK);
     free(body);
     body = read_fixture(fixture, "../clearance/synthetic-200.json", &length);
-    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, 200, body, length,
+    assert(decode_validation_response(FATOORA_OPERATION_CLEARANCE, 200, body, length,
         &response, &error) == FATOORA_OK);
     free(body);
     assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_OK);
@@ -592,21 +632,21 @@ static void cleared_invoice(const char *fixture) {
     cleared = NULL;
 
     /* A duplicate without an invoice is accepted, and an answer to another request has none. */
-    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, 208, NULL, 0,
+    assert(decode_validation_response(FATOORA_OPERATION_CLEARANCE, 208, NULL, 0,
         &response, &error) == FATOORA_OK);
     assert(fatoora_validation_response_ensure_accepted(response, &error) == FATOORA_OK);
     assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_OK);
     assert(!cleared && !error);
     fatoora_validation_response_free(response);
     /* One that cannot be read is not one without an invoice. */
-    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, 208, (const uint8_t *)"{", 1,
+    assert(decode_validation_response(FATOORA_OPERATION_CLEARANCE, 208, (const uint8_t *)"{", 1,
         &response, &error) == FATOORA_OK);
     assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_PARSE);
     assert(!cleared && error && strstr(fatoora_error_details_json(error), "unreadable_response"));
     fatoora_error_free(error);
     error = NULL;
     fatoora_validation_response_free(response);
-    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 409, NULL, 0,
+    assert(decode_validation_response(FATOORA_OPERATION_REPORTING, 409, NULL, 0,
         &response, &error) == FATOORA_OK);
     assert(fatoora_validation_response_match_cleared_invoice(response, submitted, &cleared, &error) == FATOORA_PARSE);
     assert(!cleared && error && strstr(fatoora_error_details_json(error), "not_clearance"));
@@ -1049,13 +1089,13 @@ static void own_response(void) {
     FatooraValidationResponse *validation = NULL;
     response = NULL;
     assert(fatoora_http_response_new(208, NULL, 0, &response, &error) == FATOORA_OK);
-    assert(fatoora_validation_response_decode_http_response(FATOORA_OPERATION_CLEARANCE, response, &validation, &error) == FATOORA_OK);
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, response, &validation, &error) == FATOORA_OK);
     fatoora_validation_response_free(validation);
     validation = NULL;
     assert(fatoora_http_response_mark_incomplete(response, &error) == FATOORA_OK);
     bool complete = true;
     assert(fatoora_http_response_is_complete(response, &complete, &error) == FATOORA_OK && !complete);
-    assert(fatoora_validation_response_decode_http_response(FATOORA_OPERATION_CLEARANCE, response, &validation, &error) == FATOORA_NETWORK && !validation);
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, response, &validation, &error) == FATOORA_NETWORK && !validation);
     assert(fatoora_error_http_status(error) == 208 && fatoora_error_should_resend_to_confirm(error));
     /* Broken off: the same request can get the whole answer. Too large is another error. */
     uint32_t limit = 7;
@@ -1067,7 +1107,7 @@ static void own_response(void) {
     assert(fatoora_http_response_mark_too_large(response, 16, &error) == FATOORA_OK);
     assert(fatoora_http_response_is_complete(response, &complete, &error) == FATOORA_OK && !complete);
     assert(fatoora_http_response_exceeded_limit(response, &limit, &too_large, &error) == FATOORA_OK && too_large && limit == 16);
-    assert(fatoora_validation_response_decode_http_response(FATOORA_OPERATION_CLEARANCE, response, &validation, &error) == FATOORA_NETWORK && !validation);
+    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_CLEARANCE, response, &validation, &error) == FATOORA_NETWORK && !validation);
     assert(!fatoora_error_is_transient(error) && fatoora_error_should_resend_to_confirm(error));
     assert(strstr(fatoora_error_details_json(error), "api_response_too_large"));
     fatoora_error_free(error);
@@ -1179,7 +1219,7 @@ static void sent_responses(void) {
     const char *unclear = "{\"validationResults\":{}}";
     FatooraValidationResponse *invoice_response = NULL;
     bool resend = false;
-    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 200, (const uint8_t *)unclear,
+    assert(decode_validation_response(FATOORA_OPERATION_REPORTING, 200, (const uint8_t *)unclear,
         strlen(unclear), &invoice_response, &error) == FATOORA_OK);
     assert(fatoora_validation_response_should_resend_to_confirm(invoice_response, &resend, &error) == FATOORA_OK && resend);
     assert(fatoora_validation_response_ensure_accepted(invoice_response, &error) == FATOORA_API);
@@ -1192,13 +1232,13 @@ static void sent_responses(void) {
     invoice_response = NULL;
     /* A rejection has the same outcome with HTTP 400 as with HTTP 200. */
     const char *rejected = "{\"validationResults\":{\"status\":\"ERROR\"},\"reportingStatus\":\"NOT_REPORTED\"}";
-    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 400, (const uint8_t *)rejected,
+    assert(decode_validation_response(FATOORA_OPERATION_REPORTING, 400, (const uint8_t *)rejected,
         strlen(rejected), &invoice_response, &error) == FATOORA_API && !invoice_response);
     assert(fatoora_error_outcome(error, &outcome) && outcome == FATOORA_OUTCOME_REJECTED);
     assert(fatoora_error_outcome(error, NULL));
     fatoora_error_free(error);
     error = NULL;
-    assert(fatoora_validation_response_decode_response(FATOORA_OPERATION_REPORTING, 503, (const uint8_t *)rejected,
+    assert(decode_validation_response(FATOORA_OPERATION_REPORTING, 503, (const uint8_t *)rejected,
         strlen(rejected), &invoice_response, &error) == FATOORA_API && !invoice_response);
     outcome = FATOORA_OUTCOME_ACCEPTED;
     assert(!fatoora_error_outcome(error, &outcome) && outcome == FATOORA_OUTCOME_UNKNOWN);
