@@ -1,3 +1,4 @@
+use super::test_support::{build_csr, build_signed_invoice};
 use super::*;
 use base64ct::Encoding;
 use httpmock::{Method::GET, MockServer};
@@ -589,10 +590,10 @@ async fn response_contract_all_invoice_endpoints_reject_http_400() {
             then.status(400).body(body);
         })
         .await;
-    let simplified = super::tests::build_signed_invoice(crate::invoice::InvoiceType::Tax(
+    let simplified = build_signed_invoice(crate::invoice::InvoiceType::Tax(
         crate::invoice::InvoiceSubType::Simplified,
     ));
-    let standard = super::tests::build_signed_invoice(crate::invoice::InvoiceType::Tax(
+    let standard = build_signed_invoice(crate::invoice::InvoiceType::Tax(
         crate::invoice::InvoiceSubType::Standard,
     ));
     let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
@@ -856,9 +857,8 @@ async fn invoice_decoders_agree_on_every_kind_of_response() {
     const CLEARANCE_DISABLED: &str =
         include_str!("../../tests/fixtures/clearance/specification-303.json");
 
-    let simplified =
-        super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-    let standard = super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
+    let simplified = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
+    let standard = build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
     let pcsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
     let ccsid = CsidCredentials::new(Environment::NonProduction, None, "token", "secret");
     for operation in [Reporting, Clearance, Compliance, StandardReporting] {
@@ -958,7 +958,7 @@ async fn credential_decoders_agree_on_every_kind_of_response() {
         .to_string()
     };
     let (issued, not_compliant) = (body("ISSUED"), body("NOT_COMPLIANT"));
-    let csr = super::tests::build_csr();
+    let csr = build_csr();
     let env = Environment::NonProduction;
     let ccsid = CsidCredentials::new(env, Some("1".into()), "token", "secret");
     let pcsid = CsidCredentials::new(env, None, "token", "secret");

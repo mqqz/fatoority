@@ -4,6 +4,7 @@
 use super::{
     FailureKind,
     decimal::ExactDecimal,
+    structural,
     xml::{CAC, CBC, NodeId, UBL, XmlView, normalize_space},
 };
 use crate::Timestamp;
@@ -16,7 +17,7 @@ use std::{
 pub(super) enum Check {
     Identity(super::identity::IdentityCheck),
     KsaField(super::ksa_fields::KsaFieldCheck),
-    Structural(super::structural::Context, super::structural::Requirement),
+    Structural(structural::Context, structural::Requirement),
     CodeList(super::code_lists::CodeListCheck),
     Totals(super::totals::TotalsCheck),
     KsaBuyer(super::ksa_buyer::KsaBuyerCheck),
@@ -154,10 +155,7 @@ impl<'a> Facts<'a> {
     }
 
     fn decimal(&self, nodes: &[NodeId]) -> Result<Option<ExactDecimal>, FailureKind> {
-        self.xml
-            .singleton_text(nodes)?
-            .map(|text| ExactDecimal::parse(text, self.digits))
-            .transpose()
+        structural::decimal(self.xml, nodes, self.digits)
     }
 
     fn amount(&self, parent: NodeId, field: &str) -> Result<Option<ExactDecimal>, FailureKind> {
@@ -174,17 +172,6 @@ impl<'a> Facts<'a> {
         Ok(total)
     }
 
-    fn scale(&self, nodes: &[NodeId]) -> Result<bool, FailureKind> {
-        // substring-after((), '.') is the empty string. Whitespace following the
-        // decimal point counts, and string-length counts Unicode code points.
-        Ok(self
-            .xml
-            .singleton_text(nodes)?
-            .unwrap_or("")
-            .split_once('.')
-            .is_none_or(|(_, fraction)| fraction.chars().count() <= 2))
-    }
-
     pub fn passes(&self, check: Check, node: NodeId) -> Result<bool, FailureKind> {
         let xml = self.xml;
         match check {
@@ -199,7 +186,7 @@ impl<'a> Facts<'a> {
             Check::KsaCommon(check) => check.passes(xml, node),
             Check::Vat(check) => check.passes(xml, node, self.digits, &self.vat),
             Check::KsaAdjustment(check) => check.passes(xml, node, self.digits),
-            Check::KsaExemption(check) => check.passes(xml, node, self.digits),
+            Check::KsaExemption(check) => check.passes(xml, node),
             Check::KsaCurrency(check) => check.passes(xml, node, &self.document_currency),
             Check::KsaDate(check) => check.passes(xml, node, self.instant, self.digits),
             Check::KsaPrepayment(check) => check.passes(xml, node, self.digits),
@@ -218,7 +205,7 @@ impl<'a> Facts<'a> {
                     .map_err(Clone::clone)?;
                 Ok(amount.is_some_and(|amount| amount == sum.round(2)))
             }
-            Check::TotalScale(field) => self.scale(&xml.children(node, CBC, field)),
+            Check::TotalScale(field) => structural::scale(xml, &xml.children(node, CBC, field)),
             Check::InclusiveTotal => self.inclusive_total(),
             Check::ItemName => Ok(xml.children(node, CAC, "Item").iter().any(|&item| {
                 xml.children(item, CBC, "Name")
@@ -226,7 +213,7 @@ impl<'a> Facts<'a> {
                     .any(|&name| !xml.node(name).text.is_empty())
             })),
             Check::LineAllowanceScale(field) => {
-                if !self.has_indicator(node, false)? {
+                if !structural::indicator(xml, node, false)? {
                     return Ok(true);
                 }
                 let line = xml.parent(node).expect("selected allowance has a parent");
@@ -234,14 +221,14 @@ impl<'a> Facts<'a> {
                     && (xml
                         .parent(line)
                         .is_some_and(|root| xml.is_document_root(root))
-                        || self.has_indicator(node, true)?)
+                        || structural::indicator(xml, node, true)?)
                 {
                     // cen:template:007 is empty but wins for direct lines.
                     // cen:template:009 also wins for any InvoiceLine charge,
                     // including a repeated indicator sequence containing both.
                     return Ok(true);
                 }
-                self.scale(&xml.children(node, CBC, field))
+                structural::scale(xml, &xml.children(node, CBC, field))
             }
             Check::TaxSum => {
                 let subtotals = xml.children(node, CAC, "TaxSubtotal");
@@ -254,7 +241,7 @@ impl<'a> Facts<'a> {
             }
             // These are distinct patterns (d7e353 and d7e362); next-match runs
             // both on a SAR tax amount when both currency codes are SAR.
-            Check::TaxScale(_) => self.scale(&[node]),
+            Check::TaxScale(_) => structural::scale(xml, &[node]),
             Check::TaxCurrency => Ok(normalize_space(&xml.node(node).text.to_uppercase()) == "SAR"),
             Check::BareTaxTotal => {
                 let parent = xml.parent(node);
@@ -269,20 +256,6 @@ impl<'a> Facts<'a> {
                 }))
             }
         }
-    }
-
-    fn has_indicator(&self, node: NodeId, expected: bool) -> Result<bool, FailureKind> {
-        for id in self.xml.children(node, CBC, "ChargeIndicator") {
-            let value = match normalize_space(&self.xml.node(id).text).as_str() {
-                "false" | "0" => false,
-                "true" | "1" => true,
-                _ => return Err(FailureKind::InvalidBoolean),
-            };
-            if value == expected {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 
     fn inclusive_total(&self) -> Result<bool, FailureKind> {

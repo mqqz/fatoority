@@ -795,8 +795,7 @@ pub mod ffi {
             scheme: Option<&DiplomatStr>,
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
-                let value = InvoiceBuilder::other(Some(value), scheme)?
-                    .ok_or_else(|| local_error(1, "identifier required"))?;
+                let value = InvoiceBuilder::identifier(value, scheme)?;
                 self.update(|b| b.item_seller_identifier(value))
             })
         }
@@ -806,8 +805,7 @@ pub mod ffi {
             scheme: Option<&DiplomatStr>,
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
-                let value = InvoiceBuilder::other(Some(value), scheme)?
-                    .ok_or_else(|| local_error(1, "identifier required"))?;
+                let value = InvoiceBuilder::identifier(value, scheme)?;
                 self.update(|b| b.item_buyer_identifier(value))
             })
         }
@@ -817,8 +815,7 @@ pub mod ffi {
             scheme: Option<&DiplomatStr>,
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
-                let value = InvoiceBuilder::other(Some(value), scheme)?
-                    .ok_or_else(|| local_error(1, "identifier required"))?;
+                let value = InvoiceBuilder::identifier(value, scheme)?;
                 self.update(|b| b.item_standard_identifier(value))
             })
         }
@@ -997,7 +994,7 @@ pub mod ffi {
             scheme: Option<&DiplomatStr>,
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
-                let value = Self::other(Some(value), scheme)?.unwrap();
+                let value = Self::identifier(value, scheme)?;
                 if !self.1.seller {
                     return Err(local_error(
                         1,
@@ -1018,7 +1015,7 @@ pub mod ffi {
             scheme: Option<&DiplomatStr>,
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
-                let value = Self::other(Some(value), scheme)?.unwrap();
+                let value = Self::identifier(value, scheme)?;
                 if !self.1.buyer {
                     return Err(local_error(
                         1,
@@ -2366,17 +2363,22 @@ impl ffi::InvoiceBuilder {
         self.0 = Some(f(b));
         Ok(())
     }
+    fn identifier(
+        value: &[u8],
+        scheme: Option<&[u8]>,
+    ) -> Result<inv_core::OtherId, Box<BindingError>> {
+        Ok(match scheme {
+            None => inv_core::OtherId::new(text(value)?),
+            Some(scheme) => inv_core::OtherId::with_scheme(text(value)?, text(scheme)?),
+        })
+    }
     fn other(
         value: Option<&[u8]>,
         scheme: Option<&[u8]>,
     ) -> Result<Option<inv_core::OtherId>, Box<BindingError>> {
-        match value {
-            None => Ok(None),
-            Some(v) => Ok(Some(match scheme {
-                None => inv_core::OtherId::new(text(v)?),
-                Some(s) => inv_core::OtherId::with_scheme(text(v)?, text(s)?),
-            })),
-        }
+        value
+            .map(|value| Self::identifier(value, scheme))
+            .transpose()
     }
 }
 impl ffi::FinalizedInvoice {

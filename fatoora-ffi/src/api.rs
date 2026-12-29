@@ -5,8 +5,6 @@ use crate::invoice::ffi::SignedInvoice;
 use diplomat_runtime::DiplomatStr;
 use fatoora_core::api as core_api;
 #[cfg(not(target_arch = "wasm32"))]
-use fatoora_core::api as core;
-#[cfg(not(target_arch = "wasm32"))]
 use std::sync::OnceLock;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -16,7 +14,7 @@ static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 // The worker cannot outlive borrowed invoice, credentials, or client objects.
 #[cfg(not(target_arch = "wasm32"))]
 fn run<T: Send>(
-    future: impl std::future::Future<Output = Result<T, core::ZatcaError>> + Send,
+    future: impl std::future::Future<Output = Result<T, core_api::ZatcaError>> + Send,
 ) -> Result<T, Box<BindingError>> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
@@ -106,8 +104,6 @@ impl From<ffi::InvoiceOperation> for core_api::InvoiceOperation {
     }
 }
 
-/// The core enum is `#[non_exhaustive]`: an operation these bindings do not know
-/// yet is an error, not another operation.
 pub(crate) fn outcome_to_ffi(outcome: fatoora_core::api::InvoiceOutcome) -> ffi::InvoiceOutcome {
     match outcome {
         fatoora_core::api::InvoiceOutcome::Accepted => ffi::InvoiceOutcome::Accepted,
@@ -117,6 +113,8 @@ pub(crate) fn outcome_to_ffi(outcome: fatoora_core::api::InvoiceOutcome) -> ffi:
     }
 }
 
+/// The core enum is `#[non_exhaustive]`: an operation these bindings do not know
+/// yet is an error, not another operation.
 fn operation_to_ffi(
     value: core_api::InvoiceOperation,
 ) -> Result<ffi::InvoiceOperation, Box<BindingError>> {

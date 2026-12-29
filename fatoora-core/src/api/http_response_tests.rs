@@ -1,5 +1,6 @@
 //! What a caller learns from a response, and from an error, about one request.
 use super::*;
+use crate::api::test_support::build_csr;
 use crate::api::{
     ClientStateProblem, ComplianceCsid, HttpResponse, InvoiceOperation, InvoiceOutcome,
     RenewalOutcome,
@@ -31,7 +32,7 @@ fn prepared(client: &ZatcaClient) -> crate::api::InvoiceRequest {
 
 /// The errors of the three requests for credentials.
 async fn credential_errors(client: &ZatcaClient) -> [ZatcaError; 3] {
-    let csr = crate::api::tests::build_csr();
+    let csr = build_csr();
     let env = Environment::NonProduction;
     let compliance = ComplianceCsid::new(env, Some("1".into()), "token", "secret");
     [
@@ -190,7 +191,7 @@ async fn no_answer_to_a_request_with_an_otp_cannot_be_asked_for_again() {
         "{production:?}"
     );
     // A prepared request that the caller sends says the same.
-    let csr = crate::api::tests::build_csr();
+    let csr = build_csr();
     let request = client
         .prepare_request_compliance_csid(&csr, "123456")
         .unwrap();

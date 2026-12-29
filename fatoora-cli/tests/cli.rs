@@ -36,14 +36,15 @@ fn finalized_invoice_without_qr_fixture() -> PathBuf {
     output
 }
 
+/// The clock alone can give two tests the same name, and the process ID alone can be used again.
 fn unique_temp_path(prefix: &str) -> PathBuf {
-    let mut path = std::env::temp_dir();
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    path.push(format!("{prefix}-{nonce}"));
-    path
+    let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::env::temp_dir().join(format!("{prefix}-{}-{nonce}-{next}", std::process::id()))
 }
 
 fn strip_qr_reference(xml: &str) -> String {

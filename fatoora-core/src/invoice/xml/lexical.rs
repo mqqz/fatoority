@@ -151,7 +151,7 @@ pub(crate) fn preflight(input: &str, limits: &XmlLimits) -> Result<(), XmlError>
                 if nodes > limits.elements {
                     return Err(XmlError::Limit(LIMIT_ELEMENTS));
                 }
-                if depth + 1 > limits.depth.min(128) {
+                if depth + 1 > limits.depth.min(MAX_DEPTH) {
                     return Err(XmlError::Limit(LIMIT_DEPTH));
                 }
                 let mut in_scope = scopes[depth];

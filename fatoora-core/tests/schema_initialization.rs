@@ -1,6 +1,6 @@
 use fatoora_core::invoice::validation::Validator;
 use std::{
-    process::Command,
+    process::{Command, Stdio},
     sync::Barrier,
     time::{Duration, Instant},
 };
@@ -35,14 +35,18 @@ fn concurrent_first_schema_use_completes() {
                 "--nocapture",
             ])
             .env(CHILD, "1")
+            .stdout(Stdio::piped())
             .spawn()
             .unwrap();
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             if let Some(status) = child.try_wait().unwrap() {
+                let output = child.wait_with_output().unwrap();
+                let printed = String::from_utf8_lossy(&output.stdout);
+                // A child that finds no test of this name succeeds too.
                 assert!(
-                    status.success(),
-                    "schema initialization child failed: {status}"
+                    status.success() && printed.contains("1 passed"),
+                    "schema initialization child failed: {status}\n{printed}"
                 );
                 break;
             }

@@ -1,4 +1,5 @@
-//! Diplomat invoice bindings. Core types remain independent of the binding framework.
+//! Errors, panics and conversions that all parts of the bridge share. Core types remain
+//! independent of the binding framework.
 use fatoora_core::invoice::validation::IssuanceValidationError;
 
 struct ErrorData {

@@ -71,7 +71,7 @@ function adaptMembers(target, skip, shape = {}) {
   }
 }
 
-// Diplomat 0.16's JS backend returns plain `bool` results as the WASM integer
+// Diplomat's JS backend returns plain `bool` results as the WASM integer
 // 0/1 although the declarations say `boolean`. tests/runtime.test.mjs checks
 // this list against every `(): boolean` instance method in the declarations.
 export const integerBooleanMethods = {

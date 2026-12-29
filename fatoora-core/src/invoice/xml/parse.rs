@@ -1,5 +1,6 @@
 //! XML parsing for invoices.
 use super::{
+    helpers::vat_category_code,
     lexical,
     nav::{self, Element},
 };
@@ -381,18 +382,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
             None if category == "O" => Decimal::ZERO,
             value => decimal_required(value, "AdjustmentVatRate")?,
         };
-        let category = match category.as_str() {
-            "S" => VatCategory::Standard,
-            "Z" => VatCategory::Zero,
-            "E" => VatCategory::Exempt,
-            "O" => VatCategory::OutOfScope,
-            _ => {
-                return Err(ParseError::InvalidValue {
-                    field: "AdjustmentVatCategory",
-                    value: category,
-                });
-            }
-        };
+        let category = parse_vat_category(category, "AdjustmentVatCategory")?;
         let categories: Vec<_> = adjustment
             .children(super::constants::CAC_NS, "TaxCategory")
             .collect();
@@ -566,15 +556,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
                 .totals
                 .groups
                 .iter_mut()
-                .find(|g| {
-                    let code = match g.category() {
-                        VatCategory::Standard => "S",
-                        VatCategory::Zero => "Z",
-                        VatCategory::Exempt => "E",
-                        VatCategory::OutOfScope => "O",
-                    };
-                    category == code && rate == g.rate()
-                })
+                .find(|g| category == vat_category_code(&g.category()) && rate == g.rate())
                 .ok_or_else(|| ParseError::InvalidValue {
                     field: "TaxSubtotal",
                     value: format!("unknown category/rate {category}/{rate}"),
@@ -605,15 +587,8 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         return Err(ParseError::MissingField("TaxSubtotal"));
     }
     invoice.totals.groups.sort_by_key(|g| {
-        seen.iter().position(|(code, rate)| {
-            let category = match g.category {
-                VatCategory::Standard => "S",
-                VatCategory::Exempt => "E",
-                VatCategory::Zero => "Z",
-                VatCategory::OutOfScope => "O",
-            };
-            code == category && *rate == g.rate
-        })
+        seen.iter()
+            .position(|(code, rate)| code == vat_category_code(&g.category) && *rate == g.rate)
     });
     invoice.totals.tax_amount = invoice
         .totals
@@ -650,9 +625,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         ("AllowanceTotalAmount", discount),
         ("ChargeTotalAmount", charge),
     ] {
-        if let Some(value) =
-            content_optional(ctx.aggregate("LegalMonetaryTotal").basic(field).content())?
-        {
+        if let Some(value) = ctx.aggregate("LegalMonetaryTotal").basic(field).content() {
             check_amount(field, &value, expected)?;
         }
     }
@@ -662,9 +635,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         ("PrepaidAmount", &mut prepaid),
         ("PayableRoundingAmount", &mut rounding),
     ] {
-        if let Some(value) =
-            content_optional(ctx.aggregate("LegalMonetaryTotal").basic(field).content())?
-        {
+        if let Some(value) = ctx.aggregate("LegalMonetaryTotal").basic(field).content() {
             *dest = value.trim().parse().map_err(ParseError::from)?;
             if dest.scale() > 2 {
                 return Err(ParseError::InvalidValue { field, value });
@@ -683,11 +654,11 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         .sub(prepaid)
         .and_then(|v| v.add(rounding))
         .map_err(ParseError::from)?;
-    if let Some(value) = content_optional(
-        ctx.aggregate("LegalMonetaryTotal")
-            .basic("PayableAmount")
-            .content(),
-    )? {
+    if let Some(value) = ctx
+        .aggregate("LegalMonetaryTotal")
+        .basic("PayableAmount")
+        .content()
+    {
         check_amount("PayableAmount", &value, payable)?;
     }
     for (i, field) in [
@@ -994,11 +965,11 @@ fn parse_signed_properties(doc: &Document<'_>) -> Result<SignedProperties, Parse
 
     let invoice_hash = qr_fields
         .get(&6)
-        .and_then(bytes_to_string)
+        .and_then(|value| String::from_utf8(value.clone()).ok())
         .ok_or(ParseError::MissingField("QR tag 6 (invoice hash)"))?;
     let signature = qr_fields
         .get(&7)
-        .and_then(bytes_to_string)
+        .and_then(|value| String::from_utf8(value.clone()).ok())
         .ok_or(ParseError::MissingField("QR tag 7 (signature)"))?;
     let public_key = qr_fields
         .get(&8)
@@ -1317,18 +1288,7 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
         )?;
         let tax_text = line.aggregate("TaxTotal").basic("TaxAmount").content();
         let vat_amount = tax_text.clone().unwrap_or_else(|| "0".into());
-        let vat_category = match vat_category.as_str() {
-            "S" => VatCategory::Standard,
-            "E" => VatCategory::Exempt,
-            "Z" => VatCategory::Zero,
-            "O" => VatCategory::OutOfScope,
-            _ => {
-                return Err(ParseError::InvalidValue {
-                    field: "LineVatCategory",
-                    value: vat_category,
-                });
-            }
-        };
+        let vat_category = parse_vat_category(vat_category, "LineVatCategory")?;
 
         let quantity = quantity
             .parse::<Decimal>()
@@ -1385,9 +1345,7 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
                 });
             }
         }
-        if let Some(gross) =
-            content_optional(line.aggregate("TaxTotal").basic("RoundingAmount").content())?
-        {
+        if let Some(gross) = line.aggregate("TaxTotal").basic("RoundingAmount").content() {
             check_amount(
                 "LineGrossAmount",
                 &gross,
@@ -1405,18 +1363,7 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
         {
             let category = subtotal.aggregate("TaxCategory");
             let code = text_required(category.basic("ID").content(), "VatCategory")?;
-            let vat = match code.as_str() {
-                "S" => VatCategory::Standard,
-                "E" => VatCategory::Exempt,
-                "Z" => VatCategory::Zero,
-                "O" => VatCategory::OutOfScope,
-                _ => {
-                    return Err(ParseError::InvalidValue {
-                        field: "VatCategory",
-                        value: code,
-                    });
-                }
-            };
+            let vat = parse_vat_category(code, "VatCategory")?;
             let rate_text = category.basic("Percent").content();
             let rate = match &rate_text {
                 None if vat == VatCategory::OutOfScope => Decimal::ZERO,
@@ -1445,10 +1392,10 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
             text_required(Some(unit), "BaseQuantity@unitCode")?;
         }
         let basis = decimal_optional(price_node, "BaseQuantity")?;
-        if basis.is_some_and(|v| v <= Decimal::ZERO) {
+        if let Some(value) = basis.filter(|v| *v <= Decimal::ZERO) {
             return Err(ParseError::InvalidValue {
                 field: "BaseQuantity",
-                value: basis.unwrap().to_string(),
+                value: value.to_string(),
             });
         }
         let discount = price_node.aggregate("AllowanceCharge");
@@ -1590,20 +1537,24 @@ pub(crate) fn parse_issue_time(date: &str, time: &str) -> Result<IssueTimestamp,
 }
 
 fn text_required(value: Option<String>, label: &'static str) -> Result<String, ParseError> {
-    text_optional(value)?.ok_or(ParseError::MissingField(label))
-}
-fn text_optional(value: Option<String>) -> Result<Option<String>, ParseError> {
-    Ok(value
+    value
         .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty()))
+        .filter(|value| !value.is_empty())
+        .ok_or(ParseError::MissingField(label))
 }
 fn content_required(value: Option<String>, label: &'static str) -> Result<String, ParseError> {
     value
         .filter(|value| !value.trim().is_empty())
         .ok_or(ParseError::MissingField(label))
 }
-fn content_optional(value: Option<String>) -> Result<Option<String>, ParseError> {
-    Ok(value)
+fn parse_vat_category(code: String, field: &'static str) -> Result<VatCategory, ParseError> {
+    match code.as_str() {
+        "S" => Ok(VatCategory::Standard),
+        "E" => Ok(VatCategory::Exempt),
+        "Z" => Ok(VatCategory::Zero),
+        "O" => Ok(VatCategory::OutOfScope),
+        _ => Err(ParseError::InvalidValue { field, value: code }),
+    }
 }
 
 fn decode_qr_tlv(qr_b64: &str) -> Result<std::collections::HashMap<u8, Vec<u8>>, ParseError> {
@@ -1613,11 +1564,6 @@ fn decode_qr_tlv(qr_b64: &str) -> Result<std::collections::HashMap<u8, Vec<u8>>,
             field: "QR",
             value: error.to_string(),
         })
-}
-
-#[allow(clippy::ptr_arg)]
-fn bytes_to_string(bytes: &Vec<u8>) -> Option<String> {
-    String::from_utf8(bytes.clone()).ok()
 }
 
 fn decimal_required(value: Option<String>, field: &'static str) -> Result<Decimal, ParseError> {

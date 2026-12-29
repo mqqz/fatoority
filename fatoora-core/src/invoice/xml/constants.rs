@@ -19,6 +19,8 @@ pub(crate) const SBC_NS: &str =
 pub(crate) const DS_NS: &str = "http://www.w3.org/2000/09/xmldsig#";
 pub(crate) const XSI_NS: &str = "http://www.w3.org/2001/XMLSchema-instance";
 pub(crate) const XADES_NS: &str = "http://uri.etsi.org/01903/v1.3.2#";
+/// Names the extension that holds the signature.
+pub(crate) const EXTENSION_URI: &str = "urn:oasis:names:specification:ubl:dsig:enveloped:xades";
 
 pub(crate) const UBL_EXTENSIONS_TEMPLATE: &str =
     include_str!("../../../assets/templates/ubl_extensions.xml");

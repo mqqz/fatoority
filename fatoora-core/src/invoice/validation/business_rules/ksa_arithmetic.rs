@@ -2,7 +2,7 @@
 use super::{
     FailureKind,
     decimal::{ExactDecimal, FormattedNumber, parse_double, round_double},
-    structural::indicator,
+    structural::{decimal, indicator},
     xml::{CAC, NodeId, UBL, XmlView, a, b},
 };
 #[derive(Debug, Clone, Copy)]
@@ -117,15 +117,6 @@ fn positive(xml: &XmlView, nodes: &[NodeId]) -> Result<bool, FailureKind> {
         }
     }
     Ok(false)
-}
-fn decimal(
-    xml: &XmlView,
-    nodes: &[NodeId],
-    digits: usize,
-) -> Result<Option<ExactDecimal>, FailureKind> {
-    xml.singleton_text(nodes)?
-        .map(|v| ExactDecimal::parse(v, digits))
-        .transpose()
 }
 fn line_net(xml: &XmlView, line: NodeId, digits: usize) -> Result<bool, FailureKind> {
     let Some(net) = decimal(xml, &xml.path(line, &[b("LineExtensionAmount")]), digits)? else {

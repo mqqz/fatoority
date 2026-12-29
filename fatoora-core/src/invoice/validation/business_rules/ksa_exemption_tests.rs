@@ -16,7 +16,7 @@ fn run(check: K, xml: &XmlView) -> Result<Vec<bool>, FailureKind> {
     check
         .contexts(xml)?
         .into_iter()
-        .map(|node| check.passes(xml, node, 4096))
+        .map(|node| check.passes(xml, node))
         .collect()
 }
 

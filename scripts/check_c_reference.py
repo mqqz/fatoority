@@ -32,6 +32,8 @@ def main():
                     "-I", str(ROOT / "bindings/c"), str(source),
                     "-I", str(ROOT / "bindings/c/generated"),
                 ], check=True)
+    if not count:
+        raise SystemExit("no C documentation block with an #include was found")
     print(f"Compiled {count} C documentation blocks")
 
 

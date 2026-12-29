@@ -315,19 +315,8 @@ fn main() -> Result<ExitCode> {
                 Base64::encode_string(&der)
             };
 
-            if let Some(path) = generated_csr {
-                std::fs::write(&path, csr_output.as_bytes())
-                    .with_context(|| format!("failed to write CSR to {path}"))?;
-            } else {
-                println!("{csr_output}");
-            }
-
-            if let Some(path) = private_key {
-                std::fs::write(&path, key_output.as_bytes())
-                    .with_context(|| format!("failed to write private key to {path}"))?;
-            } else {
-                println!("{key_output}");
-            }
+            write_or_print(generated_csr.as_deref(), &csr_output, "CSR")?;
+            write_or_print(private_key.as_deref(), &key_output, "private key")?;
         }
         Commands::Sign {
             invoice,
@@ -376,12 +365,7 @@ fn main() -> Result<ExitCode> {
             };
 
             let signed_xml = signer.sign_xml(&xml)?;
-            if let Some(path) = signed_invoice {
-                std::fs::write(&path, signed_xml.as_bytes())
-                    .with_context(|| format!("failed to write signed invoice to {path}"))?;
-            } else {
-                println!("{signed_xml}");
-            }
+            write_or_print(signed_invoice.as_deref(), &signed_xml, "signed invoice")?;
         }
         Commands::Prehash {
             invoice,
@@ -534,12 +518,7 @@ fn main() -> Result<ExitCode> {
                 .context("failed to serialize invoice request")?;
             let output = format!("{payload:#}");
 
-            if let Some(path) = api_request {
-                std::fs::write(&path, output.as_bytes())
-                    .with_context(|| format!("failed to write request to {path}"))?;
-            } else {
-                println!("{output}");
-            }
+            write_or_print(api_request.as_deref(), &output, "request")?;
         }
     }
 
