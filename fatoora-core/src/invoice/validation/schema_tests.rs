@@ -194,7 +194,6 @@ fn xml_that_only_the_schema_reader_refuses_is_a_parse_error() {
     for xml in [
         INVOICE.replacen("<Invoice ", "<Invoice xmlns:p=\"\" ", 1),
         INVOICE.replacen("<cbc:UUID>", "<?a:b?><cbc:UUID>", 1),
-        INVOICE.replacen("<cbc:UUID>", "<?XML a?><cbc:UUID>", 1),
     ] {
         assert_ne!(xml, INVOICE);
         let Err(XmlValidationError::XmlParse { message }) = validate(&xml) else {

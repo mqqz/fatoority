@@ -229,6 +229,24 @@ mod tests {
     }
 
     #[test]
+    fn references_and_names_that_are_not_xml_are_refused() {
+        for xml in [
+            "<r>&#xD800;</r>",
+            "<r>&#x110000;</r>",
+            "<r a='&#xDFFF;'/>",
+            "<r xmlns='urn:a' xmlns='urn:b'/>",
+            "<r><?XmL a?></r>",
+            "<?XML version='1.0'?><r/>",
+        ] {
+            assert!(
+                matches!(document(xml), Err(XmlError::InvalidXml(_))),
+                "{xml}"
+            );
+        }
+        document("<r a='&#x10FFFF;'>&#xD7FF;<?xml-style a?></r>").unwrap();
+    }
+
+    #[test]
     fn many_namespace_declarations_are_accepted_and_do_not_hide_the_depth_limit() {
         let declarations = |count| -> String {
             (0..count)
