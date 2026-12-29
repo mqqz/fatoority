@@ -8,7 +8,7 @@ repository = "https://github.com/mqqz/fatoority"
 homepage = "https://fatoority.com"
 readme = "README.md"
 authors = ["mqqz"]
-documentation = "https://docs.fatoority.com/rust/"
+documentation = "https://docs.rs/fatoora-core"
 keywords = ["zatca", "fatoora", "e-invoicing", "saudi-arabia", "ubl"]
 categories = ["finance", "api-bindings", "cryptography", "parser-implementations"]
 
