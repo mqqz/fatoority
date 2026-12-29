@@ -47,6 +47,7 @@ The recorded foreign-currency builder case fails the SDK rule requiring SAR as V
 | Element depth | 128 |
 | Retained XML data | 64 MiB |
 | Decimal digits | 4,096 |
+| Year of an issue date, before or after the year 0 | 999,999 |
 | Findings | 10,000 |
 | Finding data | 8 MiB |
 

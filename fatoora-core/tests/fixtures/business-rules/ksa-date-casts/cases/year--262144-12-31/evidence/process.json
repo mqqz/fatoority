@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "java",
+    "-Djdk.sunec.disableNative=false",
+    "-jar",
+    "/tmp/fatoora sdk parity ukf79oe6/sdk/Apps/zatca-einvoicing-sdk-238-R3.4.8.jar",
+    "--globalVersion",
+    "238-R3.4.8",
+    "-validate",
+    "-invoice",
+    "/home/mo/code/fatoority-workspace/fatoority/.claude/worktrees/188-time/scratch/casts2/cases/year--262144-12-31/input.xml"
+  ],
+  "cwd": "/tmp/fatoora sdk parity ukf79oe6/sdk/Apps",
+  "exit_code": 0
+}

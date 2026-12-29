@@ -335,14 +335,17 @@ fn the_deadline_is_exact_at_the_limits_of_the_calendar() {
             "0000-01-01T03:00:00+03:00",
             Ok(false),
         ),
-        // Years that no invoice of this library has are still compared, up to a limit.
+        // Years that no invoice of this library has are still compared, as in the SDK.
         ("10000-01-01", "00:00:00", NOW, Ok(true)),
         ("9999-12-31", "24:00:00", NOW, Ok(true)),
         ("262142-12-31", "23:59:59", NOW, Ok(true)),
-        ("262142-12-31", "24:00:00", NOW, limit.clone()),
-        ("262143-01-01", "00:00:00", NOW, limit.clone()),
+        ("262142-12-31", "24:00:00", NOW, Ok(true)),
+        ("262143-01-01", "00:00:00", NOW, Ok(true)),
         ("-262143-01-01", "00:00:00", NOW, Ok(false)),
-        ("-262144-12-31", "00:00:00", NOW, limit),
+        ("-262144-12-31", "00:00:00", NOW, Ok(false)),
+        ("999999-12-31", "24:00:00", NOW, Ok(true)),
+        ("-999999-01-01", "00:00:00", NOW, Ok(false)),
+        ("1000000-01-01", "00:00:00", NOW, limit),
         // Not a date.
         ("02026-09-23", "10:00:00", NOW, invalid.clone()),
         ("2026-00-01", "10:00:00", NOW, invalid.clone()),

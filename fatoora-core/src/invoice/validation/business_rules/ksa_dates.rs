@@ -7,11 +7,9 @@ use super::{
 };
 use crate::Timestamp;
 use regex::Regex;
-use std::{ops::RangeInclusive, sync::LazyLock};
+use std::sync::LazyLock;
 
 const DAY: i64 = 24 * 60 * 60;
-/// Dates beyond this limit are not evaluated.
-const YEARS: RangeInclusive<i64> = -262_143..=262_142;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum KsaDateCheck {
@@ -88,12 +86,9 @@ impl KsaDateCheck {
                 }
                 let time = parse_time(time, digits)?;
                 if time.next_day {
-                    if Some(date) == day_number(*YEARS.end(), 12, 31) {
-                        return Err(FailureKind::Limit("date year"));
-                    }
-                    date += 1;
+                    date += DAY;
                 }
-                let issue_seconds = date * DAY + time.seconds - time.zone.unwrap_or(zone_of_now);
+                let issue_seconds = date + time.seconds - time.zone.unwrap_or(zone_of_now);
                 let issue = ExactDecimal::from_i64(issue_seconds).add(&time.fraction, digits)?;
                 let cutoff = ExactDecimal::from_i64(now.unix_seconds() - DAY).add(
                     &ExactDecimal::from_i64(now.nanoseconds().into()).scale_down(9, digits)?,
@@ -124,7 +119,7 @@ impl KsaDateCheck {
                     Err(FailureKind::InvalidDateTime) => return Ok(true),
                     Err(e) => return Err(e),
                 };
-                let value = date * DAY - zone.unwrap_or(zone_of_now);
+                let value = date - zone.unwrap_or(zone_of_now);
                 let today = (now.unix_seconds() + zone_of_now).div_euclid(DAY);
                 value <= today * DAY - zone_of_now
             }
@@ -159,38 +154,27 @@ fn date_format(value: &str) -> bool {
     let Some((y, m, d)) = lexical_date(value) else {
         return false;
     };
-    (2000..=9999).contains(&y) && (1..=month_length(m, y % 4 == 0)).contains(&d)
+    (2000..=9999).contains(&y)
+        && d > 0
+        && d <= match m {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if y % 4 == 0 => 29,
+            2 => 28,
+            _ => 0,
+        }
 }
-/// 0 if there is no such month.
-fn month_length(month: i64, leap_year: bool) -> i64 {
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap_year => 29,
-        2 => 28,
-        _ => 0,
-    }
-}
-/// The days since 1970-01-01, or `None` if there is no such date. The calendar has a year 0.
-fn day_number(year: i64, month: i64, day: i64) -> Option<i64> {
-    let leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    if !(1..=month_length(month, leap_year)).contains(&day) {
-        return None;
-    }
-    // Years start in March here, so that a leap day is the last day of its year.
-    let (year, month) = if month > 2 {
-        (year, month - 3)
-    } else {
-        (year - 1, month + 9)
-    };
-    let leap_days = year.div_euclid(4) - year.div_euclid(100) + year.div_euclid(400);
-    let day_of_year = (153 * month + 2) / 5 + day - 1;
-    // 719,468 days from 0000-03-01 to 1970-01-01.
-    Some(year * 365 + leap_days + day_of_year - 719_468)
+/// The start of the day in seconds since 1970, or `None` if there is no such date. The
+/// calendar has a year 0.
+fn midnight(year: i64, month_and_day: &str) -> Option<i64> {
+    // The calendar repeats every 400 years, which are 146,097 days. `Timestamp` ends at 9999.
+    let date = format!("{}-{month_and_day}", 2000 + year.rem_euclid(400));
+    let start = Timestamp::from_date_and_time(&date, "00:00:00", "Z")?;
+    Some(start.unix_seconds() + (year.div_euclid(400) - 5) * 146_097 * DAY)
 }
 fn delivery_calendar(value: &str) -> bool {
     lexical_date(value)
-        .is_some_and(|(y, m, d)| (1800..=2099).contains(&y) && day_number(y, m, d).is_some())
+        .is_some_and(|(y, _, _)| (1800..=2099).contains(&y) && midnight(y, &value[5..]).is_some())
 }
 fn lexical_date(value: &str) -> Option<(i64, i64, i64)> {
     let v = value.as_bytes();
@@ -237,10 +221,10 @@ fn zone(value: &str) -> Result<Option<i64>, FailureKind> {
     let seconds = h * 3600 + m * 60;
     Ok(Some(if v[0] == b'-' { -seconds } else { seconds }))
 }
-/// The [`day_number`] and the offset in seconds.
+/// The [`midnight`] and the offset in seconds.
 fn parse_date(value: &str) -> Result<(i64, Option<i64>), FailureKind> {
     static PATTERN: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\A(-?)([0-9]{4,})-([0-9]{2})-([0-9]{2})(Z|[+-][0-9]{2}:[0-9]{2})?\z").unwrap()
+        Regex::new(r"\A(-?)([0-9]{4,})-([0-9]{2}-[0-9]{2})(Z|[+-][0-9]{2}:[0-9]{2})?\z").unwrap()
     });
     let c = PATTERN
         .captures(value)
@@ -256,12 +240,8 @@ fn parse_date(value: &str) -> Result<(i64, Option<i64>), FailureKind> {
     if &c[1] == "-" {
         year = -year;
     }
-    if !YEARS.contains(&year) {
-        return Err(FailureKind::Limit("date year"));
-    }
-    let date = day_number(year, c[3].parse().unwrap(), c[4].parse().unwrap())
-        .ok_or(FailureKind::InvalidDateTime)?;
-    Ok((date, zone(c.get(5).map_or("", |v| v.as_str()))?))
+    let date = midnight(year, &c[3]).ok_or(FailureKind::InvalidDateTime)?;
+    Ok((date, zone(c.get(4).map_or("", |v| v.as_str()))?))
 }
 struct ParsedTime {
     seconds: i64,

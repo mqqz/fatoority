@@ -1697,6 +1697,21 @@ def ksa_date_cast_cases(base):
             1,
             xsd="passed" if date.startswith("-0004") else "failed",
         )
+    # Years far outside the four digits of an invoice. The first two are in the future.
+    for date, time, code in [
+        ("262143-01-01", "00:00:00", "BR-KSA-04"),
+        ("999999-12-31", "24:00:00", "BR-KSA-04"),
+        ("-262144-12-31", "00:00:00", "BR-KSA-98"),
+        ("-999999-01-01", "00:00:00", "BR-KSA-98"),
+    ]:
+        case(
+            "year-" + date,
+            lambda r, d=date, t=time: issued(r, d, t),
+            code,
+            1,
+            "error" if code == "BR-KSA-04" else "warning",
+            "passed",
+        )
     case(
         "invalid-negative-leap-year",
         lambda r: issued(r, "-0001-02-29"),
@@ -1746,4 +1761,253 @@ def ksa_date_cast_cases(base):
 
     case("missing-time-guard", duplicate_date_without_time, "BR-KSA-70", 1, "error")
     case("empty-time-guard", empty_times, "BR-KSA-70", 1, "error")
+    return cases
+
+
+def ksa_arithmetic_cases(base):
+    cases = []
+
+    def case(name, change, code, count, severity="warning"):
+        root = ET.fromstring(base)
+        change(root)
+        cases.append(
+            {
+                "id": name,
+                "xml": ET.tostring(root, encoding="unicode"),
+                "expected_xsd": "passed",
+                "targets": [
+                    {
+                        "source": "ksa",
+                        "code": code,
+                        "count": count,
+                        "severity": severity,
+                    }
+                ],
+            }
+        )
+
+    for value, count in [("345", 0), ("345.005", 0), ("345.015", 1), ("345.01", 1)]:
+        case(
+            "line-inclusive-" + value,
+            lambda r, v=value: setattr(
+                r.find("cac:InvoiceLine/cac:TaxTotal/cbc:RoundingAmount", NS), "text", v
+            ),
+            "BR-KSA-51",
+            count,
+        )
+
+    def foreign(root, value):
+        root.find("cbc:DocumentCurrencyCode", NS).text = "USD"
+        for element in root.iter():
+            if "currencyID" in element.attrib:
+                element.set("currencyID", "USD")
+        bare = root.find("cac:TaxTotal/cbc:TaxAmount", NS)
+        bare.set("currencyID", "SAR")
+        bare.text = value
+
+    for value, count in [("118.88", 1), ("118.8801", 1), ("118.89", 0), ("0", 0)]:
+        case(
+            "foreign-tax-" + value, lambda r, v=value: foreign(r, v), "BR-KSA-97", count
+        )
+
+    def adjustment(root, amount, base_amount, percent):
+        adj = root.find("cac:AllowanceCharge", NS)
+        node = adj.find("cbc:Amount", NS)
+        node.text = amount
+        factor = ET.Element(f"{{{NS['cbc']}}}MultiplierFactorNumeric")
+        factor.text = percent
+        adj.insert(list(adj).index(node), factor)
+        base_node = ET.Element(f"{{{NS['cbc']}}}BaseAmount", {"currencyID": "SAR"})
+        base_node.text = base_amount
+        adj.insert(list(adj).index(node) + 1, base_node)
+
+    for amount, base_amount, percent, count in [
+        ("20", "100", "20", 0),
+        ("20.01", "100", "20", 1),
+        ("1.01", "1.005", "100", 1),
+        ("1.00", "1.005", "100", 0),
+        ("2.68", "2.675", "100", 0),
+    ]:
+        case(
+            "adjustment-" + base_amount + "-" + amount,
+            lambda r, a=amount, b=base_amount, p=percent: adjustment(r, a, b, p),
+            "BR-KSA-EN16931-03",
+            count,
+        )
+
+    def line_amount(root, quantity, price, base_quantity, amount):
+        line = root.find("cac:InvoiceLine", NS)
+        line.find("cbc:InvoicedQuantity", NS).text = quantity
+        line.find("cbc:LineExtensionAmount", NS).text = amount
+        node = line.find("cac:Price", NS)
+        node.find("cbc:PriceAmount", NS).text = price
+        if base_quantity is not None:
+            ET.SubElement(
+                node, f"{{{NS['cbc']}}}BaseQuantity", {"unitCode": "HUR"}
+            ).text = base_quantity
+
+    for amount, count in [
+        ("299.98", 1),
+        ("299.99", 0),
+        ("300", 0),
+        ("300.01", 0),
+        ("300.02", 1),
+    ]:
+        case(
+            "line-tolerance-" + amount,
+            lambda r, a=amount: line_amount(r, "2", "150", None, a),
+            "BR-KSA-EN16931-11",
+            count,
+        )
+    # Literal expectations from independent SDK probes; the SDK's decimal
+    # division uses normalized operand scales and 18 places with ties to zero.
+    for name, quantity, price, divisor, amount, count in [
+        ("third", "3", "1", "3", "1.00", 0),
+        ("scaled-third", "100000000000000000000", "1", "3", "33333333333333333300", 0),
+        (
+            "exact-rational-differs",
+            "100000000000000000000",
+            "1",
+            "3",
+            "33333333333333333333.33",
+            1,
+        ),
+        (
+            "tiny-price",
+            "10000000000000000000000000000000000000000",
+            "0.00000000000000000001",
+            "3",
+            "33333333333333333300",
+            0,
+        ),
+        (
+            "large-divisor",
+            "10000000000000000000000000000000000000000",
+            "1",
+            "300000000000000000000",
+            "33333333333333333300",
+            0,
+        ),
+        (
+            "large-divisor-no-zeros",
+            "10000000000000000000000000000000000000000",
+            "1",
+            "300000000000000000001",
+            "0",
+            0,
+        ),
+        (
+            "half-down-even",
+            "100000000000000000000000000",
+            "1",
+            "524288",
+            "190734863281200000000",
+            0,
+        ),
+        (
+            "half-down-odd",
+            "100000000000000000000000000",
+            "3",
+            "524288",
+            "572204589843700000000",
+            0,
+        ),
+        (
+            "half-even-differs",
+            "100000000000000000000000000",
+            "3",
+            "524288",
+            "572204589843800000000",
+            1,
+        ),
+    ]:
+        case(
+            "division-" + name,
+            lambda r, q=quantity, p=price, d=divisor, a=amount: line_amount(
+                r, q, p, d, a
+            ),
+            "BR-KSA-EN16931-11",
+            count,
+        )
+    case(
+        "division-by-zero",
+        lambda r: line_amount(r, "2", "150", "0", "300"),
+        "SaxonApiException",
+        1,
+        "error",
+    )
+    return cases
+
+
+def ksa_arithmetic_guard_cases(base):
+    cases = []
+    for name, missing, invalid in [
+        (
+            "missing-net-invalid-quantity",
+            "cbc:LineExtensionAmount",
+            "cbc:InvoicedQuantity",
+        ),
+        (
+            "missing-quantity-invalid-price",
+            "cbc:InvoicedQuantity",
+            "cac:Price/cbc:PriceAmount",
+        ),
+        (
+            "missing-price-invalid-base",
+            "cac:Price/cbc:PriceAmount",
+            "cac:Price/cbc:BaseQuantity",
+        ),
+        ("missing-net-zero-base", "cbc:LineExtensionAmount", "zero-base"),
+        ("missing-quantity-zero-base", "cbc:InvoicedQuantity", "zero-base"),
+    ]:
+        root = ET.fromstring(base)
+        line = root.find("cac:InvoiceLine", NS)
+        parent = line.find(missing.rsplit("/", 1)[0], NS) if "/" in missing else line
+        parent.remove(line.find(missing, NS))
+        if invalid in ["cac:Price/cbc:BaseQuantity", "zero-base"]:
+            node = ET.SubElement(
+                line.find("cac:Price", NS),
+                f"{{{NS['cbc']}}}BaseQuantity",
+                {"unitCode": "HUR"},
+            )
+        else:
+            node = line.find(invalid, NS)
+        node.text = "0" if invalid == "zero-base" else "1E0"
+        cases.append(
+            {
+                "id": name,
+                "xml": ET.tostring(root, encoding="unicode"),
+                "expected_xsd": "passed" if name == "missing-quantity-zero-base" else "failed",
+                "targets": [
+                    {
+                        "source": "ksa",
+                        "code": "BR-KSA-EN16931-11",
+                        "count": 1,
+                        "severity": "warning",
+                    }
+                ],
+            }
+        )
+    root = ET.fromstring(base)
+    line = root.find("cac:InvoiceLine", NS)
+    adj = ET.Element(f"{{{NS['cac']}}}AllowanceCharge")
+    ET.SubElement(adj, f"{{{NS['cbc']}}}ChargeIndicator").text = "true"
+    for value in ["1", "2"]:
+        ET.SubElement(adj, f"{{{NS['cbc']}}}Amount", {"currencyID": "SAR"}).text = value
+    line.insert(list(line).index(line.find("cac:TaxTotal", NS)), adj)
+    cases.append(
+        {
+            "id": "duplicate-adjustment-amounts",
+            "xml": ET.tostring(root, encoding="unicode"),
+            "expected_xsd": "failed",
+            "targets": [
+                {
+                    "source": "ksa",
+                    "code": "SaxonApiException",
+                    "count": 1,
+                    "severity": "error",
+                }
+            ],
+        }
+    )
     return cases
