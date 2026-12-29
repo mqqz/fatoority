@@ -6,6 +6,7 @@ use super::{
     decimal::ExactDecimal,
     xml::{CAC, CBC, NodeId, UBL, XmlView, normalize_space},
 };
+use crate::Timestamp;
 use std::cell::OnceCell;
 
 #[derive(Debug, Clone, Copy)]
@@ -37,7 +38,7 @@ pub(super) enum Check {
 
 pub(super) struct Facts<'a> {
     xml: &'a XmlView,
-    instant: chrono::DateTime<chrono::FixedOffset>,
+    instant: Timestamp,
     digits: usize,
     patterns: super::patterns::MatchCache,
     vat: super::vat::VatCache,
@@ -49,11 +50,7 @@ pub(super) struct Facts<'a> {
 }
 
 impl<'a> Facts<'a> {
-    pub fn new(
-        xml: &'a XmlView,
-        digits: usize,
-        instant: chrono::DateTime<chrono::FixedOffset>,
-    ) -> Self {
+    pub fn new(xml: &'a XmlView, digits: usize, instant: Timestamp) -> Self {
         Self {
             xml,
             instant,
@@ -188,7 +185,7 @@ impl<'a> Facts<'a> {
             Check::KsaAdjustment(check) => check.passes(xml, node, self.digits),
             Check::KsaExemption(check) => check.passes(xml, node, self.digits),
             Check::KsaCurrency(check) => check.passes(xml, node, &self.patterns),
-            Check::KsaDate(check) => check.passes(xml, node, &self.instant, self.digits),
+            Check::KsaDate(check) => check.passes(xml, node, self.instant, self.digits),
             Check::KsaPrepayment(check) => check.passes(xml, node, self.digits),
             Check::KsaArithmetic(check) => check.passes(xml, node, self.digits),
             Check::LineSum => {

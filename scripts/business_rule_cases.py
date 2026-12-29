@@ -1697,6 +1697,21 @@ def ksa_date_cast_cases(base):
             1,
             xsd="passed" if date.startswith("-0004") else "failed",
         )
+    # Years far outside the four digits of an invoice. The first two are in the future.
+    for date, time, code in [
+        ("262143-01-01", "00:00:00", "BR-KSA-04"),
+        ("999999-12-31", "24:00:00", "BR-KSA-04"),
+        ("-262144-12-31", "00:00:00", "BR-KSA-98"),
+        ("-999999-01-01", "00:00:00", "BR-KSA-98"),
+    ]:
+        case(
+            "year-" + date,
+            lambda r, d=date, t=time: issued(r, d, t),
+            code,
+            1,
+            "error" if code == "BR-KSA-04" else "warning",
+            "passed",
+        )
     case(
         "invalid-negative-leap-year",
         lambda r: issued(r, "-0001-02-29"),

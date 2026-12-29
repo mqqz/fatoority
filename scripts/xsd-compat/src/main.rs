@@ -300,7 +300,7 @@ mod tests {
 
     /// Never lower this number or edit a captured verdict to make this pass:
     /// a difference means that a validator disagrees with ZATCA's SDK.
-    const SDK_VERDICTS: usize = 448;
+    const SDK_VERDICTS: usize = 452;
 
     #[test]
     fn both_validators_agree_with_every_captured_sdk_verdict() {

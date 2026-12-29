@@ -5,9 +5,12 @@ use super::{
     decimal::ExactDecimal,
     xml::{CBC, NodeId, XmlView, a, b, is_xml_space, normalize_space},
 };
-use chrono::{DateTime, FixedOffset, NaiveDate, TimeZone};
+use crate::Timestamp;
 use regex::Regex;
 use std::sync::LazyLock;
+
+const DAY: i64 = 24 * 60 * 60;
+
 #[derive(Debug, Clone, Copy)]
 pub(super) enum KsaDateCheck {
     SubmissionDeadline,
@@ -51,10 +54,12 @@ impl KsaDateCheck {
         self,
         xml: &XmlView,
         node: NodeId,
-        now: &DateTime<FixedOffset>,
+        now: Timestamp,
         digits: usize,
     ) -> Result<bool, FailureKind> {
         use KsaDateCheck::*;
+        // On an invoice, dates and times without a zone are Riyadh time.
+        let zone_of_now = i64::from(now.riyadh_offset());
         let local = |field| xml.singleton_text(&xml.path(node, &[b(field)]));
         Ok(match self {
             SubmissionDeadline => {
@@ -81,15 +86,12 @@ impl KsaDateCheck {
                 }
                 let time = parse_time(time, digits)?;
                 if time.next_day {
-                    date = date.succ_opt().ok_or(FailureKind::Limit("date year"))?;
+                    date += DAY;
                 }
-                let issue_seconds = date.and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp()
-                    + time.seconds as i64
-                    - time.zone.unwrap_or(*now.offset()).local_minus_utc() as i64;
+                let issue_seconds = date + time.seconds - time.zone.unwrap_or(zone_of_now);
                 let issue = ExactDecimal::from_i64(issue_seconds).add(&time.fraction, digits)?;
-                let cutoff = ExactDecimal::from_i64(now.timestamp() - 86400).add(
-                    &ExactDecimal::from_i64(now.timestamp_subsec_nanos() as i64)
-                        .scale_down(9, digits)?,
+                let cutoff = ExactDecimal::from_i64(now.unix_seconds() - DAY).add(
+                    &ExactDecimal::from_i64(now.nanoseconds().into()).scale_down(9, digits)?,
                     digits,
                 )?;
                 issue >= cutoff
@@ -117,15 +119,9 @@ impl KsaDateCheck {
                     Err(FailureKind::InvalidDateTime) => return Ok(true),
                     Err(e) => return Err(e),
                 };
-                let value = date.and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp()
-                    - zone.unwrap_or(*now.offset()).local_minus_utc() as i64;
-                let today = now
-                    .offset()
-                    .from_local_datetime(&now.date_naive().and_hms_opt(0, 0, 0).unwrap())
-                    .single()
-                    .unwrap()
-                    .timestamp();
-                value <= today
+                let value = date - zone.unwrap_or(zone_of_now);
+                let today = (now.unix_seconds() + zone_of_now).div_euclid(DAY);
+                value <= today * DAY - zone_of_now
             }
             DeliveryOrder => {
                 let parent = xml.node(node).parent.expect("delivery child");
@@ -168,12 +164,19 @@ fn date_format(value: &str) -> bool {
             _ => 0,
         }
 }
-fn delivery_calendar(value: &str) -> bool {
-    lexical_date(value).is_some_and(|(y, m, d)| {
-        (1800..=2099).contains(&y) && NaiveDate::from_ymd_opt(y, m, d).is_some()
-    })
+/// The start of the day in seconds since 1970, or `None` if there is no such date. The
+/// calendar has a year 0.
+fn midnight(year: i64, month_and_day: &str) -> Option<i64> {
+    // The calendar repeats every 400 years, which are 146,097 days. `Timestamp` ends at 9999.
+    let date = format!("{}-{month_and_day}", 2000 + year.rem_euclid(400));
+    let start = Timestamp::from_date_and_time(&date, "00:00:00", "Z")?;
+    Some(start.unix_seconds() + (year.div_euclid(400) - 5) * 146_097 * DAY)
 }
-fn lexical_date(value: &str) -> Option<(i32, u32, u32)> {
+fn delivery_calendar(value: &str) -> bool {
+    lexical_date(value)
+        .is_some_and(|(y, _, _)| (1800..=2099).contains(&y) && midnight(y, &value[5..]).is_some())
+}
+fn lexical_date(value: &str) -> Option<(i64, i64, i64)> {
     let v = value.as_bytes();
     if v.len() != 10
         || v[4] != b'-'
@@ -191,12 +194,13 @@ fn lexical_date(value: &str) -> Option<(i32, u32, u32)> {
         value[8..].parse().ok()?,
     ))
 }
-fn zone(value: &str) -> Result<Option<FixedOffset>, FailureKind> {
+/// The offset in seconds.
+fn zone(value: &str) -> Result<Option<i64>, FailureKind> {
     if value.is_empty() {
         return Ok(None);
     }
     if value == "Z" {
-        return Ok(FixedOffset::east_opt(0));
+        return Ok(Some(0));
     }
     let v = value.as_bytes();
     if v.len() != 6
@@ -206,20 +210,21 @@ fn zone(value: &str) -> Result<Option<FixedOffset>, FailureKind> {
     {
         return Err(FailureKind::InvalidDateTime);
     }
-    let h = (v[1] - b'0') as i32 * 10 + (v[2] - b'0') as i32;
-    let m = (v[4] - b'0') as i32 * 10 + (v[5] - b'0') as i32;
+    let digit = |index: usize| i64::from(v[index] - b'0');
+    let h = digit(1) * 10 + digit(2);
+    let m = digit(4) * 10 + digit(5);
     // The pinned SDK cast accepts offsets through 14:59; its XSD stage
     // rejects offsets beyond 14:00. Preserve each stage independently.
     if h > 14 || m > 59 {
         return Err(FailureKind::InvalidDateTime);
     }
-    Ok(FixedOffset::east_opt(
-        (h * 3600 + m * 60) * if v[0] == b'-' { -1 } else { 1 },
-    ))
+    let seconds = h * 3600 + m * 60;
+    Ok(Some(if v[0] == b'-' { -seconds } else { seconds }))
 }
-fn parse_date(value: &str) -> Result<(NaiveDate, Option<FixedOffset>), FailureKind> {
+/// The [`midnight`] and the offset in seconds.
+fn parse_date(value: &str) -> Result<(i64, Option<i64>), FailureKind> {
     static PATTERN: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\A(-?)([0-9]{4,})-([0-9]{2})-([0-9]{2})(Z|[+-][0-9]{2}:[0-9]{2})?\z").unwrap()
+        Regex::new(r"\A(-?)([0-9]{4,})-([0-9]{2}-[0-9]{2})(Z|[+-][0-9]{2}:[0-9]{2})?\z").unwrap()
     });
     let c = PATTERN
         .captures(value)
@@ -231,22 +236,18 @@ fn parse_date(value: &str) -> Result<(NaiveDate, Option<FixedOffset>), FailureKi
     if year.len() > 6 {
         return Err(FailureKind::Limit("date year"));
     }
-    let mut year: i32 = year.parse().map_err(|_| FailureKind::InvalidDateTime)?;
+    let mut year: i64 = year.parse().map_err(|_| FailureKind::InvalidDateTime)?;
     if &c[1] == "-" {
         year = -year;
     }
-    if !(-262143..=262142).contains(&year) {
-        return Err(FailureKind::Limit("date year"));
-    }
-    let date = NaiveDate::from_ymd_opt(year, c[3].parse().unwrap(), c[4].parse().unwrap())
-        .ok_or(FailureKind::InvalidDateTime)?;
-    Ok((date, zone(c.get(5).map_or("", |v| v.as_str()))?))
+    let date = midnight(year, &c[3]).ok_or(FailureKind::InvalidDateTime)?;
+    Ok((date, zone(c.get(4).map_or("", |v| v.as_str()))?))
 }
 struct ParsedTime {
-    seconds: u32,
+    seconds: i64,
     fraction: ExactDecimal,
     next_day: bool,
-    zone: Option<FixedOffset>,
+    zone: Option<i64>,
 }
 fn parse_time(value: &str, digits: usize) -> Result<ParsedTime, FailureKind> {
     static PATTERN: LazyLock<Regex> = LazyLock::new(|| {
@@ -256,9 +257,9 @@ fn parse_time(value: &str, digits: usize) -> Result<ParsedTime, FailureKind> {
     let c = PATTERN
         .captures(value)
         .ok_or(FailureKind::InvalidDateTime)?;
-    let h: u32 = c[1].parse().unwrap();
-    let m: u32 = c[2].parse().unwrap();
-    let s: u32 = c[3].parse().unwrap();
+    let h: i64 = c[1].parse().unwrap();
+    let m: i64 = c[2].parse().unwrap();
+    let s: i64 = c[3].parse().unwrap();
     let raw_fraction = c.get(4).map_or("0", |v| v.as_str());
     if raw_fraction.len().saturating_sub(1) > digits {
         return Err(FailureKind::Limit("decimal digits"));

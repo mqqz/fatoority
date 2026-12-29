@@ -194,7 +194,8 @@ pub fn verify_signed(
         return Err("signature canonicalization transform".into());
     }
     let time = text(ctx, "//xades:SigningTime")?;
-    chrono::NaiveDateTime::parse_from_str(&time, "%Y-%m-%dT%H:%M:%S")
+    format!("{time}Z")
+        .parse::<x509_cert::der::DateTime>()
         .map_err(|e| format!("signing time: {e}"))?;
     for (expr, expected) in [
         (

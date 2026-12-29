@@ -230,9 +230,7 @@ fn evaluate_matching(
             kind: FailureKind::UnsupportedXml("expected UBL Invoice or CreditNote".into()),
         }));
     }
-    // On an invoice, dates and times without a zone are Riyadh time.
-    let instant = context.instant.in_riyadh();
-    let facts = rules::Facts::new(&view, context.limits.decimal_digits, instant);
+    let facts = rules::Facts::new(&view, context.limits.decimal_digits, context.instant);
     let mut finding_count = 0;
     let mut finding_bytes = 0usize;
     for index in 0..report.stages.len() {

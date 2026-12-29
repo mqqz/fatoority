@@ -70,6 +70,11 @@ The old names still work and are deprecated.
   `to_utc_string`. It converts from and to `std::time::SystemTime`, and so to the types of
   `chrono`, `time` and `jiff`. See
   [the guide](https://docs.fatoority.com/guides/migrate-0.9/#timestamp).
+- fatoority no longer depends on `chrono`, which is unmaintained (RUSTSEC-2026-0543). If
+  `cargo-deny` or `cargo audit` has an exception for it only because of fatoority, remove the
+  exception.
+- The local ZATCA check (BR-KSA-04 and BR-KSA-98) gives findings for issue dates in years up to
+  999999, before and after the year 0, as the SDK does. Beyond the year 262142 it failed.
 - `InvoiceTimestamp` is removed. `Timestamp` replaces it.
 - Text for a date or time must have the exact form, also in the XML of an invoice. Dates such
   as `2026-3-1` or `22-8-7`, which was the year 22, a leap second such as `23:59:60`, and

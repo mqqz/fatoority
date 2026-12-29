@@ -717,7 +717,7 @@ fn frozen_sdk_date_mutations_match_implemented_rules() {
 
 #[test]
 fn frozen_sdk_date_cast_mutations_match_implemented_rules() {
-    assert_frozen_corpus("ksa-date-casts", 10);
+    assert_frozen_corpus("ksa-date-casts", 14);
 }
 
 #[test]

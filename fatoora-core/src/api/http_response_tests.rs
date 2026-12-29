@@ -426,6 +426,7 @@ fn text_that_is_not_utf8_is_never_repaired() {
 #[test]
 fn retry_after_takes_seconds_or_a_date() {
     let date = ("Date", "Tue, 06 Oct 2026 08:49:00 GMT");
+    let nested = "(".repeat(1_000_000);
     for (value, date, expected) in [
         ("120", None, Some(120)),
         (" 0 ", None, Some(0)),
@@ -446,6 +447,11 @@ fn retry_after_takes_seconds_or_a_date() {
             Some(u32::MAX.into()),
         ),
         ("soon", Some(date), None),
+        // Not the zone or the day of the week that HTTP asks for, but clear.
+        ("Tue, 06 Oct 2026 11:49:37 +0300", Some(date), Some(37)),
+        ("Mon, 06 Oct 2026 08:49:37 GMT", Some(date), Some(37)),
+        // This format can have comments in comments, and a header comes from the network.
+        (&nested, Some(date), None),
     ] {
         let headers = [("RETRY-AFTER", value)].into_iter().chain(date);
         let headers = headers.map(|(name, value)| (name.to_owned(), value.to_owned()));

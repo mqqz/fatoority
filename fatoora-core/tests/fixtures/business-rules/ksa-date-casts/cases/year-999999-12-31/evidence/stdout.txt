@@ -1,0 +1,32 @@
+********** Welcome to ZATCA E-Invoice Java SDK 3.4.8 *********************
+This SDK uses Java to call the SDK (jar) passing it an invoice XML file.
+It can take a Standard or Simplified XML, Credit Note, or Debit Note.
+It returns if the validation is successful or shows errors where the XML validation fails.
+It checks for syntax and content as well.
+You can use the command (fatoora -help) for more information.
+
+****************************************************************
+2026-12-29 00:30:51,192 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-29 00:30:51,625 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-29 00:30:51,809 [INFO] ValidationProcessorImpl - [KSA] validation result : FAILED
+2026-12-29 00:30:51,810 [ERROR] ValidationProcessorImpl - ksa validation errors : 
+2026-12-29 00:30:51,810 [ERROR] ValidationProcessorImpl - CODE : BR-KSA-70, MESSAGE : [BR-KSA-70]-The invoice must contain Invoice Issue Time (KSA-25). This value should be in the format: hh:mm:ss for time expressed in local time (eg 19:20:30) or hh:mm:ssZ for time expressed in UTC (eg 19:20:30Z)."The invoice must contain Invoice Issue Time (KSA-25). This value should be in the format: hh:mm:ss for time expressed in local time (eg 19:20:30) or hh:mm:ssZ for time expressed in UTC (eg 19:20:30Z).
+2026-12-29 00:30:51,810 [ERROR] ValidationProcessorImpl - CODE : BR-KSA-04, MESSAGE : [BR-KSA-04]-The document issue date (BT-2) must be less or equal to the current date.
+2026-12-29 00:30:51,810 [ERROR] ValidationProcessorImpl - CODE : BR-KSA-F-01, MESSAGE : [BR-KSA-F-01]-A date MUST be formatted YYYY-MM-DD, in accordance to the "Calendar date complete representation" as specified by ISO 8601:2004, format YYYY-MM-DD.
+2026-12-29 00:30:51,810 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-29 00:30:51,810 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-29 00:30:51,810 [WARN] ValidationProcessorImpl - CODE : BR-KSA-60, MESSAGE : [BR-KSA-60]-Cryptographic stamp (KSA-15) must exist in simplified tax invoices and associated credit notes and debit notes (KSA-2, position 1 and 2 = 02).
+2026-12-29 00:30:51,810 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-29 00:30:51,810 [WARN] ValidationProcessorImpl - CODE : BR-KSA-27, MESSAGE : [BR-KSA-27]-The document must contain a QR code (KSA-14), and this code must be base64Binary.
+2026-12-29 00:30:51,840 [ERROR] QrGenerationService - failed to generate qr [unable to convert issue date time]
+2026-12-29 00:30:51,840 [INFO] ValidationProcessorImpl - [QR] validation result : FAILED
+2026-12-29 00:30:51,840 [ERROR] ValidationProcessorImpl - qr validation errors : 
+2026-12-29 00:30:51,840 [ERROR] ValidationProcessorImpl - CODE : QRCODE_INVALID, MESSAGE : Invalid QR code format, Please follow the ZATCA QR code specifications
+2026-12-29 00:30:51,852 [ERROR] SignatureValidator - java.security.cert.CertificateException: Could not parse certificate: java.io.IOException: Empty input
+2026-12-29 00:30:52,028 [ERROR] SignatureValidator - Error : null
+2026-12-29 00:30:52,028 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : FAILED
+2026-12-29 00:30:52,028 [ERROR] ValidationProcessorImpl - signature validation errors : 
+2026-12-29 00:30:52,028 [ERROR] ValidationProcessorImpl - CODE : NullPointerException, MESSAGE : null
+2026-12-29 00:30:52,029 [ERROR] ValidationProcessorImpl - CODE : certificate, MESSAGE : wrong invoiceCertificate  
+2026-12-29 00:30:52,031 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-29 00:30:52,031 [INFO] InvoiceValidationService -  *** GLOBAL VALIDATION RESULT = FAILED 
