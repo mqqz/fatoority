@@ -9,6 +9,7 @@ on:
       - 'Cargo.lock'
       - 'fatoora-cli/Cargo.toml'
       - 'scripts/package_c_api.py'
+      - 'scripts/check_dotnet_linux.py'
       - 'scripts/check_native_packages.py'
       - 'scripts/check_xml_free_artifacts.py'
       - 'scripts/check_release.py'
@@ -38,6 +39,8 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
+            # AlmaLinux 8 / glibc 2.28, like the packages of the other languages.
+            container: quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae
             ext: ""
             lib_ext: so
           - os: macos-latest
@@ -49,12 +52,17 @@ jobs:
             ext: ".exe"
             lib_ext: dll
 
+    container: ${{ matrix.container }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
+      - name: Use the container's Python
+        if: runner.os == 'Linux'
+        run: echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.os != 'Linux'
         with:
           python-version: "3.12"
       - name: Check release metadata
@@ -69,12 +77,16 @@ jobs:
           test "$GITHUB_REF" = "refs/tags/$RELEASE_TAG"
           python scripts/check_release.py --tag "$RELEASE_TAG"
 
-      - name: Install Rust
-        run: rustup update stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
       - name: Cache cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Keep baseline-container dependencies separate from host builds.
+          key: ${{ matrix.container && 'manylinux_2_28' || '' }}
           workspaces: |
             .
 
@@ -83,12 +95,14 @@ jobs:
 
       - name: Package CLI (unix)
         if: runner.os != 'Windows'
+        shell: bash
         run: |
           pkg=fatoora-cli-${{ matrix.target }}
           mkdir -p dist package/$pkg/licenses/zatca
           cp target/${{ matrix.target }}/release/fatoora package/$pkg/
           cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md package/$pkg/
           cp fatoora-core/tests/fixtures/business-rules/{LICENSE-LGPL-3.0.txt,LICENSE-GPL-3.0.txt,NOTICE.md} package/$pkg/licenses/zatca/
+          package/$pkg/fatoora --version
           tar -czf dist/${pkg}.tar.gz -C package/$pkg .
 
       - name: Package CLI (windows)
@@ -105,6 +119,10 @@ jobs:
           & "./package/$pkg/fatoora.exe" --version
           if ($LASTEXITCODE -ne 0) { throw "Packaged CLI failed to start" }
           Compress-Archive -Path "package/$pkg/*" -DestinationPath "dist/$pkg.zip"
+
+      - name: Check Linux glibc baseline
+        if: runner.os == 'Linux'
+        run: python scripts/check_dotnet_linux.py package/fatoora-cli-${{ matrix.target }}/fatoora
 
       - name: Verify native dependency closure
         run: python scripts/check_xml_free_artifacts.py dist
@@ -130,6 +148,8 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
+            # AlmaLinux 8 / glibc 2.28, like the packages of the other languages.
+            container: quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae
             ext: ""
             lib_ext: so
           - os: macos-latest
@@ -141,12 +161,17 @@ jobs:
             ext: ".exe"
             lib_ext: dll
 
+    container: ${{ matrix.container }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
+      - name: Use the container's Python
+        if: runner.os == 'Linux'
+        run: echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.os != 'Linux'
         with:
           python-version: "3.12"
       - name: Check release metadata
@@ -161,12 +186,16 @@ jobs:
           test "$GITHUB_REF" = "refs/tags/$RELEASE_TAG"
           python scripts/check_release.py --tag "$RELEASE_TAG"
 
-      - name: Install Rust
-        run: rustup update stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
       - name: Cache cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Keep baseline-container dependencies separate from host builds.
+          key: ${{ matrix.container && 'manylinux_2_28' || '' }}
           workspaces: |
             .
 
@@ -175,6 +204,7 @@ jobs:
 
       - name: Package FFI (unix)
         if: runner.os != 'Windows'
+        shell: bash
         run: |
           pkg=fatoora-ffi-${{ matrix.target }}
           mkdir -p dist package/$pkg/include package/$pkg/licenses/zatca
@@ -184,6 +214,7 @@ jobs:
           cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md package/$pkg/
           cp fatoora-core/tests/fixtures/business-rules/{LICENSE-LGPL-3.0.txt,LICENSE-GPL-3.0.txt,NOTICE.md} package/$pkg/licenses/zatca/
           cp README.md package/$pkg/README.md
+          python -c "import ctypes; lib = ctypes.CDLL('package/$pkg/libfatoora_ffi.${{ matrix.lib_ext }}'); assert lib.fatoora_Config_new"
           tar -czf dist/${pkg}.tar.gz -C package/$pkg .
 
       - name: Package FFI (windows)
@@ -209,6 +240,10 @@ jobs:
           python -c "import ctypes; lib = ctypes.CDLL(r'package/$pkg/fatoora_ffi.dll'); assert lib.fatoora_Config_new"
           if ($LASTEXITCODE -ne 0) { throw "Packaged FFI failed to load" }
           Compress-Archive -Path "package/$pkg/*" -DestinationPath "dist/$pkg.zip"
+
+      - name: Check Linux glibc baseline
+        if: runner.os == 'Linux'
+        run: python scripts/check_dotnet_linux.py package/fatoora-ffi-${{ matrix.target }}/libfatoora_ffi.so
 
       - name: Verify native dependency closure
         run: python scripts/check_xml_free_artifacts.py dist

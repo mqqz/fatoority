@@ -197,12 +197,14 @@ These still work and give the same values, and a later release will remove them.
   `FatooraRenewalOutcome`.
 - Added: `fatoora_xml_validate_zatca_with_previous_invoice_hash`, without JSON, and one `send` function for each kind of request.
 - Fixed: an empty `{}` for bytes no longer aborts a C++17 program. The archives have `examples/c/external_signing.c`.
+- The Linux archive needs glibc 2.28 instead of 2.38, so it also works on Ubuntu 20.04 and 22.04, Debian 12 and RHEL 8.
 
 ### CLI (`fatoora-cli`)
 
 - [What a script has to change](https://docs.fatoority.com/cli/upgrading/0.9/), such as a comparison of signed files.
 - Added: `cert-info --credentials credentials.json --format pem` saves the certificate from ZATCA's response, and never prints the token or the secret.
 - `--help` describes every command.
+- The Linux archive needs glibc 2.28 instead of 2.34.
 
 ## [0.8.0] - 2026-12-24
 

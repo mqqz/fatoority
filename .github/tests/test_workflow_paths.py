@@ -93,7 +93,7 @@ class WorkflowPaths(unittest.TestCase):
             'scripts/package_dart.py': {'dart', 'rust'},
             'scripts/package_dotnet.py': {'dotnet', 'rust'},
             'scripts/build_kotlin.py': {'kotlin', 'rust'},
-            'scripts/check_dotnet_linux.py': {'dart', 'dotnet', 'kotlin', 'rust'},
+            'scripts/check_dotnet_linux.py': {'dart', 'dotnet', 'kotlin', 'release', 'rust'},
             'scripts/check_wasm_size.py': {'javascript', 'rust'},
             'fuzz/seeds/xml_parse/malformed.xml': {'fuzz'},
         }
