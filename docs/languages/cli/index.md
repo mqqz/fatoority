@@ -84,7 +84,9 @@ prepares the request and you send it with `curl`. See [the ZATCA API](guides/api
 **Can I use it in scripts and CI?** Yes. `fatoora validate --profile zatca` has
 [different exit codes](reference/exit-codes.md) for valid, not valid and incomplete.
 
-**Which systems does it run on?** Linux on x86-64, macOS on Apple silicon, and Windows.
+**Which systems does it run on?** Linux on x86-64 with glibc 2.34 or later, as in Ubuntu 22.04,
+Debian 12 and RHEL 9, macOS on Apple silicon, and Windows on x86-64. On an older Linux, install
+it with `cargo install fatoora-cli`.
 
 **What does it cost?** Nothing. It is open source under the MIT or Apache 2.0 license. The ZATCA
 rules inside it [keep their own terms](reference/xml-and-schemas.md#licenses).

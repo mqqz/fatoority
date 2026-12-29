@@ -95,7 +95,7 @@ validation are ordinary functions. Validation can take long enough to hold up ot
 it with `tokio::task::spawn_blocking` in a server.
 
 To use another HTTP client, prepare the request with a method that starts with `prepare_`, send
-it yourself, and decode the answer. See
+it yourself, and decode the response. See
 [Custom transport](api-client.md#http-failures-and-custom-transport).
 
 ## Targets

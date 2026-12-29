@@ -43,7 +43,7 @@ curl -X POST localhost:3000/invoices -H 'content-type: application/json' \
   -d '{"invoice_id": "INV-1", "lines": [{"description": "Notebook", "quantity": "2", "unit_price": "50"}]}'
 ```
 
-The answer has the hash, the QR code, the total of 115 and the signed XML. Wrong data gets
+The response has the hash, the QR code, the total of 115 and the signed XML. Wrong data gets
 status 422 and a message that names the field.
 
 Validation is much faster in a release build, so use `cargo run --release` when you measure.

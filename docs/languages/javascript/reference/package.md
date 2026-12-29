@@ -54,7 +54,7 @@ A validation report is plain data, so you can send that.
 pass `new ZatcaClient(config, { fetch: myFetch })`. For your own test server and more, see
 [client settings](api-client.md#client-settings).
 
-A request can take 60 seconds. To change that:
+Each request times out after 60 seconds. Set another limit like this:
 
 ```js
 const client = new ZatcaClient(config, { timeoutMs: 30_000 });
@@ -65,7 +65,7 @@ To cancel a request yourself, or to give one less time than the others, pass an 
 
 ### Prepared requests
 
-A prepared request lets you [keep ZATCA's answer as it came](api-client.md#send), or send the request
+A prepared request lets you [keep ZATCA's response as it came](api-client.md#send), or send the request
 with your own HTTP code:
 
 ```js
@@ -79,7 +79,7 @@ const request = client.prepareReportSimplifiedInvoice(invoice, credentials);
 | `body()` | `Bytes`. Copy them with `toUint8Array()` before you `await` anything. |
 | `decodeResponse(response)` | The credentials or the response, for a response from `client.send(request)` or [your own](api-client.md#http-failures-and-custom-transport) with its headers. It throws for a refused request. |
 
-Pass every answer to `decodeResponse`, failures too, and do not follow redirects. Or let
+Pass every response to `decodeResponse`, failures too, and do not follow redirects. Or let
 `sendPrepared(request, { fetch, signal, timeoutMs, maxResponseBytes })` from `fatoority` do all of this.
 
 `Xml.validateZatca` from `fatoority/raw` does not read the clock, so there you have to set the
