@@ -175,7 +175,7 @@ These still work and give the same values, and a later release will remove them.
 - Added: lists such as `results.warnings()`, a `Date` as the issue time, prepared requests on the ordinary client, default arguments, and
   `types` in `package.json`. The lengths and index methods are deprecated.
 - Fixed: large counters are no longer negative, and a wrong argument is named in the error.
-- The first schema check takes 0.17 instead of 0.4 seconds. The WASM file has 1.70 MB with gzip, up from 1.65 MB. The `license` field is
+- The first schema check takes 0.17 instead of 0.4 seconds. The WASM file has 1.70 MB with gzip, up from 1.61 MB. The `license` field is
   `MIT OR Apache-2.0`; the ZATCA rules keep [their own terms](THIRD_PARTY_NOTICES.md).
 
 ### C#, Kotlin and Java
