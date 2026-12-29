@@ -75,7 +75,7 @@ See [what each result means](api.md#read-the-result).
 
 ## 6. Plan the renewal
 
-<a id="chain-after-renewal"></a>
+<span id="chain-after-renewal"></span>
 Production certificates expire. Put the date in your calendar or monitoring now, and rehearse
 [a renewal](renewal.md) in simulation. Ask ZATCA whether the invoice counter restarts then, because
 [its own sources disagree](renewal.md#chain-after-renewal).

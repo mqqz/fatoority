@@ -484,7 +484,7 @@ def test_errors_that_are_not_about_a_request():
 
 @both
 def test_the_documented_example_stores_the_answer(monkeypatch, client):
-    page = (Path(__file__).resolve().parents[3] / "docs/sdk/reference/api-client.md").read_text()
+    page = (Path(__file__).resolve().parents[3] / "docs/sdk/reference/stored-responses.md").read_text()
     [example] = [block for block in re.findall(r"^    ```python\n(.*?)^    ```", page, re.S | re.M) if "client.send(" in block]
     example = re.sub("^    ", "", example, flags=re.M)
     if client is Async:

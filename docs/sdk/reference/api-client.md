@@ -191,11 +191,11 @@ Every field of a message (type, code, category, text and status) can be missing.
 
 | You want to | Read |
 | --- | --- |
-| <a id="resubmission"></a><a id="send-the-same-xml"></a><a id="corrections"></a><a id="store-and-send"></a><a id="stored-file"></a>Send an invoice again after an error, correct one, or store it until you send it | [Send again safely](send-again.md) |
-| <a id="cleared-invoice"></a><a id="no-cleared-invoice"></a><a id="cleared-invoice-signature"></a><a id="cleared-invoice-signer"></a>Check the invoice that ZATCA returned, before you give it to the buyer | [Cleared invoices](cleared-invoices.md) |
-| <a id="clearance-disabled"></a>Report a standard invoice while ZATCA has disabled clearance | [When clearance is disabled](clearance-disabled.md) |
-| <a id="stored-responses"></a><a id="send"></a><a id="incomplete-responses"></a><a id="stored-response-functions"></a><a id="http-failures-and-custom-transport"></a>Keep ZATCA's response as it came, read it later, or send with your own HTTP code | [Store and decode responses](stored-responses.md) |
-| <a id="renewal"></a><a id="unclear-renewal"></a>Load, renew or replace credentials | [Credentials and renewal](credentials.md) |
+| <span id="resubmission"></span><span id="send-the-same-xml"></span><span id="corrections"></span><span id="store-and-send"></span><span id="stored-file"></span>Send an invoice again after an error, correct one, or store it until you send it | [Send again safely](send-again.md) |
+| <span id="cleared-invoice"></span><span id="no-cleared-invoice"></span><span id="cleared-invoice-signature"></span><span id="cleared-invoice-signer"></span>Check the invoice that ZATCA returned, before you give it to the buyer | [Cleared invoices](cleared-invoices.md) |
+| <span id="clearance-disabled"></span>Report a standard invoice while ZATCA has disabled clearance | [When clearance is disabled](clearance-disabled.md) |
+| <span id="prepared-requests"></span><span id="stored-responses"></span><span id="send"></span><span id="incomplete-responses"></span><span id="stored-response-functions"></span><span id="http-failures-and-custom-transport"></span>Keep ZATCA's response as it came, read it later, or send with your own HTTP code | [Store and decode responses](stored-responses.md) |
+| <span id="credentials"></span><span id="renewal"></span><span id="unclear-renewal"></span>Load, renew or replace credentials | [Credentials and renewal](credentials.md) |
 
 ## Client settings { #client-settings }
 
@@ -471,6 +471,8 @@ Any response outside 2xx is an error, except a duplicate{# 409 #} and the HTTP 4
 you [renew](credentials.md#renewal).
 
 ## Calls
+
+<span id="http-operations"></span>
 
 === "Rust"
 

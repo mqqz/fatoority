@@ -1,5 +1,5 @@
 ---
-title: Report Standard Invoices When ZATCA Disables Clearance
+title: When ZATCA Disables Clearance
 description: What to do in {{ language }} when ZATCA has disabled clearance. Report the same signed standard invoice, try it in the sandbox, and see what is not confirmed.
 languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
 ---

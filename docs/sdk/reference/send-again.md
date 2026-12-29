@@ -164,7 +164,7 @@ In these cases ZATCA may have the invoice. Wait, then send the same signed XML:
 | Any other HTTP 303, 400 or 409 | Do not make a new invoice yet. See the [rare cases](#rare-cases). |
 | Any other status | ZATCA or its gateway refused the request. Fix the cause first: see [Fix common errors](../guides/troubleshooting.md#send-to-zatca). |
 
-<a id="rare-cases"></a>
+<span id="rare-cases"></span>
 
 ??? note "Rare cases: HTTP 303, 400 and 409 that do not settle it"
 
