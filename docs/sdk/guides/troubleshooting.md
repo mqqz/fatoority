@@ -14,7 +14,7 @@ Search this page for the message you see.
     | You see | Do this |
     | --- | --- |
     | `No module named 'fatoority'` | `import fatoora`. The package and the import have different names. |
-    | `No matching distribution found for fatoority` | Use Python 3.10 to 3.14 on Linux x86-64, Windows x64 or an Apple Silicon Mac. Alpine, Linux on arm64 and Intel Macs have no package. In Docker on a Mac, add `--platform linux/amd64`. |
+    | `No matching distribution found for fatoority` | Use Python 3.10 to 3.14 on Linux x86-64, Windows x64 or an Apple Silicon Mac. Python 3.14 needs fatoority 0.9. Alpine, Linux on arm64 and Intel Macs have no package. In Docker on a Mac, add `--platform linux/amd64`. |
 
 === "JavaScript"
 
