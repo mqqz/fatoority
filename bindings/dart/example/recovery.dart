@@ -8,8 +8,8 @@ final bodyFile = File('response.body');
 final detailsFile = File('response.txt');
 
 // --8<-- [start:store]
-/// Keeps an answer, also one that broke off or is too large. A database row with
-/// six columns works as well.
+/// Keeps an answer, also one that broke off or is too large. A database row
+/// with six columns works as well.
 void store(InvoiceOperation operation, ZatcaHttpResponse response) {
   bodyFile.writeAsBytesSync(response.body);
   detailsFile.writeAsStringSync(
@@ -19,8 +19,8 @@ void store(InvoiceOperation operation, ZatcaHttpResponse response) {
 }
 
 /// Reads the answer again. This needs no client, invoice or credentials. An
-/// incomplete answer throws the same kind of exception as before, and never gives the
-/// outcome of the part that arrived.
+/// incomplete answer throws the same kind of exception as before, and never
+/// gives the outcome of the part that arrived.
 ValidationResponse load() {
   final [operation, status, isComplete, exceededLimit, wait] = detailsFile
       .readAsStringSync()

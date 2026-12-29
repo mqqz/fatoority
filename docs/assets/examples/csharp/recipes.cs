@@ -1,4 +1,5 @@
-// Pricing, VAT, credit note and prepayment recipes. Each section adds to creation.cs.
+// Pricing, VAT, credit note and prepayment recipes. Each
+// section adds to creation.cs.
 using Fatoora;
 
 Check("price-per-pack", PricePerPack(), 36m, 276m);
@@ -31,7 +32,8 @@ static InvoiceBuilder PricePerPack()
 static InvoiceBuilder DocumentDiscount()
 {
     var builder = NewInvoice();
-    builder.AddLineItem("Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);
+    builder.AddLineItem(
+        "Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);
     // --8<-- [start:document-discount]
     using var amount = Adjustment.Amount(10m);
     using var discount = amount.WithReason("Loyalty discount");
@@ -44,7 +46,8 @@ static InvoiceBuilder DocumentDiscount()
 static InvoiceBuilder MixedVat()
 {
     var builder = NewInvoice();
-    builder.AddLineItem("Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);
+    builder.AddLineItem(
+        "Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);
     // --8<-- [start:mixed-vat]
     builder.AddLineItem("Medicine", 1m, "PCE", 50m, 0m, VatCategory.Zero);
     using var exemption = TaxExemption.Create("VATEX-SA-35", "Medicines and medical equipment");
@@ -61,14 +64,16 @@ static InvoiceBuilder CreditNote()
         InvoiceTypeKind.CreditNote, InvoiceSubType.Simplified, original, "Return of goods");
     // --8<-- [end:credit-note]
     SetHeader(builder);
-    builder.AddLineItem("Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);
+    builder.AddLineItem(
+        "Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);
     return builder;
 }
 
 static InvoiceBuilder Prepayment()
 {
     var builder = NewInvoice();
-    builder.AddLineItem("Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);
+    builder.AddLineItem(
+        "Notebook", 2m, "PCE", 50m, 15m, VatCategory.Standard);
     // --8<-- [start:prepayment]
     using var original = OriginalInvoiceRef.Create(
         "PRE-1001", "b2a43c49-3aab-4e3b-9d67-0da45a5e33cc", "2026-10-25", "09:00:00Z");
@@ -93,10 +98,13 @@ static void SetHeader(InvoiceBuilder builder)
     builder.SetUuid("0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11");
     builder.SetIssueDatetime(new DateTimeOffset(2026, 10, 26, 12, 30, 0, TimeSpan.FromHours(3)));
     builder.SetCurrency("SAR");
-    // INV-1001 from creation.cs came before this one. Use the counter and hash you stored.
+    // INV-1001 from creation.cs came before this one. Use the
+    // counter and hash you stored.
     using var position = ChainPosition.After(1, "nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84=");
     builder.SetChainPosition(position);
-    using var address = Address.Create("SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
+    using var address = Address.Create(
+        "SA", "Riyadh", "King Fahd Road", "1234", "12222",
+        additionalNumber: "5678", district: "Olaya");
     builder.SetSeller("Example Store", address, "399999999900003");
     using var cash = PaymentMeans.Create("10");
     builder.AddPaymentMeans(cash);

@@ -7,7 +7,8 @@ from fatoora import (Address, Adjustment, ChainPosition, InvoiceBuilder, Invoice
 HEADER = dict(
     id="INV-1002", uuid="0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11",
     issue_datetime="2026-10-26T12:30:00", currency="SAR",
-    # INV-1001 from creation.py came before this one. Use the counter and hash you stored.
+    # INV-1001 from creation.py came before this one. Use the
+    # counter and hash you stored.
     chain_position=ChainPosition.after(1, "nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84="),
     seller=Party("Example Store", Address("SA", "Riyadh", "King Fahd Road", "1234", "12222",
                                           additional_number="5678", district="Olaya"),

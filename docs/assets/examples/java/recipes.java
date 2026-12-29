@@ -1,4 +1,5 @@
-// Pricing, VAT, credit note and prepayment recipes. Each section adds to creation.java.
+// Pricing, VAT, credit note and prepayment recipes. Each section
+// adds to creation.java.
 import com.fatoora.*;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -37,8 +38,8 @@ public class Main {
     }
 
     static void mixedVat(InvoiceBuilder builder) {
-        builder.addLineItem("Notebook", new BigDecimal("2"), "PCE", new BigDecimal("50"),
-            new BigDecimal("15"), VatCategory.Standard);
+        builder.addLineItem("Notebook", new BigDecimal("2"), "PCE",
+            new BigDecimal("50"), new BigDecimal("15"), VatCategory.Standard);
         // --8<-- [start:mixed-vat]
         builder.addLineItem("Medicine", new BigDecimal("1"), "PCE", new BigDecimal("50"),
             new BigDecimal("0"), VatCategory.Zero);
@@ -78,8 +79,8 @@ public class Main {
     }
 
     static void addNotebooks(InvoiceBuilder builder) {
-        builder.addLineItem("Notebook", new BigDecimal("2"), "PCE", new BigDecimal("50"),
-            new BigDecimal("15"), VatCategory.Standard);
+        builder.addLineItem("Notebook", new BigDecimal("2"), "PCE",
+            new BigDecimal("50"), new BigDecimal("15"), VatCategory.Standard);
     }
 
     static void setHeader(InvoiceBuilder builder) {
@@ -90,7 +91,8 @@ public class Main {
         try (Address address = Address.create(
                  "SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
              PaymentMeans cash = PaymentMeans.create("10");
-             // INV-1001 from creation.java came before this one. Use the counter and hash you stored.
+             // INV-1001 from creation.java came before this one. Use the
+             // counter and hash you stored.
              ChainPosition position = ChainPosition.after(
                  BigInteger.ONE, "nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84=")) {
             builder.setChainPosition(position);

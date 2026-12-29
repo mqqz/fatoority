@@ -1,8 +1,11 @@
 use fatoora_core::api::{
-    ClearedInvoice, ProductionCsid, ValidationResponse, ZatcaClient, ZatcaError,
+    ClearedInvoice, ProductionCsid, ValidationResponse, ZatcaClient,
+    ZatcaError,
 };
 use fatoora_core::csr::{Csr, SigningKey};
-use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice, sign::InvoiceSigner};
+use fatoora_core::invoice::{
+    FinalizedInvoice, SignedInvoice, sign::InvoiceSigner,
+};
 
 // --8<-- [start:onboard]
 pub async fn onboard(
@@ -16,7 +19,10 @@ pub async fn onboard(
     let signer = InvoiceSigner::new(compliance.certificate()?, key.clone())?;
     for sample in samples {
         let invoice = sample.sign(&signer)?;
-        client.check_invoice_compliance(&invoice, &compliance).await?.ensure_accepted()?;
+        client
+            .check_invoice_compliance(&invoice, &compliance)
+            .await?
+            .ensure_accepted()?;
     }
     Ok(client.request_production_csid(&compliance).await?)
 }
@@ -24,7 +30,10 @@ pub async fn onboard(
 
 // --8<-- [start:signer]
 /// Signs real invoices with the certificate in the final credentials.
-pub fn signer(credentials: &ProductionCsid, key: SigningKey) -> Result<InvoiceSigner, fatoora_core::Error> {
+pub fn signer(
+    credentials: &ProductionCsid,
+    key: SigningKey,
+) -> Result<InvoiceSigner, fatoora_core::Error> {
     let certificate = credentials.certificate()?;
     println!("Renew before {}", certificate.not_after());
     Ok(InvoiceSigner::new(certificate, key)?)
@@ -33,8 +42,9 @@ pub fn signer(credentials: &ProductionCsid, key: SigningKey) -> Result<InvoiceSi
 
 // --8<-- [start:clear]
 /// Returns the cleared XML, which is the invoice to give the buyer.
-/// `None` means that ZATCA accepted the invoice, but did not return it. Look for the cleared
-/// invoice in an earlier response. Do not give the buyer the XML you sent.
+/// `None` means that ZATCA accepted the invoice, but did not return it.
+/// Look for the cleared invoice in an earlier response. Do not give the
+/// buyer the XML you sent.
 pub async fn clear(
     client: &ZatcaClient,
     invoice: &SignedInvoice,
@@ -48,18 +58,20 @@ pub async fn clear(
 // --8<-- [end:clear]
 
 // --8<-- [start:clear-or-report]
-/// Clears a standard invoice, or reports the same one if ZATCA says that clearance is disabled.
+/// Clears a standard invoice, or reports the same one if ZATCA says that
+/// clearance is disabled.
 pub async fn clear_or_report(
     client: &ZatcaClient,
     invoice: &SignedInvoice,
     credentials: &ProductionCsid,
 ) -> Result<ValidationResponse, ZatcaError> {
-    let cleared = client
-        .clear_standard_invoice(invoice, credentials, Some("en"))
-        .await;
+    let cleared =
+        client.clear_standard_invoice(invoice, credentials, Some("en")).await;
     let response = match cleared {
         Err(ZatcaError::ClearanceDisabled(_)) => {
-            client.report_standard_invoice(invoice, credentials, Some("en")).await?
+            client
+                .report_standard_invoice(invoice, credentials, Some("en"))
+                .await?
         }
         result => result?,
     };

@@ -40,7 +40,8 @@ void handleResponse(ValidationResponse response, String output) {
   print('Sandbox reporting accepted. Keep any warnings in response.json.');
 }
 
-/// The place after the last invoice of this device. [last] is null if there is none.
+/// The place after the last invoice of this device. [last] is
+/// null if there is none.
 ChainPosition positionAfter(Map<String, dynamic>? last) => last == null
     ? ChainPosition.first()
     : ChainPosition.after(
@@ -48,7 +49,8 @@ ChainPosition positionAfter(Map<String, dynamic>? last) => last == null
         last['hash'] as String,
       );
 
-/// Checks the invoice strictly and keeps its report, whether it passed or not.
+/// Checks the invoice strictly and keeps its report,
+/// whether it passed or not.
 void validate(SignedInvoice signed, ChainPosition position, String path) {
   try {
     final validated = signed.validateForIssuance(position);
@@ -100,7 +102,8 @@ FinalizedInvoice buildInvoice(
 }
 
 Future<void> run(String inputPath, {required bool submit}) async {
-  // Read credentials before creating an invoice; never write them into artifacts.
+  // Read credentials before creating an invoice; never
+  // write them into artifacts.
   final certificate = File(required('ZATCA_CERT_PATH')).readAsStringSync();
   final key = File(required('ZATCA_KEY_PATH')).readAsStringSync();
   final credentials = submit

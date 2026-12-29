@@ -1,4 +1,5 @@
-//! One simplified invoice: create, sign, validate, report, inspect the result.
+//! One simplified invoice: create, sign, validate,
+//! report, inspect the result.
 use fatoora_core::Timestamp;
 use fatoora_core::api::{ProductionCsid, ValidationMessage, ValidationResponse, ZatcaClient};
 use fatoora_core::config::Environment;
@@ -36,7 +37,8 @@ fn field<'a>(data: &'a Value, name: &str) -> Result<&'a str> {
         .ok_or_else(|| format!("Missing input field: {name}").into())
 }
 
-/// The place after the last invoice of this device. `last` is null if there is none.
+/// The place after the last invoice of this device. `last` is
+/// null if there is none.
 fn position_after(last: &Value) -> Result<ChainPosition> {
     if last.is_null() {
         return Ok(ChainPosition::first());
@@ -71,7 +73,8 @@ fn handle_response(response: &ValidationResponse, output: &Path) -> Result<()> {
 }
 
 async fn issue(data: &Value, submit: bool, output: &Path, state: &mut Value) -> Result<()> {
-    // Read credentials before creating an invoice; never write them into artifacts.
+    // Read credentials before creating an invoice; never
+    // write them into artifacts.
     let certificate = std::fs::read_to_string(required("ZATCA_CERT_PATH")?)?;
     let key = std::fs::read_to_string(required("ZATCA_KEY_PATH")?)?;
     let credentials = if submit {

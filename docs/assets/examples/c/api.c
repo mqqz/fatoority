@@ -6,11 +6,16 @@ int main(int argc, char **argv) {
     if (argc != 2) {
         fprintf(argc == 1 ? stdout : stderr,
             "Usage: %s signed-invoice.xml\n"
-            "Submits a simplified invoice to the non-production gateway.\n", argv[0]);
+            "Submits a simplified invoice to the non-production gateway.\n",
+            argv[0]);
         return argc == 1 ? 0 : 1;
     }
-    const char *token = getenv("ZATCA_TOKEN"), *secret = getenv("ZATCA_SECRET");
-    if (!token || !secret) { fputs("Set ZATCA_TOKEN and ZATCA_SECRET first.\n", stderr); return 1; }
+    const char *token = getenv("ZATCA_TOKEN");
+    const char *secret = getenv("ZATCA_SECRET");
+    if (!token || !secret) {
+        fputs("Set ZATCA_TOKEN and ZATCA_SECRET first.\n", stderr);
+        return 1;
+    }
     FatooraConfig *config = NULL;
     FatooraSignedInvoice *invoice = NULL;
     FatooraProductionCsid *credentials = NULL;
@@ -19,7 +24,11 @@ int main(int argc, char **argv) {
     FatooraError *error = NULL;
     FatooraStatus status = FATOORA_OK;
     int exit_code = 1;
-#define TRY(call) do { status = (call); if (status != FATOORA_OK) goto cleanup; } while (0)
+#define TRY(call) \
+    do { \
+        status = (call); \
+        if (status != FATOORA_OK) goto cleanup; \
+    } while (0)
     TRY(fatoora_signed_invoice_from_file(argv[1], &invoice, &error));
     TRY(fatoora_config_new(FATOORA_NON_PRODUCTION, &config, &error));
     TRY(fatoora_zatca_client_new(config, &client, &error));

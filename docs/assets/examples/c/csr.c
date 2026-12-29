@@ -20,10 +20,15 @@ int main(int argc, char **argv) {
     char *csr_pem = NULL, *key_pem = NULL;
     FatooraStatus status = FATOORA_OK;
     int exit_code = 1;
-#define TRY(call) do { status = (call); if (status != FATOORA_OK) goto cleanup; } while (0)
+#define TRY(call) \
+    do { \
+        status = (call); \
+        if (status != FATOORA_OK) goto cleanup; \
+    } while (0)
     TRY(fatoora_csr_properties_from_file(argv[1], &properties, &error));
     TRY(fatoora_signing_key_generate(&key, &error));
-    TRY(fatoora_csr_properties_build(properties, key, FATOORA_NON_PRODUCTION, &csr, &error));
+    TRY(fatoora_csr_properties_build(
+        properties, key, FATOORA_NON_PRODUCTION, &csr, &error));
     TRY(fatoora_csr_to_pem(csr, &csr_pem, &error));
     TRY(fatoora_signing_key_to_pem(key, &key_pem, &error));
     if (!write_pem("key.pem", key_pem) || !write_pem("csr.pem", csr_pem)) {
@@ -33,7 +38,10 @@ int main(int argc, char **argv) {
     puts("Saved csr.pem and key.pem");
     exit_code = 0;
 cleanup:
-    if (status != FATOORA_OK) fprintf(stderr, "Error %d: %s\n", (int)status, fatoora_error_message(error));
+    if (status != FATOORA_OK) {
+        fprintf(stderr, "Error %d: %s\n", (int)status,
+                fatoora_error_message(error));
+    }
     fatoora_string_free(key_pem);
     fatoora_string_free(csr_pem);
     fatoora_csr_free(csr);

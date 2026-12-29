@@ -98,7 +98,8 @@ fun report(signed: SignedInvoice, token: String, secret: String, output: File) =
     }
 
 fun run(inputPath: String, submit: Boolean) {
-    // Read credentials before creating an invoice; never write them into artifacts.
+    // Read credentials before creating an invoice; never
+    // write them into artifacts.
     val certificate = File(required("ZATCA_CERT_PATH")).readText()
     val key = File(required("ZATCA_KEY_PATH")).readText()
     val token = if (submit) required("ZATCA_TOKEN") else ""

@@ -1,4 +1,6 @@
-use fatoora_core::api::{ComplianceCsid, ProductionCsid, RenewalOutcome, ZatcaClient, ZatcaError};
+use fatoora_core::api::{
+    ComplianceCsid, ProductionCsid, RenewalOutcome, ZatcaClient, ZatcaError,
+};
 use fatoora_core::csr::Csr;
 use fatoora_core::invoice::SignedInvoice;
 
@@ -16,7 +18,10 @@ pub async fn renew(
         RenewalOutcome::ComplianceRequired(credentials) => credentials,
     };
     for invoice in sign_samples(&compliance) {
-        client.check_invoice_compliance(&invoice, &compliance).await?.ensure_accepted()?;
+        client
+            .check_invoice_compliance(&invoice, &compliance)
+            .await?
+            .ensure_accepted()?;
     }
     client.request_production_csid(&compliance).await
 }

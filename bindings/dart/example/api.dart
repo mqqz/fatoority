@@ -59,9 +59,9 @@ Future<bool> reportInvoice(
 // --8<-- [start:clear]
 /// Returns the cleared XML, which is the invoice to give the buyer.
 ///
-/// Null means that ZATCA accepted the invoice, but did not return it. Look for
-/// the cleared invoice in an earlier response. Do not give the buyer the XML you
-/// sent. Any other problem throws.
+/// Null means that ZATCA accepted the invoice, but did not return it. Look
+/// for the cleared invoice in an earlier response. Do not give the buyer the
+/// XML you sent. Any other problem throws.
 Future<String?> clearInvoice(
   ZatcaClient client,
   SignedInvoice invoice,

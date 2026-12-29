@@ -16,7 +16,8 @@ fun store(operation: InvoiceOperation, response: ZatcaHttpResponse) {
 fun load(): ValidationResponse {
     val (operation, status, isComplete, exceededLimit, wait) = File("response.txt").readText().split(" ")
     val body = File("response.body").readBytes()
-    // An exception keeps how long the server asked you to wait. A missing value was written as "null".
+    // An exception keeps how long the server asked you to wait. A missing
+    // value was written as "null".
     val headers = if (wait == "null") emptyMap() else mapOf("Retry-After" to listOf(wait))
     return ZatcaHttpResponse.create(
         status.toInt(), headers, body, isComplete.toBooleanStrict(), exceededLimit.toLongOrNull(),
@@ -35,7 +36,8 @@ fun main() {
             }
         }
     } else {
-        // `client.send(request)` gives you ZATCA's answer. We made this one up.
+        // `client.send(request)` gives you ZATCA's
+        // answer. We made this one up.
         val body = """{"validationResults": {"status": "WARNING", "warningMessages": [{"code": "BR-KSA-98"}]},
                        "reportingStatus": "REPORTED"}"""
         ZatcaHttpResponse.create(200, emptyMap(), body.toByteArray()).use {
