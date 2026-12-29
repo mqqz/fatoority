@@ -157,8 +157,8 @@ Local run complete. No reporting request sent. Use --submit with sandbox credent
 
 The invoice is in `runs/<uuid>/signed.xml`.
 
-If a check fails, for example because the VAT number is not the one in the certificate, the program stops
-and names the code of each error. `runs/<uuid>/validation.json` has
+If a check fails, for example because the VAT number is not the one in the certificate, the program
+stops and prints the code of each error. `runs/<uuid>/validation.json` has
 {{ "the details of the error, with every finding and the report" if slug == "c" else "the same report as for an invoice that passed, now with the `outcome` `rejected`" }}.
 
 ## 3. Get sandbox credentials
@@ -167,8 +167,8 @@ Follow [get credentials](api.md#get-credentials) with the sandbox. You end up wi
 
 | You need | Where it comes from |
 | --- | --- |
-| Token | `binarySecurityToken` in the final answer |
-| Secret | `secret` in the final answer |
+| Token | `binarySecurityToken` in the final response |
+| Secret | `secret` in the final response |
 
 ZATCA's [Developer Portal manual](https://www.zatca.gov.sa/en/E-Invoicing/SystemsDevelopers/ComplianceEnablementToolbox/Documents/Developer%20Portal%20User%20Manual.pdf)
 (PDF) shows the portal's screens.
@@ -206,7 +206,7 @@ When ZATCA accepts the invoice, the last line is:
 Sandbox reporting accepted. Keep any warnings in response.json.
 ```
 
-ZATCA's full answer is in `response.json`, next to the invoice. For anything else,
+ZATCA's full response is in `response.json`, next to the invoice. For anything else,
 see [what each result means](api.md#read-the-result) and
 [common errors](troubleshooting.md).
 
@@ -235,15 +235,15 @@ In a real application your database does this for you.
 
 ## What the sandbox cannot show { #sandbox-limits }
 
-The sandbox checks the form of your requests. It keeps no state about your devices or invoices, so
+The sandbox checks the form of your requests but keeps no state about your devices or invoices, so
 some of your code never runs there. Test these parts in [simulation](go-live.md) before production.
 
 | | The sandbox | Expected in simulation and production | So you cannot test here |
 | --- | --- | --- | --- |
-| The same invoice twice | Accepts it again, as if it were new | Answer HTTP 208 for a clearance and HTTP 409 for a report of a simplified invoice, for 24 hours | What your code does with a [duplicate](../reference/api-client.md#resubmission), and sending an invoice again after a lost answer |
-| The cleared invoice | Has the public sample certificate, and a signature that is not from its key | Has ZATCA's signature | [Checking the signature](../reference/api-client.md#cleared-invoice) of a cleared invoice. It always fails here. Matching it with your invoice works. |
+| The same invoice twice | Accepts it again, as if it were new | Return HTTP 208 for a clearance and HTTP 409 for a report of a simplified invoice, for 24 hours | What your code does with a [duplicate](../reference/send-again.md), and sending an invoice again after a lost response |
+| The cleared invoice | Has the public sample certificate, and a signature that is not from its key | Has ZATCA's signature | [Checking the signature](../reference/cleared-invoices.md) of a cleared invoice. It always fails here. Matching it with your invoice works. |
 | The production certificate | The same sample for everyone, whatever key your CSR has | A certificate for the key of your CSR | Signing with your own key and the certificate from your credentials |
-| A renewal | Returns the final credentials at once | Answers HTTP 428 with compliance credentials. You run the compliance checks and then ask for the final ones. | The [steps of a renewal](../reference/api-client.md#renewal) |
+| A renewal | Returns the final credentials at once | Returns HTTP 428 with compliance credentials. You run the compliance checks and then ask for the final ones. | The [steps of a renewal](../reference/credentials.md#renewal) |
 | An old invoice | A simplified invoice with an issue time 30 hours ago got no warning | Warn with `BR-KSA-98` after 24 hours | That your invoices arrive in time |
 
 The first column is what we saw in sandbox calls with synthetic data in December 2026. ZATCA can change

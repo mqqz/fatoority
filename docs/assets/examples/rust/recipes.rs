@@ -1,19 +1,29 @@
-//! Pricing, VAT, credit note and prepayment recipes. Each section adds to creation.rs.
+//! Pricing, VAT, credit note and prepayment recipes. Each
+//! section adds to creation.rs.
 use fatoora_core::invoice::{
-    Address, Adjustment, ChainPosition, DocumentAdjustment, InvoiceBuilder, InvoiceSubType,
-    InvoiceType, LineItem, OriginalInvoiceRef, PaymentMeans, Seller, TaxExemption, VatBreakdown,
-    VatCategory,
+    Address, Adjustment, ChainPosition, DocumentAdjustment, InvoiceBuilder,
+    InvoiceSubType, InvoiceType, LineItem, OriginalInvoiceRef, PaymentMeans,
+    Seller, TaxExemption, VatBreakdown, VatCategory,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn new_invoice(kind: InvoiceType) -> Result<InvoiceBuilder> {
-    let address = Address::new("SA".parse()?, "Riyadh", "King Fahd Road", "1234", "12222")
-        .with_additional_number("5678")
-        .with_district("Olaya");
-    // INV-1001 from creation.rs came before this one. Use the counter and hash you stored.
-    let position =
-        ChainPosition::after(1, "nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84=".parse()?)?;
+    let address = Address::new(
+        "SA".parse()?,
+        "Riyadh",
+        "King Fahd Road",
+        "1234",
+        "12222",
+    )
+    .with_additional_number("5678")
+    .with_district("Olaya");
+    // INV-1001 from creation.rs came before this one. Use the
+    // counter and hash you stored.
+    let position = ChainPosition::after(
+        1,
+        "nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84=".parse()?,
+    )?;
     Ok(InvoiceBuilder::new(kind)
         .id("INV-1002")
         .uuid("0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11".parse()?)
@@ -54,7 +64,9 @@ fn price_per_pack() -> Result<InvoiceBuilder> {
         .item_price_base_quantity(10.into()) // ... every 10 units
         .vat_category(VatCategory::Standard)
         .vat_rate(15.into())
-        .allowance(Adjustment::amount(10.into()).with_reason("Volume discount"))
+        .allowance(
+            Adjustment::amount(10.into()).with_reason("Volume discount"),
+        )
         .build()?;
     // --8<-- [end:price-per-pack]
     Ok(tax_invoice()?.line_item(item))
@@ -97,9 +109,10 @@ fn mixed_vat() -> Result<InvoiceBuilder> {
 fn credit_note() -> Result<InvoiceBuilder> {
     // --8<-- [start:credit-note]
     let kind = InvoiceType::CreditNote(InvoiceSubType::Simplified);
-    let builder = new_invoice(kind)? // A new ID, UUID, time and chain position.
-        .billing_reference(OriginalInvoiceRef::new("INV-1001"))
-        .payment_instruction("Return of goods");
+    let builder =
+        new_invoice(kind)? // A new ID, UUID, time and chain position.
+            .billing_reference(OriginalInvoiceRef::new("INV-1001"))
+            .payment_instruction("Return of goods");
     // --8<-- [end:credit-note]
     Ok(builder.line_item(notebooks()?))
 }
@@ -111,7 +124,12 @@ fn prepayment() -> Result<InvoiceBuilder> {
         .with_uuid("b2a43c49-3aab-4e3b-9d67-0da45a5e33cc".parse()?)
         .with_issue_date("2026-10-25".parse()?)
         .with_issue_time("09:00:00Z".parse()?);
-    let paid = VatBreakdown::new(VatCategory::Standard, 15.into(), 20.into(), 3.into())?;
+    let paid = VatBreakdown::new(
+        VatCategory::Standard,
+        15.into(),
+        20.into(),
+        3.into(),
+    )?;
     let advance = LineItem::prepayment("Advance payment", original, paid)?;
     let builder = builder.line_item(advance);
     // --8<-- [end:prepayment]

@@ -1,4 +1,5 @@
-// Pricing, VAT, credit note and prepayment recipes. Each section adds to creation.kt.
+// Pricing, VAT, credit note and prepayment recipes. Each
+// section adds to creation.kt.
 import com.fatoora.*
 import java.math.BigDecimal
 import java.math.BigInteger
@@ -36,8 +37,10 @@ fun documentDiscount(builder: InvoiceBuilder) {
 }
 
 fun mixedVat(builder: InvoiceBuilder) {
-    builder.addLineItem("Notebook", BigDecimal("2"), "PCE", BigDecimal("50"), BigDecimal("15"),
-        VatCategory.Standard)
+    builder.addLineItem(
+        "Notebook", BigDecimal("2"), "PCE",
+        BigDecimal("50"), BigDecimal("15"), VatCategory.Standard,
+    )
     // --8<-- [start:mixed-vat]
     builder.addLineItem("Medicine", BigDecimal("1"), "PCE", BigDecimal("50"), BigDecimal("0"),
         VatCategory.Zero)
@@ -74,8 +77,10 @@ fun prepayment(builder: InvoiceBuilder) {
 }
 
 fun addNotebooks(builder: InvoiceBuilder) =
-    builder.addLineItem("Notebook", BigDecimal("2"), "PCE", BigDecimal("50"), BigDecimal("15"),
-        VatCategory.Standard)
+    builder.addLineItem(
+        "Notebook", BigDecimal("2"), "PCE",
+        BigDecimal("50"), BigDecimal("15"), VatCategory.Standard,
+    )
 
 fun newInvoice() = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified)
 
@@ -84,7 +89,8 @@ fun setHeader(builder: InvoiceBuilder) {
     builder.setUuid("0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11")
     builder.setIssueDatetime(OffsetDateTime.parse("2026-10-26T12:30:00+03:00"))
     builder.setCurrency("SAR")
-    // INV-1001 from creation.kt came before this one. Use the counter and hash you stored.
+    // INV-1001 from creation.kt came before this one. Use the
+    // counter and hash you stored.
     ChainPosition.after(BigInteger.ONE, "nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84=")
         .use { builder.setChainPosition(it) }
     Address.create("SA", "Riyadh", "King Fahd Road", "1234", "12222",

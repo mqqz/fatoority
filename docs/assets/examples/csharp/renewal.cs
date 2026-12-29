@@ -3,7 +3,8 @@ using Fatoora;
 static class Renewal
 {
     // --8<-- [start:renew]
-    /// <summary>Returns the new credentials. Keep using <paramref name="current"/> until then.</summary>
+    /// <summary>Returns the new credentials. Keep using
+    /// <paramref name="current"/> until then.</summary>
     static ProductionCsid Renew(ZatcaClient client, ProductionCsid current, Csr csr, string otp,
         Func<ComplianceCsid, IEnumerable<SignedInvoice>> signSamples)
     {

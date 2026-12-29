@@ -21,7 +21,8 @@ else
 }
 
 // --8<-- [start:store]
-// Keeps an answer, also one that broke off or is too large. A database row with six columns works as well.
+// Keeps an answer, also one that broke off or is too large. A database row
+// with six columns works as well.
 static void Store(InvoiceOperation operation, ZatcaHttpResponse response)
 {
     using var body = response.Body();
@@ -31,8 +32,9 @@ static void Store(InvoiceOperation operation, ZatcaHttpResponse response)
         response.ExceededLimit, (long?)response.RetryAfter?.TotalSeconds));
 }
 
-// Reads the answer again. This needs no client, invoice or credentials. An incomplete answer
-// throws the same kind of exception as before, and never gives the outcome of the part that arrived.
+// Reads the answer again. This needs no client, invoice or credentials. An
+// incomplete answer throws the same kind of exception as before, and never
+// gives the outcome of the part that arrived.
 static ValidationResponse Load()
 {
     string[] details = File.ReadAllText("response.txt").Split(' ');

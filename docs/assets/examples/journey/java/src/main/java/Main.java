@@ -100,7 +100,8 @@ public class Main {
     }
 
     static void run(String inputPath, boolean submit) throws Exception {
-        // Read credentials before creating an invoice; never write them into artifacts.
+        // Read credentials before creating an invoice; never
+        // write them into artifacts.
         String certificate = read(required("ZATCA_CERT_PATH"));
         String key = read(required("ZATCA_KEY_PATH"));
         String token = submit ? required("ZATCA_TOKEN") : null;

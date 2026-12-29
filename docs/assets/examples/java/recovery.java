@@ -27,7 +27,8 @@ public class Main {
      */
     static ValidationResponse load() throws IOException {
         String[] details = new String(Files.readAllBytes(DETAILS), StandardCharsets.UTF_8).split(" ");
-        // An exception keeps how long the server asked you to wait. A missing value was written as "null".
+        // An exception keeps how long the server asked you to wait. A missing
+        // value was written as "null".
         Map<String, List<String>> headers = details[4].equals("null")
             ? Collections.emptyMap() : Collections.singletonMap("Retry-After", Collections.singletonList(details[4]));
         Long exceededLimit = details[3].equals("null") ? null : Long.valueOf(details[3]);
@@ -47,7 +48,8 @@ public class Main {
                 }
             }
         } else {
-            // client.send(request) gives you ZATCA's answer. We made this one up.
+            // client.send(request) gives you ZATCA's
+            // answer. We made this one up.
             String body = "{\"validationResults\": {\"status\": \"WARNING\", \"warningMessages\": [{\"code\": \"BR-KSA-98\"}]}, "
                 + "\"reportingStatus\": \"REPORTED\"}";
             try (ZatcaHttpResponse response = ZatcaHttpResponse.create(

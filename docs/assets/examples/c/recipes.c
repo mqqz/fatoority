@@ -4,7 +4,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#define TRY(call) do { status = (call); if (status != FATOORA_OK) goto cleanup; } while (0)
+#define TRY(call) \
+    do { \
+        status = (call); \
+        if (status != FATOORA_OK) goto cleanup; \
+    } while (0)
 
 /* --8<-- [start:price-per-pack] */
 static FatooraStatus add_pack_line(FatooraInvoiceBuilder *builder, FatooraError **error) {
@@ -109,7 +113,9 @@ static FatooraStatus add_notebooks(FatooraInvoiceBuilder *builder, FatooraError 
 }
 
 static FatooraStatus new_invoice(FatooraInvoiceBuilder **builder, FatooraError **error) {
-    FatooraInvoiceOptions options = {.kind = FATOORA_TAX, .subtype = FATOORA_SIMPLIFIED};
+    FatooraInvoiceOptions options = {
+        .kind = FATOORA_TAX, .subtype = FATOORA_SIMPLIFIED
+    };
     return fatoora_invoice_builder_new(&options, builder, error);
 }
 

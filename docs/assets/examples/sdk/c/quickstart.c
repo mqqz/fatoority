@@ -3,7 +3,11 @@
 #include <stdio.h>
 #include <time.h>
 
-#define TRY(call) do { status = (call); if (status != FATOORA_OK) goto cleanup; } while (0)
+#define TRY(call) \
+    do { \
+        status = (call); \
+        if (status != FATOORA_OK) goto cleanup; \
+    } while (0)
 
 static int read_file(const char *path, char *text, size_t size) {
     FILE *file = fopen(path, "rb");
@@ -15,20 +19,25 @@ static int read_file(const char *path, char *text, size_t size) {
 
 /* 1. Build the invoice. Totals and VAT are calculated for you. */
 static FatooraStatus build_invoice(const FatooraChainPosition *position,
-                                   FatooraFinalizedInvoice **invoice, FatooraError **error) {
+                                   FatooraFinalizedInvoice **invoice,
+                                   FatooraError **error) {
     FatooraInvoiceBuilder *builder = NULL;
     FatooraAddress *address = NULL;
     FatooraPaymentMeans *cash = NULL;
     FatooraStatus status = FATOORA_OK;
     char now[32];
-    time_t seconds = time(NULL) + 3 * 60 * 60; /* Riyadh is three hours ahead of UTC. */
+    /* Riyadh is three hours ahead of UTC. */
+    time_t seconds = time(NULL) + 3 * 60 * 60;
     strftime(now, sizeof now, "%Y-%m-%dT%H:%M:%S", gmtime(&seconds));
 
-    FatooraInvoiceOptions options = {.kind = FATOORA_TAX, .subtype = FATOORA_SIMPLIFIED};
+    FatooraInvoiceOptions options = {
+        .kind = FATOORA_TAX, .subtype = FATOORA_SIMPLIFIED
+    };
     TRY(fatoora_invoice_builder_new(&options, &builder, error));
     TRY(fatoora_invoice_builder_set_id(builder, "INV-1001", error));
     /* Generate a new UUID for every invoice in your application. */
-    TRY(fatoora_invoice_builder_set_uuid(builder, "8e6000cf-1a98-4174-b3e7-b5d5954bc10d", error));
+    TRY(fatoora_invoice_builder_set_uuid(
+        builder, "8e6000cf-1a98-4174-b3e7-b5d5954bc10d", error));
     TRY(fatoora_invoice_builder_set_issue_datetime(builder, now, error));
     TRY(fatoora_invoice_builder_set_currency(builder, "SAR", error));
     TRY(fatoora_invoice_builder_set_chain_position(builder, position, error));
@@ -40,7 +49,8 @@ static FatooraStatus build_invoice(const FatooraChainPosition *position,
     };
     TRY(fatoora_address_new(&location, &address, error));
     FatooraPartyOptions seller = {
-        .name = "Example Store", .address = address, .vat_id = "399999999900003",
+        .name = "Example Store", .address = address,
+        .vat_id = "399999999900003",
         .other_id = "7003339333", .scheme = "CRN"
     };
     TRY(fatoora_invoice_builder_set_seller(builder, &seller, error));
@@ -72,15 +82,17 @@ int main(void) {
     FatooraSignedInvoice *signed_invoice = NULL;
     FatooraLocallyValidatedInvoice *validated = NULL;
     FatooraZatcaFinding *warning = NULL;
-    char *net = NULL, *vat = NULL, *payable = NULL, *hash = NULL, *qr = NULL, *xml = NULL;
+    char *net = NULL, *vat = NULL, *payable = NULL;
+    char *hash = NULL, *qr = NULL, *xml = NULL;
     char *code = NULL, *message = NULL;
     size_t warnings = 0;
     FILE *file = NULL;
     FatooraStatus status = FATOORA_OK;
     int exit_code = 1;
 
-    /* The place of this invoice in the chain of the device. After the first one, store the
-       counter and hash of each invoice, and use fatoora_chain_position_after. */
+    /* The place of this invoice in the chain of the device. After the first
+       one, store the counter and hash of each invoice, and use
+       fatoora_chain_position_after. */
     TRY(fatoora_chain_position_first(&position, &error));
     TRY(build_invoice(position, &invoice, &error));
     TRY(fatoora_finalized_invoice_totals(invoice, &totals, &error));
@@ -89,25 +101,32 @@ int main(void) {
     TRY(fatoora_invoice_totals_payable_amount(totals, &payable, &error));
     printf("Net: %s SAR, VAT: %s SAR, payable: %s SAR\n", net, vat, payable);
 
-    /* 2. Sign it. This adds the cryptographic stamp, the invoice hash and the QR code. */
+    /* 2. Sign it. This adds the cryptographic stamp, the invoice hash and
+       the QR code. */
     TRY(fatoora_invoice_signer_from_pem(certificate, key, &signer, &error));
-    TRY(fatoora_invoice_signer_sign(signer, invoice, &signed_invoice, &error));
+    TRY(fatoora_invoice_signer_sign(
+        signer, invoice, &signed_invoice, &error));
     TRY(fatoora_signed_invoice_invoice_hash(signed_invoice, &hash, &error));
     TRY(fatoora_signed_invoice_qr_code(signed_invoice, &qr, &error));
     TRY(fatoora_signed_invoice_xml(signed_invoice, &xml, &error));
     printf("Invoice hash: %s\nQR payload: %.32s...\n", hash, qr);
 
-    /* 3. Validate locally: UBL schema, ZATCA business rules, signature, QR, hash chain and
-       certificate. If a check fails, the details of the error have every finding. */
-    status = fatoora_signed_invoice_validate_for_issuance(signed_invoice, position, NULL, &validated, &error);
+    /* 3. Validate locally: UBL schema, ZATCA business rules, signature, QR,
+       hash chain and certificate. If a check fails, the details of the error
+       have every finding. */
+    status = fatoora_signed_invoice_validate_for_issuance(
+        signed_invoice, position, NULL, &validated, &error);
     if (status != FATOORA_OK) {
-        fprintf(stderr, "%s\nLocal ZATCA validation failed; nothing was saved\n",
+        fprintf(stderr,
+                "%s\nLocal ZATCA validation failed; nothing was saved\n",
                 fatoora_error_details_json(error));
         goto cleanup;
     }
-    TRY(fatoora_locally_validated_invoice_warnings_len(validated, &warnings, &error));
+    TRY(fatoora_locally_validated_invoice_warnings_len(
+        validated, &warnings, &error));
     for (size_t i = 0; i < warnings; i++) {
-        TRY(fatoora_locally_validated_invoice_warning(validated, i, &warning, &error));
+        TRY(fatoora_locally_validated_invoice_warning(
+            validated, i, &warning, &error));
         TRY(fatoora_zatca_finding_code(warning, &code, &error));
         TRY(fatoora_zatca_finding_message(warning, &message, &error));
         printf("Warning: %s %s\n", code, message);
@@ -124,7 +143,10 @@ int main(void) {
     puts("Saved signed.xml");
     exit_code = 0;
 cleanup:
-    if (status != FATOORA_OK) fprintf(stderr, "Error %d: %s\n", (int)status, fatoora_error_message(error));
+    if (status != FATOORA_OK) {
+        fprintf(stderr, "Error %d: %s\n", (int)status,
+                fatoora_error_message(error));
+    }
     if (file) fclose(file);
     fatoora_string_free(message);
     fatoora_string_free(code);

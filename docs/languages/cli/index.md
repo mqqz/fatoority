@@ -5,11 +5,11 @@ description: "{{ lang.description }}"
 
 # {{ lang.title }}
 
-`fatoora` checks, signs and inspects Saudi e-invoices from your terminal. It works
-on files, needs no ZATCA account, and works offline.
+`fatoora` checks, signs and inspects Saudi e-invoices from your terminal. It reads and writes
+files, and needs no ZATCA account and no internet connection.
 
-To create invoices from your own data, use one of [the language SDKs](/). The
-command line works on XML you already have.
+It works on XML you already have. To create invoices from your own data, use the library for
+[your language](/).
 
 ## Set up a project
 
@@ -74,14 +74,6 @@ fatoora qr-read --invoice signed.xml
 
 `signed.xml` now has the signature, the hash and the QR code. Nothing was sent to ZATCA.
 
-## Next
-
-- [Understand how e-invoicing works](concepts/e-invoicing.md), in five minutes
-- [Run ZATCA's business rules](guides/validation.md)
-- [Create a CSR for your device](guides/csr.md)
-- [Send an invoice to ZATCA](guides/api.md)
-- [All commands](reference/commands.md)
-
 ## Questions
 
 **Do I need Java or ZATCA's own SDK?** No. The rules and schemas are built in.
@@ -92,7 +84,28 @@ prepares the request and you send it with `curl`. See [the ZATCA API](guides/api
 **Can I use it in scripts and CI?** Yes. `fatoora validate --profile zatca` has
 [different exit codes](reference/exit-codes.md) for valid, not valid and incomplete.
 
-**Which systems does it run on?** Linux on x86-64, macOS on Apple silicon, and Windows.
+**Which systems does it run on?** Linux on x86-64 with glibc 2.34 or later, as in Ubuntu 22.04,
+Debian 12 and RHEL 9, macOS on Apple silicon, and Windows on x86-64. On an older Linux, install
+it with `cargo install fatoora-cli`.
 
 **What does it cost?** Nothing. It is open source under the MIT or Apache 2.0 license. The ZATCA
 rules inside it [keep their own terms](reference/xml-and-schemas.md#licenses).
+
+## Next
+
+<div class="fy-next" markdown>
+
+- [How e-invoicing works](concepts/e-invoicing.md)  
+  Devices, credentials and the invoice chain, in five minutes.
+- [Validate an invoice](guides/validation.md)  
+  Run all of ZATCA's business rules on a file.
+- [Create a CSR and private key](guides/csr.md)  
+  The first step to register a device with ZATCA.
+- [Send an invoice to ZATCA](guides/api.md)  
+  Prepare the request, and send it with `curl`.
+- [Sign with an HSM or KMS](guides/external-signing.md)  
+  Keep the private key in your key service.
+- [All commands](reference/commands.md)  
+  Every option, with examples.
+
+</div>

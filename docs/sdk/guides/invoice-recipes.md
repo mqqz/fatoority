@@ -39,7 +39,13 @@ The totals have the taxable amount and the VAT of each category and rate:
 
     ```rust
     for group in invoice.totals().vat_breakdown() {
-        println!("{:?} {}%: {} + {} VAT", group.category(), group.rate(), group.taxable_amount(), group.tax_amount());
+        println!(
+            "{:?} {}%: {} + {} VAT",
+            group.category(),
+            group.rate(),
+            group.taxable_amount(),
+            group.tax_amount()
+        );
     }
     ```
 
@@ -47,14 +53,18 @@ The totals have the taxable amount and the VAT of each category and rate:
 
     ```python
     for group in invoice.vat_breakdown:
-        print(f"{group.category.name} {group.rate}%: {group.taxable_amount} + {group.tax_amount} VAT")
+        print(f"{group.category.name} {group.rate}%: "
+              f"{group.taxable_amount} + {group.tax_amount} VAT")
     ```
 
 === "JavaScript"
 
     ```javascript
     for (const group of invoice.totals().vatBreakdown()) {
-      console.log(`${group.category.value} ${group.rate}%: ${group.taxableAmount} + ${group.taxAmount} VAT`);
+      console.log(
+        `${group.category.value} ${group.rate}%: ` +
+        `${group.taxableAmount} + ${group.taxAmount} VAT`,
+      );
     }
     ```
 
@@ -63,7 +73,8 @@ The totals have the taxable amount and the VAT of each category and rate:
     ```csharp
     using var totals = invoice.Totals();
     foreach (var group in totals.VatBreakdowns)
-        Console.WriteLine($"{group.Category} {group.Rate}%: {group.TaxableAmount} + {group.TaxAmount} VAT");
+        Console.WriteLine($"{group.Category} {group.Rate}%: " +
+            $"{group.TaxableAmount} + {group.TaxAmount} VAT");
     ```
 
 === "Kotlin"
@@ -71,7 +82,8 @@ The totals have the taxable amount and the VAT of each category and rate:
     ```kotlin
     invoice.totals().use { totals ->
         for (group in totals.vatBreakdown)
-            println("${group.category} ${group.rate}%: ${group.taxableAmount} + ${group.taxAmount} VAT")
+            println("${group.category} ${group.rate}%: " +
+                "${group.taxableAmount} + ${group.taxAmount} VAT")
     }
     ```
 
@@ -89,7 +101,8 @@ The totals have the taxable amount and the VAT of each category and rate:
 
     ```dart
     for (final group in invoice.totals.vatBreakdown) {
-      print('${group.category.name} ${group.rate}%: ${group.taxableAmount} + ${group.taxAmount} VAT');
+      print('${group.category.name} ${group.rate}%: '
+          '${group.taxableAmount} + ${group.taxAmount} VAT');
     }
     ```
 
@@ -107,7 +120,8 @@ The totals have the taxable amount and the VAT of each category and rate:
         TRY(fatoora_vat_breakdown_rate(group, &rate, &error));
         TRY(fatoora_vat_breakdown_taxable_amount(group, &taxable, &error));
         TRY(fatoora_vat_breakdown_tax_amount(group, &vat, &error));
-        printf("%s %s%%: %s + %s VAT\n", category == FATOORA_VAT_STANDARD ? "Standard" : "Other",
+        printf("%s %s%%: %s + %s VAT\n",
+               category == FATOORA_VAT_STANDARD ? "Standard" : "Other",
                rate, taxable, vat);
         fatoora_string_free(vat);
         fatoora_string_free(taxable);
@@ -143,12 +157,12 @@ left to pay. The prepayment invoice appears as an extra line with a zero price.
 `{{ line }}` marks the line with `386`, the code for a prepayment invoice. ZATCA requires the
 ID, issue date and issue time of that invoice.
 
-- **Several advances:** add one line for each. The prepaid amount is the sum of what they state,
+- If there are several advances, add one line for each. The prepaid amount is the sum of what they state,
   so you do not set it. If you do set it with `{{ total }}`, it must be equal to that sum.
-- **An advance with more than one VAT rate:** {% if slug == "python" %}pass one `VatBreakdown` for each rate{% else %}add the others to the line with `{{ {"csharp": "WithTaxSubtotal", "c": "fatoora_invoice_line_item_with_tax_subtotal", "rust": "tax_subtotal"}.get(slug, "withTaxSubtotal") }}`{% endif %}.
+- If an advance has more than one VAT rate, {% if slug == "python" %}pass one `VatBreakdown` for each rate{% else %}add the others to the line with `{{ {"csharp": "WithTaxSubtotal", "c": "fatoora_invoice_line_item_with_tax_subtotal", "rust": "tax_subtotal"}.get(slug, "withTaxSubtotal") }}`{% endif %}.
   Start with a VAT category that this invoice also sells, or the ZATCA check gives a warning
   such as `BR-Z-01`.
-- **The VAT amount:** state it as the advance invoice does. A [small rounding difference](../reference/numbers.md#calculated-and-supplied-values)
+- State the VAT amount as the advance invoice does. A [small rounding difference](../reference/numbers.md#calculated-and-supplied-values)
   is allowed. An amount that does not fit the rate, or VAT in a category other than standard, fails
   when you build the invoice.
 

@@ -9,6 +9,18 @@ Download the archive for your platform from the
 [releases](https://github.com/mqqz/fatoority/releases). Always use the header and the library
 from the same release.
 
+## Platforms
+
+| Archive | Platform |
+| --- | --- |
+| `fatoora-ffi-x86_64-unknown-linux-gnu.tar.gz` | Linux on x86-64, with glibc 2.38 or later, as in Ubuntu 24.04 and Debian 13. Alpine is not supported. |
+| `fatoora-ffi-aarch64-apple-darwin.tar.gz` | macOS on Apple silicon |
+| `fatoora-ffi-x86_64-pc-windows-msvc.zip` | Windows on x86-64, with the [Microsoft Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for x64 |
+
+On an older Linux, [build the library from source](https://github.com/mqqz/fatoority/tree/main/fatoora-ffi#build-from-source).
+
+## In the archive
+
 | File | Use |
 | --- | --- |
 | `include/fatoora.h` | The only header you include |
@@ -27,8 +39,7 @@ LD_LIBRARY_PATH=. ./main
 ```
 
 The second line is for Linux. On macOS, use `DYLD_LIBRARY_PATH`. On Windows, put the DLL next to
-your program and install the
-[Microsoft Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for x64.
+your program. For Visual Studio, and for shipping your program, see [CMake](../guides/cmake.md).
 
 ## Calling functions
 

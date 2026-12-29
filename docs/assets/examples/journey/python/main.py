@@ -57,7 +57,8 @@ def handle_response(response, output):
 
 
 def run(input_path, submit):
-    # Read credentials before creating an invoice; never write them into artifacts.
+    # Read credentials before creating an invoice; never
+    # write them into artifacts.
     certificate = Path(required("ZATCA_CERT_PATH")).read_text(encoding="utf-8")
     key = Path(required("ZATCA_KEY_PATH")).read_text(encoding="utf-8")
     token, secret = (required("ZATCA_TOKEN"), required("ZATCA_SECRET")) if submit else (None, None)

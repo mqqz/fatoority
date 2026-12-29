@@ -81,12 +81,12 @@ The time of one command that calculates an invoice hash, with startup:
 <!-- bench-table-start -->
 | Command | Mean [ms] | Min [ms] | Max [ms] | Relative |
 |:---|---:|---:|---:|---:|
-| `ZATCA SDK` | 537.8 ± 8.6 | 522.0 | 549.1 | 187.35 ± 12.59 |
-| `fatoora-cli` | 2.9 ± 0.2 | 2.4 | 3.6 | 1.00 |
+| `ZATCA SDK` | 544.4 ± 9.6 | 527.6 | 557.6 | 368.44 ± 46.07 |
+| `fatoora-cli` | 1.5 ± 0.2 | 1.2 | 3.9 | 1.00 |
 <!-- bench-table-end -->
 
-This table was recorded on 16 January 2026, when the project was at version 0.1.0. The machine and the version of the
-official SDK were not recorded.
+We measured this on 29 December 2026, before the 0.9.0 release, with the Java SDK `238-R3.4.8` on OpenJDK 11 and an AMD
+Ryzen 7 7800X3D with Linux.
 
 ## How we measured
 

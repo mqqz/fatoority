@@ -1,7 +1,8 @@
 // Builds a simplified invoice, signs it and validates it, all offline.
 //
 // The key and certificate are made for each device during onboarding; see
-// csr.dart and api.dart. Run: dart run example/example.dart certificate.pem key.pem
+// csr.dart and api.dart. Run: dart run example/example.dart
+// certificate.pem key.pem
 import 'dart:io';
 
 import 'package:fatoority/fatoority.dart';
@@ -39,9 +40,9 @@ FinalizedInvoice buildInvoice(ChainPosition position) {
   return builder.build();
 }
 
-/// Returns the signed XML to store and send. Throws an [IssuanceValidationException]
-/// if the invoice breaks ZATCA's rules, or does not fit its place in the chain or
-/// the certificate.
+/// Returns the signed XML to store and send. Throws an
+/// [IssuanceValidationException] if the invoice breaks ZATCA's rules, or does
+/// not fit its place in the chain or the certificate.
 String signAndValidate(
   FinalizedInvoice invoice,
   InvoiceSigner signer,
@@ -61,8 +62,8 @@ String signAndValidate(
 }
 
 void main(List<String> args) {
-  // The device's first invoice. For the next one, use ChainPosition.after with the
-  // counter and hash of this one.
+  // The device's first invoice. For the next one, use ChainPosition.after
+  // with the counter and hash of this one.
   final position = ChainPosition.first();
   final signer = InvoiceSigner.fromPem(
     certPem: File(args[0]).readAsStringSync(),

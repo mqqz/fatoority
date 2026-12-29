@@ -121,7 +121,7 @@ try {
 }
 ```
 
-Pass every answer to `decodeResponse`, failures too. It returns what the normal method returns, or
+Pass every response to `decodeResponse`, failures too. It returns what the normal method returns, or
 throws the same exception.
 
 ## Keep private keys safe

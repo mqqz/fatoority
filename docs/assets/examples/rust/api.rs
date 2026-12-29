@@ -11,7 +11,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let credentials = ProductionCsid::new(environment, None, token, secret);
     let xml = std::fs::read_to_string("signed.xml")?;
     let invoice = SignedInvoice::from_xml(&xml)?;
-    let response = client.report_simplified_invoice(&invoice, &credentials, Some("en")).await?;
+    let response = client
+        .report_simplified_invoice(&invoice, &credentials, Some("en"))
+        .await?;
     response.ensure_accepted()?;
     println!("Invoice reporting accepted");
     Ok(())

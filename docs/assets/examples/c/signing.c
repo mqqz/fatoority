@@ -26,14 +26,17 @@ done:
 
 int main(int argc, char **argv) {
     if (argc != 4) {
-        fprintf(stderr, "Usage: %s invoice.xml certificate.pem private-key.pem\n", argv[0]);
+        fprintf(stderr,
+                "Usage: %s invoice.xml certificate.pem private-key.pem\n",
+                argv[0]);
         return 1;
     }
     char *xml = read_text(argv[1]);
     char *cert = read_text(argv[2]);
     char *key = read_text(argv[3]);
     if (!xml || !cert || !key) {
-        fputs("Unable to read the invoice, certificate or private key.\n", stderr);
+        fputs("Unable to read the invoice, certificate or private key.\n",
+              stderr);
         free(xml);
         free(cert);
         free(key);
@@ -44,13 +47,20 @@ int main(int argc, char **argv) {
     char *signed_xml = NULL;
     FatooraStatus status = FATOORA_OK;
     int exit_code = 1;
-#define TRY(call) do { status = (call); if (status != FATOORA_OK) goto cleanup; } while (0)
+#define TRY(call) \
+    do { \
+        status = (call); \
+        if (status != FATOORA_OK) goto cleanup; \
+    } while (0)
     TRY(fatoora_invoice_signer_from_pem(cert, key, &signer, &error));
     TRY(fatoora_invoice_signer_sign_xml(signer, xml, &signed_xml, &error));
     puts(signed_xml);
     exit_code = 0;
 cleanup:
-    if (exit_code) fprintf(stderr, "Error %d: %s\n", (int)status, fatoora_error_message(error));
+    if (exit_code) {
+        fprintf(stderr, "Error %d: %s\n", (int)status,
+                fatoora_error_message(error));
+    }
     fatoora_string_free(signed_xml);
     fatoora_invoice_signer_free(signer);
     fatoora_error_free(error);

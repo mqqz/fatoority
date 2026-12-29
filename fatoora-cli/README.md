@@ -124,7 +124,7 @@ no report. So check for a report before a script calls an invoice rejected.
 
 | Topic | What to know |
 | --- | --- |
-| Speed | In the project's [benchmarks](https://docs.fatoority.com/benchmarks/), hashing an invoice took about 3 ms, compared with about 540 ms for the command line of ZATCA's SDK. |
+| Speed | In the project's [benchmarks](https://docs.fatoority.com/benchmarks/), hashing an invoice took about 1.5 ms, compared with about 545 ms for the command line of ZATCA's SDK. |
 | Existing files | Commands that write a file replace it if it exists. |
 | Local checks | They cannot tell if ZATCA trusts your certificate or will accept the invoice. The signature and QR checks do not apply to standard invoices, because ZATCA adds its own stamp when it clears them. |
 
@@ -150,7 +150,8 @@ Did ZATCA return an error such as `invalid-invoice-hash` or `BR-KSA-27`? Look it
 ## Upgrading
 
 The [changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md) lists what changed in each version.
-There is also a guide for [0.7 to 0.8](https://docs.fatoority.com/cli/upgrading/0.8/).
+There are also guides for [0.8 to 0.9](https://docs.fatoority.com/cli/upgrading/0.9/) and
+[0.7 to 0.8](https://docs.fatoority.com/cli/upgrading/0.8/).
 
 ## License
 

@@ -68,7 +68,7 @@ one of the two throws `InvalidOperationException`.
 
 ## API requests
 
-The calls block the thread. A request can take 60 seconds. To change that:
+Calls block the thread and time out after 60 seconds. Set another limit like this:
 
 ```csharp
 using var client = ZatcaClient.Create(config, new ZatcaClientOptions
@@ -107,5 +107,5 @@ using var response = ZatcaHttpResponse.Create(
 using var result = request.DecodeResponse(response);
 ```
 
-Pass every answer to `DecodeResponse`, failures too. Set `AllowAutoRedirect = false` on your
+Pass every response to `DecodeResponse`, failures too. Set `AllowAutoRedirect = false` on your
 `HttpClientHandler`. For a full example, see [ASP.NET Core](../guides/aspnet-core.md).
