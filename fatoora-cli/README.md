@@ -150,7 +150,8 @@ Did ZATCA return an error such as `invalid-invoice-hash` or `BR-KSA-27`? Look it
 ## Upgrading
 
 The [changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md) lists what changed in each version.
-There is also a guide for [0.7 to 0.8](https://docs.fatoority.com/cli/upgrading/0.8/).
+There are also guides for [0.8 to 0.9](https://docs.fatoority.com/cli/upgrading/0.9/) and
+[0.7 to 0.8](https://docs.fatoority.com/cli/upgrading/0.8/).
 
 ## License
 
