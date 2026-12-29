@@ -979,7 +979,7 @@ html .md-footer-meta.md-typeset a:is(:focus, :hover) {
 }
 
 .md-typeset .admonition.warning,
-.md-typeset details.example {
+.md-typeset details:is(.example, .note) {
   border-color: var(--rule);
 }
 
@@ -990,7 +990,7 @@ html .md-footer-meta.md-typeset a:is(:focus, :hover) {
 .md-typeset .admonition-title,
 .md-typeset summary,
 .md-typeset .warning > .admonition-title,
-.md-typeset .example > summary {
+.md-typeset :is(.example, .note) > summary {
   background: var(--surface);
 }
 
@@ -998,7 +998,7 @@ html .md-footer-meta.md-typeset a:is(:focus, :hover) {
   background-color: var(--crab);
 }
 
-.md-typeset .example > summary::before {
+.md-typeset :is(.example, .note) > summary::before {
   background-color: var(--ink-soft);
 }
 

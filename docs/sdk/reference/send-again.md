@@ -26,7 +26,7 @@ stored**, and never a new copy. The library sends each request once, so when to 
   "kotlin": "error.outcome", "java": "error.getOutcome()", "dart": "error.outcome",
   "c": "fatoora_error_outcome(error, &outcome)",
 }[slug] %}
-| Question | Ask | |
+| Question | Ask | You get |
 | --- | --- | --- |
 | Did ZATCA respond? | `{{ asks[0] }}` | The HTTP status, or `{{ asks[4] }}` if no response came |
 | Did the request leave at all? | `{{ asks[1] }}` | True only if it certainly did not |
@@ -147,7 +147,7 @@ In these cases ZATCA may have the invoice. Wait, then send the same signed XML:
 
 | You have | Also |
 | --- | --- |
-| A network error without an HTTP status, such as a timeout | |
+| A network error without an HTTP status, such as a timeout | Nothing else |
 | HTTP 429 or 5xx | Wait for `{{ asks[3] }}` if it is there |
 | A response with the outcome **Unknown**{ .fy-unknown } | If the second response is the same, look into it yourself |
 | A network error with an HTTP status of 2xx: the response broke off or was too large | If it was too large, raise the [limit](api-client.md#client-settings) first |
@@ -164,11 +164,9 @@ In these cases ZATCA may have the invoice. Wait, then send the same signed XML:
 | Any other HTTP 303, 400 or 409 | Do not make a new invoice yet. See the [rare cases](#rare-cases). |
 | Any other status | ZATCA or its gateway refused the request. Fix the cause first: see [Fix common errors](../guides/troubleshooting.md#send-to-zatca). |
 
-<span id="rare-cases"></span>
-
 ??? note "Rare cases: HTTP 303, 400 and 409 that do not settle it"
 
-    Do not make a new invoice in any of these cases. [Keep the response](stored-responses.md#send) and read its message.
+    <span id="rare-cases"></span>Do not make a new invoice in any of these cases. [Keep the response](stored-responses.md#send) and read its message.
 
     | You have | What to do |
     | --- | --- |

@@ -182,17 +182,18 @@ request to the sandbox.
 A `200` status is not enough: ZATCA can send it and still reject the invoice.
 
 ```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 28, "padding": 10}}}%%
 flowchart TD
-  sent["You sent a signed invoice"] --> good{"Accepted or duplicate?"}
-  good -->|Yes| store["Store the response"]
-  good -->|No| refused{"Rejected?"}
-  refused -->|Yes| new["Fix the data and issue a new invoice"]
-  refused -->|No| open{"No response, HTTP 429 or 5xx, or unclear?"}
-  open -->|Yes| again["Send the same signed XML again"]
-  open -->|No| fix["Fix the cause, such as the credentials"]
-  classDef good fill:var(--fy-accepted-ground),stroke:var(--fy-accepted),color:var(--ink)
-  classDef bad fill:var(--fy-rejected-ground),stroke:var(--fy-rejected),color:var(--ink)
-  classDef wait fill:var(--fy-unknown-ground),stroke:var(--fy-unknown),color:var(--ink)
+  sent["ZATCA responded,<br>or not"] --> good("Accepted or<br>duplicate?")
+  good -->|Yes| store["Store the<br>response"]
+  good -->|No| refused("Rejected?")
+  refused -->|Yes| new["Fix the data,<br>issue a new<br>invoice"]
+  refused -->|No| open("No clear response,<br>HTTP 429 or 5xx?")
+  open -->|Yes| again["Send the<br>same signed<br>XML again"]
+  open -->|No| fix["Fix the cause,<br>such as the<br>credentials"]
+  classDef good stroke:#1f8a64,stroke-width:2px
+  classDef bad stroke:#e0443a,stroke-width:2px
+  classDef wait stroke:#b07a1a,stroke-width:2px
   class store good
   class new bad
   class again,fix wait
@@ -203,13 +204,13 @@ flowchart TD
 | **Accepted**{ .fy-accepted } | Store the response with the invoice. Look at any warnings. |
 | **Duplicate**{ .fy-duplicate } | ZATCA already has it. Treat it as sent. |
 | **Rejected**{ .fy-rejected } | Read the messages, fix the data, and issue a **new** invoice. |
-| **No response**{ .fy-unknown }, a timeout or a server error | ZATCA may have the invoice. Send **the same signed XML** again later. |
+| **No response**{ .fy-unknown } after a timeout, or a server error | ZATCA may have the invoice. Send **the same signed XML** again later. |
 
 ??? note "Unusual responses"
 
     | Result | What to do |
     | --- | --- |
-    | **Unknown**{ .fy-unknown }: a response without a status that you know | This is no rejection. Send **the same signed XML** again. If the response is the same, look into it. |
+    | **Unknown**{ .fy-unknown } because the response has no status that you know | This is no rejection. Send **the same signed XML** again. If the response is the same, look into it. |
     | HTTP 400 that does not clearly say that the invoice was rejected | Do **not** issue a new invoice. Keep the response and read its message. If it does not say what is wrong, ask ZATCA. |
 
 {% if slug != "cli" %}
