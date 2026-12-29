@@ -36,10 +36,14 @@ pub(crate) fn apply(source: &str, mut edits: Vec<Edit>) -> Result<String, String
     if output_bytes > super::constants::MAX_XML_DOCUMENT_BYTES {
         return Err(OUTPUT_TOO_LARGE.into());
     }
-    let mut output = source.to_owned();
-    for edit in edits.into_iter().rev() {
-        output.replace_range(edit.range, &edit.replacement);
+    let mut output = String::with_capacity(output_bytes);
+    let mut copied = 0;
+    for edit in edits {
+        output.push_str(&source[copied..edit.range.start]);
+        output.push_str(&edit.replacement);
+        copied = edit.range.end;
     }
+    output.push_str(&source[copied..]);
     Ok(output)
 }
 

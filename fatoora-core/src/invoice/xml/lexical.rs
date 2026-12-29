@@ -1,6 +1,6 @@
 //! Bounded lexical policy only; semantic selection belongs to `nav`.
 use quick_xml::{events::Event, name::ResolveResult, reader::NsReader};
-use std::collections::HashSet;
+use std::{borrow::Cow, collections::HashSet};
 
 /// Decode XML base64Binary with bounded input and decoded sizes.
 pub(crate) fn decode_base64(value: &str, maximum: usize) -> Result<Vec<u8>, &'static str> {
@@ -54,6 +54,26 @@ impl Default for XmlLimits {
             dom_nodes: 400_000,
             depth: MAX_DEPTH,
         }
+    }
+}
+
+/// `input` with the line ends that XML reads: CR and CRLF are LF. The parser keeps some CRs,
+/// which `nav::content` otherwise corrects for each element that it reads.
+pub(crate) fn with_line_feeds<'a>(
+    input: &'a str,
+    limits: &XmlLimits,
+) -> Result<Cow<'a, str>, XmlError> {
+    if input.len() > limits.xml_bytes {
+        return Err(XmlError::Limit(LIMIT_BYTES));
+    }
+    Ok(normalize_eols(input))
+}
+
+pub(crate) fn normalize_eols(value: &str) -> Cow<'_, str> {
+    if value.contains('\r') {
+        value.replace("\r\n", "\n").replace('\r', "\n").into()
+    } else {
+        value.into()
     }
 }
 

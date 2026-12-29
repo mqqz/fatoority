@@ -186,7 +186,8 @@ pub(crate) fn signing_time(
     xml: &str,
     certificate: &[u8],
 ) -> Result<Option<crate::Timestamp>, String> {
-    let doc = lexical::document(xml).map_err(|e| e.to_string())?;
+    let xml = lexical::with_line_feeds(xml, &Default::default()).map_err(|e| e.to_string())?;
+    let doc = lexical::document(&xml).map_err(|e| e.to_string())?;
     let owned = owned(&doc)?;
     let invoice = Element::invoice(&doc);
     if owned.extension.is_some() {
