@@ -13,7 +13,7 @@ from the same release.
 
 | Archive | Platform |
 | --- | --- |
-| `fatoora-ffi-x86_64-unknown-linux-gnu.tar.gz` | Linux on x86-64, with glibc 2.38 or later, as in Ubuntu 24.04 and Debian 13. Alpine is not supported. |
+| `fatoora-ffi-x86_64-unknown-linux-gnu.tar.gz` | Linux on x86-64, with glibc 2.28 or later, as in Ubuntu 20.04, Debian 10 and RHEL 8. Alpine is not supported. |
 | `fatoora-ffi-aarch64-apple-darwin.tar.gz` | macOS on Apple silicon |
 | `fatoora-ffi-x86_64-pc-windows-msvc.zip` | Windows on x86-64, with the [Microsoft Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for x64 |
 

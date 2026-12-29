@@ -30,7 +30,7 @@ extract it and add its folder to your `PATH`. The program is named `fatoora`.
 
 | Archive | Platform |
 | --- | --- |
-| `x86_64-unknown-linux-gnu` | Linux on x86-64. The 0.8.0 archive needs glibc 2.34 or later. |
+| `x86_64-unknown-linux-gnu` | Linux on x86-64 with glibc 2.28 or later. The 0.8.0 archive needs 2.34. |
 | `aarch64-apple-darwin` | macOS on Apple silicon |
 | `x86_64-pc-windows-msvc` | Windows on x86-64, with the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) |
 

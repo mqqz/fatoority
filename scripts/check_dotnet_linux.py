@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject Linux NuGet assets that require glibc newer than the release baseline."""
+"""Reject Linux libraries and programs that require glibc newer than the release baseline."""
 import argparse
 from pathlib import Path
 import re
