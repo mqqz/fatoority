@@ -1,16 +1,14 @@
 use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice};
 use std::path::{Path, PathBuf};
 
+/// The invoices of one folder. A folder that is missing or has none fails the test.
 fn collect_xml_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    if let Ok(read_dir) = std::fs::read_dir(dir) {
-        for entry in read_dir.flatten() {
-            let path = entry.path();
-            if path.extension().is_some_and(|ext| ext == "xml") {
-                files.push(path);
-            }
-        }
-    }
+    let entries = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+    let mut files: Vec<_> = entries
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "xml"))
+        .collect();
+    assert!(!files.is_empty(), "no fixtures in {}", dir.display());
     files.sort();
     files
 }
@@ -29,8 +27,6 @@ fn parse_standard_and_simplified_invoices() {
         .into_iter()
         .chain(collect_xml_files(&simplified))
         .collect::<Vec<_>>();
-
-    assert!(!files.is_empty(), "no invoice fixtures found");
 
     for file in files {
         let xml = read_xml(&file);
@@ -54,8 +50,6 @@ fn parse_credit_debit_invoices() {
         .chain(collect_xml_files(&simplified_credit))
         .chain(collect_xml_files(&simplified_debit))
         .collect::<Vec<_>>();
-
-    assert!(!files.is_empty(), "no credit/debit fixtures found");
 
     for file in files {
         let xml = read_xml(&file);

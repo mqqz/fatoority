@@ -2361,16 +2361,9 @@ mod tests {
         );
     }
 
-    fn try_start_server() -> Option<MockServer> {
-        std::panic::catch_unwind(MockServer::start).ok()
-    }
-
     #[test]
     fn zatca_invoice_endpoints_use_base_url() {
-        let server = match try_start_server() {
-            Some(server) => server,
-            None => return,
-        };
+        let server = MockServer::start();
         let endpoint = server.base_url();
         let body = r#"{
           "validationResults": {
@@ -2437,10 +2430,7 @@ mod tests {
 
     #[test]
     fn zatca_csid_endpoints_use_base_url() {
-        let server = match try_start_server() {
-            Some(server) => server,
-            None => return,
-        };
+        let server = MockServer::start();
         let endpoint = server.base_url();
         let ccsid_body = r#"{
           "requestID": 42,
@@ -2553,10 +2543,7 @@ mod tests {
 
     #[test]
     fn report_handles_unauthorized_and_not_acceptable() {
-        let server = match try_start_server() {
-            Some(server) => server,
-            None => return,
-        };
+        let server = MockServer::start();
         let endpoint = server.base_url();
         let unauthorized = r#"{"status":401,"error":"Unauthorized","message":"nope"}"#;
 
@@ -2596,10 +2583,7 @@ mod tests {
 
     #[test]
     fn report_and_clear_handle_server_error_and_unauthorized() {
-        let server = match try_start_server() {
-            Some(server) => server,
-            None => return,
-        };
+        let server = MockServer::start();
         let endpoint = server.base_url();
 
         let report_mock = server.mock(|when, then| {
@@ -2638,10 +2622,7 @@ mod tests {
 
     #[test]
     fn clear_and_compliance_error_paths() {
-        let server = match try_start_server() {
-            Some(server) => server,
-            None => return,
-        };
+        let server = MockServer::start();
         let endpoint = server.base_url();
 
         let clear_mock = server.mock(|when, then| {
@@ -2677,10 +2658,7 @@ mod tests {
 
     #[test]
     fn report_classifies_conflict_as_duplicate() {
-        let server = match try_start_server() {
-            Some(server) => server,
-            None => return,
-        };
+        let server = MockServer::start();
         let endpoint = server.base_url();
         let body = r#"{
           "validationResults": {
@@ -2724,10 +2702,7 @@ mod tests {
 
     #[test]
     fn clear_handles_server_error() {
-        let server = match try_start_server() {
-            Some(server) => server,
-            None => return,
-        };
+        let server = MockServer::start();
         let endpoint = server.base_url();
 
         let clear_mock = server.mock(|when, then| {
@@ -2752,10 +2727,7 @@ mod tests {
 
     #[test]
     fn compliance_handles_unauthorized() {
-        let server = match try_start_server() {
-            Some(server) => server,
-            None => return,
-        };
+        let server = MockServer::start();
         let endpoint = server.base_url();
 
         let compliance_mock = server.mock(|when, then| {
@@ -2780,10 +2752,7 @@ mod tests {
 
     #[test]
     fn csid_requests_handle_invalid_and_unauthorized() {
-        let server = match try_start_server() {
-            Some(server) => server,
-            None => return,
-        };
+        let server = MockServer::start();
         let endpoint = server.base_url();
 
         let csr_mock = server.mock(|when, then| {
@@ -2837,10 +2806,7 @@ mod tests {
 
     #[test]
     fn compliance_and_renew_invalid_response_paths() {
-        let server = match try_start_server() {
-            Some(server) => server,
-            None => return,
-        };
+        let server = MockServer::start();
         let endpoint = server.base_url();
 
         let compliance_mock = server.mock(|when, then| {
@@ -2879,10 +2845,7 @@ mod tests {
 
     #[test]
     fn csid_requests_handle_invalid_json() {
-        let server = match try_start_server() {
-            Some(server) => server,
-            None => return,
-        };
+        let server = MockServer::start();
         let endpoint = server.base_url();
 
         let csr_mock = server.mock(|when, then| {
