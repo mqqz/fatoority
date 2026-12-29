@@ -18,7 +18,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
 
     Each module returns its own error type: `InvoiceError`, `CsrError`, `CertificateError`,
     `SigningError`, `QrCodeError`, `InvoiceXmlError`, `ParseError`, `XmlValidationError`,
-    `ZatcaValidationError`, `ZatcaError` and `DecimalError`. All of them convert into
+    `ZatcaValidationError`, `IssuanceValidationError`, `ZatcaError` and `DecimalError`. All of them convert into
     `fatoora_core::Error` with `?`, which keeps the original error.
 
     ```rust
@@ -263,7 +263,7 @@ A failed invoice check is not always an error: ZATCA validation gives you a
 
 ## Kinds
 
-{% set kinds = [('InvalidInput', 'An argument, key, certificate or option is wrong, or the credentials belong to another environment'), ('Validation', 'An invoice field is missing or wrong, or the XML breaks the schema'), ('Parse', 'Data could not be read, such as a response body or a properties file, or the cleared invoice is not usable'), ('Xml', 'The XML is malformed or could not be processed'), ('Crypto', 'Signing, hashing or reading a certificate failed'), ('Io', 'A file could not be read or written'), ('Network', 'The request failed or timed out'), ('Unauthorized', 'ZATCA rejected the credentials'), ('Internal', 'A bug in the library. Please report it. Do not reuse the objects involved'), ('Api', 'ZATCA answered with an error, or did not accept the invoice')] %}
+{% set kinds = [('InvalidInput', 'An argument, key, certificate or option is wrong, or the credentials belong to another environment'), ('Validation', 'An invoice field is missing or wrong, or the XML breaks the schema'), ('Parse', 'Data could not be read, such as a response body or a properties file, or the cleared invoice is not usable'), ('Xml', 'The XML is malformed or could not be processed'), ('Crypto', 'Signing, hashing or reading a certificate failed'), ('Io', 'A file could not be read or written'), ('Network', 'The request failed or timed out'), ('Unauthorized', 'ZATCA rejected the credentials, with HTTP 401. HTTP 403 is an API error, the last row'), ('Internal', 'A bug in the library. Please report it. Do not reuse the objects involved'), ('Api', 'ZATCA answered with another error, such as HTTP 403, or did not accept the invoice')] %}
 {% if slug == "c" %}
 | Code | Status | Meaning |
 {% elif slug == "rust" %}
@@ -403,7 +403,7 @@ For the answer itself, [keep the response](api-client.md#send).
 
 These types have only a message, in `diagnostics`:
 `xml_parse`, `xpath`, `qr_xml`, `qr_invalid_field`, `signing`, `invalid_subject`, `invalid_san`,
-`csr_request`, `csr_build`, `certificate`, `unsupported_key`, `key_decode`, `key_encode`,
+`csr_request`, `csr_build`, `csr_signature`, `certificate`, `unsupported_key`, `key_decode`, `key_encode`,
 `network`, `invalid_response`, and `http`.
 
 These types have no other fields: `invalid_decimal`, `decimal_out_of_range`,

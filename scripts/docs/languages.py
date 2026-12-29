@@ -1,6 +1,8 @@
 """The documentation languages and the pages each one has."""
+import re
 from functools import cache
 from pathlib import Path
+from urllib.parse import urljoin
 
 import yaml
 from mkdocs.utils.meta import get_data
@@ -33,6 +35,17 @@ def url(page):
     if page == "index.md":
         return ""
     return page.removesuffix("index.md") if page.endswith("/index.md") else page.removesuffix(".md") + "/"
+
+
+def absolute(link, page, site_url):
+    """The address of a link in the source file `page`, such as `../guides/csr.md#save`."""
+    path, hash_, anchor = link.partition("#")
+    if path and not re.match(r"[a-z]+:|/", path):
+        path = urljoin(page, path)
+        path = url(path) if path.endswith(".md") else path
+    elif not path:
+        path = url(page)
+    return urljoin(site_url, path) + hash_ + anchor
 
 
 def spell(name, style):

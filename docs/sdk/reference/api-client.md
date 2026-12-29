@@ -206,7 +206,7 @@ status, because nothing is sent. The outcome of the response is what counts, so 
 | A network error without an HTTP status | **Not known**: ZATCA may have it | **Yes** | Wait, then send the same signed XML again |
 | A network error with an HTTP status of 2xx | **Not known**: an answer came, but broke off or was too large | **Yes** | The same. If it was too large, raise the [limit](#client-settings) first. |
 | A network error with HTTP 303, 400 or 409 | ZATCA answered, but its message is lost, and with it what was decided. HTTP 400 alone does not prove a rejection. | No | Do not make a new invoice yet. Send the same signed XML once more to get the message, and go on with the row that fits it. If the answer was too large, raise the [limit](#client-settings) first. For a simplified invoice with HTTP 409, the complete answer is the duplicate response: ZATCA has it. |
-| HTTP 401 or 403 | The credentials were refused | No | Fix them, then send the same signed XML |
+| HTTP 401 or 403 | The credentials were refused. Only 401 has [the kind](errors.md#kinds) for refused credentials; 403 is an ordinary API error with that status. | No | Fix them, then send the same signed XML |
 | HTTP 429 or 5xx | ZATCA or its gateway has a problem now. Treat it as **not known**. | **Yes** | Wait for `{{ asks[3] }}` if it is there, then send the same signed XML again |
 | A successful status that cannot be read | **Not known** | **Yes** | [Keep the answer](#send) and send the same signed XML again |
 | HTTP 303 when you clear, and the error says that clearance is disabled | ZATCA neither cleared nor reported it | No | [Report the same signed invoice](#clearance-disabled) |
@@ -1383,7 +1383,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
     | `clear_standard_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, accept_language: Optional[str] = None)` | `ValidationResponse` |
     | `report_standard_invoice(invoice: SignedInvoice, pcsid: ProductionCsid, *, accept_language: Optional[str] = None)`: only [while clearance is disabled](#clearance-disabled) | `ValidationResponse` |
 
-    `accept_language` is keyword-only.
+    For invoices, `accept_language` is keyword-only.
 
     ### Credentials
 
@@ -1456,7 +1456,7 @@ If the answer broke off, say so when you make the response: see [an answer that 
 
     ### Asynchronous client
 
-    `AsyncZatcaClient(config: Config, *, timeout=None, connect_timeout=None, max_response_bytes=None, endpoint=None, proxy=None, http_client: Optional[httpx.AsyncClient] = None)`
+    `AsyncZatcaClient(config: Config, *, timeout=None, connect_timeout=None, max_response_bytes=None, endpoint=None, proxy=None, disable_sandbox_clearance: bool = False, http_client: Optional[httpx.AsyncClient] = None)`
     has the same operations as `async def` methods. Its `prepare_` methods are not `async`, but `send` is. Install it with
     `pip install "fatoority[async]"`. See [Asynchronous client](package.md#asynchronous-client).
 

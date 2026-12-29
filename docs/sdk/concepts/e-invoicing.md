@@ -38,7 +38,7 @@ A renewal goes through the same steps, with a new key and certificate request.
 | | Simplified (B2C) | Standard (B2B) |
 | --- | --- | --- |
 | Example | A shop receipt | An invoice to a company |
-| You sign it | Yes | ZATCA adds its own stamp |
+| You sign it | Yes | Yes, then ZATCA adds its own stamp |
 | You send it | Within 24 hours (**reporting**) | Before the buyer gets it (**clearance**) |
 | The buyer gets | Your signed invoice | The invoice ZATCA sends back |
 
