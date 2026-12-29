@@ -11,7 +11,7 @@ C_API_FILES = {
     "fatoora.h": "include/fatoora.h",
     "fatoora.c": "src/fatoora.c",
     **{f"examples/{name}.c": f"examples/c/{name}.c" for name in
-       ("build_invoice", "csr", "invoice_signing", "qr", "validation", "api")},
+       ("build_invoice", "csr", "external_signing", "invoice_signing", "qr", "validation", "api")},
 }
 
 

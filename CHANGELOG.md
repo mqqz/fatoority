@@ -813,11 +813,20 @@ The old names still work and are deprecated.
 - Signed build provenance for the archives on the GitHub release. Check a
   download with `gh attestation verify FILE --repo mqqz/fatoority`.
 
+#### Fixed
+
+- The release archives have the example `examples/c/external_signing.c`, for a key in an HSM or KMS.
+
 ### Python (`fatoority` on PyPI)
 
 #### Added
 
 - Wheels for CPython 3.14.
+
+#### Fixed
+
+- Building from source with `CARGO_TARGET_DIR` set packages the library that was just built. The
+  build failed, or packaged an older library from `target/release`.
 
 ### JavaScript / TypeScript (`fatoority` on npm)
 
