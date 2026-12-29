@@ -48,6 +48,14 @@ impl Diagnostic {
         self.severity
     }
 
+    /// The backend stopped before the end.
+    pub(crate) fn fatal(message: impl Into<String>) -> Self {
+        Self {
+            severity: Some(DiagnosticSeverity::Fatal),
+            ..Self::new(message)
+        }
+    }
+
     pub(crate) fn from_schema(error: xsd_schema::validation::ValidationError) -> Self {
         let mut diagnostic = Self::new(error.to_string());
         diagnostic.severity = Some(DiagnosticSeverity::Error);

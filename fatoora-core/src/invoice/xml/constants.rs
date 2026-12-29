@@ -17,6 +17,7 @@ pub(crate) const SAC_NS: &str =
 pub(crate) const SBC_NS: &str =
     "urn:oasis:names:specification:ubl:schema:xsd:SignatureBasicComponents-2";
 pub(crate) const DS_NS: &str = "http://www.w3.org/2000/09/xmldsig#";
+pub(crate) const XSI_NS: &str = "http://www.w3.org/2001/XMLSchema-instance";
 pub(crate) const XADES_NS: &str = "http://uri.etsi.org/01903/v1.3.2#";
 
 pub(crate) const UBL_EXTENSIONS_TEMPLATE: &str =

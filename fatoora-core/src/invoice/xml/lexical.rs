@@ -1,6 +1,6 @@
 //! Bounded lexical policy only; semantic selection belongs to `nav`.
 use quick_xml::{events::Event, name::ResolveResult, reader::NsReader};
-use std::{borrow::Cow, collections::HashSet};
+use std::borrow::Cow;
 
 /// Decode XML base64Binary with bounded input and decoded sizes.
 pub(crate) fn decode_base64(value: &str, maximum: usize) -> Result<Vec<u8>, &'static str> {
@@ -33,9 +33,29 @@ pub(crate) const LIMIT_BYTES: &str = "XML input bytes";
 pub(crate) const LIMIT_ELEMENTS: &str = "XML nodes";
 pub(crate) const LIMIT_NODES: &str = "XML DOM nodes";
 pub(crate) const LIMIT_DEPTH: &str = "XML depth";
+pub(crate) const LIMIT_ATTRIBUTES: &str = "XML attributes";
+pub(crate) const LIMIT_ELEMENT_ATTRIBUTES: &str = "XML attributes of one element";
+pub(crate) const LIMIT_NAMESPACES: &str = "XML namespaces in scope of all elements";
+pub(crate) const LIMIT_INTEGER_DIGITS: &str = "digits of a whole number";
+pub(crate) const LIMIT_WORDS: &str = "words of values that state their type";
 
 pub(crate) const MAX_ELEMENTS: usize = 100_000;
 pub(crate) const MAX_DEPTH: usize = 128;
+pub(crate) const MAX_ATTRIBUTES: usize = 200_000;
+/// The parser gets slower with the attributes of one element.
+pub(crate) const MAX_ELEMENT_ATTRIBUTES: usize = 256;
+/// The schema validator is slow for long whole numbers. The name of an element does not say
+/// which values are.
+pub(crate) const MAX_INTEGER_DIGITS: usize = 10_000;
+/// The schema validator keeps each word of a list. Only a value that states its type with
+/// `xsi:type` can be one: the bundled schemas have no lists.
+pub(crate) const MAX_WORDS: usize = 1_000_000;
+/// The namespaces in scope, counted again at each element, and again for each further
+/// declaration or prefixed attribute of the element. This allows 15 namespaces with the most elements, or 250
+/// with 6,000.
+pub(crate) const MAX_NAMESPACE_COPIES: usize = 1_500_000;
+/// A longer namespace declaration counts once for each piece of this length.
+pub(crate) const NAMESPACE_COPY_BYTES: usize = 100;
 /// Namespace declarations in scope. quick-xml allows 128 by default, which is less than other
 /// software may write, and few enough that nested elements reach it before `MAX_DEPTH`.
 const MAX_NAMESPACES: usize = 1024;
@@ -110,6 +130,10 @@ pub(crate) fn preflight(input: &str, limits: &XmlLimits) -> Result<(), XmlError>
         .set_max_namespace_bindings(MAX_NAMESPACES);
     let mut depth = 0usize;
     let mut nodes = 0usize;
+    let mut attributes = 0usize;
+    let mut namespace_copies = 0usize;
+    // What the namespaces in scope count, for each open element.
+    let mut scopes = vec![0usize];
     loop {
         let (namespace, event) = reader
             .read_resolved_event()
@@ -130,34 +154,57 @@ pub(crate) fn preflight(input: &str, limits: &XmlLimits) -> Result<(), XmlError>
                 if depth + 1 > limits.depth.min(128) {
                     return Err(XmlError::Limit(LIMIT_DEPTH));
                 }
-                let mut names = HashSet::new();
+                let mut in_scope = scopes[depth];
+                let mut own = 0usize;
+                let mut searches = 0usize;
+                let mut names = Vec::new();
                 for attr in element.attributes() {
                     let attr = attr.map_err(|e| XmlError::InvalidXml(e.to_string()))?;
-                    if attr.key.as_ref() == "xmlns" || attr.key.as_ref().starts_with("xmlns:") {
+                    let key = attr.key.as_ref();
+                    searches += usize::from(key == "xmlns" || key.contains(':'));
+                    if key == "xmlns" || key.starts_with("xmlns:") {
+                        in_scope += (key.len() + attr.value.len()).div_ceil(NAMESPACE_COPY_BYTES);
                         continue;
+                    }
+                    own += 1;
+                    if own > MAX_ELEMENT_ATTRIBUTES {
+                        return Err(XmlError::Limit(LIMIT_ELEMENT_ATTRIBUTES));
                     }
                     let (namespace, name) = reader.resolver().resolve_attribute(attr.key);
                     let namespace = match namespace {
-                        ResolveResult::Bound(ns) => ns.as_ref().to_owned(),
-                        ResolveResult::Unbound => String::new(),
+                        ResolveResult::Bound(ns) => ns.into_inner(),
+                        ResolveResult::Unbound => "",
                         ResolveResult::Unknown(_) => {
                             return Err(XmlError::InvalidXml("undeclared attribute prefix".into()));
                         }
                     };
-                    if !names.insert((namespace, name.as_ref().to_owned())) {
-                        return Err(XmlError::InvalidXml(
-                            "duplicate expanded attribute name".into(),
-                        ));
-                    }
+                    names.push((name.into_inner(), namespace));
+                }
+                attributes += own;
+                if attributes > MAX_ATTRIBUTES {
+                    return Err(XmlError::Limit(LIMIT_ATTRIBUTES));
+                }
+                namespace_copies = namespace_copies.saturating_add(in_scope * searches.max(1));
+                if namespace_copies > MAX_NAMESPACE_COPIES {
+                    return Err(XmlError::Limit(LIMIT_NAMESPACES));
+                }
+                // The local names come first, so that a long namespace is seldom compared.
+                names.sort_unstable();
+                if names.windows(2).any(|pair| pair[0] == pair[1]) {
+                    return Err(XmlError::InvalidXml(
+                        "duplicate expanded attribute name".into(),
+                    ));
                 }
                 if !empty {
                     depth += 1;
+                    scopes.push(in_scope);
                 }
             }
             Event::End(_) => {
                 depth = depth
                     .checked_sub(1)
                     .ok_or_else(|| XmlError::InvalidXml("unexpected closing tag".into()))?;
+                scopes.pop();
             }
             Event::Decl(decl) => {
                 // roxmltree deliberately leaves declaration values partly unchecked.
@@ -204,6 +251,40 @@ pub(crate) fn preflight(input: &str, limits: &XmlLimits) -> Result<(), XmlError>
     }
     if depth != 0 {
         return Err(XmlError::InvalidXml("unclosed element".into()));
+    }
+    Ok(())
+}
+
+/// Refuses values that take the schema check too long: whole numbers above
+/// `MAX_INTEGER_DIGITS`, and more than `MAX_WORDS` words in the values that state their type.
+/// Base64 as long as such a number has letters.
+pub(crate) fn check_values(document: &roxmltree::Document<'_>) -> Result<(), XmlError> {
+    let mut words = 0;
+    for node in document.descendants().filter(roxmltree::Node::is_element) {
+        // Comments divide the content of an element into several texts.
+        let content = || {
+            let texts = node.children().filter(roxmltree::Node::is_text);
+            texts.flat_map(|text| text.text().unwrap_or_default().bytes())
+        };
+        let is_space = |byte: u8| matches!(byte, b' ' | b'\t' | b'\r' | b'\n');
+        let mut digits = 0;
+        let is_number = content().all(|byte| {
+            digits += usize::from(byte.is_ascii_digit());
+            byte.is_ascii_digit() || matches!(byte, b'+' | b'-') || is_space(byte)
+        });
+        if is_number && digits > MAX_INTEGER_DIGITS {
+            return Err(XmlError::Limit(LIMIT_INTEGER_DIGITS));
+        }
+        if node.has_attribute((super::constants::XSI_NS, "type")) {
+            let mut after_space = true;
+            for byte in content() {
+                words += usize::from(after_space && !is_space(byte));
+                after_space = is_space(byte);
+            }
+            if words > MAX_WORDS {
+                return Err(XmlError::Limit(LIMIT_WORDS));
+            }
+        }
     }
     Ok(())
 }
@@ -287,6 +368,67 @@ mod tests {
             document(&nested(MAX_DEPTH + 1)),
             Err(XmlError::Limit(LIMIT_DEPTH))
         ));
+    }
+
+    fn limit(xml: &str) -> Option<&'static str> {
+        match document(xml) {
+            Ok(_) => None,
+            Err(XmlError::Limit(limit)) => Some(limit),
+            Err(error) => panic!("{error}"),
+        }
+    }
+
+    #[test]
+    fn attributes_are_limited_for_each_element_and_for_the_document() {
+        let element = |count: usize| -> String {
+            let attributes: String = (0..count).map(|i| format!(" a{i}=''")).collect();
+            format!("<e{attributes}/>")
+        };
+        assert_eq!(limit(&element(MAX_ELEMENT_ATTRIBUTES)), None);
+        let above = element(MAX_ELEMENT_ATTRIBUTES + 1);
+        assert_eq!(limit(&above), Some(LIMIT_ELEMENT_ATTRIBUTES));
+
+        let most = element(200).repeat(MAX_ATTRIBUTES / 200);
+        assert_eq!(limit(&format!("<r>{most}</r>")), None);
+        let above = format!("<r a=''>{most}</r>");
+        assert_eq!(limit(&above), Some(LIMIT_ATTRIBUTES));
+    }
+
+    #[test]
+    fn namespaces_are_counted_at_each_element() {
+        let document = |namespaces: usize, content: &str| {
+            let declarations: String = (0..namespaces)
+                .map(|i| format!(" xmlns:p{i}='urn:{i}'"))
+                .collect();
+            format!("<r{declarations}>{content}</r>")
+        };
+        // The root counts its namespaces once for each declaration.
+        let children = (MAX_NAMESPACE_COPIES - 250 * 250) / 250;
+        assert_eq!(limit(&document(250, &"<e/>".repeat(children))), None);
+        let above = document(250, &"<e/>".repeat(children + 1));
+        assert_eq!(limit(&above), Some(LIMIT_NAMESPACES));
+        // Each prefixed attribute is a search through the namespaces.
+        let searches = "<e p0:a='' p0:b='' c=''/>".repeat(children / 2);
+        assert_eq!(limit(&document(250, &searches)), None);
+        let above = document(250, &(searches + "<e p0:a='' p0:b=''/>"));
+        assert_eq!(limit(&above), Some(LIMIT_NAMESPACES));
+        // A long name counts more than once, and only below its declaration.
+        let long = format!("xmlns:p='{}'", "u".repeat(100_000));
+        let wide = format!("<r {long}>{}</r>", "<e/>".repeat(2_000));
+        assert_eq!(limit(&wide), Some(LIMIT_NAMESPACES));
+        let beside = format!("<r><e {long}/>{}</r>", "<e/>".repeat(2_000));
+        assert_eq!(limit(&beside), None);
+        // Ten namespaces, as in an invoice, leave room for the most elements.
+        let most = "<e/>".repeat(MAX_ELEMENTS - 1);
+        assert_eq!(limit(&document(10, &most)), None);
+    }
+
+    #[test]
+    fn the_same_attribute_with_two_prefixes_is_a_duplicate() {
+        let xml = |second| format!("<r xmlns:p='u' xmlns:q='{second}' p:a='' b='' q:a=''/>");
+        document(&xml("v")).unwrap();
+        let error = document(&xml("u")).unwrap_err().to_string();
+        assert!(error.contains("duplicate expanded attribute"), "{error}");
     }
 
     #[test]

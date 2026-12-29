@@ -41,6 +41,14 @@ pub enum XmlLimit {
     Nodes,
     /// How deep the elements are nested.
     Depth,
+    /// The number of attributes in the document, without the declarations of namespaces.
+    Attributes,
+    /// The number of attributes of one element.
+    ElementAttributes,
+    /// The namespaces in scope, counted again at each element. A declaration counts once for
+    /// each 100 bytes or part of them, and an element with several declarations or prefixed
+    /// attributes counts its namespaces once for each of these.
+    Namespaces,
 }
 
 impl XmlLimit {
@@ -51,6 +59,9 @@ impl XmlLimit {
             Self::Elements => lexical::MAX_ELEMENTS,
             Self::Nodes => canonicalize::MAX_NODES,
             Self::Depth => lexical::MAX_DEPTH,
+            Self::Attributes => lexical::MAX_ATTRIBUTES,
+            Self::ElementAttributes => lexical::MAX_ELEMENT_ATTRIBUTES,
+            Self::Namespaces => lexical::MAX_NAMESPACE_COPIES,
         }
     }
 
@@ -61,6 +72,9 @@ impl XmlLimit {
             Self::Elements => "elements",
             Self::Nodes => "nodes",
             Self::Depth => "depth",
+            Self::Attributes => "attributes",
+            Self::ElementAttributes => "element_attributes",
+            Self::Namespaces => "namespaces",
         }
     }
 
@@ -69,7 +83,12 @@ impl XmlLimit {
             lexical::XmlError::Limit(lexical::LIMIT_BYTES) => Some(Self::Bytes),
             lexical::XmlError::Limit(lexical::LIMIT_ELEMENTS) => Some(Self::Elements),
             lexical::XmlError::Limit(lexical::LIMIT_DEPTH) => Some(Self::Depth),
-            lexical::XmlError::Limit(_) => Some(Self::Nodes),
+            lexical::XmlError::Limit(lexical::LIMIT_ATTRIBUTES) => Some(Self::Attributes),
+            lexical::XmlError::Limit(lexical::LIMIT_ELEMENT_ATTRIBUTES) => {
+                Some(Self::ElementAttributes)
+            }
+            lexical::XmlError::Limit(lexical::LIMIT_NAMESPACES) => Some(Self::Namespaces),
+            lexical::XmlError::Limit(lexical::LIMIT_NODES) => Some(Self::Nodes),
             _ => None,
         }
     }
@@ -82,6 +101,15 @@ impl std::fmt::Display for XmlLimit {
             Self::Elements => write!(f, "its XML has more than {} elements", self.max()),
             Self::Nodes => write!(f, "its XML has more than {} nodes", self.max()),
             Self::Depth => write!(f, "its XML is nested deeper than {} elements", self.max()),
+            Self::Attributes => write!(f, "its XML has more than {} attributes", self.max()),
+            Self::ElementAttributes => {
+                write!(f, "an element has more than {} attributes", self.max())
+            }
+            Self::Namespaces => write!(
+                f,
+                "its elements have more than {} namespaces in scope together",
+                self.max()
+            ),
         }
     }
 }

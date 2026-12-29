@@ -1,14 +1,16 @@
 //! UBL validation against the embedded schemas.
 use super::XmlValidationError;
 use crate::Diagnostic;
+use crate::invoice::xml::lexical;
 use std::{
-    cell::OnceCell,
+    cell::{Cell, RefCell},
     sync::{Mutex, PoisonError},
     thread::available_parallelism,
 };
 use xsd_schema::validation::{
-    DriveError, ErrorOnlySink, SchemaValidator, SchemaValidity, ValidationError, ValidationFlags,
-    drive_quick_xml_bytes,
+    AttributeView, DriveWithError, ElementStartView, EndElementInfo, EndOfAttributesView,
+    SchemaInfo, SchemaValidator, SchemaValidity, TextKind, ValidationError, ValidationEventHandler,
+    ValidationFlags, ValidationSink, ValidationWarning, drive_quick_xml_with_bytes,
 };
 use xsd_schema::{SchemaError, SchemaLoader, SchemaResult, SchemaSet, SchemaSetBuilder};
 
@@ -109,43 +111,113 @@ fn compile() -> Result<SchemaSet, String> {
         .into_schema_set())
 }
 
+/// The most errors of one document. Their text has a limit too, since a message can be long.
+pub(super) const MAX_ERRORS: usize = 1_000;
+const MAX_ERROR_BYTES: usize = 8 * 1024 * 1024;
+
+/// Keeps the errors up to the limits above.
+struct Errors<'a> {
+    kept: &'a mut Vec<Diagnostic>,
+    bytes: usize,
+    full: &'a Cell<bool>,
+}
+
+impl ValidationSink for Errors<'_> {
+    fn on_error(&mut self, error: ValidationError) {
+        if self.full.get() {
+            return;
+        }
+        let diagnostic = Diagnostic::from_schema(error);
+        self.bytes += diagnostic.message().len();
+        self.kept.push(diagnostic);
+        self.full
+            .set(self.kept.len() >= MAX_ERRORS || self.bytes >= MAX_ERROR_BYTES);
+    }
+
+    fn on_warning(&mut self, _: ValidationWarning) {}
+}
+
+/// Ends the run after the event that gives the last error that is kept. The validator checks
+/// something, and can report errors, only before the events below.
+struct StopWhenFull<'a>(&'a Cell<bool>);
+
+struct Stopped;
+
+impl StopWhenFull<'_> {
+    fn check(&self) -> Result<(), Stopped> {
+        if self.0.get() { Err(Stopped) } else { Ok(()) }
+    }
+}
+
+impl ValidationEventHandler for StopWhenFull<'_> {
+    type Error = Stopped;
+
+    fn after_element(&mut self, _: ElementStartView<'_>, _: &SchemaInfo) -> Result<(), Stopped> {
+        self.check()
+    }
+
+    fn after_attribute(&mut self, _: AttributeView<'_>, _: &SchemaInfo) -> Result<(), Stopped> {
+        self.check()
+    }
+
+    fn after_end_of_attributes(&mut self, _: EndOfAttributesView<'_>) -> Result<(), Stopped> {
+        self.check()
+    }
+
+    fn after_end_element(&mut self, _: &EndElementInfo, _: usize) -> Result<(), Stopped> {
+        self.check()
+    }
+
+    fn on_text(&mut self, _: TextKind, _: &str) -> Result<(), Stopped> {
+        self.check()
+    }
+}
+
 fn validate_with(
     schema: &SchemaSet,
     validator: &SchemaValidator<'_>,
     xml: &str,
 ) -> Result<(), XmlValidationError> {
     let mut errors = Vec::new();
+    let full = Cell::new(false);
     let outcome = {
-        let mut runtime = validator.start_run(ErrorOnlySink {
-            errors: &mut errors,
+        let mut runtime = validator.start_run(Errors {
+            kept: &mut errors,
+            bytes: 0,
+            full: &full,
         });
-        // This also runs the checks at the end of the document.
-        drive_quick_xml_bytes(xml.as_bytes(), &mut runtime, schema)
+        let handler = &mut StopWhenFull(&full);
+        drive_quick_xml_with_bytes(xml.as_bytes(), &mut runtime, schema, handler).map(|outcome| {
+            // The checks at the end of the document, such as references to IDs.
+            let end = runtime.end_validation().map_err(Diagnostic::from_schema);
+            (outcome.root_validity, end.err())
+        })
     };
-    validation_result(outcome.map(|outcome| outcome.root_validity), errors)
+    if full.get() {
+        errors.push(Diagnostic::fatal(
+            "The schema check stopped here: too many errors",
+        ));
+        return Err(XmlValidationError::SchemaValidation { errors });
+    }
+    validation_result(outcome, errors)
 }
 
+/// `outcome` has the verdict on the root, and the error of the checks at the end.
 fn validation_result(
-    outcome: Result<Option<SchemaValidity>, DriveError>,
-    errors: Vec<ValidationError>,
+    outcome: Result<(Option<SchemaValidity>, Option<Diagnostic>), DriveWithError<Stopped>>,
+    mut errors: Vec<Diagnostic>,
 ) -> Result<(), XmlValidationError> {
-    let mut diagnostics: Vec<_> = errors.into_iter().map(Diagnostic::from_schema).collect();
-    match outcome {
-        Ok(Some(SchemaValidity::Valid)) if diagnostics.is_empty() => return Ok(()),
-        Ok(_) if diagnostics.is_empty() => {
-            diagnostics.push(Diagnostic::new("document has no valid UBL root"));
+    let (validity, end) = outcome.map_err(|error| XmlValidationError::XmlParse {
+        message: error.to_string(),
+    })?;
+    errors.extend(end);
+    if errors.is_empty() {
+        if validity == Some(SchemaValidity::Valid) {
+            return Ok(());
         }
-        Ok(_) => {}
-        Err(DriveError::Validation(error)) => diagnostics.push(Diagnostic::from_schema(error)),
-        Err(error) => {
-            return Err(XmlValidationError::XmlParse {
-                message: error.to_string(),
-            });
-        }
+        errors.push(Diagnostic::new("document has no valid UBL root"));
     }
-    Err(XmlValidationError::SchemaValidation {
-        errors: diagnostics,
-    })
+    Err(XmlValidationError::SchemaValidation { errors })
 }
 
 /// Compiled schemas left by threads that have exited.
@@ -189,7 +261,9 @@ self_cell::self_cell!(
 impl Prepared {
     fn from_schema(schema: SchemaSet) -> Self {
         Self::new(schema, |schema| {
-            SchemaValidator::new(schema, ValidationFlags::default())
+            // Nobody reads the warnings, and the check does not stop at them.
+            let flags = ValidationFlags::default() - ValidationFlags::REPORT_WARNINGS;
+            SchemaValidator::new(schema, flags)
         })
     }
 
@@ -197,6 +271,10 @@ impl Prepared {
         self.with_dependent(|schema, validator| validate_with(schema, validator, xml))
     }
 }
+
+/// The most memory for the names that a schema set keeps between documents. Above it, a thread
+/// compiles a new one.
+const MAX_NAME_BYTES: usize = 32 * 1024 * 1024;
 
 /// The schema set a thread owns until it exits.
 struct ThreadSchema {
@@ -217,16 +295,25 @@ impl ThreadSchema {
         })
     }
 
+    fn prepared(&self) -> &Prepared {
+        self.prepared.as_ref().expect("held until drop")
+    }
+
     fn validate(&self, xml: &str) -> Result<(), XmlValidationError> {
-        self.prepared
-            .as_ref()
-            .expect("held until drop")
-            .validate(xml)
+        self.prepared().validate(xml)
+    }
+
+    /// Whether the names of other documents have filled the schema set.
+    fn is_full(&self) -> bool {
+        self.prepared().borrow_owner().name_table.heap_bytes() > MAX_NAME_BYTES
     }
 }
 
 impl Drop for ThreadSchema {
     fn drop(&mut self) {
+        if self.is_full() {
+            return;
+        }
         let prepared = self.prepared.take().expect("held until drop");
         let limit = available_parallelism().map_or(1, usize::from);
         self.idle.put(prepared.into_owner(), limit);
@@ -237,21 +324,30 @@ impl Drop for ThreadSchema {
 // at a time, while every document gets a fresh runtime (IDs and errors cannot
 // leak).
 thread_local! {
-    static SCHEMA: OnceCell<Result<ThreadSchema, String>> = const { OnceCell::new() };
+    static SCHEMA: RefCell<Option<Result<ThreadSchema, String>>> = const { RefCell::new(None) };
 }
 
 pub(super) fn validate(xml: &str) -> Result<(), XmlValidationError> {
-    crate::invoice::xml::lexical::document(xml).map_err(|error| XmlValidationError::XmlParse {
-        message: error.to_string(),
-    })?;
-    SCHEMA.with(
-        |cache| match cache.get_or_init(|| ThreadSchema::acquire(&IDLE)) {
-            Ok(schema) => schema.validate(xml),
-            Err(message) => Err(XmlValidationError::SchemaParse {
-                errors: vec![Diagnostic::new(message.clone())],
-            }),
-        },
-    )
+    lexical::document(xml)
+        .and_then(|document| lexical::check_values(&document))
+        .map_err(|error| XmlValidationError::XmlParse {
+            message: error.to_string(),
+        })?;
+    SCHEMA.with_borrow_mut(|cache| {
+        let schema = match cache.get_or_insert_with(|| ThreadSchema::acquire(&IDLE)) {
+            Ok(schema) => schema,
+            Err(message) => {
+                return Err(XmlValidationError::SchemaParse {
+                    errors: vec![Diagnostic::new(message.clone())],
+                });
+            }
+        };
+        let result = schema.validate(xml);
+        if schema.is_full() {
+            *cache = None;
+        }
+        result
+    })
 }
 
 #[cfg(test)]
