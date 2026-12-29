@@ -184,16 +184,16 @@ impl Error {
 mod tests {
     #[test]
     fn schema_diagnostics_preserve_source_and_severity() {
-        let error = xsd_schema::validation::ValidationError {
-            constraint: "cvc-type.3.1.3",
-            message: "invalid decimal".into(),
-            location: Some(xsd_schema::parser::location::SourceLocation {
+        let error = xsd_schema::validation::error(
+            "cvc-type.3.1.3",
+            "invalid decimal",
+            Some(xsd_schema::parser::location::SourceLocation {
                 base_uri: "invoice.xml".into(),
                 line: 12,
                 column: 7,
             }),
-            element_path: Some("/Invoice/PayableAmount".into()),
-        };
+        )
+        .with_path("/Invoice/PayableAmount");
         let message = error.to_string();
         let diagnostic = super::Diagnostic::from_schema(error);
         assert_eq!(diagnostic.message(), message);
@@ -225,13 +225,11 @@ mod tests {
             }));
         }
         for location in locations {
-            let diagnostic =
-                super::Diagnostic::from_schema(xsd_schema::validation::ValidationError {
-                    constraint: "cvc-type",
-                    message: "invalid value".into(),
-                    location,
-                    element_path: None,
-                });
+            let diagnostic = super::Diagnostic::from_schema(xsd_schema::validation::error(
+                "cvc-type",
+                "invalid value",
+                location,
+            ));
             assert_eq!(diagnostic.file(), None);
             assert_eq!(diagnostic.line(), None);
             assert_eq!(diagnostic.column(), None);

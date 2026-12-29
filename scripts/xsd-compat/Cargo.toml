@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
-xsd-schema = { version = "=0.2.2", default-features = false }
+xsd-schema = { version = "=0.4.1", default-features = false }
 fatoora-core = { path = "../../fatoora-core" }
 libxml = "=0.3.8"
 roxmltree = "0.21"

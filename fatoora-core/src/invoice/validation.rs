@@ -2,7 +2,6 @@
 //!
 //! XSD checks do not run builder field checks, business rules, or signature
 //! verification. Signed imports separately check local signature and QR integrity.
-mod decimal_lexical;
 pub(crate) mod integrity;
 mod integrity_xml;
 #[cfg(test)]
@@ -324,17 +323,17 @@ mod schema_report_tests {
     #[test]
     fn schema_report_preserves_backend_source_coordinates() {
         for column in [0, 7] {
-            let diagnostic =
-                crate::Diagnostic::from_schema(xsd_schema::validation::ValidationError {
-                    constraint: "cvc-type.3.1.3",
-                    message: "invalid decimal".into(),
-                    location: Some(xsd_schema::parser::location::SourceLocation {
-                        base_uri: "invoice.xml".into(),
-                        line: 12,
-                        column,
-                    }),
-                    element_path: Some("/Invoice/Quantity".into()),
-                });
+            let error = xsd_schema::validation::error(
+                "cvc-type.3.1.3",
+                "invalid decimal",
+                Some(xsd_schema::parser::location::SourceLocation {
+                    base_uri: "invoice.xml".into(),
+                    line: 12,
+                    column,
+                }),
+            )
+            .with_path("/Invoice/Quantity");
+            let diagnostic = crate::Diagnostic::from_schema(error);
             let message = diagnostic.message().to_owned();
             let report = schema_validation_report(Err(XmlValidationError::SchemaValidation {
                 errors: vec![diagnostic],
