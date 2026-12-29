@@ -124,7 +124,7 @@ no report. So check for a report before a script calls an invoice rejected.
 
 | Topic | What to know |
 | --- | --- |
-| Speed | In the project's [benchmarks](https://docs.fatoority.com/benchmarks/), hashing an invoice took about 3 ms, compared with about 540 ms for the command line of ZATCA's SDK. |
+| Speed | In the project's [benchmarks](https://docs.fatoority.com/benchmarks/), hashing an invoice took about 1.5 ms, compared with about 545 ms for the command line of ZATCA's SDK. |
 | Existing files | Commands that write a file replace it if it exists. |
 | Local checks | They cannot tell if ZATCA trusts your certificate or will accept the invoice. The signature and QR checks do not apply to standard invoices, because ZATCA adds its own stamp when it clears them. |
 
