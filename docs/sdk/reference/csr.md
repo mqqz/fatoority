@@ -27,7 +27,7 @@ All nine are required. The middle column is the name in a properties file, like 
 | `{{ name("industry_business_category") }}` | `csr.industry.business.category` | The kind of business |
 
 Text cannot be blank or contain `! @ # $ % & * _ <`, and the formats in the table are checked, so
-that a mistake does not cost you a one-time password. ZATCA can still refuse values that pass
+that a mistake does not cost you an OTP. ZATCA can still refuse values that pass
 these checks: the library does not look up your VAT number or serial number.
 
 A file has one `key=value` per line, in UTF-8. Unknown keys are ignored, and the last of two

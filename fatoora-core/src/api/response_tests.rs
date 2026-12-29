@@ -116,7 +116,7 @@ async fn duplicate_submissions_are_classified_from_the_endpoint_status() {
     ));
 }
 
-/// The rows of "Sending an invoice again" in docs/sdk/reference/api-client.md, in its order.
+/// The cases of docs/sdk/reference/send-again.md.
 #[test]
 fn sending_the_same_xml_again_confirms_only_what_the_resubmission_table_says() {
     use InvoiceOperation::{Clearance, Compliance, Reporting, StandardReporting};
