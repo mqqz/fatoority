@@ -47,7 +47,7 @@ Simplified tax invoice
 
 </div>
 
-![QR code of this invoice, with the seller, VAT number, time, amounts, hash and signature](assets/images/sample-receipt-qr.svg){ width="162" height="162" }
+![QR code of this invoice, with the seller, VAT number, time, amounts, hash and signature](assets/images/sample-receipt-qr.svg){ .fy-qr width="162" height="162" }
 
 </div>
 
@@ -82,7 +82,7 @@ Ready to print on a receipt or show on a screen.
 Get your credentials, then report and clear invoices.
 
 **Compared with ZATCA's SDK**  
-See [how the results compare](development/sdk-parity.md) and [how fast it is](benchmarks.md).
+See [which one you need](zatca-sdk-comparison.md) and [how fast each one is](benchmarks.md).
 
 </div>
 

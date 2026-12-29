@@ -74,7 +74,7 @@ target_include_directories(signing PRIVATE
 target_link_libraries(signing PRIVATE "${FATOORA_LIBRARY}")
 ```
 
-On Windows, also copy the DLL next to this program, as the file does for `quickstart`.
+On Windows, the program goes into the same folder as `quickstart.exe`, where the build already puts the DLL.
 
 This program signs an invoice. Save it as `signing.cpp`
 ([download](/assets/examples/sdk/c/signing.cpp)):
