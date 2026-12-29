@@ -178,7 +178,7 @@ You can share an object between threads. Calls on the same object wait for each 
     | `RenewalOutcome.Renewed` | A `ProductionCsid` | Start to use it. |
     | `RenewalOutcome.ComplianceRequired` | A `ComplianceCsid`, which cannot report or clear invoices | Send sample invoices with it, then exchange it with `requestProductionCsid`. |
 
-    Test which one it is with `instanceof`. The [renewal example](api-client.md#renewal) handles
+    Test which one it is with `instanceof`. The [renewal example](credentials.md#renewal) handles
     both. Keep using your current credentials until you have the new `ProductionCsid`, and close the
     credentials that you get in either case.
 
@@ -205,7 +205,7 @@ To send a request with your own HTTP client, use the method that starts with `pr
     | `body()` | `Bytes`. Copy them with `toByteArray()`. |
     | `decodeResponse(response)` | The credentials or the response. It throws for a refused request. |
 
-Make a `ZatcaHttpResponse` of the response, [with its headers](api-client.md#http-failures-and-custom-transport). Pass
+Make a `ZatcaHttpResponse` of the response, [with its headers](stored-responses.md#http-failures-and-custom-transport). Pass
 every response to `decodeResponse`, failures too, and do not follow redirects. Close the request, its
 body and the response.
 

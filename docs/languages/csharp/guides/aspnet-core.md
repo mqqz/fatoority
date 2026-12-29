@@ -47,7 +47,7 @@ status 422 and a message that names the field.
 - Load the certificate and key from Azure Key Vault or another secret store.
 - Send invoices to ZATCA from a background service, so a slow network does not slow
   down the sale. The client's methods block; in `async` code send a
-  [prepared request](../reference/api-client.md#http-failures-and-custom-transport)
+  [prepared request](../reference/stored-responses.md#http-failures-and-custom-transport)
   with your own `HttpClient`.
 
 ## Next
