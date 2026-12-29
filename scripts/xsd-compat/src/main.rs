@@ -16,6 +16,11 @@ use xsd_schema::{
     },
 };
 
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn candidate(schema: &SchemaSet, xml: &str) -> (bool, Vec<String>) {
     let validator = SchemaValidator::new(schema, ValidationFlags::default());
     let mut errors = Vec::new();
@@ -71,7 +76,7 @@ fn compare(
     json!({"case": name, "libxml": old, "xsd_schema": new, "raw_xsd_schema": raw,
         "well_formed": well_formed, "expected": expected, "matches": old == new,
         "expected_matches": expected.is_none_or(|e| new == e),
-        "sha256": format!("{:x}", Sha256::digest(xml.as_bytes())),
+        "sha256": sha256_hex(xml.as_bytes()),
         "production_error": production.and_then(Result::err).map(|e| format!("{e:?}")), "xsd_errors": errors, "libxml_errors": old_errors})
 }
 
@@ -235,7 +240,7 @@ fn verify_artifacts(root: &Path, files: &[u8]) -> usize {
         if let Some(artifacts) = manifest["artifacts"].as_object() {
             for (relative, expected) in artifacts {
                 let artifact = path.parent().unwrap().join(relative);
-                let actual = format!("{:x}", Sha256::digest(std::fs::read(&artifact).unwrap()));
+                let actual = sha256_hex(&std::fs::read(&artifact).unwrap());
                 assert_eq!(
                     Some(actual.as_str()),
                     expected.as_str(),

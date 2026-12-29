@@ -663,8 +663,9 @@ fn certificate_hash_base64(cert: &x509_cert::Certificate) -> Result<String, Sign
         SigningError::SigningError(format!("Certificate DER encoding error: {e:?}"))
     })?;
     let b64_der = Base64::encode_string(der.as_ref());
-    let hash = Sha256::digest(b64_der.as_bytes());
-    Ok(hex_hash_to_base64(&hash))
+    Ok(Base64::encode_string(
+        sha256_hex(b64_der.as_bytes()).as_bytes(),
+    ))
 }
 
 pub(crate) fn certificate_signature_base64(
@@ -765,16 +766,18 @@ fn signed_properties_xml(
 }
 
 fn signed_properties_hash_base64(signed_props_xml: &str) -> Result<String, SigningError> {
-    let hash = Sha256::digest(signed_props_xml.as_bytes());
-    Ok(hex_hash_to_base64(&hash))
+    Ok(Base64::encode_string(
+        sha256_hex(signed_props_xml.as_bytes()).as_bytes(),
+    ))
 }
 
-fn hex_hash_to_base64(hash: &[u8]) -> String {
-    let mut hex_hash = String::with_capacity(hash.len() * 2);
-    for byte in hash {
-        let _ = write!(&mut hex_hash, "{:02x}", byte);
+/// The SHA-256 digest as lowercase hexadecimal text.
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        let _ = write!(&mut hex, "{byte:02x}");
     }
-    Base64::encode_string(hex_hash.as_bytes())
+    hex
 }
 
 #[cfg(test)]
@@ -1030,11 +1033,7 @@ mod migration_canonical_corpus {
         assert_eq!(artifacts.len(), 10);
         for (path, expected) in artifacts {
             let bytes = std::fs::read(root.join(path)).unwrap();
-            assert_eq!(
-                format!("{:x}", Sha256::digest(&bytes)),
-                expected.as_str().unwrap(),
-                "{path}"
-            );
+            assert_eq!(sha256_hex(&bytes), expected.as_str().unwrap(), "{path}");
             if let Some(case) = path.strip_suffix("/input.xml") {
                 let xml = std::str::from_utf8(&bytes).unwrap();
                 let expected =

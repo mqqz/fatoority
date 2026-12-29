@@ -56,15 +56,15 @@ void main() {
 
   test('signing', () async {
     final signed = signing.signInvoice(invoiceXml, certificatePem, keyPem);
-    final signature = SignedInvoice.fromXml(signed).signature;
-    expect(
-      await signing.signWithExternalKey(
-        invoiceXml,
-        certificatePem,
-        (prehash) async => base64.decode(signature),
-      ),
-      signed,
+    final software = SignedInvoice.fromXml(signed);
+    final external = await signing.signWithExternalKey(
+      invoiceXml,
+      certificatePem,
+      (prehash) async => base64.decode(software.signature),
     );
+    // Two signings differ only in the time. The QR code has the hash,
+    // signature and key.
+    expect(SignedInvoice.fromXml(external).qrCode, software.qrCode);
     expect(validation.describeFailure(signed), startsWith('signed by '));
     expect(validation.describeFailure('<bad'), startsWith('xml: '));
   });
@@ -96,8 +96,11 @@ void main() {
       FinalizedInvoice.fromXml(invoiceXml),
     ]);
     final signer = api.createSigner(credentials, key);
-    final signed = signer.sign(FinalizedInvoice.fromXml(invoiceXml));
-    expect(signed.xml, signedInvoice().xml);
+    final at = DateTime.utc(2026, 12, 23, 9);
+    expect(
+      signer.signAt(FinalizedInvoice.fromXml(invoiceXml), at).xml,
+      newSigner().signAt(FinalizedInvoice.fromXml(invoiceXml), at).xml,
+    );
     expect(
       await api.reportInvoice(onboarding, signedInvoice(), credentials),
       isTrue,

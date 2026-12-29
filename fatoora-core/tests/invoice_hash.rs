@@ -248,7 +248,8 @@ fn the_invoice_hash_is_not_a_checksum_of_the_file() {
 #[test]
 fn the_first_previous_hash_and_a_computed_hash_have_different_forms() {
     // The first value is the Base64 of hexadecimal text; a computed hash is that of 32 bytes.
-    let hexadecimal = format!("{:x}", Sha256::digest("0"));
+    let digest = Sha256::digest("0");
+    let hexadecimal: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     assert_eq!(Base64::encode_string(hexadecimal.as_bytes()), FIRST);
     assert_eq!(FIRST.len(), 88);
 

@@ -498,7 +498,7 @@ async fn response_contract_redirect_is_not_followed() {
         .unwrap_err();
     assert!(matches!(&err, ZatcaError::Response(e) if e.http_status() == 303));
     redirect.assert_async().await;
-    target.assert_hits_async(0).await;
+    target.assert_calls_async(0).await;
 }
 
 #[tokio::test]
@@ -621,7 +621,7 @@ async fn response_contract_all_invoice_endpoints_reject_http_400() {
             .http_status(),
         Some(400)
     );
-    mock.assert_hits_async(3).await;
+    mock.assert_calls_async(3).await;
 }
 
 #[tokio::test]

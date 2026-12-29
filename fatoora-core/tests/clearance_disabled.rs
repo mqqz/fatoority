@@ -93,7 +93,7 @@ async fn the_same_document_is_reported_when_the_caller_asks_for_it() {
         let error = clear(&client, &invoice).await;
         assert!(matches!(error, ZatcaError::ClearanceDisabled(_)), "{kind}");
         clearance.assert();
-        reporting.assert_hits(0);
+        reporting.assert_calls(0);
 
         let response = client
             .report_standard_invoice(&invoice, &credentials(), Some("ar"))
@@ -284,7 +284,7 @@ async fn another_answer_never_means_that_clearance_is_disabled() {
         assert_eq!(response.body(), body);
         clearance.assert();
         // The redirect is not followed either.
-        reporting.assert_hits(0);
+        reporting.assert_calls(0);
     }
 }
 
@@ -307,7 +307,7 @@ async fn a_failure_never_reports_the_invoice() {
     let error = clear(&impatient, &invoice).await;
     assert!(matches!(error, ZatcaError::NetworkError(_)), "{error:?}");
     clearance.assert();
-    reporting.assert_hits(0);
+    reporting.assert_calls(0);
 }
 
 #[tokio::test]
@@ -324,8 +324,8 @@ async fn reporting_never_points_back_to_another_submission() {
     // One request, and an ordinary error that no caller can take for the first one.
     assert!(matches!(&error, ZatcaError::Response(e) if e.http_status() == 303));
     assert!(!error.is_transient());
-    clearance.assert_hits(0);
-    reporting.assert_hits(1);
+    clearance.assert_calls(0);
+    reporting.assert_calls(1);
 
     for operation in [
         InvoiceOperation::Reporting,

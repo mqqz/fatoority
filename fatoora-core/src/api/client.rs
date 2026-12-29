@@ -308,13 +308,14 @@ impl ZatcaClientBuilder {
             let roots = rustls::RootCertStore {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             };
-            let tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
-                rustls::crypto::ring::default_provider(),
-            ))
-            .with_safe_default_protocol_versions()
-            .map_err(|e| ZatcaError::Http(e.to_string()))?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+            // Deprecated since rustls 0.23.48 only because ring has no post-quantum key exchange.
+            #[allow(deprecated)]
+            let provider = rustls::crypto::ring::default_provider();
+            let tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(provider))
+                .with_safe_default_protocol_versions()
+                .map_err(|e| ZatcaError::Http(e.to_string()))?
+                .with_root_certificates(roots)
+                .with_no_client_auth();
             builder.tls_backend_preconfigured(tls)
         };
         Ok(builder)

@@ -466,6 +466,9 @@ The old names still work and are deprecated.
   token and secret. Anything else is the new `ZatcaError::RenewalResponse`, with a
   `RenewalResponseProblem`. A first production credential marked `NOT_COMPLIANT`
   is an error too.
+- The proxy settings of the system: `NO_PROXY` ignores the case of host names. On Windows, a
+  separate proxy for each protocol and exceptions with a wildcard, such as `10.*`, work. This
+  applies to every client that uses the native library.
 
 #### Changed
 
@@ -478,6 +481,10 @@ The old names still work and are deprecated.
   refuses it. One call is one request.
 - A plain `http` endpoint never uses the proxy of the system, which would see the
   credentials.
+- The client offers post-quantum key exchange (X25519MLKEM768) first. Its first TLS message
+  is about 1.5 KB instead of 0.3 KB, which a few old firewalls and proxies cannot handle. This
+  applies to every client that uses the native library, except on Android, which has no
+  post-quantum key exchange.
 - Schema validation is much faster. A thread's repeat validations of a sample
   simplified invoice take about 0.13 ms instead of 4.8 ms, because the prepared
   UBL content models are kept instead of rebuilt for every document. A new
@@ -825,7 +832,7 @@ The old names still work and are deprecated.
 #### Changed
 
 - The first schema check takes about 0.17 seconds instead of 0.4. The WASM file is
-  larger: 4.17 MB instead of 3.89 MB, or 1.77 MB instead of 1.65 MB with gzip.
+  larger: 3.98 MB instead of 3.89 MB, or 1.70 MB instead of 1.65 MB with gzip.
 - The `license` field is `MIT OR Apache-2.0`, which covers the project's own
   code. The rules derived from ZATCA's SDK keep their own terms, as before; see
   `THIRD_PARTY_NOTICES.md` in the package.

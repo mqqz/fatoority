@@ -1,6 +1,6 @@
 use super::*;
+use crate::invoice::sign::sha256_hex;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::path::Path;
 
 // Primitive contracts use deliberately incomplete XML and isolate the original
@@ -242,7 +242,7 @@ fn fixture_root() -> &'static Path {
 fn rule_metadata_matches_the_pinned_source_assertion_sites() {
     let bytes = std::fs::read(fixture_root().join("catalog.json")).unwrap();
     assert_eq!(
-        format!("{:x}", Sha256::digest(&bytes)),
+        sha256_hex(&bytes),
         std::fs::read_to_string(fixture_root().join("catalog.sha256"))
             .unwrap()
             .trim()
@@ -388,11 +388,7 @@ fn assert_frozen_corpus(family: &str, expected_cases: usize) {
     assert_eq!(manifest["cases"].as_array().unwrap().len(), expected_cases);
     for (path, checksum) in manifest["artifacts"].as_object().unwrap() {
         let bytes = std::fs::read(corpus.join(path)).unwrap();
-        assert_eq!(
-            format!("{:x}", Sha256::digest(bytes)),
-            checksum.as_str().unwrap(),
-            "{path}"
-        );
+        assert_eq!(sha256_hex(&bytes), checksum.as_str().unwrap(), "{path}");
     }
     let mut refused = 0;
     for case in manifest["cases"].as_array().unwrap() {
